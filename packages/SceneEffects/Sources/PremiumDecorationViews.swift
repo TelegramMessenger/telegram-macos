@@ -26,41 +26,39 @@ public class PremiumParticleSceneView: PremiumDecorationProtocol {
 
     public let sceneView: SCNView
     private let sceneDisposable = MetaDisposable()
-    private var particles: [SCNNode] = []
+    fileprivate lazy var particles = LoomSceneParticles(view: sceneView)
+    private var displayOptions: PlatformObservation?
 
     public init(frame: CGRect) {
         self.sceneView = SCNView(frame: frame)
         self.sceneView.backgroundColor = .clear
         sceneView.wantsLayer = true
         sceneView.layer?.opacity = 0
-        self.sceneDisposable.set(BundledScene.load(Self.sceneName, apply: { [weak self] scene in
-            self?.apply(scene)
+        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            DispatchQueue.main.async { self?.refreshMotion() }
+        }
+        sceneDisposable.set(BundledScene.load(Self.sceneName, apply: { [weak self] scene in
+            guard let self else { return }
+            self.particles.install(scene, names: Self.particleNames)
+            self.refreshMotion()
         }))
     }
 
     deinit {
-        self.sceneDisposable.dispose()
+        displayOptions?.cancel()
+        sceneDisposable.dispose()
     }
 
-    private func apply(_ scene: SCNScene) {
-        self.sceneView.scene = scene
-        let nodes = Self.particleNames.compactMap { scene.rootNode.childNode(withName: $0, recursively: false) }
-        self.particles = nodes.count == Self.particleNames.count ? nodes : []
+    private func refreshMotion() {
+        let reduced = Platform.current.accessibility.reduceMotion
+        particles.setPaused(reduced)
+        updateSpeed(active: nil, reduced: reduced)
     }
+
+    fileprivate func updateSpeed(active: Bool?, reduced: Bool) {}
 
     public func setVisible(_ visible: Bool) {
-        if visible, let first = self.particles.first, first.parent == nil {
-            for node in self.particles {
-                self.sceneView.scene?.rootNode.addChildNode(node)
-            }
-        }
-        sceneView._change(opacity: visible ? Self.visibleOpacity : 0.0, animated: true, completion: { [weak self] finished in
-            if let self, finished && !visible && self.particles.first?.parent != nil {
-                for node in self.particles {
-                    node.removeFromParentNode()
-                }
-            }
-        })
+        particles.setOpacity(visible ? Self.visibleOpacity : 0, reduced: Platform.current.accessibility.reduceMotion)
     }
 
     public func resetAnimation() {
@@ -80,26 +78,13 @@ public final class FasterStarsView: PremiumParticleSceneView {
     override class var visibleOpacity: CGFloat { 0.4 }
 
     private var speed = PremiumStarSpeed()
-    private var displayOptions: PlatformObservation?
 
-    public override init(frame: CGRect) {
-        super.init(frame: frame)
-        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
-            DispatchQueue.main.async {
-                if Platform.current.accessibility.reduceMotion { self?.resetAnimation() }
-            }
-        }
-    }
+    public override func startAnimation() { updateSpeed(active: true, reduced: Platform.current.accessibility.reduceMotion) }
+    public override func resetAnimation() { updateSpeed(active: false, reduced: Platform.current.accessibility.reduceMotion) }
 
-    deinit { displayOptions?.cancel() }
-
-    public override func startAnimation() { update(active: true) }
-    public override func resetAnimation() { update(active: false) }
-
-    private func update(active: Bool) {
-        guard let particles = sceneView.scene?.rootNode.childNode(withName: "particles", recursively: false)?.particleSystems?.first,
-              let transition = speed.update(active: active, reduced: Platform.current.accessibility.reduceMotion) else { return }
-        LoomSceneDriver.particleRamp(particles, speed: transition.speed, stretch: transition.stretch, duration: transition.duration)
+    fileprivate override func updateSpeed(active: Bool?, reduced: Bool) {
+        guard let transition = speed.update(active: active, reduced: reduced, ready: particles.ready) else { return }
+        particles.ramp(speed: transition.speed, stretch: transition.stretch, duration: transition.duration)
     }
 }
 

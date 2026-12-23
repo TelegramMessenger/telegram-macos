@@ -18,6 +18,19 @@ final class PremiumMotionTests: XCTestCase {
         XCTAssertNil(stars.update(active: false, reduced: true))
     }
 
+    func testLateParticleLoadUsesLatestRequest() throws {
+        var stars = PremiumStarSpeed()
+        XCTAssertNil(stars.update(active: true, reduced: false, ready: false))
+        XCTAssertNil(stars.update(active: false, reduced: false, ready: false))
+        XCTAssertNil(stars.update(reduced: false))
+        XCTAssertNil(stars.update(active: true, reduced: false, ready: false))
+        XCTAssertNil(stars.update(reduced: true))
+        XCTAssertEqual(stars.update(reduced: false)?.speed.final, 3)
+        XCTAssertNil(stars.update(reduced: false))
+        XCTAssertEqual(stars.update(reduced: true)?.duration, 0)
+        XCTAssertEqual(stars.update(reduced: false)?.duration, 0.8)
+    }
+
     func testScaledTap() {
         XCTAssertEqual(PremiumMotion.tap(offset: -30, width: 100, frameWidth: 200), -0.6)
         XCTAssertEqual(PremiumMotion.tap(offset: 30, width: 100, frameWidth: 200), 0.6)

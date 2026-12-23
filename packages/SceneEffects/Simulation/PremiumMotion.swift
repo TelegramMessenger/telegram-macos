@@ -53,12 +53,15 @@ package struct PremiumStarSpeed {
         package let duration: Double
     }
 
+    private var requested = false
     private var playing = false
 
     package init() {}
 
-    package mutating func update(active: Bool, reduced: Bool) -> Transition? {
-        let next = active && !reduced
+    package mutating func update(active: Bool? = nil, reduced: Bool, ready: Bool = true) -> Transition? {
+        if let active { requested = active }
+        guard ready else { return nil }
+        let next = requested && !reduced
         guard next != playing else { return nil }
         playing = next
         if next { return Transition(speed: (1, 1.8, 3), stretch: (0.05, 0.3), duration: 0.8) }

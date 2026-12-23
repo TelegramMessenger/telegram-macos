@@ -100,8 +100,55 @@ public final class LoomSceneDriver: NSObject, SCNSceneRendererDelegate {
         return LoomLayerSnapshot.image(of: gradient, native: (scale, space))
     }
 
-    public static func particleRamp(_ particles: SCNParticleSystem, speed: (from: Double, to: Double, final: Double),
-                                    stretch: (from: Double, to: Double), duration: Double) {
+    public static func preserveOpacity(_ particles: SCNParticleSystem, fallback: [CGFloat]) {
+        guard let size = particles.propertyControllers?[.size], let color = particles.propertyControllers?[.color] else { return }
+        let animation = CAKeyframeAnimation()
+        if let existing = color.animation as? CAKeyframeAnimation,
+           let values = existing.values as? [NSColor], !values.isEmpty {
+            animation.keyTimes = existing.keyTimes
+            animation.values = values.map { $0.alphaComponent }
+        } else {
+            animation.values = fallback
+        }
+        particles.propertyControllers = [.size: size, .opacity: SCNParticlePropertyController(animation: animation)]
+    }
+}
+
+public final class LoomSceneParticles {
+    private let view: SCNView
+    private var nodes: [SCNNode] = []
+    private var system: SCNParticleSystem? { nodes.first?.particleSystems?.first }
+    public var ready: Bool { system != nil }
+    private var visible = false
+
+    public init(view: SCNView) {
+        self.view = view
+    }
+
+    public func install(_ scene: SCNScene, names: [String]) {
+        let found = names.compactMap { scene.rootNode.childNode(withName: $0, recursively: false) }
+        nodes = found.count == names.count ? found : []
+        if !visible { nodes.forEach { $0.removeFromParentNode() } }
+        view.scene = scene
+    }
+
+    public func setOpacity(_ opacity: CGFloat, reduced: Bool) {
+        visible = opacity > 0
+        view.scene?.isPaused = reduced
+        if visible {
+            for node in nodes where node.parent == nil { view.scene?.rootNode.addChildNode(node) }
+        }
+        view._change(opacity: opacity, animated: !reduced) { [weak self] finished in
+            guard let self, finished, !self.visible else { return }
+            self.nodes.forEach { $0.removeFromParentNode() }
+        }
+    }
+
+    public func setPaused(_ paused: Bool) { view.scene?.isPaused = paused }
+
+    public func ramp(speed: (from: Double, to: Double, final: Double),
+                     stretch: (from: Double, to: Double), duration: Double) {
+        guard let particles = system else { return }
         for (key, from, to) in [("speedFactor", speed.from, speed.to), ("stretchFactor", stretch.from, stretch.to)] {
             if duration == 0 {
                 particles.removeAnimation(forKey: key)
@@ -116,18 +163,5 @@ public final class LoomSceneDriver: NSObject, SCNSceneRendererDelegate {
         }
         particles.speedFactor = .init(speed.final)
         particles.stretchFactor = .init(stretch.to)
-    }
-
-    public static func preserveOpacity(_ particles: SCNParticleSystem, fallback: [CGFloat]) {
-        guard let size = particles.propertyControllers?[.size], let color = particles.propertyControllers?[.color] else { return }
-        let animation = CAKeyframeAnimation()
-        if let existing = color.animation as? CAKeyframeAnimation,
-           let values = existing.values as? [NSColor], !values.isEmpty {
-            animation.keyTimes = existing.keyTimes
-            animation.values = values.map { $0.alphaComponent }
-        } else {
-            animation.values = fallback
-        }
-        particles.propertyControllers = [.size: size, .opacity: SCNParticlePropertyController(animation: animation)]
     }
 }
