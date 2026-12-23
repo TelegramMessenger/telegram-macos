@@ -21,9 +21,9 @@ final class NumberPluralizationTests: XCTestCase {
             ("ru", [1, 2, 5, 11, 12, 21, .min, .max], [.one, .few, .many, .many, .many, .one, .other, .many]),
             ("ar", [0, 1, 2, 3, 10, 11, 99, 100, -1], [.zero, .one, .two, .few, .few, .many, .many, .other, .other]),
             ("cy", [0, 1, 2, 3, 6, 8], [.zero, .one, .two, .few, .many, .other]),
-            ("pt-BR", [0, 1, 2, 1_000_000], [.one, .one, .other, .many]),
-            ("pt-PT", [0, 1, 2, 1_000_000], [.other, .one, .other, .many]),
-            ("pt_AO", [0, 1], [.other, .one]), ("ru-RU", [2], [.few]), ("sr-Latn", [3], [.few]),
+            ("lv", [-10, 0, 1, 9, 10, 11, 19, 20, 21, 22], [.other, .zero, .one, .other, .zero, .zero, .zero, .zero, .one, .other]),
+            ("lv-LV", [111], [.zero]), ("lv_LV", [119], [.zero]), ("pt_AO", [0, 1], [.other, .one]), ("ru-RU", [2], [.few]), ("sr-Latn", [3], [.few]),
+            ("pt-BR", [0, 1, 2, 1_000_000], [.one, .one, .other, .many]), ("pt-PT", [0, 1, 2, 1_000_000], [.other, .one, .other, .many]),
             ("es-419", [1], [.one]), ("fr-CA", [1], [.one]), ("en-translationpack", [1], [.other]), ("en-foo", [1], [.other]),
             ("xx", [0, 1, 2, .min, .max], [.other, .other, .other, .other, .other])
         ]
