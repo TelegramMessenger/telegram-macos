@@ -52,7 +52,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 16 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 17 | [@set-night](https://github.com/set-night) | 439 | Core | 23 | 0 | 50 |
-| 18 | [@Alkury](https://github.com/Alkury) | 414 | Core | 22 | 2 | 15 |
+| 18 | [@Alkury](https://github.com/Alkury) | 424 | Core | 23 | 2 | 15 |
 | 19 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 20 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 21 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
