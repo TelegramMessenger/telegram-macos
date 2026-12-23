@@ -265,6 +265,23 @@ print(L.common.ok)
             ["common.cancel", "common.ok"],
         )
 
+    def test_swift_for_loop_local_binding_after_postfix_operator(self):
+        for binding, expected in (
+            ("L = models.first!", ["common.ok"]),
+            ("n = 0, L = models.first!", ["common.ok"]),
+            ("(_, L) = models.enumerated().first!", ["common.ok"]),
+            ("L = models.first ??\n        Model(label: L.common.cancel)", ["common.cancel", "common.ok"]),
+        ):
+            with self.subTest(binding=binding):
+                source = f"""for L in models.map({{ item in
+    let {binding}
+    print(L.label.count)
+    return item.label
+}}) {{ print(L) }}
+print(L.common.ok)
+"""
+                self.assertEqual([ref.spelling for ref in scan_source(Path("Swift.swift"), source)], expected)
+
     def test_swift_for_loop_preserves_local_metatype_aliases(self):
         path = Path("Swift.swift")
         entries = {"commonCancel": SimpleNamespace(typed="common.cancel", params=[])}

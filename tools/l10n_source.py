@@ -688,6 +688,17 @@ def _pattern_binds_l(tokens: list[Token], start: int, end: int, balanced: dict[i
 
 
 def _loop_local_l_start(source: str, tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
+    def ends_initializer(index):
+        last = index - 1
+        gap = source[tokens[last].end:tokens[index].start]
+        if ("\n" not in gap and "\r" not in gap) or _words(tokens, index, "."):
+            return False
+        while tokens[last].kind == "symbol" and tokens[last].text not in CLOSE and not tokens[last].text.isdecimal():
+            if last == initializer or tokens[last].text in (".", ",", ":") or tokens[last - 1].end != tokens[last].start:
+                return False
+            last -= 1
+        return not (_words(tokens, last, "try") or _words(tokens, last, "as"))
+
     initializer = None
     index = start
     while index < len(tokens):
@@ -696,12 +707,8 @@ def _loop_local_l_start(source: str, tokens: list[Token], start: int, balanced: 
             break
         if token.kind == "word" and token.text in ("let", "var", "return", "if", "guard", "while", "for"):
             break
-        if initializer is not None and index > initializer and not _words(tokens, index, "."):
-            previous = tokens[index - 1]
-            gap = source[previous.end:token.start]
-            can_end = previous.kind != "symbol" or previous.text in CLOSE or previous.text.isdecimal()
-            if can_end and ("\n" in gap or "\r" in gap):
-                break
+        if initializer is not None and index > initializer and ends_initializer(index):
+            break
         end = balanced.get(index, index)
         if (index == start or _words(tokens, index - 1, ",")) and (token.kind == "word" or _words(tokens, index, "(")):
             equal = end + 1
