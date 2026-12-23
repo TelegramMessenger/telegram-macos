@@ -7,7 +7,7 @@ import Strings
 import AppAnalytics
 import InputDataUI
 
-public final class PeerCallScreen: NSObject {
+public final class PeerCallScreen {
     private var external: PeerCallArguments
     private let screen: Window
 
@@ -83,7 +83,6 @@ public final class PeerCallScreen: NSObject {
         self.screen.isMovableByWindowBackground = true
         self.screen.isReleasedWhenClosed = false
         self.presenter = PeerCallPresenter(frame: NSMakeRect(0, 0, size.width, size.height))
-        super.init()
         actionsDisposable.add(audioLevelDisposable)
         actionsDisposable.add(peerDisposable)
         actionsDisposable.add(stateDisposable)

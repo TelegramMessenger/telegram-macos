@@ -37,7 +37,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         deinit { subscription?.dispose() }
     }
 
-    private final class LookKey: NSObject {
+    private struct LookKey: Hashable {
         struct Identity: Hashable {
             let look: String, width: Int, height: Int, scale: CGFloat, top: PlatformColor, bottom: PlatformColor, icon: ObjectIdentifier
         }
@@ -46,13 +46,13 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
             identity = Identity(look: look, width: Int(size.width.rounded()), height: Int(size.height.rounded()), scale: scale, top: top, bottom: bottom, icon: ObjectIdentifier(icon))
             self.icon = icon
         }
-        override func isEqual(_ object: Any?) -> Bool { identity == (object as? LookKey)?.identity }
-        override var hash: Int { identity.hashValue }
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.identity == rhs.identity }
+        func hash(into hasher: inout Hasher) { hasher.combine(identity) }
     }
 
     private static let prefix = "peer:", lookPrefix = "peerLook:"
-    private static let lookCache: NSCache<LookKey, CGImage> = {
-        let c = NSCache<LookKey, CGImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
+    private static let lookCache: NSCache<AnyObject, CGImage> = {
+        let c = NSCache<AnyObject, CGImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
     }()
 
     public static var resolver: ((Account, [PeerId]) -> Signal<[Peer], NoError>)?
@@ -118,9 +118,10 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     }
 
     private static func cachedLook(_ key: LookKey, size: CGSize, scale: CGFloat, bubble: Bool, iconBox: CGSize) -> CGImage? {
-        if let cached = lookCache.object(forKey: key) { return cached }
+        let stored = key as AnyObject
+        if let cached = lookCache.object(forKey: stored) { return cached }
         let rendered = renderEmptyPhoto(size, type: .icon((key.identity.top, key.identity.bottom), icon: key.icon, iconSize: key.icon.backingSize.aspectFitted(iconBox), cornerRadius: nil), bubble: bubble, scale: scale)
-        if let rendered { lookCache.setObject(rendered, forKey: key, cost: rendered.bytesPerRow * rendered.height) }
+        if let rendered { lookCache.setObject(rendered, forKey: stored, cost: rendered.bytesPerRow * rendered.height) }
         return rendered
     }
 
