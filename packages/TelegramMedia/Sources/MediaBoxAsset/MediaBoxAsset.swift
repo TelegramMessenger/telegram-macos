@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import CoreServices
 import Postbox
 
 private var mediaBoxAssetLoaderKey: UInt8 = 0
@@ -84,13 +83,33 @@ final class MediaBoxAssetResourceLoader: NSObject, AVAssetResourceLoaderDelegate
 }
 
 func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -> String {
-    if let mimeType = mimeType, !mimeType.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, mimeType as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
-        return uti
+    func identifier(_ tag: String) -> String? {
+        switch tag.lowercased() {
+        case "mov", "qt", "video/quicktime": return "com.apple.quicktime-movie"
+        case "mp4", "video/mp4": return "public.mpeg-4"
+        case "m4v", "video/x-m4v": return "com.apple.m4v-video"
+        case "m4a", "audio/x-m4a": return "com.apple.m4a-audio"
+        case "audio/mp4": return "public.mpeg-4-audio"
+        case "mp3", "audio/mpeg": return "public.mp3"
+        case "wav", "audio/wav", "audio/x-wav": return "com.microsoft.waveform-audio"
+        case "aac", "audio/aac": return "public.aac-audio"
+        case "aiff", "aif", "audio/aiff", "audio/x-aiff": return "public.aiff-audio"
+        case "caf": return "com.apple.coreaudio-format"
+        case "flac", "audio/flac": return "org.xiph.flac"
+        case "ogg", "opus", "audio/ogg": return "org.xiph.ogg-audio"
+        case "webm", "video/webm": return "org.webmproject.webm"
+        case "3gp", "video/3gpp": return "public.3gpp"
+        case "3g2", "video/3gpp2": return "public.3gpp2"
+        case "mpeg", "mpg", "video/mpeg": return "public.mpeg"
+        case "ts": return "public.mpeg-2-transport-stream"
+        case "m3u8": return "public.m3u-playlist"
+        case "avi", "video/x-msvideo": return "public.avi"
+        case "application/octet-stream": return "public.data"
+        default: return nil
+        }
     }
-    if let pathExtension = pathExtension, !pathExtension.isEmpty, let uti = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, pathExtension as CFString, nil)?.takeRetainedValue() as String?, !uti.hasPrefix("dyn.") {
-        return uti
-    }
-    return AVFileType.mp4.rawValue
+    if let mimeType, mimeType.contains("/"), let type = identifier(mimeType) { return type }
+    return pathExtension.flatMap(identifier) ?? "public.mpeg-4"
 }
 
 public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AVURLAsset {
