@@ -31,18 +31,18 @@ A maintainer or the review bot rates every merged pull request:
 
 The [perf arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md) pays extra points for beating a speed record: round *n* of a bench pays 50 × 1.25^(n−1), up to 300, and ×1.5 for a gain of 15% or more. **GPUI memory pays up to ×3** ([Loom#630](https://github.com/TelegramMessenger/Loom/issues/630)): ×1.5 from a 15% cut, ×2 from 30%, ×3 from 50%.
 
-**GPUI recount, 23 December 2026.** GPUI made up about 40% of all points because we had rated small changes there too high. Every GPUI pull request merged before 22:00 UTC that day now counts by the same rules for everyone: a bug fix earns at most 3 points, an optimisation without a before and after measurement in its description earns 0, and measured optimisations and new features count half. From now on GPUI bug fixes earn at most 3 points and optimisations need a measurement. This corrects our own ratings: we reviewed the ten contributors with the most activity there and found no cheating. The numbers in older comments under pull requests are out of date.
+**GPUI recount, 23 December 2026.** GPUI made up about 40% of all points because we had rated small changes there too high. Every GPUI pull request merged before 22:00 UTC that day now counts by the same rules for everyone: each separate bug fix earns at most 3 points, an optimisation without a before and after measurement in its description earns 0, and measured optimisations and new features count half. From now on each separate GPUI bug fix earns at most 3 points, also when one pull request holds many of them, and optimisations need a measurement. This corrects our own ratings: we reviewed the ten contributors with the most activity there and found no cheating. The numbers in older comments under pull requests are out of date.
 
 Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6990 | Legend | 323 | 58 | 3431 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6090 | Legend | 313 | 78 | 1309 |
-| 3 🥉 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 4 | [@kremnyi](https://github.com/kremnyi) | 4865 | Legend | 644 | 50 | 67 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6115 | Legend | 314 | 78 | 1309 |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5120 | Legend | 644 | 50 | 67 |
+| 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3491 | Legend | 76 | 27 | 2133 |
-| 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2121 | Legend | 125 | 39 | 452 |
+| 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2127 | Legend | 125 | 39 | 452 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 2079 | Legend | 90 | 14 | 614 |
 | 8 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 62 | 22 | – |
 | 9 | [@lincoln-study](https://github.com/lincoln-study) | 1752 | Legend | 40 | 25 | 50 |
