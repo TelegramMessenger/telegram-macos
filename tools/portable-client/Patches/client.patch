@@ -932,36 +932,6 @@
      }
      
      return tokens
---- a/Sources/Postbox/TimeBasedCleanup.swift
-+++ b/Sources/Postbox/TimeBasedCleanup.swift
-@@ -16,27 +16,6 @@
- }
- 
- public func printOpenFiles() {
--    var flags: Int32 = 0
--    var buf = Data(count: Int(MAXPATHLEN) + 1)
--    let maxFd = min(1024, FD_SETSIZE)
--    
--    for fd in 0 ..< maxFd {
--        errno = 0;
--        flags = posix_fcntl(fd, POSIX_F_GETFD, 0);
--        if flags == -1 && errno != 0 {
--            if errno != EBADF {
--                return
--            } else {
--                continue
--            }
--        }
--        
--        buf.withUnsafeMutableBytes { buffer -> Void in
--            let _ = posix_fcntl(fd, POSIX_F_GETPATH, buffer.baseAddress!)
--            let string = String(cString: buffer.baseAddress!.assumingMemoryBound(to: CChar.self))
--            postboxLog("f: \(string)")
--        }
--    }
- }
- 
- /// Identifies an inode, so that several directory entries that are hard links to one
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
 @@ -49,7 +49,7 @@

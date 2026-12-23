@@ -18,6 +18,15 @@ CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpu
 
 The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
 
+A public checkout gets its sources with other commands: the pinned commit of `submodules/telegram-ios` is not public, and the branch `loom-macos-pin` holds the newest public sources. Run these instead of the two `git submodule` lines, on Windows too. They need no SSH key:
+
+```sh
+git config submodule.packages/Loom.url https://github.com/TelegramMessenger/Loom.git
+git submodule update --init -- packages/Loom
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+```
+
 On Linux install a C compiler and the development packages of ALSA (`libasound2-dev`), fontconfig, Wayland, X11-xcb, xcb-randr, xcb-xfixes, xkbcommon and xkbcommon-x11, plus a Vulkan driver (`mesa-vulkan-drivers` draws without a GPU). Tested on Ubuntu 24.04 with Swift 6.2.3.
 
 On Windows, stage on a Mac or Linux machine, copy `<folder>/tree` over, and build there with Swift 6.2 and the MSVC Rust toolchain. The first build takes about ten minutes, mostly the generated C of the sync core.
