@@ -151,8 +151,8 @@ private struct FormulaCanvas {
         remainingSteps -= end - start
         guard remainingSteps >= 0 else { throw Failure.tooComplex }
         for row in start..<end {
-            let dy = (CGFloat(row) + 0.5) / CGFloat(Self.samplesPerAxis) - center.y
-            let dx = sqrt(max(0, radius * radius - dy * dy))
+            let y = ((CGFloat(row) + 0.5) / CGFloat(Self.samplesPerAxis) - center.y) / radius
+            let dx = radius * sqrt(max(0, 1 - y * y))
             try span(row, sample(center.x - dx, limit: width), sample(center.x + dx, limit: width))
         }
     }

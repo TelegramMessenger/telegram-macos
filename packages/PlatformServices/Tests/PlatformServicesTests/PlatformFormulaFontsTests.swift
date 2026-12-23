@@ -155,6 +155,14 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertNil(render([], 1, .init(space: .sRGB, components: [1, 1])))
     }
 
+    func testLargeRoundDotStillCoversTheCanvas() throws {
+        let point = CGPoint(x: 2, y: -9e199)
+        let dot = PlatformFormulaMark.line(from: point, to: point, thickness: 2e200, round: true)
+        let drawing = PlatformFormulaDrawing(font: try font(), size: CGSize(width: 4, height: 4), marks: [dot])
+        let image = try XCTUnwrap(drawing.raster(scale: 1, color: PlatformColor(red: 1, green: 1, blue: 1)))
+        XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(repeating: 255, count: 64))
+    }
+
     func testFormulaRasterBoundsWorkEvenForClippedCaps() throws {
         let point = CGPoint(x: -100_000, y: 0)
         let dot = PlatformFormulaMark.line(from: point, to: point, thickness: 32_768, round: true)
