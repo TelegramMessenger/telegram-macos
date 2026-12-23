@@ -1,0 +1,107 @@
+import Foundation
+#if os(Windows)
+import WinSDK
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#elseif canImport(Musl)
+import Musl
+#endif
+
+public extension PlatformServicing {
+    var regularFiles: PlatformRegularFiles { PlatformRegularFiles() }
+}
+
+public struct PlatformRegularFiles {
+    public func readFile(_ url: URL, member: String? = nil, maximumBytes: Int) -> (bytes: [UInt8], isMember: Bool)? {
+        guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0), maximumBytes > 0 else { return nil }
+        if let member {
+            guard !member.isEmpty, member != ".", member != "..", !member.utf8.contains(where: { "/\\:\0".utf8.contains($0) }) else { return nil }
+        }
+        return readFile(url.path, member, maximumBytes)
+    }
+
+    public func resolvingParent(of file: URL) -> String? {
+        guard file.isFileURL, !file.path.utf8.contains(0), !file.lastPathComponent.isEmpty else { return nil }
+        let parent = file.deletingLastPathComponent()
+        #if os(Windows)
+        return parent.resolvingSymlinksInPath().appendingPathComponent(file.lastPathComponent, isDirectory: false).path
+        #else
+        var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
+        guard realpath(parent.path, &directory) != nil else { return nil }
+        let path = String(decoding: directory.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        return (path == "/" ? path : path + "/") + file.lastPathComponent
+        #endif
+    }
+
+    public func isLink(_ path: String) -> Bool {
+        guard !path.utf8.contains(0) else { return false }
+        #if os(Windows)
+        var info = WIN32_FIND_DATAW()
+        guard let search = FindFirstFileW(Array(path.utf16) + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
+        FindClose(search)
+        let nameSurrogate: DWORD = 0x2000_0000
+        return info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && info.dwReserved0 & nameSurrogate != 0
+        #else
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK)
+        #endif
+    }
+
+    public func removeFile(_ path: String) {
+        guard !path.utf8.contains(0) else { return }
+        #if os(Windows)
+        DeleteFileW(Array(path.utf16) + [0])
+        #else
+        unlink(path)
+        #endif
+    }
+
+    #if os(Windows)
+    private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
+        let options = DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        guard let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
+                                      nil, DWORD(OPEN_EXISTING), options, nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 else { return nil }
+        if info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            guard let member, let result = readFile((path as NSString).appendingPathComponent(member), nil, maximum) else { return nil }
+            return (result.bytes, true)
+        }
+        let size = Int(info.nFileSizeLow)
+        guard info.nFileSizeHigh == 0, size > 0, size <= maximum, info.nFileSizeLow < DWORD.max else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size + 1)
+        var count: DWORD = 0
+        guard ReadFile(handle, &bytes, DWORD(bytes.count), &count, nil), Int(count) == size else { return nil }
+        bytes.removeLast()
+        return (bytes, false)
+    }
+    #else
+    private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
+        let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
+        let descriptor = open(path, flags)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { return nil }
+        let directory = info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+        var file = descriptor
+        if directory {
+            guard let member else { return nil }
+            file = openat(descriptor, member, flags)
+            guard file >= 0 else { return nil }
+        }
+        defer { if directory { close(file) } }
+        if directory, fstat(file, &info) != 0 { return nil }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size > 0,
+              let size = Int(exactly: info.st_size), size <= maximum, size < Int.max else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size + 1)
+        guard read(file, &bytes, bytes.count) == size else { return nil }
+        bytes.removeLast()
+        return (bytes, directory)
+    }
+    #endif
+}
