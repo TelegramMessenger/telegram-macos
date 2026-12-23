@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2953 | Legend | 450 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1613 | Legend | 22 | 8 | 1042 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 544 | Core | 43 | 1 | 159 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 13 | [@Zhelobov](https://github.com/Zhelobov) | 441 | Core | 18 | 6 | 3 |
+| 13 | [@Zhelobov](https://github.com/Zhelobov) | 444 | Core | 18 | 6 | 6 |
 | 14 | [@akamevsworld](https://github.com/akamevsworld) | 432 | Core | 21 | 0 | 150 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 393 | Core | 54 | 1 | 33 |
