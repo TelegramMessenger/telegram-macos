@@ -87,3 +87,20 @@ final class MediaDecodeThumbnailInput {
         return asset
     }
 }
+
+extension MediaDecodeMetadataProbe {
+    static func read(file: FileHandle, fileExtension: String, snapshot: Bool = true) -> (values: [Int64], title: String?, performer: String?)? {
+        guard let input = MediaDecodeThumbnailInput(file: file, snapshot: snapshot) else { return nil }
+        let asset = input.asset(fileExtension: fileExtension)
+        return withExtendedLifetime(input) {
+            let video = asset.tracks(withMediaType: .video).first.map { ($0.naturalSize.applying($0.preferredTransform), Double($0.nominalFrameRate)) }
+            let audio = asset.tracks(withMediaType: .audio).first?.timeRange
+            guard let values = facts(duration: asset.duration.seconds, audio: audio.map { ($0.duration.seconds, $0.start.seconds) }, video: video) else { return nil }
+            let metadata = asset.commonMetadata
+            func text(_ identifier: AVMetadataIdentifier) -> String? {
+                boundedText(AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier).compactMap(\.stringValue).first { !$0.isEmpty })
+            }
+            return (values, text(.commonIdentifierTitle), text(.commonIdentifierArtist))
+        }
+    }
+}
