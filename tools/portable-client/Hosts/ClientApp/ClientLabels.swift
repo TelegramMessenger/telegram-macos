@@ -253,14 +253,26 @@ final class ClientLabels {
     func media(_ message: Message) -> String? {
         for media in message.media {
             switch media {
-            case is TelegramMediaImage: return text("Chat.List.Photo")
+            case is TelegramMediaImage: return text(message.containsSecretMedia ? "ChatList.Service.DestructingPhoto" : "Chat.List.Photo")
             case let file as TelegramMediaFile:
                 if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return text("Chat.List.Sticker", "").trimmingCharacters(in: .whitespaces) }
                 if file.isVoice { return text("Chat.List.Voice") }
                 if file.isInstantVideo { return text("Chat.List.InstantVideo") }
+                if file.isVideo, message.containsSecretMedia { return text("ChatList.Service.DestructingVideo") }
                 if file.isAnimated { return text("Chat.List.GIF") }
                 if file.isVideo { return text("Chat.List.Video") }
+                for case let .Audio(false, _, title, performer, _) in file.attributes {
+                    let names = [title, performer].compactMap { $0 }.filter { !$0.allSatisfy(\.isWhitespace) }
+                    return "🎵 " + (names.isEmpty ? file.fileName ?? "" : names.joined(separator: " - "))
+                }
                 return file.fileName ?? text("ChatList.UnsupportedMessage")
+            case let expired as TelegramMediaExpiredContent:
+                switch expired.data {
+                case .image: return text("ServiceMessage.ExpiredPhoto")
+                case .file: return text("ServiceMessage.ExpiredVideo")
+                case .voiceMessage: return text("ServiceMessage.ExpiredVoiceMessage")
+                case .videoMessage: return text("ServiceMessage.ExpiredVideoMessage")
+                }
             case is TelegramMediaMap: return text("Chat.List.Map")
             case is TelegramMediaContact: return text("Chat.List.Contact")
             case let poll as TelegramMediaPoll: return "📊 " + poll.text
@@ -282,7 +294,7 @@ final class ClientLabels {
 
     func preview(_ message: Message) -> String {
         if let service = service(message) { return service }
-        let shown = veiled(message)
+        let shown = message.containsSecretMedia ? "" : veiled(message)
         guard let media = media(message) else { return shown.isEmpty ? text("ChatList.UnsupportedMessage") : shown }
         return shown.isEmpty ? media : media + ", " + shown
     }

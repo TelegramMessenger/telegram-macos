@@ -140,4 +140,37 @@ final class ClientLabelsTests: XCTestCase {
         }
         XCTAssertEqual(window.value("draft"), .string(text))
     }
+
+    func testMusicAndSelfDestructingMediaAreNamed() throws {
+        let labels = try labels(), ada = SamplePeers.user(2, "Ada")
+        func file(_ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                              mimeType: "", size: nil, attributes: attributes, alternativeRepresentations: [])
+        }
+        func track(_ title: String?, _ performer: String?) -> TelegramMediaFile {
+            file([.FileName(fileName: "music.mp3"), .Audio(isVoice: false, duration: 60, title: title, performer: performer, waveform: nil)])
+        }
+        func check(_ media: Media, _ expected: String, _ timer: MessageAttribute? = nil, hidesText: Bool = false, line: UInt = #line) {
+            let message = SamplePeers.service(.historyCleared, in: ada, by: ada).withUpdatedMedia([media]).withUpdatedAttributes(timer.map { [$0] } ?? [])
+            XCTAssertEqual(labels.preview(message), expected, line: line)
+            XCTAssertEqual(labels.preview(message.withUpdatedText("Look")), hidesText ? expected : expected + ", Look", line: line)
+        }
+        check(track("Morning Tone", "Alex"), "🎵 Morning Tone - Alex")
+        check(track("Morning Tone", nil), "🎵 Morning Tone")
+        check(track(" ", ""), "🎵 music.mp3")
+        check(file([.FileName(fileName: "notes.txt")]), "notes.txt")
+
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let video = file([.Video(duration: 4, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+        check(photo, "Photo")
+        check(video, "Video")
+        for timer in [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil), AutoremoveTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)] as [MessageAttribute] {
+            check(photo, "self-destructing photo", timer, hidesText: true)
+            check(video, "self-destructing video", timer, hidesText: true)
+        }
+        check(photo, "Photo", AutoremoveTimeoutMessageAttribute(timeout: 86_400, countdownBeginTime: nil))
+
+        let expired: [(TelegramMediaExpiredContentData, String)] = [(.image, "Expired photo"), (.file, "Expired video"), (.voiceMessage, "voice message has expired"), (.videoMessage, "video message has expired")]
+        for (data, name) in expired { check(TelegramMediaExpiredContent(data: data), name) }
+    }
 }
