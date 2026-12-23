@@ -65,6 +65,13 @@ final class ImageDecodeIsolatedTests: XCTestCase {
         XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: 1).pixels, [128, 0, 0, 128])
     }
 
+    func testKeepsImageWhenMaximumEdgeIsNotPositive() {
+        let source = DecodedImage(width: 2, height: 2, pixels: [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255])!
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: 0), source)
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: -1), source)
+        XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: .min), source)
+    }
+
     func testRefusesBadRequestsBeforeTheHelper() {
         let client = self.client()
         XCTAssertEqual(decode(client, "", edge: 64).failure, .invalidRequest)

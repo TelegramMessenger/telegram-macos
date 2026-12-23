@@ -16,7 +16,7 @@ public extension Int64 {
     func prettyFormatter(_ n: Int64, iteration: Int, rounded: Bool = false) -> String {
         let suffixes = ["K", "M", "B", "T"]
         var value = n
-        var index = iteration
+        var index = min(max(iteration, 0), suffixes.count - 1)
         while value >= 1_000_000 && index < suffixes.count - 1 {
             value /= 1_000
             index += 1
