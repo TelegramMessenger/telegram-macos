@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4900 | Legend | 57 | 20 | 3344 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4950 | Legend | 58 | 21 | 3344 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -153,14 +153,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 116 | [@aaaa24](https://github.com/aaaa24) | 6 | Newcomer | 2 | 0 | – |
 | 117 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
 | 118 | [@expl9dE](https://github.com/expl9dE) | 6 | Newcomer | 1 | 0 | 3 |
-| 119 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 120 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 121 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
-| 122 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
-| 123 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
-| 124 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
-| 125 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
-| 126 | [@escloseeysss](https://github.com/escloseeysss) | 3 | Newcomer | 1 | 0 | – |
-| 127 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
-| 128 | [@0443n](https://github.com/0443n) | 3 | Newcomer | 1 | 0 | – |
-| 129 | [@govbss-spec](https://github.com/govbss-spec) | 3 | Newcomer | 1 | 0 | – |
+| 119 | [@govbss-spec](https://github.com/govbss-spec) | 6 | Newcomer | 1 | 0 | 3 |
+| 120 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 121 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 122 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
+| 123 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
+| 124 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
+| 125 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
+| 126 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
+| 127 | [@escloseeysss](https://github.com/escloseeysss) | 3 | Newcomer | 1 | 0 | – |
+| 128 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
+| 129 | [@0443n](https://github.com/0443n) | 3 | Newcomer | 1 | 0 | – |
