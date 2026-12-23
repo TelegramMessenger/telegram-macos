@@ -9,17 +9,20 @@ final class WindowsCaptureDevicesTests: XCTestCase {
         private var listed: [WindowsAudioFlow: [WindowsAudioEndpoint]] = [:]
         private var chosen: [WindowsAudioFlow: String] = [:]
         private var webcams: [WindowsCamera] = []
+        private var rates: [String: UInt32] = [:]
         private var handler: (() -> Void)?
 
         var isObserved: Bool { lock.withLock { handler != nil } }
         func set(_ flow: WindowsAudioFlow, _ endpoints: [WindowsAudioEndpoint]) { lock.withLock { listed[flow] = endpoints } }
         func choose(_ flow: WindowsAudioFlow, _ id: String?) { lock.withLock { chosen[flow] = id } }
         func setCameras(_ cameras: [WindowsCamera]) { lock.withLock { webcams = cameras } }
+        func setSampleRate(_ rate: UInt32?, for outputID: String) { lock.withLock { rates[outputID] = rate } }
         func change() { lock.withLock { handler }?() }
 
         func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint] { lock.withLock { listed[flow] ?? [] } }
         func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String? { lock.withLock { chosen[flow] } }
         func cameras() -> [WindowsCamera] { lock.withLock { webcams } }
+        func sampleRate(of outputID: String) -> UInt32? { lock.withLock { rates[outputID] } }
         func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
             lock.withLock { self.handler = handler }
             return PlatformBlockObservation { [weak self] in self?.lock.withLock { self?.handler = nil } }
@@ -136,5 +139,32 @@ final class WindowsCaptureDevicesTests: XCTestCase {
         }
         wait(for: [changed], timeout: 5)
         observation.cancel()
+    }
+
+    func testObserveSampleRatesFiresOnlyWhenWatchedRatesChange() {
+        source.set(.render, [speakers, monitor])
+        source.setSampleRate(44_100, for: speakers.id)
+        source.setSampleRate(48_000, for: monitor.id)
+
+        let empty = devices.observeSampleRates(of: []) { XCTFail("should not fire for empty output list") }
+        XCTAssertFalse(source.isObserved)
+        empty.cancel()
+
+        let watched = devices.audioOutputs.filter { $0.uniqueID == speakers.id }
+        let changed = DispatchSemaphore(value: 0)
+        let observation = devices.observeSampleRates(of: watched) { changed.signal() }
+        func reports(after change: () -> Void) -> Bool {
+            change()
+            source.change()
+            return changed.wait(timeout: .now() + 0.3) == .success
+        }
+        XCTAssertFalse(reports {})
+        XCTAssertFalse(reports { source.setSampleRate(96_000, for: monitor.id) })
+        XCTAssertTrue(reports { source.setSampleRate(48_000, for: speakers.id) })
+        XCTAssertFalse(reports {})
+        XCTAssertTrue(source.isObserved)
+        observation.cancel()
+        XCTAssertFalse(source.isObserved)
+        XCTAssertFalse(reports { source.setSampleRate(96_000, for: speakers.id) })
     }
 }

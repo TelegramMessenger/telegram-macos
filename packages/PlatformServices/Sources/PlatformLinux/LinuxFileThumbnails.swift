@@ -42,6 +42,13 @@ public protocol LinuxThumbnailBus: PortalWorkspaceBus {
 final class LinuxFileThumbnails {
     typealias Schedule = (TimeInterval, @escaping () -> Void) -> Void
 
+    private struct Job: Hashable {
+        let request: LinuxThumbnailRequest
+        let modified: Int
+    }
+
+    private let lock = NSLock()
+    private var waiting: [Job: [(PlatformImage?) -> Void]] = [:]
     private let bus: LinuxThumbnailBus
     private let directory: String
     private let timeout: TimeInterval
@@ -87,13 +94,22 @@ final class LinuxFileThumbnails {
             let smaller = { [self] in cached(lookup, in: LinuxThumbnailFlavor.allCases.reversed().filter { $0.pixels < pixels }) }
             guard let flavor = fitting.first, let mimeType = mimeType(path) else { return answer(smaller()) }
 
+            let request = LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)
+            let job = Job(request: request, modified: modified)
+            let first = lock.withLock {
+                waiting[job, default: []].append(answer)
+                return waiting[job]?.count == 1
+            }
+            guard first else { return }
             let pending = Pending { [self] in
+                let answers = lock.withLock { waiting.removeValue(forKey: job) }
                 work { [self] in
                     let isUnchanged = Self.modificationTime(path) == modified
-                    answer(isUnchanged ? cached(lookup, in: fitting) ?? smaller() : nil)
+                    let image = isUnchanged ? cached(lookup, in: fitting) ?? smaller() : nil
+                    answers?.forEach { $0(image) }
                 }
             }
-            pending.keep(bus.createThumbnail(LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)) { pending.finish() })
+            pending.keep(bus.createThumbnail(request) { pending.finish() })
             schedule(timeout) { pending.finish() }
         }
     }

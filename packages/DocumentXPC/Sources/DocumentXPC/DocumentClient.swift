@@ -206,9 +206,13 @@ public final class DocumentClient {
 
     private func submit<Value>(_ kind: DocumentRequest.Kind, data: Data = Data(), image: CGImage? = nil, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), to worker: Worker, within budget: DocumentBudget? = nil,
                                progress: ((Double) -> Void)? = nil, decode: @escaping (IsolatedMessage) -> Reply<Value>, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
-        guard kind.accepts(bytes: data.count, image: image.map { ($0.width, $0.height) }),
-              image.map({ DocumentLimits.validPixels(width: $0.width, height: $0.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, $0.width * 4)) }) != false else { return deliver(nil, to: completion) }
-        let budget = budget ?? requests, cost = data.count + (image.map(Self.pixelCost) ?? 0)
+        guard kind.accepts(bytes: data.count, image: image.map { ($0.width, $0.height) }) else { return deliver(nil, to: completion) }
+        var bytes = data.count
+        if let image {
+            guard let layout = DocumentPixelLayout(image) else { return deliver(nil, to: completion) }
+            bytes += layout.surfaceBytes + layout.scratchBytes
+        }
+        let budget = budget ?? requests, cost = bytes
         guard budget.reserve(cost) else { return deliver(nil, to: completion) }
         let cancellation = DocumentCancellation(), poison = self.poison, name = self.name
         let finish: (Value?) -> Void = { value in
@@ -252,8 +256,6 @@ public final class DocumentClient {
         return cancellation
     }
 
-    private static func pixelCost(_ image: CGImage) -> Int { image.width * image.height * 4 + DocumentDigest.scratchBytes(image) }
-
     static func surface(_ image: CGImage, space: CGColorSpace) -> IOSurface? {
         DocumentLimits.makeSurface(width: image.width, height: image.height, clear: false, bgra: usesBGRA(image)).flatMap {
             SurfaceBytes.draw(image, in: $0, space: space, DocumentLimits.layout(of: $0)) ? $0 : nil
@@ -262,6 +264,13 @@ public final class DocumentClient {
 
     private static func usesBGRA(_ image: CGImage) -> Bool {
         image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little && (image.alphaInfo == .premultipliedFirst || image.alphaInfo == .noneSkipFirst)
+    }
+}
+
+extension DocumentPixelLayout {
+    init?(_ image: DocumentRecognitionImage) {
+        guard DocumentLimits.validDimensions(width: image.width, height: image.height) else { return nil }
+        self.init(width: image.width, height: image.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4), pageSize: NSPageSize())
     }
 }
 
