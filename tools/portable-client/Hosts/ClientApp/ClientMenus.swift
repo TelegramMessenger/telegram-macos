@@ -24,6 +24,16 @@ final class ClientMenus {
         return Self.kept(screen.value("items").asList ?? [], supported)
     }
 
+    func fieldSettings(findsDates: Bool) -> [Value] {
+        guard let screen = document("input.editable.menu"), screen.send("configure", [.list([]), 0, false, false, false, "", [false, false, false, .bool(findsDates)]]) else { return [] }
+        let settings = (screen.value("plan").fields?["settings"]?.asList ?? []).compactMap { item -> Value? in
+            guard var fields = item.fields, let title = fields["title"]?.asString else { return nil }
+            (fields["title"], fields["id"]) = (.string(app.strings.localized(title)), fields["action"])
+            return .record(LoomRecord(fields))
+        }
+        return Self.kept(settings, [ClientComposer.dateToggle])
+    }
+
     static func name(_ id: Value?) -> String { id?.asString ?? id?.asList?.first?.asString ?? "" }
 
     static func kept(_ items: [Value], _ supported: Set<String>) -> [Value] {

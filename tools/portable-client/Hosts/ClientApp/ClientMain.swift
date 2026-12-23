@@ -432,6 +432,8 @@ final class ClientMain {
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
+        case "fieldSettings":
+            app.choose(menus.fieldSettings(findsDates: ClientComposer.findsDates)) { if $0.asString == ClientComposer.dateToggle { ClientComposer.findsDates.toggle() } }
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
         case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
@@ -479,7 +481,7 @@ final class ClientMain {
 
     private func submit() {
         guard let history, let place else { return }
-        let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted
+        let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted(dates: place.peerId.namespace == Namespaces.Peer.CloudUser)
         if let id = draft.edit?.id {
             guard !formatted.text.isEmpty, history.message(id) != nil else { return showDraft() }
             let _ = (engine.messages.requestEditMessage(messageId: id, text: formatted.text, media: .keep, entities: formatted.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: formatted.entities), richText: nil, inlineStickers: [:])

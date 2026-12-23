@@ -97,6 +97,8 @@ The text field takes input methods, selection, undo and paste from the window ho
 | Ctrl+Shift+X, Ctrl+Shift+M, Ctrl+Shift+P | strikethrough, monospace, spoiler |
 | Ctrl+Shift+N | none |
 
+"Settings" in the menu of the text field holds "Auto-Detect Dates". It is off at first, as in the Mac app. When it is on, a date with a time in a message to a person, such as "tomorrow at 18:30", is sent as a date. The client itself still shows such a date as plain text.
+
 Every paragraph starts at the edge its language starts at, and the Left and Right keys follow the writing direction of the paragraph.
 
 ## Test

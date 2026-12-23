@@ -42,6 +42,30 @@
          let engine = self.engine
          let accountManager = self.accountManager
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
+--- a/Sources/ClientApp/Desktop/EditMenu.swift
++++ b/Sources/ClientApp/Desktop/EditMenu.swift
+@@ -3,7 +3,7 @@
+ 
+ struct EditMenu {
+     enum Command {
+-        case undo, redo, cut, copy, paste, delete, selectAll, copyLink
++        case undo, redo, cut, copy, paste, delete, selectAll, copyLink, settings
+ 
+         static let editing: [Command] = [.undo, .redo, .cut, .copy, .paste, .delete, .selectAll]
+ 
+@@ -17,10 +17,11 @@
+             case .delete: return "Delete"
+             case .selectAll: return "Select All"
+             case .copyLink: return "Copy Link"
++            case .settings: return "Settings"
+             }
+         }
+ 
+-        var opensGroup: Bool { self == .cut || self == .selectAll }
++        var opensGroup: Bool { self == .cut || self == .selectAll || self == .settings }
+     }
+ 
+     static let width = 160.0
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
 @@ -18,6 +18,20 @@
@@ -381,7 +405,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -1963,8 +1992,9 @@
+@@ -1963,12 +1992,14 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -392,8 +416,22 @@
 +        if editor?.canRedo ?? edit.canRedo { enabled.insert(.redo) }
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
++        if editor != nil { enabled.insert(.settings) }
          pressStart = p
-@@ -2476,9 +2506,41 @@
+-        painter.menu = EditMenu(at: p, enabled: enabled, in: size)
++        painter.menu = EditMenu(at: p, commands: EditMenu.Command.editing + (editor == nil ? [] : [.settings]), enabled: enabled, in: size)
+         publish()
+         loom_host_redraw()
+     }
+@@ -1986,6 +2017,7 @@
+         case .paste: loom_host_paste()
+         case .delete: key("delete", modifiers: 0)
+         case .selectAll: key("a", modifiers: 0)
++        case .settings: _ = emitted?("fieldSettings", [])
+         }
+     }
+ 
+@@ -2476,9 +2508,41 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -435,7 +473,7 @@
          if field.element?.kind == .codeField {
              let digits = Self.accepted(field.edit.text, to: field)
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -2815,6 +2877,7 @@
+@@ -2815,6 +2879,7 @@
  
      private func publish() {
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
@@ -443,7 +481,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -3172,6 +3235,7 @@
+@@ -3172,6 +3237,7 @@
          if name == "tab" { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }

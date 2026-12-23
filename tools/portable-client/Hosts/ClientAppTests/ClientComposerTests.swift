@@ -144,6 +144,64 @@ final class ClientComposerTests: XCTestCase {
         XCTAssertEqual(composer.input.string, "Hi ")
     }
 
+    func testTheMenuOfTheFieldTurnsDatesOnForMessagesToPeople() throws {
+        let before = ClientComposer.findsDates
+        ClientComposer.findsDates = false
+        defer { ClientComposer.findsDates = before }
+        let run = try SampleApp(self), strings = run.app.strings
+        try run.tap("settings-close")
+        func toggle(from checked: Bool) throws {
+            try run.tap("draft", button: 1)
+            let window = try XCTUnwrap(run.app.window), opened = try XCTUnwrap(window.openMenu)
+            XCTAssertTrue(opened.enabled.contains(.paste))
+            let row = try XCTUnwrap(opened.rows.first { $0.command == .settings }).frame, center = CGPoint(x: row.midX, y: row.midY)
+            window.down(center, button: 0, clicks: 1, modifiers: 0)
+            window.up(center, button: 0, clicks: 1, modifiers: 0)
+            XCTAssertNil(window.openMenu)
+            let title = strings.localized("InputView.Settings.AutoDetectDates")
+            try run.settle(title) { run.app.window?.value("menu").asList?.last?.fields?["title"]?.asString == title }
+            XCTAssertEqual(run.app.window?.value("menu").asList?.last?.fields?["checked"], .bool(checked))
+            try run.pick(title)
+            XCTAssertEqual(ClientComposer.findsDates, !checked)
+            try run.settle("closed menu") { run.app.window?.value("menu") == .null }
+        }
+        func send(_ text: String, to chat: String) throws -> [MessageTextEntity] {
+            try run.chat(chat)
+            try run.settle("composer") { run.shows("draft") && run.app.window?.value("draft") == "" }
+            try run.tap("draft")
+            run.type(text)
+            try run.tap("send")
+            var sent: Message?
+            try run.settle("the sent message") {
+                let peers = run.chats
+                sent = self.first(run.account.postbox.transaction { transaction in
+                    var found: Message?
+                    for peer in peers {
+                        for namespace in [Namespaces.Message.Cloud, Namespaces.Message.Local] {
+                            transaction.withAllMessages(peerId: peer, namespace: namespace) { message in
+                                if message.text == text { found = message }
+                                return found == nil
+                            }
+                        }
+                    }
+                    return found
+                }) ?? nil
+                return sent != nil
+            }
+            return sent?.textEntitiesAttribute?.entities ?? []
+        }
+        func isDate(_ entity: MessageTextEntity) -> Bool { if case .FormattedDate = entity.type { true } else { false } }
+        XCTAssertEqual(try send("off tomorrow at 18:30", to: "Mira Lindqvist"), [])
+        try toggle(from: false)
+        let found = try send("on tomorrow at 18:30", to: "Mira Lindqvist")
+        XCTAssertEqual(found.map(\.range), [3 ..< 20])
+        XCTAssertTrue(found.allSatisfy(isDate))
+        XCTAssertEqual(try send("group tomorrow at 18:30", to: "Design Review"), [])
+        try toggle(from: true)
+        try run.tap("search", button: 1)
+        XCTAssertEqual(run.app.window?.openMenu?.rows.contains { $0.command == .settings }, false)
+    }
+
     func testRightToLeftParagraphsStartAtTheRightEdge() throws {
         let palette = try Palette(file: nil, name: "Day"), type = Typesetter(palette: palette, images: try Images(icons: nil, media: nil))
         let face = Face(family: Palette.system, size: 13, weight: 400)

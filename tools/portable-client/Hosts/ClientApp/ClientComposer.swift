@@ -6,6 +6,16 @@ import TelegramCore
 
 final class ClientComposer: FieldEditing {
     static let field = "draft"
+    static let dateToggle = "toggleAutomaticDateDetection:"
+    private static let dateSetting = "AutomaticDateDetectionEnabled1TGGrowingTextView"
+
+    static var findsDates: Bool {
+        get { UserDefaults.standard.bool(forKey: dateSetting) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: dateSetting)
+            UserDefaults.standard.synchronize()
+        }
+    }
 
     private static let spanning: Set<NSAttributedString.Key> = [TextInputAttributes.textUrl, TextInputAttributes.textMention, TextInputAttributes.formattedDate, TextInputAttributes.quote, TextInputAttributes.code]
     private static let typed: [NSAttributedString.Key: ChatTextInputStyle] = [TextInputAttributes.bold: .bold, TextInputAttributes.italic: .italic, TextInputAttributes.underline: .underline,
@@ -117,10 +127,39 @@ extension Updated_ChatTextInputState {
         self.init(string: message.text, attributes: message.textEntitiesAttribute.map { chatTextAttributes(from: $0) } ?? [])
     }
 
-    var formatted: ClientFormattedText {
+    var formatted: ClientFormattedText { formatted(dates: false) }
+
+    func formatted(dates: Bool) -> ClientFormattedText {
         let sent = textInputState().subInputState(from: NSRange(location: 0, length: length))
-        return ClientFormattedText(text: sent.inputText, entities: sent.messageTextEntities([]).sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
+        let set = sent.messageTextEntities([]), kept = set.filter { if case .FormattedDate = $0.type { true } else { false } }
+        let found = dates ? sent.messageTextEntities([], extractDates: true).dropFirst(set.count).filter { date in !kept.contains { $0.range.overlaps(date.range) } } : []
+        return ClientFormattedText(text: sent.inputText, entities: (set + found).sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
     }
 }
 
-func appDateLexicon() -> DateLexicon { DateLexicon(languages: [Locale.current.identifier, "en"]) }
+struct ClientDateWords {
+    static let system = ClientDateWords(language: ClientLanguage.system.identifier)
+
+    private let lexicon: DateLexicon
+    #if !canImport(Darwin)
+    private let words: DateWords?
+    #endif
+
+    init(language: String) {
+        lexicon = DateLexicon(languages: [language, "en"])
+        #if !canImport(Darwin)
+        words = try? DateWords(language: language, lexicon: lexicon)
+        #endif
+    }
+
+    func dates(in text: String) -> [ExtractedDate] {
+        #if !canImport(Darwin)
+        if let words { return extractDates(from: text, words: words) }
+        #endif
+        return extractDates(from: text, words: lexicon)
+    }
+}
+
+func extractDates(from text: String, words: ClientDateWords) -> [ExtractedDate] { words.dates(in: text) }
+
+func appDateLexicon() -> ClientDateWords { .system }
