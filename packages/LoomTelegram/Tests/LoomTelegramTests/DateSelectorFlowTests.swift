@@ -59,7 +59,7 @@ final class DateSelectorFlowTests: XCTestCase {
         "DateSelector.Schedule.Repeat.PremiumInfo": "Subscribe to Telegram Premium to schedule repeating messages. [Read More]()",
         "Timer.Never": "Never (timer)",
         "Chat.SuggestPost.Publish.DateConfirm": "Publish %@",
-        "Time.PreciseDate_m1": "Jan %@%@ at %@",
+        "Time.PreciseMediumDate_m1": "Jan %@ at %@",
     ]
 
     private func screen(_ fixture: Fixture, mode: String = "schedule", start: Int?, period: Value = .null, info: String = "", action: String = "", doneTitleKey: String = "") throws -> LoomRuntime {

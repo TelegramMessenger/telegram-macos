@@ -15,9 +15,10 @@ func banOrder() = [
     [banSendInline, "SendInline"], [banSendPolls, "PostPolls"], [banEmbedLinks, "EmbedLinks"], [banEditRank, "EditRank"]
 ]
 
-func adminOrder(group) = group
-    ? [[1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"]]
-    : [[1, "ChangeInfo"], [8, "DeleteMessages"], [16, "BanUsers"], [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"]]
+func adminOrder() = [
+    [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
+    [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"]
+]
 
 func rightName(key, ban) = key == "" ? "" : key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)
     : contains(key, ".") ? l10n(key)
@@ -26,7 +27,7 @@ func rightName(key, ban) = key == "" ? "" : key == "Topics" || key == "Calls" ? 
 func rightLines(order, before, after, prefix, ban) = join(map(filter(order, r => hasBit(after, r[0]) && !hasBit(before, r[0])), r => "\n" + prefix + " " + rightName(r[1], ban)), "")
 
 func rightsDiff(e, ban) {
-    let order = ban ? banOrder() : adminOrder(e.actorGroup)
+    let order = ban ? banOrder() : adminOrder()
     return rightLines(order, e.prevFlags, e.flags, ban ? "-" : "+", ban) + rightLines(order, e.flags, e.prevFlags, ban ? "+" : "-", ban)
 }
 
@@ -130,7 +131,7 @@ func memberSpans(e) {
     let member = e.member
     let username = member.username
     let kind = e.kind == "promotion" && !e.prevCreator && e.creator ? "transfer" : e.kind
-    let record = [...e, "actorGroup": e.actor.group, "kind": kind, "rank": (e.rank ?? "") != "" ? "§rank§" : nil]
+    let record = [...e, "kind": kind, "rank": (e.rank ?? "") != "" ? "§rank§" : nil]
     let sentence = memberMessage(record, "§name§", username ? "§handle§" : "", e.prevRank != e.rank)
     return linkedSentence(sentence, ["name": [peerSpan(member, false)], "handle": [["text": "(@" + username + ")", "link": "peer:" + member.id]], "rank": [plainSpan(e.rank)]], nil)
 }

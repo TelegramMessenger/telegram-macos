@@ -186,6 +186,13 @@ test "month titles omit the year within three months of a year boundary" {
     expect(monthTitle(1768478400, 1794744000) == monthTitle(1768478400, 1768478400))
 }
 
+test "month titles follow the Telegram language" {
+    set(appLocale: ["language": "en"])
+    expect(monthTitle(1760529600, 1760529600) == "October")
+    set(appLocale: ["language": "de"])
+    expect(monthTitle(1760529600, 1760529600) == "Oktober")
+}
+
 test "the scroll date follows the first picture across partial rows and month breaks" {
     set(width: 92, data: ["ready": true, "items": [
         ["id": "p1", "image": true, "timestamp": 1795262400, "month": 1795996800],

@@ -52,3 +52,9 @@ test "the actor and identically named authors are linked by peer id" {
 test "an added member names who added whom" {
     expect(serviceMessage(["kind": "invite", "actor": "Ana", "extra": "Max"]) == "Ana invited Max")
 }
+
+test "admin rights list channel and group rights" {
+    expect(rightsDiff(["prevFlags": 32, "flags": 131078], false) == "\n+ Post Messages\n+ Manage Direct Messages\n+ Edit Messages\n- Add Users")
+    expect(rightsDiff(["prevFlags": 8336, "flags": 0], false) == "\n- Ban Users\n- Pin Messages\n- Manage Topics")
+    expect(plainText(memberSpans(["kind": "promotion", "actor": ["id": "1", "group": false], "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 7])) == "promoted Ana (@a):\n+ Change Info\n+ Post Messages\n+ Edit Messages")
+}

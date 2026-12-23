@@ -56,7 +56,7 @@ test "a single phone row renders the formatted value and copies the original" {
 test "multiple details keep their order and nullable account labels" {
     scenario("multiple")
     expect(element("field.phone").text == "home +15550100")
-    expect(element("field.address").text == "other شارع\n\nالمدينة")
+    expect(element("field.address").text == "Unknown شارع\n\nالمدينة")
     expect(element("field.job_company").text == "job Company")
     expect(element("field.job_title").text == "title Position")
     expect(element("field.social").text == "Social https://example.org")
@@ -66,6 +66,22 @@ test "multiple details keep their order and nullable account labels" {
     expect(element("field.job_company").frame.y < element("field.job_title").frame.y)
     expect(element("field.job_title").frame.y < element("field.social").frame.y)
     expect(element("field.social").frame.y < element("field.im").frame.y)
+}
+
+test "the birthday follows the Telegram language" {
+    set(appLocale: ["language": "de"], card: ["fields": [], "organization": "", "jobTitle": "", "birthday": 1760529600])
+    expect(element("field.birthday").text == "birthday 15. Oktober 2025")
+}
+
+test "own labels of a contact are shown as written and system labels by their name" {
+    expect(fieldLabel("iPhone") == "iPhone")
+    expect(fieldLabel("Summer house") == "Summer house")
+    expect(fieldLabel("_$!<Work>!$_") == "work")
+    expect(fieldLabel("_$!<HomeFAX>!$_") == "home fax")
+    expect(fieldLabel("_$!<WorkFAX>!$_") == "work fax")
+    expect(fieldLabel("_$!<School>!$_") == "other")
+    expect(fieldLabel("") == "other")
+    expect(fieldLabel(nil) == "other")
 }
 
 test "display text trims, turns line separators into newlines and collapses blank line runs" {

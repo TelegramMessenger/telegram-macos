@@ -205,6 +205,11 @@ test "Only a loaded map shows the centered location pin" {
     expect(!element("pin.opt_1").exists)
 }
 
+test "the closing date follows the Telegram language" {
+    set(deadlineDate: 1760529600, appLocale: ["language": "de"])
+    expect(contains(deadlineText(), "15 Okt"))
+}
+
 test "attachment and duration controls open their menus" {
     scenario("tall")
     tap("attach.opt_1")
