@@ -60,6 +60,20 @@ final class ImageDecodeIsolatedTests: XCTestCase {
         XCTAssertEqual(Array(image.pixels.prefix(8)), [2, 20, 30, 255, 6, 20, 30, 255])
     }
 
+    func testFittingAveragesEverySourcePixelOnce() throws {
+        for (width, height, edge) in [(7, 5, 3), (9, 1, 4), (1, 64, 5), (33, 31, 32)] {
+            let source = try XCTUnwrap(DecodedImage(width: width, height: height, pixels: (0 ..< width * height * 4).map { UInt8($0 * 37 % 256) }))
+            let image = ImageDecodeHelperCore.fitted(source, maximumEdge: edge)
+            XCTAssertEqual(max(image.width, image.height), edge)
+            XCTAssertEqual(image.pixels, (0 ..< image.width * image.height * 4).map { index in
+                let x = index / 4 % image.width, y = index / 4 / image.width
+                let rows = y * height / image.height ..< (y + 1) * height / image.height, columns = x * width / image.width ..< (x + 1) * width / image.width
+                let cell = rows.flatMap { row in columns.map { Int(source.pixels[(row * width + $0) * 4 + index % 4]) } }
+                return UInt8((cell.reduce(0, +) + cell.count / 2) / cell.count)
+            })
+        }
+    }
+
     func testAveragesPremultipliedPixelsWhenFitting() {
         let source = DecodedImage(width: 2, height: 2, pixels: [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 255])!
         XCTAssertEqual(ImageDecodeHelperCore.fitted(source, maximumEdge: 1).pixels, [128, 0, 0, 128])

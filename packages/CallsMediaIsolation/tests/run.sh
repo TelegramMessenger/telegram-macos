@@ -8,7 +8,7 @@ trap 'rm -rf "$output"' EXIT
 xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror -fobjc-arc \
     -I"$directory/../include" "$directory/transport_tests.mm" \
     "$directory/../src/CallsMediaTransport.mm" \
-    -framework Foundation -framework IOSurface -framework CoreVideo \
+    -framework Foundation -framework IOSurface \
     -o "$output/transport-tests"
 xcrun clang++ -std=c++20 -O2 -Wall -Wextra -Werror "$directory/reconnect_tests.cpp" -o "$output/reconnect-tests"
 suites=("$output/transport-tests" "$output/reconnect-tests")

@@ -16,7 +16,7 @@ public struct PhotoRequest: Equatable {
     public init?(_ body: Data) {
         var header = body.prefix(Self.headerBytes)
         guard let edge: UInt32 = header.take() else { return nil }
-        self.init(input: Data(body.dropFirst(Self.headerBytes)), maximumEdge: Int(edge))
+        self.init(input: body.dropFirst(Self.headerBytes), maximumEdge: Int(edge))
     }
 
     public func encode() -> Data {

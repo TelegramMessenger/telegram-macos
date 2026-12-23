@@ -94,6 +94,11 @@ final class IsolatedAttachmentTests: XCTestCase {
             decoder.append(IsolatedMessage(Data(whole.dropFirst(10)), attachments: attached(surfaces: 1)))
             XCTAssertThrowsError(try decoder.next { _ in }) { XCTAssertEqual($0 as? IsolatedFrameError, .unexpectedFrame) }
         }
+        var decoder = IsolatedFrameDecoder()
+        decoder.append(IsolatedMessage(Data(whole.dropLast())))
+        XCTAssertNil(try decoder.next { _ in })
+        decoder.append(IsolatedMessage(Data(whole.suffix(1)), attachments: attached(surfaces: 1)))
+        XCTAssertThrowsError(try decoder.next { _ in }) { XCTAssertEqual($0 as? IsolatedFrameError, .unexpectedFrame) }
     }
 
     func testTheHelperRefusesAttachmentsItDidNotDeclare() throws {
