@@ -60,9 +60,44 @@
      init(icons: URL?, media: URL?) throws {
          let isSet = icons?.pathExtension.lowercased() == "lvt"
          iconSet = isSet ? try icons.map(LoomIconCatalog.init(file:)) : nil
+@@ -59,10 +68,11 @@
+         self.media = try media.map { try JSONDecoder().decode([String: String].self, from: Data(contentsOf: $0)) } ?? [:]
+     }
+ 
+-    private func open(_ url: URL) -> UInt32 {
+-        if let known = handles[url.path] { return known }
+-        let id = loom_image_open(url.path)
+-        handles[url.path] = id
++    private func open(_ url: URL, folder: String = "") -> UInt32 {
++        let path = folder.isEmpty ? url.path : url.deletingLastPathComponent().path + folder + url.lastPathComponent
++        if let known = handles[path] { return known }
++        let id = loom_image_open(path)
++        handles[path] = id
+         return id
+     }
+ 
+@@ -129,7 +139,9 @@
+         return file.map { mediaFolder.appendingPathComponent($0) }
+     }
+ 
+-    func picture(_ name: String) -> UInt32? { lookup(name).map(open) }
++    func picture(_ name: String) -> UInt32? { lookup(name).map { open($0) } }
++
++    func moving(_ name: String) -> UInt32? { lookup(name).map { open($0, folder: "/./") } }
+ 
+     func kind(_ name: String) -> LoomContentTransition.Picture {
+         name.isEmpty ? .none : lookup(name) != nil || art(name) == nil ? .hosted : .plain
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -75,6 +75,7 @@
+@@ -57,6 +57,7 @@
+     var embed: ((String, Element, Canvas, CGRect, Radii) -> Bool)?
+     private(set) var wake: Double?
+     private var stands: [String: Stand] = [:]
++    private var menuIcon: (row: Element, since: Double)?
+     var voiceBlobs: UInt64 = 0
+     var reducesMotion = false
+     var trusted = true
+@@ -75,6 +76,7 @@
      var lenses: [ObjectIdentifier: LensGlass] = [:]
      var grouped: Set<ObjectIdentifier> = []
      var flatPanels = 0
@@ -70,7 +105,7 @@
      private(set) var showsGuarded = false
      private var isGuarded = false
      let clock: Clock
-@@ -268,6 +269,11 @@
+@@ -268,6 +270,11 @@
              if press.isMoving { again(1.0 / 60) }
          }
          if let matrix = tilt?.matrix { c.t = matrix.then(c.t) }
@@ -82,7 +117,7 @@
          let resting = c.t
          if !swells.isEmpty, let press = pressState(e) { c.t = Self.swell(press.scale, frame.size).then(c.t) }
          let bounds = CGRect(origin: .zero, size: frame.size)
-@@ -331,6 +337,14 @@
+@@ -331,6 +338,14 @@
                  particleOverlay(e, c, bounds)
              }
          }
@@ -97,7 +132,7 @@
          if !leaf {
              if look.groups, glass.enabled { group(e, c) }
              let scrolls = e.kind.isScroll
-@@ -391,6 +405,16 @@
+@@ -391,6 +406,16 @@
              }
              drawChildren(e, c, visible)
          }
@@ -114,7 +149,7 @@
          paintBorder?()
      }
  
-@@ -667,6 +691,10 @@
+@@ -667,6 +692,10 @@
              c.fill(bounds, radii, palette.ink(.token("elevatedBackground"), "card").faded(0.9))
              return
          }
@@ -125,7 +160,7 @@
          let coat = panel(fields)
          if fields["shadow"]?.isTruthy ?? true { c.shadow(bounds, radii, dx: 0, dy: 1, blur: 6, Ink(0, 0, 0, 0.12)) }
          c.fill(bounds, radii, coat.fill, border: coat.line == nil ? 0 : 0.5, borderInk: coat.line ?? Ink.clear)
-@@ -1064,6 +1092,15 @@
+@@ -1064,6 +1093,15 @@
          return made
      }
  
@@ -141,25 +176,45 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          switch stand(name) {
          case .empty: break
-@@ -1079,6 +1116,8 @@
+@@ -1079,6 +1117,21 @@
  
      static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
  
 +    static func takesColor(_ name: String) -> Bool { name.hasPrefix("lottie:") && name.split(separator: ":").dropFirst(2).contains { $0 == "menu" || $0 == "tint" } }
 +
++    private func menuFrame(_ e: Element, _ name: String) -> (id: UInt32, time: Double)? {
++        guard let row = target(e), !row.style.disabled, let hovered, below(row, hovered), let id = images.moving(name) else {
++            if menuIcon?.row === target(e) { menuIcon = nil }
++            return nil
++        }
++        let end = loom_image_duration(id) - 1.0 / 60
++        guard end > 0 else { return nil }
++        if menuIcon?.row !== row { menuIcon = (row, time) }
++        let shown = time - (menuIcon?.since ?? time)
++        if shown < end { again(1.0 / 60) }
++        return (id, min(shown, end))
++    }
++
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
          if embed?(name, e, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -1093,7 +1132,7 @@
+@@ -1093,10 +1146,11 @@
              return
          }
          let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
 -        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint)) {
-+        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
-             placeholder(name, c, rect, radii)
-         }
-         if loom_image_duration(id) > 0, loom_image_frame_count(id) > 1 { again(1.0 / 60) }
-@@ -1223,7 +1262,7 @@
+-            placeholder(name, c, rect, radii)
+-        }
+-        if loom_image_duration(id) > 0, loom_image_frame_count(id) > 1 { again(1.0 / 60) }
++        let picture = Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode)
++        let tint = palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil)), isMenu = name.hasPrefix("lottie:") && name.hasSuffix(":menu")
++        if isMenu, let frame = menuFrame(e, name), c.image(frame.id, rect, picture: picture, radii, time: frame.time, tint: tint) { return }
++        if !c.image(id, rect, picture: picture, radii, time: isMenu ? 0 : time, tint: tint) { placeholder(name, c, rect, radii) }
++        if !isMenu, loom_image_duration(id) > 0, loom_image_frame_count(id) > 1 { again(1.0 / 60) }
+     }
+ 
+     private func divider(_ e: Element, _ c: Canvas, _ slot: CGRect, _ animated: Ink?) {
+@@ -1223,7 +1277,7 @@
          guard let peaks = e.style.peaks.asList, !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)

@@ -33,7 +33,7 @@ VStack(spacing: 0) {
         VStack(spacing: 0) {
             HStack(spacing: 8, alignment: .center) {
                 Label(text: picking, role: "headline").lineLimit(1).fillWidth()
-                IconAction(image: "icon.modalClose", size: 32).accessibility(l10n("Navigation.Close"), role: "button").id("calendar-close")
+                BarButton(image: "icon.modalClose").accessibility(l10n("Navigation.Close"), role: "button").id("calendar-close")
                     .onTap { emit("calendarClosed") }
             }.padding(leading: 18, trailing: 10).frame(height: 44).fillWidth()
             Media("screen:calendar").fillWidth().frame(height: 300).id("calendar")

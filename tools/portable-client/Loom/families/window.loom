@@ -58,6 +58,10 @@ component ListCard(trailing = 1) {
     }.padding(h: pageInset)
 }
 
+component BarButton(image, size = 32, enabled = true) {
+    ImageButton(image: image, width: size, height: size, enabled: enabled).cornerRadius(size / 2, curve: "circular").hoverColor("track")
+}
+
 component SettingsRootEditButton() {
     let title = l10n("Navigation.Edit")
     TextButtonFrame(title: title) {
@@ -90,7 +94,7 @@ component AccountCover(active, rounded, story = false, next = "") {
             Icon(name: next).flipsForRightToLeft().alignSelf(.trailing).margin(trailing: 15)
         }
         if true { slot avatar(60, 16) { } }
-    }.hoverColor(active ? "accentSelect" : "track").margin(h: 12)
+    }.hoverColor(active ? "accentSelect" : "track").margin(h: 12, bottom: 10)
 }
 
 let peerRowHover = "track@0.5"
