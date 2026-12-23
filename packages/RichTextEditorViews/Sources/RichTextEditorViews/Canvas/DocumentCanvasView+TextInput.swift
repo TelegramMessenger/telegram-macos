@@ -64,7 +64,7 @@ extension DocumentCanvasSession {
             let rightLink = location < storage.length ? storage.attribute(.link, at: location, effectiveRange: nil) : nil
             if !linkValuesEqual(leftLink, rightLink) {
                 attrs.removeValue(forKey: .link)
-                attrs[.foregroundColor] = editorAppearance.defaultForeground
+                attrs[.foregroundColor] = editorAppearance.unlinkedForeground(for: region.ref)
             }
         }
         return applyPendingFormat(to: attrs)
