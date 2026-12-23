@@ -88,9 +88,18 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
         let space = HTMLTwidgetTableSpace(table, engine: engine)
         spaces[key] = space
         space.feed.policy.pauseVelocity = UserDefaults.standard.bool(forKey: pauseWhileScrollingKey) ? 900 : 0
-        space.feed.watchMemoryPressure()
+        watchMemoryPressure(for: engine)
         space.feed.attach(space)
         return space
+    }
+
+    private static var pressure: [Bool: PlatformObservation] = [:]
+
+    private static func watchMemoryPressure(for engine: HTMLRenderEngine) {
+        guard pressure[engine == .webKit] == nil else { return }
+        pressure[engine == .webKit] = Platform.current.memoryPressure.observe(on: .main) { [feed = feed(for: engine)] in
+            feed.memoryPressure(critical: $0 == .critical)
+        }
     }
 
     private init(_ table: HTMLTwidgetHistory, engine: HTMLRenderEngine) {

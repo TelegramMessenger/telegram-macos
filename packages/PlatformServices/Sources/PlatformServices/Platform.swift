@@ -47,6 +47,7 @@ public protocol PlatformServicing: AnyObject {
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
     var power: PlatformPower { get }
+    var memoryPressure: PlatformMemoryPressure { get }
     var searchIndex: PlatformSearchIndex { get }
 
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
@@ -76,6 +77,7 @@ public extension PlatformServicing {
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
     var power: PlatformPower { UnknownPower() }
+    var memoryPressure: PlatformMemoryPressure { UnknownMemoryPressure() }
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
