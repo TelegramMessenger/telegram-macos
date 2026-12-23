@@ -7,7 +7,7 @@ import CoreImage
 final class QRCodeEncoderTests: XCTestCase {
     func testKnownCode() throws {
         let code = try XCTUnwrap(QRCodeEncoder("https://t.me/telegram", correction: .quartile))
-        let rows = (0 ..< code.size).map { y in String((0 ..< code.size).map { x in code[x, y] ? "#" : "." }) }
+        let rows = (0 ..< code.size).map { y in String((0 ..< code.size).map { x in code[x, y] ? Character("#") : Character(".") }) }
         XCTAssertEqual(rows, [
             "#######..#######.#.##.#######",
             "#.....#..#...#.#...#..#.....#",

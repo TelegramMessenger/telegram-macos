@@ -19,7 +19,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "BoundedInflate"),
-        .target(name: "BoundedInflateNative", dependencies: [.target(name: "Zlib", condition: .when(platforms: [.linux]))]),
+        .target(name: "BoundedInflateNative", dependencies: [
+            .target(name: "Zlib", condition: .when(platforms: [.linux])),
+            .target(name: "BoundedInflate", condition: .when(platforms: [.windows])),
+        ]),
         .target(name: "BoundedMemoryNative", linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface")]),
         .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))]),
         .target(name: "ContentDigest"),

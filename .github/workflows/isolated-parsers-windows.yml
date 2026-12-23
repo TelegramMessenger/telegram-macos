@@ -1,15 +1,18 @@
 name: Isolated parsers on Windows
 
 # Runs untrusted pull request code: hosted runner, no secrets, read-only token,
-# no persisted credentials. The covered suites are listed in tools/test-linux-parsers.
+# no persisted credentials. The covered suites are listed in tools/test-linux-parsers,
+# the packages that build whole in tools/test-linux-packages.json.
 on:
   pull_request:
     branches: [loom]
     paths:
       - 'packages/*XPC/**'
       - 'packages/ApiCredentials/**'
+      - 'packages/AssistantStudio/**'
       - 'packages/AvatarEditorUI/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/BroadcastPlayback/**'
       - 'packages/ChatCore/**'
       - 'packages/ChatDrawnRows/**'
       - 'packages/ChatExportUI/**'
@@ -20,30 +23,40 @@ on:
       - 'packages/ChatModeTypes/**'
       - 'packages/ColorPalette/**'
       - 'packages/CurrencyFormat/**'
+      - 'packages/DataUsageUI/**'
       - 'packages/EntertainmentUI/**'
+      - 'packages/FeatureScreensUI/**'
       - 'packages/FoundationUtils/**'
       - 'packages/GalleryUI/**'
       - 'packages/HLSPlayback/**'
+      - 'packages/HiddenChats/**'
       - 'packages/HTMLBubbles/**'
       - 'packages/HotKey/**'
       - 'packages/ImageCanvasUI/**'
       - 'packages/ImageDecodePortable/**'
       - 'packages/InputTextView/**'
+      - 'packages/InputView/**'
       - 'packages/InstantPageRendering/**'
+      - 'packages/InstantPageUI/**'
       - 'packages/LottiePlayer/**'
       - 'packages/MediaDecodeXPC/**'
       - 'packages/MediaRecorder/**'
       - 'packages/ModelPreviewUI/**'
+      - 'packages/NeuralActivityViews/**'
       - 'packages/NumberPluralization/**'
       - 'packages/PeerInfoUI/**'
+      - 'packages/RingBuffer/**'
+      - 'packages/SettingsUI/**'
       - 'packages/StatisticsUI/**'
       - 'packages/Strings/**'
       - 'packages/Svg/**'
       - 'packages/SwiftMath/**'
       - 'packages/TelegramCallsCore/**'
+      - 'packages/TelegramIconsTheme/**'
       - 'packages/TelegramMedia/**'
       - 'packages/TelegramMediaImages/**'
       - 'packages/UniqueGiftRenderer/**'
+      - 'packages/WalletUI/**'
       - 'packages/WebAppUI/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
@@ -58,6 +71,8 @@ on:
       - 'submodules/*'
       - 'tools/loom-bindings'
       - 'tools/loom_app_data.py'
+      - 'tools/test-linux-packages'
+      - 'tools/test-linux-packages.json'
       - 'tools/test-linux-parsers'
       - '.github/workflows/isolated-parsers-windows.yml'
 
@@ -102,3 +117,26 @@ jobs:
           fi
       - name: Build and test
         run: python tools/test-linux-parsers --shard ${{ matrix.shard }} --shards 4
+
+  packages:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main, 2026-10-29
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Build whole packages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet --depth 1 origin "$BASE_SHA"
+          python tools/test-linux-packages --base "$BASE_SHA"
