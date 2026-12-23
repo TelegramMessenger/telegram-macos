@@ -84,9 +84,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Devilumen](https://github.com/Devilumen) | 403 | Core | 18 | 8 | 3 |
 | 46 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 47 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 48 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
-| 49 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 50 | [@egoritak](https://github.com/egoritak) | 335 | Core | 8 | 4 | – |
+| 48 | [@egoritak](https://github.com/egoritak) | 373 | Core | 9 | 4 | – |
+| 49 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
+| 50 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 51 | [@RealMidnightman](https://github.com/RealMidnightman) | 325 | Core | 5 | 5 | – |
 | 52 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 53 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
