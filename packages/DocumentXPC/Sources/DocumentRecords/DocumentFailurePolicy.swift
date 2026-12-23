@@ -10,6 +10,7 @@ public struct DocumentFailurePolicy {
     }
 
     public static let maximumEntries = 4096
+    public static let maximumLegacyBytes = 1 + maximumEntries * 32
     private let store: Store?
     private var poisoned = Set<Data>()
     private var order: [Data] = []
@@ -29,7 +30,7 @@ public struct DocumentFailurePolicy {
     }
 
     public static func acceptsLegacySize(_ size: Int64) -> Bool {
-        size >= 1 && size <= 1 + maximumEntries * 32 && (size - 1) % 32 == 0
+        size >= 1 && size <= maximumLegacyBytes && (size - 1) % 32 == 0
     }
 
     public mutating func importLegacy(_ bytes: [UInt8]) -> Bool {

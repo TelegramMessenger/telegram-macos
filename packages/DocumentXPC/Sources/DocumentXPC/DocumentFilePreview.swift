@@ -1,5 +1,4 @@
 import BoundedMemory
-import Darwin
 import DocumentRecords
 import Foundation
 import PlatformServices
@@ -19,28 +18,9 @@ public enum DocumentFilePreview {
     static func read(_ url: URL, formatHint: String? = nil) -> (data: Data, format: String)? {
         let ext = (formatHint ?? url.pathExtension).lowercased()
         guard url.isFileURL, requiresIsolation(extension: ext) else { return nil }
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else { return nil }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0 else { return nil }
-        let file: Int32
-        let format: String
-        if info.st_mode & S_IFMT == S_IFDIR, ext == "rtfd" {
-            file = openat(descriptor, "TXT.rtf", O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-            format = "rtf"
-        } else {
-            file = dup(descriptor)
-            format = ext
-        }
-        guard file >= 0 else { return nil }
-        defer { close(file) }
-        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_size > 0, info.st_size <= DocumentTextPolicy.maximumInputBytes else { return nil }
-        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: false)
-        let data = handle.readData(ofLength: DocumentTextPolicy.maximumInputBytes + 1)
-        guard !data.isEmpty, data.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
-        return (data, format)
+        let member = ext == "rtfd" ? "TXT.rtf" : nil
+        guard let file = Platform.current.regularFiles.readFile(url, member: member, maximumBytes: DocumentTextPolicy.maximumInputBytes) else { return nil }
+        return (Data(file.bytes), file.isMember ? "rtf" : ext)
     }
 
     @discardableResult
