@@ -71,9 +71,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 33 | [@roxyash](https://github.com/roxyash) | 538 | Core | 12 | 4 | 6 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
-| 35 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 36 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 37 | [@Breakdownx](https://github.com/Breakdownx) | 479 | Core | 12 | 5 | 3 |
+| 35 | [@Breakdownx](https://github.com/Breakdownx) | 529 | Core | 13 | 6 | 3 |
+| 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 37 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 474 | Core | 10 | 5 | – |
 | 40 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
