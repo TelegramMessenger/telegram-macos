@@ -15,8 +15,6 @@ public struct MacRasterLayout {
 }
 
 public enum MacRaster {
-    public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
-
     public static func image(width: Int, height: Int, space: CGColorSpace, _ layout: MacRasterLayout = .rgba, bytesPerRow: Int = 0, draw: (CGContext) -> Void) -> CGImage? {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: layout.bits, bytesPerRow: bytesPerRow, space: space, bitmapInfo: layout.info) else { return nil }
         draw(context)
@@ -29,6 +27,8 @@ public enum MacRaster {
         context.textPosition = position
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
     }
+
+    public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
 }
 
 public extension CGImage {
