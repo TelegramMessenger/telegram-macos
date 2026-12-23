@@ -8,8 +8,8 @@ public struct WindowsDisplayLayout: Equatable {
 
     public init(_ monitors: [WindowsMonitor]) {
         let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty })
-        let origins = Self.origins(monitors)
-        let ids = Self.displayIDs(monitors)
+        let origins = DesktopDisplayGeometry.origins(monitors.map { (CGRect(x: $0.bounds.left, y: $0.bounds.top, width: $0.bounds.width, height: $0.bounds.height), $0.scale) })
+        let ids = DesktopDisplayGeometry.displayIDs(monitors.map(\.devicePath))
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
         self.monitors = monitors
         screens = monitors.indices.map { index in
@@ -54,68 +54,9 @@ public struct WindowsDisplayLayout: Equatable {
         return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
     }
 
-    private static func displayIDs(_ monitors: [WindowsMonitor]) -> [UInt32] {
-        var ids = [UInt32](repeating: 0, count: monitors.count)
-        var used: Set<UInt32> = []
-        for index in monitors.indices.sorted(by: { monitors[$0].devicePath < monitors[$1].devicePath }) {
-            var id = monitors[index].devicePath.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
-            while !used.insert(id).inserted { id &+= 1 }
-            ids[index] = id
-        }
-        return ids
-    }
-
     private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, topY: CGFloat) -> CGRect {
         PlatformScreen.logicalFrame(left: CGFloat(rect.left - monitor.bounds.left), bottom: CGFloat(rect.bottom - monitor.bounds.top),
                                     width: CGFloat(rect.width), height: CGFloat(rect.height), topY: topY, origin: origin, scale: monitor.scale)
     }
 
-    /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.
-    private static func origins(_ monitors: [WindowsMonitor]) -> [CGPoint] {
-        guard let primary = monitors.first else { return [] }
-        var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = .zero
-        var reached = [0]
-        var deferredCorners: [(index: Int, origin: CGPoint)] = []
-        var next = 0
-        while next < reached.count {
-            let parent = reached[next]
-            next += 1
-            guard let origin = origins[parent] else { continue }
-            for child in monitors.indices where origins[child] == nil {
-                guard let offset = offset(of: monitors[child], from: monitors[parent]) else { continue }
-                let position = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
-                let contact = monitors[parent].bounds.intersection(monitors[child].bounds)
-                if contact.width == 0 && contact.height == 0 {
-                    deferredCorners.append((child, position))
-                    continue
-                }
-                origins[child] = position
-                reached.append(child)
-            }
-            if next == reached.count, let corner = deferredCorners.first(where: { origins[$0.index] == nil }) {
-                origins[corner.index] = corner.origin
-                reached.append(corner.index)
-            }
-        }
-        return monitors.indices.map { index in
-            let bounds = monitors[index].bounds
-            return origins[index] ?? CGPoint(x: CGFloat(bounds.left - primary.bounds.left) / primary.scale,
-                                             y: CGFloat(bounds.top - primary.bounds.top) / primary.scale)
-        }
-    }
-
-    private static func offset(of child: WindowsMonitor, from parent: WindowsMonitor) -> CGPoint? {
-        let (a, b) = (parent.bounds, child.bounds)
-        func along(_ distance: Int) -> CGFloat { CGFloat(distance) / (distance < 0 ? child.scale : parent.scale) }
-        if a.top <= b.bottom, b.top <= a.bottom {
-            if b.left == a.right { return CGPoint(x: CGFloat(a.width) / parent.scale, y: along(b.top - a.top)) }
-            if b.right == a.left { return CGPoint(x: -CGFloat(b.width) / child.scale, y: along(b.top - a.top)) }
-        }
-        if a.left <= b.right, b.left <= a.right {
-            if b.top == a.bottom { return CGPoint(x: along(b.left - a.left), y: CGFloat(a.height) / parent.scale) }
-            if b.bottom == a.top { return CGPoint(x: along(b.left - a.left), y: -CGFloat(b.height) / child.scale) }
-        }
-        return nil
-    }
 }
