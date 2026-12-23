@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import PlatformServices
 
@@ -13,30 +12,11 @@ struct AIFloatingExternalWindow {
     static let minimumSize = NSSize(width: 80, height: 60)
 
     static func resolve(number: Int) -> AIFloatingExternalWindow? {
-        guard number > 0, let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first else {
-            return nil
-        }
-        return make(number: number, info: info, ownPid: getpid(), primaryHeight: Platform.current.screens.primary?.frame.height ?? 0) { pid in
-            guard let app = Platform.current.workspace.runningApplication(processIdentifier: pid), app.canActivate else {
-                return nil
-            }
-            return (app.localizedName, app.bundleIdentifier)
-        }
-    }
-
-    static func make(number: Int, info: [String: Any], ownPid: pid_t, primaryHeight: CGFloat, app: (pid_t) -> (name: String?, bundleId: String?)?) -> AIFloatingExternalWindow? {
-        guard (info[kCGWindowLayer as String] as? Int) == 0, let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != ownPid else {
-            return nil
-        }
-        guard let bounds = info[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= minimumSize.width, rect.height >= minimumSize.height else {
-            return nil
-        }
-        guard let owner = app(pid), let name = owner.name ?? info[kCGWindowOwnerName as String] as? String, !name.isEmpty else {
-            return nil
-        }
-        let title = (info[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let frame = NSRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
-        return AIFloatingExternalWindow(number: number, pid: pid, appName: name, bundleId: owner.bundleId, title: title, frame: frame)
+        guard let info = Platform.current.screens.windowInfo(number: number), info.layer == 0, info.processIdentifier != getpid(),
+              info.frame.width >= minimumSize.width, info.frame.height >= minimumSize.height,
+              let app = Platform.current.workspace.runningApplication(processIdentifier: info.processIdentifier), app.canActivate,
+              let name = app.localizedName ?? info.ownerName, !name.isEmpty else { return nil }
+        return AIFloatingExternalWindow(number: number, pid: info.processIdentifier, appName: name, bundleId: app.bundleIdentifier, title: info.title, frame: info.frame)
     }
 
     var key: String {
