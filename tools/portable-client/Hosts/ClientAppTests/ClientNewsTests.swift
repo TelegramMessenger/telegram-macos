@@ -371,9 +371,9 @@ final class ClientNewsTests: XCTestCase {
                 try run.settle("contact") { run.shows(id) }
                 try run.tap(id)
             }
-            try run.settle("recipient") { run.history?.peerId == mira }
-            XCTAssertEqual(window.value("draft"), "https://example.org")
-            XCTAssertEqual(window.value("sharing"), "")
+            try run.settle(search ? "draft from search" : "draft from contacts") {
+                run.history?.peerId == mira && window.value("draft") == "https://example.org" && window.value("sharing") == ""
+            }
             XCTAssertNil(run.app.screens["news"])
         }
     }
