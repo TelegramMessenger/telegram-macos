@@ -60,8 +60,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 26 | [@Sspozi](https://github.com/Sspozi) | 534 | Core | 17 | 4 | – |
-| 27 | [@markovvii](https://github.com/markovvii) | 528 | Core | 21 | 1 | 121 |
+| 26 | [@markovvii](https://github.com/markovvii) | 578 | Core | 22 | 2 | 121 |
+| 27 | [@Sspozi](https://github.com/Sspozi) | 534 | Core | 17 | 4 | – |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 29 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 30 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
