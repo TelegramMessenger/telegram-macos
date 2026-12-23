@@ -23,6 +23,7 @@ final class ClientFolderSettings {
     static let icons = "settings.folders.icon"
     private static let kinds: Set<String> = ["contacts", "bots", "groups", "channels"]
 
+    weak var bar: ClientFolders?
     weak var pages: ClientPages? { didSet { sharing.pages = pages } }
     let sharing: ClientFolderSharing
     private let account: Account
@@ -67,12 +68,14 @@ final class ClientFolderSettings {
     func startEditor(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { backend.startFolderEditor(call, emit) }
 
     func save(_ call: LoomCall) { backend.saveFolderEditor(call) }
+    func allMuted(_ id: String, _ call: LoomCall) { backend.checkFoldersSidebarAllMuted(id, call) }
 
     func perform(_ request: LoomActionRequest, _ call: LoomCall) -> Bool {
-        guard ["folders.", "folderEditor."].contains(where: request.operation.rawValue.hasPrefix) else { return false }
-        switch request.fields {
-        case .foldersSetSidebar(on: true): pages?.unavailable()
-        default: backend.performFoldersAction(request, call)
+        guard ["folders.", "foldersSidebar.", "folderEditor."].contains(where: request.operation.rawValue.hasPrefix) else { return false }
+        if case let .foldersSidebarMove(from, to) = request.fields {
+            bar?.move(from, to)
+        } else {
+            backend.performFoldersAction(request, call)
         }
         return true
     }
@@ -92,6 +95,7 @@ final class ClientFolderSettings {
     }
 
     private func act(_ action: String, _ filter: ChatListFilter) {
+        if action == "editFolders" { pages?.section(screen: Self.list); return }
         guard case let .filter(_, _, _, data) = filter else { return }
         switch action {
         case "edit": open(filter, isNew: false)
@@ -184,9 +188,9 @@ final class ClientFolderSettings {
             pickIcon: { [weak self] _, _, done in self?.pickIcon(done) },
             selectPeers: { [weak self] selected, offered, limit, include, _, done in self?.select(selected, offered, limit, include, done) },
             initialEditor: { [weak self] _ in self?.opened },
-            sidebarEntry: { _, _ in nil },
-            sidebarSelect: { _, _, _ in },
-            sidebarEdit: { _ in }
+            sidebarEntry: { [weak self] _, id in self?.bar?.entry(id) },
+            sidebarSelect: { [weak self] filter, _, _ in self?.bar?.open(filter.id) },
+            sidebarEdit: { [weak self] _ in self?.pages?.section(screen: Self.list) }
         )
     }
 

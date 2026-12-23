@@ -93,7 +93,7 @@ final class ClientMain {
             self?.chats?.enter(.folder(id))
         }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
-        let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
+        let chats = try ClientChats(app, client: pages.account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) })
         self.chats = chats
         attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }

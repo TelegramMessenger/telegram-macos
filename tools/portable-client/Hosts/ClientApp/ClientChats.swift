@@ -29,7 +29,8 @@ final class ClientChats {
     private var supported: Set<String> = []
     private var chosen: ((Value) -> Void)?
 
-    init(_ app: ClientApp, account: Account, media: ClientMedia, avatars: ClientAvatars, open: @escaping (PeerAndThreadId, _ isForum: Bool) -> Void, menu: @escaping (PeerAndThreadId) -> Void, folderMenu: @escaping (ChatListFilter) -> Void) throws {
+    init(_ app: ClientApp, client: ClientAccount, media: ClientMedia, avatars: ClientAvatars, open: @escaping (PeerAndThreadId, _ isForum: Bool) -> Void, menu: @escaping (PeerAndThreadId) -> Void) throws {
+        let account = client.account
         (self.app, self.account, self.avatars) = (app, account, avatars)
         let topics = ClientTopics(app, account: account, media: media)
         self.topics = topics
@@ -37,7 +38,7 @@ final class ClientChats {
         let source = ClientSource(["head": [], "pinned": [], "rest": [["id": "loading", "kind": "loading"]]])
         self.source = source
         var page: () -> Void = {}, offer: ([Value]) -> Void = { _ in }, tap: (String, Bool) -> Void = { _, _ in }, choose: (Int32) -> Void = { _ in }
-        folders = try ClientFolders(app, account: account, media: media, open: { choose($0) }, menu: folderMenu)
+        folders = try ClientFolders(app, client: client, media: media) { choose($0) }
         let measure = ClientMeasure()
         screen = try app.screen("chatlist.list", background: "card", libraries: { libraries in
             measure.install(libraries)
@@ -128,7 +129,8 @@ final class ClientChats {
     }
 
     private func refold() {
-        app.show(["folders": .bool(!folders.tabs.isEmpty)])
+        if app.screens["folders"] !== folders.screen { app.place(folders.screen, "folders") }
+        app.show(["folders": .bool(!folders.tabs.isEmpty), "sidebar": .bool(folders.sidebar)])
         if places.folder != 0, !folders.tabs.contains(where: { $0.filter.id == places.folder }) { go { $0.leaveFolder() } }
     }
 

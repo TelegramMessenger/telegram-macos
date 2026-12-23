@@ -408,6 +408,7 @@ final class ClientAccount: LoomAppDataBackend {
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             finish(engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .folderEditorSave: folders.save(call)
+        case .foldersSidebarAllMuted(let id): folders.allMuted(id, call)
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
         case let .applyLanguage(code): finish(preferences.applyLanguage(code)) { $0 }
         case let .removeNotificationTone(id): categories.remove(id, call)

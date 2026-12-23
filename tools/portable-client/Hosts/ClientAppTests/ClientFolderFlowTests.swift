@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -68,6 +69,90 @@ final class ClientFolderFlowTests: XCTestCase {
         try sample.tap("folder.0")
         try sample.settle("all chats") { sample.chats.count > 10 }
         XCTAssertFalse(sample.chats.contains(lena))
+    }
+
+    private func sidebar() throws -> SampleApp {
+        let sample = try start()
+        try sample.tap("folder.2")
+        try sample.settle("Work") { sample.chats.count == 3 }
+        try sample.tap("folder.0", button: 1)
+        try sample.tap("Edit Folders")
+        try sample.tap("left")
+        try sample.settle("the sidebar") { sample.shows("folders.edit") && sample.page?.value("data").fields?["sidebar"] == true }
+        try sample.leave()
+        return sample
+    }
+
+    func testChangingTheFolderBarKeepsTheFolderAndLiveCounts() throws {
+        let sample = try sidebar()
+        let saved = try XCTUnwrap(first(chatListFolderSettings(sample.account.postbox)))
+        XCTAssertTrue(saved.sidebar && saved.interacted)
+        XCTAssertEqual(Set(sample.chats), [tomas, group, forum])
+        let work = try XCTUnwrap(sample.app.window?.accessNodes().first { $0.element.style.id == "folder.2" })
+        XCTAssertEqual(work.role, .button)
+        XCTAssertTrue(work.label.hasPrefix("Work\n"))
+        XCTAssertEqual(work.value, sample.app.strings.localized("VoiceOver.Common.Selected"))
+        XCTAssertEqual(sample.texts("folder.badge.2").last, "3")
+        try sample.tap("chat-\(group.toInt64())", button: 1)
+        try sample.tap("Mark As Read")
+        try sample.settle("the new count") { sample.texts("folder.badge.2").last == "2" }
+        try sample.tap("folder.4")
+        try sample.settle("unread chats") { Set(sample.chats) == [self.tomas, self.forum] }
+        XCTAssertEqual(sample.element("folder.2")?.style.accessibilityValue.asString, "")
+        try sample.tap("folders.edit")
+        try sample.tap("top")
+        try sample.settle("the tabs") { !sample.shows("folders.edit") && sample.shows("folder.4") }
+        try sample.leave()
+        XCTAssertEqual(first(chatListFolderSettings(sample.account.postbox))?.sidebar, false)
+        XCTAssertEqual(Set(sample.chats), [tomas, forum])
+        XCTAssertEqual(sample.texts("folder.4").last, "2")
+    }
+
+    func testSidebarFollowsTheChatListAfterChoosingItInSettings() throws {
+        let sample = try SampleApp(self)
+        try sample.open("filters", "Chat Folders")
+        try sample.tap("left")
+        try sample.settle("the saved choice") { sample.page?.value("data").fields?["sidebar"] == true }
+        try sample.leave()
+        try sample.tap("settings-close")
+        try sample.settle("the sidebar") { sample.shows("folders.edit") }
+        try sample.tap("folder.2")
+        try sample.settle("Work") { sample.chats.count == 3 }
+        for (open, close) in [("search", "search-close"), ("contacts-open", "contacts-close")] {
+            try sample.tap(open)
+            try sample.settle(open) { sample.shows(close) && !sample.shows("folders") }
+            try sample.tap(close)
+            try sample.settle("back to Work") { sample.shows("folders.edit") && sample.chats.count == 3 }
+        }
+    }
+
+    func testMovingThenRemovingTheSelectedSidebarFolder() throws {
+        let sample = try sidebar()
+        let bar = try XCTUnwrap(sample.app.screens["folders"])
+        let (loop, row) = try XCTUnwrap(sample.element("folder.2")?.reorderableRow)
+        let from = try XCTUnwrap(loop.reorderIndex(of: row))
+        let last = try XCTUnwrap(sample.element("folder.4")?.reorderableRow?.row)
+        let to = try XCTUnwrap(loop.reorderIndex(of: last))
+        XCTAssertTrue(bar.runtime.moveRow(loop, from: from, to: to))
+        bar.relayout()
+        bar.runtime.performMove(loop, from: from, to: to)
+        let engine = sample.app.main!.engine
+        try sample.settle("moved Work") { bar.value("m").fields?["rows"]?.asList?.last?.fields?["id"] == "2" }
+        XCTAssertEqual(first(engine.peers.updatedChatListFilters())?.map(\.id), [0, 3, 4, 2])
+        XCTAssertEqual(bar.value("selectedElementId"), "folder.2")
+        let _ = engine.peers.updateChatListFiltersInteractively { $0.filter { $0.id != 2 } }.start()
+        try sample.settle("all chats") { sample.chats.contains(self.mira) && bar.value("selectedElementId") == "folder.0" }
+        let _ = engine.peers.updateChatListFiltersInteractively { _ in [] }.start()
+        try sample.settle("no folders") { !sample.shows("folders") && !sample.shows("folders.edit") }
+    }
+
+    func testSidebarFolderMenuOpensTheEditorFromTheKeyboard() throws {
+        let sample = try sidebar()
+        try sample.tap("folder.2", button: 1)
+        try sample.settle("the folder menu") { sample.app.window?.hostMenu != nil }
+        sample.press("down")
+        sample.press("enter")
+        try sample.settle("the folder editor") { sample.title == "Folder" && sample.shows("inc.\(self.forum.toInt64())") }
     }
 
     func testADraggedFolderKeepsItsNewPlace() throws {

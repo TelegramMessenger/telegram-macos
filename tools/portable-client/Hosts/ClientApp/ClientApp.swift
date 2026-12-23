@@ -154,7 +154,7 @@ final class ClientApp {
         levels.removeAll()
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
-                      "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
+                      "attached": [], "attachedLast": "", "folders": false, "sidebar": false, "contacts": .null, "place": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }
 
