@@ -212,7 +212,7 @@ final class PortableMediaStream {
             var part = [UInt8](repeating: 0, count: row * rows)
             guard MDSessionCopyPlane(session, Int32(plane), &part, row, part.count) else { return nil }
             if layout.tenBit {
-                bytes += stride(from: 0, to: part.count, by: 2).map { UInt8(min(255, Int(part[$0 + 1]) + Int(part[$0] >> 7))) }
+                bytes += Self.eightBits(part)
             } else {
                 pixels.replaceSubrange(start ..< end, with: part)
             }
@@ -221,6 +221,14 @@ final class PortableMediaStream {
         let surface = MediaPlaneBuffer(format: format, width: width, height: height, bytes: layout.tenBit ? bytes : pixels)
         surface?.color = MediaPlaneBuffer.Color(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction))
         return surface
+    }
+
+    static func eightBits(_ samples: [UInt8]) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: samples.count / 2)
+        for index in bytes.indices {
+            bytes[index] = UInt8(truncatingIfNeeded: min(UInt16(samples[index &* 2 &+ 1]) &+ UInt16(samples[index &* 2] >> 7), 255))
+        }
+        return bytes
     }
 
     private func sound(_ session: OpaquePointer, _ frame: MDSessionFrame) -> MediaDecodeAnswer {
