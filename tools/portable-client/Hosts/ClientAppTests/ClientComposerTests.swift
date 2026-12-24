@@ -116,6 +116,100 @@ final class ClientComposerTests: XCTestCase {
         XCTAssertEqual(composer.input.formatted, ClientFormattedText(text: "> one two three", entities: shifted))
     }
 
+    private let faq = "https://telegram.org/faq", api = "https://core.telegram.org/api"
+
+    private var touching: Updated_ChatTextInputState {
+        let kinds: [(Range<Int>, Int) -> ChatTextInputAttribute] = [
+            { [faq, api] in .url($0, $1 == 0 ? faq : api) }, { .uid($0, Int64($1 + 7)) }, { .date($0, Int32($1 + 5)) },
+            { .animated($0, "\($1)", Int64($1 + 9), nil, nil) }, { .quote($0, $1 == 0) }
+        ]
+        let attributes = kinds.enumerated().flatMap { index, kind in (0 ..< 2).map { side in kind(index * 4 + side * 2 ..< index * 4 + side * 2 + 2, side) } }
+        return Updated_ChatTextInputState(string: "aabbccddeeffgghhiijj", attributes: attributes)
+    }
+
+    private func mention(_ id: Int64) -> MessageTextEntityType { .TextMention(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))) }
+
+    private func date(_ value: Int32) -> MessageTextEntityType { .FormattedDate(format: .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false), date: value) }
+
+    func testTouchingLinksMentionsDatesEmojiAndQuotesStayApart() {
+        let (composer, _) = composer(touching)
+        XCTAssertEqual(composer.input, touching)
+        let sent: [MessageTextEntityType] = [
+            .TextUrl(url: faq), .TextUrl(url: api), mention(7), mention(8), date(5), date(6),
+            .CustomEmoji(stickerPack: nil, fileId: 9), .CustomEmoji(stickerPack: nil, fileId: 10), .BlockQuote(isCollapsed: true), .BlockQuote(isCollapsed: false)
+        ]
+        XCTAssertEqual(composer.input.formatted, ClientFormattedText(text: touching.string, entities: sent.enumerated().map { MessageTextEntity(range: $0 * 2 ..< $0 * 2 + 2, type: $1) }))
+        XCTAssertEqual(Updated_ChatTextInputState(string: touching.string, attributes: chatTextAttributes(from: chatInputStateText(touching.string, attributes: touching.attributes))), touching)
+        edit(composer) {
+            $0.select(0 ..< 20)
+            $0.replace(with: "")
+        }
+        XCTAssertEqual(composer.input.attributes, [])
+        _ = composer.key("z", modifiers: 0)
+        XCTAssertEqual(composer.input.attributes, touching.attributes)
+    }
+
+    func testFoundationCanCompareEveryStoredValue() {
+        var keys: Set<NSAttributedString.Key> = []
+        let text = chatInputStateText(touching.string, attributes: touching.attributes)
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in
+            for (key, value) in attributes {
+                keys.insert(key)
+                #if !canImport(ObjectiveC)
+                XCTAssertEqual((value as? NSArray)?.count, 1, key.rawValue)
+                #endif
+            }
+        }
+        XCTAssertEqual(keys, [TextInputAttributes.textUrl, TextInputAttributes.textMention, TextInputAttributes.formattedDate, TextInputAttributes.customEmoji, TextInputAttributes.quote])
+    }
+
+    func testAKeptQuoteStaysOneQuote() {
+        let quote = Updated_ChatTextInputState(string: "abcd", attributes: [.quote(0 ..< 4, true)]), live = chatInputStateText(quote.string, attributes: quote.attributes)
+        let joined = NSMutableAttributedString(attributedString: live)
+        joined.append(chatInputStateText(quote.string, attributes: quote.attributes, reusing: live))
+        XCTAssertEqual(chatTextAttributes(from: joined), [.quote(0 ..< 8, true)])
+        joined.append(chatInputStateText(quote.string, attributes: quote.attributes))
+        XCTAssertEqual(chatTextAttributes(from: joined), [.quote(0 ..< 8, true), .quote(8 ..< 12, true)])
+    }
+
+    func testDeletingTheSpaceBetweenTwoLinksKeepsBoth() {
+        let apart: [ChatTextInputAttribute] = [.url(0 ..< 3, faq), .url(4 ..< 7, api)], together: [ChatTextInputAttribute] = [.url(0 ..< 3, faq), .url(3 ..< 6, api)]
+        let (composer, _) = composer(Updated_ChatTextInputState(string: "one two", attributes: apart))
+        edit(composer) {
+            $0.select(3 ..< 4)
+            $0.replace(with: "")
+        }
+        XCTAssertEqual(composer.input.string, "onetwo")
+        XCTAssertEqual(composer.input.attributes, together)
+        _ = composer.key("z", modifiers: 0)
+        XCTAssertEqual(composer.input.attributes, apart)
+        _ = composer.key("z", modifiers: shift)
+        XCTAssertEqual(composer.input.attributes, together)
+    }
+
+    func testAMessageWithTouchingLinksOpensForEditing() {
+        let entities = [MessageTextEntity(range: 0 ..< 3, type: .TextUrl(url: faq)), MessageTextEntity(range: 3 ..< 6, type: .TextUrl(url: api))]
+        let (composer, _) = composer(Updated_ChatTextInputState(string: "onetwo", attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))))
+        XCTAssertEqual(composer.input.formatted, ClientFormattedText(text: "onetwo", entities: entities))
+    }
+
+    func testADraftWithTouchingLinksComesBackWithItsChat() throws {
+        let run = try SampleApp(self), draft = Updated_ChatTextInputState(string: "onetwo", attributes: [.url(0 ..< 3, faq), .url(3 ..< 6, api)])
+        try run.tap("settings-close")
+        try run.chat("Design Review")
+        try run.settle("composer") { run.shows("draft") }
+        try run.tap("draft")
+        let window = try XCTUnwrap(run.app.window), composer = try XCTUnwrap(window.editors[ClientComposer.field] as? ClientComposer)
+        run.type("x")
+        composer.show(draft)
+        run.type("!")
+        try run.chat("Mira Lindqvist")
+        try run.settle("empty composer") { window.value("draft") == "" }
+        try run.chat("Design Review")
+        try run.settle("kept draft") { window.value("draft") != "" }
+        XCTAssertEqual(composer.input.attributes, draft.attributes)
+    }
+
     func testTheWindowWritesStyledTextForItsChat() throws {
         let run = try SampleApp(self)
         try run.tap("settings-close")

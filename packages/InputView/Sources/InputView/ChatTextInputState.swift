@@ -299,6 +299,14 @@ public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, assoc
     return inputAttributes
 }
 
+#if canImport(ObjectiveC)
+private func comparableValue(_ value: some Hashable) -> Any { value }
+private func originalValue(_ value: Any?) -> Any? { value }
+#else
+private func comparableValue(_ value: some Hashable) -> Any { NSArray(object: value) }
+private func originalValue(_ value: Any?) -> Any? { (value as? [Any])?.first ?? value }
+#endif
+
 public func chatTextAttributes(from attributedText: NSAttributedString) -> [ChatTextInputAttribute] {
 
     var parsedAttributes: [ChatTextInputAttribute] = []
@@ -310,7 +318,7 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
             #if canImport(ObjectiveC)
             if key == .font || key == .foregroundColor { continue }
             #endif
-            let range = range.location ..< (range.location + range.length)
+            let range = range.location ..< (range.location + range.length), value = originalValue(value)
             if key == chatInputAnalyticsExcludedAttribute {
                 parsedAttributes.append(.analyticsExcluded(range))
             } else if key == TextInputAttributes.bold {
@@ -358,7 +366,7 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
     }
     if hasQuote {
         attributedText.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: attributedText.length)) { value, range, _ in
-            if let value = value as? TextInputTextQuoteAttribute {
+            if let value = originalValue(value) as? TextInputTextQuoteAttribute {
                 parsedAttributes.append(.quote(range.location ..< (range.location + range.length), value.collapsed))
             }
         }
@@ -932,11 +940,11 @@ func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute
         case let .pre(_, language):
             result.addAttribute(TextInputAttributes.code, value: language ?? "", range: range)
         case let .uid(_, id):
-            result.addAttribute(TextInputAttributes.textMention, value: ChatTextInputTextMentionAttribute(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))), range: range)
+            result.addAttribute(TextInputAttributes.textMention, value: comparableValue(ChatTextInputTextMentionAttribute(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)))), range: range)
         case let .url(_, url):
-            result.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
+            result.addAttribute(TextInputAttributes.textUrl, value: comparableValue(TextInputTextUrlAttribute(url: url)), range: range)
         case let .animated(_, emoji, fileId, file, collectionId):
-            result.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(collectionId: collectionId, fileId: fileId, file: file, emoji: emoji), range: range)
+            result.addAttribute(TextInputAttributes.customEmoji, value: comparableValue(TextInputTextCustomEmojiAttribute(collectionId: collectionId, fileId: fileId, file: file, emoji: emoji)), range: range)
         case .strikethrough:
             result.addAttribute(TextInputAttributes.strikethrough, value: true as NSNumber, range: range)
         case .underline:
@@ -944,9 +952,9 @@ func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute
         case .spoiler:
             result.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
         case let .quote(_, collapsed):
-            result.addAttribute(TextInputAttributes.quote, value: reusable.flatMap { reusableQuote(in: $0, range: range, collapsed: collapsed) } ?? TextInputTextQuoteAttribute(collapsed: collapsed), range: range)
+            result.addAttribute(TextInputAttributes.quote, value: comparableValue(reusable.flatMap { reusableQuote(in: $0, range: range, collapsed: collapsed) } ?? TextInputTextQuoteAttribute(collapsed: collapsed)), range: range)
         case let .date(_, date):
-            result.addAttribute(TextInputAttributes.formattedDate, value: TextInputTextDateAttribute(date: date), range: range)
+            result.addAttribute(TextInputAttributes.formattedDate, value: comparableValue(TextInputTextDateAttribute(date: date)), range: range)
         case .analyticsExcluded:
             result.addAttribute(chatInputAnalyticsExcludedAttribute, value: true as NSNumber, range: range)
         }
@@ -956,7 +964,7 @@ func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute
 
 private func reusableQuote(in live: NSAttributedString, range: NSRange, collapsed: Bool) -> TextInputTextQuoteAttribute? {
     var effective = NSRange()
-    guard let quote = live.attribute(TextInputAttributes.quote, at: range.location, longestEffectiveRange: &effective, in: NSRange(location: 0, length: live.length)) as? TextInputTextQuoteAttribute,
+    guard let quote = originalValue(live.attribute(TextInputAttributes.quote, at: range.location, longestEffectiveRange: &effective, in: NSRange(location: 0, length: live.length))) as? TextInputTextQuoteAttribute,
           effective == range, quote.collapsed == collapsed else { return nil }
     return quote
 }
