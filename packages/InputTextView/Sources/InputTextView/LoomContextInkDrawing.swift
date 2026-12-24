@@ -81,11 +81,11 @@ public final class CaptionBlocksInk {
         ], size: size, theme: Self.theme, fonts: [Self.headerFont: headerFont ?? Self.fallbackHeaderFont])
     }
 
-    private static func hex(_ color: CGColor) -> Value {
+    private static func hex(_ color: LoomColor) -> Value {
         .string(PlatformColor(color).loomSRGBHex(uppercase: false))
     }
 
-    private static func iconSize(_ image: CGImage?) -> Value {
+    private static func iconSize(_ image: LoomPixelImage?) -> Value {
         let size = image?.backingSize ?? .zero
         return .record(["w": .double(Double(size.width)), "h": .double(Double(size.height))])
     }
