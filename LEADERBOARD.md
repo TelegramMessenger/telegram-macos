@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@null00x](https://github.com/null00x) | 1395 | Legend | 27 | 14 | 353 |
 | 21 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
 | 22 | [@Jevga22](https://github.com/Jevga22) | 1262 | Legend | 31 | 13 | 57 |
-| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1063 | Legend | 25 | 12 | 18 |
+| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1113 | Legend | 26 | 13 | 18 |
 | 24 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 25 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 26 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
