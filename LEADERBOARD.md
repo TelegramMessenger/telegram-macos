@@ -88,8 +88,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 50 | [@vezmenov](https://github.com/vezmenov) | 598 | Core | 14 | 5 | – |
 | 51 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 52 | [@Zeosp](https://github.com/Zeosp) | 568 | Core | 16 | 5 | 50 |
-| 53 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
+| 52 | [@apolovenckov](https://github.com/apolovenckov) | 594 | Core | 31 | 1 | – |
+| 53 | [@Zeosp](https://github.com/Zeosp) | 568 | Core | 16 | 5 | 50 |
 | 54 | [@korolevpavel](https://github.com/korolevpavel) | 544 | Core | 29 | 0 | 6 |
 | 55 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
 | 56 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
