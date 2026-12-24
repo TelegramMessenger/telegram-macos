@@ -41,18 +41,10 @@ public protocol PlatformPDFColorValue {
     var pdfColor: PlatformColor { get }
 }
 
-public protocol PlatformPDFAlignmentValue {
-    var pdfAlignment: PlatformPDFAlignment { get }
-}
-
 extension PlatformPDFFont: PlatformPDFFontValue {
     public var pdfFont: PlatformPDFFont { self }
 }
 
 extension PlatformColor: PlatformPDFColorValue {
     public var pdfColor: PlatformColor { self }
-}
-
-extension PlatformPDFAlignment: PlatformPDFAlignmentValue {
-    public var pdfAlignment: PlatformPDFAlignment { self }
 }

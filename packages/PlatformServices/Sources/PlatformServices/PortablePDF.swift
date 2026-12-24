@@ -52,7 +52,7 @@ private struct PortablePDFStyle {
         isStruck = (number("NSStrikethrough") ?? 0) != 0
         rise = number("NSBaselineOffset") ?? 0
         kern = number("NSKern") ?? 0
-        alignment = attributes.values.lazy.compactMap { ($0 as? PlatformPDFAlignmentValue)?.pdfAlignment }.first ?? .leading
+        alignment = attributes.values.lazy.compactMap { $0 as? PlatformPDFAlignment }.first ?? .leading
     }
 
     private static func components(_ color: PlatformColor?) -> [CGFloat]? {

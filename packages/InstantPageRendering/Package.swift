@@ -92,7 +92,7 @@ let package = Package(
                 "InstantPageRendering",
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-            ] + (portableOnly ? [] : nativeTests),
+            ] + (portableOnly ? [.product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "PlatformServices", package: "PlatformServices")] : nativeTests),
             exclude: portableOnly ? [
                 "DocumentPreviewTests.swift", "InstantPageArabicLineSpacingTests.swift", "InstantPageRichQuoteTests.swift",
             ] : []),
