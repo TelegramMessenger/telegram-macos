@@ -169,9 +169,9 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testFilesFromAFileManager() {
-        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
-        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])
-        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф"])
+        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\nfile:/home/u/c%23d.txt\r\n".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
         XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
         XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
         XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
@@ -207,7 +207,7 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testUnsafeFileAddressesAreIgnored() {
-        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "javascript:alert(1)", "/etc/passwd", "http://"]
+        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "file:localhost/a", "file:/bad%00", "javascript:alert(1)", "/etc/passwd", "http://"]
         clipboard.copyElsewhere(["text/uri-list": Data(list.joined(separator: "\r\n").utf8)])
         XCTAssertNil(pasteboard.filePaths)
         XCTAssertNil(pasteboard.string(forType: .fileURL))
