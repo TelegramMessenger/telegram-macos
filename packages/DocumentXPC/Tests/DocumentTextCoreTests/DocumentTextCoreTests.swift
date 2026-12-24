@@ -320,6 +320,15 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(wrap.runs.contains { !$0.bold })
     }
 
+    func testHeadSkipsTheContentsOfItsScriptsStylesAndTitle() throws {
+        for hidden in ["<script>if (a<b) { /* don't */ }</script>", "<script>var s = \"<div>x</div>\";</script>", "<script>var s = \"</head>\";</script>", "<style>/* a<b don't */</style>",
+                       "<title>a<b don't</title>", "<template><p>x</p></template>", "<noscript><p>x</p></noscript>", "<SCRIPT>\"<body>\"</SCRIPT ><meta charset=utf-8><style>p > a {}</style>"] {
+            XCTAssertEqual(try text("<html><head>\(hidden)</head><body><p>Hello</p></body></html>"), "Hello\n", hidden)
+            XCTAssertEqual(try text("<html><head>\(hidden)<body>Hello"), "Hello", hidden)
+        }
+        XCTAssertEqual(try text("<head><script>a</head><body>Hello"), "")
+    }
+
     func testHeadEndsAtBodyWithoutHeadClose() throws {
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data("<html><head><title>T</title><body>Hello".utf8), sanitized: true))
         XCTAssertEqual(value.text, "Hello")
