@@ -203,13 +203,13 @@ public struct AttributedStringMapper {
 
     private func native<Value>(_ value: AnyObject?) -> Value? { value as? Value }
 
-    public func runs(from attr: NSAttributedString) -> [TextRun] {
-        var runs: [TextRun] = []
+    public func runs(from attr: NSAttributedString) -> [RichTextEditorCore.TextRun] {
+        var runs: [RichTextEditorCore.TextRun] = []
         let nsString = attr.string as NSString
         let full = NSRange(location: 0, length: attr.length)
         attr.enumerateAttributes(in: full, options: []) { dict, range, _ in
             let text = nsString.substring(with: range)
-            runs.append(TextRun(text: text, attributes: characterAttributes(from: dict)))
+            runs.append(RichTextEditorCore.TextRun(text: text, attributes: characterAttributes(from: dict)))
         }
         return runs
     }
