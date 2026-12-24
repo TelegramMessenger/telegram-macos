@@ -23,6 +23,39 @@ public enum MacRaster {
         return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
     }
 
+    public struct Source {
+        private let source: CGImageSource
+        public init?(data: Data, incremental: Bool) {
+            let options = [kCGImageSourceShouldCache: false] as CFDictionary
+            if incremental {
+                source = CGImageSourceCreateIncremental(options)
+                CGImageSourceUpdateData(source, data as CFData, false)
+            } else {
+                guard let image = CGImageSourceCreateWithData(data as CFData, options) else { return nil }
+                source = image
+            }
+        }
+
+        public var type: String? { CGImageSourceGetType(source) as String? }
+        public var count: Int { CGImageSourceGetCount(source) }
+        public var complete: Bool { CGImageSourceGetStatus(source) == .statusComplete }
+
+        public func frame(at index: Int) -> (width: Int, height: Int, orientation: Int, depth: Int, properties: [String: Any])? {
+            guard let raw = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [String: Any],
+                  let width = raw[kCGImagePropertyPixelWidth as String] as? Int,
+                  let height = raw[kCGImagePropertyPixelHeight as String] as? Int else { return nil }
+            return (width, height, raw[kCGImagePropertyOrientation as String] as? Int ?? 1, raw[kCGImagePropertyDepth as String] as? Int ?? 16, raw)
+        }
+
+        public func image(at index: Int, thumbnail: Int?, transform: Bool, subsample: Int, cache: Bool) -> CGImage? {
+            guard let thumbnail else { return CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: cache] as CFDictionary) }
+            var settings: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: transform, kCGImageSourceThumbnailMaxPixelSize: thumbnail, kCGImageSourceShouldCache: cache]
+            if subsample > 1 { settings[kCGImageSourceSubsampleFactor] = subsample }
+            return CGImageSourceCreateThumbnailAtIndex(source, index, settings as CFDictionary)
+        }
+        public func evict(_ index: Int) { CGImageSourceRemoveCacheAtIndex(source, index) }
+    }
+
     public static func image(width: Int, height: Int, space: CGColorSpace, _ layout: MacRasterLayout = .rgba, bytesPerRow: Int = 0, draw: (CGContext) -> Void) -> CGImage? {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: layout.bits, bytesPerRow: bytesPerRow, space: space, bitmapInfo: layout.info) else { return nil }
         draw(context)
