@@ -210,5 +210,6 @@
  "packages/ChatMessageContent:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LocalAnimations:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatHistoryModel:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/ColorPalette:sources": "Cross-platform #1542: the reader of theme files moved here from TelegramTheme, so it builds and is tested on Linux"
+ "packages/ColorPalette:sources": "Cross-platform #1542: the reader of theme files moved here from TelegramTheme, so it builds and is tested on Linux",
+ "packages/WalletEngine:sources": "Cross-platform #3302: outside the Mac the manifest links the Rust library that build.sh made and names the command when it is missing"
 }

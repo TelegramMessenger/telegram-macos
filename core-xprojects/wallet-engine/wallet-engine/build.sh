@@ -84,7 +84,8 @@ else
         MINGW*|MSYS*|CYGWIN*) LIBRARY=wallet_engine.lib ;;
         *) LIBRARY=libwallet_engine.a ;;
     esac
-    CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/lib" "$CARGO_BIN" build --package wallet-engine --release --locked
+    PATH_REMAP="build.rustflags=[\"--remap-path-prefix=$HOME/.cargo=~/.cargo\", \"--remap-path-prefix=$REPOSITORY_ROOT=telegrammacos\"]"
+    CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/lib" "$CARGO_BIN" build --config "$PATH_REMAP" --package wallet-engine --release --locked
     if [ "$LIBRARY" = wallet_engine.lib ]; then
         LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_we/g' "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
     else

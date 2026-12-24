@@ -27,7 +27,7 @@ the `scripts/rebuild` flag forces a rebuild the same way it does for the others)
 To rebuild only this dependency:
 
 ```shell
-sh core-xprojects/wallet-engine/wallet-engine/build.sh \
+bash core-xprojects/wallet-engine/wallet-engine/build.sh \
   submodules/telegram-ios/third-party/wallet-engine/wallet-engine \
   core-xprojects/wallet-engine/build \
   packages/WalletEngine

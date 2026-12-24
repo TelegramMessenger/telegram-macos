@@ -212,6 +212,25 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.run_lint("--update-baseline")
         self.assertEqual(self.recorded()["modules"], {"Wallet": ["Wallet"]})
 
+    def test_a_listed_native_library_is_used_through_the_headers_of_its_linux_build(self):
+        self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
+        self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))
+        self.write("packages/Wallet/Sources/Library/module.modulemap", "module Library {}")
+        self.assertIn("Wallet/Wallet: compiles", self.run_lint("Wallet")[1])
+
+    def test_a_package_with_a_mac_library_is_read_with_its_mac_graph(self):
+        self.write("packages/Base/Package.swift", """// swift-tools-version:5.5
+import PackageDescription
+#if os(macOS)
+let library: Target = .binaryTarget(name: "Mac", path: "Mac.xcframework")
+#else
+let library: Target = .systemLibrary(name: "Portable", path: "Portable")
+#endif
+let package = Package(name: "Base", targets: [library])
+""")
+        for linux, name in ((False, "Mac"), (True, "Portable")):
+            self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["targets"][0]["name"], name)
+
     def test_a_mac_only_module_does_not_count_but_blocks_its_users(self):
         self.package("Base", [target("Base"), target("Service")], sources={"Service": "import AppKit\n"})
         self.package("Feature", [target("Feature", product("Service", "Base"))], [("packages", "Base")])

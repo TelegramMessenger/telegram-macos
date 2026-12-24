@@ -123,7 +123,7 @@ def view(source, system):
 def dump(folder, linux, cache, *, macos=False):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux or macos or "TELEGRAM_ENGINE" in source:
+    if linux or macos or "TELEGRAM_ENGINE" in source or ".binaryTarget(" in source:
         source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
@@ -386,6 +386,7 @@ class Checker:
         if f"{module.package}/{module.name}" not in self.graph.libraries:
             return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
         maps = sorted(glob.glob(os.path.join(glob.escape(module.path), "*", "Headers", "module.modulemap")))
+        maps = maps or glob.glob(os.path.join(glob.escape(module.folder), "Sources", glob.escape(module.name), "module.modulemap"))
         if not maps:
             return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
         digest = hashlib.sha256()
