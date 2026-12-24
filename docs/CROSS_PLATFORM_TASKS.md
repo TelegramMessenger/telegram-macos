@@ -500,7 +500,7 @@ videoEditorThumbnailTimes uses CMTime to spread samples across a clip and avoid 
 
 AvatarVideoFrameSequence selects input frames and output timestamps for a trimmed video. Tests should be able to exercise that schedule without an AV writer.
 
-**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoExport.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoExport.swift)
+**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift)
 
 **Acceptance criteria**
 
