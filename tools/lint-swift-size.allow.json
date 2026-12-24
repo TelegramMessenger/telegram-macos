@@ -119,6 +119,7 @@
  "packages/CallsMediaIsolation:sources": "#1244: parts of group call broadcasts are read in the sandboxed CallPartsService on the Mac and on Linux: contract, helper and their tests, which this package keeps outside a Tests folder",
  "packages/PlatformIsolation:sources": "#761, #762, #763 and #765: the sandboxed helper backends for Linux, Windows and Android",
  "packages/PlatformIsolation:tests": "#761, #762, #763 and #765: the sandboxed helper backends for Linux, Windows and Android, tested with real helper processes",
+ "packages/BroadcastPlayback:tests": "Cross-platform #3286: run the listener handoff and timer cancellation tests on Windows and Linux",
  "packages/HLSPlayback:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/TelegramCallsCore:sources": "Community fix #1129 forgets the shared screen when the camera replaces it in a call",
  "TelegramShare": "Community fix #1156 shows an error when the share extension fails to send",

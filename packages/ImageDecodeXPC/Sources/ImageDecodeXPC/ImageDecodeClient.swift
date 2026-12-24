@@ -354,12 +354,16 @@ public final class ImageDecodeClient {
         set { instanceLog = newValue }
     }
 
-    public init(cachesResults: Bool = true, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.imageDecode) }) {
+    public convenience init(cachesResults: Bool = true, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.imageDecode) }) {
+        self.init(cachesResults: cachesResults, cacheClock: { ProcessInfo.processInfo.systemUptime }, service: service)
+    }
+
+    init(cachesResults: Bool, cacheClock: @escaping () -> TimeInterval, service: @escaping () -> IsolatedService) {
         self.service = service
         self.cachesResults = cachesResults
         let identityIndex = IdentityIndex()
         self.identityIndex = identityIndex
-        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, onRemove: { identityIndex.remove($0) })
+        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, clock: cacheClock, onRemove: { identityIndex.remove($0) })
         admission.onRelease = { [weak self] in
             self?.queue.async { [weak self] in self?.admitWaiters() }
         }

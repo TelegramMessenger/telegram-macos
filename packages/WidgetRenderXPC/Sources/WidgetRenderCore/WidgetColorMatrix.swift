@@ -1,3 +1,5 @@
+import PlatformServices
+
 public struct WidgetColorMatrix: Equatable, Sendable {
     public static let divisor: Int32 = 1024
     private let values: [Double]
@@ -16,5 +18,9 @@ public struct WidgetColorMatrix: Equatable, Sendable {
         }
         coefficients[15] = Int16(Self.divisor)
         self.coefficients = coefficients
+    }
+
+    public var platformMatrix: PlatformColorMatrix {
+        PlatformColorMatrix(rows: [Array(values[0 ..< 3]), Array(values[3 ..< 6]), Array(values[6 ..< 9])])
     }
 }

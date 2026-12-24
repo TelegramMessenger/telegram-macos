@@ -15,6 +15,10 @@ struct MediaDecodeFrames {
         (self.reply, surface) = (reply, message.attachments.surfaces.first as? MediaDecodeSurface)
     }
 
+    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool { reply.answers(kind, surfaces: surfaces) }
+
+    static func accepts(_ kind: MediaDecodeCommand.Kind, _ request: Data) -> Bool { MediaDecodeCommand(kind, request) != nil }
+    static func requestAttachments(_ kind: MediaDecodeCommand.Kind) -> IsolatedAttachmentCount { IsolatedAttachmentCount(files: kind.takesFile ? 1 : 0) }
     static let maximumReplyBytes = MediaDecodeReply.maximumBytes
     static func attachments(_ maximum: Int) -> IsolatedAttachmentCount { IsolatedAttachmentCount(surfaces: 0 ... maximum) }
     static func count(in message: IsolatedMessage) -> Int { message.attachments.surfaces.count }

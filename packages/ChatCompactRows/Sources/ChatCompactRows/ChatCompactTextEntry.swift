@@ -181,7 +181,7 @@ public enum ChatCompactTextEntry {
               message.timestamp != scheduleWhenOnlineTimestamp,
               message.flags.isDisjoint(with: [.Failed, .Unsent, .Sending]), !message.tags.contains(.pinned),
               message.restrictedText(context.contentSettings) == nil,
-              !ChatCompactRowsHooks.shared.bigEmojiMessage(context.sharedContext.baseSettings, message) else { return false }
+              !(context.sharedContext.baseSettings.bigEmoji && message.isOnlyEmoji) else { return false }
         return message.attributes.allSatisfy { attribute in
             if let reply = attribute as? ReplyMessageAttribute {
                 guard !reply.isQuote, let source = message.associatedMessages[reply.messageId] else { return false }

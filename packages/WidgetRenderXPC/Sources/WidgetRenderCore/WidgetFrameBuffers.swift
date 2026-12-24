@@ -27,8 +27,8 @@ public final class WidgetFrameBuffers<Allocation> {
     public private(set) var pixelWidth = 0
     public private(set) var pixelHeight = 0
 
-    public init<Surface>(targets: PlatformLayerTargets, makeSurface: @escaping (Int, Int) -> Surface?)
-    where Allocation == RetainedWidgetSurface<Surface> {
+    public init(targets: PlatformLayerTargets, makeSurface: @escaping (Int, Int) -> WidgetSurfaceStorage?)
+    where Allocation == RetainedWidgetSurface {
         makeSlot = { width, height in
             guard let surface = makeSurface(width, height), let allocation = RetainedWidgetSurface(surface),
                   allocation.width == width, allocation.height == height, let target = targets.makeTarget(surface: surface) else { return nil }

@@ -139,7 +139,8 @@ final class ImageDecodeCacheTests: XCTestCase {
     }
 
     func testClientCacheScrollExpiryPurgeKeysAndBatchDeduplication() {
-        withFakeClient(.photoSized, cachesResults: true) { client, service in
+        let now = Locked<TimeInterval>(0)
+        withFakeClient(.photoSized, cachesResults: true, cacheClock: { now.current }) { client, service in
             let photos = 48, options = ImageDecodeOptions(maxPixelSize: 640)
             for i in 0 ..< photos {
                 let data = makePhotoPayload(i)
@@ -149,6 +150,7 @@ final class ImageDecodeCacheTests: XCTestCase {
                 XCTAssertNotNil(onBackground(timeout: 5) { client.decodeSynchronously(data, options: options)?.image })
             }
             let afterDraw = client.cachedCost
+            now.withLock { $0 = ImageDecodeClient.cacheHitLifetime }
             waitUntil(timeout: ImageDecodeClient.cacheHitLifetime + 1) { client.cachedCost == 0 }
             XCTAssertEqual(service.callCount, photos)
             XCTAssertGreaterThan(afterDraw, 32 * 1024 * 1024)

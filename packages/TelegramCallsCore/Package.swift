@@ -60,30 +60,62 @@ let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
     ? ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
     : [.product(name: "SharedCore", package: "SharedCore")]
 
+let macProducts: [Product] = portableOnly ? [] : [
+    .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
+]
+let macDependencies: [Package.Dependency] = portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
+    .package(name: "SharedCore", path: "../SharedCore"),
+    .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
+    .package(name: "Loom", path: "../Loom"), .package(name: "PlatformMac", path: "../PlatformMac"),
+    .package(name: "BroadcastPlayback", path: "../BroadcastPlayback"), .package(name: "HLSPlayback", path: "../HLSPlayback"),
+    .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
+    .package(name: "TelegramMedia", path: "../TelegramMedia"),
+    .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
+    .package(name: "TelegramTheme", path: "../TelegramTheme"),
+    .package(name: "TelegramContext", path: "../TelegramContext"),
+    .package(name: "TelegramUtils", path: "../TelegramUtils"),
+]
+let macTargets: [Target] = portableOnly ? [] : [
+    .target(name: "TelegramCallsCore",
+        dependencies: [
+            "CallDeviceRouting", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
+            .product(name: "BroadcastPlayback", package: "BroadcastPlayback"), .product(name: "HLSPlayback", package: "HLSPlayback"),
+            .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+            .product(name: "TelegramMedia", package: "TelegramMedia"),
+            .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
+            .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
+            .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
+            .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+        ],
+        path: "Sources/TelegramCallsCore",
+        swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]),
+    .testTarget(name: "TelegramCallsCoreTests",
+        dependencies: [
+            "CallEngine", "TelegramCallsCore", .product(name: "BroadcastPlayback", package: "BroadcastPlayback"),
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformMac", package: "PlatformMac"),
+        ],
+        path: "Tests/TelegramCallsCoreTests",
+        swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],
+        linkerSettings: engineLinks),
+    .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
+        cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
+]
+
 let package = Package(
     name: "TelegramCallsCore",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "CallDeviceRouting", targets: ["CallDeviceRouting"]),
-    ] + engineProducts + (portableOnly ? [] : [
-        .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
-    ]),
+    ] + engineProducts + macProducts,
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
-    ] + (portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
-        .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
-        .package(name: "Loom", path: "../Loom"), .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "BroadcastPlayback", path: "../BroadcastPlayback"), .package(name: "HLSPlayback", path: "../HLSPlayback"),
-        .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
-        .package(name: "TelegramMedia", path: "../TelegramMedia"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "TelegramUtils", path: "../TelegramUtils"),
-    ]),
+    ] + macDependencies,
     targets: [
         .target(name: "CallDeviceRouting"),
         .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
@@ -101,34 +133,6 @@ let package = Package(
                 "CallRemovalTests.swift", "CallTerminationTests.swift", "ConferenceInvitationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
                 "GroupCallDredWeightsSettlingTests.swift", "GroupCallEngineSelectionTests.swift", "IncomingRingingTests.swift", "OpusDredWeightsLoaderTests.swift",
             ] : []),
-    ] + engineTargets + (portableOnly ? [] : [
-        .target(name: "TelegramCallsCore",
-            dependencies: [
-                "CallDeviceRouting", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
-                .product(name: "BroadcastPlayback", package: "BroadcastPlayback"), .product(name: "HLSPlayback", package: "HLSPlayback"),
-                .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
-                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
-            path: "Sources/TelegramCallsCore",
-            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]),
-        .testTarget(name: "TelegramCallsCoreTests",
-            dependencies: [
-                "CallEngine", "TelegramCallsCore", .product(name: "BroadcastPlayback", package: "BroadcastPlayback"),
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformMac", package: "PlatformMac"),
-            ],
-            path: "Tests/TelegramCallsCoreTests",
-            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],
-            linkerSettings: engineLinks),
-        .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
-            cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
-    ]),
+    ] + engineTargets + macTargets,
     cxxLanguageStandard: .cxx20
 )

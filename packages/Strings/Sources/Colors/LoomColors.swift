@@ -21,6 +21,10 @@ public extension PlatformColorSpace {
     }
 }
 
+extension LoomPixelImage: @retroactive PlatformImageSource {
+    public var platformImage: PlatformImage { PlatformImage(self) }
+}
+
 public extension PlatformImage {
     init(_ image: LoomPixelImage) {
         var bytes: [UInt8] = []

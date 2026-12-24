@@ -122,7 +122,7 @@
     "NumberPluralization": ["NumberPluralization"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoHeaderActions", "PeerInfoLayout", "PeerInfoRules"],
-    "PeerMediaUI": ["PeerMediaPaging"],
+    "PeerMediaUI": ["PeerMediaPaging", "SharedMediaRows"],
     "PeerModerationUI": ["ModerationRules"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],

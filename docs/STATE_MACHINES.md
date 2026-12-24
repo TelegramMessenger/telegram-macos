@@ -3114,7 +3114,7 @@ The canvas is the AppKit text-input client. It owns the marked range and selecti
 | Composing | Insert committed text or unmark | Input client completes the run | Editing | Finish with the resulting text and release the original snapshot. |
 | Composing | Undo or document replacement | A different model is installed | Editing | End marked state and load the replacement model. |
 
-[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
+[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentEditor%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
 
 ### Quote selection and reply
 

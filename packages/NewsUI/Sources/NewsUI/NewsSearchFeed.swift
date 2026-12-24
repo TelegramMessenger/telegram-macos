@@ -4,6 +4,7 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
+import NewsRules
 
 final class NewsSearchFeed {
     let rows: NewsFeedRows
@@ -81,14 +82,14 @@ final class NewsSearchFeed {
     private func updateViewport(scrollsToTop: Bool = false) {
         let height = max(size.with { $0.height }, 1)
         let top = scrollsToTop ? 0 : max(0, rows.view?.scrollElement(id: rows.scrollId)?.scrollOffset.y ?? 0)
-        rows.viewportRange = max(0, top - height / 2) ..< top + height * 1.5
+        rows.reach.visible = max(0, top - height / 2) ..< top + height * 1.5
     }
 
     private func realizeVisibleStubs() {
         guard !rows.stubbedKeys.isEmpty else { return }
-        let previous = rows.viewportRange
+        let previous = rows.reach.visible
         updateViewport()
-        guard rows.viewportRange != previous, applyRows() else { return }
+        guard rows.reach.visible != previous, applyRows() else { return }
         rows.view?.updateNow()
     }
 

@@ -84,6 +84,10 @@ public struct PeerListState : Equatable {
             }
         }
         public var activities: [PeerActivitySpace: [Activity]]
+
+        func inChats(_ ids: Set<PeerId>) -> InputActivities {
+            InputActivities(activities: activities.filter { $0.key.category == .global && ids.contains($0.key.peerId) })
+        }
     }
     public struct ForumData : Equatable {
         public static func == (lhs: PeerListState.ForumData, rhs: PeerListState.ForumData) -> Bool {

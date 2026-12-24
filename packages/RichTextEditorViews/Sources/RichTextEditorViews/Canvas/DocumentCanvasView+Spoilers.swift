@@ -58,11 +58,6 @@ extension DocumentCanvasSession {
         }
     }
 
-    func recomputeDocumentHasSpoilers() {
-        spoilerSelection = nil
-        documentHasSpoilers = root.containsTextLayout(where: { $0.hasSpoilers })
-    }
-
     enum SpoilerSelection {
         case caret(ClosedRange<Int>)
         case range

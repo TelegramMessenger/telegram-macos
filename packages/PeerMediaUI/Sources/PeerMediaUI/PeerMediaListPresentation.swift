@@ -6,6 +6,7 @@ import LoomCore
 import LoomUI
 import ChatModeTypes
 import Postbox
+import SharedMediaRows
 import SwiftSignalKit
 import Colors
 import TelegramContext
@@ -186,32 +187,26 @@ final class PeerMediaListPresentation {
         case nil: break
         }
 
-        if tags == .webPage {
+        let kind = SharedMediaRow(tags)
+        if kind == .link {
             return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
         }
-        guard let file else {
-            fields["kind"] = .string("unsupported")
-            return fields
+        var author = ""
+        if kind == .voice {
+            author = message.chatPeer(context.peerId)?.displayTitle ?? ""
+            if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
+                author = channel.displayTitle
+            }
         }
-        switch tags {
+        fields.merge(kind.fields(message, message.anyMedia, author: author)) { _, value in value }
+        guard let file else { return fields }
+        switch kind {
         case .file:
-            fields["kind"] = .string("file")
-            fields["title"] = file.fileName.map(Value.string)
-            fields["bytes"] = file.size.map { .int(Int($0)) }
             if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) {
                 fields["thumb"] = .string(store(id, thumb))
                 fields["hasDimensions"] = .bool(thumb.dimensions != nil)
             }
         case .music:
-            fields["kind"] = .string("music")
-            fields["fileName"] = file.fileName.map(Value.string)
-            fields["size"] = file.size.map { .int(Int($0)) }
-            fields["duration"] = file.duration.map(Value.double)
-            for case let .Audio(_, _, title, performer, _) in file.attributes {
-                fields["title"] = title.map(Value.string)
-                fields["performer"] = performer.map(Value.string)
-                break
-            }
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
             if let resource = peerMediaMusicArtworkResource(file) {
                 let reference = peerMediaMusicArtworkReference(file, message: message, resource: resource)
@@ -221,15 +216,7 @@ final class PeerMediaListPresentation {
             } else if let placeholder {
                 fields["thumb"] = .string(store(id, Self.staticImageItem(placeholder)))
             }
-        default:
-            fields["kind"] = .string("voice")
-            var author = message.chatPeer(context.peerId)?.displayTitle ?? ""
-            if let channel = coreMessageMainPeer(message) as? TelegramChannel, case .broadcast = channel.info {
-                author = channel.displayTitle
-            }
-            fields["author"] = .string(author)
-            fields["consumed"] = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first.map { .bool($0.consumed) }
-            fields["instantVideo"] = .bool(file.isInstantVideo)
+        case .voice, .link:
             if file.isInstantVideo, let representation = file.previewRepresentations.first {
                 let image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                 let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
@@ -241,79 +228,30 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func links(_ message: Message) -> [String] { linkEntries(message).map(\.url) }
-    private func linkEntries(_ message: Message) -> [(url: String, label: String)] {
-        let text = message.text as NSString
-        return (message.attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities ?? []).compactMap { entity in
-            func label() -> String? {
-                guard entity.range.lowerBound >= 0, entity.range.upperBound <= text.length, !entity.range.isEmpty else { return nil }
-                return text.substring(with: NSRange(entity.range))
-            }
-            switch entity.type {
-            case let .TextUrl(url): return (url, label() ?? url)
-            case .Email, .Url: return label().map { ($0, $0) }
-            default: return nil
-            }
-        }
-    }
-
     func hasInstantPage(_ message: Message) -> Bool {
-        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
-              let page = content.instantPage, content.type != "telegram_album",
-              !["instagram", "twitter", "telegram"].contains(content.websiteName?.lowercased() ?? "") else { return false }
-        let blocks = page._parse().blocks
-        if blocks.count == 3 {
-            switch blocks[2] {
-            case let .collage(_, caption), let .slideshow(_, caption):
-                return AppActions.perform(.peerMediaHasNonEmptyRichText, context, caption.text) ?? false
-            default:
-                break
-            }
-        }
-        return true
+        SharedMediaRow.hasInstantPage(message.anyMedia) { AppActions.perform(.peerMediaHasNonEmptyRichText, context, $0) ?? false }
     }
 
     private func linkRow(_ message: Message, id: String, interface: any PeerMediaChatInteraction) -> [String: Value] {
-        let links = linkEntries(message)
-        let instant = hasInstantPage(message)
-        var title = ""
-        var subtitle = ""
-        var initial = "H"
-        var thumb: String?
-        var pageURL: String?
-        if let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-            pageURL = content.url
-            let host = URL(string: content.url)?.host ?? ""
-            title = content.title ?? content.websiteName ?? host
-            subtitle = content.text ?? ""
-            initial = String((host.isEmpty ? content.url : host).prefix(1))
-            let representations = content.image?.representations ?? content.file?.previewRepresentations ?? []
-            if let representation = largestImageRepresentation(representations) {
-                let image = TelegramMediaImage(imageId: webpage.webpageId, representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
-                thumb = store(id, .init(media: image, dimensions: representation.dimensions.size, signal: { [account = context.account] scale in
-                    chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: scale, small: true)
-                }))
-            }
-        } else if let url = links.first?.url {
-            let host = URL(string: url)?.host
-            title = host ?? url
-            subtitle = message.text == url ? "" : message.text
-            initial = host.map { String($0.prefix(1)) } ?? "L"
+        var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
+            guard let address = self.chatLink(url, interface: interface).externalUrl, let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
+            return address
+        })
+        fields["instant"] = .bool(hasInstantPage(message))
+        fields["thumb"] = ""
+        fields["entities"] = LoomInputRichText.displayRecords([])
+        guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }
+        if let text = content.text, !text.isEmpty {
+            fields["entities"] = LoomInputRichText.displayRecords(PeerMediaUIHooks.shared.previewLinks(text, context, interface.openInfo).map(\.entity))
         }
-        let records: [Value] = links.enumerated().map { index, entry in
-            let link = chatLink(entry.url, interface: interface)
-            var webURL: String?
-            if let address = link.externalUrl,
-               let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
-                webURL = address
-            }
-            return .record(["id": .int(index), "url": .string(entry.url), "label": .string(entry.label), "webURL": webURL.map(Value.string) ?? .null])
+        if let representation = largestImageRepresentation(content.image?.representations ?? content.file?.previewRepresentations ?? []) {
+            let image = TelegramMediaImage(imageId: webpage.webpageId, representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
+            fields["thumb"] = .string(store(id, .init(media: image, dimensions: representation.dimensions.size, signal: { [account = context.account] scale in
+                chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: scale, small: true)
+            })))
         }
-
-        let entities = pageURL != nil && !subtitle.isEmpty ? PeerMediaUIHooks.shared.previewLinks(subtitle, context, interface.openInfo).map(\.entity) : []
-        return ["kind": .string("link"), "message": .string(message.text), "hasPage": .bool(pageURL != nil), "pageURL": pageURL.map(Value.string) ?? .null, "title": .string(title), "subtitle": .string(subtitle), "entities": LoomInputRichText.displayRecords(entities),
-                "initial": .string(initial), "thumb": .string(thumb ?? ""), "instant": .bool(instant), "links": .list(records)]
+        return fields
     }
 
     func chatLink(_ url: String, interface: any PeerMediaChatInteraction) -> PeerMediaInAppLink {

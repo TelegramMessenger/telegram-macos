@@ -189,6 +189,24 @@ public extension String {
 
 }
 
+public extension Sequence where Element == UnicodeScalar {
+    var isOnlyEmoji: Bool {
+        var isEmpty = true
+        var needsVariationSelector = false
+        for scalar in self {
+            isEmpty = false
+            if needsVariationSelector {
+                guard scalar == UnicodeScalar.VariationSelector else { return false }
+                needsVariationSelector = false
+            } else if !scalar.isEmoji, scalar != UnicodeScalar.ZeroWidthJoiner {
+                guard scalar.maybeEmoji else { return false }
+                needsVariationSelector = true
+            }
+        }
+        return !isEmpty && !needsVariationSelector
+    }
+}
+
 public extension UnicodeScalar {
     var isEmoji: Bool {
         

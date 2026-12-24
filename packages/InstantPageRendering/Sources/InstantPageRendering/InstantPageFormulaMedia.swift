@@ -6,11 +6,7 @@ import DocumentXPC
 import MacPixels
 #endif
 
-public func instantPageFormulaLatex(in media: Media?) -> String? {
-    (media as? InstantPageFormulaMedia)?.latex
-}
-
-final class InstantPageFormulaMedia: EngineCustomMedia {
+final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageStoredFormula {
     private static let registration: Void = {
         declareEncodable(InstantPageFormulaMedia.self, f: { InstantPageFormulaMedia(decoder: $0) })
     }()
