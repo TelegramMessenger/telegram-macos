@@ -106,9 +106,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@DemidPT](https://github.com/DemidPT) | 350 | Core | 5 | 5 | – |
 | 68 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
 | 69 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
-| 70 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 71 | [@lickovan2](https://github.com/lickovan2) | 319 | Core | 9 | 5 | – |
-| 72 | [@vitalikgpt](https://github.com/vitalikgpt) | 316 | Core | 11 | 2 | – |
+| 70 | [@vitalikgpt](https://github.com/vitalikgpt) | 331 | Core | 12 | 2 | – |
+| 71 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 72 | [@lickovan2](https://github.com/lickovan2) | 319 | Core | 9 | 5 | – |
 | 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 315 | Core | 9 | 3 | – |
 | 74 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 75 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
