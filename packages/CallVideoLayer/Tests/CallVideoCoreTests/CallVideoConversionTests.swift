@@ -174,7 +174,9 @@ final class CallVideoConversionTests: XCTestCase {
                 func boxed(_ plane: [UInt8], _ stride: Int, _ from: (Int, Int), _ to: (Int, Int)) -> [UInt8] {
                     (0 ..< to.1).flatMap { row in
                         (0 ..< to.0).map { column in
-                            let rows = (row * from.1 / to.1) ..< ((row + 1) * from.1 / to.1), columns = (column * from.0 / to.0) ..< ((column + 1) * from.0 / to.0)
+                            let rowStart: Int = row * from.1 / to.1, rowEnd: Int = (row + 1) * from.1 / to.1
+                            let columnStart: Int = column * from.0 / to.0, columnEnd: Int = (column + 1) * from.0 / to.0
+                            let rows = rowStart ..< rowEnd, columns = columnStart ..< columnEnd
                             let sum = rows.reduce(0) { total, line in total + columns.reduce(0) { $0 + Int(plane[line * stride + $1]) } }
                             let n = rows.count * columns.count
                             return UInt8((sum + n / 2) / n)
