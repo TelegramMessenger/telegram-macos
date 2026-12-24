@@ -61,6 +61,15 @@ final class DraftStoreTests: XCTestCase {
         assertRefused("budget") { _ = try drafts.files(id) }
     }
 
+    func testTheMembersTogetherStayWithinTheTotal() throws {
+        let asset = Data(count: DraftStore.maxAssetBytes), fitting = DraftStore.maxTotalBytes / asset.count
+        for index in 0 ..< fitting { try write("assets/\(index).png", asset) }
+        try write("assets/rest.png", Data(count: DraftStore.maxTotalBytes - fitting * asset.count))
+        XCTAssertEqual(try drafts.files(id).values.reduce(0) { $0 + $1.count }, DraftStore.maxTotalBytes)
+        try write("plugin.json")
+        assertRefused("denied") { _ = try drafts.files(id) }
+    }
+
     func testNamesNearEveryLimitSurviveARoundTrip() throws {
         var files = ["assets/PIC.PNG": Data([1, 2])]
         for name in ["con", "nul", "aux", "com1", "a.b"] {
@@ -127,6 +136,13 @@ final class DraftStoreTests: XCTestCase {
         assertRefused("denied") { try drafts.replace(id, files: ["plugin.json": Data()]) }
         XCTAssertEqual(try Data(contentsOf: drafts.folder(id)), Data("file".utf8))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [id])
+        try drafts.remove(id)
+        try FileManager.default.createSymbolicLink(at: drafts.folder(id), withDestinationURL: base.appendingPathComponent("nowhere"))
+        XCTAssertTrue(drafts.exists(id))
+        assertRefused("missing") { _ = try drafts.files(id) }
+        assertRefused("denied") { try drafts.replace(id, files: ["plugin.json": Data()]) }
+        try drafts.remove(id)
+        XCTAssertFalse(drafts.exists(id))
         let absent = DraftStore(root: base.appendingPathComponent("absent", isDirectory: true))
         assertRefused("denied") { _ = try absent.files(id) }
         assertRefused("denied") { try absent.replace(id, files: ["plugin.json": Data()]) }
