@@ -561,14 +561,10 @@ final class EditImageCanvasArea {
             dragMode = .none
             return
         }
-        guard let toolState = state.tools[tool] else {
-            dragMode = .none
-            return
-        }
         let frame = contentFrame
         let point = CGPoint(x: location.x - frame.minX, y: location.y - frame.minY)
-        let width = EditImageCanvasMetrics.strokeWidth(tool: tool, size: toolState.size / zoom, canvasSize: imageSize) * viewScale
-        let color = tool.hasColor ? toolState.color : EditImageCanvasColor.white
+        let width = EditImageCanvasMetrics.strokeWidth(tool: tool, size: state.toolState.size / zoom, canvasSize: imageSize) * viewScale
+        let color = tool.hasColor ? state.drawingColor : EditImageCanvasColor.white
         drawView.activeTouch = EditImageDrawTouch(action: tool.action, point: point, canvasSize: frame.size, color: color.platformColor, width: width)
         dragMode = .stroke
 
@@ -585,11 +581,8 @@ final class EditImageCanvasArea {
             return
         }
         let state = session.state
-        guard let toolState = state.tools[state.tool] else {
-            return
-        }
         let action: EditImageDrawTouch.Action
-        var color = toolState.color
+        var color = state.toolState.color
         switch state.tool {
         case .eraser:
             action = .eraseAll
