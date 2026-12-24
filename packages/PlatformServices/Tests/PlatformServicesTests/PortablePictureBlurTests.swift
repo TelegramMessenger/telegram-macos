@@ -178,6 +178,28 @@ final class PortablePictureBlurTests: XCTestCase {
         XCTAssertNil(renderer.image(solid.applying(.blur(sigma: 1)), in: bounds))
     }
 
+    func testBlurHandlesNarrowAndUnalignedWidthsInLinearAndSRGB() throws {
+        for width in [1, 3, 7, 11, 19] {
+            let height = 5
+            let bytes = (0..<(width * height * 4)).map { idx -> UInt8 in
+                idx % 4 == 3 ? 255 : UInt8((idx * 37 + 11) & 255)
+            }
+            let source = try picture(bytes, width: width, height: height)
+            let blurred = source.applying(.blur(sigma: 1.25))
+            let actual = try render(blurred, in: source.extent, managesColor: false)
+            for idx in stride(from: 0, to: bytes.count, by: 4) {
+                let expected = gaussian(idx, bytes: bytes, width: width, height: height, sigma: 1.25)
+                XCTAssertEqual(Double(actual[idx]), expected.rounded(), accuracy: 1)
+                XCTAssertEqual(actual[idx + 3], 255)
+            }
+            let linearActual = try render(blurred, in: source.extent, managesColor: true)
+            XCTAssertEqual(linearActual.count, bytes.count)
+            for idx in stride(from: 3, to: linearActual.count, by: 4) {
+                XCTAssertEqual(linearActual[idx], 255)
+            }
+        }
+    }
+
     private func picture(_ bytes: [UInt8], width: Int, height: Int) throws -> PlatformPicture {
         let pixels = PlatformPixels(premultipliedRGBA: Data(bytes))
         return pictures.picture(try XCTUnwrap(PlatformImage(width: width, height: height, pixels: pixels)))

@@ -58,46 +58,330 @@ public final class PlatformPixelBuffer: PlatformImageStorage {
         guard layout.format != .rgba16Float else { return nil }
         let row = layout.width * 4
         if layout.format == .rgba8, !layout.isOpaque, layout.bytesPerRow == row { return PlatformPixels(premultipliedRGBA: bytes, colorSpace: layout.colorSpace) }
-        let source = [UInt8](bytes), step = layout.format.bytesPerPixel
-        let channels = layout.format == .rgba8 ? [0, 1, 2, 3] : layout.format == .bgra8 ? [2, 1, 0, 3] : [1, 3, 5, 7]
-        var result = [UInt8]()
-        result.reserveCapacity(row * layout.height)
-        for start in stride(from: 0, to: layout.bytesPerRow * layout.height, by: layout.bytesPerRow) {
-            for pixel in stride(from: start, to: start + layout.width * step, by: step) {
-                for channel in 0 ..< 3 { result.append(source[pixel + channels[channel]]) }
-                result.append(layout.isOpaque ? 255 : source[pixel + channels[3]])
+        #if compiler(>=6.4) && _endian(little)
+        if #available(macOS 26.0, *) {
+            let slice = bytes
+            var result = Data(count: row * layout.height)
+            do {
+                var dst = result.mutableSpan
+                Self.unpackSpan(slice.span, into: &dst, layout: layout)
             }
+            return PlatformPixels(premultipliedRGBA: result, colorSpace: layout.colorSpace)
         }
+        #endif
+        let source = [UInt8](bytes)
+        var result = [UInt8](repeating: 0, count: row * layout.height)
+        Self.unpackArray(source, into: &result, layout: layout)
         return PlatformPixels(premultipliedRGBA: Data(result), colorSpace: layout.colorSpace)
     }
 
     public func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
         guard opacity.isFinite, layout.width * 4 <= PlatformPixels.byteLimit / layout.height, let value = pixels() else { return nil }
-        let source = value.premultipliedRGBA
         let alpha = Int((Float(min(1, max(0, opacity))) * 255).rounded())
         if alpha == 0 && !asMask { return image }
         func product(_ x: Int, _ y: Int) -> Int { (x * y + 127) / 255 }
-        var result = Data(capacity: source.count)
-        let batchSize = 16_384 * 4
-        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
-            let length = min(batchSize, source.endIndex - start)
-            var bytes = Array(source[start ..< start + length])
-            for i in stride(from: 0, to: length, by: 4) {
-                let coverage = Int(bytes[i + 3])
-                if asMask {
-                    let fill = alpha == 255 ? coverage * coverage / 255 : product(coverage, product(coverage, alpha))
-                    bytes[i] = 0
-                    bytes[i + 1] = 0
-                    bytes[i + 2] = 0
-                    bytes[i + 3] = UInt8(255 - coverage + fill)
-                } else {
-                    for c in i ..< i + 3 { bytes[c] = UInt8(product(Int(bytes[c]), 255 - alpha)) }
-                    bytes[i + 3] = UInt8(alpha + product(coverage, 255 - alpha))
+        if asMask {
+            let maskAlpha = (0..<256).map { coverage -> UInt8 in
+                let fill = alpha == 255 ? coverage * coverage / 255 : product(coverage, product(coverage, alpha))
+                return UInt8(255 - coverage + fill)
+            }
+            #if compiler(>=6.4) && _endian(little)
+            if #available(macOS 26.0, *) {
+                let mask32 = maskAlpha.map { UInt32($0) << 24 }
+                let srcData = value.premultipliedRGBA
+                var result = Data(count: srcData.count)
+                do {
+                    var dst = result.mutableSpan
+                    Self.overlayMaskSpan(srcData.span, table: mask32.span, into: &dst)
+                }
+                return PlatformImage(width: layout.width, height: layout.height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: result, colorSpace: value.colorSpace))
+            }
+            #endif
+            let source = [UInt8](value.premultipliedRGBA)
+            var result = [UInt8](repeating: 0, count: source.count)
+            Self.overlayMaskArray(source, table: maskAlpha, into: &result)
+            return PlatformImage(width: layout.width, height: layout.height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: Data(result), colorSpace: value.colorSpace))
+        }
+        let inv = 255 - alpha
+        let rgbTable = (0..<256).map { UInt8(product($0, inv)) }
+        let alphaTable = (0..<256).map { UInt8(alpha + product($0, inv)) }
+        #if compiler(>=6.4) && _endian(little)
+        if #available(macOS 26.0, *) {
+            let alpha32 = alphaTable.map { UInt32($0) << 24 }
+            let srcData = value.premultipliedRGBA
+            var result = Data(count: srcData.count)
+            do {
+                var dst = result.mutableSpan
+                Self.overlayTintSpan(srcData.span, rgb: rgbTable.span, alpha: alpha32.span, into: &dst)
+            }
+            return PlatformImage(width: layout.width, height: layout.height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: result, colorSpace: value.colorSpace))
+        }
+        #endif
+        let source = [UInt8](value.premultipliedRGBA)
+        var result = [UInt8](repeating: 0, count: source.count)
+        Self.overlayTintArray(source, rgb: rgbTable, alpha: alphaTable, into: &result)
+        return PlatformImage(width: layout.width, height: layout.height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: Data(result), colorSpace: value.colorSpace))
+    }
+
+    #if compiler(>=6.4) && _endian(little)
+    @available(macOS 26.0, *)
+    private static func unpackSpan(_ src: Span<UInt8>, into dst: inout MutableSpan<UInt8>, layout: PlatformPixelLayout) {
+        let width = layout.width, height = layout.height, stride = layout.bytesPerRow, rowBytes = width * 4
+        var raw = dst.mutableBytes
+        switch (layout.format, layout.isOpaque) {
+        case (.rgba8, false):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x + 16 <= rowBytes {
+                    let s = sRow + x
+                    let p0 = UInt32(src[s]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s + 2]) << 16) | (UInt32(src[s + 3]) << 24)
+                    let p1 = UInt32(src[s + 4]) | (UInt32(src[s + 5]) << 8) | (UInt32(src[s + 6]) << 16) | (UInt32(src[s + 7]) << 24)
+                    let p2 = UInt32(src[s + 8]) | (UInt32(src[s + 9]) << 8) | (UInt32(src[s + 10]) << 16) | (UInt32(src[s + 11]) << 24)
+                    let p3 = UInt32(src[s + 12]) | (UInt32(src[s + 13]) << 8) | (UInt32(src[s + 14]) << 16) | (UInt32(src[s + 15]) << 24)
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16
+                }
+                while x < rowBytes {
+                    let s = sRow + x
+                    let p = UInt32(src[s]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s + 2]) << 16) | (UInt32(src[s + 3]) << 24)
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4
                 }
             }
-            result.append(contentsOf: bytes)
+        case (.rgba8, true):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x + 16 <= rowBytes {
+                    let s = sRow + x
+                    let p0 = UInt32(src[s]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s + 2]) << 16) | 0xff00_0000
+                    let p1 = UInt32(src[s + 4]) | (UInt32(src[s + 5]) << 8) | (UInt32(src[s + 6]) << 16) | 0xff00_0000
+                    let p2 = UInt32(src[s + 8]) | (UInt32(src[s + 9]) << 8) | (UInt32(src[s + 10]) << 16) | 0xff00_0000
+                    let p3 = UInt32(src[s + 12]) | (UInt32(src[s + 13]) << 8) | (UInt32(src[s + 14]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16
+                }
+                while x < rowBytes {
+                    let s = sRow + x
+                    let p = UInt32(src[s]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s + 2]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4
+                }
+            }
+        case (.bgra8, false):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x + 16 <= rowBytes {
+                    let s = sRow + x
+                    let p0 = UInt32(src[s + 2]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s]) << 16) | (UInt32(src[s + 3]) << 24)
+                    let p1 = UInt32(src[s + 6]) | (UInt32(src[s + 5]) << 8) | (UInt32(src[s + 4]) << 16) | (UInt32(src[s + 7]) << 24)
+                    let p2 = UInt32(src[s + 10]) | (UInt32(src[s + 9]) << 8) | (UInt32(src[s + 8]) << 16) | (UInt32(src[s + 11]) << 24)
+                    let p3 = UInt32(src[s + 14]) | (UInt32(src[s + 13]) << 8) | (UInt32(src[s + 12]) << 16) | (UInt32(src[s + 15]) << 24)
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16
+                }
+                while x < rowBytes {
+                    let s = sRow + x
+                    let p = UInt32(src[s + 2]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s]) << 16) | (UInt32(src[s + 3]) << 24)
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4
+                }
+            }
+        case (.bgra8, true):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x + 16 <= rowBytes {
+                    let s = sRow + x
+                    let p0 = UInt32(src[s + 2]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s]) << 16) | 0xff00_0000
+                    let p1 = UInt32(src[s + 6]) | (UInt32(src[s + 5]) << 8) | (UInt32(src[s + 4]) << 16) | 0xff00_0000
+                    let p2 = UInt32(src[s + 10]) | (UInt32(src[s + 9]) << 8) | (UInt32(src[s + 8]) << 16) | 0xff00_0000
+                    let p3 = UInt32(src[s + 14]) | (UInt32(src[s + 13]) << 8) | (UInt32(src[s + 12]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16
+                }
+                while x < rowBytes {
+                    let s = sRow + x
+                    let p = UInt32(src[s + 2]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4
+                }
+            }
+        case (.rgba16, false):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0, s = sRow
+                while x + 16 <= rowBytes {
+                    let p0 = UInt32(src[s + 1]) | (UInt32(src[s + 3]) << 8) | (UInt32(src[s + 5]) << 16) | (UInt32(src[s + 7]) << 24)
+                    let p1 = UInt32(src[s + 9]) | (UInt32(src[s + 11]) << 8) | (UInt32(src[s + 13]) << 16) | (UInt32(src[s + 15]) << 24)
+                    let p2 = UInt32(src[s + 17]) | (UInt32(src[s + 19]) << 8) | (UInt32(src[s + 21]) << 16) | (UInt32(src[s + 23]) << 24)
+                    let p3 = UInt32(src[s + 25]) | (UInt32(src[s + 27]) << 8) | (UInt32(src[s + 29]) << 16) | (UInt32(src[s + 31]) << 24)
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16; s += 32
+                }
+                while x < rowBytes {
+                    let p = UInt32(src[s + 1]) | (UInt32(src[s + 3]) << 8) | (UInt32(src[s + 5]) << 16) | (UInt32(src[s + 7]) << 24)
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4; s += 8
+                }
+            }
+        case (.rgba16, true):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0, s = sRow
+                while x + 16 <= rowBytes {
+                    let p0 = UInt32(src[s + 1]) | (UInt32(src[s + 3]) << 8) | (UInt32(src[s + 5]) << 16) | 0xff00_0000
+                    let p1 = UInt32(src[s + 9]) | (UInt32(src[s + 11]) << 8) | (UInt32(src[s + 13]) << 16) | 0xff00_0000
+                    let p2 = UInt32(src[s + 17]) | (UInt32(src[s + 19]) << 8) | (UInt32(src[s + 21]) << 16) | 0xff00_0000
+                    let p3 = UInt32(src[s + 25]) | (UInt32(src[s + 27]) << 8) | (UInt32(src[s + 29]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: dRow + x, as: SIMD4<UInt32>.self)
+                    x += 16; s += 32
+                }
+                while x < rowBytes {
+                    let p = UInt32(src[s + 1]) | (UInt32(src[s + 3]) << 8) | (UInt32(src[s + 5]) << 16) | 0xff00_0000
+                    raw.storeBytes(of: p, toByteOffset: dRow + x, as: UInt32.self)
+                    x += 4; s += 8
+                }
+            }
+        case (.rgba16Float, _):
+            break
         }
-        return PlatformImage(width: layout.width, height: layout.height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: result, colorSpace: value.colorSpace))
+    }
+
+    @available(macOS 26.0, *)
+    private static func overlayMaskSpan(_ src: Span<UInt8>, table: Span<UInt32>, into dst: inout MutableSpan<UInt8>) {
+        var raw = dst.mutableBytes
+        let count = src.count
+        var i = 0
+        while i + 16 <= count {
+            let p0 = table[Int(src[i + 3])]
+            let p1 = table[Int(src[i + 7])]
+            let p2 = table[Int(src[i + 11])]
+            let p3 = table[Int(src[i + 15])]
+            raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: i, as: SIMD4<UInt32>.self)
+            i += 16
+        }
+        while i < count {
+            raw.storeBytes(of: table[Int(src[i + 3])], toByteOffset: i, as: UInt32.self)
+            i += 4
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private static func overlayTintSpan(_ src: Span<UInt8>, rgb: Span<UInt8>, alpha: Span<UInt32>, into dst: inout MutableSpan<UInt8>) {
+        var raw = dst.mutableBytes
+        let count = src.count
+        var i = 0
+        while i + 16 <= count {
+            let p0 = UInt32(rgb[Int(src[i])]) | (UInt32(rgb[Int(src[i + 1])]) << 8) | (UInt32(rgb[Int(src[i + 2])]) << 16) | alpha[Int(src[i + 3])]
+            let p1 = UInt32(rgb[Int(src[i + 4])]) | (UInt32(rgb[Int(src[i + 5])]) << 8) | (UInt32(rgb[Int(src[i + 6])]) << 16) | alpha[Int(src[i + 7])]
+            let p2 = UInt32(rgb[Int(src[i + 8])]) | (UInt32(rgb[Int(src[i + 9])]) << 8) | (UInt32(rgb[Int(src[i + 10])]) << 16) | alpha[Int(src[i + 11])]
+            let p3 = UInt32(rgb[Int(src[i + 12])]) | (UInt32(rgb[Int(src[i + 13])]) << 8) | (UInt32(rgb[Int(src[i + 14])]) << 16) | alpha[Int(src[i + 15])]
+            raw.storeBytes(of: SIMD4(p0, p1, p2, p3), toByteOffset: i, as: SIMD4<UInt32>.self)
+            i += 16
+        }
+        while i < count {
+            let p = UInt32(rgb[Int(src[i])]) | (UInt32(rgb[Int(src[i + 1])]) << 8) | (UInt32(rgb[Int(src[i + 2])]) << 16) | alpha[Int(src[i + 3])]
+            raw.storeBytes(of: p, toByteOffset: i, as: UInt32.self)
+            i += 4
+        }
+    }
+    #endif
+
+    private static func unpackArray(_ src: [UInt8], into dst: inout [UInt8], layout: PlatformPixelLayout) {
+        let width = layout.width, height = layout.height, stride = layout.bytesPerRow, rowBytes = width * 4
+        switch (layout.format, layout.isOpaque) {
+        case (.rgba8, false):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                for x in 0..<rowBytes { dst[dRow + x] = src[sRow + x] }
+            }
+        case (.rgba8, true):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x < rowBytes {
+                    dst[dRow + x] = src[sRow + x]
+                    dst[dRow + x + 1] = src[sRow + x + 1]
+                    dst[dRow + x + 2] = src[sRow + x + 2]
+                    dst[dRow + x + 3] = 255
+                    x += 4
+                }
+            }
+        case (.bgra8, false):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x < rowBytes {
+                    dst[dRow + x] = src[sRow + x + 2]
+                    dst[dRow + x + 1] = src[sRow + x + 1]
+                    dst[dRow + x + 2] = src[sRow + x]
+                    dst[dRow + x + 3] = src[sRow + x + 3]
+                    x += 4
+                }
+            }
+        case (.bgra8, true):
+            for y in 0..<height {
+                let sRow = y * stride, dRow = y * rowBytes
+                var x = 0
+                while x < rowBytes {
+                    dst[dRow + x] = src[sRow + x + 2]
+                    dst[dRow + x + 1] = src[sRow + x + 1]
+                    dst[dRow + x + 2] = src[sRow + x]
+                    dst[dRow + x + 3] = 255
+                    x += 4
+                }
+            }
+        case (.rgba16, false):
+            for y in 0..<height {
+                var s = y * stride, d = y * rowBytes
+                let end = d + rowBytes
+                while d < end {
+                    dst[d] = src[s + 1]
+                    dst[d + 1] = src[s + 3]
+                    dst[d + 2] = src[s + 5]
+                    dst[d + 3] = src[s + 7]
+                    d += 4; s += 8
+                }
+            }
+        case (.rgba16, true):
+            for y in 0..<height {
+                var s = y * stride, d = y * rowBytes
+                let end = d + rowBytes
+                while d < end {
+                    dst[d] = src[s + 1]
+                    dst[d + 1] = src[s + 3]
+                    dst[d + 2] = src[s + 5]
+                    dst[d + 3] = 255
+                    d += 4; s += 8
+                }
+            }
+        case (.rgba16Float, _):
+            break
+        }
+    }
+
+    private static func overlayMaskArray(_ src: [UInt8], table: [UInt8], into dst: inout [UInt8]) {
+        var i = 0
+        let count = src.count
+        while i < count {
+            dst[i + 3] = table[Int(src[i + 3])]
+            i += 4
+        }
+    }
+
+    private static func overlayTintArray(_ src: [UInt8], rgb: [UInt8], alpha: [UInt8], into dst: inout [UInt8]) {
+        var i = 0
+        let count = src.count
+        while i < count {
+            dst[i] = rgb[Int(src[i])]
+            dst[i + 1] = rgb[Int(src[i + 1])]
+            dst[i + 2] = rgb[Int(src[i + 2])]
+            dst[i + 3] = alpha[Int(src[i + 3])]
+            i += 4
+        }
     }
 }
 

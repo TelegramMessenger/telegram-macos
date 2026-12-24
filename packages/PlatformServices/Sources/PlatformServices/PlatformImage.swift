@@ -13,24 +13,144 @@ public struct PlatformPixels: Equatable {
 
 private extension PlatformPixels {
     func averaged(from source: (width: Int, height: Int), to target: (width: Int, height: Int)) -> PlatformPixels {
-        let bytes = [UInt8](premultipliedRGBA)
-        var result = [UInt8]()
-        result.reserveCapacity(target.width * target.height * 4)
-        func span(_ index: Int, _ count: Int, _ length: Int) -> Range<Int> {
-            let start = index * length / count
-            return start ..< max(start + 1, (index + 1) * length / count)
+        let srcW = source.width, srcH = source.height, dstW = target.width, dstH = target.height
+        var xStart = [Int](repeating: 0, count: dstW)
+        var xEnd = [Int](repeating: 0, count: dstW)
+        for x in 0..<dstW {
+            let start = x * srcW / dstW
+            xStart[x] = start
+            xEnd[x] = max(start + 1, (x + 1) * srcW / dstW)
         }
-        for y in 0 ..< target.height {
-            let rows = span(y, target.height, source.height)
-            for x in 0 ..< target.width {
-                let columns = span(x, target.width, source.width)
-                for channel in 0 ..< 4 {
-                    let sum = rows.reduce(0) { sum, row in columns.reduce(sum) { $0 + Int(bytes[(row * source.width + $1) * 4 + channel]) } }
-                    result.append(UInt8(sum / (rows.count * columns.count)))
+        #if compiler(>=6.4) && _endian(little)
+        if #available(macOS 26.0, *) {
+            var result = Data(count: dstW * dstH * 4)
+            do {
+                var dst = result.mutableSpan
+                Self.averageSpan(premultipliedRGBA.span, srcW: srcW, srcH: srcH, dstW: dstW, dstH: dstH, xStart: xStart.span, xEnd: xEnd.span, into: &dst)
+            }
+            return PlatformPixels(premultipliedRGBA: result, colorSpace: colorSpace)
+        }
+        #endif
+        let bytes = [UInt8](premultipliedRGBA)
+        var result = [UInt8](repeating: 0, count: dstW * dstH * 4)
+        Self.averageArray(bytes, srcW: srcW, srcH: srcH, dstW: dstW, dstH: dstH, xStart: xStart, xEnd: xEnd, into: &result)
+        return PlatformPixels(premultipliedRGBA: Data(result), colorSpace: colorSpace)
+    }
+
+    private static func reciprocal(_ area: Int) -> UInt64 {
+        area > 1 && area <= 4096 ? ((UInt64(1) << 36) + UInt64(area - 1)) / UInt64(area) : 0
+    }
+
+    #if compiler(>=6.4) && _endian(little)
+    @available(macOS 26.0, *)
+    private static func averageSpan(
+        _ src: Span<UInt8>, srcW: Int, srcH: Int, dstW: Int, dstH: Int,
+        xStart: Span<Int>, xEnd: Span<Int>, into dst: inout MutableSpan<UInt8>
+    ) {
+        var raw = dst.mutableBytes
+        let baseCol = max(1, srcW / dstW)
+        for y in 0..<dstH {
+            let r0 = y * srcH / dstH
+            let r1 = max(r0 + 1, (y + 1) * srcH / dstH)
+            let rowCount = r1 - r0
+            let dRow = y * dstW * 4
+            if rowCount == 1, srcW <= dstW {
+                let sRow = r0 * srcW * 4
+                for x in 0..<dstW {
+                    let s = sRow + xStart[x] * 4
+                    let p = UInt32(src[s]) | (UInt32(src[s + 1]) << 8) | (UInt32(src[s + 2]) << 16) | (UInt32(src[s + 3]) << 24)
+                    raw.storeBytes(of: p, toByteOffset: dRow + x * 4, as: UInt32.self)
+                }
+                continue
+            }
+            let area0 = rowCount * baseCol
+            let area1 = rowCount * (baseCol + 1)
+            let m0 = reciprocal(area0)
+            let m1 = reciprocal(area1)
+            for x in 0..<dstW {
+                let c0 = xStart[x], c1 = xEnd[x]
+                var sr = 0, sg = 0, sb = 0, sa = 0
+                for row in r0..<r1 {
+                    var p = (row * srcW + c0) * 4
+                    let end = (row * srcW + c1) * 4
+                    while p < end {
+                        sr &+= Int(src[p])
+                        sg &+= Int(src[p + 1])
+                        sb &+= Int(src[p + 2])
+                        sa &+= Int(src[p + 3])
+                        p += 4
+                    }
+                }
+                let area = rowCount * (c1 - c0)
+                let packed: UInt32
+                if area == 1 {
+                    packed = UInt32(sr) | (UInt32(sg) << 8) | (UInt32(sb) << 16) | (UInt32(sa) << 24)
+                } else if area == area0, m0 != 0 {
+                    packed = UInt32((UInt64(sr) &* m0) >> 36)
+                        | (UInt32((UInt64(sg) &* m0) >> 36) << 8)
+                        | (UInt32((UInt64(sb) &* m0) >> 36) << 16)
+                        | (UInt32((UInt64(sa) &* m0) >> 36) << 24)
+                } else if area == area1, m1 != 0 {
+                    packed = UInt32((UInt64(sr) &* m1) >> 36)
+                        | (UInt32((UInt64(sg) &* m1) >> 36) << 8)
+                        | (UInt32((UInt64(sb) &* m1) >> 36) << 16)
+                        | (UInt32((UInt64(sa) &* m1) >> 36) << 24)
+                } else {
+                    packed = UInt32(sr / area) | (UInt32(sg / area) << 8) | (UInt32(sb / area) << 16) | (UInt32(sa / area) << 24)
+                }
+                raw.storeBytes(of: packed, toByteOffset: dRow + x * 4, as: UInt32.self)
+            }
+        }
+    }
+    #endif
+
+    private static func averageArray(
+        _ src: [UInt8], srcW: Int, srcH: Int, dstW: Int, dstH: Int,
+        xStart: [Int], xEnd: [Int], into dst: inout [UInt8]
+    ) {
+        let baseCol = max(1, srcW / dstW)
+        for y in 0..<dstH {
+            let r0 = y * srcH / dstH
+            let r1 = max(r0 + 1, (y + 1) * srcH / dstH)
+            let rowCount = r1 - r0
+            let dRow = y * dstW * 4
+            let area0 = rowCount * baseCol
+            let area1 = rowCount * (baseCol + 1)
+            let m0 = reciprocal(area0)
+            let m1 = reciprocal(area1)
+            for x in 0..<dstW {
+                let c0 = xStart[x], c1 = xEnd[x]
+                var sr = 0, sg = 0, sb = 0, sa = 0
+                for row in r0..<r1 {
+                    var p = (row * srcW + c0) * 4
+                    let end = (row * srcW + c1) * 4
+                    while p < end {
+                        sr &+= Int(src[p])
+                        sg &+= Int(src[p + 1])
+                        sb &+= Int(src[p + 2])
+                        sa &+= Int(src[p + 3])
+                        p += 4
+                    }
+                }
+                let area = rowCount * (c1 - c0)
+                let d = dRow + x * 4
+                if area == 1 {
+                    dst[d] = UInt8(sr); dst[d + 1] = UInt8(sg); dst[d + 2] = UInt8(sb); dst[d + 3] = UInt8(sa)
+                } else if area == area0, m0 != 0 {
+                    dst[d] = UInt8((UInt64(sr) &* m0) >> 36)
+                    dst[d + 1] = UInt8((UInt64(sg) &* m0) >> 36)
+                    dst[d + 2] = UInt8((UInt64(sb) &* m0) >> 36)
+                    dst[d + 3] = UInt8((UInt64(sa) &* m0) >> 36)
+                } else if area == area1, m1 != 0 {
+                    dst[d] = UInt8((UInt64(sr) &* m1) >> 36)
+                    dst[d + 1] = UInt8((UInt64(sg) &* m1) >> 36)
+                    dst[d + 2] = UInt8((UInt64(sb) &* m1) >> 36)
+                    dst[d + 3] = UInt8((UInt64(sa) &* m1) >> 36)
+                } else {
+                    dst[d] = UInt8(sr / area); dst[d + 1] = UInt8(sg / area); dst[d + 2] = UInt8(sb / area); dst[d + 3] = UInt8(sa / area)
                 }
             }
         }
-        return PlatformPixels(premultipliedRGBA: Data(result), colorSpace: colorSpace)
     }
 }
 
