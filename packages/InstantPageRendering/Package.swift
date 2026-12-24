@@ -26,13 +26,11 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "PlatformMac", path: "../PlatformMac"),
     .package(name: "DocumentXPC", path: "../DocumentXPC"),
     .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
-    .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
 let nativeRendering: [Target.Dependency] = [
     .product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
     .product(name: "DocumentXPC", package: "DocumentXPC"),
-    .product(name: "TelegramUtils", package: "TelegramUtils"),
 ]
 let nativeTests: [Target.Dependency] = [
     .product(name: "DocumentXPC", package: "DocumentXPC"),
@@ -44,10 +42,12 @@ let engineValues: [Target.Dependency] = engine.isEmpty ? [] : [
     .product(name: "InAppSettings", package: "InAppSettings"),
     .product(name: "Postbox", package: "TelegramEngine"),
     .product(name: "TelegramCore", package: "TelegramEngine"),
+    .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
+    .product(name: "DocumentRecords", package: "DocumentXPC"),
 ]
 let values: [Target.Dependency] = portableOnly
     ? [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings")] + engineValues
-    : [.product(name: "SharedCore", package: "SharedCore")]
+    : [.product(name: "SharedCore", package: "SharedCore"), .product(name: "DocumentRecords", package: "DocumentXPC")]
 let core: [Target] = [
     .target(
         name: "InstantPageCore",
@@ -69,7 +69,10 @@ let package = Package(
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
     ] + (portableOnly ? [.package(name: "Strings", path: "../Strings")] : nativePackages)
       + (hasRendering ? renderingPackages : [])
-      + (portableOnly && hasEngine ? [.package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings")] : []),
+      + (portableOnly && hasEngine ? [
+          .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings"),
+          .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
+      ] : []),
     targets: core + (hasRendering ? [
         .target(
             name: "InstantPageRendering",
@@ -92,7 +95,6 @@ let package = Package(
             ] + (portableOnly ? [] : nativeTests),
             exclude: portableOnly ? [
                 "DocumentPreviewTests.swift", "InstantPageArabicLineSpacingTests.swift", "InstantPageRichQuoteTests.swift",
-                "MarkdownTableTaskMarkerTests.swift", "MarkdownWebpageIdTests.swift",
             ] : []),
     ] : [])
 )

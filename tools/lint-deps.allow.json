@@ -116,6 +116,7 @@
   "LottiePlayer -> MediaDecodeXPC": "Decodes animated WebM stickers through the isolated media decode service.",
   "SceneEffects -> LottiePlayer": "Plays confetti and emoji effect animations without depending on video or HLS playback.",
   "TelegramTheme -> ApiCredentials": "Wallpaper image and metadata paths use the configured application container.",
+  "InstantPageCore -> DocumentRecords": "Turns the prepared Markdown of the document service into the blocks of an article.",
   "InstantPageCore -> CodeHighlightXPC": "Requests validated syntax spans for rich messages and Instant View.",
   "InstantPageUI -> InstantPageRendering": "Uses shared rich text layout, media and rendering helpers for the article screen.",
   "ThemeInk -> LoomUI": "Render shared theme documents through LoomContextInk for the app and share extension.",
