@@ -23,6 +23,13 @@ package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
+        .target(name: "CrashSignalMarker"),
+        .executableTarget(
+            name: "CrashSignalMarkerChild",
+            dependencies: ["CrashSignalMarkerCrashes"],
+            path: "Tests/CrashSignalMarkerChild"),
+        .target(name: "CrashSignalMarkerCrashes", dependencies: ["CrashSignalMarker"], path: "Tests/CrashSignalMarkerCrashes"),
+        .testTarget(name: "CrashSignalMarkerTests", dependencies: ["CrashSignalMarkerChild"]),
     ]
 )
 if !engine.isEmpty {
@@ -30,7 +37,6 @@ package.dependencies = [.package(name: "TelegramEngine", path: engine), .package
 package.targets += [
     .target(name: "AdminLogFacts", dependencies: engineModules),
     .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
-    .target(name: "CrashSignalMarker"),
     .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", signals]),
     .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", signals]),
     .target(name: "NotificationRules", dependencies: ["Localization", "PlatformServices", signals] + engineModules),
