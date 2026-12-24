@@ -415,7 +415,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func hide() {}
     func terminate() {}
     func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
-    let deviceModelName = ""
+    var deviceModelName: String { SystemDeviceModel.current?.name ?? "" }
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }
