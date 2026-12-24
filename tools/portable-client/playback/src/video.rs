@@ -53,9 +53,8 @@ struct Queue {
 #[derive(Default)]
 pub(crate) struct PlaneScratch {
     dims: (usize, usize),
-    columns: Vec<(usize, usize)>,
-    pairs: Vec<(usize, usize)>,
-    sums: Vec<u32>,
+    columns: Vec<(u32, bool)>,
+    sums: Vec<u16>,
     line: Vec<u8>,
 }
 
@@ -66,22 +65,15 @@ impl PlaneScratch {
             return;
         }
         if !half {
-            if self.dims != (width, cols) || self.columns.len() != cols {
+            if self.dims != (width, cols) {
                 self.columns.clear();
-                self.pairs.clear();
-                let mut max_w = 0usize;
-                for x in 0..cols {
+                self.columns.extend((0..cols).map(|x| {
                     let (left, right) = span(x, width, cols);
-                    max_w = max_w.max(right - left);
-                    self.columns.push((left, right));
-                }
-                if max_w <= 2 {
-                    self.pairs.extend(self.columns.iter().map(|&(left, right)| (left, right - 1)));
-                }
+                    (left as u32, right - left > (width / cols).max(1))
+                }));
+                self.sums.clear();
+                self.sums.resize(width + 1, 0);
                 self.dims = (width, cols);
-            }
-            if self.sums.len() < width {
-                self.sums.resize(width, 0);
             }
         }
         if self.line.len() != cols {
@@ -348,6 +340,14 @@ fn span(at: usize, from: usize, to: usize) -> (usize, usize) {
     (first, ((at + 1) * from / to).max(first + 1))
 }
 
+fn average<const N: usize>(sums: &[u16], columns: &[(u32, bool)], shares: [u64; 2], out: &mut [u8]) {
+    for (dst, &(left, wide)) in out.iter_mut().zip(columns) {
+        let window = &sums[left as usize..left as usize + N + 1];
+        let sum = window[..N].iter().map(|&sum| u32::from(sum)).sum::<u32>() + u32::from(window[N]) * u32::from(wide);
+        *dst = ((u64::from(sum) * shares[usize::from(wide)]) >> 56) as u8;
+    }
+}
+
 struct Plane<'a, 's> {
     data: &'a [u8],
     stride: usize,
@@ -403,102 +403,58 @@ impl<'a, 's> Plane<'a, 's> {
             return;
         }
         let (top, bottom) = span(at, self.height, self.rows);
-        let h = bottom - top;
-        if !self.scratch.pairs.is_empty() {
-            if h == 1 {
-                let row = &self.data[top * self.stride..top * self.stride + self.width];
-                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
-                    *dst = ((u16::from(row[a]) + u16::from(row[b])) >> 1) as u8;
-                }
-                return;
+        let (narrow, high) = ((self.width / self.cols).max(1), bottom - top);
+        let columns = &self.scratch.columns;
+        let mut lines = (top..bottom).map(|y| &self.data[y * self.stride..y * self.stride + self.width]);
+        if high > 257 {
+            for (dst, &(left, wide)) in dst_row.iter_mut().zip(columns) {
+                let (left, width) = (left as usize, narrow + usize::from(wide));
+                let sum: u32 = lines.clone().flat_map(|line| &line[left..left + width]).map(|&byte| u32::from(byte)).sum();
+                *dst = (sum / (width * high) as u32) as u8;
             }
-            if h == 2 {
-                let r0 = &self.data[top * self.stride..top * self.stride + self.width];
-                let r1 = &self.data[(top + 1) * self.stride..(top + 1) * self.stride + self.width];
-                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
-                    let s = u16::from(r0[a]) + u16::from(r0[b]) + u16::from(r1[a]) + u16::from(r1[b]);
-                    *dst = (s >> 2) as u8;
-                }
-                return;
-            }
-            let d = (2 * h) as u32;
-            if d <= 4096 {
-                let sums = &mut self.scratch.sums[..self.width];
-                let first = top * self.stride;
-                for (sum, &byte) in sums.iter_mut().zip(&self.data[first..first + self.width]) {
-                    *sum = u32::from(byte);
-                }
-                for y in top + 1..bottom {
-                    let start = y * self.stride;
-                    for (sum, &byte) in sums.iter_mut().zip(&self.data[start..start + self.width]) {
-                        *sum += u32::from(byte);
-                    }
-                }
-                let r = ((1u64 << 32) + u64::from(d) - 1) / u64::from(d);
-                for (dst, &(a, b)) in dst_row.iter_mut().zip(&self.scratch.pairs) {
-                    *dst = ((u64::from(sums[a] + sums[b]) * r) >> 32) as u8;
-                }
-                return;
-            }
+            return;
         }
-        let min_w = (self.width / self.cols).max(1);
-        let d0 = (min_w * h) as u32;
-        let d1 = ((min_w + 1) * h) as u32;
-        if h == 1 && d1 <= 4096 {
-            let row = &self.data[top * self.stride..top * self.stride + self.width];
-            let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
-            let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
-            for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
-                let w = right - left;
-                let sum = match w {
-                    1 => u32::from(row[left]),
-                    2 => u32::from(row[left]) + u32::from(row[left + 1]),
-                    _ => row[left..right].iter().map(|&b| u32::from(b)).sum::<u32>(),
-                };
-                *dst = if w == 1 {
-                    sum as u8
-                } else if w == min_w {
-                    ((u64::from(sum) * r0) >> 32) as u8
-                } else if w == min_w + 1 {
-                    ((u64::from(sum) * r1) >> 32) as u8
-                } else {
-                    (sum / w as u32) as u8
-                };
+        if narrow == 1 && high == 1 {
+            let row = lines.next().unwrap_or_default();
+            for (dst, &(left, wide)) in dst_row.iter_mut().zip(columns) {
+                *dst = ((u16::from(row[left as usize]) + u16::from(row[left as usize + usize::from(wide)])) >> 1) as u8;
+            }
+            return;
+        }
+        let sums = &mut self.scratch.sums[..];
+        if high % 2 == 1 {
+            for (sum, &byte) in sums.iter_mut().zip(lines.next().unwrap_or_default()) {
+                *sum = u16::from(byte);
             }
         } else {
-            let sums = &mut self.scratch.sums[..self.width];
-            let first = top * self.stride;
-            for (sum, &byte) in sums.iter_mut().zip(&self.data[first..first + self.width]) {
-                *sum = u32::from(byte);
+            for ((sum, &a), &b) in sums.iter_mut().zip(lines.next().unwrap_or_default()).zip(lines.next().unwrap_or_default()) {
+                *sum = u16::from(a) + u16::from(b);
             }
-            for y in top + 1..bottom {
-                let start = y * self.stride;
-                for (sum, &byte) in sums.iter_mut().zip(&self.data[start..start + self.width]) {
-                    *sum += u32::from(byte);
+        }
+        while let (Some(upper), Some(lower)) = (lines.next(), lines.next()) {
+            for ((sum, &a), &b) in sums.iter_mut().zip(upper).zip(lower) {
+                *sum += u16::from(a) + u16::from(b);
+            }
+        }
+        let shares = [narrow, narrow + 1].map(|width| (1u64 << 56).div_ceil((width * high) as u64));
+        match narrow {
+            1 => {
+                for (dst, &(left, wide)) in dst_row.iter_mut().zip(columns) {
+                    let pair = &sums[left as usize..left as usize + 2];
+                    *dst = (((u64::from(pair[0]) + u64::from(pair[usize::from(wide)])) * shares[1]) >> 56) as u8;
                 }
             }
-            if d1 <= 4096 {
-                let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
-                let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
-                for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
-                    let w = right - left;
-                    let sum = match w {
-                        1 => sums[left],
-                        2 => sums[left] + sums[left + 1],
-                        _ => sums[left..right].iter().sum::<u32>(),
-                    };
-                    *dst = if w == min_w {
-                        ((u64::from(sum) * r0) >> 32) as u8
-                    } else if w == min_w + 1 {
-                        ((u64::from(sum) * r1) >> 32) as u8
-                    } else {
-                        (sum / (w * h) as u32) as u8
-                    };
-                }
-            } else {
-                for (dst, &(left, right)) in dst_row.iter_mut().zip(&self.scratch.columns) {
-                    let sum = sums[left..right].iter().sum::<u32>();
-                    *dst = (sum / ((right - left) * h) as u32) as u8;
+            2 => average::<2>(sums, columns, shares, dst_row),
+            3 => average::<3>(sums, columns, shares, dst_row),
+            4 => average::<4>(sums, columns, shares, dst_row),
+            5 => average::<5>(sums, columns, shares, dst_row),
+            6 => average::<6>(sums, columns, shares, dst_row),
+            7 => average::<7>(sums, columns, shares, dst_row),
+            8 => average::<8>(sums, columns, shares, dst_row),
+            _ => {
+                for (dst, &(left, wide)) in dst_row.iter_mut().zip(columns) {
+                    let sum: u32 = sums[left as usize..left as usize + narrow + usize::from(wide)].iter().map(|&sum| u32::from(sum)).sum();
+                    *dst = ((u64::from(sum) * shares[usize::from(wide)]) >> 56) as u8;
                 }
             }
         }
@@ -761,14 +717,14 @@ mod tests {
 
     #[test]
     fn plane_reciprocal_division_matches_exact_quotient_for_all_divisors() {
-        for d in 1u32..=4096 {
-            let r = ((1u64 << 32) + u64::from(d) - 1) / u64::from(d);
+        for d in (1u32..=4096).chain((4097..=257 * 4096).step_by(101)) {
+            let r = (1u64 << 56).div_ceil(u64::from(d));
             for q in 0u32..=255 {
                 let lo = q * d;
-                assert_eq!(((u64::from(lo) * r) >> 32) as u8, (lo / d) as u8);
+                assert_eq!(((u64::from(lo) * r) >> 56) as u8, (lo / d) as u8);
                 if q < 255 {
                     let hi = lo + d - 1;
-                    assert_eq!(((u64::from(hi) * r) >> 32) as u8, (hi / d) as u8);
+                    assert_eq!(((u64::from(hi) * r) >> 56) as u8, (hi / d) as u8);
                 }
             }
         }
@@ -896,11 +852,32 @@ mod tests {
             (73, 59, 80, (47, 17)),
             (73, 59, 80, (19, 13)),
             (37, 29, 40, (37, 29)),
+            (1, 1, 1, (1, 1)),
+            (3, 5, 4, (7, 9)),
+            (1280, 45, 1288, (600, 21)),
+            (640, 90, 640, (300, 42)),
+            (90, 67, 91, (60, 45)),
+            (90, 21, 91, (28, 17)),
+            (90, 67, 91, (40, 30)),
+            (90, 67, 91, (28, 21)),
+            (90, 67, 91, (21, 16)),
+            (90, 67, 91, (17, 13)),
+            (90, 67, 91, (14, 10)),
+            (90, 67, 91, (12, 9)),
+            (90, 67, 91, (11, 8)),
+            (90, 67, 91, (7, 5)),
+            (9, 257, 9, (4, 1)),
+            (9, 258, 9, (4, 1)),
+            (90, 600, 91, (28, 2)),
+            (4096, 257, 4096, (1, 1)),
+            (4096, 600, 4096, (1, 1)),
         ] {
-            let data: Vec<u8> = (0..h * stride).map(|_| next()).collect();
-            let mut got = Vec::new();
-            Plane::with_scratch(&data, stride, (w, h), dst, &mut scratch).unwrap().average_into(&mut got);
-            assert_eq!(got, exact_box(&data, stride, w, h, dst), "mismatch {w}x{h} -> {dst:?}");
+            for floor in [0, 255] {
+                let data: Vec<u8> = (0..h * stride).map(|_| next().max(floor)).collect();
+                let mut got = Vec::new();
+                Plane::with_scratch(&data, stride, (w, h), dst, &mut scratch).unwrap().average_into(&mut got);
+                assert_eq!(got, exact_box(&data, stride, w, h, dst), "mismatch {w}x{h} -> {dst:?}");
+            }
         }
     }
 
