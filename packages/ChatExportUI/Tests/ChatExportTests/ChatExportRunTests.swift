@@ -219,11 +219,18 @@ final class ChatExportRunTests: XCTestCase {
         return resource
     }
 
+    private func photo(_ id: Int64) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: MediaId(namespace: 0, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id, 200), progressiveSizes: [], immediateThumbnailData: nil)],
+                           immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
     private func video(_ id: Int64, _ size: Int, flags: TelegramMediaVideoFlags = [], _ attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
         let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id + 100, 50), progressiveSizes: [], immediateThumbnailData: nil)
         return TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: Int64(size),
                                  attributes: [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
     }
+
+    private func caption(_ text: String, _ credit: String = "") -> InstantPageCaption { InstantPageCaption(text: .plain(text), credit: credit.isEmpty ? .empty : .plain(credit)) }
 
     private func page(_ blocks: [InstantPageBlock], _ media: [Media] = [], isComplete: Bool = true) -> InstantPage {
         InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: media.map { ($0.id!, EngineMedia($0)) }), isComplete: isComplete, rtl: false, url: "", views: nil)
@@ -309,6 +316,86 @@ final class ChatExportRunTests: XCTestCase {
         let saved = try messages(context(), settings())
         XCTAssertEqual(saved.map { $0["text"] as? String }, ["The start\nand the end", "The start"])
         XCTAssertEqual(saved.map { $0["rich_message"] as? NSDictionary }, [nil, ["part": true, "blocks": [Any]()]])
+    }
+
+    func testAFormattedMessageKeepsItsPicturesFilesAndCaptions() throws {
+        let pictures = [photo(5), photo(6)], film = video(7, 300)
+        let blocks: [InstantPageBlock] = [
+            .image(id: pictures[0].imageId, caption: caption("The <harbour>", "Ada & co"), url: "javascript:alert(1)", webpageId: nil, spoiler: false),
+            .details(title: .plain("More"), blocks: [.collage(items: [pictures[1], pictures[0]].map { .image(id: $0.imageId, caption: caption(""), url: nil, webpageId: nil, spoiler: false) }, caption: caption("Two views"))], expanded: false),
+            .list(items: [.blocks([.video(id: film.fileId, caption: caption("The film"), autoplay: false, loop: false, spoiler: false)], nil, nil)], ordered: false),
+            .map(latitude: 55.5, longitude: 37.25, zoom: 10, dimensions: PixelDimensions(width: 10, height: 10), caption: caption("Meet here")),
+            .map(latitude: .nan, longitude: 0, zoom: 10, dimensions: PixelDimensions(width: 10, height: 10), caption: caption("")),
+            .image(id: MediaId(namespace: 0, id: 99), caption: caption("Never came"), url: nil, webpageId: nil, spoiler: false),
+            .webEmbed(url: "https://example.com/?a=1&b=2", html: "<script>alert(1)</script>", dimensions: nil, caption: caption("A page"), stretchToWidth: false, allowScrolling: false, coverId: nil),
+            .webEmbed(url: "javascript:alert(2)", html: nil, dimensions: nil, caption: caption(""), stretchToWidth: false, allowScrolling: false, coverId: nil),
+        ]
+        try add(1, "", [RichTextMessageAttribute(instantPage: page(blocks, pictures + [film]), fullInstantPage: nil)])
+        _ = try export(context(), settings())
+        let html = try page(), tags = StartTag.all(in: html)
+        for text in ["The &lt;harbour&gt;", "Ada &amp; co", "Two views", "The film", "Meet here", "Never came", "A page", "maps.google.com/?q=55.5,37.25", "href=\"https://example.com/?a=1&amp;b=2\""] { XCTAssertTrue(html.contains(text), text) }
+        XCTAssertFalse(html.contains("<script>alert"))
+        XCTAssertFalse(html.contains("nan"))
+        XCTAssertFalse(tags.contains { $0.attributes["href"]?.hasPrefix("javascript") == true })
+        XCTAssertEqual(tags.filter { $0.attributes["class"] == "photo" }.compactMap { $0.attributes["src"] }, ["photos/photo_1_0.jpg", "photos/photo_1_1.jpg", "photos/photo_1_0.jpg"])
+        let files = try FileManager.default.subpathsOfDirectory(atPath: saved.path).filter { $0.contains("/photos/photo") || $0.contains("/video_files/") }
+        XCTAssertEqual(files.count, 3, "\(files)")
+
+        let message = try messages(context(), settings())[0], saved = try XCTUnwrap(message["rich_message"] as? [String: Any])
+        XCTAssertEqual(message["text"] as? String, "The <harbour>\nAda & co\nMore\nTwo views\n- The film\nMeet here\nNever came\nhttps://example.com/?a=1&b=2\nA page\njavascript:alert(2)")
+        XCTAssertEqual(saved["part"] as? Bool, false)
+        let list = try XCTUnwrap(saved["blocks"] as? [[String: Any]])
+        XCTAssertEqual(list.map { $0["type"] as? String }, ["photo", "photo", "photo", "video", "map"])
+        XCTAssertEqual(list.map { ($0["photo"] ?? $0["file"]) as? String }, ["photos/photo_1_0.jpg", "photos/photo_1_1.jpg", "photos/photo_1_0.jpg", "video_files/1_file_1_2.mp4", nil])
+        XCTAssertEqual(list[0]["caption"] as? [String: String], ["text": "The <harbour>", "credit": "Ada & co"])
+    }
+
+    func testFilesOfAFormattedMessageFollowTheChosenKindsAndSize() throws {
+        let picture = photo(5), film = video(7, 900)
+        let blocks: [InstantPageBlock] = [.image(id: picture.imageId, caption: caption("A view"), url: nil, webpageId: nil, spoiler: false), .video(id: film.fileId, caption: caption("A film"), autoplay: false, loop: false, spoiler: false)]
+        try add(1, "", [RichTextMessageAttribute(instantPage: page(blocks, [picture, film]), fullInstantPage: nil)])
+        try add(2, "secret", flags: .CopyProtected, [RichTextMessageAttribute(instantPage: page(blocks, [picture, film]), fullInstantPage: nil)])
+        var small = settings(.videoFiles)
+        small.sizeLimit = 500
+        _ = try export(context(), small)
+        let html = try page()
+        XCTAssertEqual(html.components(separatedBy: "Not included, change data exporting settings to download.").count, 3)
+        XCTAssertEqual(html.components(separatedBy: "A view").count, 2)
+        XCTAssertFalse(try FileManager.default.subpathsOfDirectory(atPath: saved.path).contains { $0.contains("/photos/photo") || $0.contains("/video_files/") })
+    }
+
+    func testTextsOfReactionsPollsContactsAndPagesStayText() throws {
+        let glued = ["\u{301}", "\u{200D}", "\u{FE0F}"].flatMap { ["\"\($0) onmouseover=alert(1) x=\"\($0)", "'\($0));alert(1)//", "<\($0)img src=x>&\($0)"] }
+        let schemes = ["https://example.com/", "javascript:alert(1)//", "javascript:\u{E33}=alert(1)//", " java\tscript:alert(1)//", "data:text/html,"]
+        var usual: Set<String> = []
+        for (index, text) in (["plain", "<img src=x onerror=alert(1)>", "\"><script>alert(1)</script>"] + glued).enumerated() {
+            let number = Int64(index), start = 1_000_000 + Int32(index) * 1_000
+            let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 500 + number), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                          mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: text, packReference: nil)], alternativeRepresentations: [])
+            _ = try read(postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
+            let option = TelegramMediaPollOption(text: text, entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)
+            let results = TelegramMediaPollResults(voters: [TelegramMediaPollOptionVoters(selected: true, opaqueIdentifier: Data([1]), count: 1, isCorrect: false)], totalVoters: 1, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false)
+            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 500 + number), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: text, textEntities: [], options: [option], correctAnswers: nil,
+                                         results: results, isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            let picture = photo(5), url = schemes.map { $0 + text }
+            var blocks: [InstantPageBlock] = [.image(id: picture.imageId, caption: caption(text, text), url: url[1], webpageId: nil, spoiler: false)]
+            for address in url {
+                blocks.append(.webEmbed(url: address, html: text, dimensions: nil, caption: caption(text), stretchToWidth: false, allowScrolling: false, coverId: nil))
+                blocks.append(.postEmbed(url: address, webpageId: nil, avatarId: nil, author: text, date: 0, blocks: [.paragraph(.plain(text))], caption: caption(text)))
+                blocks.append(.relatedArticles(title: .plain(text), articles: [text, ""].map { InstantPageRelatedArticle(url: address, webpageId: MediaId(namespace: 0, id: 1), title: $0, description: nil, photoId: nil, author: nil, date: nil) }))
+            }
+            let reaction = MessageReaction(value: .custom(500 + number), count: 1, chosenOrder: nil), id = Int32(index) * 10
+            try add(id + 1, "", at: start, [ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [reaction], recentPeers: [], topPeers: [])], [poll])
+            try add(id + 2, "", at: start + 1, [], [TelegramMediaContact(firstName: text, lastName: text, phoneNumber: text, peerId: nil, vCardData: nil)])
+            try add(id + 3, "", at: start + 2, [RichTextMessageAttribute(instantPage: self.page(blocks, [picture]), fullInstantPage: nil)])
+            _ = try export(context(), settings(from: start, until: start + 1_000), title: "t\(index)")
+            let tags = StartTag.all(in: try page("ChatExport_t\(index)")), shape = Set(tags.flatMap(\.shape))
+            if index == 0 { usual = shape }
+            XCTAssertEqual(shape.subtracting(usual), [], text)
+            for link in tags.filter({ $0.name == "a" }).compactMap({ $0.attributes["href"] }) where !link.hasPrefix("#") {
+                XCTAssertTrue(link.hasPrefix("https://example.com/") || link.hasPrefix("photos/"), link)
+            }
+        }
     }
 }
 

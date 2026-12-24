@@ -357,7 +357,7 @@ final class ChatExportHtmlWriter {
 
     private static let notIncluded = "Not included, change data exporting settings to download."
 
-    private func renderMedia(_ media: ExportMediaRender) throws -> String {
+    func renderMedia(_ media: ExportMediaRender) throws -> String {
         switch media {
         case let .photo(src, width, height):
             if let src = src {
@@ -609,18 +609,31 @@ final class ChatExportHtmlWriter {
     }
 
     static func renderInstantPage(_ page: InstantPage) -> String {
-        return richBlocksToHtml(page.blocks) + missingEnd(page)
+        return renderInstantPage(page) { _ in "" }
+    }
+
+    static func renderInstantPage(_ page: InstantPage, media: (InstantPageBlock) throws -> String) rethrows -> String {
+        return try richBlocksToHtml(page.blocks, media) + missingEnd(page)
     }
 
     private static func missingEnd(_ page: InstantPage) -> String {
         return page.isComplete ? "" : "<p class=\"details\">The app has only the beginning of this message.</p>\n"
     }
 
-    private static func richBlocksToHtml(_ blocks: [InstantPageBlock]) -> String {
-        return blocks.map { richBlockToHtml($0) }.joined()
+    private static func richCaptionToHtml(_ caption: InstantPageCaption) -> String {
+        return [caption.text, caption.credit].map { richToHtml($0) }.filter { !$0.isEmpty }.map { "<p class=\"details\">\($0)</p>\n" }.joined()
     }
 
-    private static func richBlockToHtml(_ block: InstantPageBlock) -> String {
+    private static func richLinkToHtml(_ url: String, title: String?) -> String {
+        let text = richEscape(title.flatMap { $0.isEmpty ? nil : $0 } ?? url)
+        return safeHref(url).map { "<a href=\"\(escapePlain($0, convertNewlines: false))\">\(text)</a>" } ?? text
+    }
+
+    private static func richBlocksToHtml(_ blocks: [InstantPageBlock], _ media: (InstantPageBlock) throws -> String) rethrows -> String {
+        return try blocks.map { try richBlockToHtml($0, media) }.joined()
+    }
+
+    private static func richBlockToHtml(_ block: InstantPageBlock, _ media: (InstantPageBlock) throws -> String) rethrows -> String {
         switch block {
         case let .title(text):
             return "<h1>\(richToHtml(text))</h1>\n"
@@ -656,12 +669,12 @@ final class ChatExportHtmlWriter {
                 case let .text(text, _, checked):
                     inner += "<li\(value)>\(richListPrefix(checked))\(richToHtml(text))</li>\n"
                 case let .blocks(blocks, _, checked):
-                    inner += "<li\(value)>\(richListPrefix(checked))\(richBlocksToHtml(blocks))</li>\n"
+                    inner += "<li\(value)>\(richListPrefix(checked))\(try richBlocksToHtml(blocks, media))</li>\n"
                 }
             }
             return "<\(tag)>\n\(inner)</\(tag)>\n"
         case let .blockQuote(blocks, caption, _):
-            var inner = richBlocksToHtml(blocks)
+            var inner = try richBlocksToHtml(blocks, media)
             let cap = richToHtml(caption)
             if !cap.isEmpty {
                 inner += "<p class=\"details\">\(cap)</p>\n"
@@ -701,11 +714,56 @@ final class ChatExportHtmlWriter {
             return html
         case let .details(title, blocks, expanded):
             let open = expanded ? " open" : ""
-            return "<details\(open)>\n<summary>\(richToHtml(title))</summary>\n\(richBlocksToHtml(blocks))</details>\n"
+            return "<details\(open)>\n<summary>\(richToHtml(title))</summary>\n\(try richBlocksToHtml(blocks, media))</details>\n"
         case let .cover(inner):
-            return richBlockToHtml(inner)
+            return try richBlockToHtml(inner, media)
+        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
+            let html = try media(block)
+            return (html.isEmpty ? "" : "<div class=\"clearfix\">\n\(html)</div>\n") + richCaptionToHtml(caption)
+        case let .collage(items, caption), let .slideshow(items, caption):
+            return try richBlocksToHtml(items, media) + richCaptionToHtml(caption)
+        case let .webEmbed(url, _, _, caption, _, _, _):
+            return (url.map { "<p>\(richLinkToHtml($0, title: nil))</p>\n" } ?? "") + richCaptionToHtml(caption)
+        case let .postEmbed(url, _, _, author, _, blocks, caption):
+            return "<blockquote>\n<p>\(richLinkToHtml(url, title: author))</p>\n\(try richBlocksToHtml(blocks, media))\(richCaptionToHtml(caption))</blockquote>\n"
+        case let .relatedArticles(title, articles):
+            let heading = richToHtml(title)
+            let links = articles.map { "<li>\(richLinkToHtml($0.url, title: $0.title))</li>\n" }.joined()
+            return (heading.isEmpty ? "" : "<h4>\(heading)</h4>\n") + "<ul>\n\(links)</ul>\n"
         default:
             return ""
+        }
+    }
+
+    static func mediaBlocks(_ blocks: [InstantPageBlock]) -> [InstantPageBlock] {
+        return blocks.flatMap { block -> [InstantPageBlock] in
+            switch block {
+            case .image, .video, .audio, .document, .map:
+                return [block]
+            case let .cover(inner):
+                return mediaBlocks([inner])
+            case let .collage(items, _), let .slideshow(items, _):
+                return mediaBlocks(items)
+            case let .blockQuote(blocks, _, _), let .details(_, blocks, _), let .postEmbed(_, _, _, _, _, blocks, _):
+                return mediaBlocks(blocks)
+            case let .list(items, _):
+                return items.flatMap { item -> [InstantPageBlock] in
+                    if case let .blocks(blocks, _, _) = item { return mediaBlocks(blocks) }
+                    return []
+                }
+            default:
+                return []
+            }
+        }
+    }
+
+    static func richCaptionJSON(_ block: InstantPageBlock) -> [String: Any]? {
+        switch block {
+        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
+            let (text, credit) = (caption.text.plainText, caption.credit.plainText)
+            return text.isEmpty && credit.isEmpty ? nil : ["text": text, "credit": credit]
+        default:
+            return nil
         }
     }
 
@@ -715,6 +773,10 @@ final class ChatExportHtmlWriter {
 
     private static func richBlocksToText(_ blocks: [InstantPageBlock]) -> String {
         return joinLines(blocks.map { richBlockToText($0) })
+    }
+
+    private static func richCaptionToText(_ caption: InstantPageCaption) -> String {
+        return joinLines([caption.text.plainText, caption.credit.plainText])
     }
 
     private static func joinLines(_ lines: [String]) -> String {
@@ -757,6 +819,16 @@ final class ChatExportHtmlWriter {
             return joinLines([title.plainText, richBlocksToText(blocks)])
         case let .cover(inner):
             return richBlockToText(inner)
+        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
+            return richCaptionToText(caption)
+        case let .collage(items, caption), let .slideshow(items, caption):
+            return joinLines([richBlocksToText(items), richCaptionToText(caption)])
+        case let .webEmbed(url, _, _, caption, _, _, _):
+            return joinLines([url ?? "", richCaptionToText(caption)])
+        case let .postEmbed(url, _, _, author, _, blocks, caption):
+            return joinLines([author, url, richBlocksToText(blocks), richCaptionToText(caption)])
+        case let .relatedArticles(title, articles):
+            return joinLines([title.plainText] + articles.flatMap { [$0.title ?? "", $0.url] })
         default:
             return ""
         }

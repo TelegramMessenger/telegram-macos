@@ -548,9 +548,13 @@ package final class ChatExportRun {
         let colorIndex = colorIndexFor(authorPeer?.id ?? message.id.peerId)
         let initials = initialsFor(name)
         let page = message.richText.map { $0.fullInstantPage ?? $0.instantPage }
+        let pageBlocks = page.map { ChatExportHtmlWriter.mediaBlocks($0.blocks) } ?? []
+        let pageMedia = page.map { buildPageMedia($0, blocks: pageBlocks, message: message) } ?? [:]
         let textHtml: String
         if let page {
-            textHtml = ChatExportHtmlWriter.renderInstantPage(page)
+            textHtml = !format.includesHtml ? "" : try ChatExportHtmlWriter.renderInstantPage(page) { block in
+                try pageRender(block, media: pageMedia).map { try writer.renderMedia($0.media) } ?? ""
+            }
         } else {
             textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [])
         }
@@ -583,8 +587,9 @@ package final class ChatExportRun {
         }
         if format.includesJson {
             var object = buildMessageJson(message, model: model, media: media, page: page)
-            if let page, !page.isComplete {
-                object["rich_message"] = ["part": true, "blocks": [Any]()] as [String: Any]
+            let blocks = pageBlocks.compactMap { block in pageRender(block, media: pageMedia).map { richBlockJson(block, type: $0.type, media: $0.media) } }
+            if let page, !blocks.isEmpty || !page.isComplete {
+                object["rich_message"] = ["part": !page.isComplete, "blocks": blocks] as [String: Any]
             }
             jsonSink?(object)
         }
@@ -629,6 +634,57 @@ package final class ChatExportRun {
             }
         }
         return result
+    }
+
+    private func buildPageMedia(_ page: InstantPage, blocks: [InstantPageBlock], message: Message) -> [MediaId: ExportMediaRender] {
+        var result: [MediaId: ExportMediaRender] = [:]
+        for block in blocks {
+            guard let id = pageMediaId(block), result[id] == nil, let media = page.media[id]?._asMedia() else {
+                continue
+            }
+            let index = message.media.count + result.count
+            if let image = media as? TelegramMediaImage {
+                result[id] = buildPhoto(image, message: message, index: index)
+            } else if let file = media as? TelegramMediaFile {
+                result[id] = buildFile(file, message: message, index: index)
+            }
+        }
+        return result
+    }
+
+    private func pageMediaId(_ block: InstantPageBlock) -> MediaId? {
+        switch block {
+        case let .image(id, _, _, _, _), let .video(id, _, _, _, _), let .audio(id, _), let .document(id, _):
+            return id
+        default:
+            return nil
+        }
+    }
+
+    private func pageRender(_ block: InstantPageBlock, media: [MediaId: ExportMediaRender]) -> (type: String, media: ExportMediaRender)? {
+        if case let .map(latitude, longitude, _, _, _) = block {
+            return latitude.isFinite && longitude.isFinite ? ("map", .location(latitude: latitude, longitude: longitude, title: "Location", address: nil)) : nil
+        }
+        guard let render = pageMediaId(block).flatMap({ media[$0] }) else {
+            return nil
+        }
+        switch block {
+        case .image:
+            return ("photo", render)
+        case .video:
+            return ("video", render)
+        case .audio:
+            return ("audio", render)
+        default:
+            return ("file", render)
+        }
+    }
+
+    private func richBlockJson(_ block: InstantPageBlock, type: String, media: ExportMediaRender) -> [String: Any] {
+        var object = Self.jsonMedia(media, prefix: jsonMediaPrefix)
+        object["type"] = type
+        object["caption"] = ChatExportHtmlWriter.richCaptionJSON(block)
+        return object
     }
 
     private func buildPhoto(_ image: TelegramMediaImage, message: Message, index: Int) -> ExportMediaRender {
