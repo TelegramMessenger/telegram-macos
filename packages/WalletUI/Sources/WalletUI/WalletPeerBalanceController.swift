@@ -81,7 +81,7 @@ private final class WalletPeerBalanceFlight {
             case "prepareFlight": self.modal?.view.superview?.layer?.isOpaque = false
             case "presentCard": animateIn()
             case "dismissCard": dismiss()
-            case "hideCard": self.modal?.screen.handle("dim", [.double(ProcessInfo.processInfo.systemUptime), .bool(self.modal?.screen.appearanceAnimated == true)])
+            case "hideCard": self.modal?.screen.handle("dim", [.double(PlatformClock.now), .bool(self.modal?.screen.appearanceAnimated == true)])
             case "restoreCard": finishTransition(restoreSource: true)
             case "hold": holdSource()
             case "slot": transitionSource?.lift(arguments.first == .bool(true))
@@ -147,7 +147,7 @@ private final class WalletPeerBalanceFlight {
     private func animate(to target: CGFloat) -> Bool {
         animator?.invalidate()
         transitionTarget = target
-        transitionStart = ProcessInfo.processInfo.systemUptime
+        transitionStart = PlatformClock.now
         return modal?.screen.handle(target == 1 ? "enter" : "leave", [flight()]) == true
     }
 
@@ -155,7 +155,7 @@ private final class WalletPeerBalanceFlight {
         let from = progress, target = transitionTarget, start = transitionStart
         let animator = LoomScreenFrames.shared.link(maxFps: 120, { [weak self] _ in
             guard let self else { return }
-            let fraction = min(1, (ProcessInfo.processInfo.systemUptime - start) / max(0.001, duration))
+            let fraction = min(1, (PlatformClock.now - start) / max(0.001, duration))
             self.progress = from + (target - from) * CGFloat(fraction)
             if self.usesFlight { self.transitionSource?.update(progress: self.progress, dismissing: self.isDismissing) }
             if fraction >= 1 {

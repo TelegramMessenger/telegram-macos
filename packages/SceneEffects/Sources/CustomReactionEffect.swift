@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import SceneSimulation
 import FoundationUtils
 import LoomCore
@@ -121,7 +122,7 @@ public final class CustomReactionEffect {
         zoomToken += 1
         zoomCompletion = completion
         previous?(false)
-        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(ProcessInfo.processInfo.systemUptime), .int(zoomToken)])
+        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(PlatformClock.now), .int(zoomToken)])
     }
 
     private func zoomed(_ token: Int?) {
@@ -187,7 +188,7 @@ public final class CustomReactionEffect {
             if showsLottie {
                 self.setAnimation(animation)
             }
-            self.screen.handle("start", [.bool(showsLottie), .double(ProcessInfo.processInfo.systemUptime)])
+            self.screen.handle("start", [.bool(showsLottie), .double(PlatformClock.now)])
         }))
     }
 

@@ -309,12 +309,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.show(pattern) || fadingProfilePattern else { return }
         fadingProfilePattern = false
-        _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(ProcessInfo.processInfo.systemUptime) : .null])
+        _ = screen?.loomView?.runtime.handle("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
     }
 
     func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.pattern === pattern else { return }
-        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(ProcessInfo.processInfo.systemUptime)]) == true
+        fadingProfilePattern = animated && screen?.loomView?.runtime.handle("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
         if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
@@ -412,7 +412,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             "nav": nav.map { .record(["y": num($0.minY), "w": num($0.width), "h": num($0.height)]) } ?? .null,
             "availableWidth": num(availableWidth), "colored": .bool(colored),
             "media": media.map { .record(["text": .string($0.text), "size": num($0.size), "tab": $0.tabId.map { .int(Int($0)) } ?? .null, "index": $0.tabIndex.map { .int($0) } ?? .null]) } ?? .null,
-            "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(ProcessInfo.processInfo.systemUptime),
+            "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(PlatformClock.now),
         ]
         _ = runtime.handle("placeHeaderIdentity", [.record(input)])
         func placed() -> LoomRecord? { if case let .record(result)? = runtime.value(of: "headerIdentityPlaced") { return result }; return nil }

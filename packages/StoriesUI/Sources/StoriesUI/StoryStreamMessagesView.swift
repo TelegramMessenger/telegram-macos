@@ -158,7 +158,7 @@ final class StoryStreamMessages {
     private func focus(_ message: GroupCallMessagesContext.Message) {
         guard let id = session.rowId(of: message) else { return }
         if screen.view.reveal(id: id, animated: true, flash: false) {
-            _ = screen.handle("flashRow", [.string(id), .double(ProcessInfo.processInfo.systemUptime)])
+            _ = screen.handle("flashRow", [.string(id), .double(PlatformClock.now)])
         }
     }
 

@@ -5,6 +5,7 @@ import LoomCore
 import Colors
 import LoomUI
 import PeerInfoLayout
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -330,7 +331,7 @@ final class ProfileGiftOrbitDriver {
     private func event(_ name: String) {
         guard name == "touch" else { setNeedsRefresh(); return }
         guard let touch = record("touch") else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let translation = CGSize(width: touch.number("dx"), height: touch.number("dy"))
         switch touch["phase"]?.asString {
         case "open":
@@ -522,7 +523,7 @@ final class ProfileGiftOrbitDriver {
             return
         }
         let area = motionBounds
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let pulse = music.step(dt: dt, now: now)
         guard loom.handle("prepare", [.double(loom.size.width), avatarFrame.loomValue, area.loomValue, .double(transitionFraction),
                                       .double(music.club), .double(pulse.ripple(delay: 0)), .bool(hasColoredProfile)]),
@@ -611,7 +612,7 @@ final class ProfileGiftOrbitDriver {
     func animateIn() {
         scheduledAnimateIn = false
         refresh()
-        guard let loom, loom.handle("animateIn", [.double(ProcessInfo.processInfo.systemUptime)]), loom.value(of: "intro") != .null else { return }
+        guard let loom, loom.handle("animateIn", [.double(PlatformClock.now)]), loom.value(of: "intro") != .null else { return }
         refresh()
     }
 

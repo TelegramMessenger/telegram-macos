@@ -684,7 +684,7 @@ final class WalletStickerOverlay {
         _ = view.runtime.handle(name, arguments)
     }
 
-    private var now: Value { .double(ProcessInfo.processInfo.systemUptime) }
+    private var now: Value { .double(PlatformClock.now) }
 
     func pick(_ id: String, origin: Value, fromCard: Bool, scale: CGFloat, at point: CGPoint, area: CGRect) {
         updateBackingScale()
@@ -704,7 +704,7 @@ final class WalletStickerOverlay {
     }
 
     func fly(_ id: String, cause: String, from: Value, to: Value) {
-        send("fly", [Flight(id: id, cause: cause, start: ProcessInfo.processInfo.systemUptime, from: from, to: to).loomValue])
+        send("fly", [Flight(id: id, cause: cause, start: PlatformClock.now, from: from, to: to).loomValue])
     }
 
     func keepOnCard(_ ids: [String]) {
@@ -740,7 +740,7 @@ final class WalletStickerOverlay {
         return images
     }
 
-    func frame(at time: TimeInterval = ProcessInfo.processInfo.systemUptime, places: [String: Value], card: CGRect?, area: CGRect?) {
+    func frame(at time: TimeInterval = PlatformClock.now, places: [String: Value], card: CGRect?, area: CGRect?) {
         updateBackingScale()
         send("frame", [.double(time), .record(LoomRecord(places)), card.map(Self.list) ?? .null, area.map(Self.list) ?? .null])
     }
