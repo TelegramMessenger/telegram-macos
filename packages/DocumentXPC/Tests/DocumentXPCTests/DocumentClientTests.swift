@@ -1,3 +1,4 @@
+import MacPixels
 import AppKit
 import DocumentRecords
 import PlatformServices
@@ -50,7 +51,7 @@ final class DocumentClientTests: XCTestCase {
             XCTAssertNotNil(recognize(helper.client(), image))
             let surface = try XCTUnwrap(helper.requests.first?.surface)
             XCTAssertEqual(surface.pixelFormat, bgra ? 0x42475241 : 0x52474241)
-            XCTAssertEqual(try normalizeRGBA(XCTUnwrap(DocumentLimits.image(surface, colorSpace: CGColorSpaceCreateDeviceRGB()))), try normalizeRGBA(image))
+            XCTAssertEqual(try normalizeRGBA(XCTUnwrap(DocumentLimits.image(surface, colorSpace: .deviceRGB)?.cgImage)), try normalizeRGBA(image))
         }
     }
 

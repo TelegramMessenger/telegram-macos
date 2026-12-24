@@ -55,6 +55,16 @@ public struct ChatPlainTextValue: ChatTextValue {
     }
 }
 
+private extension NSMutableString {
+    func replaceUnits(in range: NSRange, with text: String) {
+        #if canImport(ObjectiveC)
+        replaceCharacters(in: range, with: text)
+        #else
+        setString((self as String).replacingUnits(in: range.location ..< NSMaxRange(range), with: text))
+        #endif
+    }
+}
+
 public struct ChatTextCopy {
     public let text: String
     public let attributes: [ChatTextInputAttribute]
@@ -72,11 +82,11 @@ public struct ChatTextCopy {
         let string = NSMutableString(string: text)
         separate(string)
         let prefix = leadingTrimmed(string, range: NSRange(location: 0, length: string.length))
-        string.deleteCharacters(in: NSRange(location: 0, length: prefix))
+        string.replaceUnits(in: NSRange(location: 0, length: prefix), with: "")
         while string.length > 0 {
             let swift = string as String
             guard swift.rangeOfCharacter(from: .whitespacesAndNewlines, options: [], range: swift.index(before: swift.endIndex) ..< swift.endIndex) != nil else { break }
-            string.deleteCharacters(in: NSRange(location: string.length - 1, length: 1))
+            string.replaceUnits(in: NSRange(location: string.length - 1, length: 1), with: "")
         }
         return string as String
     }
@@ -91,7 +101,7 @@ public struct ChatTextCopy {
         for (separator, options) in [("\u{2028}", NSString.CompareOptions()), ("\u{fffc}", .literal)] {
             var range = string.range(of: separator, options: options)
             while range.location != NSNotFound {
-                string.replaceCharacters(in: range, with: "\n")
+                string.replaceUnits(in: range, with: "\n")
                 let next = NSMaxRange(range)
                 guard next < string.length else { break }
                 range = string.range(of: separator, options: options, range: NSRange(location: next, length: string.length - next))

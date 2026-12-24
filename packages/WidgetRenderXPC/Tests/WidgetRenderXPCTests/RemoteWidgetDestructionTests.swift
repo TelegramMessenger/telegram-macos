@@ -2,6 +2,7 @@ import AppKit
 import IOSurface
 import PlatformServices
 import QuartzCore
+import PlatformMac
 import XCTest
 @testable import WidgetRenderXPC
 

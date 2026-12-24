@@ -100,6 +100,58 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pictures.last, .some(nil))
     }
 
+    func testPictureLoaderStaysWithTheOriginalCopy() throws {
+        let reader: PlatformPasteboardReading = pasteboard
+        let old = Data([1]), next = Data([2])
+        XCTAssertNil(reader.pictureWithoutText)
+        clipboard.copyElsewhere(["image/png": old, "image/jpeg": next])
+        let load = try XCTUnwrap(reader.pictureWithoutText)
+        let pending = try XCTUnwrap(reader.pictureWithoutText)
+        XCTAssertTrue(clipboard.reads.isEmpty)
+        XCTAssertEqual(load(), old)
+        clipboard.copyElsewhere(["image/png": next])
+        XCTAssertNil(pending())
+        XCTAssertNil(load())
+        XCTAssertEqual(clipboard.reads, ["image/png"])
+        XCTAssertEqual(reader.pictureWithoutText?(), next)
+    }
+
+    func testTwoCopiesOfOnePictureInARowPasteTwice() throws {
+        let picture = Data([1, 2, 3])
+        clipboard.copyElsewhere(["image/png": picture])
+        let first = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual(first(), picture)
+        clipboard.copyElsewhere(["image/png": picture])
+        XCTAssertNil(first())
+        let second = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual([second(), second()], [picture, picture])
+    }
+
+    func testPictureSelectionStopsWhenTheTextOwnerChanges() {
+        let reader: PlatformPasteboardReading = pasteboard
+        clipboard.copyElsewhere(["text/plain": Data([32]), "image/png": Data([1])])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(["image/png": Data([2])]) }
+        XCTAssertNil(reader.pictureWithoutText)
+        XCTAssertEqual(clipboard.reads, ["text/plain"])
+    }
+
+    func testPictureFallsBackOnlyWithinOneCopy() throws {
+        let png = "image/png", jpeg = "image/jpeg", webp = "image/webp"
+        let images = [png: Data(), jpeg: Data([2]), webp: Data([3])]
+        clipboard.copyElsewhere(images)
+        let load = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual(load(), images[jpeg])
+        clipboard.unavailable = jpeg
+        XCTAssertEqual(load(), images[webp])
+        XCTAssertEqual(clipboard.reads, [png, jpeg, png, jpeg, webp])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(images) }
+        XCTAssertNil(load())
+        XCTAssertEqual(clipboard.reads, [png, jpeg, png, jpeg, webp, png])
+        clipboard.copyElsewhere([png: Data(), jpeg: Data([2])])
+        let failed = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertNil(failed())
+    }
+
     func testFilesFromAFileManager() {
         clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])
@@ -342,6 +394,7 @@ private final class FakeClipboard: DesktopClipboardBus {
     private(set) var releases = 0
     private(set) var reads: [String] = []
     var refuses = false
+    var unavailable: String?
     var duringRead: (() -> Void)?
     private var handlers: [UUID: ([String]) -> Void] = [:]
 
@@ -355,6 +408,7 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
+        if format == unavailable { return nil }
         let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil

@@ -34,14 +34,14 @@ final class GalleryPeerPhotoTests: XCTestCase {
         let removed = [photo(1, 12), photo(2, 20), photo(2, 21)]
         let additions = [(0, photo(1, 13)), (1, photo(2, 22)), (7, photo(3, 30)), (3, photo(3, 31))]
         var registered: [GalleryEntry] = []
-        GalleryPageController.insertItems(additions, into: &items, removed: removed, id: \.stableId) { registered.append($0) }
+        GalleryPages.insertItems(additions, into: &items, removed: removed, id: \.stableId) { registered.append($0) }
         XCTAssertEqual(versions(registered), [10, 20, 30, 30])
         XCTAssertEqual(versions(items), [10, 20, 10, 30, 11, 30])
 
         items.removeAll()
         registered.removeAll()
         let album = (0 ..< 6000).map { ($0, photo($0, Int64($0))) }
-        GalleryPageController.insertItems(album, into: &items, removed: [], id: \.stableId) { registered.append($0) }
+        GalleryPages.insertItems(album, into: &items, removed: [], id: \.stableId) { registered.append($0) }
         XCTAssertEqual(versions(items), Array(Int64(0) ..< 6000))
         XCTAssertEqual(versions(registered), versions(items))
     }

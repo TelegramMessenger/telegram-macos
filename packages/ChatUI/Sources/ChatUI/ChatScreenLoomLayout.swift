@@ -9,7 +9,7 @@ struct ChatScreenFacts: LoomEncodableRecord {
     var overflow, barHeight, inset, border: CGFloat
     var panels: Value
     var animated: Bool
-    var inputHeight, chipsHeight: CGFloat
+    var inputHeight: CGFloat
     var hasHistory: Bool
     var selecting, assistant, recording, blur, serviceBlur: Bool
 }

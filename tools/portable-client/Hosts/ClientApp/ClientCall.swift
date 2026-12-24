@@ -4,14 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
 
-protocol ClientCallSessions: AnyObject {
-    func callState(internalId: CallSessionInternalId) -> Signal<CallSession, NoError>
-    func accept(internalId: CallSessionInternalId)
-    func drop(internalId: CallSessionInternalId, reason: DropCallReason, debugLog: Signal<String?, NoError>)
-}
-
-extension CallSessionManager: ClientCallSessions {}
-
 protocol ClientCallEngine: AnyObject {
     var state: Signal<OngoingCallContextState?, NoError> { get }
     var reception: Signal<Int32?, NoError> { get }
@@ -23,17 +15,18 @@ protocol ClientCallEngine: AnyObject {
 }
 
 final class ClientCall {
-    enum Event { case changed, level(Float), failed(CallSessionError), closed }
+    enum Event { case changed, level(Float), failed(CallSessionError), moved(slug: String), closed }
 
     static let closingDelay = 1.6
 
     let id: CallSessionInternalId
     let peerId: PeerId
     let isOutgoing: Bool
+    var invitation: (source: MessageId, others: [EnginePeer])?
     private(set) var isClosed = false
     private(set) var isMuted = false
     private var shown: CallState.State
-    private let sessions: ClientCallSessions
+    private let sessions: CallSessions
     private let makeEngine: (CallSession) -> ClientCallEngine?
     private let play: (CallTone?) -> Void
     private let report: (ClientCall, Event) -> Void
@@ -47,7 +40,7 @@ final class ClientCall {
     private let watching = MetaDisposable()
     private let listening = DisposableSet()
 
-    init(_ id: CallSessionInternalId, with peerId: PeerId, isOutgoing: Bool, sessions: ClientCallSessions, play: @escaping (CallTone?) -> Void,
+    init(_ id: CallSessionInternalId, with peerId: PeerId, isOutgoing: Bool, sessions: CallSessions, play: @escaping (CallTone?) -> Void,
          engine: @escaping (CallSession) -> ClientCallEngine?, report: @escaping (ClientCall, Event) -> Void) {
         (self.id, self.peerId, self.isOutgoing, self.sessions, self.play, makeEngine, self.report) = (id, peerId, isOutgoing, sessions, play, engine, report)
         shown = isOutgoing ? .waiting : .ringing
@@ -61,13 +54,10 @@ final class ClientCall {
     var state: CallState {
         CallState(state: shown, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: isMuted, isOutgoingVideoPaused: true, remoteAspectRatio: 0,
                   remoteAudioState: context?.remoteAudioState ?? .active, remoteBatteryLevel: context?.remoteBatteryLevel ?? .normal, isScreenCapture: false,
-                  participants: [], conferenceReference: nil, supportsConferenceCalls: false)
+                  participants: invitation?.others ?? [], conferenceReference: invitation?.source, supportsConferenceCalls: false)
     }
 
-    var canCallAgain: Bool {
-        guard case let .terminated(_, reason, _) = shown else { return false }
-        return reason?.recall == true
-    }
+    var canCallAgain: Bool { if case let .terminated(_, reason, _) = shown { reason?.recall == true } else { false } }
 
     func start() {
         watching.set((sessions.callState(internalId: id) |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
@@ -87,13 +77,13 @@ final class ClientCall {
     }
 
     func end() {
-        guard !isClosed else { return }
+        if isClosed { return }
         hangUpRequested = true
         sessions.drop(internalId: id, reason: .hangUp, debugLog: .single(nil))
         close()
     }
 
-    private func close() {
+    func close() {
         guard !isClosed else { return }
         (isClosed, closing) = (true, nil)
         watching.dispose()
@@ -104,6 +94,7 @@ final class ClientCall {
 
     private func apply(_ next: CallSession) {
         guard !isClosed else { return }
+        if case let .switchedToConference(slug) = next.state { return report(self, .moved(slug: slug)) }
         let previous = session?.state
         session = next
         let step = CallStep(from: previous, to: next.state, engine: context?.state, reception: reception, startedAt: startedAt ?? CFAbsoluteTimeGetCurrent(), hangUpRequested: hangUpRequested)
@@ -112,17 +103,15 @@ final class ClientCall {
         default: break
         }
         if step.losesConnection { sessions.drop(internalId: id, reason: .disconnect, debugLog: .single(nil)) }
-        var state = step.state, closes = step.becomesRemovable
-        if case let .switchedToConference(slug) = next.state { (state, closes) = (.terminated(nil, .ended(.switchedToConference(slug: slug)), false), true) }
-        if let state { shown = state }
+        if let state = step.state { shown = state }
         switch step.engine {
         case .start: startEngine(next)
         case .stop: stopEngine(next.state)
         case .keep: break
         }
         guard !isClosed else { return }
-        if closes { closing = ClientTimer(Self.closingDelay, repeats: false) { [weak self] in self?.close() } }
-        if state != nil {
+        if step.becomesRemovable { closing = ClientTimer(Self.closingDelay, repeats: false) { [weak self] in self?.close() } }
+        if step.state != nil {
             play(callTone(for: shown, isReconnecting: context?.state == .reconnecting, previous: previous, hasCallContext: context != nil, isOutgoing: isOutgoing))
             report(self, .changed)
         }
@@ -134,19 +123,13 @@ final class ClientCall {
         guard let engine = makeEngine(session) else { return sessions.drop(internalId: id, reason: .disconnect, debugLog: .single(nil)) }
         self.engine = engine
         engine.setIsMuted(isMuted)
-        listening.add((engine.state |> deliverOnMainQueue).start(next: { [weak self] state in
-            guard let self, state != self.context, let session = self.session else { return }
-            self.context = state
-            self.apply(session)
-        }))
-        listening.add((engine.reception |> deliverOnMainQueue).start(next: { [weak self] reception in
-            guard let self, reception != self.reception, let session = self.session else { return }
-            self.reception = reception
-            self.apply(session)
+        listening.add(combineLatest(queue: .mainQueue(), engine.state, engine.reception).start(next: { [weak self] state, reception in
+            guard let self, state != context || reception != self.reception, let session = self.session else { return }
+            (context, self.reception) = (state, reception)
+            apply(session)
         }))
         listening.add((engine.audioLevel |> deliverOnMainQueue).start(next: { [weak self] in
-            guard let self, !self.isClosed else { return }
-            self.report(self, .level($0))
+            if let self, !isClosed { report(self, .level($0)) }
         }))
     }
 
@@ -154,8 +137,7 @@ final class ClientCall {
         guard let engine else { return }
         self.engine = nil
         listening.dispose()
-        var ended: CallId?
-        if case let .terminated(id, _, _) = state { ended = id }
+        let ended: CallId? = if case let .terminated(id, _, _) = state { id } else { nil }
         engine.stop(callId: ended, debugLogValue: Promise())
         report(self, .level(0))
     }

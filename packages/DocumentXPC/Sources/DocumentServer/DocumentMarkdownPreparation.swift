@@ -1,7 +1,9 @@
 import DocumentTextCore
 import DocumentXPC
 import Foundation
+import MacPixels
 import PlatformFormulaMac
+import PlatformServices
 import SwiftMath
 
 extension DocumentParser {
@@ -22,7 +24,7 @@ extension DocumentParser {
     private static func renderMarkdownFormula(_ latex: String, block: Bool) -> DocumentFormulaRaster? {
         guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
               formula.size.width <= 2048, formula.size.height <= 1024,
-              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: $0, size: formula.size) }) else { return nil }
+              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: PlatformImage($0), size: formula.size) }) else { return nil }
         return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }
 }

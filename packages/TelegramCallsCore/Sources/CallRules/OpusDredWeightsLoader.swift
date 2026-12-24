@@ -34,9 +34,7 @@ package final class OpusDredWeightsLoader {
         self.runInBackground = runInBackground
     }
 
-    private var fileURL: URL {
-        return self.directory.appendingPathComponent("opus-dnn-weights-\(self.expected.sha256).bin")
-    }
+    private var fileURL: URL { self.directory.appendingPathComponent("opus-dnn-weights-\(self.expected.sha256).bin") }
 
     static func sha256Hex(_ data: Data) -> String {
         return SHA256Digest.hexadecimal(SHA256Digest.hash(data))

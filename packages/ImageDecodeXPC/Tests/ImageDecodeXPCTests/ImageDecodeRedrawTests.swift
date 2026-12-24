@@ -108,8 +108,8 @@ final class ImageDecodeRedrawTests: XCTestCase {
         let client = makeClient()
         let full = (makePhotoPayload(9), ImageDecodeOptions(maxPixelSize: 512))
         prefetch(client, [full])
-        let old = try XCTUnwrap(client.decodeSynchronously(full.0, options: full.1)?.image)
-        let stale = ImageDecodeRedraw.Drawn(client: client, data: full.0, options: full.1, image: old)
+        let old = try XCTUnwrap(client.decodeSynchronously(full.0, options: full.1)?.raster)
+        let stale = ImageDecodeRedraw.Drawn(client: client, data: full.0, options: full.1, image: old.storage)
         client.purgeCache()
         prefetch(client, [full])
         let cost = client.cachedCost

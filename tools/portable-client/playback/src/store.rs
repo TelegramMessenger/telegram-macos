@@ -217,18 +217,29 @@ impl Seek for Reader {
     }
 }
 
-struct Boxes {
+struct Boxes<'a> {
     reader: Reader,
     left: u64,
+    tape: &'a mut Vec<u8>,
+    at: usize,
 }
 
-impl Read for Boxes {
+impl Read for Boxes<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        self.reader.read(out)
+        let mut count = out.len().min(self.tape.len() - self.at);
+        if count > 0 {
+            out[..count].copy_from_slice(&self.tape[self.at..self.at + count]);
+            self.reader.seek(SeekFrom::Current(count as i64))?;
+        } else {
+            count = self.reader.read(out)?;
+            self.tape.extend_from_slice(&out[..count]);
+        }
+        self.at += count;
+        Ok(count)
     }
 }
 
-impl Seek for Boxes {
+impl Seek for Boxes<'_> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let from = self.reader.position();
         let at = self.reader.seek(to)?;
@@ -239,11 +250,11 @@ impl Seek for Boxes {
     }
 }
 
-pub fn movie(store: &Store, checked: &mut boxes::Total) -> Option<Mp4> {
+pub fn movie(store: &Store, checked: &mut boxes::Total, tape: &mut Vec<u8>) -> Option<Mp4> {
     if !boxes::fits(store, checked) {
         return None;
     }
-    let reader = Boxes { reader: Reader::new(store), left: MAX_REWOUND };
+    let reader = Boxes { reader: Reader::new(store), left: MAX_REWOUND, tape, at: 0 };
     Mp4::read(boxes::Limited::new(reader, checked), store.size()).ok()
 }
 
@@ -265,6 +276,13 @@ mod tests {
         assert_eq!(store.missing(), Some(Missing { offset: 0, length: BLOCK * 3 }));
         assert!(store.provide(0, &bytes[..BLOCK as usize * 3]));
         assert_eq!(store.whole(u64::MAX).as_deref(), Some(&bytes[..]));
+    }
+
+    #[test]
+    fn asks_for_the_end_of_the_largest_size() {
+        let store = Store::new(u64::MAX);
+        assert!(store.range(u64::MAX - 15, 8).is_none());
+        assert_eq!(store.missing(), Some(Missing { offset: u64::MAX - (BLOCK - 1), length: BLOCK - 1 }));
     }
 
     #[test]

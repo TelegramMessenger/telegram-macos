@@ -1,3 +1,5 @@
+import MacPixels
+import MacVideoPixels
 import XCTest
 import CoreMedia
 import CoreVideo
@@ -19,6 +21,12 @@ func withTempFile(data: Data = Data([1]), ext: String = "", _ body: (URL) throws
     if !data.isEmpty { try data.write(to: url) }
     defer { try? FileManager.default.removeItem(at: url) }
     try body(url)
+}
+
+extension MediaDecodeVideoFrame {
+    var nativeBuffer: CVPixelBuffer { pixels.native! }
+
+    func nativeImage(info: MediaDecodeInfo, maximumSize: CGSize) -> CGImage? { image(info: info, maximumSize: maximumSize)?.cgImage }
 }
 
 func makePixelBuffer(width: Int, height: Int, format: OSType = kCVPixelFormatType_32BGRA, surfaceBacked: Bool = true) throws -> CVPixelBuffer {

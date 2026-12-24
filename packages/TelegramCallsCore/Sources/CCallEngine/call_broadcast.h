@@ -7,10 +7,6 @@
 #include <map>
 #include <optional>
 
-namespace webrtc {
-class Thread;
-}
-
 namespace call_engine {
 
 struct BroadcastVoice {
@@ -19,13 +15,19 @@ struct BroadcastVoice {
     std::vector<int16_t> samples;
 };
 
-struct BroadcastSound {
-    int32_t milliseconds = 0;
-    std::map<std::string, int32_t> videoChannels;
-    std::vector<BroadcastVoice> voices;
+struct BroadcastFrame {
+    int64_t microseconds = 0;
+    bool isKey = false;
+    std::vector<uint8_t> bytes;
 };
 
-std::optional<BroadcastSound> readBroadcastSound(const uint8_t *bytes, size_t count, bool isDecoded);
+struct BroadcastFilm {
+    CallEngineCodec codec = CallEngineCodecH264;
+    int32_t width = 0;
+    int32_t height = 0;
+    int32_t rotation = 0;
+    std::vector<BroadcastFrame> frames;
+};
 
 class BroadcastPlayhead {
 public:
@@ -38,6 +40,7 @@ public:
     };
 
     void add(Play play) { _plays.push_back(play); }
+    std::optional<Play> at(double time) const;
     std::optional<Play> active(double now);
 
 private:
@@ -57,8 +60,10 @@ public:
 
     void setPlaying(bool isPlaying);
     void setVolume(uint32_t source, double volume);
-    void addSound(int64_t timestamp, std::vector<uint8_t> bytes);
-    void addVideo(const std::string &endpoint, int64_t timestamp, std::vector<uint8_t> bytes);
+    void addVoice(BroadcastVoice voice);
+    void addSound(int64_t timestamp);
+    void addFrame(BroadcastFrame frame);
+    void addFilm(const std::string &endpoint, int64_t timestamp, BroadcastFilm film);
     void play(BroadcastPlayhead::Play play);
     std::vector<CallEngineVoice> takeVoices();
     AudioModule replacePlayout(AudioModule module) const;
@@ -67,14 +72,11 @@ private:
     const Show _show;
     const std::shared_ptr<broadcast_audio::Core> _core;
     std::mutex _mutex;
-    std::unique_ptr<webrtc::Thread> _decoder;
-    uint64_t _run = 0;
+    std::vector<BroadcastVoice> _voices;
+    std::vector<BroadcastFrame> _frames;
+    size_t _frameBytes = 0;
     BroadcastPlayhead _playhead;
     std::map<std::string, std::unique_ptr<BroadcastScreen>> _screens;
 };
-
-#ifdef __APPLE__
-webrtc::scoped_refptr<webrtc::VideoFrameBuffer> wrapPixels(CVPixelBufferRef pixels);
-#endif
 
 }

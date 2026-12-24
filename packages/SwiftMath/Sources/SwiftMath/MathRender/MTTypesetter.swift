@@ -923,7 +923,13 @@ class MTTypesetter {
     func makeLargeOp(_ op:MTLargeOperator!) -> MTDisplay?  {
         // Show limits above/below in display mode
         // For inline mode, we still center limits below for operators like \lim, but with tighter spacing
-        let limits = op.limits && (style == .display || style == .text)
+        let limits = op.placesLimits(in: style)
+        if let base = op.base {
+            let display = MTTypesetter.createLineForMathList(base, font: font, style: style, cramped: cramped)
+            display?.position = currentPosition
+            display?.width += styleFont.mathTable!.muUnit * op.spacing
+            return display.flatMap { self.addLimitsToDisplay($0, forOperator: op, delta: 0) }
+        }
         var delta = CGFloat(0)
         if op.nucleus.count == 1 {
             var glyph = self.findGlyphForCharacterAtIndex(op.nucleus.startIndex, inString:op.nucleus)
@@ -972,7 +978,7 @@ class MTTypesetter {
             return display;
         }
         // Show limits above/below in both display and text (inline) modes
-        if op.limits && (style == .display || style == .text) {
+        if op.placesLimits(in: style) {
             // make limits (above/below positioning)
             var superScript:MTMathListDisplay? = nil, subScript:MTMathListDisplay? = nil
 
@@ -1105,6 +1111,9 @@ class MTTypesetter {
     
     func makeUnderline(_ under:MTUnderLine?) -> MTDisplay? {
         let innerListDisplay = MTTypesetter.createLineForMathList(under!.innerList, font:font, style:style, cramped:cramped) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
+        if under!.isBoxed {
+            return MTBoxDisplay(withInner: innerListDisplay, position: currentPosition, range: under!.indexRange, padding: styleFont.fontSize * 0.3, thickness: styleFont.mathTable!.underbarRuleThickness)
+        }
         let underDisplay = MTLineDisplay(withInner: innerListDisplay, position: currentPosition, range: under!.indexRange)
         // Move the line down by the vertical gap.
         underDisplay.lineShiftUp = -(innerListDisplay.descent + styleFont.mathTable!.underbarVerticalGap);

@@ -46,8 +46,7 @@ func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSe
             } else {
                 return .connecting
             }
-        case .requesting(true):
-            return .ringback
+        case .requesting(true): return .ringback
         case let .terminated(_, reason, _):
             switch reason {
             case .ended(.busy): return .busy
@@ -55,18 +54,15 @@ func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSe
             case .error: return .failed
             default: return nil
             }
-        case .ringing:
-            return .ringing
-        default:
-            return nil
+        case .ringing: return .ringing
+        default: return nil
         }
     case .ringing:
         if case .ringing = state {
             return .ringing
         }
         return nil
-    default:
-        return nil
+    default: return nil
     }
 }
 

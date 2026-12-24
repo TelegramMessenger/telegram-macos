@@ -1,5 +1,5 @@
 import Foundation
-import AVFoundation; import LoomCore; import PlatformServices
+import LoomCore; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -92,11 +92,11 @@ struct EditVideoRenderSpec {
     var tint: EditVideoTint
     var orientation: EditVideoOrientation
     var crop: CGRect?
-    var overlay: CGImage?
-    var overlayAtTime: ((Double) -> CGImage?)?
+    var overlay: LoomPixelImage?
+    var overlayAtTime: ((Double) -> LoomPixelImage?)?
     var quality: EditVideoQuality?
 
-    init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: CGImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> CGImage?)? = nil) {
+    init(url: URL, trimStart: Double, trimEnd: Double, isMuted: Bool, tools: [EditVideoTool: Int] = [:], tint: EditVideoTint = EditVideoTint(), orientation: EditVideoOrientation = .up, crop: CGRect? = nil, overlay: LoomPixelImage? = nil, quality: EditVideoQuality? = nil, overlayAtTime: ((Double) -> LoomPixelImage?)? = nil) {
         self.url = url
         self.trimStart = trimStart
         self.trimEnd = trimEnd
@@ -120,100 +120,16 @@ struct EditVideoRenderSpec {
 }
 
 enum EditVideoRenderer {
-    private static let source = """
-    float editSigmoid(float value, float strength) {
-        float t = 1.0 / (1.0 - strength);
-        if (value > 0.5) {
-            return 1.0 - pow(2.0 - 2.0 * value, t) * 0.5;
-        }
-        return pow(2.0 * value, t) * 0.5;
-    }
-    vec3 editRaiseShadows(vec3 c) {
-        return -0.003671 * c * c * c + 0.3842 * c * c + 0.3764 * c + 0.2515;
-    }
-    kernel vec4 editAdjustments(__sample s, vec4 a, vec4 b, vec4 tint, vec3 shadowsTint, vec3 highlightsTint, vec2 size) {
-        float shadows = a.x;
-        float highlights = a.y;
-        float contrast = a.z;
-        float fade = a.w;
-        float saturation = b.x;
-        float exposure = b.y;
-        float warmth = b.z;
-        float vignette = b.w;
-        float epsilon = 0.005;
-        vec3 result = clamp(s.rgb, 0.0, 1.0);
-        if (abs(highlights) > epsilon || abs(shadows) > epsilon) {
-            float mappedHighlights = highlights * 0.75 + 1.0;
-            float mappedShadows = shadows * 0.55 + 1.0;
-            float l = dot(result, vec3(0.3, 0.3, 0.3));
-            float shadow = clamp((pow(l, 1.0 / mappedShadows) - 0.76 * pow(l, 2.0 / mappedShadows)) - l, 0.0, 1.0);
-            float highlight = clamp((1.0 - (pow(1.0 - l, 1.0 / (2.0 - mappedHighlights)) - 0.8 * pow(1.0 - l, 2.0 / (2.0 - mappedHighlights)))) - l, -1.0, 0.0);
-            vec3 hs = l > 0.00001 ? (l + shadow + highlight) * (result / l) : result;
-            float cl = (l - 0.5) * 1.5 + 0.5;
-            hs = mix(hs, vec3(1.0), cl * cl * cl * (clamp(mappedHighlights, 1.0, 2.0) - 1.0));
-            float icl = 1.0 - cl;
-            result = mix(hs, vec3(0.0), icl * icl * icl * (1.0 - clamp(mappedShadows, 0.0, 1.0)));
-        }
-        if (abs(contrast) > epsilon) {
-            result = clamp((result - vec3(0.5)) * (contrast * 0.3 + 1.0) + vec3(0.5), 0.0, 1.0);
-        }
-        if (abs(fade) > epsilon) {
-            vec3 curve = -0.9772 * result * result * result + 1.708 * result * result - 0.1603 * result + 0.2878;
-            vec3 faded = result + (curve - result) * 0.9;
-            result = result * (1.0 - fade) + faded * fade;
-        }
-        if (abs(saturation) > epsilon) {
-            float mapped = saturation > 0.0 ? saturation * 1.05 : saturation;
-            mapped += 1.0;
-            float luminance = dot(result, vec3(0.2126, 0.7152, 0.0722));
-            result = clamp(mix(vec3(luminance), result, mapped), 0.0, 1.0);
-        }
-        if (abs(tint.x) > epsilon) {
-            vec3 raised = editRaiseShadows(result);
-            vec3 tinted = mix(result, raised, shadowsTint);
-            result = clamp(mix(result, tinted, tint.x * 2.0), 0.0, 1.0);
-        }
-        if (abs(tint.y) > epsilon) {
-            vec3 lowered = vec3(1.0) - editRaiseShadows(vec3(1.0) - result);
-            vec3 tinted = mix(result, lowered, vec3(1.0) - highlightsTint);
-            result = clamp(mix(result, tinted, tint.y * 2.0), 0.0, 1.0);
-        }
-        if (abs(exposure) > epsilon) {
-            float mag = exposure * 1.045;
-            float power = 1.0 + abs(mag);
-            if (mag < 0.0) {
-                power = 1.0 / power;
-            }
-            result = vec3(1.0) - pow(max(vec3(1.0) - result, vec3(0.0)), vec3(power));
-        }
-        if (abs(warmth) > epsilon) {
-            vec3 yuvVector = warmth > 0.0 ? vec3(0.1765, -0.1255, 0.0902) : -vec3(0.0588, 0.1569, -0.1255);
-            float y = 0.299 * result.r + 0.587 * result.g + 0.114 * result.b;
-            vec3 yuv = vec3(y, (result.b - y) / 1.772, (result.r - y) / 1.402);
-            yuv += 0.375 * warmth * sin(y * 3.14159) * yuvVector;
-            result = vec3(1.402 * yuv.z + yuv.x, yuv.x - (0.299 * 1.402 / 0.587) * yuv.z - (0.114 * 1.772 / 0.587) * yuv.y, 1.772 * yuv.y + yuv.x);
-        }
-        if (abs(vignette) > epsilon) {
-            vec2 uv = destCoord() / size;
-            float distance = length(uv - vec2(0.5)) / sqrt(0.5);
-            float mag = editSigmoid(distance * 0.7, 0.62) * vignette * 0.645;
-            result = mix(pow(max(result, vec3(0.0)), vec3(1.0 / (1.0 - mag))), vec3(0.0), mag * mag);
-        }
-        return vec4(result, s.a);
-    }
-    """
-
-    private static let program = Platform.current.pictures.program(source)
     static let renderer = Platform.current.pictures.renderer(managesColor: false)
 
-    static func picture(_ image: CGImage) -> PlatformPicture { Platform.current.pictures.picture(PlatformImage(image)) }
+    static func picture(_ image: LoomPixelImage) -> PlatformPicture { Platform.current.pictures.picture(PlatformImage(image)) }
 
-    static func components(_ hex: UInt32?) -> PlatformPictureArgument {
-        .vector([16, 8, 0].map { CGFloat(((hex ?? 0) >> $0) & 0xff) / 255.0 })
+    static func components(_ hex: UInt32?) -> SIMD3<Double> {
+        SIMD3([16, 8, 0].map { Double(((hex ?? 0) >> $0) & 0xff) / 255 })
     }
 
-    static func value(_ tool: EditVideoTool, in tools: [EditVideoTool: Int]) -> CGFloat {
-        return CGFloat(tools[tool] ?? 0) / 100.0
+    static func value(_ tool: EditVideoTool, in tools: [EditVideoTool: Int]) -> Double {
+        return Double(tools[tool] ?? 0) / 100.0
     }
 
     static func adjust(_ image: PlatformPicture, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: PlatformPictureEnhancer?) -> PlatformPicture {
@@ -223,20 +139,20 @@ enum EditVideoRenderer {
         if enhanceValue > 0.005, let enhance {
             result = image.applying(.dissolve(enhance.enhance(image).cropped(to: extent), amount: enhanceValue)).cropped(to: extent)
         }
-        let others = EditVideoTool.allCases.filter { $0 != .enhance }
-        guard let program, others.contains(where: { (tools[$0] ?? 0) != 0 }) || !tint.isDefault else {
-            return result
-        }
-        let a = [.shadows, .highlights, .contrast, .fade].map { value($0, in: tools) }
-        let b = [.saturation, .exposure, .warmth, .vignette].map { value($0, in: tools) }
-        let shadowsIntensity = tint.shadowsColor == nil ? 0 : CGFloat(tint.shadowsIntensity) / 100.0
-        let highlightsIntensity = tint.highlightsColor == nil ? 0 : CGFloat(tint.highlightsIntensity) / 100.0
-        let shifted = result.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        guard let output = program.apply(in: shifted.extent, [.picture(shifted), .vector(a), .vector(b), .vector([shadowsIntensity, highlightsIntensity, 0, 0]),
-            components(tint.shadowsColor), components(tint.highlightsColor), .vector([extent.width, extent.height])]) else {
-            return result
-        }
-        return output.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+        var adjustments = PlatformPictureAdjustments()
+        adjustments.shadows = value(.shadows, in: tools)
+        adjustments.highlights = value(.highlights, in: tools)
+        adjustments.contrast = value(.contrast, in: tools)
+        adjustments.fade = value(.fade, in: tools)
+        adjustments.saturation = value(.saturation, in: tools)
+        adjustments.exposure = value(.exposure, in: tools)
+        adjustments.warmth = value(.warmth, in: tools)
+        adjustments.vignette = value(.vignette, in: tools)
+        adjustments.shadowsTint = tint.shadowsColor == nil ? 0 : Double(tint.shadowsIntensity) / 100
+        adjustments.highlightsTint = tint.highlightsColor == nil ? 0 : Double(tint.highlightsIntensity) / 100
+        adjustments.shadowsColor = components(tint.shadowsColor)
+        adjustments.highlightsColor = components(tint.highlightsColor)
+        return result.applying(.adjustments(adjustments))
     }
 
     static func orient(_ image: PlatformPicture, _ orientation: EditVideoOrientation) -> PlatformPicture {
@@ -299,27 +215,18 @@ enum EditVideoRenderer {
         return image
     }
 
-    static func enhancer(for asset: AVAsset, at seconds: Double) -> PlatformPictureEnhancer? {
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 512, height: 512)
-        guard let frame = try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) else {
-            return nil
-        }
-        return picture(frame).enhancer()
+    static func enhancer(for source: PlatformMediaSource, at seconds: Double) -> PlatformPictureEnhancer? {
+        guard let frame = Platform.current.mediaEditing?.frame(of: source, at: seconds, maximumSize: CGSize(width: 512, height: 512), tolerance: .infinity) else { return nil }
+        return Platform.current.pictures.picture(frame).enhancer()
     }
 
-    static func videoComposition(for asset: AVAsset, spec: EditVideoRenderSpec, outputSize: CGSize?, enhanceAt seconds: Double = 0) -> AVMutableVideoComposition {
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: asset, at: seconds) : nil
-        let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) {
-            render($0, spec: spec, enhance: enhance, outputSize: outputSize, time: $1.seconds)
+    static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false) -> PlatformVideoComposition? {
+        guard let media = Platform.current.mediaEditing else { return nil }
+        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: source, at: preview ? spec.trimStart : 0) : nil
+        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil || spec.overlayAtTime != nil)
+        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) {
+            render($0, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize, time: $1)
         }
-        let display = composition.renderSize
-        composition.renderSize = outputSize ?? croppedSize(display: display, spec: spec)
-        if outputSize != nil, spec.hasAdjustments || spec.overlay != nil || spec.overlayAtTime != nil {
-            composition.frameDuration = CMTime(value: 1, timescale: 30)
-        }
-        return composition
     }
 }
 
@@ -328,56 +235,12 @@ enum EditVideoExport {
     static let minimumTrimmableDuration: Double = 1.5
     static let epsilon: Double = 0.01
 
-    static func displaySize(of url: URL) -> CGSize {
-        guard let track = AVURLAsset(url: url).tracks(withMediaType: .video).first else {
-            return CGSize(width: 16, height: 9)
-        }
-        let size = track.naturalSize.applying(track.preferredTransform)
-        return CGSize(width: abs(size.width), height: abs(size.height))
+    static func displaySize(_ info: PlatformMediaInfo?) -> CGSize {
+        info.flatMap { $0.hasVideo ? $0.orientedSize : nil } ?? CGSize(width: 16, height: 9)
     }
 
-    static func preferredAudioTrack(in asset: AVAsset) -> AVAssetTrack? {
-        let tracks = asset.tracks(withMediaType: .audio)
-        return tracks.first(where: { track in
-            guard let description = track.formatDescriptions.first else { return false }
-            return CMFormatDescriptionGetMediaSubType(description as! CMFormatDescription) == kAudioFormatMPEG4AAC
-        }) ?? tracks.first
-    }
-
-    static func linearPCMAudioSettings(channelCount: Int) -> [String: Any] {
-        var layout = AudioChannelLayout()
-        layout.mChannelLayoutTag = channelCount == 1 ? kAudioChannelLayoutTag_Mono : kAudioChannelLayoutTag_Stereo
-        return [AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: channelCount,
-                AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)]
-    }
-
-    static func trimmedComposition(_ spec: EditVideoRenderSpec) -> AVMutableComposition? {
-        let asset = AVURLAsset(url: spec.url)
-        let duration = asset.duration
-        guard let videoTrack = asset.tracks(withMediaType: .video).first, duration.seconds > 0 else {
-            return nil
-        }
-        let start = CMTime(seconds: max(0, spec.trimStart), preferredTimescale: 600)
-        let end = CMTimeMinimum(CMTime(seconds: spec.trimEnd, preferredTimescale: 600), duration)
-        guard end > start else {
-            return nil
-        }
-        let range = CMTimeRange(start: start, end: end)
-        let composition = AVMutableComposition()
-        do {
-            guard let compositionVideo = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-                return nil
-            }
-            try compositionVideo.insertTimeRange(range, of: videoTrack, at: .zero)
-            compositionVideo.preferredTransform = videoTrack.preferredTransform
-            if !spec.isMuted, let audioTrack = preferredAudioTrack(in: asset), case let audioRange = range.intersection(audioTrack.timeRange), !audioRange.isEmpty,
-               let compositionAudio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                try compositionAudio.insertTimeRange(audioRange, of: audioTrack, at: audioRange.start - range.start)
-            }
-        } catch {
-            return nil
-        }
-        return composition
+    static func trimmedComposition(_ spec: EditVideoRenderSpec) -> PlatformVideoComposition? {
+        Platform.current.mediaEditing?.trimmedVideo(url: spec.url, start: spec.trimStart, end: spec.trimEnd, includeAudio: !spec.isMuted)
     }
 
     static func outputDimensions(_ spec: EditVideoRenderSpec, display: CGSize) -> CGSize {
@@ -387,21 +250,13 @@ enum EditVideoExport {
         return CGSize(width: floor(display.width), height: floor(display.height))
     }
 
-    static func still(_ asset: AVAsset, at seconds: Double) -> CGImage? {
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.requestedTimeToleranceBefore = .zero
-        generator.requestedTimeToleranceAfter = .zero
-        generator.maximumSize = CGSize(width: 1920, height: 1920)
-        return try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil)
+    static func still(_ url: URL, at seconds: Double) -> LoomPixelImage? {
+        Platform.current.mediaEditing?.frame(of: .url(url), at: seconds, maximumSize: CGSize(width: 1920, height: 1920), tolerance: 0)?.cgImage
     }
 
-    static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat) -> CGImage? {
-        let asset = AVURLAsset(url: spec.url)
-        guard let still = still(asset, at: spec.trimStart) else {
-            return nil
-        }
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhancer(for: asset, at: spec.trimStart) : nil
+    static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat) -> LoomPixelImage? {
+        guard let still = still(spec.url, at: spec.trimStart) else { return nil }
+        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhancer(for: .url(spec.url), at: spec.trimStart) : nil
         var image = EditVideoRenderer.render(EditVideoRenderer.picture(still), spec: spec, enhance: enhance, outputSize: nil)
         let size = image.extent.size
         guard size.width > 0, size.height > 0 else {
@@ -471,77 +326,60 @@ enum EditVideoExport {
     }
 
     static func passthrough(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        return Signal { subscriber in
-            guard let composition = trimmedComposition(spec), let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-                subscriber.putNext(nil)
+        fileExport(spec, render: false)
+    }
+
+    static func reencode(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
+        fileExport(spec, render: true)
+    }
+
+    private static func fileExport(_ spec: EditVideoRenderSpec, render: Bool) -> Signal<URL?, NoError> {
+        Signal { subscriber in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
+            let finished = Atomic<Bool>(value: false)
+            let complete: (URL?) -> Void = { result in
+                if result == nil { try? FileManager.default.removeItem(at: url) }
+                guard !finished.swap(true) else {
+                    if let result { try? FileManager.default.removeItem(at: result) }
+                    return
+                }
+                subscriber.putNext(result)
                 subscriber.putCompletion()
+            }
+            guard let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else {
+                complete(nil)
                 return EmptyDisposable
             }
-            let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
-            let path = NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max))." + (fileType == .mp4 ? "mp4" : "mov")
-            session.outputURL = URL(fileURLWithPath: path)
-            session.outputFileType = fileType
-            session.shouldOptimizeForNetworkUse = true
-            session.exportAsynchronously {
-                if session.status == .completed {
-                    subscriber.putNext(URL(fileURLWithPath: path))
-                } else {
-                    try? FileManager.default.removeItem(atPath: path)
-                    subscriber.putNext(nil)
+            let operation: PlatformCancellable
+            if render {
+                guard let format = ReencodeFormat(spec, composition: composition) else {
+                    complete(nil)
+                    return EmptyDisposable
                 }
-                subscriber.putCompletion()
+                let quality = format.quality
+                let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
+                operation = media.transcode(format.composition, to: url, videoBitRate: quality.videoBitrate, audio: audio) { complete($0 ? url : nil) }
+            } else {
+                operation = media.passthrough(composition, to: url, completion: complete)
             }
             return ActionDisposable {
-                if session.status == .waiting || session.status == .exporting {
-                    session.cancelExport()
-                }
+                if !finished.swap(true) { operation.cancel() }
             }
         } |> runOn(.concurrentDefaultQueue())
     }
 
     private struct ReencodeFormat {
-        let spec: EditVideoRenderSpec
+        let composition: PlatformVideoComposition
         let outputSize: CGSize
         let quality: EditVideoQuality
 
-        init(_ spec: EditVideoRenderSpec) {
-            let display = displaySize(of: spec.url)
-            self.spec = spec
-            outputSize = EditVideoRenderer.outputSize(display: display, spec: spec)
+        init?(_ spec: EditVideoRenderSpec, composition: PlatformVideoComposition) {
+            let display = displaySize(Platform.current.mediaEditing?.inspect(url: spec.url))
+            let size = EditVideoRenderer.outputSize(display: display, spec: spec)
+            guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size) else { return nil }
+            self.composition = rendered
+            outputSize = size
             quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
-        }
-
-        func videoOutput(for composition: AVMutableComposition) -> AVAssetReaderVideoCompositionOutput {
-            let rendered = EditVideoRenderer.videoComposition(for: composition, spec: spec, outputSize: outputSize)
-            let output = AVAssetReaderVideoCompositionOutput(videoTracks: composition.tracks(withMediaType: .video),
-                videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-            output.videoComposition = rendered
-            output.alwaysCopiesSampleData = false
-            return output
-        }
-
-        func audioOutput(for composition: AVMutableComposition) -> AVAssetReaderAudioMixOutput? {
-            let tracks = composition.tracks(withMediaType: .audio)
-            guard !spec.isMuted, !tracks.isEmpty else { return nil }
-            return AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: linearPCMAudioSettings(channelCount: quality.audioChannels))
-        }
-
-        var videoSettings: [String: Any] {
-            [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: Int(outputSize.width),
-                AVVideoHeightKey: Int(outputSize.height),
-                AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: quality.videoBitrate,
-                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                    AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC
-                ]
-            ]
-        }
-
-        var audioSettings: [String: Any] {
-            [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
-             AVNumberOfChannelsKey: quality.audioChannels, AVEncoderBitRateKey: quality.audioBitrate]
         }
     }
 
@@ -556,45 +394,36 @@ enum EditVideoExport {
                 subscriber.putNext(nil)
                 subscriber.putCompletion()
             }
-            guard let composition = trimmedComposition(spec), let reader = try? AVAssetReader(asset: composition) else {
+            guard let composition = trimmedComposition(spec), let format = ReencodeFormat(spec, composition: composition),
+                  let reader = Platform.current.mediaEditing?.makeSampleReader(for: format.composition, audioChannels: format.quality.audioChannels) else {
                 fail()
                 return EmptyDisposable
             }
-            let format = ReencodeFormat(spec)
-            let videoOutput = format.videoOutput(for: composition)
-            guard reader.canAdd(videoOutput) else { fail(); return EmptyDisposable }
-            reader.add(videoOutput)
-            let audioOutput = format.audioOutput(for: composition)
-            if let audioOutput {
-                guard reader.canAdd(audioOutput) else { fail(); return EmptyDisposable }
-                reader.add(audioOutput)
-            }
-            let sourceRate = composition.tracks(withMediaType: .video).first?.nominalFrameRate ?? 30
             let configuration = EditVideoStreamingConfiguration(
                 videoBitRate: format.quality.videoBitrate, audioBitRate: format.quality.audioBitrate, audioChannels: format.quality.audioChannels,
-                dimensions: format.outputSize, frameRate: Double(sourceRate)
+                dimensions: format.outputSize, frameRate: reader.frameRate
             )
-            let writer = EditVideoStreamingWriter(expectedDuration: composition.duration.seconds)
+            let writer = EditVideoStreamingWriter(expectedDuration: composition.duration)
             writer.setup(configuration: configuration, outputPath: url.path)
             writer.setupVideoInput(configuration: configuration)
-            if audioOutput != nil { writer.enableAudio() }
+            if reader.hasAudio { writer.enableAudio() }
             writer.onFileGrowth = { size, headerSize in
                 if !stopped.with({ $0 }), !finished.with({ $0 }) {
                     fileGrowth(url.path, size, headerSize)
                 }
             }
-            guard reader.startReading(), writer.startWriting() else {
-                reader.cancelReading()
+            guard reader.start(), writer.startWriting() else {
+                reader.cancel()
                 writer.cancelWriting()
                 fail()
                 return EmptyDisposable
             }
             writer.startSession(at: 0)
             let queue = DispatchQueue(label: "org.telegram.editVideo.streaming")
-            let remaining = Atomic<Int>(value: audioOutput == nil ? 1 : 2)
+            let remaining = Atomic<Int>(value: reader.hasAudio ? 2 : 1)
             let finish: () -> Void = {
-                guard !stopped.with({ $0 }), reader.status != .failed, reader.status != .cancelled else {
-                    reader.cancelReading()
+                guard !stopped.with({ $0 }), !reader.failed else {
+                    reader.cancel()
                     writer.cancelWriting()
                     fail()
                     return
@@ -606,142 +435,39 @@ enum EditVideoExport {
                     subscriber.putCompletion()
                 }
             }
-            func drain(
-                _ output: AVAssetReaderOutput,
-                ready: () -> Bool,
-                append: (CMSampleBuffer) -> Bool,
-                markFinished: () -> Void
-            ) {
-                while ready() {
-                    guard !stopped.with({ $0 }), reader.status == .reading, let buffer = output.copyNextSampleBuffer() else {
-                        markFinished()
-                        if remaining.modify({ $0 - 1 }) == 0 { finish() }
-                        return
-                    }
-                    guard append(buffer) else {
-                        _ = stopped.swap(true)
-                        reader.cancelReading()
-                        writer.cancelWriting()
-                        fail()
-                        return
-                    }
+            func drain(_ track: PlatformMediaTrack, ready: () -> Bool, append: (AnyObject) -> Bool, markFinished: () -> Void) {
+                switch reader.drain(track, ready: ready, cancelled: { stopped.with { $0 } }, append: append) {
+                case .waiting: return
+                case .cancelled: markFinished()
+                case .failed:
+                    _ = stopped.swap(true)
+                    reader.cancel()
+                    writer.cancelWriting()
+                    markFinished()
+                    fail()
+                case .finished:
+                    markFinished()
+                    if remaining.modify({ $0 - 1 }) == 0 { finish() }
                 }
             }
             writer.requestVideoDataWhenReady(on: queue) {
-                drain(videoOutput, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
+                drain(.video, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
                       markFinished: writer.markVideoAsFinished)
             }
-            if let audioOutput {
+            if reader.hasAudio {
                 writer.requestAudioDataWhenReady(on: queue) {
-                    drain(audioOutput, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
+                    drain(.audio, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
                           markFinished: writer.markAudioAsFinished)
                 }
             }
             return ActionDisposable {
                 if !finished.swap(true) {
                     _ = stopped.swap(true)
-                    reader.cancelReading()
+                    reader.cancel()
                     writer.cancelWriting()
                     writer.onFileGrowth = nil
                     try? FileManager.default.removeItem(at: url)
                 }
-            }
-        } |> runOn(.concurrentDefaultQueue())
-    }
-
-    static func reencode(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        return Signal { subscriber in
-            let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max)).mp4")
-            let fail: () -> Void = {
-                try? FileManager.default.removeItem(at: url)
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-            }
-            guard let composition = trimmedComposition(spec), let reader = try? AVAssetReader(asset: composition), let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else {
-                fail()
-                return EmptyDisposable
-            }
-            let format = ReencodeFormat(spec)
-            let videoOutput = format.videoOutput(for: composition)
-            guard reader.canAdd(videoOutput) else {
-                fail()
-                return EmptyDisposable
-            }
-            reader.add(videoOutput)
-
-            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: format.videoSettings)
-            videoInput.expectsMediaDataInRealTime = false
-            guard writer.canAdd(videoInput) else {
-                fail()
-                return EmptyDisposable
-            }
-            writer.add(videoInput)
-
-            var pairs: [(AVAssetReaderOutput, AVAssetWriterInput, String)] = [(videoOutput, videoInput, "video")]
-            if let output = format.audioOutput(for: composition) {
-                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: format.audioSettings)
-                input.expectsMediaDataInRealTime = false
-                if reader.canAdd(output), writer.canAdd(input) {
-                    reader.add(output)
-                    writer.add(input)
-                    pairs.append((output, input, "audio"))
-                }
-            }
-
-            writer.shouldOptimizeForNetworkUse = true
-            guard reader.startReading(), writer.startWriting() else {
-                fail()
-                return EmptyDisposable
-            }
-            writer.startSession(atSourceTime: .zero)
-
-            let remaining = Atomic<Int>(value: pairs.count)
-            let stopped = Atomic<Bool>(value: false)
-            let finish: () -> Void = {
-                if stopped.with({ $0 }) || reader.status == .failed || reader.status == .cancelled {
-                    if reader.status == .reading {
-                        reader.cancelReading()
-                    }
-                    if writer.status == .writing {
-                        writer.cancelWriting()
-                    }
-                    fail()
-                    return
-                }
-                writer.finishWriting {
-                    if writer.status == .completed {
-                        subscriber.putNext(url)
-                        subscriber.putCompletion()
-                    } else {
-                        fail()
-                    }
-                }
-            }
-            for (output, input, label) in pairs {
-                let queue = DispatchQueue(label: "org.telegram.editVideo.\(label)")
-                input.requestMediaDataWhenReady(on: queue) {
-                    while input.isReadyForMoreMediaData {
-                        var done = false
-                        if !stopped.with({ $0 }), reader.status == .reading, let buffer = output.copyNextSampleBuffer() {
-                            if !input.append(buffer) {
-                                _ = stopped.swap(true)
-                                done = true
-                            }
-                        } else {
-                            done = true
-                        }
-                        if done {
-                            input.markAsFinished()
-                            if remaining.modify({ $0 - 1 }) == 0 {
-                                finish()
-                            }
-                            return
-                        }
-                    }
-                }
-            }
-            return ActionDisposable {
-                _ = stopped.swap(true)
             }
         } |> runOn(.concurrentDefaultQueue())
     }

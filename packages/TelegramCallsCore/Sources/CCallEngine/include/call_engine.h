@@ -176,6 +176,21 @@ typedef struct {
     bool prefersVP8;
 } CallEngineGroupOptions;
 
+CALL_ENGINE_ENUM(CallEngineCodec) {
+    CallEngineCodecH264 = 1,
+    CallEngineCodecHEVC,
+    CallEngineCodecVP8,
+    CallEngineCodecVP9,
+    CallEngineCodecAV1
+};
+
+typedef struct {
+    CallEngineCodec codec;
+    int32_t width;
+    int32_t height;
+    int32_t rotation;
+} CallEngineFilm;
+
 CALL_ENGINE_API void call_engine_set_wake(void (*_Nonnull wake)(CallEngineID));
 CALL_ENGINE_API void call_engine_set_log(void (*_Nonnull log)(const char *_Nonnull));
 CALL_ENGINE_API void call_engine_prepare_to_quit(void);
@@ -228,11 +243,11 @@ CALL_ENGINE_API void call_engine_group_add_channel_sources(CallEngineID group, c
 CALL_ENGINE_API void call_engine_group_request_channels(CallEngineID group);
 
 CALL_ENGINE_API double call_engine_broadcast_now(void);
-CALL_ENGINE_API size_t call_engine_broadcast_describe_sound(const uint8_t *_Nonnull bytes, size_t count);
-CALL_ENGINE_API bool call_engine_broadcast_find_slice(const uint8_t *_Nonnull bytes, size_t count, size_t *_Nonnull start, size_t *_Nonnull length);
 CALL_ENGINE_API void call_engine_broadcast_set_playing(CallEngineID group, bool isPlaying);
-CALL_ENGINE_API void call_engine_broadcast_add_sound(CallEngineID group, int64_t timestamp, const uint8_t *_Nonnull bytes, size_t count);
-CALL_ENGINE_API void call_engine_broadcast_add_video(CallEngineID group, const char *_Nonnull endpoint, int64_t timestamp, const uint8_t *_Nonnull bytes, size_t count);
+CALL_ENGINE_API void call_engine_broadcast_add_voice(CallEngineID group, uint32_t source, size_t start, const uint8_t *_Nonnull samples, size_t byteCount);
+CALL_ENGINE_API void call_engine_broadcast_add_sound(CallEngineID group, int64_t timestamp);
+CALL_ENGINE_API void call_engine_broadcast_add_frame(CallEngineID group, int64_t microseconds, bool isKey, const uint8_t *_Nonnull bytes, size_t count);
+CALL_ENGINE_API void call_engine_broadcast_add_film(CallEngineID group, const char *_Nonnull endpoint, int64_t timestamp, CallEngineFilm film);
 CALL_ENGINE_API void call_engine_broadcast_play(CallEngineID group, int64_t timestamp, double time, int32_t offset);
 
 CALL_ENGINE_API CallEngineID call_engine_capturer(const char *_Nonnull device);

@@ -1,9 +1,10 @@
 import DocumentMessages
 import DocumentRecords
 import Foundation
+#if canImport(CoreGraphics)
+import MacPixels
+#endif
 import PlatformServices
-
-public typealias DocumentRecognitionImage = DocumentPixelImage
 
 public final class DocumentCancellation {
     public init() {}
@@ -170,15 +171,15 @@ public final class DocumentClient {
     }
 
     @discardableResult
-    public func recognize(image: DocumentPixelImage, mode: DocumentRecognitionMode, progress: ((Double) -> Void)? = nil, completion: @escaping ([DocumentRecognition]?) -> Void) -> DocumentCancellation {
+    public func recognize(image: PlatformImage, mode: DocumentRecognitionMode, progress: ((Double) -> Void)? = nil, completion: @escaping ([DocumentRecognition]?) -> Void) -> DocumentCancellation {
         submit(.recognize(mode, reportsProgress: progress != nil), image: image, to: recognition, progress: progress, decode: { reply in
             reply.copyBulk().flatMap(DocumentRecordWire.decodeRecognitions).map(Reply.value) ?? .malformed
         }, completion: completion)
     }
 
     @discardableResult
-    public func liftSubject(image: DocumentPixelImage, point: CGPoint?, completion: @escaping (DocumentLiftedSubject?) -> Void) -> DocumentCancellation {
-        guard DocumentSubjectWire.validInput(width: image.width, height: image.height), let transport = DocumentSubjectWire.transport(of: image) else { return deliver(nil, to: completion) }
+    public func liftSubject(image: PlatformImage, point: CGPoint?, completion: @escaping (DocumentLiftedSubject?) -> Void) -> DocumentCancellation {
+        guard DocumentSubjectWire.validInput(width: image.width, height: image.height), let transport = DocumentSubjectWire.transport(image.colorSpace) else { return deliver(nil, to: completion) }
         subject.warmth.yield()
         return submit(.liftSubject(point.flatMap(DocumentSubjectWire.validPoint)), data: transport.data, image: image, space: transport.space, to: subject, decode: { reply in
             guard !reply.data.isEmpty else { return .nothing }
@@ -200,7 +201,7 @@ public final class DocumentClient {
         return cancellation
     }
 
-    private func submit<Value>(_ kind: DocumentRequest.Kind, data: Data = Data(), image: DocumentPixelImage? = nil, space: DocumentColorSpace = DocumentSubjectWire.deviceSpace, to worker: Worker, within budget: DocumentBudget? = nil,
+    private func submit<Value>(_ kind: DocumentRequest.Kind, data: Data = Data(), image: PlatformImage? = nil, space: PlatformColorSpace = .deviceRGB, to worker: Worker, within budget: DocumentBudget? = nil,
                                progress: ((Double) -> Void)? = nil, decode: @escaping (IsolatedMessage) -> Reply<Value>, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
         guard kind.accepts(bytes: data.count, image: image.map { ($0.width, $0.height) }) else { return deliver(nil, to: completion) }
         var bytes = data.count
@@ -254,7 +255,7 @@ public final class DocumentClient {
 }
 
 extension DocumentPixelLayout {
-    init?(_ image: DocumentPixelImage) {
+    init?(_ image: PlatformImage) {
         guard DocumentLimits.validDimensions(width: image.width, height: image.height) else { return nil }
         self.init(width: image.width, height: image.height, bytesPerRow: DocumentLimits.alignedRow(width: image.width), pageSize: DocumentLimits.pageSize)
     }

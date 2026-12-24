@@ -112,8 +112,8 @@ public final class HTMLWidgetSnapshot {
         if host.view.frame.size != size {
             host.view.setFrameSize(size)
         }
-        guard let image = renderer.snapshot(), image.size == size,
-              let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        guard let image = renderer.snapshot(), abs(image.size.width - size.width) < 0.5, abs(image.size.height - size.height) < 0.5,
+              let bitmap = image.cgImage else { return }
         finish((bitmap, size))
     }
 

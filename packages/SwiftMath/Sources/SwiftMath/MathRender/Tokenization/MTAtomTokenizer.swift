@@ -761,7 +761,7 @@ class MTAtomTokenizer {
         //   → makeLargeOp() would create scripts via makeScripts(), causing duplication
         //   → We MUST clear scripts and let tokenizeAtomWithScripts() handle them separately
 
-        let limits = op.limits && (style == .display || style == .text)
+        let limits = op.placesLimits(in: style)
 
         let originalSuperScript = op.superScript
         let originalSubScript = op.subScript
@@ -805,6 +805,10 @@ class MTAtomTokenizer {
                 let delta = mathTable.getItalicCorrection(glyphDisplay.glyph)
                 finalWidth -= delta
             }
+        }
+
+        if op.base != nil, originalSuperScript != nil || originalSubScript != nil {
+            finalWidth -= font.mathTable?.spaceAfterScript ?? 0
         }
 
         let finalDisplay = operatorDisplay
@@ -929,7 +933,7 @@ class MTAtomTokenizer {
     private func tokenizeSpace(_ atom: MTMathAtom) -> MTBreakableElement? {
         // Space atoms typically don't participate in breaking
         // They are rendered as-is
-        let width = widthCalculator.measureSpace(atom.type)
+        let width = widthCalculator.measureSpace(atom)
 
         return MTBreakableElement(
             content: .space(width),

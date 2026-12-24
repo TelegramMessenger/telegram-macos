@@ -1,9 +1,8 @@
+#if canImport(CoreMedia)
+import CoreMedia
+#endif
 import Foundation
 import PlatformServices
-#if canImport(CoreVideo)
-import CoreMedia
-import IOSurface
-#endif
 
 public extension MediaDecodeAudioFrame {
     var presentationTimeSeconds: Double { pts.seconds }
@@ -111,7 +110,7 @@ public final class MediaDecodeClient {
         case open((Result<MediaDecodeInfo, MediaDecodeError>) -> Void)
         case read((Result<MediaDecodeOutput?, MediaDecodeError>) -> Void)
         case seek(MediaTime, (Bool) -> Void)
-        case picture((Result<MediaPixelBuffer, MediaDecodeError>) -> Void)
+        case picture((Result<MediaDecodeFirstFrame, MediaDecodeError>) -> Void)
 
         func fail(_ error: MediaDecodeError) {
             switch self {
@@ -246,7 +245,7 @@ public final class MediaDecodeClient {
         queue.async { [self] in
             submit(.warmUp, to: active) { result in
                 guard case .success = result else { return completion(false) }
-                MediaDecodePixels.prewarm()
+                MediaDecodeFrames.prewarm()
                 guard let standby = self.standby else { return completion(true) }
                 self.submit(.warmUp, to: standby) { result in
                     if case .success = result { completion(true) } else { completion(false) }
@@ -552,9 +551,9 @@ public final class MediaDecodeClient {
               MediaDecodeLimits.acceptsTime(value: values[0], timescale: values[2]), values[1] >= 0, MediaDecodeLimits.acceptsTime(value: values[1], timescale: values[2]),
               values[3] > 0, values[3] < Int64.max, (0 ... 3).contains(values[4]), (0 ... 3).contains(values[5]), (0 ... 4).contains(values[6]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]),
-              let pixelBuffer = MediaDecodeFrames.buffer(surface, color: MediaPlaneBuffer.Color(matrix: values[4], primaries: values[5], transfer: values[6]), chromaLeft: values[8] == 1,
-                                                         lease: MediaDecodeFrameLease(client: self, token: entry.token, id: entry.id, frame: values[3])) else { return nil }
-        return MediaDecodeVideoFrame(pixelBuffer: pixelBuffer, pts: MediaTime(value: values[0], timescale: Int32(values[2])), duration: MediaTime(value: values[1], timescale: Int32(values[2])))
+              let pixels = MediaDecodeFrames.pixels(surface, color: MediaPlaneBuffer.Color(matrix: values[4], primaries: values[5], transfer: values[6]), chromaLeft: values[8] == 1,
+                                                    lease: MediaDecodeFrameLease(client: self, token: entry.token, id: entry.id, frame: values[3])) else { return nil }
+        return MediaDecodeVideoFrame(pixels: pixels, pts: MediaTime(value: values[0], timescale: Int32(values[2])), duration: MediaTime(value: values[1], timescale: Int32(values[2])))
     }
 
     private func audio(_ reply: MediaDecodeReply, info: MediaDecodeInfo) -> Batch? {
@@ -807,9 +806,9 @@ public final class MediaDecodeClient {
     }
 
     @discardableResult
-    public func firstFrame(input: MediaDecodeInputSource, size: Int64, identity: String, resourceIdentity: String? = nil, maximumSize: CGSize, completion: @escaping (Result<MediaPixelBuffer, MediaDecodeError>) -> Void) -> MediaDecodeRequest {
+    public func firstFrame(input: MediaDecodeInputSource, size: Int64, identity: String, resourceIdentity: String? = nil, maximumSize: CGSize, completion: @escaping (Result<MediaDecodeFirstFrame, MediaDecodeError>) -> Void) -> MediaDecodeRequest {
         let request = MediaDecodeRequest()
-        let deliver: (Result<MediaPixelBuffer, MediaDecodeError>) -> Void = { result in
+        let deliver: (Result<MediaDecodeFirstFrame, MediaDecodeError>) -> Void = { result in
             request.finish()
             if !request.isCancelled { completion(result) }
         }
@@ -871,10 +870,11 @@ public final class MediaDecodeClient {
         }
     }
 
-    private static func picture(_ values: [Int64], _ surface: MediaDecodeSurface?, maximumSize: CGSize) -> MediaPixelBuffer? {
+    private static func picture(_ values: [Int64], _ surface: MediaDecodeSurface?, maximumSize: CGSize) -> MediaDecodeFirstFrame? {
         guard let surface, values.count == 3,
-              let sourceSize = MediaDecodeImages.validatedSourceSize(CGSize(width: MediaDecodeWire.double(values[1]), height: MediaDecodeWire.double(values[2]))) else { return nil }
-        return MediaDecodeFrames.picture(surface, colorSpace: values[0], sourceSize: sourceSize, maximumSize: maximumSize)
+              let sourceSize = MediaDecodeFirstFrame.validatedSourceSize(CGSize(width: MediaDecodeWire.double(values[1]), height: MediaDecodeWire.double(values[2]))),
+              let image = MediaDecodeFrames.still(surface, colorSpace: values[0], maximumSize: maximumSize) else { return nil }
+        return MediaDecodeFirstFrame(image: image, sourceSize: sourceSize)
     }
 }
 

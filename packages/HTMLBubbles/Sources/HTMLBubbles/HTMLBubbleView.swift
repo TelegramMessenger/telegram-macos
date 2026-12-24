@@ -2,6 +2,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import TelegramTheme
 import Localization
 
@@ -18,6 +19,21 @@ protocol HTMLBubbleRenderMount: HTMLBubbleRendererOwner {
 extension HTMLBubbleRenderMount {
     var isWidgetHostDisplayed: Bool {
         widgetHostView.window != nil && !widgetHostView.isHiddenOrHasHiddenAncestor
+    }
+}
+
+extension LoomView {
+    var isWidgetExposed: Bool {
+        guard let window, Platform.current.application.windowState(window).isVisible else { return false }
+        if let clip = enclosingScrollView?.contentView { return bounds.intersects(convert(clip.bounds, from: clip)) }
+        return !exposedBounds.isEmpty
+    }
+
+    func observeWidgetScroll(_ changed: @escaping () -> Void) -> [NSObjectProtocol] {
+        guard let clip = enclosingScrollView?.contentView else { return [] }
+        let center = NotificationCenter.default
+        return [center.addObserver(forName: Self.boundsDidChangeNotification, object: clip, queue: nil) { _ in changed() }]
+            + (clip.documentView.map { [center.addObserver(forName: Self.frameDidChangeNotification, object: $0, queue: nil) { _ in changed() }] } ?? [])
     }
 }
 

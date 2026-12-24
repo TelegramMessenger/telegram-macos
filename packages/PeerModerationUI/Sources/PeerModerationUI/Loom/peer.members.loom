@@ -23,7 +23,10 @@ state bar = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSe
 
 func byInvite(rows) = sortBy(rows, r => r.invitedAt ?? -2147483648)
 func contactRows() = byInvite(data.contacts ?? [])
-func otherRows() = byInvite(filter(data.recent ?? [], r => find(data.contacts ?? [], c => c.id == r.id) == nil))
+func otherRows() {
+    let contacts = groupBy(data.contacts ?? [], c => c.id ?? "nil")
+    return byInvite(filter(data.recent ?? [], r => contacts[r.id ?? "nil"] == nil))
+}
 func sectionRows(section) = section == "contacts" ? contactRows() : otherRows()
 func memberStatus(r) = dates.userPresence(r.presence, now, data.timeDifference ?? 0) ?? (r.isBot ? l10n("Presence.bot") : "")
 func barState() = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]

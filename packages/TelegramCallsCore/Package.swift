@@ -28,7 +28,7 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let tgcalls = coreXprojects.appendingPathComponent("../submodules/tgcalls").standardized.path
 let engineHeaders = ["", "tgcalls", "SharedHeaders/webrtc", "SharedHeaders/webrtc/third_party/abseil-cpp", "SharedHeaders/webrtc/third_party/libyuv/include", "SharedHeaders/webrtc/sdk/objc",
-                     "SharedHeaders/webrtc/sdk/objc/base", "SharedHeaders/webrtc/sdk/objc/components/video_codec", "SharedHeaders/openssl/include", "SharedHeaders/libopus/include", "SharedHeaders/ffmpeg/include"]
+                     "SharedHeaders/webrtc/sdk/objc/base", "SharedHeaders/webrtc/sdk/objc/components/video_codec", "SharedHeaders/openssl/include", "SharedHeaders/libopus/include"]
 let engineLinks: [LinkerSetting] = [
     .unsafeFlags(coreLinkerFlags + ["-Xlinker", "-ObjC"]),
     .linkedFramework("VideoToolbox"), .linkedFramework("CoreMedia"),
@@ -46,13 +46,13 @@ let conferenceHeaders = coreXprojects.appendingPathComponent("../submodules/tele
 let hasEngine = !portableOnly || FileManager.default.fileExists(atPath: tgcalls + "/tgcalls/Instance.h")
 let engineDefines = ["WEBRTC_POSIX", "NDEBUG", "RTC_ENABLE_VP9", "RTC_ENABLE_H265", "WEBRTC_WITHOUT_RUST", "ABSL_ALLOCATOR_NOTHROW", "WEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS"]
 let engineSettings: [CXXSetting] = [.unsafeFlags((engineHeaders.map { "\(tgcalls)/\($0)" } + [conferenceHeaders]).map { "-I" + $0 })] + engineDefines.map { .define($0, to: "1") }
-    + [.headerSearchPath("linux", .when(platforms: [.linux])), .define("WEBRTC_MAC", to: "1", .when(platforms: [.macOS])), .define("WEBRTC_LINUX", to: "1", .when(platforms: [.linux]))]
+    + [.define("WEBRTC_MAC", to: "1", .when(platforms: [.macOS])), .define("WEBRTC_LINUX", to: "1", .when(platforms: [.linux]))]
 let engineProducts: [Product] = hasEngine ? [.library(name: "CallEngine", targets: ["CallEngine"])] : []
 let engineTargets: [Target] = hasEngine ? [
     .target(name: "CCallEngine",
         dependencies: portableOnly ? [] : [.product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS]))],
         cxxSettings: engineSettings),
-    .target(name: "CallEngine", dependencies: ["CCallEngine", .product(name: "PlatformServices", package: "PlatformServices")]),
+    .target(name: "CallEngine", dependencies: ["CCallEngine", .product(name: "CallParts", package: "CallsMediaIsolation"), .product(name: "PlatformServices", package: "PlatformServices")]),
 ] : []
 let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
 let withoutEngine = portableOnly && engine.isEmpty
@@ -71,6 +71,7 @@ let package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
     ] + (portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
@@ -103,7 +104,7 @@ let package = Package(
     ] + engineTargets + (portableOnly ? [] : [
         .target(name: "TelegramCallsCore",
             dependencies: [
-                "CallDeviceRouting", "CallEngine", "CallRules",
+                "CallDeviceRouting", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),
                 .product(name: "BroadcastPlayback", package: "BroadcastPlayback"), .product(name: "HLSPlayback", package: "HLSPlayback"),
@@ -126,7 +127,7 @@ let package = Package(
             path: "Tests/TelegramCallsCoreTests",
             swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])],
             linkerSettings: engineLinks),
-        .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine"],
+        .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
             cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
     ]),
     cxxLanguageStandard: .cxx20

@@ -13,10 +13,24 @@ package struct BoxBlurPlan {
     package func apply(to pixels: consuming [UInt8], width: Int, height: Int, rowBytes: Int) -> [UInt8]? {
         guard width > 0, height > 0, width <= rowBytes / 4, height <= pixels.count / rowBytes else { return nil }
         if isIdentity { return pixels }
-        for _ in 0 ..< iterations {
-            guard let next = boxBlurPass(pixels, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) else { return nil }
-            pixels = next
+        guard isValidBoxBlur(pixelsCount: pixels.count, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) else {
+            return nil
         }
-        return pixels
+        var current = pixels
+        var next = makeBlurOutput(from: current, width: width, height: height, rowBytes: rowBytes)
+        if boxSize <= maxFastBoxSize {
+            var columns = ContiguousArray<SIMD4<UInt32>>(repeating: .zero, count: width)
+            for _ in 0 ..< iterations {
+                boxBlurPassFast(current, into: &next, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize)
+                swap(&current, &next)
+            }
+        } else {
+            var columns = ContiguousArray<SIMD4<UInt64>>(repeating: .zero, count: width)
+            for _ in 0 ..< iterations {
+                boxBlurPassWide(current, into: &next, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize)
+                swap(&current, &next)
+            }
+        }
+        return current
     }
 }

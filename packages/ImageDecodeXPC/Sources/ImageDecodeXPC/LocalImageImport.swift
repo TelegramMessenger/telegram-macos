@@ -5,26 +5,22 @@ public func isPDFImport(_ data: Data) -> Bool {
     return data.starts(with: Data("%PDF-".utf8))
 }
 
-public func isolatedImportCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, preservingSourceColorSpace: Bool = false) -> ImageDecodeImage? {
-    return isolatedCGImage(data: data, maxPixelSize: maxPixelSize, client: client, preservingSourceColorSpace: preservingSourceColorSpace)
-}
-
-private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (ImageDecodeImage?) -> Void) {
+private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (PlatformImage?) -> Void) {
     guard let data else { return DispatchQueue.main.async { completion(nil) } }
     var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true
     client.decode(data, options: options) { result in
         DispatchQueue.main.async {
-            completion(result?.image)
+            completion(result?.raster)
         }
     }
 }
 
-public func isolatedImage(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
+public func isolatedRaster(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (PlatformImage?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async { importedImage(isolatedImageData(contentsOf: url), client: client, completion: completion) }
 }
 
-public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
+public func isolatedRaster(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (PlatformImage?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async { importedImage(data, client: client, completion: completion) }
 }
 
@@ -68,11 +64,11 @@ public func isolatedImagePasteboardHasImage(_ pasteboard: PlatformPasteboardRead
     return imagePasteboardType(pasteboard) != nil || imagePasteboardURL(pasteboard) != nil
 }
 
-public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
+public func isolatedRaster(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (PlatformImage?) -> Void) {
     if let content = isolatedImagePasteboardData(pasteboard) {
-        isolatedImage(data: content.data, client: client, completion: completion)
+        isolatedRaster(data: content.data, client: client, completion: completion)
     } else if let url = imagePasteboardURL(pasteboard) {
-        isolatedImage(contentsOf: url, client: client, completion: completion)
+        isolatedRaster(contentsOf: url, client: client, completion: completion)
     } else {
         DispatchQueue.main.async { completion(nil) }
     }
@@ -80,7 +76,7 @@ public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDe
 
 public enum ImageImportFile {
     case original(typeIdentifier: String)
-    case decoded(ImageDecodeImage, typeIdentifier: String)
+    case decoded(PlatformImage, typeIdentifier: String)
 }
 
 private let photoImportTypes: Set<String> = ["public.jpeg", "public.png", "public.heic", "public.heif"]
@@ -104,7 +100,7 @@ public func isolatedImportFile(data: Data, compress: Bool, fallbackTypeIdentifie
     for maximum in candidates {
         let outcome = client.decodeSynchronouslyWithStatus(data, options: ImageDecodeOptions(maxPixelSize: maximum))
         if case .terminalFailure = outcome, client.isPayloadPoisoned(data) { return nil }
-        if let image = outcome.result?.image {
+        if let image = outcome.result?.raster {
             return .decoded(image, typeIdentifier: type)
         }
     }
@@ -117,17 +113,10 @@ public func isolatedImportPixelSize(data: Data, client: ImageDecodeClient = .sha
     return probe.orientation >= 5 ? CGSize(width: size.height, height: size.width) : size
 }
 
-public func isolatedEditorImage(contentsOf url: URL, completion: @escaping (ImageDecodeImage?) -> Void) {
-    ImageDecodeClient.synchronousQueue.async {
-        let image = isolatedEditorImage(contentsOf: url)
-        DispatchQueue.main.async { completion(image) }
-    }
-}
-
-public func isolatedEditorImage(contentsOf url: URL, client: ImageDecodeClient = .shared) -> ImageDecodeImage? {
+public func isolatedEditorRaster(contentsOf url: URL, client: ImageDecodeClient = .shared) -> PlatformImage? {
     guard let data = isolatedImageData(contentsOf: url) else { return nil }
     var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true
     options.preserveSourceBitDepth = true
-    return client.decodeSynchronously(data, options: options)?.image
+    return client.decodeSynchronously(data, options: options)?.raster
 }

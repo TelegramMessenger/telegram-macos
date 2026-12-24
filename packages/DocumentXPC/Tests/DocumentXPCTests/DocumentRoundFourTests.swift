@@ -1,3 +1,4 @@
+import MacPixels
 import XCTest
 import AppKit
 import Svg
@@ -39,7 +40,7 @@ final class DocumentRoundFourTests: XCTestCase {
         let result = try XCTUnwrap(DocumentParser.wallpaperSVG(.init(data: svg, size: size, pattern: nil, render: true)))
         let wire = try XCTUnwrap(DocumentWire.decode(DocumentWallpaperResult.self, data: DocumentWire.encode(result)))
         XCTAssertTrue(wire.isValid)
-        XCTAssertEqual(try normalizeRGBA(XCTUnwrap(wire.image?.makeImage())), try normalizeRGBA(expected))
+        XCTAssertEqual(try normalizeRGBA(XCTUnwrap(wire.image?.makeImage()?.cgImage)), try normalizeRGBA(expected))
         let expectedData = try JSONSerialization.data(withJSONObject: try XCTUnwrap(svgSlotsDataFromSVG(svg, size)), options: [.sortedKeys])
         let metadataOnly = try XCTUnwrap(DocumentParser.wallpaperSVG(.init(data: svg, size: size, pattern: nil, render: false)))
         let actualSlots = try JSONSerialization.jsonObject(with: XCTUnwrap(metadataOnly.metadata?.jsonData()))

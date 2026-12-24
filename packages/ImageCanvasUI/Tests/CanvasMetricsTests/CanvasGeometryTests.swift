@@ -101,6 +101,13 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(hypot(thick[0].x - thick[1].x, thick[0].y - thick[1].y), 36, accuracy: tolerance)
     }
 
+    func testAThickArrowOnALargePhotoKeepsItsHead() throws {
+        let stroke = (0 ... 100).map { (x: 22.0 * Double($0), y: 0.0) }
+        let head = try XCTUnwrap(CanvasVectorGeometry.arrowHead(points: stroke, lineWidth: 320, canvasWidth: 4032, canvasHeight: 3024))
+        XCTAssertEqual(hypot(head[0].x - head[1].x, head[0].y - head[1].y), 960, accuracy: tolerance)
+        XCTAssertEqual(head[0].x, 2200 - 960 * cos(0.45), accuracy: tolerance)
+    }
+
     func testMarkerStampsSpacingAndBrushAlphaClamping() {
         XCTAssertTrue(CanvasVectorGeometry.markerStamps(points: [], weight: 16).isEmpty)
 

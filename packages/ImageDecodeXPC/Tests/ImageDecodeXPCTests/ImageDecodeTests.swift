@@ -144,7 +144,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         let whole = try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, surface.allocationSize) as Data?)
         XCTAssertEqual(ImageDecodeDataStorageIdentity(whole), ImageDecodeDataStorageIdentity(try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, 64) as Data?)))
         XCTAssertEqual(whole.prefix(64), Data(repeating: 7, count: 64))
-        XCTAssertEqual(try XCTUnwrap(ImageDecodeLimits.image(surface: surface)).dataProvider?.data.map { ($0 as Data).prefix(64) }, Data(repeating: 7, count: 64))
+        XCTAssertEqual(try XCTUnwrap(ImageDecodeLimits.image(surface: surface)?.cgImage).dataProvider?.data.map { ($0 as Data).prefix(64) }, Data(repeating: 7, count: 64))
 
         let payload = Data(repeating: 1, count: 4096)
         XCTAssertEqual(ImageDecodeDataStorageIdentity(payload), ImageDecodeDataStorageIdentity(payload))

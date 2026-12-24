@@ -45,28 +45,22 @@ internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = 
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
 }
 
-public func makeLottieImage(from zippedData: Data,
-                     key _: String,
-                     size: CGSize = CGSize(width: 512, height: 512),
-                     scale: CGFloat = 2.0,
-                     maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomImage? {
+func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
         return nil
     }
     return autoreleasepool {
-        guard let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(zippedData, nil, Int(maxUnzip)) else { return nil }
-        guard let image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: scale) else {
-            return nil
-        }
-        return LoomImage(image, size: size)
+        MediaRenderHooks.shared.makeLottieRendererFromData(zippedData, nil, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
     }
+}
+
+public func makeLottieImage(from zippedData: Data, key _: String, size: CGSize = CGSize(width: 512, height: 512), scale: CGFloat = 2, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomImage? {
+    lottieRaster(from: zippedData, size: size, scale: scale, maxUnzip: maxUnzip).map { LoomImage($0, size: size) }
 }
 
 private let stickerRepresentationQueue = Queue(queue: ImageDecodeClient.stickerRepresentationQueue)
 
-
 private let cacheThreadPool = ThreadPool(threadCount: 1, threadPriority: 0.1)
-
 
 public func fetchCachedResourceRepresentation(account: Account, resource: MediaResource, representation: CachedMediaResourceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     if let representation = representation as? CachedStickerAJpegRepresentation {
@@ -125,23 +119,10 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
         return MediaRenderHooks.shared.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
             var required: [(Data?, Int32)] = []
             required.append((values[1].1, 1))
-            switch representation.value.left {
-            case .rolling:
-                required.append((values[representation.value.packIndex[0]].1, 1))
-            default:
-                required.append((values[representation.value.packIndex[0]].1, .max))
-            }
-            switch representation.value.center {
-            case .rolling:
-                required.append((values[representation.value.packIndex[1]].1, 1))
-            default:
-                required.append((values[representation.value.packIndex[1]].1, .max))
-            }
-            switch representation.value.right {
-            case .rolling:
-                required.append((values[representation.value.packIndex[2]].1, 1))
-            default:
-                required.append((values[representation.value.packIndex[2]].1, .max))
+            for (index, reel) in [representation.value.left, representation.value.center, representation.value.right].enumerated() {
+                var frame = Int32.max
+                if case .rolling = reel { frame = 1 }
+                required.append((values[representation.value.packIndex[index]].1, frame))
             }
             required.append((values[2].1, 1))
             return required
@@ -185,12 +166,8 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
         return fetchMapSnapshotResource(resource: resource)
     }
 
-
-
-
     return .never()
 }
-
 
 public func fetchCachedSharedResourceRepresentation(accountManager: AccountManager<TelegramAccountManagerTypes>, resource: MediaResource, representation: CachedMediaResourceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     fatalError()
@@ -210,10 +187,9 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
             return EmptyDisposable
         }
         var patternPreview: (LoomPixelImage, CGSize)?
-        if let patternData, let pattern = representation.pattern, let bytes = patternData.read(),
-           let image = makeLottieImage(from: bytes, key: patternData.storagePath, size: pattern.dimensions?.size ?? CGSize(width: 512, height: 512)),
-           let pixels = image.cgImage {
-            patternPreview = (pixels, image.size)
+        if let patternData, let pattern = representation.pattern, let bytes = patternData.read() {
+            let size = pattern.dimensions?.size ?? CGSize(width: 512, height: 512)
+            patternPreview = lottieRaster(from: bytes, size: size, scale: 2).map { ($0, size) }
         }
         return MediaRenderHooks.shared.wallpaperSVGImage(data, CGSize(width: 400, height: 800), patternPreview, System.backingScale) { pixels in
             if let pixels {
@@ -227,16 +203,13 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
     } |> runOn(Queue.concurrentDefaultQueue())
 }
 
-
 private func accountRecordIdPathName(_ id: AccountRecordId) -> String {
     return "account-\(UInt64(bitPattern: id.int64))"
 }
 
-
 private enum FetchVideoFirstFrameError {
     case generic
 }
-
 
 private func videoFirstFrameData(account: Account, resource: MediaResource, chunkSize: Int64) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     guard let size = resource.size else { return .complete() }
@@ -253,22 +226,12 @@ private func videoFirstFrameData(account: Account, resource: MediaResource, chun
         }
 }
 
-
-
 private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
     !(resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalFileVideoMediaResource || resource is LocalFileGifMediaResource || resource is LocalBundleResource)
 }
 
 private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: CFString, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
-    isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in
-        Signal { subscriber in
-            guard let image else { subscriber.putError(.generic); return EmptyDisposable }
-            guard let path = writeCachedImageFile(image, type: type, quality: quality) else { subscriber.putError(.generic); return EmptyDisposable }
-            subscriber.putNext(.temporaryPath(path))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(cacheThreadPool)
-    }
+    isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality) { image } }
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
@@ -276,10 +239,16 @@ private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, r
     if requiresIsolatedVideoThumbnail(resource) {
         return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg" as CFString, quality: 0.6, identity: resource.id.stringRepresentation)
     }
-    return Signal { subscriber in
-        if let frame = mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size),
-           let path = writeCachedImageFile(frame, type: "public.jpeg" as CFString, quality: 0.6) {
+    return storedThumbnail(type: "public.jpeg" as CFString, quality: 0.6) {
+        mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size)
+    }
+}
+
+private func storedThumbnail(type: CFString, quality: Float, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+    Signal { subscriber in
+        if let path = make().flatMap({ writeCachedImageFile($0, type: type, quality: quality) }) {
             subscriber.putNext(.temporaryPath(path))
+            subscriber.putCompletion()
         } else {
             subscriber.putError(.generic)
         }
@@ -287,7 +256,6 @@ private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, r
         return EmptyDisposable
     } |> runOn(cacheThreadPool)
 }
-
 
 private func fetchCachedAnimatedStickerRepresentation(account: Account, resource: MediaResource, representation: CachedAnimatedStickerRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
    
@@ -315,7 +283,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
             image = decodeNonCompressedAnimatedSticker(
                 data,
                 decodeWebPFrame: { RemoteWebPImageDecoder(data: $0)?.frame(at: 0, decodeForDisplay: true)?.image },
-                decodeIsolatedWebP: { isolatedWebPImage($0) },
+                decodeIsolatedWebP: { isolatedWebPRaster($0)?.cgImage },
                 decodeFallback: { isolatedCGImage(data: $0) }
             )
         }
@@ -357,7 +325,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
             
             if let resourcePath = resourcePath, complete {
                 if let data = MediaBoxContent.read(path: resourcePath),
-                   let image = isolatedWebPImage(data) ?? isolatedCGImage(data: data),
+                   let image = isolatedWebPRaster(data)?.cgImage ?? isolatedCGImage(data: data),
                    let containerUrl = ApiEnvironment.containerURL {
                     let directory = "\(containerUrl.path)/\(accountRecordIdPathName(account.id))/cached/"
                     try? FileManager.default.createDirectory(at: URL(fileURLWithPath: directory), withIntermediateDirectories: true, attributes: nil)
@@ -412,8 +380,8 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
     return account.postbox.mediaBox.resourceData(resource) |> mapToSignal { resourceData in
         return Signal { subscriber in
             if let data = scaledImageRepresentationSourceData(resourceData) {
-                return cachedScaledPhotoImage(data, isLocal: resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource, deliverOn: cacheThreadPool).start(next: { image in
-                    guard let cgImage = image else { return }
+                return cachedScaledPhotoImage(data, isLocal: resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource, deliverOn: cacheThreadPool).start(next: { cgImage in
+                    guard let cgImage else { return }
                     let size = representation.size
                     guard size.width > 0, size.height > 0 else { return }
                     guard let colorImage = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(cgImage, in: size.bounds) }) else { return }
@@ -445,8 +413,6 @@ private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, re
         }) |> runOn(cacheThreadPool)
     }
 }
-
-
 
 private func fetchCachedBlurredWallpaperRepresentation(resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal({ subscriber in
@@ -515,7 +481,7 @@ public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512
         if let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: 2.0)
         } else {
-            image = isolatedWebPImage(data)
+            image = isolatedWebPRaster(data)?.cgImage
         }
         guard let image = image else {
             return nil

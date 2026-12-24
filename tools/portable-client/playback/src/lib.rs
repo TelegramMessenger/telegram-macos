@@ -47,6 +47,7 @@ struct Player {
     fps: u32,
     opened: Option<Opened>,
     checked: boxes::Total,
+    tape: Vec<u8>,
 }
 
 enum Reply {
@@ -89,6 +90,7 @@ impl Player {
         if let Some(missing) = self.store.missing() {
             return Some(Err(missing));
         }
+        self.tape = Vec::new();
         self.opened = Some(made?);
         Some(Ok(()))
     }
@@ -106,7 +108,7 @@ impl Player {
             return still(Picture::Webm(Box::new(Webm::open(self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
         }
         if head.get(4..8) == Some(b"ftyp") {
-            let mp4 = store::movie(&self.store, &mut self.checked)?;
+            let mp4 = store::movie(&self.store, &mut self.checked, &mut self.tape)?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
             let audio = Audio::track(&mp4).or_else(|| Audio::other(&mp4, &self.store));
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
@@ -194,11 +196,6 @@ impl Batch {
         Self { out, count: 0, limit, bytes }
     }
 
-    fn clear(&mut self) {
-        self.count = 0;
-        self.out.truncate(24 + 8 * self.limit);
-    }
-
     fn push(&mut self, start: u64) -> &mut Vec<u8> {
         let at = 24 + self.count * 8;
         self.out[at..at + 8].copy_from_slice(&start.to_le_bytes());
@@ -238,7 +235,7 @@ impl Registry {
             if !self.players.contains_key(&id) && self.players.len() >= MAX_PLAYERS {
                 return None;
             }
-            let player = self.players.entry(id).or_insert_with(|| Player { store: Store::new(size), edge: 320, fps: 1, opened: None, checked: Default::default() });
+            let player = self.players.entry(id).or_insert_with(|| Player { store: Store::new(size), edge: 320, fps: 1, opened: None, checked: Default::default(), tape: Vec::new() });
             if player.store.size() != size || player.opened.is_some() {
                 return None;
             }
@@ -250,7 +247,7 @@ impl Registry {
             if size == 0 || !(1..=MAX_EDGE).contains(&edge) || !(1..=60).contains(&fps) || self.players.len() >= MAX_PLAYERS {
                 return None;
             }
-            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None, checked: Default::default() });
+            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None, checked: Default::default(), tape: Vec::new() });
         }
         if command == 6 {
             self.players.remove(&id);

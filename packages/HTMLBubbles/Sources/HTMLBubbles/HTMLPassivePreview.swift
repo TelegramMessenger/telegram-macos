@@ -76,13 +76,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         state.twidgetNeedsUpdate()
     }
 
-    public var isHTMLBubbleVisible: Bool {
-        guard let window = view.window, Platform.current.application.windowState(window).isVisible else { return false }
-        if let clip = view.enclosingScrollView?.contentView {
-            return view.bounds.intersects(view.convert(clip.bounds, from: clip))
-        }
-        return !view.visibleRect.isEmpty
-    }
+    public var isHTMLBubbleVisible: Bool { view.isWidgetExposed }
 
     private func attachWidgetSpace() {
         if let history = HTMLTwidgetHistories.history(of: view) {
@@ -131,24 +125,18 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         if guest != nil { reportSize() }
     }
 
-    private func observeWindow(_ window: LoomHostWindow?) {
+    private func observeWindow(_ window: PlatformWindow?) {
         clearWindowObservers()
         windowWatch.watch(nil)
         if let window {
             windowWatch.watch(window)
             let notifications = NotificationCenter.default
-            let visibilityChanged: @Sendable (Notification) -> Void = { [weak self] _ in self?.state.twidgetNeedsUpdate() }
             windowObservers = [
                 notifications.addObserver(forName: TwidgetRemoteRendering.serviceStateChanged, object: nil, queue: nil) { [weak self] _ in
                     self?.refreshRenderer()
                 }
             ]
-            if let clip = view.enclosingScrollView?.contentView {
-                windowObservers.append(notifications.addObserver(forName: LoomView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
-                if let document = clip.documentView {
-                    windowObservers.append(notifications.addObserver(forName: LoomView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
-                }
-            }
+            windowObservers += view.observeWidgetScroll { [weak self] in self?.state.twidgetNeedsUpdate() }
             attachWidgetSpace()
         }
         state.twidgetNeedsUpdate()

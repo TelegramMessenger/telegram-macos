@@ -17,7 +17,7 @@ private func pollAgentObject(in text: String) -> [String: Any]? {
                 inString = false
             }
         } else if character == "\"" {
-            inString = true
+            inString = start != nil
         } else if character == "{" {
             if start == nil { start = index }
             depth += 1

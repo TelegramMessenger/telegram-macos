@@ -61,4 +61,14 @@ final class InputTextTokensTests: XCTestCase {
         XCTAssertEqual(known.ranges(in: restored.string), known.ranges(in: text))
         XCTAssertEqual(known.ranges(in: text), [NSRange(location: 8, length: (token as NSString).length)])
     }
+
+    func testAnExpandedTokenLeavesTheAccentBehindIt() throws {
+        let tokens = try InputTextTokens(pattern: NSRegularExpression(pattern: "<token>"), title: { _ in "Token" }, accessibilityLabel: { _ in nil }, expanded: { _ in "hello" })
+        let text = NSMutableAttributedString(string: "a<token>\u{301}z")
+        text.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: NSRange(location: 1, length: 7))
+        let expanded = tokens.expandedText(text)
+        XCTAssertTrue(expanded.string.utf16.elementsEqual("ahello\u{301}z".utf16))
+        XCTAssertEqual(expanded.length, 8)
+        XCTAssertEqual(chatTextAttributes(from: expanded), [.bold(1 ..< 6)])
+    }
 }

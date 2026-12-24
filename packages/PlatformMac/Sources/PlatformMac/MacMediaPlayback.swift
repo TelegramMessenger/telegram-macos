@@ -38,6 +38,14 @@ final class MacMediaPlayer: PlatformMediaPlayer {
         player.replaceCurrentItem(with: item)
     }
 
+    func setAspectFill(_ fill: Bool) {
+        layer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+    }
+
+    func setVideoComposition(_ composition: PlatformVideoComposition?) {
+        player.currentItem?.videoComposition = (composition as? MacVideoComposition)?.videoComposition
+    }
+
     func clear() {
         player.pause()
         player.replaceCurrentItem(with: nil)

@@ -12,13 +12,15 @@ let package: Package
 if portableOnly {
 package = Package(
     name: "GroupCallScreenUI",
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
     targets: [
         .target(
             name: "GroupCallScreenUI",
+            dependencies: ["PlatformServices"],
             path: "Sources/GroupCallScreenUI/Portable"),
         .testTarget(
             name: "GroupCallScreenUITests",
-            dependencies: ["GroupCallScreenUI"],
+            dependencies: ["GroupCallScreenUI", "PlatformServices"],
             path: "Tests/GroupCallScreenUITests/Portable"),
     ]
 )

@@ -59,6 +59,6 @@ public enum ShareAttachmentLoader {
 
 public enum ShareImagePreparation {
     public static func photoJPEG(from data: Data, client: ImageDecodeClient = .shared) -> Data? {
-        isolatedCGImage(data: data, maxPixelSize: 1280, client: client).flatMap { Platform.current.jpegData($0, quality: 0.83) }
+        isolatedRaster(data: data, maxPixelSize: 1280, client: client)?.encodable.flatMap { Platform.current.jpegData($0, quality: 0.83) }
     }
 }

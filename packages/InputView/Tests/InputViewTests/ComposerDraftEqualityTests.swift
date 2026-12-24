@@ -1,5 +1,4 @@
 import XCTest
-@testable import InputView
 @testable import ChatInputText
 
 final class ComposerDraftEqualityTests: XCTestCase {

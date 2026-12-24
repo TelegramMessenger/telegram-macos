@@ -38,7 +38,7 @@ final class DocumentAttachmentPreviewTests: XCTestCase {
             try XCTUnwrap(wrapper.regularFileContents).write(to: file)
             XCTAssertEqual(try Data(contentsOf: file), bytes)
             let preview = try XCTUnwrap((attachment as? DocumentOpaqueAttachment)?.preview)
-            let image = try XCTUnwrap(preview.makeImage())
+            let image = try XCTUnwrap(preview.makeImage()?.cgImage)
             let expected = try XCTUnwrap(NSImage(data: bytes)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             XCTAssertEqual(preview.size, CGSize(width: 120, height: 80))
             XCTAssertEqual(image.width, expected.width)

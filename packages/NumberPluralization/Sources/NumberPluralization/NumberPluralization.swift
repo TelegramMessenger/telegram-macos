@@ -1,10 +1,7 @@
 import Foundation
-import PluralizationRules
-
-public typealias NumberPluralizationForm = PluralizationRules.NumberPluralizationForm
 
 public func numberPluralizationForm(_ lc: UInt32, _ value: Int32) -> NumberPluralizationForm {
-    PluralizationRules.numberPluralizationForm(lc, value)
+    PluralRule.ofLanguage[lc]?.form(value) ?? .other
 }
 
 public func languageCodehash(_ code: String?) -> UInt32 {
@@ -13,5 +10,5 @@ public func languageCodehash(_ code: String?) -> UInt32 {
     let end = code.firstIndex(of: "_") ?? (code.hasSuffix("-raw") ? code.firstIndex(of: "-") : regionalPrefix?.upperBound) ?? code.endIndex
     let language = String(code[..<end]).lowercased(with: nil)
     let usesEuropeanPortuguese = language == "pt" && ["AO", "CH", "CV", "FR", "GQ", "GW", "LU", "MO", "MZ", "PT", "ST", "TL"].contains(Locale(identifier: code).regionCode ?? "")
-    return pluralizationLanguageHash(usesEuropeanPortuguese ? "pt-pt" : language)
+    return languageHash(usesEuropeanPortuguese ? "pt-pt" : language)
 }

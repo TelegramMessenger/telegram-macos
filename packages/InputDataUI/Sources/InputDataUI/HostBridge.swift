@@ -46,6 +46,39 @@ public extension HandlerWindow {
     }
 }
 
+public protocol FirstMouseWindow: AnyObject {
+    var acceptFirstMouse: Bool { get }
+}
+
+public protocol MainCapableWindow: AnyObject {
+    var isMiniaturized: Bool { get }
+    func makeMain()
+    func makeKey()
+}
+
+extension Window: FirstMouseWindow, MainCapableWindow {}
+
+public protocol FloatingOverlayWindow: HandlerWindow, DesktopWindow, FirstMouseWindow, MainCapableWindow {
+    var closeRequest: (() -> Void)? { get set }
+    var passesAccessibility: ((CGPoint) -> Bool)? { get set }
+    var scrollRoute: ((PlatformInputEvent) -> Bool)? { get set }
+    var displayFrame: CGRect? { get }
+    var displayRate: Int? { get }
+    var _canBecomeKey: Bool { get set }
+    var _canBecomeMain: Bool { get set }
+    func follow(_ appearance: PlatformAppearance)
+    func place(_ frame: CGRect, contentOrigin: CGPoint, display: Bool)
+    func resignKey()
+    func close()
+    func keyDownInFirstResponder(_ event: PlatformInputEvent) -> Bool
+}
+
+extension PassThroughWindow: FloatingOverlayWindow {}
+
+public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow {
+    PassThroughWindow(frame: frame, title: title)
+}
+
 public typealias GlassTransform = LoomAppKit.CATransform3D
 public typealias WindowSource = LoomAppKit.LoomWindowSource
 

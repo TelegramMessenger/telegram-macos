@@ -36,8 +36,7 @@ func moveWallpaperToCache(postbox: Postbox, resource: TelegramMediaResource, ref
     } else {
         resourceData = postbox.mediaBox.resourceData(resource)
     }
-    
-    
+
     var fetch: [Signal<FetchResourceSourceType, FetchResourceError>] = []
     
     fetch.append(fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .wallpaper(wallpaper: reference, resource: resource), reportResultStatus: true))

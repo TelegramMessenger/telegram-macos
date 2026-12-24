@@ -1,3 +1,5 @@
+import PlatformServices
+import MacPixels
 import XCTest
 import AppKit
 import IOSurface
@@ -38,16 +40,16 @@ final class DocumentSubjectLiftingTests: XCTestCase {
 
     func testColorSpacesMetadataAndSurfaceRowBounds() throws {
         for space in [CGColorSpaceCreateDeviceRGB(), CGColorSpace(name: CGColorSpace.sRGB)!, CGColorSpace(name: CGColorSpace.displayP3)!, CGColorSpace(name: CGColorSpace.adobeRGB1998)!] {
-            let transport = try XCTUnwrap(DocumentSubjectWire.transport(space))
-            XCTAssertTrue(CFEqual(transport.space, space))
-            XCTAssertTrue(CFEqual(try XCTUnwrap(DocumentSubjectWire.decode(transport.data)), space))
+            let transport = try XCTUnwrap(DocumentSubjectWire.transport(PlatformColorSpace(space)))
+            XCTAssertTrue(CFEqual(try XCTUnwrap(transport.space.cgColorSpace), space))
+            XCTAssertTrue(CFEqual(try XCTUnwrap(DocumentSubjectWire.decode(transport.data)?.cgColorSpace), space))
         }
-        XCTAssertEqual(try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpaceCreateDeviceGray())).space.name, CGColorSpace.sRGB)
+        XCTAssertEqual(try XCTUnwrap(DocumentSubjectWire.transport(PlatformColorSpace(CGColorSpaceCreateDeviceGray()))).space, .sRGB)
         for bad in [Data(), Data([9]), Data([0, 1]), Data([1]) + Data((CGColorSpace.genericGrayGamma2_2 as String).utf8), Data([2]) + Data(repeating: 7, count: 512)] {
             XCTAssertNil(DocumentSubjectWire.decode(bad))
         }
         for name in [CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.extendedDisplayP3] {
-            XCTAssertEqual(try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpace(name: name))).space.name, CGColorSpace.sRGB)
+            XCTAssertEqual(try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpace(name: name).flatMap(PlatformColorSpace.init))).space, .sRGB)
             XCTAssertNil(DocumentSubjectWire.decode(Data([1]) + Data((name as String).utf8)))
         }
         let surface = try XCTUnwrap(DocumentLimits.makeSurface(width: 10, height: 20))
@@ -70,7 +72,7 @@ final class DocumentSubjectLiftingTests: XCTestCase {
                 XCTAssertEqual(actual.rect, expected.rect)
                 XCTAssertEqual(actual.image.width, expected.image.width)
                 XCTAssertEqual(actual.image.height, expected.image.height)
-                XCTAssertEqual(try normalizeRGBA(actual.image, space: srgb), try normalizeRGBA(expected.image, space: srgb))
+                XCTAssertEqual(try normalizeRGBA(XCTUnwrap(actual.image.cgImage), space: srgb), try normalizeRGBA(XCTUnwrap(expected.image.cgImage), space: srgb))
             }
             XCTAssertGreaterThan(try XCTUnwrap(lift(client, image, at: CGPoint(x: 1050 / size.width, y: 0.5))).rect.minX * size.width, 700)
         }
@@ -92,8 +94,8 @@ final class DocumentSubjectLiftingTests: XCTestCase {
     }
 
     func testALiftRegistersItsCancellation() throws {
-        let surface = try XCTUnwrap(DocumentClient.surface(makeTestImage(width: 64, height: 64), space: CGColorSpaceCreateDeviceRGB()))
-        let space = try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpaceCreateDeviceRGB()))
+        let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(makeTestImage(width: 64, height: 64)), space: .deviceRGB))
+        let space = try XCTUnwrap(DocumentSubjectWire.transport(.deviceRGB))
         var registered: [Bool] = []
         _ = DocumentParser.previews.reply(to: .liftSubject(nil), data: space.data, surface: surface, whenCancelled: { registered.append($0 != nil) })
         XCTAssertEqual(registered, [true, true, false])

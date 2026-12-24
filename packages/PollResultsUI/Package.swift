@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+let draftTargets: [Target] = [
+    .target(name: "PollDraftRules"),
+    .testTarget(name: "PollDraftRulesTests", dependencies: ["PollDraftRules"]),
+]
+
+#if !os(macOS)
+let package = Package(name: "PollResultsUI", targets: draftTargets)
+#else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -28,6 +36,7 @@ let package = Package(
         .target(
             name: "PollResultsUI",
             dependencies: [
+                "PollDraftRules",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -42,5 +51,6 @@ let package = Package(
                 .product(name: "InputView", package: "InputView"),
             ],
             path: "Tests/PollResultsUITests"),
-    ]
+    ] + draftTargets
 )
+#endif

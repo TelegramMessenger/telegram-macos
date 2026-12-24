@@ -14,7 +14,7 @@ final class MediaDecodeHelperCore {
     private static let maximumPictures = 8
     private static let isWarm: Bool = {
         guard let frame = MDDecoderPrewarm()?.takeRetainedValue(), let surface = CVPixelBufferGetIOSurface(frame)?.takeUnretainedValue() else { return false }
-        return MediaDecodeLimits.pixelBuffer(surface) != nil
+        return MediaDecodeLimits.validSurface(surface)
     }()
 
     private let audioBudget = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)

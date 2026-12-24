@@ -1,6 +1,20 @@
 import Foundation
 import LoomCore
 
+private extension NSMutableAttributedString {
+    func replaceUnits(in range: NSRange, with text: String) {
+        #if canImport(ObjectiveC)
+        replaceCharacters(in: range, with: text)
+        #else
+        guard range.length > 0 else { return }
+        let end = NSMaxRange(range), whole = NSAttributedString(attributedString: self)
+        setAttributedString(whole.attributedSubstring(from: NSRange(location: 0, length: range.location)))
+        append(NSAttributedString(string: text, attributes: whole.attributes(at: range.location, effectiveRange: nil)))
+        append(whole.attributedSubstring(from: NSRange(location: end, length: whole.length - end)))
+        #endif
+    }
+}
+
 public final class InputTextTokens {
     public let pattern: NSRegularExpression
     public let title: (String) -> String?
@@ -33,7 +47,7 @@ public final class InputTextTokens {
         let nsString = string as NSString
         for range in ranges.reversed() {
             if let text = expanded(nsString.substring(with: range)) {
-                result.replaceCharacters(in: range, with: text)
+                result.replaceUnits(in: range, with: text)
             }
         }
         return result

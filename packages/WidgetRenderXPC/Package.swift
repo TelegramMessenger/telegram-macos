@@ -84,6 +84,7 @@ let package = Package(
                 "WidgetRenderServer",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TwidgetRenderer", package: "twidget"),
                 .product(name: "LiteHTML", package: "twidget"),

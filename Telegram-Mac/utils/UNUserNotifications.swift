@@ -83,11 +83,11 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
             bindings.navigate(accountId, .story(peerId))
         case let .message(accountId, messageId, source, threadId):
             guard let account = manager.activeAccounts.accounts.first(where: { $0.0 == accountId })?.1 else { return }
-            LoomModals.closeAll()
             if let replyText {
                 reply(replyText, to: source ?? messageId, account: account)
                 return
             }
+            LoomModals.closeAll()
             if let threadId {
                 let threadData = (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }
                 bindings.navigate(accountId, .thread(threadId, source, threadData, necessary: true))
