@@ -139,7 +139,9 @@ final class PlatformPicturesTests: XCTestCase {
             let png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 2, pixels: PlatformPixels(premultipliedRGBA: bytes)))
             XCTAssertEqual(platform.pngData(native), png)
             XCTAssertEqual(platform.imageData(native, typeIdentifier: "public.png"), png)
-            XCTAssertNil(platform.imageData(native, typeIdentifier: "public.jpeg"))
+            XCTAssertNotNil(platform.imageData(native, typeIdentifier: "public.jpeg"))
+            XCTAssertNotNil(platform.imageData(native, typeIdentifier: "public.tiff"))
+            XCTAssertNil(platform.imageData(native, typeIdentifier: "public.unknown"))
         }
     }
 
