@@ -53,8 +53,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@markovvii](https://github.com/markovvii) | 1541 | Legend | 37 | 13 | 121 |
 | 15 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 16 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 17 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
-| 18 | [@savvax](https://github.com/savvax) | 1355 | Legend | 36 | 11 | 93 |
+| 17 | [@savvax](https://github.com/savvax) | 1430 | Legend | 37 | 12 | 93 |
+| 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
 | 19 | [@null00x](https://github.com/null00x) | 1245 | Legend | 25 | 12 | 353 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 1116 | Legend | 18 | 10 | 9 |
 | 21 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
