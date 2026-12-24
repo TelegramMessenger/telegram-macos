@@ -11,5 +11,6 @@ let package = Package(
         .target(name: "BroadcastPlayback", dependencies: [
             .product(name: "HLSPlayback", package: "HLSPlayback"),
         ], path: "Sources"),
+        .testTarget(name: "BroadcastPlaybackTests", dependencies: ["BroadcastPlayback"]),
     ]
 )
