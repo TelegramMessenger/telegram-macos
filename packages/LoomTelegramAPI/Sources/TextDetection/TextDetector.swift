@@ -17,8 +17,8 @@ public struct DetectedText: Equatable {
 public enum TextDetector {
     public static func matches(in text: String, links: Bool, phoneNumbers: Bool) -> [DetectedText] {
         #if canImport(Darwin)
-        guard let detector = detector(links: links, phoneNumbers: phoneNumbers) else { return [] }
-        return detector.matches(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)).compactMap(detected)
+        let end = ProcessInfo.processInfo.systemUptime + longestSearch
+        return systemMatches(in: text, links: links, phoneNumbers: phoneNumbers) { ProcessInfo.processInfo.systemUptime >= end }
         #else
         return portableMatches(in: text, links: links ? detectedTextLinks(in: text).map(\.range) : [], phoneNumbers: phoneNumbers)
         #endif
@@ -69,6 +69,18 @@ public enum TextDetector {
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
     private static let phoneNumberDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
     private static let combinedDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
+
+    private static let longestSearch: TimeInterval = 10
+
+    static func systemMatches(in text: String, links: Bool, phoneNumbers: Bool, until isOver: () -> Bool) -> [DetectedText] {
+        guard let detector = detector(links: links, phoneNumbers: phoneNumbers) else { return [] }
+        var found: [DetectedText] = []
+        detector.enumerateMatches(in: text, options: .reportProgress, range: NSRange(location: 0, length: text.utf16.count)) { result, _, stop in
+            if let match = result.flatMap(detected) { found.append(match) }
+            if isOver() { stop.pointee = true }
+        }
+        return found
+    }
 
     private static func detector(links: Bool, phoneNumbers: Bool) -> NSDataDetector? {
         switch (links, phoneNumbers) {
