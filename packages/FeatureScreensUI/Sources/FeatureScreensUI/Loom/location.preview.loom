@@ -5,6 +5,7 @@ meta modalBackground = "card"
 meta width = 420
 meta height = 560
 meta fixedHeight = 560
+meta aboveNativesInScrolls = true
 
 import app
 import navigate
