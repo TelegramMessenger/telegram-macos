@@ -5,6 +5,8 @@ import PackageDescription
 let albumTargets: [Target] = [
     .target(name: "AlbumGeometry"),
     .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
+    .target(name: "DraftSaves"),
+    .testTarget(name: "DraftSavesTests", dependencies: ["DraftSaves"]),
 ]
 
 #if os(macOS)
@@ -40,6 +42,7 @@ package = Package(
             "FeatureNavigation", "HTMLBubbles", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "MediaRecorder", "TelegramHelpers", "TelegramCallsCore", "TelegramContext",
             "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
+            "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),

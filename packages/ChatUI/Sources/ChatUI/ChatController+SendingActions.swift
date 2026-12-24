@@ -1302,21 +1302,7 @@ extension ChatController {
                         self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
                     }
                 } else {
-                    var updated:[URL] = []
-                    for url in urls {
-                        if url.path.contains("/T/TemporaryItems/") {
-                            let newUrl = URL(fileURLWithPath: NSTemporaryDirectory() + url.path.nsstring.lastPathComponent)
-                            try? FileManager.default.moveItem(at: url, to: newUrl)
-                            if FileManager.default.fileExists(atPath: newUrl.path) {
-                                updated.append(newUrl)
-                            }
-                        } else {
-                            if FileManager.default.fileExists(atPath: url.path) {
-                                updated.append(url)
-                            }
-                        }
-                    }
-                    
+                    let updated = pickedFiles(urls)
                     if !updated.isEmpty, let contents = self.mode.customChatContents, contents.acceptsStagedFiles {
                         journey?.discard()
                         contents.stageFiles(updated)

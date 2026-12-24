@@ -134,10 +134,7 @@ struct StoryCreationDrafts {
     func collage(_ draft: Draft) throws -> StoryVideoCollage? {
         guard let manifest = draft.collage else { return nil }
         let grid = StoryPhotoCollage(rows: manifest.rows)
-        guard !manifest.rows.isEmpty, manifest.rows.count <= 3,
-              manifest.rows.allSatisfy({ (1...3).contains($0) }), grid.count == manifest.tiles.count, grid.count <= 6 else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        guard grid.holds(manifest.tiles.count) else { throw CocoaError(.fileReadCorruptFile) }
         let folder = file(draft).url.deletingLastPathComponent()
         let tiles = try manifest.tiles.map { stored -> StoryCollageTile in
             guard URL(fileURLWithPath: stored.filename).lastPathComponent == stored.filename,

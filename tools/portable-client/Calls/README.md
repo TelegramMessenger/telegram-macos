@@ -55,6 +55,17 @@ The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program need
 
 The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, sources in `core-xprojects`, `calls.py`, `Calls/`, `Patches/calls.patch` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
 
+## Only Opus
+
+The voice recorder in `packages/MediaRecorder` needs only Opus from this list. `opus.py` builds it alone, from the same archive, on Linux, macOS and Windows. Windows needs CMake, Ninja and `clang-cl` in a developer prompt, the others a C compiler and `make`:
+
+```sh
+python3 -B tools/portable-client/opus.py <folder>
+LOOM_PORTABLE=1 VOICE_OPUS_LIBRARY=<folder> swift test --package-path packages/MediaRecorder
+```
+
+`<folder>` is an absolute path. `<folder>/<arch>` of `calls.py` works too. With it the package has the product `OpusPackets`, whose `LibOpus` is the codec for `OggOpusVoiceCodec`. Without it the package builds as before. It is for the recordings the app makes itself: voice messages from other people are read by the sandboxed player.
+
 ## Build time
 
 With 32 jobs for each architecture, both at the same time, on an AMD Threadripper 3970X with 64 threads that was more or less busy with other builds:

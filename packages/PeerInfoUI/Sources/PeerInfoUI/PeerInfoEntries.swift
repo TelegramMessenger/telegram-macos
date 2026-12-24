@@ -8,6 +8,7 @@ import TelegramTheme
 import TelegramUtils
 import Localization
 import LoomCore
+import PeerInfoRules
 
 protocol PeerInfoState {}
 
@@ -44,10 +45,7 @@ struct PeerInfoEntryMedia: Equatable {
         self.controller = PeerMediaControllerHandle(controller)
         self.isVisible = isVisible
         self.previews = tabs.previews
-        self.directory = tabs.counts.map { counts in PeerInfoStructure.record("mediaDirectory", [
-            "ids": .list(tabs.collections.map { .int(Int($0.rawValue)) }), "counts": .record(Dictionary(uniqueKeysWithValues: counts.map { (String($0.key), Value.int(Int($0.value))) })),
-            "visible": .bool(isVisible), "bot": .bool(bot)
-        ]) }
+        self.directory = tabs.counts.map { PeerInfoStructure.record("mediaDirectory", peerMediaDirectoryFacts(tabs.collections, counts: $0, visible: isVisible, bot: bot)) }
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {

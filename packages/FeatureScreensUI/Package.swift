@@ -11,10 +11,9 @@ let portableOnly = true
 let package: Package
 if portableOnly {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 package = Package(
     name: "FeatureScreensUI",
-    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
         .target(
             name: "FeatureScreensUI",
@@ -23,11 +22,17 @@ package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
-    ] + (engine.isEmpty ? [] : [
-        .target(name: "AdminLogFacts", dependencies: engineModules),
-        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
-    ])
+    ]
 )
+if !engine.isEmpty {
+package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(path: "../Localization"), .package(path: "../PlatformServices")]
+package.targets += [
+    .target(name: "AdminLogFacts", dependencies: engineModules),
+    .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
+    .target(name: "NotificationRules", dependencies: ["Localization", "PlatformServices"] + engineModules),
+    .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices"] + engineModules),
+]
+}
 } else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
@@ -61,6 +66,7 @@ package = Package(
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(path: "../PlatformServices"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -70,12 +76,15 @@ package = Package(
             path: "Sources/CrashSignalMarker"),
         .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
         .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
+        .target(name: "NotificationRules", dependencies: ["PlatformServices", "SharedCore"]),
+        .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", "SharedCore"]),
         .target(
             name: "FeatureScreensUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AdminLogFacts",
                 "CrashSignalMarker",
+                "NotificationRules",
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

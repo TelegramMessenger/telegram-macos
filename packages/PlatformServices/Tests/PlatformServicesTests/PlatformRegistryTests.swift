@@ -96,7 +96,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(image.pixels(width: 1, height: 1)?.premultipliedRGBA, Data([25, 10, 20, 100]))
         XCTAssertEqual(image.resized(width: 4, height: 2)?.pixels?.premultipliedRGBA.prefix(16), Data([0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100]))
         XCTAssertNil(image.pixels(width: 0, height: 1))
-        XCTAssertNil(image.pixels(width: 1, height: 1, colorSpace: .displayP3))
+        XCTAssertNil(image.pixels(width: 1, height: 1, colorSpace: .named("unknown")))
     }
 
     func testHeadlessApplicationListsNoWindows() {

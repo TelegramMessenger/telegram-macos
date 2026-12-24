@@ -2243,14 +2243,7 @@ enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
-            let updated: [URL] = urls.compactMap { url in
-                if url.path.contains("/T/TemporaryItems/") {
-                    let newUrl = URL(fileURLWithPath: NSTemporaryDirectory() + url.path.nsstring.lastPathComponent)
-                    try? FileManager.default.moveItem(at: url, to: newUrl)
-                    return FileManager.default.fileExists(atPath: newUrl.path) ? newUrl : nil
-                }
-                return FileManager.default.fileExists(atPath: url.path) ? url : nil
-            }
+            let updated = pickedFiles(urls)
             guard !updated.isEmpty else { journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles); return }
             if updated.count < urls.count { journey?.blocked(.missingFiles) }
             journey?.selected(count: updated.count, mode: asMedia ? .media : .file)

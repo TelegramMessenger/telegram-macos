@@ -82,6 +82,30 @@ final class LockdownFileActionsTests: XCTestCase {
         }
     }
 
+    func testWarningFollowsTheNameTheFileGetsOnDisk() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("attachment".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let names = ["run.command.", "page.html.", " .command.", "run.command ", "run.command\n", "run.command .", "folder/run.command/", "run.command/ ",
+                     String(repeating: "a", count: 112) + ".command " + String(repeating: "x", count: 100)]
+        try withRule(.never) {
+            LockdownMode.isEnabled = false
+            let copies = try names.map { try XCTUnwrap(lockdownFileTemporaryCopy(file(name: $0), path: source.path, fileName: $0)) }
+            LockdownMode.isEnabled = true
+            for (name, copy) in zip(names, copies) {
+                let saved = try XCTUnwrap(downloadName(file(name: name))).fileName
+                if isRiskyFileExtension((saved as NSString).pathExtension.lowercased()) {
+                    XCTAssertTrue(needsPreviewWarning(file(name: name)), name.debugDescription)
+                }
+                if isRiskyFileExtension((copy as NSString).pathExtension.lowercased()) {
+                    XCTAssertNil(lockdownFileTemporaryCopy(file(name: name), path: source.path, fileName: name), name.debugDescription)
+                }
+            }
+            XCTAssertTrue(canOpenRiskyFileInLockdown(file(name: "page.html.")))
+            XCTAssertFalse(canOpenRiskyFileInLockdown(file(name: "run.command.", mimeType: "text/html")))
+        }
+    }
+
     func testNamelessRiskyFilesAreRecognizedByTheirType() {
         let risky = ["image/svg+xml", "text/markdown", "text/x-python", "application/x-7z-compressed", "application/vnd.rar", "application/gzip",
                      "application/vnd.android.package-archive", "application/java-archive", "application/x-apple-diskimage", "application/x-msdownload"]
