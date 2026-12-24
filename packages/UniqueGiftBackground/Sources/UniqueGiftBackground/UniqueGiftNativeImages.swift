@@ -8,6 +8,14 @@ import PlatformGiftMac
 
 public typealias UniqueGiftGlyph = MacGiftGlyph
 
+enum UniqueGiftDisplay {
+    static var rasterSpace: LoomColorSpace? { LoomImageLoad.rasterSpace }
+    static var shownImage: LoomPixelImage? { LoomImageLoad.shownImage }
+    static var windowSpace: LoomColorSpace? {
+        (Platform.current.application.activeWindowColorSpace ?? Platform.current.screens.main?.colorSpace)?.cgColorSpace
+    }
+}
+
 extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
     static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace {
         MacGiftBackgroundRenderer.renderColorSpace(target)
@@ -23,34 +31,27 @@ public final class UniqueGiftGlyph {
     public let template: LoomPixelImage
 
     public init?(image: LoomPixelImage) {
-        guard let pixels = PlatformImage(image).pixels,
-              let mask = UniqueGiftGlyphMask(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA),
-              let template = mask.whitePixels.image(in: LoomRasterSpace.sRGB) else { return nil }
+        let alpha = (0 ..< image.width * image.height).map { image.pixels[$0 / image.width * image.bytesPerRow + $0 % image.width * 4 + 3] }
+        guard let mask = UniqueGiftGlyphMask(width: image.width, height: image.height, alpha: alpha), let template = mask.whitePixels.image else { return nil }
         (self.mask, self.template) = (mask, template)
     }
 }
 
+enum UniqueGiftDisplay {
+    static let rasterSpace: LoomColorSpace? = nil
+    static let shownImage: LoomPixelImage? = nil
+    static let windowSpace: LoomColorSpace? = nil
+}
+
 extension UniqueGiftPixels {
-    func image(in space: LoomColorSpace) -> LoomPixelImage? {
-        LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: bytesPerRow, space: space)
-    }
+    var image: LoomPixelImage? { LoomPixelImage(width: width, height: height, bytesPerRow: bytesPerRow, pixels: bgra) }
 }
 
 extension UniqueGiftBackgroundRequest where Space == LoomColorSpace {
-    static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace {
-        guard let target, target.model == .rgb, target.supportsOutput else { return LoomRasterSpace.sRGB }
-        return target
-    }
+    static func renderSpace(_ target: LoomColorSpace?) -> LoomColorSpace { LoomRasterSpace.sRGB }
 
     public func render(glyph: UniqueGiftGlyph?, placeholder: Bool = false) -> LoomPixelImage? {
-        UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, placeholder: placeholder, convert: converted)?.image(in: colorSpace)
-    }
-
-    private func converted(_ color: SIMD3<Double>) -> SIMD3<Double> {
-        guard colorSpace != LoomRasterSpace.sRGB,
-              let native = PlatformColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z)).cgColor.converted(to: colorSpace, intent: .defaultIntent, options: nil),
-              let parts = native.components, parts.count == 4 else { return color }
-        return SIMD3(Double(parts[0]), Double(parts[1]), Double(parts[2])).clamped(lowerBound: SIMD3(), upperBound: SIMD3(repeating: 1))
+        UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: glyph?.mask, scale: scale, placeholder: placeholder)?.image
     }
 }
 #endif

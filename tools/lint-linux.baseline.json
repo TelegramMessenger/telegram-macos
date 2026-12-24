@@ -1,5 +1,5 @@
 {
-  "total": 171,
+  "total": 173,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -30,6 +30,7 @@
     "TelegramLinks",
     "TelegramMediaResources",
     "ThemeSettings",
+    "UniqueGiftBackground",
     "UniqueGiftRenderer"
   ],
   "modules": {
@@ -104,6 +105,7 @@
     "TelegramUtils": ["LocalizedDateFormatting", "PeerPresenceRefresh", "RepliesPeerIds"],
     "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", "WidgetEngineContract", "WidgetEngineCore"],
     "ThemeSettings": ["ThemeSettings"],
+    "UniqueGiftBackground": ["UniqueGiftBackground"],
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],
     "WebAppUI": ["BrowserFind", "MiniAppSecurity"],
     "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]

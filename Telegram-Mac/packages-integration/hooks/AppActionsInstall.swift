@@ -1215,6 +1215,11 @@ private func installQrStudioAppActions() {
     }
     AppActions.register(.qrStudioCachedPatternGlyph) { _, file in UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: UniqueGiftBackgroundContent.Pattern.file(file).fileId)?.template }
     AppActions.register(.qrStudioLoadPatternGlyph) { UniqueGiftPatternGlyphs.shared.glyph(context: $0, pattern: .file($1)) |> map(\.template) }
+    UniqueGiftPatternGlyphs.loadPicture = { postbox, file, size, fittedSize in
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: fittedSize, scale: 1)
+        return chatMessageAnimatedSticker(postbox: postbox, file: file, small: false, scale: 1, size: fittedSize, fetched: true, isVideo: file.media.isVideoSticker)
+            |> map { sticker in { sticker.data.fullSizeComplete ? sticker.execute(arguments, sticker.data)?.makeImage() : nil } }
+    }
     AppActions.register(.qrStudioGiftImages) { context, _ in
         let images = UniqueGiftLoomImages(context: context)
         return (images, { gift, height in UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, giftCenterY: height * 0.5, cornerRadius: 16) } })

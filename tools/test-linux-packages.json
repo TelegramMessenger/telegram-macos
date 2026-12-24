@@ -30,7 +30,8 @@
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
-    "ThemeSettings"
+    "ThemeSettings",
+    "UniqueGiftBackground"
   ],
   "blocked": {
     "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt"
