@@ -1,13 +1,17 @@
 @testable import ClientApp
+#if CLIENT_CALLS
+import CallEngine
+#endif
 import ClientTestSupport
 import Foundation
+import LoomCore
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 
-private final class FakeSessions: ClientCallSessions {
+private final class FakeSessions: CallSessions {
     let id = CallSessionInternalId()
     private let states = ValuePipe<CallSession>()
     private(set) var log: [String] = []
@@ -59,6 +63,7 @@ final class ClientCallTests: XCTestCase {
         }) { [unowned self] _, event in
             switch event {
             case let .failed(error): events.append("failed \(error)")
+            case let .moved(slug): events.append("moved \(slug)")
             case .closed: events.append("closed")
             case .changed, .level: break
             }
@@ -149,6 +154,28 @@ final class ClientCallTests: XCTestCase {
         sessions.send(ended(.error(.disconnected)))
         XCTAssertEqual(events, ["failed disconnected"])
         XCTAssertTrue(call.canCallAgain)
+    }
+
+    func testACallThatBecomesAConferenceMovesWithoutHangingUp() {
+        let call = call()
+        sessions.send(active)
+        engine.send(.connected)
+        sessions.send(.switchedToConference(slug: "room"))
+        XCTAssertEqual(events, ["moved room"])
+        call.close()
+        XCTAssertEqual(sessions.log, [])
+        XCTAssertEqual(engine.log, ["unmute", "stop "])
+    }
+
+    func testAnInvitationShowsTheConferenceAndAnsweringItNeverDeclinesIt() throws {
+        let sample = try SampleApp(self, opensSettings: false), calls = try XCTUnwrap(sample.app.main?.calls)
+        let source = MessageId(peerId: SamplePeers.id(2), namespace: Namespaces.Message.Cloud, id: 77), invited = ConferenceInvitation(sessions, .single(.ringing))
+        calls.begin(sessions.id, with: SamplePeers.id(2), isOutgoing: false, invitation: (source, []), sessions: invited)
+        try sample.settle("a ringing conference") { sample.shows("action_accept") && sample.texts().contains("Group Call") }
+        try sample.tap("action_accept")
+        try sample.settle("the call gave way") { calls.call == nil }
+        XCTAssertEqual(sessions.log, [])
+        XCTAssertEqual(made, 0)
     }
 
     func testOnlyPeopleWhoTakeCallsCanBeCalled() throws {
@@ -246,9 +273,41 @@ final class ClientCallTests: XCTestCase {
         XCTAssertFalse(sample.app.appearance.isInRoom)
         calls.place(club)
         try sample.settle("the same room again") { sample.app.window?.value("call").fields?["open"]?.isTruthy == true && calls.room === room }
+        try checkTheRoom(XCTUnwrap(room as? GroupCallRoom), sample)
         room.end()
         try sample.settle("the end") { calls.room == nil && sample.app.screens["call"] == nil }
         call(nil)
         try sample.settle("no call button") { sample.app.window?.value("chat").fields?["callable"]?.isTruthy != true }
+    }
+
+    private func checkTheRoom(_ room: GroupCallRoom, _ sample: SampleApp) throws {
+        #if CLIENT_CALLS
+        let room = try XCTUnwrap(room as? ClientGroupCall)
+        func request(_ modes: [Value]) -> Value { ["peerId": "42", "endpoint": "camera", "modes": .list(modes), "minimum": "thumbnail", "maximum": "medium"] }
+        let frames = ValuePipe<CallPicture>()
+        var opened: [String] = []
+        room.pictures = { opened.append("\($0) \($1)"); return frames.signal() }
+        room.publish(["requestVideo", [request(["main", "list"])]])
+        let video = try XCTUnwrap(room.picture("gcVideo:main:camera") as? ClientRoomVideo)
+        XCTAssertTrue(room.picture("gcVideo:list:camera") === video)
+        XCTAssertNil(room.picture("gcVideo:main:other"))
+        XCTAssertEqual(opened, ["camera false"])
+        frames.putNext(CallPicture(pixels: .planes(.init(width: 4, height: 2, y: Data(count: 8), strideY: 4, u: Data(count: 2), strideU: 2, v: Data(count: 2), strideV: 2))))
+        XCTAssertTrue(video.surface.draw(Canvas(), CGRect(x: 0, y: 0, width: 8, height: 8), Radii(), .fit))
+        room.publish(["requestVideo", []])
+        XCTAssertNil(room.picture("gcVideo:main:camera"))
+
+        var captured: [String] = []
+        room.capture = { captured.append("\($0) \($1)") }
+        room.publish(["shareVideo", false])
+        XCTAssertEqual(captured, [])
+        try sample.settle("no camera") { sample.shows("toast") }
+        room.publish(["shareScreencast", true])
+        XCTAssertEqual(captured, ["desktop_capturer_pipewire true"])
+
+        room.publish(["inviteMembers"])
+        try sample.settle("the people to invite") { sample.app.window?.value("modal") != .null }
+        sample.app.main?.pages.closeModals()
+        #endif
     }
 }

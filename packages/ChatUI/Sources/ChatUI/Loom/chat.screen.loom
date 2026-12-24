@@ -496,8 +496,8 @@ on composer(inaccessible, group, left, member, drag) {
     composerOff = composerHidden(previewing, inaccessible, group, left, member, drag)
 }
 
-on inputInset(height, chips, previous) {
-    let bottom = composerInset(previewing, picksTheme() ? selectorHeight() : height, chipsReach(chips), stripMetrics)
+on inputInset(height, previous) {
+    let bottom = composerInset(previewing, picksTheme() ? selectorHeight() : height, chipsReach(stripHeight()), stripMetrics)
     emit("screenResult", ["bottom": bottom, "changed": previous != bottom])
 }
 
@@ -588,7 +588,7 @@ func panelFacts(facts) {
     let shares = main.kind == "actions" && parts[main.key].kind == "share"
     let pin = first(facts.panels ?? [], p => p.beside == true) ?? (main.kind == "pinned" || shares ? main : first(slots, p => p.kind == "translate"))
     return [
-        ...facts, "slots": slots, "pin": pin, "pinInline": pin != nil, "pinHeight": pin.h ?? 0, "headerHeight": sum(slots, p => p.h),
+        ...facts, "chipsHeight": stripHeight(), "slots": slots, "pin": pin, "pinInline": pin != nil, "pinHeight": pin.h ?? 0, "headerHeight": sum(slots, p => p.h),
         "search": main.kind == "search", "inlines": count(slots) == 1 && (contains(["pinned", "restarttopic"], main.kind) || (main.kind == "search" && (main.tags ?? "") == ""))
     ]
 }
@@ -1336,12 +1336,11 @@ state partBindings = [
     "news": ["update": ["s"]],
     "selection": ["update": ["s"], "hold": ["held"], "glass": ["glass"]],
     "chips": ["update": ["c"]],
+    "actionchips": [:],
     "staged": ["update": ["s"]],
     "accessory": ["update": ["acc"]],
     "iconbutton": ["update": ["s"]],
-    "botmenu": ["update": ["s"]],
     "recording.panel": ["update": ["s"], "clock": ["clock"], "blink": ["blink"], "position": ["position"]],
-    "actionchips": ["update": ["c"]],
     "dictation.enhance": ["update": ["e"]],
     "transcription.aura": ["update": ["a"]]
 ]
@@ -1362,6 +1361,9 @@ state composerMorph = ["out": false, "key": "", "role": ""]
 state quietGlass = []
 state chipsJob = nil
 state overlays = [:]
+state strip = ["on": false, "held": false, "bare": false, "animated": false, "flown": [], "plan": nil]
+state stripJob = nil
+state recordingAt = nil
 state shown = [:]
 state entrance = nil
 state glassSeed = nil
@@ -1369,6 +1371,8 @@ state fieldFade = nil
 state settled = nil
 state sendControl = sendControlRest()
 state sendSettled = nil
+state aiButton = ["on": false, "anim": false]
+state menuButton = ["on": false, "anim": false, "revealed": nil, "s": ["w": 40, "h": 40, "title": "", "lottie": false, "label": nil]]
 state sendAs = ["w": 34, "h": 34, "d": 0.3, "off": true, "items": []]
 state fieldSlots = [:]
 state fieldButtons = ["w": 0, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [], "width": 0]
@@ -1381,6 +1385,7 @@ state messageEffect = ""
 state effectInFlight = false
 state effectVisible = false
 state effectAnimated = false
+state effectMedia = ""
 state sendAsHiddenByState = false
 state firstAccessory = true
 state accessoryFold = "rested"
@@ -1389,7 +1394,8 @@ state accessoryJob = nil
 on showInputTooltip(id, text) { ui.tooltip(id, text) }
 
 on chatInputActionChipsTap(id) {
-    emit("partTap", first(composerParts, p => p.kind == "actionchips").key, id)
+    let chip = first(strip.plan.rows, c => c.id == id)
+    emit("partTap", first(composerParts, p => p.kind == "actionchips").key, chip.flight, chip.tx, chip.baseline, id)
 }
 
 on chatInputActionChipsMenu(id) {
@@ -1427,15 +1433,7 @@ on sendAsPicked(requiresPremium, isPremium) {
     emit("composerResult", ["destination": sendAsLocked(requiresPremium, isPremium) ? "premium" : "select"])
 }
 
-on botMenuPresentation(v) {
-    emit("composerResult", botMenuPresentation(v))
-}
-
 func composerBotMenuStyle() = botMenuStyle(composerTokens(stripMetrics), composerBar(stripMetrics))
-
-on botMenuGeometry(v) {
-    emit("composerResult", botMenuGeometry([...v, "style": composerBotMenuStyle()]))
-}
 
 on botMenuCommand(v) {
     emit("composerResult", botMenuCommand(v))
@@ -1454,10 +1452,16 @@ on fieldButtonsVisibility(v) {
 }
 
 on fieldButtonPopover(v) {
-    emit("composerResult", ["popover": fieldButtonPopover([...v, "tokens": composerTokens(stripMetrics)])])
+    let button = first(fieldButtons.buttons, b => b.id == "entertainments")
+    emit("composerResult", ["popover": fieldButtonPopover([...v, "width": fieldButtons.w, "buttonRight": button.x + button.w, "buttonWidth": button.w, "tokens": composerTokens(stripMetrics)])])
 }
 
-on fieldButtonsLayout(w, h, settings, move, animated, now) {
+on fieldButtonsLayout(settings, animated, now) {
+    layoutFieldButtons(fieldButtons.w, fieldButtons.h, settings, ["duration": 0], animated, now)
+    emit("composerResult", ["animated": true])
+}
+
+func layoutFieldButtons(w, h, settings, move, animated, now) {
     let slots = fieldSlots
     let input = [w, h, settings, slots, move, stripMetrics]
     let extras = slots == [:] ? [...slots, "keyboard": ["shown": false], "gift": ["shown": false]] : slots
@@ -1479,9 +1483,8 @@ on fieldButtonsLayout(w, h, settings, move, animated, now) {
     if input != fieldButtons.input {
         let next = fieldButtonUpdate(fieldButtons, ["w": w, "h": h, "move": move, "buttons": buttons, "width": max(0, entertainmentWidth + start - x), "input": input], animated, now)
         fieldButtons = next
-        if next.ticket == now { after(0.25) { fieldButtons = fieldButtonExpiry(fieldButtons, now) } }
+        if animated && next.ticket == now { after(0.25) { fieldButtons = fieldButtonExpiry(fieldButtons, now) } }
     }
-    emit("composerResult", ["width": fieldButtons.width, "animated": true])
 }
 
 func welcomeFull(limit, history) = limit != nil && history != nil && history >= limit
@@ -1708,7 +1711,7 @@ func composerTransition(v) {
         "input": input, "selection": kind == "selecting", "panel": hide && kind != "selecting",
         "recording": recording, "dictation": dictation, "attach": dictation ? true : (v.link ? nil : v.chips),
         "resume": input && v.wasRecording && v.animated && !v.transcribing,
-        "from": 0.1, "duration": 0.25, "glassRight": 12 + v.sendW, "lock": kind == "normal",
+        "from": 0.1, "duration": 0.25, "glassRight": 12 + sendControl.width, "lock": kind == "normal",
         "morphDuration": 0.22, "fadeIn": 0.12, "fadeOut": 0.08
     ]
 }
@@ -1729,8 +1732,8 @@ func panelGlass(panel, h) = panel == nil ? nil
     : panel.role == "selection" ? (panel.st.s.count == nil ? nil
         : [panel.st.s.delete.enabled ? panelBox(panel.st.s.delete, h) : nil, panelBox(panel.st.s.count, h), panelBox(panel.st.s.forward, h)])
     : panel.role == "state" ? stateGlass(panel.st.s, h)
-    : panel.frame == nil || panel.st.geometry.morphAttach == nil ? nil
-    : [recordingGlassAt(panel.st.geometry.morphAttach, panel.frame), recordingGlassAt(panel.st.geometry.glass, panel.frame), recordingGlassAt(panel.st.geometry.voice, panel.frame)]
+    : recordingAt == nil || panel.st.geometry.morphAttach == nil ? nil
+    : [recordingGlassAt(panel.st.geometry.morphAttach, recordingAt), recordingGlassAt(panel.st.geometry.glass, recordingAt), recordingGlassAt(panel.st.geometry.voice, recordingAt)]
 
 func morphTargets(h) {
     let row = first(composerParts, p => p.key == composerMorph.key)
@@ -1762,6 +1765,7 @@ on transitionComposer(v) {
     let from = back ? v.now : plan.morphIn && !composerMorph.out && stage.hidden == true ? panelGlass(v.panel, composed.h ?? 0) : nil
     quietGlass = filter(quietGlass, q => q.role == "recording" || q.key == v.panel.key || any(composerParts, p => p.key == q.key))
     if composerMorph.out && !back { endComposerMorph() }
+    if plan.recording && !v.wasRecording { recordingAt = nil }
     if back { composerMorph = ["out": false, "key": "", "role": ""] }
     if from != nil {
         if !back { quietGlass = quietGlass + [["key": v.panel.key, "role": v.panel.role]] }
@@ -1865,14 +1869,42 @@ on editorState(kind, emptyBlock, transcribing, restricted) {
     emit("composerResult", composerEditor(kind, emptyBlock, transcribing, restricted))
 }
 
-func composerOverhang(chips, reserved, enhance, aura, field) {
-    let actions = chips != nil ? chipsReach(chips[1]) : reserved ? 36 : 0
-    let dictation = enhance ? enhancePillHeight + dictationGap() : 0
-    return ["height": max(0, max(actions, max(dictation, aura ? 30 : 0))), "grouped": chips != nil && field != nil && chips[0] <= field[2]]
+on actionChips(items, animated) {
+    let on = count(items) > 0
+    let leaving = strip.on && !on
+    let ids = map(items, chip => chip.id)
+    strip = on ? ["on": true, "held": false, "animated": animated, "plan": chipStrip(items, false), "flown": strip.on ? filter(strip.flown, id => contains(ids, id)) : []]
+        : leaving ? [...strip, "on": false, "held": true, "animated": false, "bare": !stripGrouped()] : strip
+    stripJob.cancel()
+    if leaving { stripJob = after(chipMetrics.fade) { strip = [...strip, "held": false] } }
+    emit("composerResult", ["animated": animated, "fade": chipMetrics.fade])
 }
 
-on overhang(chips, reserved, enhance, aura) {
-    emit("composerResult", composerOverhang(chips, reserved, enhance, aura, placements.field.frame))
+on chipFlown(id) {
+    strip = [...strip, "animated": false, "flown": strip.flown + [id]]
+    emit("composerResult", ["animated": false])
+}
+
+func stripHeight() = strip.on ? strip.plan.height : 0
+func stripGrouped() = strip.on && placements.field.frame != nil && strip.plan.width <= placements.field.frame[2]
+func stripGlass() {
+    let row = stripGrouped() ? first(composerParts, p => p.kind == "actionchips" && p.exit == nil) : nil
+    return row == nil ? [] : map(strip.plan.rows, chip => [
+        "id": row.key + ".glass.chip." + chip.id, "on": true, "x": row.x + chip.x, "y": row.y + chip.y, "w": chip.w, "h": chip.h, "r": chip.h / 2,
+        "tint": nil, "defaultTint": false, "tr": "|fade/" + str(chipMetrics.fade), "fadesOut": true, "d": row.d ?? 0, "c": row.c ?? "easeOut"
+    ])
+}
+
+func composerOverhang(chips, reserved, enhance, aura) {
+    let actions = chips > 0 ? chipsReach(chips) : reserved ? 36 : 0
+    let dictation = enhance ? enhancePillHeight + dictationGap() : 0
+    return max(0, max(actions, max(dictation, aura ? 30 : 0)))
+}
+
+func showsPart(kind) = any(composerParts, p => p.kind == kind && p.exit == nil)
+
+on overhang() {
+    emit("composerResult", ["height": composerOverhang(stripHeight(), strip.held, showsPart("dictation.enhance"), showsPart("transcription.aura"))])
 }
 
 func dictationPulse(id, born, energy, reduceBlur) {
@@ -2098,19 +2130,15 @@ func composerRecording(x, y, w, h, transcribing, sendW, edge) {
     return ["frame": [x + edge, y, width, height], "centerX": width - sendW / 2, "centerY": height - 20]
 }
 
-on recordingLayout(x, y, w, h, transcribing, sendW, edge) {
-    emit("composerResult", composerRecording(x, y, w, h, transcribing, sendW, edge))
-}
-
 func composerFlip(r, h) = r == nil ? nil : [r[0], h - (r[1] + r[3]), r[2], r[3]]
 
 func composerOverlays(v, field) {
     let fill = ["frame": [0, 0, v.w, v.h]]
     return [
-        "actionchips": v.chips == nil || field == nil ? nil : ["frame": chipsPlacement(field, v.chips[1])],
+        "actionchips": !strip.on || field == nil ? nil : ["frame": chipsPlacement(field, stripHeight())],
         "dictation.enhance": v.enhance == nil || field == nil ? nil : ["frame": enhancePlacement(field, v.enhance[0], v.enhance[1])],
         "transcription": field == nil ? nil : ["frame": field], "selection": v.selection ? fill : nil, "state": v.panel ? fill : nil,
-        "recording": v.recording == nil ? nil : ["frame": composerFlip(v.recording, v.h)]
+        "recording": v.recording && recordingAt != nil ? ["frame": composerFlip(recordingAt, v.h)] : nil
     ]
 }
 
@@ -2166,6 +2194,21 @@ func composerBase(f, measured) {
     return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
 }
 
+func composerOwn(f) = [...f, "send": sendControl.width, "inField": sendControl.inside == true, "actions": fieldButtons.width, "sendAs": sendAs.off != true,
+    "bot": menuButton.on && f.menu != nil ? composerBotMenu(f, false).box : nil]
+
+func composerBotMenu(f, animated) {
+    let look = botMenuPresentation([...f.menu, "transcribing": f.dictating == true, "previous": menuButton.revealed, "animated": animated])
+    return ["look": look, "box": botMenuGeometry(["titleWidth": look.title.w, "compact": look.compact, "style": composerBotMenuStyle()])]
+}
+
+func layoutBotMenu(f, motion) {
+    let menu = composerBotMenu(f, motion.duration > 0)
+    let look = menu.look
+    menuButton = [...menuButton, "revealed": f.menu.revealed, "s": ["w": menu.box.pill[2], "h": 40, "title": look.title.text ?? "", "titleHeight": look.title.h,
+        "lottie": true, "label": look.label, "sticker": look.sticker, "play": look.play, "motion": motion]]
+}
+
 func composerMeasured(f) = composerMeasure([...f, "menu": f.bot.pill[2], "inField": f.inField && !composerBar(stripMetrics),
     "inset": 4, "textGap": 6, "edge": composerEdge(stripMetrics, 12), "gap": composerGap(stripMetrics, 10), "textInset": composerTextInset(stripMetrics)])
 
@@ -2177,7 +2220,8 @@ func composerRootFacts(f, height, ai) = [
     "inputBottomInset": 12, "glassBottomMargin": 12, "stripMetrics": stripMetrics
 ]
 
-on measureComposer(f) {
+on measureComposer(facts) {
+    let f = composerOwn(facts)
     emit("composerResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil).height])
 }
 
@@ -2319,10 +2363,18 @@ func composerFieldFacts(f, fit, content, root, extra) {
 func composerAccessoryState(st, fold) = fold == "shown" ? st : ["acc": [...st.acc, "hasTap": false, "menu": nil, "progress": nil, "inert": true,
     "content": fold == "folding" ? st.acc.content : "", "canDismiss": fold == "folding" && st.acc.canDismiss]]
 
-on compose(f, motion) {
+on compose(facts, motion) {
+    let f = composerOwn(facts)
+    if f.bot != nil { layoutBotMenu(f, motion) }
     composed = [...f, "stage": [:]]
     layoutComposer(f, motion)
-    emit("composerResult", ["ai": composition.ai, "content": composition.root.content, "fieldW": composition.root.field[2], "field": composition.field])
+    if aiButton.on != composition.ai { aiButton = ["on": composition.ai, "anim": motion.duration > 0] }
+    let buttons = composition.field.actions
+    if f.buttons != nil { layoutFieldButtons(buttons[2], buttons[3], f.buttons, motion, false, 0) }
+    let at = composition.root.content
+    let bar = f.kind == "recording" ? composerRecording(at[0], at[1], at[2], at[3], f.dictating, f.send, 12) : nil
+    recordingAt = bar == nil ? recordingAt : bar.frame
+    emit("composerResult", ["recording": bar, "fieldW": composition.root.field[2], "field": composition.field])
 }
 
 func layoutComposer(f, motion) {
@@ -2349,7 +2401,7 @@ func layoutComposer(f, motion) {
 }
 
 on initialDraft(f, w) {
-    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(f.sendAs), composerExtras(f).total, w, composerBase(f, nil).slot, f.draft)])
+    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(sendAs.off != true), composerExtras(f).total, w, composerBase(f, nil).slot, f.draft)])
 }
 
 func composerHeight(h, shown, keyboard, limit, margin, inset) {
@@ -2383,18 +2435,20 @@ on keyboardWidth(w) {
     emit("composerResult", ["width": composerKeyboard(w)])
 }
 
-func composerAttachments(hasMenu, peers, normal, visible, animated, window, wasHidden) {
+func composerAttachments(peers, normal, visible, animated, window, wasHidden) {
     let show = peers && normal
     let changed = visible != show
     let animate = animated && (!show || visible || (wasHidden && window))
-    return ["menu": hasMenu, "show": show, "change": changed, "animate": animate,
+    return ["show": show, "change": changed, "animate": animate,
             "duration": animate ? 0.2 : 0, "photo": 34, "hidden": peers && !normal]
 }
 
-on attachments(hasMenu, peers, normal, visible, animated, window) {
-    let plan = composerAttachments(hasMenu, peers, normal, visible, animated, window, sendAsHiddenByState)
+on attachments(hasMenu, peers, normal, animated, window) {
+    let plan = composerAttachments(peers, normal, sendAs.off != true, animated, window, sendAsHiddenByState)
+    let updated = menuButton.on != hasMenu
     sendAsHiddenByState = plan.hidden
-    emit("composerResult", plan)
+    if updated { menuButton = [...menuButton, "on": hasMenu, "anim": animated && window] }
+    emit("composerResult", [...plan, "updated": updated])
 }
 
 func composerTwoDigits(n) = (n < 10 ? "0" : "") + str(n)
@@ -2680,9 +2734,18 @@ component MessageEffectBadge(key, w, h) {
         .id("chat.input.effect")
 }
 
-on effectArtwork(x, y) {
+on playEffect(media) { effectMedia = media }
+
+component MessageEffectPlayback(media, w, h) {
     let size = 200
-    emit("composerResult", ["frame": [x - size / 2 - 50, y - size / 2 + 30, size, size]])
+    Media(media)
+        .frame(width: size, height: size)
+        .margin(leading: env.rtl ? 176 - size : w - 176, top: h - 135)
+        .aboveNatives()
+        .hitThrough()
+        .accessibility(role: "none")
+        .onChange { if newValue.event == "end" { emit("effectEnded") } }
+        .id("chat.input.effect.playback")
 }
 
 func rootFrames(g, edge, gap, bottomInset, bar) {
@@ -2925,15 +2988,9 @@ func composerRecordingGlass(v) {
     ])
 }
 
-func composerChipGlass(v) = map(v.slots ?? [], slot => [
-    "id": v.prefix + slot.id, "on": true, "x": slot.frame[0] + v.x, "y": slot.frame[1] + v.y,
-    "w": slot.frame[2], "h": slot.frame[3], "r": slot.radius, "tint": slot.tint,
-    "defaultTint": false, "tr": "|fade/" + str(v.fade), "fadesOut": true, "d": 0, "c": "easeOut"
-])
-
 func composerGlassMembers(value) {
     let recording = value.extra.recording
-    let extra = (recording == nil ? [] : composerRecordingGlass(recording)) + composerChipGlass(value.extra.chips)
+    let extra = recording == nil ? [] : composerRecordingGlass(recording)
     let members = map(extra, m => [...m, "y": m.y + (value.top ?? 0)])
     let names = ["glass.attach", "glass.text", "glass.voice", "glass.botMenu", "glass.keyboard"]
     return value.bottom == nil ? members : map(value.root, (item, i) => [
@@ -2946,11 +3003,9 @@ func composerGlassMembers(value) {
 func composerGlassGroup(v, root, placed) {
     let place = placed.glass
     let recording = placed.recording.frame
-    let chips = placed.actionchips.frame
     return ["on": true, "w": v.w, "h": v.h, "tint": v.tint ?? [1, 1, 1, 0.4], "appearance": v.appearance ?? "", "members": composerGlassMembers([
         "root": root, "top": v.top, "bottom": place == nil ? nil : place.frame[1] + place.frame[3] + v.top, "hidden": place.hidden == true,
-        "extra": ["recording": v.extra.recording == nil || recording == nil ? nil : [...v.extra.recording, "x": recording[0], "y": recording[1]],
-            "chips": v.extra.chips == nil || chips == nil ? nil : [...v.extra.chips, "x": chips[0], "y": chips[1]]]
+        "extra": ["recording": v.extra.recording == nil || recording == nil ? nil : [...v.extra.recording, "x": recording[0], "y": recording[1]]]
     ])]
 }
 
@@ -3016,10 +3071,10 @@ component ChatInputDocumentPart(p) {
             ChatInputFieldButtonsPart(key: p.key, st: ["s": fieldButtons])
         }
         if p.kind == "iconbutton" {
-            ChatInputIconButtonPart(key: p.key, st: p.st)
+            ChatInputIconButtonPart(key: p.key, st: p.st.s.role == "ai" ? ["s": [...p.st.s, "off": !aiButton.on, "anim": aiButton.anim]] : p.st)
         }
         if p.kind == "botmenu" {
-            ChatInputBotMenuPart(key: p.key, st: [...p.st, "s": botMenuLayout(p.st.s, composerBotMenuStyle())])
+            ChatInputBotMenuPart(key: p.key, st: ["s": botMenuLayout([...menuButton.s, "off": !menuButton.on, "anim": menuButton.anim], composerBotMenuStyle())])
         }
         if p.kind == "sendcluster" {
             ChatInputSendClusterPart(key: p.key, st: composerBar(stripMetrics) ? [...sendControl, "c": [...sendControl.c, "voice": [...sendControl.c.voice, "color": "grayIcon"]]] : sendControl)
@@ -3031,7 +3086,7 @@ component ChatInputDocumentPart(p) {
             ChatInputRecordingPanelPart(key: p.key, st: [...p.st, "timer": recordingTimerValue(p.st.clock, recordingElapsed)])
         }
         if p.kind == "actionchips" {
-            ChatInputActionChipsPart(key: p.key, st: [...p.st, "c": [...p.st.c, "w": p.w, "h": p.h]])
+            ChatInputActionChipsPart(key: p.key, st: ["c": chipStripDrawn(strip.plan, false, p.w, p.h, strip.on ? !stripGrouped() : strip.bare == true, strip.animated, strip.flown)])
         }
         if p.kind == "dictation.enhance" {
             ChatInputDictationEnhancePart(key: p.key, st: p.st)
@@ -3094,7 +3149,7 @@ component ChatComposer() {
                 .id("composer.bounds")
             if glass.on && !composerBar(stripMetrics) {
                 ScreenGlassGroup(width: glass.w, height: glass.h) {
-                    for m in glass.members key m.id {
+                    for m in glass.members + stripGlass() key m.id {
                         if m.on {
                             ChatInputDocumentGlassMember(g: glass, s: m, name: m.id)
                         }
@@ -3120,6 +3175,9 @@ component ChatComposer() {
             }
             for key in (messageEffect == "" ? [] : [messageEffect]) key key {
                 MessageEffectBadge(key: key, w: composerDoc.w, h: composerDoc.h)
+            }
+            for media in (effectMedia == "" ? [] : [effectMedia]) key media {
+                MessageEffectPlayback(media: media, w: composerDoc.w, h: composerDoc.h)
             }
             if field.on {
                 Media("composer:field")

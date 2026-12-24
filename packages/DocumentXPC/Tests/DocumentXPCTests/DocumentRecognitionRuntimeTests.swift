@@ -1,3 +1,5 @@
+import MacPixels
+import PlatformServices
 import XCTest
 @testable import DocumentServer
 @testable import DocumentXPC
@@ -14,7 +16,7 @@ final class DocumentRecognitionRuntimeTests: XCTestCase {
 
     @available(macOS 10.15, *)
     func testTheWorkerReportsProgressAndRegistersBothRequests() throws {
-        let surface = try XCTUnwrap(DocumentClient.surface(makeTestImage(width: 64, height: 64), space: CGColorSpaceCreateDeviceRGB()))
+        let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(makeTestImage(width: 64, height: 64)), space: .deviceRGB))
         awaitCallback("recognized", timeout: 10) { done in
             DispatchQueue.global().async {
                 let fractions = Locked<[Double]>([]), registered = Locked<[Int]>([])
@@ -28,7 +30,7 @@ final class DocumentRecognitionRuntimeTests: XCTestCase {
 
     @available(macOS 10.15, *)
     func testAPictureThatVisionRefusesIsOpenedAgainAsAPixelBuffer() throws {
-        let surface = try XCTUnwrap(DocumentClient.surface(makeTestImage(width: 2, height: 2, bgra: true), space: CGColorSpaceCreateDeviceRGB()))
+        let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(makeTestImage(width: 2, height: 2, bgra: true)), space: .deviceRGB))
         let runtime = DocumentRecognitionRuntime(), reader = runtime.withRequests(progress: nil) { $0 }
         var registered: [Int] = []
         let values = try? DocumentParser.recognize(surface: surface, mode: .text, progress: nil, register: { registered.append($0.count) }, runtime: runtime)

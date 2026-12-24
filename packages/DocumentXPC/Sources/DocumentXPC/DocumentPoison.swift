@@ -1,6 +1,7 @@
 import ContentDigest
 import DocumentRecords
 import Foundation
+import PlatformServices
 
 struct DocumentIdentity {
     let request: Data
@@ -40,7 +41,7 @@ final class DocumentPoison {
 extension DocumentRequest.Kind {
     private static let sharedSourceKinds: Set<DocumentNativeKind> = [.sizedImage, .favicon, .wallpaper, .preparedSVG, .boundedImage]
 
-    func identity(_ data: Data, image: DocumentPixelImage?) -> DocumentIdentity? {
+    func identity(_ data: Data, image: PlatformImage?) -> DocumentIdentity? {
         switch self {
         case .warmUp: return nil
         case .receivedPDF:
@@ -86,7 +87,7 @@ enum DocumentDigest {
         return Data(digest.finalize())
     }
 
-    static func pixels(_ image: DocumentPixelImage, prefix: String) -> Data? {
+    static func pixels(_ image: PlatformImage, prefix: String) -> Data? {
         guard let layout = DocumentPixelLayout(image) else { return nil }
         var digest = start(prefix)
         return strips(of: image, rows: layout.stripRows) { digest.update($0) } ? Data(digest.finalize()) : nil

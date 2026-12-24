@@ -1,7 +1,7 @@
 import Accelerate
 import AppKit
 import ImageIO
-import PlatformRasterMac
+@_exported import MacPixels
 import PlatformServices
 
 extension MacPlatform: PlatformBoxBlurring {
@@ -33,54 +33,6 @@ struct MacBitmapRepresentation {
 
     var png: Data? { bitmap.representation(using: .png, properties: [:]) }
     var tiff: Data? { bitmap.tiffRepresentation }
-}
-
-private final class MacImage: PlatformImageStorage {
-    let image: CGImage
-    var identity: AnyObject { image }
-
-    init(_ image: CGImage) { self.image = image }
-
-    var hasFloatingPointComponents: Bool { image.bitmapInfo.contains(.floatComponents) }
-
-    func eightBitChannels() -> PlatformImage? {
-        guard image.bitsPerComponent > 8, !hasFloatingPointComponents else { return nil }
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return context.makeImage().map { PlatformImage($0) }
-    }
-
-    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
-        let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bytesPerRow: 0, space: space, bitmapInfo: image.bitmapInfo.rawValue) else { return nil }
-        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.clear(bounds)
-        if asMask {
-            context.setFillColor(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1).cgColor)
-            context.fill(bounds)
-            context.clip(to: bounds, mask: image)
-            context.clear(bounds)
-        } else {
-            context.draw(image, in: bounds)
-        }
-        context.setFillColor(PlatformColor(red: 0, green: 0, blue: 0, alpha: opacity).cgColor)
-        context.fill(bounds)
-        return context.makeImage().map { PlatformImage($0) }
-    }
-
-    func pixels() -> PlatformPixels? { pixels(width: image.width, height: image.height, colorSpace: nil) }
-
-    func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? {
-        let native = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-        let spaces = colorSpace.map { [$0.cgColorSpace] } ?? [native, CGColorSpace(name: CGColorSpace.sRGB)]
-        return spaces.lazy.compactMap { $0 }.compactMap { self.pixels(width: width, height: height, space: $0) }.first
-    }
-
-    private func pixels(width: Int, height: Int, space: CGColorSpace) -> PlatformPixels? {
-        guard let portable = PlatformColorSpace(space) else { return nil }
-        return image.bytes(in: space, size: (width, height), limit: .max).map { PlatformPixels(premultipliedRGBA: $0, colorSpace: portable) }
-    }
 }
 
 public extension MacPlatform {
@@ -152,37 +104,27 @@ public extension MacPlatform {
 }
 
 public extension PlatformImage {
-    init(_ image: CGImage, scale: CGFloat = 1) {
-        self.init(width: image.width, height: image.height, scale: scale, storage: MacImage(image))
-    }
-
     init(_ image: NSImage) {
         guard let native = image.cgImage(forProposedRect: nil, context: nil, hints: nil), image.size.width > 0 else { self = .empty; return }
         self.init(native, scale: CGFloat(native.width) / image.size.width)
     }
 
-    var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
-
     internal var nsImageAtPixelSize: NSImage? { cgImage.map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) } }
 
-    var cgImage: CGImage? {
-        if let native = storage as? MacImage { return native.image }
-        guard let pixels, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb else { return nil }
-        return Self.makeImage(width, height, pixels.premultipliedRGBA, space, .premultipliedLast)
+    init?(bitmapData data: Data) {
+        guard let bitmap = NSBitmapImageRep(data: data), let native = bitmap.cgImage, bitmap.size.width > 0 else { return nil }
+        self.init(native, scale: CGFloat(native.width) / bitmap.size.width)
     }
 
     static func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
-        makeImage(width, height, bytes, CGColorSpaceCreateDeviceRGB(), .last)
-    }
-
-    private static func makeImage(_ width: Int, _ height: Int, _ bytes: Data, _ space: CGColorSpace, _ alpha: CGImageAlphaInfo) -> CGImage? {
         let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
         guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == bytes.count,
               let provider = CGDataProvider(data: bytes as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: space,
-                       bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider,
-                       decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
+
+    var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
 }
 
 extension NSImage: @retroactive PlatformBitmapSnapshotSource {

@@ -2,9 +2,10 @@ import Foundation; import PlatformServices
 import LoomUI
 import TelegramCallsCore
 
-final class GroupCallVideoRenderer {
+final class GroupCallVideoRenderer: GroupCallPicture {
     let videoView: PresentationCallVideoView
     var layer: LoomHostedLayer? { videoView.holder as? LoomHostedLayer }
+    var isNative: Bool { layer == nil }
     private var validLayout: CGSize?
     private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.updateOcclusion() }
     private var pauseState = GroupVideoPauseState()
@@ -21,8 +22,8 @@ final class GroupCallVideoRenderer {
 
     init(videoView: PresentationCallVideoView) {
         self.videoView = videoView
-        guard layer == nil else { return }
-        videoView.view.wantsLayer = true
+        guard isNative else { return }
+        videoView.view.appKitView?.wantsLayer = true
         videoView.setOnIsMirroredUpdated { [weak self] in self?.isMirrored = $0 }
     }
 
@@ -45,7 +46,7 @@ final class GroupCallVideoRenderer {
         validLayout = size
         let bounds = CGRect(origin: .zero, size: size)
         videoView.renderToSize(size, false)
-        for subview in videoView.view.subviews where subview.frame != bounds {
+        for subview in videoView.view.childHosts where subview.frame != bounds {
             subview.frame = bounds
         }
     }

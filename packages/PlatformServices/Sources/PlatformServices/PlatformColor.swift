@@ -5,6 +5,7 @@ public enum PlatformColorSpace: Hashable {
     case profile(Data)
 
     public static let sRGB = PlatformColorSpace.named("kCGColorSpaceSRGB")
+    public static let deviceRGB = PlatformColorSpace.named("kCGColorSpaceDeviceRGB")
     public static let displayP3 = PlatformColorSpace.named("kCGColorSpaceDisplayP3")
 }
 

@@ -198,6 +198,8 @@ final class ClientPages {
         cancelled?()
     }
 
+    func closeModals() { while modal != nil { closeModal() } }
+
     func handle(_ name: String) -> Bool {
         switch name {
         case "settings": showSettings()
@@ -357,11 +359,10 @@ final class ClientPages {
                 if !event.isEmpty { call.send(event, [value]) }
             }
         }
-        libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
         libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }
         libraries.implementAction("ui.closeModals") { [weak self] _, _ in
-            while self?.modal != nil { self?.closeModal() }
+            self?.closeModals()
             self?.clear()
         }
         libraries.implementAction("navigate.chat") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.chat(PeerId(id)) } }
@@ -370,7 +371,7 @@ final class ClientPages {
         for name in ["navigate.passcode", "navigate.premium"] { libraries.implementAction(name) { [weak self] _, _ in self?.unavailable() } }
         libraries.implementAction("navigate.changePhone") { [weak self] _, _ in self?.changeNumber() }
         libraries.implementAction("navigate.storage") { [weak self] _, _ in
-            while self?.modal != nil { self?.closeModal() }
+            self?.closeModals()
             self?.section(screen: "storage.usage")
         }
         libraries.implementAction("navigate.faq") { [weak self] _, _ in self?.help("faq") }

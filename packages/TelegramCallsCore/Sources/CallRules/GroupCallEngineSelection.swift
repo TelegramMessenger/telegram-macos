@@ -21,7 +21,5 @@ package struct GroupCallEngineSelection: Equatable {
         return false
     }
 
-    package var shareUsesReferenceEngine: Bool {
-        return self.usesReferenceEngine
-    }
+    package var shareUsesReferenceEngine: Bool { self.usesReferenceEngine }
 }

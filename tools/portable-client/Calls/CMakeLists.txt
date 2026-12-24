@@ -134,13 +134,10 @@ list(APPEND tgcalls_sources
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioClock.cpp
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioCore.cpp
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioLevels.cpp
-    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastMediaIO.cpp
-    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastPartHeader.cpp
-    ${sources_loc}/tgcalls/macos/Sources/BroadcastMedia/BroadcastVideoDecoder.cpp
 )
 add_library(tgcalls STATIC ${tgcalls_sources})
 target_compile_definitions(tgcalls PRIVATE TGCALLS_ENABLE_OPUS_DRED=1)
-target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls ${engine_loc}/linux)
+target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls)
 target_link_libraries(tgcalls PUBLIC tg_owt rnnoise)
 
 foreach(library tg_owt rnnoise tgcalls)
@@ -162,6 +159,17 @@ target_link_directories(call_engine PRIVATE ${CALLS_OUTPUT}/lib)
 target_link_libraries(call_engine PRIVATE tgcalls tde2e tdutils ${system_libraries})
 target_link_options(call_engine PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
 set_target_properties(call_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
+
+set(parts_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/CallsMediaIsolation/Sources/CCallParts)
+file(GLOB parts_sources ${parts_loc}/*.cpp)
+add_library(call_parts SHARED ${parts_sources})
+target_compile_definitions(call_parts PRIVATE CALL_PARTS_BUILD)
+target_compile_options(call_parts PRIVATE -fvisibility=hidden)
+target_include_directories(call_parts PRIVATE ${parts_loc}/include ${CALLS_OUTPUT}/include)
+target_link_directories(call_parts PRIVATE ${CALLS_OUTPUT}/lib)
+target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus m)
+target_link_options(call_parts PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+set_target_properties(call_parts PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
 
 add_executable(engine_probe engine_probe.cpp)
 target_link_libraries(engine_probe PRIVATE call_engine)

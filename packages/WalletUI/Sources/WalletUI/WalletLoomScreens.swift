@@ -189,9 +189,9 @@ public final class WalletWords: LoomBoundLibrary {
 
 @available(macOS 10.15, *)
 public final class WalletHero: LoomBoundLibrary {
-    private let hero = WalletAmountHeroLoom(), base: LoomUIEnvironment?
+    private let hero: WalletAmountHeroLoom, base: LoomUIEnvironment?
 
-    public init?(_ arguments: LoomScreenArguments) { base = arguments.environment }
+    public init?(_ arguments: LoomScreenArguments) { (base, hero) = (arguments.environment, WalletAmountHeroLoom(arguments)) }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)

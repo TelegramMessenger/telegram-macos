@@ -283,7 +283,7 @@ final class ChatLoomMediaArtwork {
             "cut": .bool(presentation.cutsOut),
             "tc": .string(color(presentation.text)), "gc": .string(color(presentation.grayText)),
             "tr": .double(Double(CGFloat.cornerRadius)),
-            "duration": .int(Int(file.duration ?? 0)), "size": .int(Int(file.size ?? file.resource.size ?? 0)),
+            "duration": .int((file.duration ?? 0).wholeSeconds), "size": .int(Int(file.size ?? file.resource.size ?? 0)),
             "a": .list([Self.accessibilityFacts(file)]), "name": file.fileName.map(Value.string) ?? .null
         ]
         let icons = owner.images

@@ -173,7 +173,6 @@ Lines these helpers add (`.c`, `.m`, `.mm` and `.cpp`, headers excluded), as of 
 | `ImageDecodeNative`, `ImageDecodeTransportNative` | 139 | vImage conversion of a CGBitmapContext in place, CGPDF name and string out-parameters, the dictionary apply callback, the home-directory probe, read-only IOSurface bytes |
 | `AudioDecodeNative` (`packages/PlatformMac`), `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, Lottie frames rendered into a checked IOSurface range |
 | `SpeechNative` (`packages/OnDeviceSpeech`) | 88 | Mapping speech model files for the duration of the load |
-| `HiddenSpaceArgon2` (`packages/HiddenChats`) | 30 | Filling `argon2_context` from explicit lengths |
 | `WidgetRenderNative` | 16 | vImage colour matrix over a validated IOSurface |
 
 The NV12 thumbnail resample (`MDPixelBufferResampleYUV`) is logic, not memory access, but it stays in C because the safe Swift version over plane copies was 1.9 times slower in Release (1080p 5.6 to 10.8 ms, 12.3 ms at `-Osize`) with byte-identical output. It checks plane geometry, strides against the surface limit and the output size, and every size product for overflow.

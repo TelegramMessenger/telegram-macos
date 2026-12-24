@@ -13,7 +13,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -34,17 +33,17 @@ let package = Package(
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
-            .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
+            .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),
-        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
+        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ],
     cxxLanguageStandard: .cxx20
 )

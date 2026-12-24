@@ -1,4 +1,5 @@
 import XCTest
+@testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentBinaryAttachmentTests: XCTestCase {

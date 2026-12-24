@@ -1,12 +1,12 @@
-import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import PlatformServices; import LoomCore
+import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
 import InputDataUI
 import LoomUI
 
 final class AIFloatingPanelView {
-    let sheets = View(frame: .zero)
+    let sheets = LoomHostView(frame: .zero)
     let clip = SimpleLayer()
     private var screen: LoomEmbeddedScreen!
     private var avatar: (name: String, image: LoomPixelImage?) = ("", nil)
@@ -72,7 +72,7 @@ final class AIFloatingPanelView {
         if #available(macOS 14.0, *) {
             view.clipsToBounds = false
         }
-        view.firstMouse = { event in (event?.window as? Window)?.acceptFirstMouse ?? true }
+        view.firstMouse = { event in (event?.window as? FirstMouseWindow)?.acceptFirstMouse ?? true }
         view.hostHitTest = { [weak self] point, fallback in
             self?.frame.contains(point) == true ? fallback() : nil
         }

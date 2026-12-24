@@ -10,16 +10,11 @@ public enum PlatformPictureEffect {
     case colorCube(Data, dimension: Int)
     case toneCurve([Double])
     case vignetteAndGrain(vignette: Double, grain: Double)
+    case adjustments(PlatformPictureAdjustments)
     case blur(sigma: CGFloat)
     case dissolve(PlatformPicture, amount: CGFloat)
     case maximum(PlatformPicture)
     case masked(PlatformPicture, over: PlatformPicture, byAlpha: Bool = false)
-}
-
-public enum PlatformPictureArgument {
-    case picture(PlatformPicture)
-    case number(Double)
-    case vector([CGFloat])
 }
 
 public protocol PlatformPicture: AnyObject {
@@ -36,10 +31,6 @@ public protocol PlatformPictureEnhancer: AnyObject {
     func enhance(_ picture: PlatformPicture) -> PlatformPicture
 }
 
-public protocol PlatformPictureProgram: AnyObject {
-    func apply(in extent: CGRect, _ arguments: [PlatformPictureArgument]) -> PlatformPicture?
-}
-
 public protocol PlatformPictureRenderer: AnyObject {
     func image(_ picture: PlatformPicture, in rect: CGRect) -> PlatformImage?
     @discardableResult func draw(_ picture: PlatformPicture, into nativeBuffer: AnyObject) -> Bool
@@ -52,7 +43,6 @@ public protocol PlatformPictures: AnyObject {
     func linearGradient(_ colors: (PlatformColor, PlatformColor), from start: CGPoint, to end: CGPoint) -> PlatformPicture
     func radialGradient(_ colors: (PlatformColor, PlatformColor), center: CGPoint, radii: (CGFloat, CGFloat)) -> PlatformPicture
     func roundedRect(_ rect: CGRect, radius: CGFloat, color: PlatformColor) -> PlatformPicture
-    func program(_ source: String) -> PlatformPictureProgram?
     func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer
     func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer
 }

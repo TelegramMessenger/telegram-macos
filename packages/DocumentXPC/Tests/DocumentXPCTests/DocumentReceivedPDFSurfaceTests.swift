@@ -1,3 +1,4 @@
+import MacPixels
 import AppKit
 import BoundedMemory
 import IOSurface
@@ -93,8 +94,8 @@ final class DocumentReceivedPDFSurfaceTests: XCTestCase {
     func testADisplayProfileIsLookedUpOnceAndAChangeDropsThePageWithoutPoison() throws {
         let adobe = try XCTUnwrap(CGColorSpace(name: CGColorSpace.adobeRGB1998)), romm = try XCTUnwrap(CGColorSpace(name: CGColorSpace.rommrgb))
         let current = Locked(adobe), queries = Locked(0)
-        DocumentReceivedPDFWire.testDisplayColorSpace = { queries.withLock { $0 += 1 }; return current.current }
-        defer { DocumentReceivedPDFWire.testDisplayColorSpace = nil }
+        MacDisplayProfile.testColorSpace = { queries.withLock { $0 += 1 }; return current.current }
+        defer { MacDisplayProfile.testColorSpace = nil }
         let first = try encoded(specimen(width: 16, height: 12, space: adobe))
         for _ in 0 ..< 4 { XCTAssertEqual(DocumentReceivedPDFWire.decode(metadata: first.metadata, surface: first.surface)?.image.colorSpace, adobe) }
         XCTAssertEqual(queries.current, 1)

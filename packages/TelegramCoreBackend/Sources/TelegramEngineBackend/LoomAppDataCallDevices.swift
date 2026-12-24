@@ -11,13 +11,14 @@ import TelegramCore
 public final class LoomAppDataCallDevices: LoomAppDataBackend {
     public struct Chosen: Equatable {
         public var input = "", output = ""
+        public var camera: String?
         public init() {}
     }
 
     public let hub = LoomAppDataHub()
     private let manager: AccountManager<TelegramAccountManagerTypes>
     private let source: PlatformCaptureDevices
-    private let offersCameras: Bool
+    private let cameras: PlatformCaptureDevices?
     private let changes: Signal<Void, NoError>
     private let queue = Queue(name: "call-devices", qos: .userInitiated)
 
@@ -29,20 +30,24 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
         #endif
     }
 
-    public init(_ manager: AccountManager<TelegramAccountManagerTypes>, source: PlatformCaptureDevices = system, offersCameras: Bool) {
-        (self.manager, self.source, self.offersCameras) = (manager, source, offersCameras)
+    public init(_ manager: AccountManager<TelegramAccountManagerTypes>, source: PlatformCaptureDevices = system, cameras: PlatformCaptureDevices? = Platform.current.captureDevices) {
+        (self.manager, self.source, self.cameras) = (manager, source, cameras)
         changes = Signal { subscriber in
             subscriber.putNext(())
-            let watch = source.observeChanges(on: .main) { subscriber.putNext(()) }
-            return ActionDisposable { watch.cancel() }
+            let watches = [source, cameras].compactMap { $0?.observeChanges(on: .main) { subscriber.putNext(()) } }
+            return ActionDisposable { watches.forEach { $0.cancel() } }
         }
     }
 
     public var chosen: Signal<Chosen, NoError> {
-        combineLatest(queue: queue, voiceCallSettings(manager), changes) |> map { [source] settings, _ in
-            let inputs = source.microphones.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
+        combineLatest(queue: queue, voiceCallSettings(manager), changes) |> map { [source, cameras] settings, _ in
+            func resolve(_ id: String?, _ devices: [PlatformCaptureInput]?, _ first: PlatformCaptureInput?) -> String? {
+                let candidates = (devices ?? []).map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
+                return CallDeviceSelection.resolveCaptureDeviceId(selectedId: id, candidates: candidates, defaultId: first?.uniqueID)
+            }
             var chosen = Chosen()
-            chosen.input = CallDeviceSelection.resolveCaptureDeviceId(selectedId: settings.audioInputDeviceId, candidates: inputs, defaultId: source.defaultMicrophone?.uniqueID) ?? ""
+            chosen.input = resolve(settings.audioInputDeviceId, source.microphones, source.defaultMicrophone) ?? ""
+            chosen.camera = resolve(settings.cameraInputDeviceId, cameras?.cameras(includingMuxed: true), cameras?.defaultCamera)
             chosen.output = CallDeviceSelection.resolveOutputDeviceId(selectedId: settings.audioOutputDeviceId, available: source.audioOutputs.map(\.uniqueID), defaultId: source.defaultAudioOutputID) ?? ""
             return chosen
         } |> distinctUntilChanged |> deliverOnMainQueue
@@ -74,8 +79,8 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
         func list(_ devices: [PlatformCaptureInput], _ first: PlatformCaptureInput?) -> [Value] {
             CallDeviceSelection.defaultFirst(devices, defaultDevice: first, id: { $0.uniqueID }).map(record)
         }
-        let camera = offersCameras ? source.defaultCamera : nil, input = source.defaultMicrophone
-        return LoomAppData.callDevices(camera: offersCameras ? list(source.cameras(includingMuxed: true), camera) : [], input: list(source.microphones, input),
+        let camera = cameras?.defaultCamera, input = source.defaultMicrophone
+        return LoomAppData.callDevices(camera: list(cameras?.cameras(includingMuxed: true) ?? [], camera), input: list(source.microphones, input),
             output: source.audioOutputs.map { ["id": .string($0.uniqueID), "title": .string($0.localizedName)] }, defaultCamera: camera?.uniqueID, defaultInput: input?.uniqueID,
             selected: LoomAppData.selectedCallDevices(camera: settings.cameraInputDeviceId, input: settings.audioInputDeviceId, output: settings.audioOutputDeviceId))
     }
@@ -83,7 +88,7 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
     public func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         switch request.fields {
         case .requestCallAccess:
-            for device in offersCameras ? [PlatformCaptureDevice.video, .audio] : [.audio] { Platform.current.capturePermissions.request(device) { _ in } }
+            for device in cameras == nil ? [PlatformCaptureDevice.audio] : [.video, .audio] { Platform.current.capturePermissions.request(device) { _ in } }
         case let .setCallDevice(kind, id):
             let id = id.isEmpty ? nil : id
             _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { settings in

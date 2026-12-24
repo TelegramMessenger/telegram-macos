@@ -9,6 +9,8 @@ let package = Package(
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
         .library(name: "AssetBytes", targets: ["AssetBytes"]),
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
+        .library(name: "MacPixels", targets: ["MacPixels"]),
+        .library(name: "MacVideoPixels", targets: ["MacVideoPixels"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformAudioMac", targets: ["PlatformAudioMac"]),
@@ -58,6 +60,14 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
         .target(
+            name: "MacPixels",
+            dependencies: ["PlatformColorMac", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "MacVideoNative", linkerSettings: [.linkedFramework("Accelerate"), .linkedFramework("CoreVideo")]),
+        .target(
+            name: "MacVideoPixels",
+            dependencies: ["MacPixels", "MacVideoNative", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
+            linkerSettings: [.linkedFramework("CoreImage")]),
+        .target(
             name: "IsolatedXPC",
             dependencies: [
                 "IsolatedBulk",
@@ -102,6 +112,7 @@ let package = Package(
             name: "PlatformMac",
             dependencies: [
                 "IsolatedXPC",
+                "MacPixels",
                 "PlatformMacSystem",
                 "AssetBytes",
                 "MacKeyboardLayout",
@@ -118,6 +129,7 @@ let package = Package(
                 .product(name: "LoomGlassHosting", package: "Loom"),
             ]),
         .target(name: "ServiceSandbox", linkerSettings: [.linkedFramework("Security")]),
+        .testTarget(name: "MacVideoPixelsTests", dependencies: ["MacPixels", "MacVideoNative", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "ServiceSandboxTests", dependencies: ["ServiceSandbox"]),
         .testTarget(
             name: "IsolatedXPCTests",

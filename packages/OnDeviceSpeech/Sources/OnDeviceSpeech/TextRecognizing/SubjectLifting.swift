@@ -2,6 +2,8 @@
 import Foundation; import LoomCore; import LoomUI
 import SwiftSignalKit
 import libwebp
+import MacPixels
+import PlatformServices
 
 private func scaledImage(_ image: LoomPixelImage, side: Int = 512, outline: Bool = false) -> LoomPixelImage? {
     let sticker = SubjectSticker(width: image.width, height: image.height, side: side, outline: outline)
@@ -40,20 +42,15 @@ public extension TextRecognizing {
 
     static func liftSubject(_ cgImage: LoomPixelImage, at point: CGPoint?) -> Signal<Subject?, NoError> {
         return Signal { subscriber in
-            let cgImage = limitedImage(cgImage, maxSide: 2560)
-            let request = documentClient.liftSubject(image: cgImage, point: point, completion: { result in
-                subscriber.putNext(result.map { Subject(image: $0.image, rect: $0.rect) })
+            let cgImage = max(cgImage.width, cgImage.height) > 2560 ? scaledImage(cgImage, side: 2560) ?? cgImage : cgImage
+            let request = documentClient.liftSubject(image: PlatformImage(cgImage), point: point, completion: { result in
+                subscriber.putNext(result.flatMap { result in result.image.cgImage.map { Subject(image: $0, rect: result.rect) } })
                 subscriber.putCompletion()
             })
             return ActionDisposable {
                 request.cancel()
             }
         } |> runOn(subjectQueue)
-    }
-
-    private static func limitedImage(_ image: LoomPixelImage, maxSide: Int) -> LoomPixelImage {
-        guard max(image.width, image.height) > maxSide else { return image }
-        return scaledImage(image, side: maxSide) ?? image
     }
 }
 #endif

@@ -3,11 +3,31 @@ import ImageDecodeCore
 import ImageDecodeNative
 import Svg
 import ImageDecodeTransport
+import MacPixels
 import BoundedInflateNative
 import BoundedMemory
 import PlatformRasterMac
 import ImageDecodeTransportNative
 import PlatformServices
+
+enum ImageDecodeNative {
+    static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+    static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+}
+
+extension ImageDecodeNamedColorSpace {
+    var native: CGColorSpace { MacColorSpaces.native(space) ?? ImageDecodeNative.sRGB }
+    var bitmapInfo: UInt32 {
+        if self == .sRGB { return ImageDecodeNative.bitmapInfo }
+        return CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue | (self == .extendedLinearSRGB ? CGBitmapInfo.floatComponents.rawValue : 0)
+    }
+
+    static func preserving(_ space: CGColorSpace?) -> ImageDecodeNamedColorSpace {
+        guard let space, space.model == .rgb else { return .sRGB }
+        return allCases.first { CFEqual($0.native, space) } ?? .extendedLinearSRGB
+    }
+}
+
 
 struct DecodeOptions {
     private static let colorSpaces = ImageDecodeCache<NSData, ImageDecodeColorSpace>(maximumCost: 4 * 1024 * 1024, maximumCount: 8, maximumAge: 120)
@@ -89,7 +109,7 @@ struct DecodeOptions {
 
     private static func color(_ values: [Double]?) -> CGColor? {
         guard let values, values.count == 4, values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
-        return CGColor(colorSpace: ImageDecodeLimits.colorSpace, components: values.map { CGFloat($0) })
+        return CGColor(colorSpace: ImageDecodeNative.sRGB, components: values.map { CGFloat($0) })
     }
 }
 
@@ -409,7 +429,7 @@ public enum ImageDecodeEngine {
         let rowBytes = ImageDecodeLimits.bytesPerRow(width: rasterWidth, bytesPerPixel: colorSpace.bytesPerPixel)
         try workingSet.reserve(rowBytes * rasterHeight * 2 + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: colorSpace.bytesPerPixel))
         try resources.reserve(page: page)
-        let image = MacRaster.image(width: rasterWidth, height: rasterHeight, space: colorSpace.colorSpace, MacRasterLayout(bits: colorSpace.bitsPerComponent, info: colorSpace.bitmapInfo), bytesPerRow: rowBytes) { context in
+        let image = MacRaster.image(width: rasterWidth, height: rasterHeight, space: colorSpace.native, MacRasterLayout(bits: colorSpace.bitsPerComponent, info: colorSpace.bitmapInfo), bytesPerRow: rowBytes) { context in
             let bounds = CGRect(x: 0, y: 0, width: rasterWidth, height: rasterHeight)
             context.clear(bounds)
             context.concatenate(page.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
@@ -457,7 +477,7 @@ public enum ImageDecodeEngine {
         switch options.format {
         case .svgNano:
             let slots: [SvgSlotImage] = options.slots.compactMap { slot in
-                guard let provider = CGDataProvider(data: slot.pixels as CFData), let image = CGImage(width: slot.width, height: slot.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slot.width * 4, space: ImageDecodeLimits.colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.bitmapInfo), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+                guard let provider = CGDataProvider(data: slot.pixels as CFData), let image = CGImage(width: slot.width, height: slot.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slot.width * 4, space: ImageDecodeNative.sRGB, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeNative.bitmapInfo), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
                 return SvgSlotImage(image, isPattern: slot.pattern)
             }
             image = createSvgImageNano(data, CGSize(width: width, height: height), slots)
@@ -540,7 +560,7 @@ public enum ImageDecodeEngine {
         guard let bytes = ImageDecodeOutputBudget.allocationBytes(rowBytes: rowBytes, height: height, alignment: surfaceAlignment ?? 1) else { return nil }
         guard let ticket = budget.reserve(bytes: bytes) else { throw ImageDecodeWorkingSet.Failure.busy }
         defer { withExtendedLifetime(ticket) {} }
-        let colorSpace = namedColorSpace?.colorSpace ?? options.displayColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
+        let colorSpace = namedColorSpace?.native ?? options.displayColorSpace.flatMap { MacColorSpaces.native($0.space) } ?? ImageDecodeNative.sRGB
         var reply = metadata
         reply.pixelWidth = width
         reply.pixelHeight = height
@@ -561,7 +581,7 @@ public enum ImageDecodeEngine {
         let drawSpace = staged?.source ?? colorSpace
         if let limit = surfaceLimit, let drawn = SurfaceBytes.withBGRASurface(width: width, height: height, bytesPerRow: rowBytes, limit: limit, validate: ImageDecodeLimits.validSurface, draw: { surface in
             func draw(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
-                guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
+                guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeNative.bitmapInfo) else { return false }
                 context.setBlendMode(.copy)
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -578,7 +598,7 @@ public enum ImageDecodeEngine {
             return true
         }) { return drawn }
         func render(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
-            HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
+            HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeNative.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
                 guard let converter else { return true }

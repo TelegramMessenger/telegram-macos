@@ -94,19 +94,13 @@ extension GroupCallInvitationFacts {
                   "managesLinks": .bool(rights.managesLinks), "linkColor": .string(LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true))],
          icons: ["link": GroupCallTheme.invite_link, "listener": GroupCallTheme.invite_listener, "speaker": GroupCallTheme.invite_speaker])
     }
-
-    func mustJoinChat(_ peerId: PeerId) -> Bool {
-        if inCall.contains(peerId) { return false }
-        if members.contains(where: { $0.peer.id == peerId && !$0.peer.isBot }) { return false }
-        return (canAddMembers && people.contains { $0.peer.id == peerId }) || global.contains { $0.peer.id == peerId && $0.peer.isUser && !$0.peer.isBot }
-    }
 }
 
 private func people(_ peers: [Peer], presences: [PeerId: PeerPresence] = [:]) -> [GroupCallInvitationPerson] {
     peers.map { GroupCallInvitationPerson(peer: $0, presence: presences[$0.id]) }
 }
 
-private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any AccountContextProtocol, request: String, latest: Atomic<GroupCallInvitationFacts?>) -> Signal<GroupCallInvitationFacts, NoError> {
+private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any AccountContextProtocol, request: String) -> Signal<GroupCallInvitationFacts, NoError> {
     guard let peerId = data.call.peerId else { return .complete() }
     let peerMemberContextsManager = data.peerMemberContextsManager, account = data.call.account, peer = data.call.peer
     let members = data.call.members |> filter { $0 != nil } |> map { $0! }
@@ -136,7 +130,6 @@ private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any 
         facts.invited = Set(call.1.map(\.id))
         facts.canAddMembers = call.2?.groupAccess.canAddMembers == true
         facts.rights = GroupCallInvitationRights(peer: peer, unmutedForAll: call.3, managesLinks: true)
-        _ = latest.swap(facts)
         return facts
     }
 }
@@ -172,22 +165,18 @@ private func currentRights(_ call: PresentationGroupCall) -> Signal<GroupCallInv
 
 func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow) -> Signal<([PeerId], Bool), NoError> {
     guard data.call.isConference else { return groupCallAddmembers(data, window: window, conferenceLimit: nil) }
-    return (combineLatest(data.call.members, data.call.invitedPeers) |> take(1) |> deliverOnMainQueue) |> mapToSignal { members, invited in
-        let limit: Int32 = data.call.accountContext.appConfiguration.getGeneralValue("conference_call_size_limit", orElse: 10)
-        let participants: [PeerId] = members?.participants.compactMap { if case let .peer(id) = $0.id { return id }; return nil } ?? []
-        let remaining = conferenceInvitationCapacity(limit: Int(limit), participantCount: members?.totalCount ?? 1, participantPeerIds: participants, invitedPeerIds: invited.map(\.id))
+    return data.call.invitationCapacity |> mapToSignal { remaining in
         guard remaining > 0 else { GroupCallNotices.show("conferenceFull", for: window); return .complete() }
         return groupCallAddmembers(data, window: window, conferenceLimit: Int32(remaining))
     }
 }
 
 private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, conferenceLimit: Int32?) -> Signal<([PeerId], Bool), NoError> {
-    let latestAdd = Atomic<GroupCallInvitationFacts?>(value: nil)
     let isAdd = !data.call.isConference && data.call.peer?.isChannel != true
     let purpose = data.call.isConference ? "groupCall.conference" : (data.call.peer?.isChannel == true ? "groupCall.channel" : "groupCall.add")
     let limit: Int32 = data.call.isConference ? (conferenceLimit ?? 1) : (data.call.peer?.isChannel == true ? 100 : 1)
     let call = data.call, kind: GroupCallInvitationFacts.Kind = isAdd ? .add : .invite
-    let account = call.account, context = call.accountContext, peerMemberContextsManager = data.peerMemberContextsManager
+    let account = call.account, context = call.accountContext
     let callPeerId = data.call.peerId, isConference = data.call.isConference, peer = data.call.peer, links = data.call.inviteLinks |> take(1)
 
     func enqueueLink(_ text: String, to peerIds: [PeerId]) {
@@ -215,31 +204,16 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: P
     }
 
     let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { [weak window, weak data] peerIds in
-        if isAdd, let callPeerId {
+        if isAdd {
             guard let peerId = peerIds.first else { return .single(false) }
-            guard latestAdd.with({ $0?.mustJoinChat(peerId) == true }) else { return .single(true) }
-            return account.postbox.transaction { (user: $0.getPeer(peerId), chat: $0.getPeer(callPeerId)) }
-                |> deliverOnMainQueue
-                |> mapToSignal { [weak window] values in
-                    guard let window, values.chat?.groupAccess.canAddMembers == true else { return .single(false) }
-                    let confirmed = Signal<Bool, NoError> { subscriber in
-                        var accepted = false
-                        GroupCallNotices.show("addToGroup", [.string(values.user?.displayTitle ?? ""), .string(values.chat?.displayTitle ?? "")], for: window, onResult: { accepted = $0.isTruthy }, onClose: {
-                            subscriber.putNext(accepted)
-                            subscriber.putCompletion()
-                        })
-                        return EmptyDisposable
-                    }
-                    return confirmed
-                        |> filter { $0 }
-                        |> take(1)
-                        |> mapToSignal { _ in
-                            peerId.namespace == Namespaces.Peer.CloudChannel
-                                ? peerMemberContextsManager.addMember(peerId: callPeerId, memberId: peerId) |> map { _ in true }
-                                : context.engine.peers.addGroupMember(peerId: callPeerId, memberId: peerId) |> map { true } |> `catch` { _ in .single(false) }
-                        }
-                        |> deliverOnMainQueue
+            return call.admit(peerId) { [weak window] user, chat in
+                Signal { subscriber in
+                    guard let window, chat.groupAccess.canAddMembers else { subscriber.putNext(false); return EmptyDisposable }
+                    var accepted = false
+                    GroupCallNotices.show("addToGroup", [.string(user.displayTitle), .string(chat.displayTitle)], for: window, onResult: { accepted = $0.isTruthy }, onClose: { subscriber.putNext(accepted) })
+                    return EmptyDisposable
                 }
+            }
         }
         if isConference { return .single(true) }
         guard let call = data?.call else { return .single(false) }
@@ -264,7 +238,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: P
         }
     }
     let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage]), NoError> = { request in
-        (isAdd ? addMembersFacts(data, context: context, request: request, latest: latestAdd) : inviteMembersFacts(data, isConference: isConference, request: request)) |> map { $0.pickerFacts() }
+        (isAdd ? addMembersFacts(data, context: context, request: request) : inviteMembersFacts(data, isConference: isConference, request: request)) |> map { $0.pickerFacts() }
     }
     let linkInvation: (Int) -> Void = { [weak window] index in
         _ = currentRights(call).start(next: { rights in

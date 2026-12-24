@@ -45,7 +45,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         }
         view.onHostScrollWheel = { [weak self] event in
             guard let self else { return false }
-            self.routeWheel(event, phase: event.eventPhase, momentum: event.eventMomentum)
+            self.routeWheel(event)
             return true
         }
         view.horizontalScrollClaim = { [weak self] point in self?.containsHorizontalScrollRegion(at: point) == true }
@@ -103,13 +103,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         (responder as? LoomView)?.hostedTextSelection?.hasSelection() == true
     }
 
-    public var isHTMLBubbleVisible: Bool {
-        guard let window = view.window, Platform.current.application.windowState(window).isVisible else { return false }
-        if let clip = view.enclosingScrollView?.contentView {
-            return view.bounds.intersects(view.convert(clip.bounds, from: clip))
-        }
-        return !view.visibleRect.isEmpty
-    }
+    public var isHTMLBubbleVisible: Bool { view.isWidgetExposed }
 
     var widgetHostView: LoomView { view }
 
@@ -257,7 +251,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         }
     }
 
-    private func observeWindow(_ window: LoomHostWindow?) {
+    private func observeWindow(_ window: PlatformWindow?) {
         removeWindowObservers()
         windowWatch.watch(nil)
         if let state, state.twidgetHostChangedOwner === self, !isWidgetHostDisplayed {
@@ -268,7 +262,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         if let window {
             windowWatch.watch(window)
             let notifications = NotificationCenter.default
-            let visibilityChanged: @Sendable (Notification) -> Void = { [weak self] _ in self?.state?.twidgetNeedsUpdate() }
             windowObservers = [
                 notifications.addObserver(forName: HTMLBubbleStatsOverlay.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
                     guard let self else { return }
@@ -283,12 +276,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
                     self?.updateServiceState()
                 }
             ]
-            if let clip = view.enclosingScrollView?.contentView {
-                windowObservers.append(notifications.addObserver(forName: LoomView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
-                if let document = clip.documentView {
-                    windowObservers.append(notifications.addObserver(forName: LoomView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
-                }
-            }
+            windowObservers += view.observeWidgetScroll { [weak self] in self?.state?.twidgetNeedsUpdate() }
             attachHistory()
             reclaimRenderer()
         }
@@ -312,30 +300,26 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
 
     private func containsHorizontalScrollRegion(at windowPoint: CGPoint) -> Bool {
         guard state?.engine == .twidget, let renderer = state?.twidgetHost?.rendererObject as? TwidgetRendering else { return false }
-        return renderer.containsHorizontalScrollRegion(at: renderer.view.convert(windowPoint, from: nil))
+        return renderer.containsHorizontalScrollRegion(at: renderer.view.point(windowPoint, fromHost: nil))
     }
 
-    private func routeWheel(_ event: PlatformInputEvent, phase: LoomEventPhase, momentum: LoomEventPhase) {
-        let single = phase.isEmpty && momentum.isEmpty
-        let starts = phase.contains(.mayBegin) || phase.contains(.began)
+    private func routeWheel(_ event: PlatformInputEvent) {
+        let single = event.scrollPhase == .none && event.momentumScrollPhase == .none
+        let starts = event.scrollPhase == .mayBegin || event.scrollPhase == .began
         let point = event.locationInWindow
         wheel.route(event, single: single, starts: starts, enabled: !HTMLWidgetTestMode.usesPreviousBehavior,
-                    inside: surfaceContains(view.convert(point, from: nil)), decide: {
+                    inside: surfaceContains(view.point(point, fromHost: nil)), decide: {
             wheelRoute = nil
             view.runtime.handle("wheel", [
                 .double(event.scrollingDeltaX), .double(event.scrollingDeltaY), .bool(single), .bool(starts),
-                .bool(phase.contains(.ended) || phase.contains(.cancelled) || !momentum.isEmpty)
+                .bool(event.scrollPhase == .ended || event.scrollPhase == .cancelled || event.momentumScrollPhase != .none)
             ])
             return wheelRoute
         }, horizontalTarget: {
             guard containsHorizontalScrollRegion(at: point), let host = renderer?.appKitView, let parent = host.superview else { return nil }
-            return host.hitTest(parent.convert(point, from: nil))
+            return host.hitTest(parent.point(point, fromHost: nil))
         }, deliver: { event, target in
-            if let host = target as? PlatformHost {
-                host.deliver(event)
-            } else if let native = event.nativeEvent {
-                view.nextResponder?.scrollWheel(with: native)
-            }
+            ((target ?? view.nextResponder) as? PlatformHost)?.deliver(event)
         })
     }
 }

@@ -78,7 +78,7 @@ public final class LoomDockIcons {
             let data = MediaBoxContent.read(path: path)
             let pixels = Int(ceil(60 * max(scale, 1)))
             let image = data.flatMap { data in
-                isolatedIcnsImage(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels)
+                isolatedIcnsRaster(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels)?.cgImage
             }
             subscriber.putNext(image)
             subscriber.putCompletion()

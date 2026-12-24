@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 import AppKit
 @testable import DocumentXPC
@@ -62,12 +63,12 @@ final class DocumentSVGBoundsTests: XCTestCase {
         let rep = doc.flatMap { NSBitmapImageRep(data: $0.data) }
         XCTAssertEqual(rep?.pixelsWide, 2048)
         XCTAssertEqual(rep?.pixelsHigh, 2048)
-        let thumb: CGImage? = awaitCallback("staged thumbnail", timeout: 10) { done in
+        let thumb: PlatformImage? = awaitCallback("staged thumbnail", timeout: 10) { done in
             DocumentFilePreview.prepare(at: url, formatHint: "svg", size: CGSize(width: 160, height: 160), client: client, raster: { _, _ in XCTFail(); return nil }, completion: done)
         }
         XCTAssertEqual(thumb?.width, 160)
         XCTAssertEqual(thumb?.height, 160)
-        let rejected: CGImage? = awaitCallback("oversized thumbnail box", timeout: 10) { done in
+        let rejected: PlatformImage? = awaitCallback("oversized thumbnail box", timeout: 10) { done in
             DocumentFilePreview.prepare(at: url, formatHint: "svg", size: CGSize(width: 4096, height: 4096), client: client, raster: { _, _ in XCTFail(); return nil }, completion: done)
         }
         XCTAssertNil(rejected)

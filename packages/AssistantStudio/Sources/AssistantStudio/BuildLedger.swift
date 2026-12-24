@@ -2,23 +2,6 @@ import Foundation
 import LoomUI
 import LoomPlugins
 
-struct StudioItem: Codable, Equatable {
-    public struct Version: Codable, Equatable {
-        public let version: String
-        let date: Date
-        let summary: String
-        let grants: [String]
-        let digest: String?
-    }
-
-    public let id: String
-    public var name: String
-    var versions: [Version]
-    var removed: Bool
-
-    public var current: Version? { versions.last }
-}
-
 extension LoomPluginRecord {
     func matchesStudioBuild(_ expectedDigest: String?) -> Bool {
         signer == nil && developmentFolder == nil && digest == expectedDigest
@@ -38,8 +21,6 @@ final class BuildLedger {
         var items: [String: StudioItem] = [:]
         var pending: PendingInstall?
     }
-
-    static let maxVersions = 30
 
     let root: URL
     private var index: Index
@@ -101,12 +82,9 @@ final class BuildLedger {
         if let pending = index.pending {
             if let record = registry.record(pending.id), record.matchesStudioBuild(pending.digest) {
                 var item = next.items[pending.id] ?? StudioItem(id: pending.id, name: pending.name, versions: [], removed: false)
-                item.name = pending.name
-                item.removed = false
-                item.versions.append(StudioItem.Version(version: pending.version, date: Date(), summary: pending.summary,
-                                                        grants: record.grants.sorted(), digest: pending.digest))
-                expired = item.versions.dropLast(Self.maxVersions).map { snapshotURL(id: item.id, version: $0.version) }
-                item.versions = Array(item.versions.suffix(Self.maxVersions))
+                let version = StudioItem.Version(version: pending.version, date: Date(), summary: pending.summary,
+                                                 grants: record.grants.sorted(), digest: pending.digest)
+                expired = item.recordInstall(version, name: pending.name).map { snapshotURL(id: item.id, version: $0) }
                 next.items[item.id] = item
             } else {
                 expired = [snapshotURL(id: pending.id, version: pending.version)]
@@ -125,7 +103,7 @@ final class BuildLedger {
     func snapshot(_ id: String, version: String) -> [String: Data]? {
         guard DraftStore.validPluginID(id), (try? LoomPluginVersion(version)) != nil,
               let files = StudioSnapshot.read(snapshotURL(id: id, version: version)) else { return nil }
-        if let digest = index.items[id]?.versions.first(where: { $0.version == version })?.digest,
+        if let digest = index.items[id]?.version(named: version)?.digest,
            LoomPluginPackage.hash(DraftStore.packageFiles(files)) != digest { return nil }
         return files
     }

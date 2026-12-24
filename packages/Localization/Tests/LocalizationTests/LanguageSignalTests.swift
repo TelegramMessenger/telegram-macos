@@ -99,19 +99,13 @@ final class LanguageSignalTests: XCTestCase {
                 customPluralizationCode: nil
             ), secondaryComponent: nil))
         }
-        func liveBytes() -> Int {
-            var stats = malloc_statistics_t()
-            malloc_zone_statistics(nil, &stats)
-            return Int(stats.size_in_use)
-        }
         autoreleasepool { install(grouped: true) }
         autoreleasepool { install(grouped: false) }
         weak var previous = appCurrentLanguage.primaryLanguage.table
-        let flat = liveBytes()
-        autoreleasepool { install(grouped: true) }
-        let grouped = liveBytes()
+        withHeapGrowth(bytes: 64 * 1024) {
+            autoreleasepool { install(grouped: true) }
+        }
         XCTAssertNil(previous)
-        XCTAssertLessThan(grouped - flat, 64 * 1024)
         let table = appCurrentLanguage.primaryLanguage.table
         XCTAssertEqual(table.count, labels.count + keys.count * forms.count)
         XCTAssertEqual(table[labels.last!], "Title")
@@ -223,13 +217,10 @@ final class LanguageSignalTests: XCTestCase {
         let signal = languageSignal
         signal.start(next: { _ in }).dispose()
         let count = 200
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let observers = (0..<count).map { _ in signal.start(next: { _ in }) }
-        malloc_zone_statistics(nil, &after)
+        let observers = withHeapGrowth(blocks: count * 6) {
+            (0..<count).map { _ in signal.start(next: { _ in }) }
+        }
         observers.forEach { $0.dispose() }
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 6)
     }
 
     func testBackgroundReplayCannotUndoANewerMainThreadChange() {

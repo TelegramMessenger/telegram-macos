@@ -643,8 +643,7 @@ public final class WalletSendSession: LoomBoundLibrary {
                 let source: WalletSendTransferAnimationSource? = nil
                 #endif
                 if !transferAnimation(presentationId, source) {
-                    source?.diamond.isRenderingEnabled = false
-                    source?.diamond.slot.view.removeFromSuperview()
+                    source?.discard()
                 }
             }
             finish()

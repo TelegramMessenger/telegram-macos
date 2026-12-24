@@ -3,6 +3,7 @@ import DocumentRecords
 import Foundation
 @testable import PlatformServices
 import XCTest
+@testable import DocumentServer
 @testable import DocumentXPC
 
 final class Locked<Value> {

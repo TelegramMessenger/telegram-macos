@@ -6,6 +6,7 @@ import LoomCore
 import Postbox
 import Strings
 import TelegramCore
+import TelegramEngineBackend
 
 struct ClientRegion {
     enum Action {
@@ -490,18 +491,18 @@ struct ClientBubble {
         guard let attribute = message.effectiveReactionsAttribute(isTags: message.areReactionsTags(accountPeerId: account)), !attribute.reactions.isEmpty else { return nil }
         let named = attribute.canViewList && attribute.recentPeers.count <= 3 && attribute.reactions.reduce(0) { $0 + Int($1.count) } == attribute.recentPeers.count
         var made = Chips(), x: CGFloat = 0, y: CGFloat = 0
-        for reaction in ClientReactions.ordered(attribute.reactions) {
+        for reaction in ReactionRules.ordered(attribute.reactions) {
             let peers = attribute.recentPeers.filter { $0.value == reaction.value }.compactMap { message.peers[$0.peerId] }, faces = named && peers.count == Int(reaction.count)
             let isStars = reaction.value == .stars, text = faces ? "" : Int(reaction.count).prettyNumber, run = ClientRun(text: text, color: ""), wide = faces ? CGFloat(peers.count * 12 + 9) : ceil(size(run).width) + 10
             let frame = CGRect(x: 0, y: 0, width: min(limit, 31 + wide), height: 26)
             if x > 0, x + frame.width > limit { (x, y) = (0, y + 31) }
             let outgoing = side == "outgoing" && !over, tint = isStars ? "#ffac04" : outgoing ? "palette.grayTextBubble_outgoing" : "palette.accent"
             var fields: [String: Value] = [
-                "id": .string(ClientReactions.id(reaction.value)), "ix": 10, "iw": 16, "inner": 5, "text": .string(text), "count": .int(Int(reaction.count)), "total": .int(Int(reaction.count)), "textHeight": number(ceil(size(run).height)),
+                "id": .string(ReactionRules.id(reaction.value)), "ix": 10, "iw": 16, "inner": 5, "text": .string(text), "count": .int(Int(reaction.count)), "total": .int(Int(reaction.count)), "textHeight": number(ceil(size(run).height)),
                 "peerNames": .list(peers.map { .string(labels.person($0)) }), "selected": .bool(reaction.isSelected), "selection": .string(isStars ? "#e78a00" : tint), "bg": .string(tint + (isStars ? "33" : "@0.15")), "ov": .bool(over), "stars": .bool(isStars),
                 "fg": .string(reaction.isSelected ? isStars ? "#ffffff" : outgoing ? "palette.bubbleBackground_outgoing" : "accentText" : isStars ? "#e78a00" : tint),
             ]
-            fields["emoji"] = .string(ClientReactions.glyph(reaction.value))
+            fields["emoji"] = .string(ReactionRules.glyph(reaction.value))
             if case let .builtin(emoji) = reaction.value { fields["alt"] = .string(emoji) }
             if case let .custom(id) = reaction.value {
                 media.custom(id, message)

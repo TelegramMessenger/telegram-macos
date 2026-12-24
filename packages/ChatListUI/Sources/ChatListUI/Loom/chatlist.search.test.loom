@@ -431,6 +431,20 @@ test "forum topics by icon, empty target, savedMessages and invalidate tokens" {
     expect(state("results")[0].id == "empty.globalPosts" && state("results")[0].price == 10)
 }
 
+test "a peer found twice is one row, where it comes first" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "a", "accountPeerId": "1", "messages": [], "loading": false,
+        "localPeers": [["id": "12", "title": "Bob"], ["id": "11", "title": "Ann"], ["id": "12", "title": "Bob again"], ["id": "13", "title": "Cat"], ["id": "11", "title": "Ann again"]]]])
+    expect(count(state("results")) == 4)
+    expect(state("results")[1].title == "Bob" && state("results")[2].title == "Ann" && state("results")[3].title == "Cat")
+}
+
+test "thousands of found peers stay listed when one of them is found twice" {
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "a", "accountPeerId": "1", "messages": [], "loading": false,
+        "localPeers": jsonParse("[{\"id\":\"" + join(range(2, 3000), "\"},{\"id\":\"") + "\"}]") + [["id": "2"]]]])
+    expect(count(state("results")) == 2999)
+    expect(state("results")[2998].id == "local.2999")
+}
+
 test "evalRaw emits active results for plain peers, preserves previous on loading and handles reveal and ad exclusion" {
     handle("evalRaw", args: [[
         "mode": "active",

@@ -437,7 +437,7 @@ mod tests {
     fn bulk_pcm_serialization_matches_le_bytes() {
         let data = include_bytes!("../tests/media/tone.mp4");
         let store = store_for(data);
-        let mp4 = crate::store::movie(&store, &mut Default::default()).unwrap();
+        let mp4 = crate::store::movie(&store, &mut Default::default(), &mut Vec::new()).unwrap();
         let mut audio = Audio::track(&mp4).unwrap();
         let Step::Reply(reply) = audio.write_chunk(&store, 0, 513) else { panic!("expected reply") };
         let channels = u64::from_le_bytes(reply[32..40].try_into().unwrap()) as usize;

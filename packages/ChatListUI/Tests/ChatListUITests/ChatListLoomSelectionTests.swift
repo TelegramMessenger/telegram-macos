@@ -10,8 +10,6 @@ import XCTest
 import LoomCompiler
 
 final class ChatListLoomSelectionTests: XCTestCase {
-    private let rows = ["a", "b", "c", "d"]
-
     func testUploadProgressKeepsTheMountedActivityIndicator() throws {
         UITestBootstrap.install()
         let peer = ChatListLoomBench.sampleUsers(1)[0]
@@ -37,16 +35,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
     }
 
-    func testKeyboardSelectionTargetsAndViewportScrolling() throws {
-        let cases: [(String?, Int, Bool, [String])] = [
-            ("b", 1, true, ["c", "d", "a"]), ("d", 1, true, ["a", "b", "c"]), (nil, 1, true, rows),
-            ("c", -1, true, ["b", "a"]), ("a", -1, true, []), (nil, -1, true, []),
-            ("d", 1, false, []), ("a", -1, false, []), (nil, -1, false, ["d", "c", "b", "a"]), ("gone", 1, false, rows),
-        ]
-        for (sel, dir, wraps, expected) in cases {
-            XCTAssertEqual(ChatListKeyboardSelection.target(rows: rows, selected: sel, direction: dir, wraps: wraps), expected)
-        }
-
+    func testKeyboardSelectionScrollsTheViewport() throws {
         let list = try KeyboardList(selected: 5, height: 1_050)
         var offsets: [CGFloat] = []; list.view.onScroll = { offsets.append($0.scrollOffset.y) }
         for row in 6...15 { XCTAssertEqual(try list.move(1, wraps: true), "chat-\(row)"); XCTAssertEqual(list.scroll.scrollOffset.y, 0) }

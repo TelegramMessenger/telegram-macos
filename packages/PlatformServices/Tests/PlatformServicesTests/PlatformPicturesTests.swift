@@ -42,14 +42,13 @@ final class PlatformPicturesTests: XCTestCase {
         XCTAssertNil(PlatformColor(space: .profile(Data()), components: source.components).convertedToSRGB())
     }
 
-    func testHeadlessPicturesKeepGeometryAndRejectPrograms() throws {
+    func testHeadlessPicturesKeepGeometry() throws {
         let picture = pictures.picture(try image(width: 4, height: 2, rgba: Array(repeating: red, count: 8)))
         XCTAssertEqual(picture.extent, CGRect(x: 0, y: 0, width: 4, height: 2))
         XCTAssertEqual(picture.transformed(by: AffineTransform(scaleByX: -2, byY: 3)).extent, CGRect(x: -8, y: 0, width: 8, height: 6))
         XCTAssertEqual(picture.cropped(to: CGRect(x: 1, y: 1, width: 9, height: 9)).extent, CGRect(x: 1, y: 1, width: 3, height: 1))
         XCTAssertEqual(pictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: picture.extent).composited(over: picture).extent, picture.extent)
         XCTAssertEqual(picture.resized(to: CGSize(width: 9, height: 5)).extent, CGRect(x: 0, y: 0, width: 9, height: 5))
-        XCTAssertNil(pictures.program("kernel vec4 same(__sample s) { return s; }"))
     }
 
     func testIdentityPreservesTopFirstRowsInBothRendererModes() throws {

@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors; import PlatformServices; import LoomCore
 import LoomUI
 import InputDataUI
 import ColorPalette

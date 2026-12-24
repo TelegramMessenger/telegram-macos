@@ -4,36 +4,36 @@ import HLSPlayback
 // What a listener session needs from its host: the network and the engine that decodes and plays the parts. Every call
 // and callback happens on the session's one thread.
 public protocol BroadcastListenerPlatform: AnyObject {
+    associatedtype Part
     // Seconds on the engine's clock.
     var now: Double { get }
     func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable
     func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable
-    // `data` is the part's bytes with `.data`, nil otherwise; the platform reads `.data`'s info.
-    func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> BroadcastCancellable
+    // With `.data`, what the platform read from the part and its info; nil when it could not be read.
+    func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Part?) -> Void) -> BroadcastCancellable
     // Playing: the broadcast's sound replaces the call's own. Not playing: everything added is forgotten.
     func setPlaying(_ isPlaying: Bool)
-    func addAudio(_ data: Data, at timestampMs: Int64)
-    func addVideo(_ data: Data, of endpointId: String, at timestampMs: Int64)
+    func addAudio(_ part: Part, at timestampMs: Int64)
+    func addVideo(_ part: Part, of endpointId: String, at timestampMs: Int64)
     func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int)
     func requestRejoin()
 }
 
 // A listener's broadcast player: the controller (a fresh one for every play, since a stopped controller stays stopped)
-// and the handoff coordinator, the requested channels, and the rejoin rule. It is told the mode the call sets and the
-// engine's RTC connectivity.
+// and the handoff coordinator, the requested channels, and the rejoin rule.
 //
 // Rejoin: a part answered `GROUPCALL_JOIN_MISSING` makes the controller ask for a rejoin, which the call performs
 // through its own `none`. The session holds broadcast through that `none`, and the next broadcast join tells the
 // controller it rejoined, so the buffer plays on. Every other `none` without keep (the call's own reconnects) stops the
 // player, and the next broadcast starts a fresh one, as the engine restarted.
-public final class BroadcastListenerSession {
+public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform> {
     // One controller's view of the platform. Callbacks of a controller that has stopped are dropped.
     private final class Environment: BroadcastPlaybackEnvironment {
-        private let platform: BroadcastListenerPlatform
+        private let platform: Platform
         private weak var session: BroadcastListenerSession?
         private let generation: Int
 
-        init(platform: BroadcastListenerPlatform, session: BroadcastListenerSession, generation: Int) {
+        init(platform: Platform, session: BroadcastListenerSession, generation: Int) {
             self.platform = platform
             self.session = session
             self.generation = generation
@@ -66,12 +66,12 @@ public final class BroadcastListenerSession {
         }
 
         func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
-            return self.platform.loadPart(request, completion: { [weak self] outcome, data in
+            return self.platform.loadPart(request, completion: { [weak self] outcome, part in
                 guard let self, self.isCurrent, let session = self.session else {
                     return
                 }
-                if case .data = outcome, let data {
-                    session.held[request] = data
+                if case .data = outcome, let part {
+                    session.held[request] = part
                 }
                 completion(outcome)
             })
@@ -97,12 +97,12 @@ public final class BroadcastListenerSession {
         }
     }
 
-    private let platform: BroadcastListenerPlatform
+    private let platform: Platform
     private let coordinator: BroadcastHandoffCoordinator
 
     private var generation = 0
     private var controller: BroadcastPlaybackController?
-    private var held: [BroadcastPartRequest: Data] = [:]
+    private var held: [BroadcastPartRequest: Platform.Part] = [:]
     // Segments whose audio the engine has: one delivered again (a video part re-fetched) carries the same audio.
     private var addedAudio = Set<Int64>()
     private var requestedChannels: [BroadcastVideoChannelRequest] = []
@@ -112,7 +112,7 @@ public final class BroadcastListenerSession {
 
     public var networkStateUpdated: ((BroadcastHandoffCoordinator.NetworkState) -> Void)?
 
-    public init(platform: BroadcastListenerPlatform) {
+    public init(platform: Platform) {
         self.platform = platform
         self.coordinator = BroadcastHandoffCoordinator(schedule: { delay, action in
             return platform.schedule(after: delay, action)

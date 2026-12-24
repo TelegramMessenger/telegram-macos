@@ -1,6 +1,6 @@
 #ifdef __APPLE__
 
-#include "../call_broadcast.h"
+#include "../call_objects.h"
 
 #include "sdk/objc/native/src/objc_frame_buffer.h"
 #import "platform/darwin/TGRTCCVPixelBuffer.h"
@@ -25,10 +25,6 @@ CVPixelBufferRef nativePixels(const webrtc::VideoFrame &frame, CallEngineFrameIn
         }
     }
     return CVPixelBufferRetain(((RTC_OBJC_TYPE(RTCCVPixelBuffer) *)buffer).pixelBuffer);
-}
-
-webrtc::scoped_refptr<webrtc::VideoFrameBuffer> wrapPixels(CVPixelBufferRef pixels) {
-    return webrtc::make_ref_counted<webrtc::ObjCFrameBuffer>([[RTC_OBJC_TYPE(RTCCVPixelBuffer) alloc] initWithPixelBuffer:pixels]);
 }
 
 }

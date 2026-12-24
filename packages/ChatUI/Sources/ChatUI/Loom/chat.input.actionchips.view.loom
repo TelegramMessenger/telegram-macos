@@ -1,3 +1,65 @@
+import text
+
+let chipMetrics = ["height": 34, "chip": 28, "inset": 2, "space": 8, "emoji": 16, "gap": 5, "captionLimit": 220, "fade": 0.2, "relayout": ["duration": 0.2, "curve": "easeOut"]]
+
+func describeChip(chip) {
+    let add = chip.style == "add"
+    let emoji = !add && chip.media != ""
+    let caption = add ? "" : (emoji || chip.icon == "" ? chip.title : chip.icon + "  " + chip.title)
+    let size = text.measure(caption, ["size": 13, "weight": "medium"], chipMetrics.captionLimit, 1)
+    let accent = chip.style == "suggested"
+    return [
+        "id": chip.id, "running": chip.running, "add": add,
+        "text": caption,
+        "emoji": emoji ? "chatActionChipEmoji:" + chip.id + ":" + chip.media : "",
+        "captionLimit": chipMetrics.captionLimit,
+        "accent": accent,
+        "fg": accent ? "accent" : "text",
+        "tw": size[0], "th": size[1],
+        "label": add ? l10n("Chat.ActionChipsView.NewShortcut") : chip.title
+    ]
+}
+
+func chipWidth(chip) = chip.add ? chipMetrics.chip : chip.tw + 26 + (chip.emoji == "" ? 0 : chipMetrics.emoji + chipMetrics.gap)
+
+func layoutChip(chip, chips, i, vertical) {
+    let w = chipWidth(chip)
+    let h = chipMetrics.chip
+    let emojiWidth = chip.emoji == "" ? 0 : chipMetrics.emoji + chipMetrics.gap
+    let contentX = floor((w - chip.tw - emojiWidth) / 2)
+    let textY = floor((h - chip.th) / 2)
+    return [
+        "id": chip.id, "w": w, "h": h, "add": chip.add,
+        "lead": vertical || i == 0 ? chipMetrics.inset : chipMetrics.space,
+        "y": vertical ? (i == 0 ? chipMetrics.inset : chipMetrics.space) : floor((chipMetrics.height - h) / 2),
+        "x": chipMetrics.inset + (vertical ? 0 : sum(map(slice(chips, 0, i), c => chipWidth(c) + chipMetrics.space))),
+        "px": (w - 14) / 2, "py": (h - 14) / 2,
+        "text": chip.text, "fg": chip.fg, "tx": contentX + emojiWidth, "ty": textY, "tw": chip.tw,
+        "emoji": chip.emoji, "ex": contentX, "ey": floor((h - chipMetrics.emoji) / 2), "es": chipMetrics.emoji,
+        "running": chip.running, "flight": !chip.add && !chip.running, "label": chip.label,
+        "baseline": floor((h + chip.th) / 2)
+    ]
+}
+
+func layoutChips(chips, vertical) {
+    let widths = map(chips, c => chipWidth(c))
+    let gaps = max(0, count(chips) - 1) * chipMetrics.space
+    let insets = chipMetrics.inset * 2
+    return [
+        "width": insets + (vertical ? max(0, last(sort(widths)) ?? 0) : sum(widths) + gaps),
+        "height": vertical ? insets + count(chips) * chipMetrics.chip + gaps : chipMetrics.height,
+        "motion": chipMetrics.relayout,
+        "rows": map(chips, (chip, i) => layoutChip(chip, chips, i, vertical))
+    ]
+}
+
+func chipStrip(items, vertical) = layoutChips(map(items, chip => describeChip(chip)), vertical)
+
+func chipStripDrawn(plan, vertical, w, h, glass, animated, flown) = [
+    "w": w, "h": h, "vertical": vertical, "glass": glass, "tint": nil, "m": animated ? plan.motion : 0,
+    "chips": map(plan.rows, chip => [...chip, "flown": contains(flown, chip.id)])
+]
+
 component ChatInputActionChip(key, c, chip) {
     ComposerActionChip(key: key, c: c, chip: chip)
 }

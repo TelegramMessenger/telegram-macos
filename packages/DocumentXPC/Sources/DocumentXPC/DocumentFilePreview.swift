@@ -1,5 +1,8 @@
 import DocumentRecords
 import Foundation
+#if canImport(CoreGraphics)
+import MacPixels
+#endif
 import PlatformServices
 
 public enum DocumentFilePreview {
@@ -23,7 +26,7 @@ public enum DocumentFilePreview {
     }
 
     @discardableResult
-    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> DocumentPixelImage?, completion: @escaping (DocumentPixelImage?) -> Void) -> DocumentCancellation {
+    public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> PlatformImage?, completion: @escaping (PlatformImage?) -> Void) -> DocumentCancellation {
         guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else {
             let cancellation = DocumentCancellation()
             DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
@@ -43,7 +46,7 @@ public enum DocumentFilePreview {
         importContent(at: url, formatHint: formatHint, imageBounds: CGSize(width: maximumImageSide, height: maximumImageSide), client: client) { content in
             switch content {
             case let .image(image):
-                completion(pngData(image).map { ($0, "png") })
+                completion(image.png.map { ($0, "png") })
             case let .text(text):
                 completion(pdf(text).map { ($0, "pdf") })
             case nil: completion(nil)
@@ -57,12 +60,8 @@ public enum DocumentFilePreview {
     }
 
     private enum Content {
-        case image(DocumentPixelImage)
+        case image(PlatformImage)
         case text(Text)
-    }
-
-    private static func pngData(_ image: DocumentPixelImage) -> Data? {
-        Platform.current.pngData(image)
     }
 
     private static func importContent(at url: URL, formatHint: String?, imageBounds: CGSize, client: DocumentClient, completion: @escaping (Content?) -> Void) -> DocumentCancellation {
@@ -76,7 +75,7 @@ public enum DocumentFilePreview {
             let request: DocumentCancellation
             switch input.format {
             case "svg":
-                request = client.renderBoundedImage(data: input.data, bounds: imageBounds, scale: imageScale) { finish($0.map { .image($0.image) }) }
+                request = client.renderBoundedImage(data: input.data, bounds: imageBounds, scale: imageScale) { finish($0.map { .image($0.raster) }) }
             case "rtf", "rtfd":
                 request = client.importSanitizedText(data: input.data, format: input.format == "rtf" ? .rtf : .rtfd) { value in
                     finish(value.map { .text(.rich($0)) })
@@ -102,7 +101,7 @@ extension DocumentClient {
             return cancellation
         }
         let valid: (DocumentPDFPage) -> Bool = { page in
-            page.pageCount >= 1 && CGFloat(page.image.width) <= bounds.width && CGFloat(page.image.height) <= bounds.height
+            page.pageCount >= 1 && CGFloat(page.raster.width) <= bounds.width && CGFloat(page.raster.height) <= bounds.height
         }
         return parseNative(data: bytes, kind: .boundedImage, decode: { reply in
             DocumentNaturalWire.decode(reply).flatMap { valid($0) ? $0 : nil }

@@ -40,6 +40,10 @@ public extension PlatformColor {
         return PlatformColor(space: .sRGB, components: components)
     }
 
+    var convertedToSRGB: PlatformColor? {
+        space == .sRGB ? self : standardSpace.flatMap { cgColor.converted(to: $0, intent: .defaultIntent, options: nil) }.map(PlatformColor.init)
+    }
+
     var cgColor: CGColor {
         guard let space = space.cgColorSpace, components.count == space.numberOfComponents + 1 else { return noColor }
         return CGColor(colorSpace: space, components: components) ?? noColor

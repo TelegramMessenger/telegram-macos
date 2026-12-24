@@ -9,6 +9,8 @@ import FeatureScreensUI
 import SwiftSignalKit
 import TelegramCore
 import DocumentXPC
+import PlatformMac
+import PlatformServices
 import EntertainmentUI
 
 extension DownloadedMediaStoreManagerImpl: @retroactive DownloadedMediaStoreManager {}
@@ -76,9 +78,9 @@ func installMediaRenderHooks() {
     }, presentStickerPreview: { source, window, context, initial, tracksPress in
         QuickPreviewPlayback.present(source, window: window, context: context, initial: initial, tracksPress: tracksPress)
     }, wallpaperSVGImage: { data, size, pattern, scale, completion in
-        let preview = pattern.flatMap { DocumentImagePreview(image: $0.0, size: $0.1) }
+        let preview = pattern.flatMap { DocumentImagePreview(image: PlatformImage($0.0), size: $0.1) }
         let request = DocumentClient.fast.wallpaperSVG(data: data, size: size, pattern: preview, scale: scale) { value in
-            completion(value?.image?.makeImage())
+            completion(value?.image?.makeImage()?.cgImage)
         }
         return ActionDisposable { request.cancel() }
     }, requiresPDFService: { data, isLocal in

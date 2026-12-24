@@ -9,7 +9,7 @@ let widgetProfile = widgetColorSpace?.copyPropertyList()
 
 final class RemoteWidgetView: NSView {
     final class Presentation {
-        var selectionColor = NSColor.selectedTextBackgroundColor
+        var selectionColor = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
         let layers = MacHostedLayers()
         let placed = WidgetHostedSurfaces<PlatformSurface>()
     }
@@ -287,27 +287,22 @@ extension RemoteWidgetRenderer {
     public typealias MenuPresenter = (_ menu: WidgetRemoteMenu, _ anchor: CGRect, _ view: NSView, _ completion: @escaping (Int?) -> Void) -> Void
     public static var presentMenu: MenuPresenter?
 
-    public var textSelectionColor: NSColor {
+    public var selectionColor: PlatformColor {
         get { presentation.selectionColor }
         set {
             presentation.selectionColor = newValue
-            guard let color = newValue.usingColorSpace(.sRGB) else { return }
-            setSelectionColor([Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent)])
+            if let color = newValue.convertedToSRGB() { setSelectionColor(color.components.map(Double.init)) }
         }
     }
 
     public func snapshot(completion: @escaping (NSImage?) -> Void) {
-        completion(snapshot())
+        completion(snapshot()?.nsImage)
     }
 
-    public func snapshot() -> NSImage? {
+    public func snapshot() -> PlatformServices.PlatformImage? {
         snapshot { data, layout in
-            guard let provider = CGDataProvider(data: data as CFData), let space = widgetColorSpace,
-                  let image = CGImage(width: layout.width, height: layout.rows, bitsPerComponent: 8, bitsPerPixel: 32,
-                                      bytesPerRow: layout.bytesPerRow, space: space,
-                                      bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)],
-                                      provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-            return .init(cgImage: image, size: layout.size)
+            PlatformServices.PlatformImage(data: data, layout: PlatformPixelLayout(width: layout.width, height: layout.rows, bytesPerRow: layout.bytesPerRow, format: .bgra8),
+                                           scale: CGFloat(layout.width) / layout.size.width)
         }
     }
 }

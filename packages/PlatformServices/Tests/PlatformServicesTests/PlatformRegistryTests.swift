@@ -129,6 +129,17 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "keep")
     }
 
+    func testPictureReaderWithoutAChangeCountKeepsItsFirstChoice() throws {
+        struct Reader: PlatformPasteboardReading {
+            var filePaths: [String]? { nil }
+            func string(forType type: PlatformPasteboardType) -> String? { nil }
+            func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? { types.first }
+            func data(forType type: PlatformPasteboardType) -> Data? { type == .png ? nil : Data([1]) }
+        }
+        let load = try XCTUnwrap(Reader().pictureWithoutText)
+        XCTAssertNil(load())
+    }
+
     func testMemoryPasteboardCopiesTextAndCountsChanges() {
         let pasteboard = MemoryPasteboard()
         let before = pasteboard.changeCount

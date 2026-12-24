@@ -79,10 +79,22 @@ fn split_delimited(packet: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 impl Opus {
     pub fn open(header: &[u8]) -> Option<Self> {
         let channels = usize::from(*header.get(9)?);
+        if channels == 0 {
+            return None;
+        }
         let delay = u64::from(u16::from_le_bytes([*header.get(10)?, *header.get(11)?])) * 1_000_000 / u64::from(RATE);
         let (count, coupled, mapping) = match *header.get(18)? {
-            0 => (1, channels.checked_sub(1)?, &[0, 1][..channels.min(2)]),
-            _ => (usize::from(*header.get(19)?), usize::from(*header.get(20)?), header.get(21..21 + channels)?),
+            0 if channels <= 2 => (1, channels - 1, &[0, 1][..channels]),
+            0 => return None,
+            1 if channels > 8 => return None,
+            _ => {
+                let (count, coupled, mapping) = (usize::from(*header.get(19)?), usize::from(*header.get(20)?), header.get(21..21 + channels)?);
+                let total = count + coupled;
+                if coupled > count || total > 255 || mapping.iter().any(|&slot| slot != 255 && usize::from(slot) >= total) {
+                    return None;
+                }
+                (count, coupled, mapping)
+            }
         };
         let weights = speakers(channels).map_or(vec![[1., 0.], [0., 1.]], |speakers| stereo_weights(speakers.iter().copied()));
         let mut streams = Vec::new();
@@ -179,6 +191,42 @@ mod tests {
                 slow.decode(&packet);
                 assert_eq!(fast.samples, slow.samples, "channels={channels}");
             }
+        }
+    }
+
+    fn mapped_head(family: u8, channels: u8, count: u8, coupled: u8, mapping: &[u8]) -> Vec<u8> {
+        let mut head = opus_head(channels).to_vec();
+        head[18] = family;
+        head.extend([count, coupled]);
+        head.extend(mapping);
+        head
+    }
+
+    #[test]
+    fn a_header_that_contradicts_itself_is_refused() {
+        assert!(Opus::open(&opus_head(0)).is_none());
+        assert!(Opus::open(&opus_head(3)).is_none());
+        for (family, channels, count, coupled, mapping) in [
+            (1, 0, 1, 0, &[][..]),
+            (1, 9, 9, 0, &[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            (1, 1, 0, 0, &[255]),
+            (1, 1, 1, 2, &[0]),
+            (1, 1, 255, 255, &[0]),
+            (1, 1, 1, 0, &[2]),
+            (1, 2, 1, 1, &[0]),
+        ] {
+            assert!(Opus::open(&mapped_head(family, channels, count, coupled, mapping)).is_none(), "{family} {channels} {count} {coupled} {mapping:?}");
+        }
+    }
+
+    #[test]
+    fn surround_silent_and_unspecified_channels_still_open() {
+        for (family, channels, count, coupled, mapping) in [
+            (1, 6, 4, 2, &[0, 4, 1, 2, 3, 5][..]),
+            (1, 2, 1, 0, &[0, 255]),
+            (255, 2, 2, 0, &[0, 1]),
+        ] {
+            assert!(Opus::open(&mapped_head(family, channels, count, coupled, mapping)).is_some(), "{family} {channels} {count} {coupled} {mapping:?}");
         }
     }
 }

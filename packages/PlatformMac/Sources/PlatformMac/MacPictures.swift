@@ -82,6 +82,90 @@ private final class MacPicture: PlatformPicture {
         }
     """)
 
+    private static let adjustments = CIColorKernel(source: """
+        float editSigmoid(float value, float strength) {
+            float t = 1.0 / (1.0 - strength);
+            if (value > 0.5) {
+                return 1.0 - pow(2.0 - 2.0 * value, t) * 0.5;
+            }
+            return pow(2.0 * value, t) * 0.5;
+        }
+        vec3 editRaiseShadows(vec3 c) {
+            return -0.003671 * c * c * c + 0.3842 * c * c + 0.3764 * c + 0.2515;
+        }
+        kernel vec4 editAdjustments(__sample s, vec4 a, vec4 b, vec4 tint, vec3 shadowsTint, vec3 highlightsTint, vec2 origin, vec2 size) {
+            float shadows = a.x;
+            float highlights = a.y;
+            float contrast = a.z;
+            float fade = a.w;
+            float saturation = b.x;
+            float exposure = b.y;
+            float warmth = b.z;
+            float vignette = b.w;
+            float epsilon = 0.005;
+            vec4 pixel = unpremultiply(s);
+            vec3 result = clamp(pixel.rgb, 0.0, 1.0);
+            if (abs(highlights) > epsilon || abs(shadows) > epsilon) {
+                float mappedHighlights = highlights * 0.75 + 1.0;
+                float mappedShadows = shadows * 0.55 + 1.0;
+                float l = dot(result, vec3(0.3, 0.3, 0.3));
+                float shadow = clamp((pow(l, 1.0 / mappedShadows) - 0.76 * pow(l, 2.0 / mappedShadows)) - l, 0.0, 1.0);
+                float highlight = clamp((1.0 - (pow(1.0 - l, 1.0 / (2.0 - mappedHighlights)) - 0.8 * pow(1.0 - l, 2.0 / (2.0 - mappedHighlights)))) - l, -1.0, 0.0);
+                vec3 hs = l > 0.00001 ? (l + shadow + highlight) * (result / l) : result;
+                float cl = (l - 0.5) * 1.5 + 0.5;
+                hs = mix(hs, vec3(1.0), cl * cl * cl * (clamp(mappedHighlights, 1.0, 2.0) - 1.0));
+                float icl = 1.0 - cl;
+                result = mix(hs, vec3(0.0), icl * icl * icl * (1.0 - clamp(mappedShadows, 0.0, 1.0)));
+            }
+            if (abs(contrast) > epsilon) {
+                result = clamp((result - vec3(0.5)) * (contrast * 0.3 + 1.0) + vec3(0.5), 0.0, 1.0);
+            }
+            if (abs(fade) > epsilon) {
+                vec3 curve = -0.9772 * result * result * result + 1.708 * result * result - 0.1603 * result + 0.2878;
+                vec3 faded = result + (curve - result) * 0.9;
+                result = result * (1.0 - fade) + faded * fade;
+            }
+            if (abs(saturation) > epsilon) {
+                float mapped = saturation > 0.0 ? saturation * 1.05 : saturation;
+                mapped += 1.0;
+                float luminance = dot(result, vec3(0.2126, 0.7152, 0.0722));
+                result = clamp(mix(vec3(luminance), result, mapped), 0.0, 1.0);
+            }
+            if (abs(tint.x) > epsilon) {
+                vec3 raised = editRaiseShadows(result);
+                vec3 tinted = mix(result, raised, shadowsTint);
+                result = clamp(mix(result, tinted, tint.x * 2.0), 0.0, 1.0);
+            }
+            if (abs(tint.y) > epsilon) {
+                vec3 lowered = vec3(1.0) - editRaiseShadows(vec3(1.0) - result);
+                vec3 tinted = mix(result, lowered, vec3(1.0) - highlightsTint);
+                result = clamp(mix(result, tinted, tint.y * 2.0), 0.0, 1.0);
+            }
+            if (abs(exposure) > epsilon) {
+                float mag = exposure * 1.045;
+                float power = 1.0 + abs(mag);
+                if (mag < 0.0) {
+                    power = 1.0 / power;
+                }
+                result = vec3(1.0) - pow(max(vec3(1.0) - result, vec3(0.0)), vec3(power));
+            }
+            if (abs(warmth) > epsilon) {
+                vec3 yuvVector = warmth > 0.0 ? vec3(0.1765, -0.1255, 0.0902) : -vec3(0.0588, 0.1569, -0.1255);
+                float y = 0.299 * result.r + 0.587 * result.g + 0.114 * result.b;
+                vec3 yuv = vec3(y, (result.b - y) / 1.772, (result.r - y) / 1.402);
+                yuv += 0.375 * warmth * sin(y * 3.14159) * yuvVector;
+                result = vec3(1.402 * yuv.z + yuv.x, yuv.x - (0.299 * 1.402 / 0.587) * yuv.z - (0.114 * 1.772 / 0.587) * yuv.y, 1.772 * yuv.y + yuv.x);
+            }
+            if (abs(vignette) > epsilon) {
+                vec2 uv = (destCoord() - origin) / size;
+                float distance = length(uv - vec2(0.5)) / sqrt(0.5);
+                float mag = editSigmoid(distance * 0.7, 0.62) * vignette * 0.645;
+                result = mix(pow(max(result, vec3(0.0)), vec3(1.0 / (1.0 - mag))), vec3(0.0), mag * mag);
+            }
+            return pixel.a < 1.0 ? premultiply(vec4(clamp(result, 0.0, 1.0), pixel.a)) : vec4(result, pixel.a);
+        }
+    """)
+
     private func filtered(_ effect: PlatformPictureEffect) -> CIImage {
         switch effect {
         case let .colorControls(brightness, contrast, saturation):
@@ -111,6 +195,16 @@ private final class MacPicture: PlatformPicture {
             return Self.vignetteAndGrain?.apply(extent: extent, arguments: [
                 image, CIVector(x: extent.minX, y: extent.minY), CIVector(x: extent.width, y: extent.height),
                 min(1, max(-1, vignette)), min(1, max(0, grain)),
+            ]) ?? image
+        case .adjustments(let values):
+            guard !values.isNeutral else { return image }
+            guard values.isFinite, !extent.isEmpty, !extent.isInfinite else { return .empty() }
+            func vector(_ values: Double...) -> CIVector { CIVector(values: values.map { CGFloat($0) }, count: values.count) }
+            let (a, dark, light) = (values.limitedAmounts, values.shadowsColor, values.highlightsColor)
+            return Self.adjustments?.apply(extent: extent, arguments: [
+                image, vector(a[0], a[1], a[2], a[3]), vector(a[4], a[5], a[6], a[7]), vector(a[8], a[9], 0, 0),
+                vector(dark.x, dark.y, dark.z), vector(light.x, light.y, light.z),
+                CIVector(x: extent.minX, y: extent.minY), CIVector(x: extent.width, y: extent.height),
             ]) ?? image
         case let .blur(sigma):
             return image.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: extent)
@@ -150,33 +244,6 @@ private final class MacPictureEnhancer: PlatformPictureEnhancer {
             filter.setValue(image, forKey: kCIInputImageKey)
             return filter.outputImage ?? image
         })
-    }
-}
-
-private final class MacPictureProgram: PlatformPictureProgram {
-    private let kernel: CIColorKernel
-
-    init(_ kernel: CIColorKernel) { self.kernel = kernel }
-
-    func apply(in extent: CGRect, _ arguments: [PlatformPictureArgument]) -> PlatformPicture? {
-        kernel.apply(extent: extent, arguments: arguments.map { argument -> Any in
-            switch argument {
-            case let .picture(picture): return picture.native
-            case let .number(value): return value
-            case let .vector(values): return values.ciVector
-            }
-        }).map(MacPicture.init)
-    }
-}
-
-private extension Array where Element == CGFloat {
-    var ciVector: CIVector {
-        switch count {
-        case 2: return CIVector(x: self[0], y: self[1])
-        case 3: return CIVector(x: self[0], y: self[1], z: self[2])
-        case 4: return CIVector(x: self[0], y: self[1], z: self[2], w: self[3])
-        default: return CIVector(string: "[" + map { "\($0)" }.joined(separator: " ") + "]")
-        }
     }
 }
 
@@ -255,7 +322,6 @@ final class MacPictures: PlatformPictures {
         generated("CIRoundedRectangleGenerator", ["inputExtent": CIVector(cgRect: rect), "inputRadius": radius, "inputColor": color.ciColor])
     }
 
-    func program(_ source: String) -> PlatformPictureProgram? { CIColorKernel(source: source).map(MacPictureProgram.init) }
     func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer { MacPictureRenderer(managesColor: managesColor, keepsIntermediates: keepsIntermediates) }
     func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer {
         guard let image = image.cgImage else { return MacPictureRenderer(managesColor: true) }

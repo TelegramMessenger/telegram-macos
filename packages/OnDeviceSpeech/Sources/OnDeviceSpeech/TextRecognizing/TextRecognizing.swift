@@ -1,5 +1,5 @@
 #if os(macOS)
-import DocumentXPC; import LoomGeometry
+import DocumentXPC; import LoomGeometry; import MacPixels; import PlatformServices
 import SwiftSignalKit
 import Foundation
 import Postbox
@@ -153,7 +153,7 @@ public final class TextRecognizing {
         }
 
         case progress(Double)
-        case finish(image: DocumentRecognitionImage, text: [Detected], barcodes: [Barcode])
+        case finish(image: PlatformImage, text: [Detected], barcodes: [Barcode])
         
         public var barcodes: [Barcode] {
             if case let .finish(_, _, barcodes) = self {
@@ -171,7 +171,11 @@ public final class TextRecognizing {
             }
         }
     }
-    public static func recognize(_ cgImage: DocumentRecognitionImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+    public static func recognize(_ cgImage: CGImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+        recognize(PlatformImage(cgImage), postbox: postbox, stableId: stableId, failsWhenUnavailable: failsWhenUnavailable)
+    }
+
+    public static func recognize(_ image: PlatformImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
         return Signal { subscriber in
             documentClient.prewarmRecognition()
             let actionDisposable = MetaDisposable()
@@ -194,11 +198,11 @@ public final class TextRecognizing {
                 guard phase.with({ $0 == .pending }) else { return }
                 if let cached = cached, let barcodes = cached.barcodes {
                     guard acceptResult() else { return }
-                    subscriber.putNext(.finish(image: cgImage, text: cached.texts, barcodes: barcodes))
+                    subscriber.putNext(.finish(image: image, text: cached.texts, barcodes: barcodes))
                     subscriber.putCompletion()
                     return
                 }
-                let request = documentClient.recognize(image: cgImage, mode: .textAndQR, progress: { progress in
+                let request = documentClient.recognize(image: image, mode: .textAndQR, progress: { progress in
                     queue.justDispatch {
                         guard phase.with({ $0 == .pending }) else { return }
                         subscriber.putNext(.progress(progress))
@@ -212,7 +216,7 @@ public final class TextRecognizing {
                                 subscriber.putError(.generic)
                                 return
                             }
-                            subscriber.putNext(.finish(image: cgImage, text: [], barcodes: []))
+                            subscriber.putNext(.finish(image: image, text: [], barcodes: []))
                             subscriber.putCompletion()
                             return
                         }
@@ -230,7 +234,7 @@ public final class TextRecognizing {
                         if let postbox = postbox, let stableId = stableId {
                             _ = Cache.set(postbox: postbox, texts: results, barcodes: barcodes, stableId: stableId).start()
                         }
-                        subscriber.putNext(.finish(image: cgImage, text: results, barcodes: barcodes))
+                        subscriber.putNext(.finish(image: image, text: results, barcodes: barcodes))
                         subscriber.putCompletion()
                     }
                 })

@@ -1,11 +1,12 @@
 import Foundation
+import PlatformServices
 
 public enum ImageDecodeRedraw {
     struct Drawn {
         let client: ImageDecodeClient
         let data: Data
         let options: ImageDecodeOptions
-        let image: AnyObject
+        let image: PlatformImageStorage
     }
 
     private final class Scope {
@@ -38,9 +39,9 @@ public enum ImageDecodeRedraw {
         Thread.current.threadDictionary[key] is Scope
     }
 
-    static func record(_ client: ImageDecodeClient, data: Data, options: ImageDecodeOptions, image: AnyObject?) {
+    static func record(_ client: ImageDecodeClient, data: Data, options: ImageDecodeOptions, image: PlatformImage?) {
         guard let image, let scope = Thread.current.threadDictionary[key] as? Scope else { return }
-        scope.drawn[ObjectIdentifier(image)] = Drawn(client: client, data: data, options: options, image: image)
+        scope.drawn[ObjectIdentifier(image.storage)] = Drawn(client: client, data: data, options: options, image: image.storage)
     }
 
     public static func perform<Value>(_ body: () -> Value?) -> Value? {

@@ -1221,12 +1221,6 @@ public class GalleryViewer {
     }
 }
 
-func endFullScreenPlayback(isFullscreen: Bool, exit: () -> Void, pause: () -> Void) {
-    guard isFullscreen else { return }
-    exit()
-    pause()
-}
-
 public func closeGalleryViewer(_ animated: Bool) {
     viewer?.close(animated)
 }

@@ -7,12 +7,7 @@ let contentDigest = Package.Dependency.package(name: "BoundedInflate", path: "..
 let hiddenSpace: [Target] = [
     .target(
         name: "HiddenSpaceArgon2",
-        path: "Sources/HiddenSpaceArgon2",
-        exclude: ["LICENSE"],
-        cSettings: [
-            .define("ARGON2_NO_THREADS"),
-            .headerSearchPath("."),
-        ]),
+        path: "Sources/HiddenSpaceArgon2"),
     .target(
         name: "HiddenSpace",
         dependencies: ["HiddenSpaceArgon2", .product(name: "ContentDigest", package: "BoundedInflate")],

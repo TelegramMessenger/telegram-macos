@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/ChatListUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "ChatListRulesTests"
+               BuildableName = "ChatListRulesTests"
+               BlueprintName = "ChatListRulesTests"
+               ReferencedContainer = "container:packages/ChatListUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

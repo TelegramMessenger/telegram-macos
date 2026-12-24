@@ -553,7 +553,7 @@ struct MTMathListBuilder {
             frac.numerator = numerator
             frac.denominator = denominator
             return frac;
-        } else if command == "binom" {
+        } else if command == "binom" || command == "dbinom" || command == "tbinom" {
             // A binom command has 2 arguments
             let frac = MTFraction(hasRule: false)
             frac.numerator = self.buildInternal(true)
@@ -671,9 +671,33 @@ struct MTMathListBuilder {
             guard let env = self.readEnvironment() else {
                 return nil
             }
+            if env == "array" { return self.buildArray() }
             let column = env.hasSuffix("matrix*") ? self.readOption("[lcr]") : nil
             let alignments: [String: MTColumnAlignment] = ["l": .left, "c": .center, "r": .right]
             return self.buildTable(env: env, alignment: column.flatMap { alignments[$0] }, firstList: nil, isRow: false)
+        } else if command == "overset" || command == "stackrel" || command == "underset" {
+            let limit = self.buildInternal(true)
+            guard let base = self.buildInternal(true) else { return nil }
+            let op = MTLargeOperator(base: base, spacing: base.atoms.count == 1 ? Self.spacings[base.atoms[0].type] ?? 0 : 0)
+            if command == "underset" { op.subScript = limit } else { op.superScript = limit }
+            return op
+        } else if command == "xrightarrow" || command == "xleftarrow" {
+            let arrow = MTMathAtomFactory.atom(forLatexSymbol: command == "xrightarrow" ? "longrightarrow" : "longleftarrow")!
+            let op = MTLargeOperator(base: MTMathList(atoms: [arrow]), spacing: Self.spacings[.relation]!)
+            if self.hasCharacters && string[currentCharIndex] == "[" {
+                _ = self.getNextCharacter()
+                op.subScript = self.buildInternal(false, stopChar: "]")
+            }
+            op.superScript = self.buildInternal(true)
+            return op
+        } else if command == "bmod" {
+            let name = MTMathAtomFactory.atom(forLatexSymbol: "mod")!
+            return MTLargeOperator(base: MTMathList(atoms: [name]), spacing: Self.spacings[.binaryOperator]!)
+        } else if command == "boxed" {
+            let boxed = MTUnderLine()
+            boxed.isBoxed = true
+            boxed.innerList = self.buildInternal(true)
+            return boxed
         } else if command == "pmod" {
             // A pmod command has 1 argument - creates (mod n)
             let inner = MTInner()
@@ -1081,6 +1105,27 @@ struct MTMathListBuilder {
         return table
     }
     
+    private static let spacings: [MTMathAtomType: CGFloat] = [.relation: 5, .binaryOperator: 4]
+
+    mutating func buildArray() -> MTMathAtom? {
+        guard self.expectCharacter("{") else {
+            self.setError(.characterNotFound, message: "Missing {")
+            return nil
+        }
+        let columns = string[currentCharIndex...].prefix { $0 != "}" }
+        currentCharIndex = columns.endIndex
+        guard self.expectCharacter("}"), columns.allSatisfy({ "lcr| ".contains($0) }) else {
+            self.setError(.invalidEnv, message: "Unsupported columns of an array: \(columns)")
+            return nil
+        }
+        let alignments: [Character: MTColumnAlignment] = ["l": .left, "c": .center, "r": .right]
+        let table = self.buildTable(env: "array", firstList: nil, isRow: false)
+        for (column, alignment) in columns.compactMap({ alignments[$0] }).enumerated() {
+            (table as? MTMathTable)?.set(alignment: alignment, forColumn: column)
+        }
+        return table
+    }
+
     mutating func getBoundaryAtom(_ delimiterType: String) -> MTMathAtom? {
         let delim = self.readDelimiter()
         if delim == nil {
