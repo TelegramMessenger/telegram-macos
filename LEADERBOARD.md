@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 16 | [@lexeler](https://github.com/lexeler) | 1445 | Legend | 20 | 15 | 6 |
 | 17 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1321 | Legend | 32 | 10 | 80 |
-| 18 | [@savvax](https://github.com/savvax) | 1270 | Legend | 34 | 10 | 93 |
+| 18 | [@savvax](https://github.com/savvax) | 1280 | Legend | 35 | 10 | 93 |
 | 19 | [@null00x](https://github.com/null00x) | 1095 | Legend | 23 | 10 | 353 |
 | 20 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 21 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
