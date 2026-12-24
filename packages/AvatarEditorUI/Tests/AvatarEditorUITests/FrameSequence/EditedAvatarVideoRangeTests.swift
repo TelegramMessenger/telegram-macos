@@ -35,6 +35,28 @@ final class EditedAvatarVideoRangeTests: XCTestCase {
         XCTAssertEqual(range.thumbnailTicks, 1003)
     }
 
+    func testCoverCannotFallBeforeTrimStartAfterTickConversion() throws {
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: 4, leftTrim: 1.0015 / 4, rightTrim: 0.75, keyFrame: 0))
+        XCTAssertEqual(range.startTicks, 1001)
+        XCTAssertEqual(range.thumbnailTicks, range.startTicks)
+        XCTAssertEqual(range.keyFrame, 0)
+    }
+
+    func testShortTrimUsesItsFirstTickEvenForALateCover() throws {
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: 4, leftTrim: 1.0015 / 4, rightTrim: 1.0255 / 4, keyFrame: 1))
+        XCTAssertEqual(range.startTicks, 1001)
+        XCTAssertEqual(range.endTicks, 1025)
+        XCTAssertEqual(range.thumbnailTicks, range.startTicks)
+        XCTAssertEqual(range.keyFrame, 0)
+    }
+
+    func testCoverAtTheEndKeepsExactlyFiftyMillisecondsOfPadding() throws {
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: 4, leftTrim: 0.05, rightTrim: 1.0515 / 4, keyFrame: .greatestFiniteMagnitude))
+        XCTAssertEqual(range.endTicks, 1051)
+        XCTAssertEqual(range.thumbnailTicks, 1001)
+        XCTAssertEqual(range.keyFrame, 0.801)
+    }
+
     func testInvalidOrSubMillisecondTrimIsRejected() {
         XCTAssertNil(EditedAvatarVideoRange(duration: 0.0001, leftTrim: 0, rightTrim: 1, keyFrame: nil))
         XCTAssertNil(EditedAvatarVideoRange(duration: .infinity, leftTrim: 0, rightTrim: 1, keyFrame: nil))
