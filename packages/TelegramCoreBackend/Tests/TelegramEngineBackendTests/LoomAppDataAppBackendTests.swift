@@ -284,7 +284,30 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         previewObserved.stop()
     }
 
+    func testDefaultsBackedSettingsFollowTheirOwnWrites() throws {
+        let previous = FastSettings.canViewPeerId
+        defer { FastSettings.canViewPeerId = previous }
+        let ids = try XCTUnwrap(backend().setting("app.show_ids"))
+        let observed = observe(ids) { _ in true }
+        XCTAssertEqual(observed.values(), [.bool(previous)])
+        ids.write(.bool(!previous))
+        XCTAssertEqual(FastSettings.canViewPeerId, !previous)
+        waitUntil { observed.values().count >= 2 }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(observed.values(), [.bool(previous), .bool(!previous)])
+        observed.stop()
+        ids.write(.bool(previous))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertEqual(observed.values().count, 2)
+    }
+
     func testDefaultsBackedSettingsFollowOutsideChanges() throws {
+        #if os(Linux) || os(Windows)
+        let reportsOutsideChanges = false
+        #else
+        let reportsOutsideChanges = true
+        #endif
+        try XCTSkipUnless(reportsOutsideChanges, "Foundation on this system never posts UserDefaults.didChangeNotification, so a change made elsewhere shows up only after the next read")
         let previous = FastSettings.canViewPeerId
         defer { FastSettings.canViewPeerId = previous }
         let ids = try XCTUnwrap(backend().setting("app.show_ids"))

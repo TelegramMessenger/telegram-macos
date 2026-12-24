@@ -17,8 +17,8 @@ final class PeerPickerRulesTests: XCTestCase {
             }
         }
     }
-    private func contacts(recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: PeerPickerVisibility = .init()) -> [String] {
-        describe(PeerPickerRules.contactRows(contacts: [anna, me, soloBot, groupBot, deleted, boris], account: me, recent: recent, blocks: blocks, defaultSelected: selected, excluded: excluded, excludeBots: excludeBots, visibility: visibility, presence: { _ in nil }))
+    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: PeerPickerVisibility = .init()) -> [String] {
+        describe(PeerPickerRules.contactRows(contacts: people ?? [anna, me, soloBot, groupBot, deleted, boris], account: me, recent: recent, blocks: blocks, defaultSelected: selected, excluded: excluded, excludeBots: excludeBots, visibility: visibility, presence: { _ in nil }))
     }
 
     func testContactsAreSortedByLastNameWithoutTheAccountDeletedPeopleAndBotsThatCannotJoinGroups() {
@@ -32,9 +32,9 @@ final class PeerPickerRulesTests: XCTestCase {
     }
 
     func testBlocksThenSelectedThenFrequentThenTheRestWithoutRepeats() {
-        let block = PeerPickerBlock(separator: "Managers", peerIds: [me.id, groupBot.id])
-        XCTAssertEqual(contacts(recent: [anna, me, groupBot], blocks: [block, .init(separator: "Nobody", peerIds: [deleted.id])], selected: [boris.id]),
-                       ["block(\"Managers\")", "5", "1", "3", "frequent", "2", "contacts"])
+        let blocks = [PeerPickerBlock(separator: "Managers", peerIds: [me.id, groupBot.id]), PeerPickerBlock(separator: "Nobody", peerIds: [deleted.id])]
+        XCTAssertEqual(contacts(recent: [anna, me, groupBot], blocks: blocks, selected: [boris.id]), ["block(\"Managers\")", "1", "5", "3", "frequent", "2", "contacts"])
+        XCTAssertEqual(contacts([anna, groupBot, boris], blocks: blocks), ["block(\"Managers\")", "5", "1", "3", "2"])
     }
 
     func testSearchKeepsLocalResultsOutOfTheGlobalOnes() {
