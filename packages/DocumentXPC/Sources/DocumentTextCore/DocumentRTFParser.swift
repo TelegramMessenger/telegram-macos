@@ -269,7 +269,7 @@ private struct DocumentRTFReader {
         case .fonts:
             if unit == 0x3b { finishFont() } else if (font?.value.name.count ?? 256) < 128 { font?.value.name.append(unit) }
         case .text:
-            guard unit != 0, unit != 0xfeff || !text.isEmpty, !sanitized || unit != 0xfffc else { return }
+            guard unit != 0, !sanitized || unit != 0xfffc else { return }
             guard text.count < textLimit else {
                 failed = true
                 return

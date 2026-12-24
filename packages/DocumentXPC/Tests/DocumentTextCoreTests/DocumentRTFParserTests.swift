@@ -66,8 +66,8 @@ final class DocumentRTFParserTests: XCTestCase {
         XCTAssertEqual(pieces(value) { $0.bold }, ["x本", "a"])
     }
 
-    func testAByteOrderMarkAtTheStartIsLeftOut() {
-        XCTAssertEqual(text(#"\u65279?\u-257?a\u65279?b"#), "a\u{feff}b")
+    func testAByteOrderMarkStaysWhereItIsWritten() {
+        XCTAssertEqual(text(#"\u65279?\u-257?a\u65279?b"#), "\u{feff}\u{feff}a\u{feff}b")
     }
 
     func testObjectCharactersAreLeftOutOfPastedText() {

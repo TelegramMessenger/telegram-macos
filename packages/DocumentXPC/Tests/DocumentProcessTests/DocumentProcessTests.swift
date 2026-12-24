@@ -184,7 +184,7 @@ final class DocumentProcessTests: XCTestCase {
         let japanese = Data(#"{\rtf1\ansi\ansicpg932 \'93\'fa\'96\'7b}"#.utf8)
         let reader = client(service())
         XCTAssertEqual(rich(reader, japanese)?.text, "日本")
-        XCTAssertEqual(rich(reader, Data(#"{\rtf1 \u65279?marked}"#.utf8))?.text, "marked")
+        XCTAssertEqual(rich(reader, Data(#"{\rtf1 \u65279?marked}"#.utf8))?.text, "\u{feff}marked")
         XCTAssertNil(poison)
     }
 
@@ -213,6 +213,17 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(pieces(value) { $0.link == "https://example.org/" }, ["site"])
         XCTAssertEqual(pieces(value) { $0.underline != nil }, ["site"])
         XCTAssertEqual(pieces(value) { $0.foreground == [0, 0, 1, 1] }, ["site"])
+    }
+
+    func testTextThatStartsWithAByteOrderMarkComesBackAndIsNotRememberedAsDamaged() throws {
+        let client = client(service())
+        let cases = [("<p>\u{feff}x</p>", "\u{feff}x"), ("<p>&#xFEFF;x</p>", "\u{feff}x"), ("<p>y\u{feff}x</p>", "y\u{feff}x"),
+                     ("<p>&#xFEFF;</p>", "\u{feff}"), ("\u{feff}<p>x</p>", "x")]
+        for (source, expected) in cases + cases {
+            let value = try XCTUnwrap(html(client, source), source.debugDescription)
+            XCTAssertEqual(Array(value.text.trimmingCharacters(in: .newlines).utf8), Array(expected.utf8), source.debugDescription)
+        }
+        XCTAssertNil(poison)
     }
 
     func testTheRichTextFilePreviewGetsItsTextFromTheProgram() throws {
