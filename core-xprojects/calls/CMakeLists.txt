@@ -129,7 +129,7 @@ file(GLOB tgcalls_sources
     ${tgcalls_loc}/v2/*.cpp
 )
 list(FILTER tgcalls_sources EXCLUDE REGEX "Test\\.cpp$")
-set(engine_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/TelegramCallsCore/Sources/CCallEngine)
+set(engine_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/TelegramCallsCore/Sources/CCallEngine)
 list(APPEND tgcalls_sources
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioClock.cpp
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioCore.cpp
@@ -160,7 +160,7 @@ target_link_libraries(call_engine PRIVATE tgcalls tde2e tdutils ${system_librari
 target_link_options(call_engine PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
 set_target_properties(call_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
 
-set(parts_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/CallsMediaIsolation/Sources/CCallParts)
+set(parts_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/CallsMediaIsolation/Sources/CCallParts)
 file(GLOB parts_sources ${parts_loc}/*.cpp)
 add_library(call_parts SHARED ${parts_sources})
 target_compile_definitions(call_parts PRIVATE CALL_PARTS_BUILD)
@@ -174,7 +174,7 @@ set_target_properties(call_parts PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUT
 add_executable(engine_probe engine_probe.cpp)
 target_link_libraries(engine_probe PRIVATE call_engine)
 add_executable(group_probe group_probe.cpp)
-target_include_directories(group_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/TelegramCallsCore/Tests/CCallEngineTests)
+target_include_directories(group_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/TelegramCallsCore/Tests/CCallEngineTests)
 target_link_directories(group_probe PRIVATE ${CALLS_OUTPUT}/lib)
 target_link_libraries(group_probe PRIVATE call_engine tgcalls ${system_libraries})
 add_custom_target(check COMMAND probe COMMAND engine_probe COMMAND group_probe)

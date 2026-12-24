@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 PROJECTS = REPO / "core-xprojects"
 IOS = REPO / "submodules/telegram-ios"
-PATCH = HERE / "Patches/calls.patch"
+PATCH = HERE / "calls.patch"
 SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
 TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
@@ -133,7 +133,7 @@ def pipewire_stubs(signatures):
         pointers.append(f"{result}(*{name}_pointer)({parameters});\n")
         functions.append(f"{result}{name}({parameters}) {{\n    return {name}_pointer({arguments});\n}}\n")
         loads.append(f'load(library, "{name}", {name}_pointer)')
-    text = (HERE / "Calls/pipewire_stubs.cc").read_text()
+    text = (HERE / "pipewire_stubs.cc").read_text()
     for name, value in {"POINTERS": "".join(pointers), "FUNCTIONS": "".join(functions), "LOADS": " &&\n                ".join(loads)}.items():
         text = text.replace(f"@{name}@", value)
     return text
@@ -175,7 +175,7 @@ def check(arch):
     if any(not line.startswith(" ") for line in status.splitlines()):
         sys.exit(f"check out the pinned commits: git submodule update --init -- {' '.join(SUBMODULES)}")
     if not DOWNLOADS["opus"].is_dir():
-        sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as Calls/README.md says")
+        sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
 
 
 def copy(source, target):
@@ -189,7 +189,7 @@ def prepare(sources, environment):
     run("git", "apply", PATCH, cwd=sources, env=environment)
     portal, experiments = (sources / "generated" / name for name in ("modules/portal", "experiments"))
     portal.mkdir(parents=True)
-    shutil.copy(HERE / "Calls/pipewire_stubs.h", portal)
+    shutil.copy(HERE / "pipewire_stubs.h", portal)
     (portal / "pipewire_stubs.cc").write_text(pipewire_stubs((sources / "tg_owt/src/modules/portal/pipewire.sigs").read_text()))
     experiments.mkdir()
     run(sys.executable, "-I", sources / "tg_owt/src/experiments/field_trials.py", "header", "--output", experiments / "registered_field_trials.h")
@@ -221,13 +221,13 @@ def link_headers(output):
 
 def build_calls(output, known, environment):
     folder = output / "build/calls"
-    run("cmake", *shlex.split(known["toolchain"]), "-S", HERE / "Calls", "-B", folder, f"-DCALLS_OUTPUT={output}", env=environment)
+    run("cmake", *shlex.split(known["toolchain"]), "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output}", env=environment)
     run("ninja", "-C", folder, f"-j{known['jobs']}", env=environment)
     run("ninja", "-C", folder, "check", env=environment)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build WebRTC and tgcalls for the portable client on Linux")
+    parser = argparse.ArgumentParser(description="Build WebRTC and tgcalls for Linux")
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", choices=MACHINES, default=next(filter(native, MACHINES), "x64"))
     parser.add_argument("--jobs", type=int, default=os.cpu_count())

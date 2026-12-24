@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn sticker_frame_matches_little_endian_words_at_every_alignment() {
-        let data = include_bytes!("../../../../Resources/tgs/duck_empty.tgs");
+        let data = include_bytes!("../../../Resources/tgs/duck_empty.tgs");
         let sticker = Sticker::open(data, 47, 30).unwrap();
         let (width, height) = sticker.size;
         let index = sticker.count / 2;

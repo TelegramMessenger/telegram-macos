@@ -12,17 +12,11 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
-TREE = Path(__file__).resolve().parent
 SYSTEM = platform.system()
-LIBRARY = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}.get(SYSTEM, "libloom_gpui.so")
-CALLS = LIBRARY.replace("loom_gpui", "call_engine")
-CALL_PARTS = "libcall_parts.so"
-LINK = {"Darwin": ["--", "-C", f"link-arg=-Wl,-install_name,@rpath/{LIBRARY}"], "Linux": ["--", "-C", f"link-arg=-Wl,-soname,{LIBRARY}"]}.get(SYSTEM, [])
+LIBRARY = {"Windows": "{}.dll", "Darwin": "lib{}.dylib"}.get(SYSTEM, "lib{}.so").format
+PROGRAM = {"Windows": "{}.exe"}.get(SYSTEM, "{}").format
+LINK = {"Darwin": "-install_name,@rpath/", "Linux": "-soname,"}.get(SYSTEM)
 STRIP = {"Windows": ["llvm-strip", "--strip-debug"], "Darwin": ["strip", "-x"]}.get(SYSTEM, ["strip"])
-PROGRAMS = [name + (".exe" if SYSTEM == "Windows" else "") for name in ("ClientApp", "ImageDecodeHelper", "MediaPlaybackHelper")]
-if SYSTEM == "Linux" and os.environ.get("CLIENT_CALLS_LIBRARY"):
-    PROGRAMS.append("CallPartsService")
-LAUNCHED = "Telegram" if SYSTEM == "Linux" else PROGRAMS[0]
 TOOLS = {
     "swift": "install Swift 6.2 or newer from swift.org and open a new terminal",
     "cargo": "install Rust from rustup.rs and open a new terminal",
@@ -37,21 +31,21 @@ SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "libr
 LAUNCHER = """#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-gnu; do
-    [ -e "$folder/libasound.so.2" ] && exec "$here/ClientApp" "$@"
+    [ -e "$folder/libasound.so.2" ] && exec "$here/@PROGRAM@" "$@"
 done
-LD_LIBRARY_PATH="$here/lib/sound" exec "$here/ClientApp" "$@"
+LD_LIBRARY_PATH="$here/lib/sound" exec "$here/@PROGRAM@" "$@"
 """
 
 
-def run(*command, cwd=TREE, **options):
+def run(*command, cwd=None, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
 
 
-def collect_libraries(output):
+def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
     found = {}
-    for program in (*PROGRAMS, LIBRARY):
+    for program in (*programs, *own):
         for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if path == "not found":
@@ -61,10 +55,10 @@ def collect_libraries(output):
     for name, path in found.items():
         if name.startswith("libasound."):
             shutil.copy2(path, libraries / "sound" / name)
-        elif name not in (LIBRARY, CALLS, CALL_PARTS) and not name.startswith(SYSTEM_LIBRARIES):
+        elif name not in own and not name.startswith(SYSTEM_LIBRARIES):
             shutil.copy2(path, libraries / name)
     launcher = output / "Telegram"
-    launcher.write_text(LAUNCHER)
+    launcher.write_text(LAUNCHER.replace("@PROGRAM@", programs[0]))
     launcher.chmod(0o755)
 
 
@@ -116,19 +110,19 @@ def numbers(version):
     return [int(part) for part in re.findall(r"\d+", version)[:3]]
 
 
-def check_rust(architecture, folder):
-    information = run("rustc", "-vV", cwd=TREE / folder, capture_output=True, encoding="utf-8").stdout
+def check_rust(architecture, folder, manifest):
+    information = run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout
     host, release = (re.search(rf"^{name}: (.*)$", information, re.M).group(1) for name in ("host", "release"))
     wanted = f"{'aarch64' if architecture == 'arm64' else 'x86_64'}-pc-windows-msvc"
     if host != wanted:
-        sys.exit(f"Swift builds for {architecture} and Rust in {folder} for {host}: run rustup set default-host {wanted} and rustup default stable")
-    needed = re.search(r'^rust-version = "(.+)"', (TREE / "engine/Cargo.toml").read_text("utf-8"), re.M).group(1)
+        sys.exit(f"Swift builds for {architecture} and Rust in {folder.name} for {host}: run rustup set default-host {wanted} and rustup default stable")
+    needed = re.search(r'^rust-version = "(.+)"', manifest.read_text("utf-8"), re.M).group(1)
     if numbers(release) < numbers(needed):
-        sys.exit(f"Rust in {folder} is {release} and the engine needs {needed}: run rustup update stable and rustup default stable")
+        sys.exit(f"Rust in {folder.name} is {release} and the engine needs {needed}: run rustup update stable and rustup default stable")
 
 
-def check_assembler():
-    information = run("rustc", "-vV", cwd=TREE / "playback", capture_output=True, encoding="utf-8").stdout
+def check_assembler(folder):
+    information = run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout
     if re.search("^host: x86_64-", information, re.M) and shutil.which("nasm") is None:
         sys.exit(f"nasm is not on PATH: {NASM}. The H.264 decoder needs it on x86-64")
 
@@ -249,20 +243,24 @@ def picture(data):
     return width, height, pixels
 
 
-def smoke(package):
-    with tempfile.TemporaryDirectory(prefix="Portable client ", ignore_cleanup_errors=True) as scratch:
+def launched(programs):
+    return "Telegram" if SYSTEM == "Linux" else programs[0]
+
+
+def smoke(package, program, arguments):
+    with tempfile.TemporaryDirectory(prefix="Telegram package ", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
         if package.is_dir():
             shutil.copytree(package, folder / package.name)
         else:
             shutil.unpack_archive(package, folder)
-        program = next(folder.iterdir()) / LAUNCHED
+        program = next(folder.iterdir()) / program
         environment = dict(os.environ)
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
         shot = folder / "shot.png"
         try:
-            result = subprocess.run([str(program), "--root", str(folder / "data"), "--sample", "--wait", "10", "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
+            result = subprocess.run([str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
         except subprocess.TimeoutExpired:
             sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes")
         if result.returncode or not shot.exists():
@@ -273,61 +271,90 @@ def smoke(package):
         print(f"{package.name} starts and draws {len(pixels)} colours in {width}x{height}")
 
 
+class App:
+    def __init__(self, tree):
+        description = json.loads((tree / "package.json").read_text("utf-8"))
+        self.tree = tree
+        self.window = description["window"]
+        self.crates = description["crates"]
+        self.assembled = tree / description["assembled"]
+        self.rust = tree / description["rust"]
+        self.resources = description["resources"]
+        self.licenses = description["licenses"]
+        self.smoke = description["smoke"]
+        self.programs = [PROGRAM(name) for name in description["programs"]]
+        self.prebuilt = []
+        for variable, parts in description["prebuilt"].items():
+            if folder := os.environ.get(variable):
+                linux = parts["linux"] if SYSTEM == "Linux" else {"libraries": [], "programs": []}
+                self.prebuilt += [Path(folder) / LIBRARY(name) for name in (*parts["libraries"], *linux["libraries"])]
+                self.programs += linux["programs"]
+
+    def libraries(self):
+        return [LIBRARY(self.window["library"]), *(path.name for path in self.prebuilt)]
+
+    def build(self):
+        folders = {**self.crates, self.window["variable"]: self.window["crate"]}
+        targets = {name: Path(os.environ.get(name, self.tree / folder / "target/release")).resolve() for name, folder in folders.items()}
+        for name, folder in self.crates.items():
+            run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", targets[name].parent, cwd=self.tree / folder)
+        window, library = targets[self.window["variable"]], LIBRARY(self.window["library"])
+        link = ["--", "-C", f"link-arg=-Wl,{LINK}{library}"] if LINK else []
+        run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", window.parent, *link, cwd=self.tree / self.window["crate"])
+        if SYSTEM == "Windows":
+            shutil.copy2(window / f"{library}.lib", window / Path(library).with_suffix(".lib"))
+        command = ["swift", "build", "-c", "release", *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]
+        environment = os.environ | {name: path.as_posix() for name, path in targets.items()} | {"CLIENT_PACKAGE": "1"}
+        for program in self.programs:
+            run(*command, "--product", program.removesuffix(".exe"), cwd=self.tree, env=environment)
+        products = Path(run(*command, "--show-bin-path", cwd=self.tree, env=environment, capture_output=True, encoding="utf-8").stdout.strip())
+        return products, window / library
+
+    def collect(self, output, products, window):
+        for library in (window, *self.prebuilt):
+            shutil.copy2(library, output)
+        for program in self.programs:
+            shutil.copy2(products / program, output)
+            run(*STRIP, output / program)
+        shutil.copytree(self.tree / self.resources, output / self.resources)
+        for name, source in self.licenses.items():
+            shutil.copy2(self.tree / source, output / name)
+        for pattern in ("*.bundle", "*.resources"):
+            for bundle in products.glob(pattern):
+                shutil.copytree(bundle, output / bundle.name)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Build the portable client in release mode and pack it")
+    parser = argparse.ArgumentParser(description="Build the app in release mode for Linux or Windows and pack it")
     parser.add_argument("output", type=Path, metavar="new folder")
-    parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with a made-up database and check its screenshot")
+    parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
+    parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it and check its screenshot")
     options = parser.parse_args()
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
-    check_assembler()
-    check_paths(TREE, tempfile.gettempdir())
+    app = App(options.tree.resolve())
+    check_assembler(app.assembled)
+    check_paths(app.tree, tempfile.gettempdir())
     if SYSTEM == "Windows":
         architecture, swift_folders = swift_target()
-        for folder in ("native", "host/gpui"):
-            check_rust(architecture, folder)
+        for folder in (*app.crates.values(), app.window["crate"]):
+            check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.resolve()
     output.mkdir(parents=True)
-    targets = {name: Path(os.environ.get(name, TREE / folder / "target/release")).resolve() for name, folder in (("CLIENT_NATIVE_LIBRARY", "native"), ("LOOM_HOST_LIBRARY", "host/gpui"), ("CLIENT_MEDIA_LIBRARY", "host/media"), ("CLIENT_PLAYBACK_LIBRARY", "playback"))}
-    native, host, media, playback = targets.values()
-    run("cargo", "build", "--release", "--locked", "--target-dir", native.parent, cwd=TREE / "native")
-    run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", media.parent, cwd=TREE / "host/media")
-    run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", playback.parent, cwd=TREE / "playback")
-    run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", host.parent, *LINK, cwd=TREE / "host/gpui")
-    if SYSTEM == "Windows":
-        shutil.copy2(host / "loom_gpui.dll.lib", host / "loom_gpui.lib")
-    build = ["swift", "build", "-c", "release", *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]
-    environment = os.environ | {name: path.as_posix() for name, path in targets.items()} | {"CLIENT_PACKAGE": "1"}
-    for program in PROGRAMS:
-        run(*build, "--product", program.removesuffix(".exe"), env=environment)
-    products = Path(run(*build, "--show-bin-path", env=environment, capture_output=True, encoding="utf-8").stdout.strip())
-    shutil.copy2(host / LIBRARY, output)
-    if calls := os.environ.get("CLIENT_CALLS_LIBRARY"):
-        for name in (CALLS, *([CALL_PARTS] if SYSTEM == "Linux" else [])):
-            shutil.copy2(Path(calls) / name, output)
-    for program in PROGRAMS:
-        shutil.copy2(products / program, output)
-        run(*STRIP, output / program)
-    shutil.copytree(TREE / "app", output / "app")
-    shutil.copy2(TREE / "host/gpui/fonts/license.txt", output / "IBM-Plex-license.txt")
-    shutil.copy2(TREE / "libvpx/LICENSE", output / "libvpx-license.txt")
-    shutil.copy2(TREE / "openh264/LICENSE", output / "openh264-license.txt")
-    for pattern in ("*.bundle", "*.resources"):
-        for bundle in products.glob(pattern):
-            shutil.copytree(bundle, output / bundle.name)
+    app.collect(output, *app.build())
     if SYSTEM == "Windows":
         paths = [folder for folder in os.environ["PATH"].split(os.pathsep) if folder]
         collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
     if SYSTEM == "Linux":
-        collect_libraries(output)
-    run(output / LAUNCHED, "--compile", output / "app")
+        collect_libraries(output, app.programs, app.libraries())
+    run(output / launched(app.programs), "--compile", output / app.resources)
     kind = {"Windows": "zip", "Linux": "gztar"}.get(SYSTEM)
     package = Path(shutil.make_archive(str(output), kind, output.parent, output.name)) if kind else output
     print(package)
     if options.smoke:
-        smoke(package)
+        smoke(package, launched(app.programs), app.smoke)
 
 
 if __name__ == "__main__":

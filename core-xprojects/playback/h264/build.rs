@@ -54,7 +54,7 @@ fn assemble(source: &Path, include: &Path, format: &[&str], output: &Path) -> Pa
 
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let places = ["../../openh264", "../../../../core-xprojects/OpenH264/source"].map(|place| root.join(place).join("codec"));
+    let places = ["../../openh264", "../../OpenH264/source"].map(|place| root.join(place).join("codec"));
     let codec = places.iter().find(|place| place.join("decoder").is_dir()).expect("the OpenH264 sources are missing");
     let [common, core, plus] = ["common", "decoder/core", "decoder/plus"].map(|folder| codec.join(folder));
     let output = PathBuf::from(env::var("OUT_DIR").unwrap());
