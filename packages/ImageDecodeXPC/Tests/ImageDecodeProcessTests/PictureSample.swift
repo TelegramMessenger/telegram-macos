@@ -18,11 +18,55 @@ enum PictureSample {
     static let animatedWebP = data("UklGRkIBAABXRUJQVlA4WAoAAAACAAAAPwAAHwAAQU5JTQYAAAAAAAAAAABBTk1GjAAAAAAAAAAAAD8AAB8AAGQAAAJWUDggdAAAABAGAJ0BKkAAIAA+XSSNRaOiIRv0ADgFxLIAX7jgfwD8ANhZ4B+G/66dCroF3c/Y7O+wzK5/dYK6QAD+8UuaxIN3IiIvaYCz7nooB5vW+I82+LI9A6H+4Ew4YmpVysQpXEM7rA//dC3r1SfOUR3DTd64pUAAQU5NRoIAAAAAAAAAAAA/AAAfAABkAAAAVlA4IGoAAAC0BQCdASpAACAAPmEkjkWDf9WAAADAliAM35jf4B+IGuz8A/C/8cuQC7O/sBnfYjPJjHr5ELgA/vz0A+fnm579lxmW+51h4KGgMsb7GwojymD2X/t+t83TNi+r2DagtYC2UzkV6JW4AAAA")
     static let gif = data("R0lGODdhQAAgAIEAAP///wD/AP8AAAAA/ywAAAAAQAAgAEAIxAAFCBxIsKDBgwQDKFzIsKHDhwwRSpxYEKLFiw0HaNzIsaPHjxwBiBxJsqTJkyRBqlzZEaXLlyUpypSIsabFmTgr2tzJkKVPlTCDuvxJtKXQoyRzKhXAs2mApTmd8oSKU+pOqjOt2izKdQDSrwC6FgWLVCxRskfN/kQrFKtMrTXdUoSLUe5Euhft0sQLUS9Cvn39GgT8UPBgwg0N60S8UK1PtkEds4QMU/JKyi8tA8WMUjNIzp09ewR9UvRo0iVNG0U9MiAAOw==")
     static let bmp = data("Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAAAAP8AAP8AAA==")
+    static let tiffPages = data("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")
     static let tiff = data("SUkqAAgAAAAKAAABBAABAAAAAgAAAAEBBAABAAAAAgAAAAIBAwADAAAAhgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAAjAAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAABAAAADAAAABwBAwABAAAAAQAAAAAAAAAIAAgACAD/AAD/AAD/AAD/AAA=")
 
     static func jpeg(orientation: Int, isLittleEndian: Bool = false) -> Data {
         let order: [UInt8] = isLittleEndian ? [0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0] : [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1]
         let value: [UInt8] = isLittleEndian ? [UInt8(orientation), 0] : [0, UInt8(orientation)]
         return jpeg.prefix(2) + Data([0xff, 0xe1, 0, 34] + Array("Exif".utf8) + [0, 0] + order + value + [0, 0, 0, 0, 0, 0]) + jpeg.dropFirst(2)
+    }
+
+    static let unsupportedTIFF: Data = {
+        var data = tiff
+        data[0x36] = 2
+        return data
+    }()
+
+    private static func number(_ value: Int, _ size: Int = 4) -> [UInt8] { (0 ..< size).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+
+    private static func tiff(_ body: [UInt8], _ fields: [(tag: Int, count: Int, value: Int)]) -> Data {
+        var file: [UInt8] = [0x49, 0x49, 42, 0]
+        file += number(8 + body.count)
+        file += body
+        file += number(fields.count, 2)
+        for field in fields {
+            file += number(field.tag, 2)
+            file += number([274: 3, 282: 5, 283: 5][field.tag] ?? 4, 2)
+            file += number(field.count)
+            file += number(field.value)
+        }
+        return Data(file + number(0))
+    }
+
+    static func packedTIFF(side: Int) -> Data {
+        let runs: [[UInt8]] = Array(repeating: [129, 90], count: side * 3 / 128) + [[UInt8(257 - side * 3 % 128), 90]], row = Array(runs.joined())
+        var body: [UInt8] = []
+        for _ in 0 ..< side { body += row }
+        let table = 8 + body.count
+        for index in 0 ..< side { body += number(8 + index * row.count) }
+        for _ in 0 ..< side { body += number(row.count) }
+        return tiff(body, [(256, 1, side), (257, 1, side), (258, 1, 8), (259, 1, 32773), (262, 1, 2), (273, side, table), (277, 1, 3), (278, 1, 1), (279, side, table + side * 4)])
+    }
+
+    static func faxWithoutProgress(compression: Int) -> Data {
+        let codes: [UInt8] = compression == 3 ? [0x35, 0x0d, 0xcd, 0x43, 0x73, 0x50, 0xdc, 0xd4, 0x37] : [0x26, 0xa1, 0xb9, 0x35, 0x0d, 0xc9, 0xa8, 0x6e, 0x4d, 0x43, 0x72, 0x6a, 0x1b, 0x93, 0x50, 0xdc, 0x9a, 0x86, 0xe4, 0xd4, 0x37]
+        let body = Array(repeatElement(codes, count: (16 << 20) / codes.count).joined())
+        return tiff(body, [(256, 1, 8), (257, 1, 2), (258, 1, 1), (259, 1, compression), (262, 1, 0), (273, 1, 8), (279, 1, body.count)])
+    }
+
+    static func faxTIFF(orientation: Int) -> Data {
+        let body = [204, 1, 98, 1].flatMap { number($0) }
+        return tiff(body, [(256, 1, 200), (257, 1, 100), (258, 1, 1), (259, 1, 1), (262, 1, 1), (273, 1, 1 << 30), (274, 1, orientation), (279, 1, 0), (282, 1, 8), (283, 1, 16)])
     }
 }

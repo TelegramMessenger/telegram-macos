@@ -18,10 +18,11 @@ public enum BoundedInflate {
         return decompress(Array(data), in: 0 ..< data.count, format: format, maximumOutputSize: limit).map { Data($0) }
     }
 
-    public static func decompress(_ bytes: [UInt8], in range: Range<Int>, format: Format = .automatic, maximumOutputSize limit: Int, allowsTrailingBytes: Bool = false) -> [UInt8]? {
+    public static func decompress(_ bytes: [UInt8], in range: Range<Int>, format: Format = .automatic, maximumOutputSize limit: Int, allowsTrailingBytes: Bool = false, keepsPartialOutput: Bool = false) -> [UInt8]? {
         guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= bytes.count, limit >= 0 else { return nil }
         var decoder = Decoder(bytes: bytes, range: range, limit: limit)
-        return try? decoder.decode(format: format, allowsTrailingBytes: allowsTrailingBytes)
+        if let output = try? decoder.decode(format: format, allowsTrailingBytes: allowsTrailingBytes) { return output }
+        return keepsPartialOutput ? decoder.partialOutput() : nil
     }
 
     private enum Failure: Error {
@@ -377,13 +378,19 @@ public enum BoundedInflate {
             var input = reader
             var output = self.output
             self.output = []
-            var written = count
+            var written = count, valid = count
+            defer {
+                reader = input
+                self.output = output
+                count = valid
+            }
             while true {
                 #if compiler(>=6.2)
                 if #available(macOS 10.14.4, *) {
                     written = input.copyBlock(into: &output, at: written, window: window, literals: literals.table, distances: distances.table)
                 }
                 #endif
+                if input.available >= 0 { valid = written }
                 if written > output.count - Self.slack { try Self.grow(&output, toHold: written, limit: limit) }
                 try input.fill()
                 var entry = try input.entry(&literals)
@@ -403,9 +410,10 @@ public enum BoundedInflate {
                 for index in written ..< written + length { output[index] = output[index - distance] }
                 written += length
             }
-            reader = input
-            self.output = output
-            count = written
+        }
+
+        func partialOutput() -> [UInt8] {
+            Array(output.prefix(min(count, limit)))
         }
 
         private static func crc<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {

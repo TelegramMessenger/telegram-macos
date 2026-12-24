@@ -149,6 +149,61 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    func testEveryPageOfATIFFComesThroughTheClient() throws {
+        let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
+        let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
+        for (page, (name, expected)) in [("LZW", plain), ("JPEG in YCbCr", packed), ("JPEG in RGB", plain), ("Deflate with alpha", half)].enumerated() {
+            let result = try XCTUnwrap(decode(client, PictureSample.tiffPages, ImageDecodeOptions(frameIndex: page)).result, name)
+            XCTAssertEqual([result.raster?.width, result.raster?.height, result.frameCount], [64, 32, 4], name)
+            XCTAssertEqual(result.typeIdentifier, "public.tiff")
+            try assertCorners(result.raster, name, expected, within: 1)
+        }
+        let turned = try XCTUnwrap(PictureSample.tiffPages.range(of: Data([0x12, 1, 3, 0, 1, 0, 0, 0, 1])))
+        var data = PictureSample.tiffPages
+        data[turned.upperBound - 1] = 6
+        try assertCorners(decode(client, data).result?.raster, "turned", [Self.blue, Self.red, Self.white, Self.green])
+        for options in [ImageDecodeOptions(transform: false), ImageDecodeOptions(thumbnail: false)] { try assertCorners(decode(client, data, options).result?.raster, "as it is") }
+        let small = try XCTUnwrap(decode(client, data, ImageDecodeOptions(maxPixelSize: 17)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [8, 17])
+        let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual([probe.orientation, probe.frameCount, Int(probe.originalSize.width), Int(probe.originalSize.height)], [6, 4, 64, 32])
+        for index in stride(from: 1, to: data.count, by: 11) {
+            var damaged = PictureSample.tiffPages
+            damaged[index] ^= 0xff
+            for data in [damaged, PictureSample.tiffPages.prefix(index)] {
+                for page in 0 ..< 4 { _ = decode(client, Data(data), ImageDecodeOptions(frameIndex: page)) }
+                XCTAssertFalse(client.isPayloadPoisoned(Data(data)))
+            }
+        }
+        try assertCorners(decode(client, PictureSample.tiffPages).result?.raster, "after the damaged files")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAFaxWithUnequalResolutionGetsItsShape() throws {
+        let client = makeClient()
+        for (orientation, options, size) in [(1, ImageDecodeOptions(), [192, 200]), (6, ImageDecodeOptions(), [200, 192]), (1, ImageDecodeOptions(maxPixelSize: 50), [48, 50]),
+                                             (1, ImageDecodeOptions(transform: false), [200, 100]), (1, ImageDecodeOptions(thumbnail: false), [200, 100])] {
+            let result = try XCTUnwrap(decode(client, PictureSample.faxTIFF(orientation: orientation), options).result)
+            XCTAssertEqual([result.raster?.width, result.raster?.height], size)
+            XCTAssertEqual([Int(result.originalSize.width), Int(result.originalSize.height)], [200, 100])
+        }
+    }
+
+    func testALargeTIFFIsScaledStripByStrip() throws {
+        let client = makeClient(), side = 8000
+        let raster = try XCTUnwrap(decode(client, PictureSample.packedTIFF(side: side), ImageDecodeOptions(maxPixelSize: 100)).result?.raster)
+        for compression in [3, 4] {
+            let fax = try XCTUnwrap(decode(client, PictureSample.faxWithoutProgress(compression: compression)).result?.raster)
+            XCTAssertEqual([fax.width, fax.height], [8, 2])
+        }
+        let status = try String(contentsOfFile: "/proc/\(XCTUnwrap(running().first))/status", encoding: .utf8)
+        let peak = try XCTUnwrap(status.split(separator: "\n").first { $0.hasPrefix("VmHWM") }?.split(whereSeparator: { !$0.isNumber }).first.flatMap { Int($0) })
+        XCTAssertEqual([raster.width, raster.height], [100, 100])
+        XCTAssertEqual(try pixel(raster, 50, 50), [90, 90, 90, 255])
+        XCTAssertLessThan(peak, 128 * 1024)
+    }
+
     func testStickerOutlinesAreDrawn() throws {
         let client = makeClient(), outline = Data([10, 138, 199, 50, 213, 50, 199, 10])
         var options = ImageDecodeOptions(maxPixelSize: 64, format: .stickerThumbnail)
@@ -171,12 +226,12 @@ final class ImageDecodeProcessTests: XCTestCase {
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
-        let files = [PictureSample.gif, PictureSample.animatedWebP, PictureSample.bmp, PictureSample.tiff, svg, Data("%PDF-1.7\n%%EOF".utf8),
+        let files = [PictureSample.gif, PictureSample.animatedWebP, PictureSample.bmp, PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
         requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
         requests += [PictureSample.png, PictureSample.jpeg].map { ($0, ImageDecodeOptions(format: .webP)) }
-        requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
+        requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.tiffPages, ImageDecodeOptions(frameIndex: 4)), (PictureSample.tiff, ImageDecodeOptions(format: .pluginPNG)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
         for (data, options) in requests {
             guard case .terminalFailure = decode(client, data, options) else { return XCTFail("\(data.prefix(8) as NSData) \(options.format)") }
             XCTAssertFalse(client.isPayloadPoisoned(data))
