@@ -58,8 +58,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 20 | [@null00x](https://github.com/null00x) | 995 | Legend | 21 | 9 | 353 |
 | 21 | [@savvax](https://github.com/savvax) | 869 | Legend | 26 | 6 | 93 |
-| 22 | [@lexeler](https://github.com/lexeler) | 857 | Legend | 14 | 10 | 6 |
-| 23 | [@scarexx](https://github.com/scarexx) | 837 | Legend | 32 | 12 | 154 |
+| 22 | [@scarexx](https://github.com/scarexx) | 862 | Legend | 33 | 12 | 154 |
+| 23 | [@lexeler](https://github.com/lexeler) | 857 | Legend | 14 | 10 | 6 |
 | 24 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 25 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
 | 26 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
