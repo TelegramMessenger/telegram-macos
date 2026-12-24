@@ -15,6 +15,7 @@ pub struct Opus {
     pub delay: u64,
     passthrough: bool,
     streams: Vec<Stream>,
+    delimited: Vec<u8>,
     scratch: Vec<i16>,
     mix: Vec<f32>,
     pub samples: Vec<i16>,
@@ -37,11 +38,12 @@ fn length(data: &mut &[u8]) -> Option<usize> {
     Some(if first < 252 { first } else { first + 4 * usize::from(*data.split_off_first()?) })
 }
 
-fn split_delimited(packet: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+fn split_delimited<'a>(packet: &'a [u8], plain: &mut Vec<u8>) -> Option<&'a [u8]> {
     let mut rest = packet;
     let kind = *rest.split_off_first()?;
-    let mut plain = vec![kind];
-    let mut size = 0;
+    plain.clear();
+    plain.push(kind);
+    let mut size = 0usize;
     let (frames, is_variable) = match kind & 3 {
         0 => (1, false),
         1 => (2, false),
@@ -52,28 +54,32 @@ fn split_delimited(packet: &[u8]) -> Option<(Vec<u8>, &[u8])> {
             while count & 64 != 0 {
                 let padding = *rest.split_off_first()?;
                 plain.push(padding);
-                size += usize::from(padding.min(254));
+                size = size.checked_add(usize::from(padding.min(254)))?;
                 if padding != 255 {
                     break;
                 }
             }
-            (usize::from(count & 63), count & 128 != 0)
+            let frames = usize::from(count & 63);
+            if frames == 0 {
+                return None;
+            }
+            (frames, count & 128 != 0)
         }
     };
     if is_variable {
         for frame in 1..=frames {
             let before = rest;
-            size += length(&mut rest)?;
+            size = size.checked_add(length(&mut rest)?)?;
             if frame < frames {
                 plain.extend_from_slice(&before[..before.len() - rest.len()]);
             }
         }
     } else {
-        size += frames * length(&mut rest)?;
+        size = size.checked_add(frames.checked_mul(length(&mut rest)?)?)?;
     }
     let (body, rest) = rest.split_at_checked(size)?;
     plain.extend_from_slice(body);
-    Some((plain, rest))
+    Some(rest)
 }
 
 impl Opus {
@@ -81,8 +87,20 @@ impl Opus {
         let channels = usize::from(*header.get(9)?);
         let delay = u64::from(u16::from_le_bytes([*header.get(10)?, *header.get(11)?])) * 1_000_000 / u64::from(RATE);
         let (count, coupled, mapping) = match *header.get(18)? {
-            0 => (1, channels.checked_sub(1)?, &[0, 1][..channels.min(2)]),
-            _ => (usize::from(*header.get(19)?), usize::from(*header.get(20)?), header.get(21..21 + channels)?),
+            0 => {
+                if !(1..=2).contains(&channels) {
+                    return None;
+                }
+                (1, channels - 1, &[0, 1][..channels])
+            }
+            _ => {
+                let count = usize::from(*header.get(19)?);
+                let coupled = usize::from(*header.get(20)?);
+                if count == 0 || coupled > count {
+                    return None;
+                }
+                (count, coupled, header.get(21..21 + channels)?)
+            }
         };
         let weights = speakers(channels).map_or(vec![[1., 0.], [0., 1.]], |speakers| stereo_weights(speakers.iter().copied()));
         let mut streams = Vec::new();
@@ -104,6 +122,7 @@ impl Opus {
             delay,
             passthrough,
             streams,
+            delimited: Vec::new(),
             scratch: if passthrough { Vec::new() } else { vec![0; LONGEST_PACKET * 2] },
             mix: Vec::new(),
             samples: if passthrough { Vec::with_capacity(LONGEST_PACKET * output_channels) } else { Vec::new() },
@@ -124,6 +143,7 @@ impl Opus {
         self.samples.clear();
         self.mix.clear();
         if self.add_streams(packet).is_some() {
+            self.samples.reserve(self.mix.len());
             self.samples.extend(self.mix.iter().map(|sample| sample.round() as i16));
         }
     }
@@ -131,10 +151,9 @@ impl Opus {
     fn add_streams(&mut self, packet: &[u8]) -> Option<()> {
         let (mut rest, last) = (packet, self.streams.len() - 1);
         for (index, stream) in self.streams.iter_mut().enumerate() {
-            let plain;
             let packet = if index < last {
-                (plain, rest) = split_delimited(rest)?;
-                &plain
+                rest = split_delimited(rest, &mut self.delimited)?;
+                self.delimited.as_slice()
             } else {
                 rest
             };
@@ -180,5 +199,40 @@ mod tests {
                 assert_eq!(fast.samples, slow.samples, "channels={channels}");
             }
         }
+    }
+
+    #[test]
+    fn split_delimited_reuses_buffer_and_rejects_zero_frame_code3() {
+        let mut scratch = Vec::with_capacity(64);
+        let ptr = scratch.as_ptr();
+        let pkt_code0 = [0xf8u8, 2, 0xaa, 0xbb, 0xcc];
+        let rest = split_delimited(&pkt_code0, &mut scratch).unwrap();
+        assert_eq!(scratch, [0xf8, 0xaa, 0xbb]);
+        assert_eq!(rest, [0xcc]);
+        assert_eq!(scratch.as_ptr(), ptr);
+
+        let pkt_code2 = [0xfau8, 2, 3, 1, 2, 3, 4, 5, 9];
+        let rest = split_delimited(&pkt_code2, &mut scratch).unwrap();
+        assert_eq!(scratch, [0xfa, 2, 1, 2, 3, 4, 5]);
+        assert_eq!(rest, [9]);
+        assert_eq!(scratch.as_ptr(), ptr);
+
+        let invalid_code3_zero = [0xfbu8, 0x00, 0x00];
+        assert!(split_delimited(&invalid_code3_zero, &mut scratch).is_none());
+    }
+
+    #[test]
+    fn open_rejects_invalid_channel_mapping_headers() {
+        let bad_family0 = opus_head(3);
+        assert!(Opus::open(&bad_family0).is_none());
+
+        let mut bad_coupled = [0u8; 24];
+        bad_coupled[..8].copy_from_slice(b"OpusHead");
+        bad_coupled[8] = 1;
+        bad_coupled[9] = 3;
+        bad_coupled[18] = 1;
+        bad_coupled[19] = 1;
+        bad_coupled[20] = 2;
+        assert!(Opus::open(&bad_coupled).is_none());
     }
 }

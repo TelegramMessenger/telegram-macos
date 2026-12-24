@@ -43,8 +43,12 @@ int32_t posix_getpath(int32_t fd, void *path) {
 #ifdef __linux__
     char link[64];
     snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-    ssize_t count = readlink(link, path, 1023);
+    ssize_t count = readlink(link, path, 1024);
     if (count < 0) {
+        return -1;
+    }
+    if (count >= 1024) {
+        errno = ENAMETOOLONG;
         return -1;
     }
     ((char *)path)[count] = 0;

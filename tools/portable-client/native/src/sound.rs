@@ -214,15 +214,23 @@ fn run(track: &Arc<Mutex<Track>>, stop: &Receiver<()>) {
     let _ = stop.recv();
 }
 
-#[ffi_export]
-pub fn client_sound_start(rate: u32, channels: u32) -> bool {
+fn start_with(rate: u32, channels: u32, spawn: impl FnOnce(Arc<Mutex<Track>>, Receiver<()>) -> bool) -> bool {
     if !(4000..=192_000).contains(&rate) || !(1..=2).contains(&channels) {
         return false;
     }
+    *lock(&OUTPUT) = None;
     let (track, (stop, stopped)) = (Arc::new(Mutex::new(Track::new(rate, channels as usize))), channel());
     let shared = track.clone();
+    if !spawn(shared, stopped) {
+        return false;
+    }
     *lock(&OUTPUT) = Some(Output { track, _stop: stop });
-    thread::Builder::new().name("sound".into()).spawn(move || run(&shared, &stopped)).is_ok()
+    true
+}
+
+#[ffi_export]
+pub fn client_sound_start(rate: u32, channels: u32) -> bool {
+    start_with(rate, channels, |shared, stopped| thread::Builder::new().name("sound".into()).spawn(move || run(&shared, &stopped)).is_ok())
 }
 
 #[ffi_export]
@@ -234,7 +242,7 @@ pub fn client_sound_state() -> i32 {
 pub fn client_sound_push(samples: slice::Ref<'_, i16>) -> bool {
     with(|track| {
         let limit = track.rate as usize * track.channels * LONGEST;
-        if samples.len() % track.channels != 0 || track.samples.len() + samples.len() > limit {
+        if samples.len() % track.channels != 0 || track.samples.len().saturating_add(samples.len()) > limit {
             return false;
         }
         track.samples.extend(samples.iter());
@@ -387,5 +395,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn failed_spawn_clears_output_instead_of_leaving_opening() {
+        assert!(!start_with(48_000, 2, |_, _| false));
+        assert_eq!(client_sound_state(), FAILED);
+        assert!(start_with(48_000, 2, |_, _| true));
+        assert_eq!(client_sound_state(), OPENING);
+        assert!(!start_with(48_000, 2, |_, _| false));
+        assert_eq!(client_sound_state(), FAILED);
+        client_sound_stop();
     }
 }

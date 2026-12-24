@@ -22,6 +22,7 @@ const DENIED: i32 = 1;
 const UNAVAILABLE: i32 = 2;
 const RATE: u32 = 48_000;
 const BLOCK: u32 = 960;
+const MAX_BUFFERED: usize = RATE as usize * 2 * 30;
 const LARGEST: u32 = 1 << 20;
 const COOKIE: usize = 256;
 const ANSWER: Duration = Duration::from_secs(5);
@@ -134,16 +135,31 @@ fn open(number: Option<u32>) -> Result<Input, ProtocolError> {
     }
 }
 
+fn register(id: u32, microphone: Arc<Microphone>) {
+    let previous = lock(&OPEN).insert(id, microphone);
+    if let Some(previous) = previous {
+        previous.close();
+    }
+}
+
 fn start(id: u32, number: Option<u32>, changed: Changed) -> Result<(), ProtocolError> {
     let input = open(number)?;
     let connection = if let Input::Server(server, _) = &input { Some(server.connection.get_ref().try_clone()?) } else { None };
     let microphone = Arc::new(Microphone { id, changed, recording: Mutex::new(Recording { connection, ..Default::default() }) });
-    lock(&OPEN).insert(id, microphone.clone());
+    register(id, microphone.clone());
     thread::Builder::new().name("microphone".into()).spawn(move || microphone.run(input)).inspect_err(|_| drop(lock(&OPEN).remove(&id)))?;
     Ok(())
 }
 
 impl Microphone {
+    fn close(&self) {
+        let mut recording = lock(&self.recording);
+        recording.closed = true;
+        if let Some(connection) = recording.connection.take() {
+            let _ = connection.shutdown(Shutdown::Both);
+        }
+    }
+
     fn change(&self, body: impl FnOnce(&mut Recording)) -> bool {
         let mut recording = lock(&self.recording);
         if recording.closed {
@@ -164,13 +180,22 @@ impl Microphone {
     }
 
     fn follow_card(&self, card: &PCM) -> alsa::Result<()> {
-        let (sound, mut samples) = (card.io_i16()?, [0; BLOCK as usize]);
+        let (sound, mut samples, mut bytes) = (card.io_i16()?, [0i16; BLOCK as usize], [0u8; BLOCK as usize * 2]);
         loop {
             let count = sound
                 .readi(&mut samples)
                 .or_else(|error| if failed(error).kind() == ErrorKind::WouldBlock { card.wait(Some(1000)).map(|_| 0) } else { Err(error) })
                 .or_else(|error| card.try_recover(error, true).map(|()| 0))?;
-            if !self.hear(samples[..count].iter().flat_map(|sample| sample.to_le_bytes())) {
+            if count == 0 {
+                if lock(&self.recording).closed {
+                    return Ok(());
+                }
+                continue;
+            }
+            for (dst, &sample) in bytes[..count * 2].as_chunks_mut::<2>().0.iter_mut().zip(&samples[..count]) {
+                *dst = sample.to_le_bytes();
+            }
+            if !self.hear_slice(&bytes[..count * 2]) {
                 return Ok(());
             }
         }
@@ -186,7 +211,7 @@ impl Microphone {
             message.resize(header.length as usize, 0);
             input.read_exact(&mut message)?;
             if header.channel == channel {
-                if !self.hear(message.as_chunks::<2>().0.iter().flatten().copied()) {
+                if !self.hear_slice(&message[..message.len() & !1]) {
                     return Ok(());
                 }
             } else if header.channel == u32::MAX
@@ -197,8 +222,31 @@ impl Microphone {
         }
     }
 
+    fn hear_slice(&self, bytes: &[u8]) -> bool {
+        if bytes.is_empty() {
+            return !lock(&self.recording).closed;
+        }
+        self.change(|recording| {
+            let keep = if bytes.len() > MAX_BUFFERED { &bytes[bytes.len() - MAX_BUFFERED..] } else { bytes };
+            let overflow = recording.samples.len().saturating_add(keep.len()).saturating_sub(MAX_BUFFERED);
+            if overflow > 0 {
+                let drop_count = (overflow + 1) & !1;
+                let clamped = drop_count.min(recording.samples.len());
+                recording.samples.drain(..clamped);
+            }
+            recording.samples.extend(keep);
+        })
+    }
+
     fn hear(&self, samples: impl Iterator<Item = u8>) -> bool {
-        self.change(|recording| recording.samples.extend(samples))
+        self.change(|recording| {
+            recording.samples.extend(samples);
+            if recording.samples.len() > MAX_BUFFERED {
+                let overflow = recording.samples.len() - MAX_BUFFERED;
+                let drop_count = ((overflow + 1) & !1).min(recording.samples.len());
+                recording.samples.drain(..drop_count);
+            }
+        })
     }
 }
 
@@ -245,18 +293,20 @@ pub fn client_microphone_read(id: u32, mut samples: slice::Mut<'_, u8>) -> isize
     let Some(microphone) = find(id) else { return 0 };
     let mut recording = lock(&microphone.recording);
     let count = samples.len().min(recording.samples.len());
-    samples.iter_mut().zip(recording.samples.drain(..count)).for_each(|(to, from)| *to = from);
+    let (front, back) = recording.samples.as_slices();
+    let first = count.min(front.len());
+    samples[..first].copy_from_slice(&front[..first]);
+    if first < count {
+        samples[first..count].copy_from_slice(&back[..count - first]);
+    }
+    recording.samples.drain(..count);
     if count == 0 && recording.lost { -1 } else { count as isize }
 }
 
 #[ffi_export]
 pub fn client_microphone_close(id: u32) {
     let Some(microphone) = lock(&OPEN).remove(&id) else { return };
-    let mut recording = lock(&microphone.recording);
-    recording.closed = true;
-    if let Some(connection) = recording.connection.take() {
-        let _ = connection.shutdown(Shutdown::Both);
-    }
+    microphone.close();
 }
 
 #[cfg(test)]
@@ -405,5 +455,53 @@ mod tests {
         let failed = |kind: ErrorKind| ProtocolError::Io(kind.into());
         assert!([ProtocolError::ServerError(PulseError::AccessDenied), ProtocolError::ServerError(PulseError::AuthKey), failed(ErrorKind::PermissionDenied)].iter().all(is_denied));
         assert!(![ProtocolError::ServerError(PulseError::NoEntity), ProtocolError::Timeout, failed(ErrorKind::NotFound), failed(ErrorKind::WouldBlock)].iter().any(is_denied));
+    }
+
+    #[test]
+    fn buffered_samples_are_capped_and_empty_writes_skip_callback() {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        extern "C" fn count_call(_: u32) {
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        let microphone = Microphone { id: 91, changed: count_call, recording: Mutex::default() };
+        assert!(microphone.hear_slice(&[]));
+        assert_eq!(CALLS.load(std::sync::atomic::Ordering::Relaxed), 0);
+        let chunk = vec![0x11u8; MAX_BUFFERED / 2];
+        assert!(microphone.hear_slice(&chunk));
+        assert!(microphone.hear_slice(&chunk));
+        assert!(microphone.hear_slice(&[0xaa, 0xbb, 0xcc, 0xdd]));
+        let recording = lock(&microphone.recording);
+        assert_eq!(recording.samples.len(), MAX_BUFFERED);
+        assert_eq!(recording.samples.len() % 2, 0);
+        assert_eq!(recording.samples.back().copied(), Some(0xdd));
+        assert_eq!(CALLS.load(std::sync::atomic::Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn bulk_read_matches_across_wrapped_ring_buffer() {
+        let mut deque = VecDeque::with_capacity(8);
+        deque.extend([1u8, 2, 3, 4, 5, 6]);
+        deque.drain(..4);
+        deque.extend([7u8, 8, 9, 10, 11, 12]);
+        assert!(!deque.as_slices().1.is_empty());
+        let id = 92;
+        lock(&OPEN).insert(id, Arc::new(Microphone { id, changed: ignore, recording: Mutex::new(Recording { samples: deque, ..Default::default() }) }));
+        let mut out = [0u8; 8];
+        assert_eq!(client_microphone_read(id, (&mut out[..]).into()), 8);
+        assert_eq!(out, [5, 6, 7, 8, 9, 10, 11, 12]);
+        client_microphone_close(id);
+    }
+
+    #[test]
+    fn replacing_microphone_id_closes_previous_recording() {
+        let id = 93;
+        let first = Arc::new(Microphone { id, changed: ignore, recording: Mutex::default() });
+        let second = Arc::new(Microphone { id, changed: ignore, recording: Mutex::default() });
+        register(id, first.clone());
+        register(id, second.clone());
+        assert!(lock(&first.recording).closed);
+        assert!(!first.hear_slice(&[1, 2]));
+        assert!(!lock(&second.recording).closed);
+        client_microphone_close(id);
     }
 }

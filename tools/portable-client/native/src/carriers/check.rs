@@ -48,14 +48,19 @@ impl Question {
             TransportError::Tls(mtproto_core::transport::TlsHelloError::HashMismatch) => Failure::Secret,
             _ => Failure::Protocol,
         })?;
-        match self.transport.next_incoming().map_err(|_| Failure::Protocol)? {
-            Some(Incoming::Packet(packet)) => {
-                let answers = decode_plain_message(&packet).is_ok_and(|message| message.body.starts_with(&[&RES_PQ.to_le_bytes()[..], &self.nonce].concat()));
-                if answers { Ok(true) } else { Err(Failure::Protocol) }
+        while let Some(incoming) = self.transport.next_incoming().map_err(|_| Failure::Protocol)? {
+            match incoming {
+                Incoming::Packet(packet) => {
+                    let answers = decode_plain_message(&packet).is_ok_and(|message| {
+                        message.body.strip_prefix(&RES_PQ.to_le_bytes()).is_some_and(|rest| rest.starts_with(&self.nonce))
+                    });
+                    return if answers { Ok(true) } else { Err(Failure::Protocol) };
+                }
+                Incoming::TransportError(_) => return Err(Failure::Telegram),
+                _ => {}
             }
-            Some(Incoming::TransportError(_)) => Err(Failure::Telegram),
-            _ => Ok(false),
         }
+        Ok(false)
     }
 }
 
@@ -77,8 +82,7 @@ pub fn check(network: &Network, proxy: &Proxy, datacenter: &Datacenter, limit: D
     answered.map(|at| at - start)
 }
 
-fn read(socket: &mut TcpStream, until: Instant, closed: Failure) -> Result<Vec<u8>, Failure> {
-    let mut buffer = [0u8; 4 << 10];
+fn read_into<'a>(socket: &mut TcpStream, buffer: &'a mut [u8], until: Instant, closed: Failure) -> Result<&'a [u8], Failure> {
     loop {
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -87,9 +91,9 @@ fn read(socket: &mut TcpStream, until: Instant, closed: Failure) -> Result<Vec<u
         if socket.set_read_timeout(Some(left.max(Duration::from_millis(1)))).is_err() {
             return Err(Failure::Silent);
         }
-        match socket.read(&mut buffer) {
+        match socket.read(buffer) {
             Ok(0) => return Err(closed),
-            Ok(count) => return Ok(buffer[..count].to_vec()),
+            Ok(count) => return Ok(&buffer[..count]),
             Err(error) if error.kind() == ErrorKind::Interrupted => {}
             Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 if Instant::now() >= until {
@@ -99,6 +103,30 @@ fn read(socket: &mut TcpStream, until: Instant, closed: Failure) -> Result<Vec<u
             Err(_) => return Err(closed),
         }
     }
+}
+
+fn write_all_until(socket: &mut TcpStream, mut bytes: &[u8], until: Instant, closed: Failure) -> Result<(), Failure> {
+    while !bytes.is_empty() {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Failure::Silent);
+        }
+        if socket.set_write_timeout(Some(left.max(Duration::from_millis(1)))).is_err() {
+            return Err(Failure::Silent);
+        }
+        match socket.write(bytes) {
+            Ok(0) => return Err(closed),
+            Ok(count) => bytes = &bytes[count..],
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                if Instant::now() >= until {
+                    return Err(Failure::Silent);
+                }
+            }
+            Err(_) => return Err(closed),
+        }
+    }
+    Ok(())
 }
 
 fn tunnel(socket: &mut TcpStream, login: Option<Socks5Auth>, address: SocketAddr, until: Instant) -> Result<(), Failure> {
@@ -113,11 +141,12 @@ fn tunnel(socket: &mut TcpStream, login: Option<Socks5Auth>, address: SocketAddr
     };
     let (mut handshake, mut output) = Socks5Handshake::new(target, login).map_err(reason)?;
     let mut input = InputBuffer::new();
+    let mut buffer = [0u8; 4 << 10];
     loop {
-        socket.write_all(&output).map_err(|_| Failure::Protocol)?;
+        write_all_until(socket, &output, until, Failure::Protocol)?;
         output = loop {
             match handshake.feed(&mut input).map_err(reason)? {
-                Socks5Progress::NeedMore => input.extend(&read(socket, until, Failure::Protocol)?),
+                Socks5Progress::NeedMore => input.extend(read_into(socket, &mut buffer, until, Failure::Protocol)?),
                 Socks5Progress::Send(bytes) => break bytes,
                 Socks5Progress::Connected => return Ok(()),
             }
@@ -126,9 +155,10 @@ fn tunnel(socket: &mut TcpStream, login: Option<Socks5Auth>, address: SocketAddr
 }
 
 fn ask(socket: &mut TcpStream, mut question: Question, until: Instant, closed: Failure) -> Result<Instant, Failure> {
+    let mut buffer = [0u8; 4 << 10];
     loop {
-        socket.write_all(&question.transport.take_outgoing()).map_err(|_| closed)?;
-        if question.feed(&read(socket, until, closed)?)? {
+        write_all_until(socket, &question.transport.take_outgoing(), until, closed)?;
+        if question.feed(read_into(socket, &mut buffer, until, closed)?)? {
             return Ok(Instant::now());
         }
     }
@@ -201,4 +231,22 @@ fn carry(network: &Network, door: &Door, mut question: Question, until: Instant)
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn write_all_until_times_out_when_peer_stops_reading() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut client = TcpStream::connect(addr).unwrap();
+        let _stalled_peer = listener.accept().unwrap().0;
+        let payload = vec![0x5au8; 8 << 20];
+        let until = Instant::now() + Duration::from_millis(60);
+        let result = write_all_until(&mut client, &payload, until, Failure::Protocol);
+        assert_eq!(result, Err(Failure::Silent));
+    }
 }
