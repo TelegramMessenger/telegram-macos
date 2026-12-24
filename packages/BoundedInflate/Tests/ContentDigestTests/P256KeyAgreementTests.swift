@@ -39,6 +39,37 @@ final class P256KeyAgreementTests: XCTestCase {
         }
     }
 
+    func testAgreesForEveryDigitOfTheScalar() throws {
+        let rising = String(repeating: "0123456789abcdef", count: 4), falling = String(repeating: "fedcba9876543210", count: 4)
+        let first = ("d8cd12ea5c67f2f8a00c1124893edcfa6754c4d6cede6be13bdf2295c810a97f", "a5a89d2d2a360c0ca9a4d6c7c9ed4b28d3e199d6627f2e696d689c310a5b0f48")
+        let second = ("557b119063cf7ca9f131b4c4e36917e9b2c53f9799a2007e7bfec044be1ed541", "04197a1dc8a7f1430b8778c2904d448c7654b9dbb19d7190e49fe271537ca49e")
+        try check(rising, first.0, first.1, second.0, second.1, "ea02474f30463aec881615af76abb4d32f982066fc37576a15e7bfc395921ff2")
+        try check(falling, second.0, second.1, first.0, first.1, "ea02474f30463aec881615af76abb4d32f982066fc37576a15e7bfc395921ff2")
+        let sparse = try XCTUnwrap(P256KeyAgreement(scalar: bytes("f" + String(repeating: "0", count: 63))))
+        XCTAssertEqual(sparse.x, bytes("03312db942a865b89af41a5ce58fa00339902e0c0a9f9b846414d65d3c119eff"))
+        XCTAssertEqual(sparse.y, bytes("6e3eda646b3724df104eea317809e86f0aec59db5f515585fe95a3a9f8b1b950"))
+    }
+
+    func testFieldKeepsItsLawsNearThePrime() throws {
+        let words = ["0000000000000000", "0000000000000001", "00000000ffffffff", "0000000100000000", "ffffffff00000000", "ffffffffffffffff"]
+        var values: [P256Field] = []
+        for high in words { for middle in words { for low in words {
+            if let value = P256Field(bytes: bytes(high + middle + middle + low)) { values.append(value) }
+        } } }
+        let last = try XCTUnwrap(P256Field(bytes: bytes(String(prime.dropLast()) + "e")))
+        XCTAssertNil(P256Field(bytes: bytes(prime)))
+        XCTAssertEqual(last + .one, .zero)
+        XCTAssertEqual(P256Field.zero - .one, last)
+        for (value, other) in zip(values, values.reversed()) {
+            XCTAssertEqual(value.squared, value * value)
+            XCTAssertEqual((value + other).squared, value.squared + other.squared + value * other + other * value)
+            XCTAssertEqual((value + other) * (value - other), value.squared - other.squared)
+            XCTAssertEqual(value * last, .zero - value)
+            XCTAssertEqual(value * value.inverse, value == .zero ? .zero : .one)
+            XCTAssertEqual(P256Field(bytes: value.bytes), value)
+        }
+    }
+
     func testRefusesPointsOutsideTheCurve() throws {
         let key = P256KeyAgreement.ephemeral(), peer = P256KeyAgreement.ephemeral(), zero = [UInt8](repeating: 0, count: 32)
         XCTAssertEqual(key.sharedSecret(x: peer.x, y: peer.y)?.bytes, peer.sharedSecret(x: key.x, y: key.y)?.bytes)
