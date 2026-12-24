@@ -69,7 +69,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@CBEPX](https://github.com/CBEPX) | 660 | Legend | 9 | 5 | 9 |
 | 31 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
 | 32 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 33 | [@Jevga22](https://github.com/Jevga22) | 620 | Legend | 20 | 6 | 57 |
+| 33 | [@Jevga22](https://github.com/Jevga22) | 632 | Legend | 21 | 6 | 57 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 35 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
