@@ -406,9 +406,51 @@ private struct UnavailableWindowsSystemProxyHost: WindowsSystemProxyHost {
 
 #if os(Windows)
 private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
-    private final class ProxyResolverContext: @unchecked Sendable {
+    private final class ProxyResolverWaiter: @unchecked Sendable {
         let semaphore = DispatchSemaphore(value: 0)
         var succeeded = false
+    }
+
+    private final class ProxyResolverRegistry: @unchecked Sendable {
+        static let shared = ProxyResolverRegistry()
+
+        private let lock = NSLock()
+        private var nextID: UInt = 1
+        private var waiters: [UInt: ProxyResolverWaiter] = [:]
+
+        func register(_ waiter: ProxyResolverWaiter) -> DWORD_PTR {
+            lock.lock()
+            defer { lock.unlock() }
+            var id = nextID
+            nextID &+= 1
+            if nextID == 0 {
+                nextID = 1
+            }
+            while waiters[id] != nil {
+                id &+= 1
+                if id == 0 {
+                    id = 1
+                }
+            }
+            waiters[id] = waiter
+            return DWORD_PTR(id)
+        }
+
+        func complete(id: DWORD_PTR, succeeded: Bool) {
+            let waiter: ProxyResolverWaiter?
+            lock.lock()
+            waiter = waiters.removeValue(forKey: UInt(id))
+            lock.unlock()
+            guard let waiter else { return }
+            waiter.succeeded = succeeded
+            waiter.semaphore.signal()
+        }
+
+        func remove(id: DWORD_PTR) {
+            lock.lock()
+            _ = waiters.removeValue(forKey: UInt(id))
+            lock.unlock()
+        }
     }
 
     func currentUserProxyConfig() -> SystemProxySettings? {
@@ -503,30 +545,22 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
         defer { _ = WinHttpCloseHandle(resolver) }
 
         let callback: WINHTTP_STATUS_CALLBACK = { _, rawContext, status, _, _ in
-            guard rawContext != 0,
-                  let pointer = UnsafeMutableRawPointer(bitPattern: UInt(rawContext)) else {
+            guard rawContext != 0 else {
                 return
             }
             if status == DWORD(WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE) {
-                let context = Unmanaged<ProxyResolverContext>.fromOpaque(pointer).takeRetainedValue()
-                context.succeeded = true
-                context.semaphore.signal()
+                ProxyResolverRegistry.shared.complete(id: rawContext, succeeded: true)
             } else if status == DWORD(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) {
-                let context = Unmanaged<ProxyResolverContext>.fromOpaque(pointer).takeRetainedValue()
-                context.succeeded = false
-                context.semaphore.signal()
+                ProxyResolverRegistry.shared.complete(id: rawContext, succeeded: false)
             }
         }
 
-        let previousCallback = WinHttpSetStatusCallback(
+        _ = WinHttpSetStatusCallback(
             resolver,
             callback,
             DWORD(WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE) | DWORD(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR),
             0
         )
-        if let previousCallback, unsafeBitCast(previousCallback, to: Int.self) == -1 {
-            return nil
-        }
         defer {
             _ = WinHttpSetStatusCallback(
                 resolver,
@@ -553,26 +587,24 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                 options.dwFlags = flags
                 options.fAutoLogonIfChallenged = false
 
-                let context = ProxyResolverContext()
-                let unmanagedContext = Unmanaged.passRetained(context)
-                let contextValue = DWORD_PTR(UInt(bitPattern: unmanagedContext.toOpaque()))
+                let waiter = ProxyResolverWaiter()
+                let contextID = ProxyResolverRegistry.shared.register(waiter)
+                defer { ProxyResolverRegistry.shared.remove(id: contextID) }
+
                 let requestStatus = WinHttpGetProxyForUrlEx(
                     resolver,
                     urlPointer,
                     &options,
-                    contextValue
+                    contextID
                 )
 
                 if requestStatus == DWORD(ERROR_IO_PENDING) {
-                    context.semaphore.wait()
-                    guard context.succeeded else {
+                    let waitResult = waiter.semaphore.wait(timeout: .now() + .seconds(30))
+                    guard waitResult == .success, waiter.succeeded else {
                         return nil
                     }
-                } else {
-                    unmanagedContext.release()
-                    guard requestStatus == DWORD(ERROR_SUCCESS) else {
-                        return nil
-                    }
+                } else if requestStatus != DWORD(ERROR_SUCCESS) {
+                    return nil
                 }
 
                 var proxyResult = WINHTTP_PROXY_RESULT()
@@ -598,11 +630,12 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
         }
 
-        let entries = UnsafeBufferPointer(start: entriesPointer, count: Int(proxyResult.cEntries))
+        let count = Int(proxyResult.cEntries)
         var formattedEntries: [String] = []
-        formattedEntries.reserveCapacity(entries.count)
+        formattedEntries.reserveCapacity(count)
 
-        for entry in entries {
+        for index in 0..<count {
+            let entry = entriesPointer[index]
             if entry.fBypass.boolValue || !entry.fProxy.boolValue {
                 formattedEntries.append("DIRECT")
                 continue
