@@ -73,8 +73,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 35 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 36 | [@TinyFrontier](https://github.com/TinyFrontier) | 764 | Legend | 13 | 8 | – |
-| 37 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 38 | [@v0id-core](https://github.com/v0id-core) | 739 | Legend | 31 | 6 | 16 |
+| 37 | [@v0id-core](https://github.com/v0id-core) | 764 | Legend | 32 | 6 | 16 |
+| 38 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
 | 40 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 41 | [@shttrkk](https://github.com/shttrkk) | 674 | Legend | 24 | 7 | 21 |
