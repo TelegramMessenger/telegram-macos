@@ -83,6 +83,15 @@ final class WindowsH264EncoderTests: XCTestCase {
         }
     }
 
+    func testOnlyHighProfilesDescribeTheirSamples() throws {
+        for (profile, samples) in [(66, []), (77, []), (88, []), (100, [0xFD, 0xF8, 0xF8, 0]), (110, [0xFD, 0xF8, 0xF8, 0])] as [(UInt8, [UInt8])] {
+            let sequence = [103, profile, 0, 30, 172, 43]
+            let stream = try XCTUnwrap(WindowsH264Stream(header: [0, 0, 1] + sequence + [0, 0, 1] + Self.picture))
+            let expected = [1, profile, 0, 30, 0xFF, 0xE1, 0, 6] + sequence + [1, 0, 4] + Self.picture + samples
+            XCTAssertEqual([UInt8](stream.decoderConfiguration(look: .init())), expected)
+        }
+    }
+
     func testAnUnknownHeaderIsPassedOnUnchanged() throws {
         for sequence in [[103, 77, 0, 30, 172, 43], [103, 100, 0, 30, 172], [103, 100, 0, 30, 0, 0, 0, 2], Self.sequence.dropLast(16) + [0x80]] as [[UInt8]] {
             let stream = try XCTUnwrap(WindowsH264Stream(header: [0, 0, 1] + sequence + [0, 0, 1] + Self.picture))
@@ -147,7 +156,7 @@ final class WindowsH264EncoderTests: XCTestCase {
         }
     }
 
-    func testAnInvalidatedEncoderStaysSilent() throws {
+    func testAnInvalidatedEncoderDropsEveryWaitingFrameOnce() throws {
         session.delay = 2
         let encoder = try encoder()
         for index in 0 ..< 2 { try encode(Int64(index), with: encoder) }
@@ -155,6 +164,6 @@ final class WindowsH264EncoderTests: XCTestCase {
         encoder.invalidate()
         XCTAssertFalse(try encode(5, with: encoder))
         encoder.finish()
-        XCTAssertEqual(received, [])
+        XCTAssertEqual(received, [.dropped, .dropped])
     }
 }

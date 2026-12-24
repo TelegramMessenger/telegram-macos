@@ -126,7 +126,10 @@ public final class WindowsH264Encoder: PlatformH264Encoder {
         }
     }
 
-    public func invalidate() { lock.withLock { state = .invalidated } }
+    public func invalidate() {
+        lock.withLock { state = .invalidated }
+        queue.async { self.answerAll(.dropped) }
+    }
 
     private var current: State { lock.withLock { state } }
 
@@ -134,7 +137,7 @@ public final class WindowsH264Encoder: PlatformH264Encoder {
         switch current {
         case .open, .finished: break
         case .failed: return completion(.failed)
-        case .invalidated: return waiting = [:]
+        case .invalidated: return completion(.dropped)
         }
         if decoderConfiguration == nil { decoderConfiguration = stream.decoderConfiguration(look: buffer.sample.frame.look) }
         waiting[buffer.time] = (buffer.ticks, completion)

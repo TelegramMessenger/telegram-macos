@@ -8,6 +8,8 @@ public struct WindowsH264Stream {
         static let delimiter: UInt8 = 9
     }
 
+    private static let highProfiles: Set<UInt8> = [100, 110, 122, 144]
+
     private let sequence: [UInt8]
     private let picture: [UInt8]
 
@@ -22,7 +24,8 @@ public struct WindowsH264Stream {
     public func decoderConfiguration(look: PlatformVideoFrame.Look) -> Data {
         let sequence = WindowsH264Sequence(sequence)?.unit(look: look) ?? sequence
         func sized(_ unit: [UInt8]) -> [UInt8] { [UInt8(unit.count >> 8), UInt8(unit.count & 0xFF)] + unit }
-        return Data([1] + sequence[1 ... 3] + [0xFF, 0xE1] + sized(sequence) + [1] + sized(picture) + [0xFD, 0xF8, 0xF8, 0])
+        let samples: [UInt8] = Self.highProfiles.contains(sequence[1]) ? [0xFD, 0xF8, 0xF8, 0] : []
+        return Data([1] + sequence[1 ... 3] + [0xFF, 0xE1] + sized(sequence) + [1] + sized(picture) + samples)
     }
 
     public static func lengthPrefixed(_ stream: [UInt8]) -> Data {
