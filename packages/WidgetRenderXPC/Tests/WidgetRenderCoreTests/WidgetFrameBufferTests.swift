@@ -57,7 +57,7 @@ final class WidgetFrameBufferTests: XCTestCase {
         let targets = Targets()
         weak var partial: Surface?
         var attempts = 0
-        let buffers = WidgetFrameBuffers(targets: targets) { width, height -> Surface? in
+        let buffers = WidgetFrameBuffers(targets: targets) { width, height -> WidgetSurfaceStorage? in
             attempts += 1
             guard attempts != 4 else { return nil }
             let surface = Surface(width, height)
@@ -92,7 +92,7 @@ final class WidgetFrameBufferTests: XCTestCase {
 
     func testDelayedFrameKeepsOnlyItsBudgetUntilCompletion() throws {
         let targets = Targets()
-        let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
+        let buffers = WidgetFrameBuffers(targets: targets) { Surface($0, $1) }
         let width = 4096, height = 16384
         weak let held = buffers.resize(pixelWidth: width, pixelHeight: height).first?.1
         XCTAssertNotNil(held)
@@ -122,10 +122,10 @@ final class WidgetFrameBufferTests: XCTestCase {
 
     func testBusyAndUnfinishedFramesStayUnavailableAcrossAcknowledgements() throws {
         let targets = Targets()
-        let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
-        let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface)
+        let buffers = WidgetFrameBuffers(targets: targets) { Surface($0, $1) }
+        let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface as? Surface)
         first.busy = true
-        XCTAssertEqual(buffers.free { $0.surface.busy }, 1)
+        XCTAssertEqual(buffers.free { ($0.surface as? Surface)?.busy == true }, 1)
         first.busy = false
         targets.deferFrame = true
         let done = expectation(description: "Older frame")
@@ -145,7 +145,7 @@ final class WidgetFrameBufferTests: XCTestCase {
 
     func testClearAndFenceFailuresLeaveRedrawPending() {
         let targets = Targets()
-        let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
+        let buffers = WidgetFrameBuffers(targets: targets) { Surface($0, $1) }
         _ = buffers.resize(pixelWidth: 8, pixelHeight: 8)
         XCTAssertTrue(buffers.clear(0) { _ in XCTFail(); return false })
         targets.cleared = false

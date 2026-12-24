@@ -67,6 +67,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         guard let content = content as? PlatformHost else { return nil }
         return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
     }
+    public func makeRemoteWidgetView(width: CGFloat) -> PlatformRemoteWidgetView? { RemoteWidgetView.make(width: width) }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
     public func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { MacH264Encoder(configuration: configuration) }
     public func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { MacVideoEncoder(configuration) }

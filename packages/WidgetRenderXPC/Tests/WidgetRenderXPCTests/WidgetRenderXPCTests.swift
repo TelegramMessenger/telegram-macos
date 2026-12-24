@@ -778,7 +778,7 @@ final class WidgetRenderXPCTests: XCTestCase {
     }
 
     private func shownColor(_ renderer: RemoteWidgetRenderer, atDocumentY y: CGFloat) -> (red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8)? {
-        guard let surface = renderer.shownSurface else {
+        guard let surface = renderer.shownSurface as? IOSurface else {
             return nil
         }
         let row = Int(((y - renderer.shownTop) * renderer.shownScale).rounded(.down))
@@ -921,7 +921,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         let renderer = RemoteWidgetRenderer(channels: stub.rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         let window = try XCTUnwrap(self.window)
-        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
+        let view = renderer.view
+        let surfaces = try XCTUnwrap(view.layer?.sublayers?.last)
         window.contentView?.addSubview(view)
         var requests: [String] = []
         var layouts: [CGSize] = []
@@ -951,7 +952,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         autoreleasepool {
             send([item, item, WidgetRemoteSurface(token: "2", rect: item.rect, active: true)])
             XCTAssertEqual(renderer.hostedSurfaces, [item])
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfaces)
             XCTAssertEqual(hosted?.zPosition, 0)
             XCTAssertEqual(hosted?.contentsScale, window.backingScaleFactor)
             item.x = 6
@@ -962,7 +963,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             XCTAssertEqual(active, [true, true, false, true])
             renderer.receiver.reset()
             XCTAssertTrue(spinMain(until: { renderer.surfaceResets == 1 }, timeout: 1))
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfaces)
             XCTAssertEqual(requests, ["1", "2"])
             send([])
             XCTAssertNil(hosted?.superlayer)
@@ -977,7 +978,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         renderer.surfaceLayer = nil
         XCTAssertEqual(layouts.last, .zero)
         XCTAssertTrue(renderer.hostedSurfaces.isEmpty)
-        XCTAssertTrue(view.surfaces.sublayers?.isEmpty ?? true)
+        XCTAssertTrue(surfaces.sublayers?.isEmpty ?? true)
         renderer.surfaceLayer = factory
         send([item])
         let count = layouts.count
@@ -1006,7 +1007,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             return token == "5" ? made : nil
         }
         XCTAssertTrue(spin(until: { renderer.hostedSurfaces.first?.rect == CGRect(x: 30, y: 40, width: 200, height: 100) }), "the service never reported the surface: \(renderer.hostedSurfaces)")
-        XCTAssertTrue(made.superlayer === (renderer.view as? RemoteWidgetView)?.surfaces, "the app's own layer hosts the surface")
+        XCTAssertTrue(made.superlayer === renderer.view.layer?.sublayers?.last, "the app's own layer hosts the surface")
         XCTAssertEqual(made.frame, CGRect(x: 30, y: 40, width: 200, height: 100))
         XCTAssertTrue(layouts.contains { $0.token == "5" && $0.size == CGSize(width: 200, height: 100) && $0.active })
 

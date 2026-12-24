@@ -134,8 +134,8 @@ final class WidgetFrameRingTests: XCTestCase {
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         let made = ring.resize(pixelWidth: 32, pixelHeight: 8)
         XCTAssertEqual(made.count, 2)
-        let first = try XCTUnwrap(made.first?.1.surface)
-        let second = try XCTUnwrap(made.last?.1.surface)
+        let first = try XCTUnwrap(made.first?.1.surface as? IOSurface)
+        let second = try XCTUnwrap(made.last?.1.surface as? IOSurface)
         XCTAssertNotNil(IOSurfaceCopyValue(first, kIOSurfaceColorSpace))
         XCTAssertEqual(first.lock(options: [], seed: nil), KERN_SUCCESS)
         XCTAssertTrue(SurfaceBytes.write(Data([1, 2, 3, 4]), to: first, at: 0))
@@ -173,7 +173,7 @@ final class WidgetFrameRingTests: XCTestCase {
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         weak let held = ring.resize(pixelWidth: 8, pixelHeight: 4).first?.1
         targets.draw = {
-            guard let surface = held?.surface else { return XCTFail() }
+            guard let surface = held?.surface as? IOSurface else { return XCTFail() }
             XCTAssertEqual(surface.lock(options: [], seed: nil), KERN_SUCCESS)
             XCTAssertTrue(SurfaceBytes.write(Data([10, 40, 90, 128]), to: surface, at: 0))
             XCTAssertEqual(surface.unlock(options: [], seed: nil), KERN_SUCCESS)
@@ -183,7 +183,7 @@ final class WidgetFrameRingTests: XCTestCase {
         var delivered: [Int] = []
         XCTAssertEqual(ring.render(root: targets) { frame in
             delivered.append(frame.number)
-            guard let surface = held?.surface else { return XCTFail() }
+            guard let surface = held?.surface as? IOSurface else { return XCTFail() }
             XCTAssertEqual(surface.lock(options: .readOnly, seed: nil), KERN_SUCCESS)
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: 4), Data([90, 10, 40, 128]))
             XCTAssertEqual(surface.unlock(options: .readOnly, seed: nil), KERN_SUCCESS)

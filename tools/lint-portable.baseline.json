@@ -1,6 +1,6 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 41,
+  "total": 37,
   "packages": {
     "AvatarEditorUI": 1,
     "BoundedInflate": 3,
@@ -16,8 +16,7 @@
     "MediaRecorder": 2,
     "OnDeviceSpeech": 1,
     "StoriesUI": 3,
-    "TelegramMedia": 2,
-    "WidgetRenderXPC": 4
+    "TelegramMedia": 2
   },
   "files": {
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/EditedAvatarVideoExport.swift": ["AVFoundation"],
@@ -56,22 +55,16 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": ["AVFoundation"],
     "packages/StoriesUI/Sources/StoriesUI/StoryVideoCollage.swift": ["AVFoundation"],
     "packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift": ["AVFoundation", "IOSurface"],
-    "packages/TelegramMedia/Sources/GIFPlayer/GIFPlayerView.swift": ["AVFoundation"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetFrameRing.swift": ["IOSurface"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": ["AppKit"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "IOSurface"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "IOSurface"]
+    "packages/TelegramMedia/Sources/GIFPlayer/GIFPlayerView.swift": ["AVFoundation"]
   },
-  "drawing_total": 4,
+  "drawing_total": 0,
   "drawing": {
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": {"types": 2},
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2}
   },
   "objc_total": 1,
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1380,
+  "apple_total": 1321,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -327,10 +320,6 @@
     "packages/WalletUI/Sources/WalletUI/WalletCollectiblePlayback.swift": 2,
     "packages/WalletUI/Sources/WalletUI/WalletLottieLayer.swift": 2,
     "packages/WebAppUI/Sources/WebAppUI/WebappBrowserSession.swift": 1,
-    "packages/WebAppUI/Sources/WebAppUI/WebpageModalSession.swift": 1,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetFrameRing.swift": 11,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": 12,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": 17,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": 19
+    "packages/WebAppUI/Sources/WebAppUI/WebpageModalSession.swift": 1
   }
 }

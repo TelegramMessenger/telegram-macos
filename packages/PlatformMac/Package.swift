@@ -103,6 +103,7 @@ let package = Package(
                 "PlatformColorMac",
                 "PlatformFormulaMac",
                 "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),

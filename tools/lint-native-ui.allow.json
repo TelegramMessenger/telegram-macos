@@ -6,6 +6,7 @@
     {"path": "packages/PlatformMac/Sources/PlatformMac/Glass/MacGlassGroup.swift", "moved": true, "reason": "Owner 2026-12-20: liquid glass moves from LoomNative into PlatformMac as a one-time exception; LoomNative loses the same classes"},
     {"path": "packages/PlatformMac/Sources/PlatformMac/Glass/MacGlassSurface.swift", "moved": true, "reason": "Owner 2026-12-20: liquid glass moves from LoomNative into PlatformMac as a one-time exception; LoomNative loses the same classes"},
     {"path": "packages/PlatformMac/Sources/PlatformMac/MacWebView.swift", "moved": true, "reason": "Owner 2026-12-23: one-time exception for #2539; the Mac engine of the portable web view creates the WKWebView that WebAppUI created before"},
+    {"path": "packages/PlatformMac/Sources/PlatformMac/MacRemoteWidgetView.swift", "moved": true, "reason": "#1542: moves RemoteWidgetView from WidgetRenderXPC into PlatformMac behind PlatformRemoteWidgetView; WidgetRenderXPC loses the same class"},
     {"path": "packages/*XPC/", "reason": "XPC client and render code: hands the app bounded, validated results"},
     {"path": "Telegram-Mac/", "patterns": ["appkit-import", "appkit-value", "cg-drawing"], "reason": "the app target is the platform layer: launch, hook installers and AppKit bridges"},
     {"path": "TelegramShare/", "patterns": ["appkit-import", "appkit-value", "cg-drawing"], "reason": "the share extension is its own AppKit process: it boots the account and the passcode check and hosts its Loom documents without the app's hosts"},

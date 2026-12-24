@@ -1,19 +1,15 @@
-import BoundedMemory
 import WidgetRenderCore
-import WidgetRenderNative
 @_spi(WidgetRenderServer) import WidgetRenderXPC
 
 extension WidgetSurfaceAllocation {
     func clearFrame() -> Bool {
-        withLockedFrame { SurfaceBytes.zero($0) }
+        surface.zeroBytes()
     }
 }
 
 extension WidgetColorMatrix {
     func apply(to allocation: WidgetSurfaceAllocation) {
         guard WidgetSurfaceAllocation.acceptable(allocation.surface) else { return }
-        _ = allocation.withLockedFrame {
-            WRSurfaceApplyColorMatrix($0, coefficients, coefficients.count, Self.divisor)
-        }
+        _ = allocation.surface.applyColorMatrix(coefficients: coefficients, divisor: Self.divisor)
     }
 }

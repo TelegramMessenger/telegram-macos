@@ -173,7 +173,7 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
     var resizeAnchor: WidgetResizeAnchor?
     var selectedText: String? { return nil }
     var onTextSelectionChange: ((Bool) -> Void)?
-    var textSelectionColor: NSColor = .clear
+    var selectionColor: PlatformColor = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
 
     private let screen: LoomEmbeddedScreen?
@@ -244,7 +244,7 @@ protocol TwidgetRendering: AnyObject {
     var resizeAnchor: WidgetResizeAnchor? { get set }
     var selectedText: String? { get }
     var onTextSelectionChange: ((Bool) -> Void)? { get set }
-    var textSelectionColor: NSColor { get set }
+    var selectionColor: PlatformColor { get set }
     var colorMatrix: [Double]? { get set }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) { get }
     func setVisible(_ visible: Bool)
@@ -254,6 +254,10 @@ protocol TwidgetRendering: AnyObject {
 }
 
 extension RemoteWidgetRenderer: TwidgetRendering {
+    var selectionColor: PlatformColor {
+        get { textSelectionColor }
+        set { textSelectionColor = newValue }
+    }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
         return (framesShown, 0, 0, 0)
     }

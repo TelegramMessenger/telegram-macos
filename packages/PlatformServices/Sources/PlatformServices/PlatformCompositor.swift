@@ -40,12 +40,16 @@ public protocol PlatformCompositor: AnyObject {
     func beforeCommit(_ body: @escaping () -> Void)
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool
     func setPaused(_ paused: Bool, for host: PlatformHost)
+    func makeWidgetSurface(width: Int, height: Int, pixelFormat: UInt32) -> PlatformWidgetFrameSurface?
+    func makeBGRASnapshotImage(data: Data, width: Int, height: Int, bytesPerRow: Int, size: CGSize) -> AnyObject?
 }
 
 public extension PlatformCompositor {
     var layerTargets: PlatformLayerTargets? { nil }
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool { rects.isEmpty }
     func setPaused(_ paused: Bool, for host: PlatformHost) {}
+    func makeWidgetSurface(width: Int, height: Int, pixelFormat: UInt32) -> PlatformWidgetFrameSurface? { nil }
+    func makeBGRASnapshotImage(data: Data, width: Int, height: Int, bytesPerRow: Int, size: CGSize) -> AnyObject? { nil }
 
     @discardableResult func batch<T>(animated: Bool? = nil, _ body: () throws -> T) rethrows -> T {
         begin(animated: animated)

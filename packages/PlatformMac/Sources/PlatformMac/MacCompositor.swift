@@ -1,4 +1,5 @@
 import AppKit
+import IOSurface
 import PlatformServices
 
 final class MacCompositor: PlatformCompositor {
@@ -45,6 +46,19 @@ final class MacCompositor: PlatformCompositor {
             layer.beginTime = 0
             layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - pausedAt
         }
+    }
+
+    func makeWidgetSurface(width: Int, height: Int, pixelFormat: UInt32) -> PlatformWidgetFrameSurface? {
+        IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: pixelFormat])
+    }
+
+    func makeBGRASnapshotImage(data: Data, width: Int, height: Int, bytesPerRow: Int, size: CGSize) -> AnyObject? {
+        guard let provider = CGDataProvider(data: data as CFData), let space = widgetSRGBColorSpace,
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                  bytesPerRow: bytesPerRow, space: space,
+                                  bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)],
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return NSImage(cgImage: image, size: size)
     }
 }
 
