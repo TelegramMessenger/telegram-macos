@@ -1,5 +1,6 @@
 import Foundation
 import LoomTools
+import StudioCore
 
 public final class StudioEditorAdapter: StudioEditorSurface {
     public weak var editor: LoomEditorView?

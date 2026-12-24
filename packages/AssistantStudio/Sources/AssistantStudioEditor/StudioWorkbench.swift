@@ -1,3 +1,4 @@
+import AssistantStudio
 import Foundation
 import LoomCompiler
 import LoomCore
@@ -16,32 +17,26 @@ public final class StudioWorkbench {
     public private(set) weak var editor: LoomEditorView?
     private let captureImages: StudioFileImages
 
-    static let placeholderPath = "assistant:start"
-    static let placeholder = #"""
-    VStack(spacing: 10, alignment: .leading) {
-        Text("No project yet").font(size: 20, weight: .semibold)
-        Text("Click the AI Assistant button in the toolbar to describe a plugin, or open the Plugin tab in the bottom panel to pick a starter.").font(size: 13).color(.secondary).fillWidth()
-    }.padding(24).fillWidth()
-    """#
-
     public init(studio: AssistantStudio, model: StudioModel, projectID: String? = nil) {
         self.studio = studio
         session = StudioDeveloperSession(studio: studio, model: model, projectID: projectID)
         pluginPanel = StudioPluginPanel(session: session)
         bubble = StudioFloatingBubble(session: session)
         captureImages = StudioFileImages(directory: studio.environment.renderDirectory)
+        pluginPanel.view.setAccessibilityIdentifier("developer.pluginPanel")
+        bubble.view.setAccessibilityIdentifier("assistant.floatingBubble")
         adapter.onShow = { [weak self] path, text in self?.show(path: path, text: text) }
     }
 
     public func configuration() -> LoomEditorConfiguration {
-        var config = fileConfiguration(session.projectID == nil ? Self.placeholderPath : session.currentPath)
+        var config = fileConfiguration(session.projectID == nil ? StudioDeveloperSession.placeholderPath : session.currentPath)
         config.attach = { [self] editor in self.attach(editor) }
         return config
     }
 
     public func attach(_ editor: LoomEditorView) {
         self.editor = editor
-        adapter.attach(editor, path: session.projectID == nil ? Self.placeholderPath : session.currentPath)
+        adapter.attach(editor, path: session.projectID == nil ? StudioDeveloperSession.placeholderPath : session.currentPath)
         editor.setPluginPanel(pluginPanel.view)
         editor.toolbarActions = makeToolbarActions(for: editor)
         editor.onCaptureDayNight = { [weak self] in
@@ -207,8 +202,8 @@ public final class StudioWorkbench {
 
     public func fileConfiguration(_ path: String, text explicit: String? = nil) -> LoomEditorConfiguration {
         let themes: [(name: String, theme: LoomTheme)] = [("Day", .light), ("Night", .dark)]
-        guard let id = session.projectID, path != Self.placeholderPath else {
-            var config = LoomEditorConfiguration(title: "New Plugin", source: Self.placeholder, context: LoomUIContext(theme: .light, localize: { $0 }), themes: themes)
+        guard let id = session.projectID, path != StudioDeveloperSession.placeholderPath else {
+            var config = LoomEditorConfiguration(title: "New Plugin", source: StudioDeveloperSession.placeholder, context: LoomUIContext(theme: .light, localize: { $0 }), themes: themes)
             config.trust = .user
             return config
         }
