@@ -25,7 +25,7 @@ public extension PlatformServicing {
 
     func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
         guard (0...1).contains(quality), maximumPixelSize > 0, let image = image(nativeImage),
-              image.width <= (16 << 20) / image.height else { return nil }
+              image.height > 0, image.width <= (16 << 20) / image.height else { return nil }
         let ratio = min(1, Double(maximumPixelSize) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * ratio).rounded()))
         let height = max(1, Int((Double(image.height) * ratio).rounded()))

@@ -103,6 +103,15 @@ final class PlatformPictureDefaultsTests: XCTestCase {
         }
     }
 
+    func testAPictureTypeCanHandOverItsPixels() throws {
+        let buffer = try picture(33, 17)
+        let source = OwnPicture(buffer.image)
+        XCTAssertEqual(platform.image(source), buffer.image)
+        XCTAssertEqual(files(source, on: platform), files(buffer, on: platform))
+        XCTAssertEqual(platform.averageColor(of: source, in: .sRGB), platform.averageColor(of: buffer, in: .sRGB))
+        XCTAssertNotNil(platform.pictures.picture(ofNative: source))
+    }
+
     func testAPlatformKeepsItsOwnVersion() throws {
         let own: PlatformServicing = OwnEncoderPlatform(), source = try picture(3, 2)
         XCTAssertEqual(own.imageData(source, typeIdentifier: "public.png"), Data([1]))
@@ -111,6 +120,12 @@ final class PlatformPictureDefaultsTests: XCTestCase {
         XCTAssertEqual(own.jpegData(source, quality: 0.5, preservingColorProfile: true), platform.jpegData(source, quality: 0.5, preservingColorProfile: true))
         XCTAssertEqual(own.tiffData(source), platform.tiffData(source))
     }
+}
+
+private final class OwnPicture: PlatformImageSource {
+    let platformImage: PlatformImage
+
+    init(_ platformImage: PlatformImage) { self.platformImage = platformImage }
 }
 
 private protocol ForwardingPlatform: PlatformServicing {
