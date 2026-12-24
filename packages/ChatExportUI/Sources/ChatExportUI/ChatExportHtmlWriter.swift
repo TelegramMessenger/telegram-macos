@@ -153,6 +153,7 @@ final class ChatExportHtmlWriter {
         ])
         try write(header)
         lastAuthorId = nil
+        lastDayKey = ""
     }
 
     private func closePage(hasNext: Bool) throws {

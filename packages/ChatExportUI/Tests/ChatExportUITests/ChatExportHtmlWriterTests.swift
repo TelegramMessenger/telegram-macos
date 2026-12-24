@@ -70,6 +70,29 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(second.contains("<a href=\"messages.html#go_to_message1\">this message</a>"))
     }
 
+    func testEveryPageShowsTheDateOfItsFirstMessage() throws {
+        let directory = try makeDirectory()
+        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
+        var message = ExportMessageModel(
+            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
+            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
+        )
+        try writer.begin()
+        for id in 1 ... 5 {
+            message.id = Int32(id)
+            try writer.appendMessage(message)
+        }
+        _ = try writer.finish()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMMM yyyy"
+        let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
+
+        for name in ["messages.html", "messages2.html", "messages3.html"] {
+            let page = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertEqual(page.components(separatedBy: "\n\(date)\n").count, 2, name)
+        }
+    }
+
     func testAnimatedStickersShowTheirPreviewImage() throws {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
         try writer.begin()

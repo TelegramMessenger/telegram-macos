@@ -1,8 +1,7 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 45,
+  "total": 44,
   "packages": {
-    "AIAssistantUI": 1,
     "AvatarEditorUI": 1,
     "BoundedInflate": 3,
     "CallVideoLayer": 1,
@@ -22,7 +21,6 @@
     "WidgetRenderXPC": 4
   },
   "files": {
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": ["Darwin"],
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/EditedAvatarVideoExport.swift": ["AVFoundation"],
     "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": ["IOSurface"],
     "packages/BoundedInflate/Sources/ContentDigest/AES256.swift": ["CommonCrypto"],

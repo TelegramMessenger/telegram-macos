@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import LoomCore; import LoomUI
 
@@ -38,7 +37,7 @@ struct AIDuckRemoteEndpoint {
     var socketPath: () -> String
     var isTrusted: (Int32) -> Bool
     var watch: (String, @escaping () -> Void) -> (() -> Void)?
-    var isSharedMemory: (Int32, Int) -> Bool = AIDuckRemote.isSharedMemory
+    var isSharedMemory: (Int32, Int) -> Bool = AIDuckLink.isSharedMemory
 }
 
 struct AIDuckRemotePipeline {
@@ -146,19 +145,14 @@ final class AIDuckRemote {
     static let firstHold: TimeInterval = 1
     static let longestHold: TimeInterval = 30
     static let beakReach: Float = 4
-    static let helloWait = 2
 
     private final class Connection {
-        let fd: Int32
-        let memory: NSData
-        let welcome: DuckWire.Welcome
+        let link: AIDuckLink
         var framer = DuckWire.Framer()
         var source: DispatchSourceRead?
 
-        init(fd: Int32, memory: NSData, welcome: DuckWire.Welcome) {
-            self.fd = fd
-            self.memory = memory
-            self.welcome = welcome
+        init(_ link: AIDuckLink) {
+            self.link = link
         }
     }
 
@@ -231,16 +225,6 @@ final class AIDuckRemote {
         case .displayP3:
             return CGColorSpace(name: CGColorSpace.displayP3)
         }
-    }
-
-    static func isSharedMemory(_ fd: Int32, _ bytes: Int) -> Bool {
-        var info = pshm_fdinfo()
-        let size = Int32(MemoryLayout<pshm_fdinfo>.size)
-        guard proc_pidfdinfo(getpid(), fd, PROC_PIDFDPSHMINFO, &info, size) == size else {
-            return false
-        }
-        let length = Int(info.pshminfo.pshm_stat.vst_size)
-        return length >= bytes && length <= bytes + DuckWire.maximumSlotPadding
     }
 
     static func saneBeak(_ beak: SIMD2<Float>?) -> SIMD2<Float>? {
@@ -356,20 +340,21 @@ final class AIDuckRemote {
         retry?.cancel()
         retry = nil
         let path = endpoint.socketPath()
-        guard !path.isEmpty, path.utf8.count < MemoryLayout.size(ofValue: sockaddr_un().sun_path) else {
+        guard AIDuckLink.canAddress(path) else {
             unusable("the socket path can't be used: \(path)")
             return
         }
-        var info = stat()
-        guard stat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFSOCK else {
+        guard AIDuckLink.isServed(path) else {
             wait(path: path, refused: false)
             return
         }
         connects += 1
-        switch AIDuckRemote.open(path: path, configuration: configuration, slots: pipeline.slots, endpoint: endpoint) {
-        case let .success(connection):
+        let hello = DuckWire.Hello(width: configuration.width, height: configuration.height, slots: pipeline.slots, colorSpace: configuration.space)
+        switch AIDuckLink.establish(path: path, hello: hello, isTrusted: endpoint.isTrusted, isSharedMemory: endpoint.isSharedMemory) {
+        case let .success(link):
+            let connection = Connection(link)
             self.connection = connection
-            let source = DispatchSource.makeReadSource(fileDescriptor: connection.fd, queue: queue)
+            let source = DispatchSource.makeReadSource(fileDescriptor: connection.link.fd, queue: queue)
             source.setEventHandler { [weak self, weak connection] in
                 guard let self, let connection else {
                     return
@@ -435,11 +420,9 @@ final class AIDuckRemote {
                     guard let self, self.phase == .waiting, self.wanted else {
                         return
                     }
-                    var info = stat()
-                    guard stat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFSOCK else {
-                        return
+                    if AIDuckLink.isServed(path) {
+                        self.connect()
                     }
-                    self.connect()
                 }
             }
         }
@@ -463,7 +446,7 @@ final class AIDuckRemote {
         }
         while let flight = pipeline.next() {
             let message = DuckWire.encode(.render(flight.request.wire(sequence: flight.sequence, slot: flight.slot, width: configuration.width, height: configuration.height)))
-            guard DuckWire.send(connection.fd, message) else {
+            guard DuckWire.send(connection.link.fd, message) else {
                 lost()
                 return
             }
@@ -500,9 +483,9 @@ final class AIDuckRemote {
             return
         }
         var descriptors: [Int32] = []
-        let count = DuckWire.receive(connection.fd, into: &connection.framer, descriptors: &descriptors)
+        let count = DuckWire.receive(connection.link.fd, into: &connection.framer, descriptors: &descriptors)
         guard count > 0, descriptors.isEmpty else {
-            descriptors.forEach { Darwin.close($0) }
+            descriptors.forEach { AIDuckLink.discard($0) }
             lost()
             return
         }
@@ -537,7 +520,7 @@ final class AIDuckRemote {
         case .ok:
             holds = 0
             holdUntil = 0
-            let space: DuckWire.ColorSpace = reply.converted && connection.welcome.converts ? configuration?.space ?? .sRGB : .sRGB
+            let space: DuckWire.ColorSpace = reply.converted && connection.link.welcome.converts ? configuration?.space ?? .sRGB : .sRGB
             if let source = AIDuckRemote.cgSpace(space) {
                 let target = configuration?.target.flatMap { AIDuckRemote.sameSpace(source, $0) ? nil : $0 }
                 image = AIDuckRemote.copyImage(reply, connection: connection, source: source, target: target)
@@ -583,25 +566,25 @@ final class AIDuckRemote {
 
     private static func release(_ connection: Connection) {
         if let source = connection.source {
-            let fd = connection.fd
+            let fd = connection.link.fd
             source.setCancelHandler {
-                Darwin.close(fd)
+                AIDuckLink.discard(fd)
             }
             source.cancel()
         } else {
-            Darwin.close(connection.fd)
+            AIDuckLink.discard(connection.link.fd)
         }
     }
 
     private static func copyImage(_ reply: DuckWire.Rendered, connection: Connection, source: LoomColorSpace, target: LoomColorSpace?) -> LoomPixelImage? {
-        let welcome = connection.welcome
+        let welcome = connection.link.welcome
         let bytes = reply.width * reply.height * 4
-        guard DuckWire.validSize(reply.width, reply.height), reply.slot >= 0, reply.slot < welcome.slots, bytes <= welcome.slotBytes, (reply.slot + 1) * welcome.slotBytes <= connection.memory.length else {
+        guard DuckWire.validSize(reply.width, reply.height), reply.slot >= 0, reply.slot < welcome.slots, bytes <= welcome.slotBytes, (reply.slot + 1) * welcome.slotBytes <= connection.link.memory.length else {
             return nil
         }
         let start = reply.slot * welcome.slotBytes
         var frame = Data(capacity: bytes)
-        frame.append(Data(referencing: connection.memory)[start ..< start + bytes])
+        frame.append(Data(referencing: connection.link.memory)[start ..< start + bytes])
         let image = makeImage(frame as CFData, width: reply.width, height: reply.height, space: source)
         guard let image, let target else {
             return image
@@ -616,132 +599,5 @@ final class AIDuckRemote {
             return nil
         }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-
-    enum OpenFailure: Error {
-        case socket
-        case untrusted
-        case handshake
-        case refused(DuckWire.WelcomeStatus)
-        case version(UInt16, UInt16)
-        case memory
-
-        var isRefusal: Bool {
-            switch self {
-            case .untrusted, .refused:
-                return true
-            default:
-                return false
-            }
-        }
-
-        var isPermanent: Bool {
-            switch self {
-            case .version, .refused(.unsupportedVersion):
-                return true
-            default:
-                return false
-            }
-        }
-
-        var text: String {
-            switch self {
-            case .socket:
-                return "no connection"
-            case .untrusted:
-                return "the socket is not served by Dictator"
-            case .handshake:
-                return "no valid answer to hello"
-            case let .refused(status):
-                return "refused (\(status))"
-            case let .version(oldest, newest):
-                return "Dictator speaks versions \(oldest)...\(newest), Telegram speaks \(DuckWire.version)"
-            case .memory:
-                return "the shared memory isn't usable"
-            }
-        }
-    }
-
-    private static func open(path: String, configuration: Configuration, slots: Int, endpoint: AIDuckRemoteEndpoint) -> Result<Connection, OpenFailure> {
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            return .failure(.socket)
-        }
-        var noSignal: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        let pathBytes = Array(path.utf8)
-        guard pathBytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
-            Darwin.close(fd)
-            return .failure(.socket)
-        }
-        memcpy(&address.sun_path, pathBytes + [0], pathBytes.count + 1)
-        let connected = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
-        }
-        guard connected == 0 else {
-            Darwin.close(fd)
-            return .failure(.socket)
-        }
-        guard endpoint.isTrusted(fd) else {
-            Darwin.close(fd)
-            return .failure(.untrusted)
-        }
-        var wait = timeval(tv_sec: helloWait, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-        var sendWait = timeval(tv_sec: 1, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendWait, socklen_t(MemoryLayout<timeval>.size))
-        let hello = DuckWire.Hello(width: configuration.width, height: configuration.height, slots: slots, colorSpace: configuration.space)
-        guard DuckWire.send(fd, DuckWire.encode(.hello(hello))) else {
-            Darwin.close(fd)
-            return .failure(.handshake)
-        }
-        var framer = DuckWire.Framer()
-        var descriptors: [Int32] = []
-        var welcome: DuckWire.Welcome?
-        var broken = false
-        while welcome == nil, !broken {
-            if let message = framer.next() {
-                if case let .welcome(value) = message {
-                    welcome = value
-                } else {
-                    broken = true
-                }
-            } else if framer.broken || DuckWire.receive(fd, into: &framer, descriptors: &descriptors) <= 0 || descriptors.count > 1 {
-                broken = true
-            }
-        }
-        let fail = { (reason: OpenFailure) -> Result<Connection, OpenFailure> in
-            descriptors.forEach { Darwin.close($0) }
-            Darwin.close(fd)
-            return .failure(reason)
-        }
-        guard let welcome, !broken else {
-            return fail(.handshake)
-        }
-        guard welcome.status == .ok else {
-            return fail(welcome.status == .unsupportedVersion ? .version(welcome.oldest, welcome.version) : .refused(welcome.status))
-        }
-        let pixels = configuration.width * configuration.height * 4
-        guard welcome.version == DuckWire.version else {
-            return fail(.version(welcome.oldest, welcome.version))
-        }
-        guard welcome.slots == slots, welcome.width == configuration.width, welcome.height == configuration.height, welcome.slotBytes >= pixels, welcome.slotBytes <= pixels + DuckWire.maximumSlotPadding, descriptors.count == 1, framer.next() == nil, !framer.broken else {
-            return fail(.handshake)
-        }
-        let memory = descriptors[0]
-        let bytes = welcome.slots * welcome.slotBytes
-        var info = stat()
-        guard fstat(memory, &info) == 0, (info.st_mode & S_IFMT) != S_IFDIR, endpoint.isSharedMemory(memory, bytes), let mapped = mmap(nil, bytes, PROT_READ, MAP_SHARED, memory, 0), mapped != MAP_FAILED else {
-            return fail(.memory)
-        }
-        Darwin.close(memory)
-        var forever = timeval(tv_sec: 0, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))
-        let shared = NSData(bytesNoCopy: mapped, length: bytes, deallocator: { start, length in
-            _ = munmap(start, length)
-        })
-        return .success(Connection(fd: fd, memory: shared, welcome: welcome))
     }
 }
