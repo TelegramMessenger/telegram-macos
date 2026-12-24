@@ -12,6 +12,7 @@ final class MediaMovieExport {
     private let url: URL
     private let open: PlatformMovieOpener
     private let isCancelled: () -> Bool
+    var progress: (Double) -> Void = { _ in }
 
     init(_ url: URL, open: @escaping PlatformMovieOpener, isCancelled: @escaping () -> Bool) {
         (self.url, self.open, self.isCancelled) = (url, open, isCancelled)
@@ -69,6 +70,7 @@ final class MediaMovieExport {
                 if shown > range.start { next = try pictures.frame(at: shown) }
                 guard let stamp = (shown - range.start).time, write({ opened.append(next, at: stamp) }) else { return close(opened, at: nil, false) }
                 time = try pictures.time(after: shown)
+                progress(((time ?? range.end) - range.start).seconds / range.duration.seconds)
                 guard try write(mix, until: time ?? range.end, to: opened) else { return close(opened, at: nil, false) }
             }
             guard try write(mix, until: range.end, to: opened) else { return close(opened, at: nil, false) }
