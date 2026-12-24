@@ -88,6 +88,7 @@ SUITES = [
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoriesUITests", "submodules": []},
+    {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "DataUsageUI", "suite": "DataUsageUITests", "submodules": [], "platform": "linux"},
     {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": [], "platform": "linux"},
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
