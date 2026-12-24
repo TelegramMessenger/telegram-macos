@@ -17,6 +17,8 @@ extension ClientSample {
     }
 
     static let forum = channel(11, "Layout Forum", .group(TelegramChannelGroupInfo(flags: [])), flags: [.isForum])
+    static let tabbed = channel(14, "Studio Tabs", .group(TelegramChannelGroupInfo(flags: [])), flags: [.isForum, .displayForumAsTabs])
+    static let merged = channel(15, "Garden Club", .group(TelegramChannelGroupInfo(flags: [])), flags: [.isForum])
     static let archived = [user(12, "Lena Voss"), user(13, "Paul Rey")].map(\.peer)
     static let pinnedTopic: Int64 = 2
     static let topics = [
@@ -25,6 +27,18 @@ extension ClientSample {
         Topic(id: 3, title: "Releases", icon: emoji, unread: 3, lines: [(1, 900, "The build for Friday is ready"), (-1, 880, "I will check it on Linux"), (3, 70, "Icons are sharp on a small screen now"), (1, 45, "Night colours are in too"), (1, 44, "Please try the search field")]),
         Topic(id: 4, title: "Bugs & fixes", color: 0xfb6f5f, unread: 2, isMuted: true, lines: [(4, 700, "The badge jumps when the number grows"), (3, 300, "Fixed, the width is measured first"), (4, 280, "Confirmed, it stays in place")]),
         Topic(id: 5, title: "Ideas", color: 0xcb86db, isMine: true, lines: [(-1, 2100, "Collect sketches here"), (2, 2000, "A calmer empty state would help")]),
+    ]
+    static let tabbedTopics = [
+        Topic(id: 1, title: "General", lines: [(0, 3400, "Welcome to the studio"), (2, 640, "The room is booked for Thursday"), (-1, 630, "Thank you, I will bring the prints")]),
+        Topic(id: 2, title: "Posters", color: 0xffd67e, lines: [(3, 2900, "The first sheet is at the printer"), (-1, 2890, "How does the blue look?"), (3, 620, "A little darker than on the screen"), (3, 619, "I will ask for another proof")]),
+        Topic(id: 3, title: "Typefaces", icon: emoji, unread: 2, lines: [(1, 1500, "The narrow cut is ready to try"), (4, 610, "Numbers line up now"), (1, 520, "The new weights are uploaded")]),
+        Topic(id: 4, title: "Photo walks", color: 0xfb6f5f, unread: 1, isMuted: true, lines: [(4, 2400, "Meeting at the bridge at nine"), (2, 510, "Bring a wide lens")]),
+        Topic(id: 5, title: "Supplies", color: 0xcb86db, isMine: true, lines: [(-1, 1900, "Paper and ink go on this list"), (0, 615, "We are out of matte paper")]),
+    ]
+    static let mergedTopics = [
+        Topic(id: 1, title: "General", lines: [(1, 4100, "Spring starts on Saturday"), (-1, 4080, "I am in"), (3, 760, "The shed has a new lock")]),
+        Topic(id: 2, title: "Seeds", color: 0x8eee98, lines: [(4, 3900, "Who still needs tomatoes?"), (0, 780, "Two bags of beans are left"), (-1, 750, "I will take one")]),
+        Topic(id: 3, title: "Watering", unread: 1, lines: [(2, 3600, "My week is the second one"), (2, 745, "The hose is fixed"), (0, 740, "Then I will water on Friday")]),
     ]
 
     private static let neighbours: [(name: String, text: String)] = [
@@ -47,11 +61,11 @@ extension ClientSample {
             for thread in Set([nil, thread]) { transaction.closeHistoryRange(peerId: peer, threadId: thread, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1) }
         }
 
-        func keep(_ title: String, _ color: Int32, _ icon: Int64?, author: PeerId, created: Int32, last: Int32, _ topic: Topic? = nil) {
+        func keep(_ title: String, _ color: Int32, _ icon: Int64?, author: PeerId, created: Int32, last: Int32, read: Int32? = nil, _ topic: Topic? = nil) {
             let isMuted = topic?.isMuted == true, unread = topic?.unread ?? 0
             let settings = TelegramPeerNotificationSettings(muteState: isMuted ? .muted(until: Int32.max) : .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
             let data = MessageHistoryThreadData(creationDate: created, isOwnedByMe: topic?.isMine ?? true, author: author, info: EngineMessageHistoryThread.Info(title: title, icon: icon, iconColor: color),
-                                                incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: last - unread, maxKnownMessageId: last, maxOutgoingReadId: last, isClosed: topic?.isClosed == true, isHidden: false,
+                                                incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: read ?? last - unread, maxKnownMessageId: last, maxOutgoingReadId: last, isClosed: topic?.isClosed == true, isHidden: false,
                                                 notificationSettings: settings, isMessageFeeRemoved: false)
             guard let thread, let entry = CodableEntry(data) else { return }
             let summary = StoredMessageHistoryThreadInfo.Summary(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: isMuted ? Int32.max : nil, maxOutgoingReadId: last)
@@ -66,7 +80,7 @@ extension ClientSample {
 
     static func sort(_ transaction: Transaction, _ now: Int32, own: PeerId) {
         let quiet = neighbours.enumerated().map { user(Int64(20 + $0), $1.name).peer }
-        transaction.updatePeersInternal([forum] + archived + quiet) { $1 }
+        transaction.updatePeersInternal([forum, tabbed, merged] + archived + quiet) { $1 }
         let empty = MessageId(peerId: PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(0)), namespace: Namespaces.Message.Cloud, id: 1)
         transaction.replaceChatListHole(groupId: Namespaces.PeerGroup.archive, index: MessageIndex(id: empty, timestamp: Int32.max - 1), hole: nil)
         for (index, peer) in quiet.enumerated() {
@@ -79,26 +93,27 @@ extension ClientSample {
             chat.write([(1, own, minutes + 30, "Did the parcel arrive?", []), (2, peer.id, minutes, index == 0 ? "It is at the post office" : "Yes, thank you", []), (3, peer.id, minutes - 1, index == 0 ? "Bring your passport" : "All good", [])])
             chat.list(Namespaces.PeerGroup.archive, last: 3, unread: index == 0 ? 2 : 0)
         }
-        discuss(transaction, now, own: own)
+        discuss(transaction, now, own: own, in: forum.id, topics, pinned: pinnedTopic)
+        discuss(transaction, now, own: own, in: tabbed.id, tabbedTopics, pinned: pinnedTopic)
+        discuss(transaction, now, own: own, in: merged.id, mergedTopics)
+        transaction.updatePeerCachedData(peerIds: [merged.id]) { _, _ in CachedChannelData().withUpdatedViewForumAsMessages(.known(true)) }
     }
 
-    private static func discuss(_ transaction: Transaction, _ now: Int32, own: PeerId) {
-        var last = Int32(topics.count)
+    private static func discuss(_ transaction: Transaction, _ now: Int32, own: PeerId, in peerId: PeerId, _ topics: [Topic], pinned: Int64? = nil) {
+        let order = topics.flatMap { $0.lines.map(\.minutes) }.sorted(by: >), start = Int32(topics.count) + 1, end = start + Int32(order.count) - 1
         for topic in topics {
             func author(_ index: Int) -> PeerId { index < 0 ? own : people[index].peer.id }
             let first = topic.lines[0], created = TelegramMediaAction(action: .topicCreated(title: topic.title, iconColor: topic.color, iconFileId: topic.icon))
-            var lines: [(id: Int32, author: PeerId, minutes: Int32, text: String, media: [Media])] = topic.id == 1 ? [] : [(topic.id, author(first.author), first.minutes + 1, "", [created])]
-            for line in topic.lines {
-                last += 1
-                lines.append((last, author(line.author), line.minutes, line.text, []))
-            }
-            let writer = Writer(transaction: transaction, now: now, own: own, peer: forum.id, thread: Int64(topic.id))
+            var lines: [(id: Int32, author: PeerId, minutes: Int32, text: String, media: [Media])] = topic.id == 1 ? [] : [(topic.id, author(first.author), order[0] + Int32(topics.count) - topic.id + 1, "", [created])]
+            for line in topic.lines { lines.append((start + Int32(order.firstIndex(of: line.minutes) ?? 0), author(line.author), line.minutes, line.text, [])) }
+            let last = lines[lines.count - 1].id, read = lines[lines.count - 1 - Int(topic.unread)].id
+            let writer = Writer(transaction: transaction, now: now, own: own, peer: peerId, thread: Int64(topic.id))
             writer.write(lines)
-            writer.keep(topic.title, topic.color, topic.icon, author: author(first.author), created: now - first.minutes * 60, last: last, topic)
+            writer.keep(topic.title, topic.color, topic.icon, author: author(first.author), created: now - first.minutes * 60, last: last, read: read, topic)
         }
-        transaction.setPeerPinnedThreads(peerId: forum.id, threadIds: [pinnedTopic])
-        transaction.setPeerThreadCombinedState(peerId: forum.id, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: StoredPeerThreadCombinedState.Index(timestamp: 0, threadId: 1, messageId: 1)))
-        Writer(transaction: transaction, now: now, own: own, peer: forum.id).list(last: last, unread: topics.reduce(0) { $0 + $1.unread })
+        transaction.setPeerPinnedThreads(peerId: peerId, threadIds: pinned.map { [$0] } ?? [])
+        transaction.setPeerThreadCombinedState(peerId: peerId, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: StoredPeerThreadCombinedState.Index(timestamp: 0, threadId: 1, messageId: 1)))
+        Writer(transaction: transaction, now: now, own: own, peer: peerId).list(last: end, unread: topics.reduce(0) { $0 + $1.unread })
     }
 
     static func welcome(_ transaction: Transaction, _ peer: Peer) {

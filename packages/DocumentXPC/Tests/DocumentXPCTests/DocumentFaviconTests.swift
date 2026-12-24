@@ -35,8 +35,8 @@ final class DocumentFaviconTests: XCTestCase {
         let input = DocumentFaviconInput(data: svg, size: CGSize(width: 20, height: 20), scale: 2, allowSVG: true)
         let image = try XCTUnwrap(DocumentParser.renderFaviconSVG(input))
         XCTAssertEqual(image.size, input.size)
-        XCTAssertNotNil(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        XCTAssertFalse(image.representations.contains { $0 is NSPDFImageRep })
+        XCTAssertNotNil(image.raster())
+        XCTAssertNil(image.pageCount)
     }
 
     func testMalformedFaviconFailsAndFollowingSVGRecovers() throws {

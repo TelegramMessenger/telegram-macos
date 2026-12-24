@@ -42,6 +42,12 @@ extension MessageHistoryThreadData {
     }
 }
 
+extension Message {
+    var isInLockedTopic: Bool {
+        associatedThreadInfo?.isClosed == true && (peers[id.peerId] as? TelegramChannel)?.hasPermission(.manageTopics) == false
+    }
+}
+
 extension ClientChatHeader {
     mutating func enter(_ topic: MessageHistoryThreadData, of peer: Peer?, settings: PeerNotificationSettings?) {
         (status, title) = (title, topic.info.title)

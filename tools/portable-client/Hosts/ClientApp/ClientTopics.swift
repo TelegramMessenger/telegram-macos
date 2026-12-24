@@ -18,6 +18,8 @@ struct ClientForum {
     var topics: [ClientTopic] = []
 }
 
+enum ClientTopicView { case none, list, tabs, chat }
+
 struct ClientTopicIcon: Equatable {
     private static let prefix = "chatlist-topic:"
 
@@ -45,6 +47,8 @@ struct ClientTopicIcon: Equatable {
     }
 
     static func suffix(_ id: Int64, _ info: EngineMessageHistoryThread.Info) -> String { ":\(info.icon ?? 0):\(info.iconColor):\(id == 1 ? 1 : 0):\(info.title)" }
+
+    static func plain(_ id: Int64, _ info: EngineMessageHistoryThread.Info) -> String { prefix + "0" + suffix(id, info) }
 }
 
 final class ClientTopics {
@@ -63,9 +67,16 @@ final class ClientTopics {
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
     }
 
-    static func isListed(_ peer: Peer?, _ cached: CachedPeerData?) -> Bool {
-        guard let channel = peer as? TelegramChannel, channel.flags.contains(.isForum), !channel.flags.contains(.displayForumAsTabs) else { return false }
-        return (cached as? CachedChannelData)?.viewForumAsMessages.knownValue != true
+    static func view(_ peer: Peer?, _ cached: CachedPeerData?) -> ClientTopicView {
+        guard let channel = peer as? TelegramChannel, channel.flags.contains(.isForum) else { return .none }
+        if channel.flags.contains(.displayForumAsTabs) { return .tabs }
+        return (cached as? CachedChannelData)?.viewForumAsMessages.knownValue == true ? .chat : .list
+    }
+
+    static func isListed(_ peer: Peer?, _ cached: CachedPeerData?) -> Bool { view(peer, cached) == .list }
+
+    static func separates(_ message: Message, after other: Message) -> Bool {
+        message.threadId != other.threadId && message.threadId != nil && message.associatedThreadInfo != nil
     }
 
     func route(_ peerId: PeerId, _ message: Message?) -> Signal<Route, NoError> {
