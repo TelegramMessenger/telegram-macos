@@ -49,10 +49,10 @@ final class GroupCallStreamPlayer {
             return token
         }
 
-        func loadPart(_ request: BroadcastPartRequest, progress _: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+        func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
             let token = Token()
             if let owner = self.owner, let fetcher = owner.fetcher {
-                token.set(fetcher.load(request) { [weak owner] outcome, data in
+                token.set(fetcher.load(request, progress: progress) { [weak owner] outcome, data in
                     guard let owner, !owner.stopped, !token.cancelled else { return }
                     owner.loaded[request] = data
                     completion(outcome)
