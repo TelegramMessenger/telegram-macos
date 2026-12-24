@@ -237,6 +237,7 @@ private final class ChatDictationSession: ChatDictationEngine {
             finish(nil)
             return
         }
+        if best === candidate { return finish(nil) }
         candidates.removeAll { $0 === candidate }
         if let remaining = candidates.first { decide(remaining) } else { finish(failed ? .failed : nil) }
     }
