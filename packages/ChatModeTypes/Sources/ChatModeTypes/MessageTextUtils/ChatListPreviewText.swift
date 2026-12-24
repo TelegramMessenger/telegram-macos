@@ -112,16 +112,21 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public mutating func replace(_ range: NSRange, with replacement: String, inherits: Bool = true, adding added: Style? = nil) {
-        replace([(range, replacement)], inherits: inherits, adding: added.map { style in { _, _ in style } })
+        edit([(range, replacement)], inherits: inherits, adding: added.map { style in { _, _ in style } })
     }
 
-    public mutating func replace(_ backToFront: [(range: NSRange, text: String)], inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true },
-                                 adding style: ((Int, String) -> Style)? = nil) {
-        guard backToFront.contains(where: { $0.range.length > 0 }) else { return }
+    public mutating func replace(_ backToFront: [(range: NSRange, text: String)], inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true }) {
+        edit(backToFront, inherits: inherits, keeping: keep)
+    }
+
+    @discardableResult
+    private mutating func edit(_ backToFront: [(range: NSRange, text: String)], inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true },
+                               adding style: ((Int, String) -> Style)? = nil) -> PreviewEdits? {
+        guard backToFront.contains(where: { $0.range.length > 0 }) else { return nil }
         let deletes = !inherits && backToFront.allSatisfy(\.text.isEmpty)
         var units = Array(text.utf16)
         guard let edits = PreviewEdits(backToFront: backToFront.map { (PreviewEdits.offsets(location: $0.range.location, length: $0.range.length), $0.text) },
-                                       in: &units) else { return }
+                                       in: &units) else { return nil }
         var moved: [Mark] = []
         moved.reserveCapacity(marks.count + edits.ranges.count)
         for mark in marks {
@@ -137,6 +142,7 @@ public struct ChatListPreviewText: Equatable {
         }
         marks = moved
         text = NSString(characters: units, length: units.count) as String
+        return edits
     }
 
     public mutating func singleLine() {
@@ -164,20 +170,25 @@ public struct ChatListPreviewText: Equatable {
         replace(range, with: Self.clown, inherits: false, adding: .icon(name))
     }
 
-    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) {
+    @discardableResult
+    public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) -> [MessageTextEntity] {
         let emojis = entities.compactMap { entity -> (range: Range<Int>, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
             return (entity.range, fileId)
         }
-        guard !emojis.isEmpty else { return }
+        guard !emojis.isEmpty else { return entities }
         func positive(_ range: Range<Int>) -> Range<Int> { range.lowerBound - Int(Int32.min)..<range.upperBound - Int(Int32.min) }
         var spoilers = IndexSet()
         for entity in entities where ignoreSpoiler && entity.type == .Spoiler { spoilers.insert(integersIn: positive(entity.range)) }
         let shown = emojis.filter { !spoilers.intersects(integersIn: positive($0.range)) }.sorted { $0.range.lowerBound > $1.range.lowerBound }
-        replace(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
+        let edits = edit(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
             let fileId = shown[index].fileId
             return .emoji(fileId: fileId, text: original, file: associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
         })
+        guard let edits else { return entities }
+        return entities.compactMap { entity in
+            edits.remap(entity.range.lowerBound + offset..<entity.range.upperBound + offset).map { .init(range: $0.lowerBound - offset..<$0.upperBound - offset, type: entity.type) }
+        }
     }
 
     mutating func applyStyles(_ entities: [MessageTextEntity], offset: Int) {
@@ -197,8 +208,9 @@ public struct ChatListPreviewText: Equatable {
         let textRange = NSRange(location: 0, length: length)
         guard textRange.length > 0 else { return }
         var replacements: [(range: NSRange, style: Style)] = []
+        let spoilers = entities.filter { $0.type == .Spoiler }.map(\.range)
         for entity in entities {
-            guard case let .FormattedDate(format, date) = entity.type, entity.range.upperBound > entity.range.lowerBound else { continue }
+            guard case let .FormattedDate(format, date) = entity.type, !entity.range.isEmpty, !spoilers.contains(where: entity.range.overlaps) else { continue }
             let lower = entity.range.lowerBound + offset
             let upper = entity.range.upperBound + offset
             guard lower >= 0, upper > lower,
@@ -322,7 +334,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
 
     if message.text.isEmpty, message.media.isEmpty {
         if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
-            let preview = instantPagePreview(rich.instantPage)
+            let preview = instantPagePreview(rich.instantPage, concealSpoilers: true)
             if !preview.text.isEmpty {
                 var result = ChatListPreviewText(preview.text)
                 if !notifications {
@@ -428,7 +440,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             }
         }
     }
-    let entities = effective.entities
+    var entities = effective.entities
     var hasCustomEmoji = false
     var hasStyle = false
     var hasFormattedDate = false
@@ -441,10 +453,10 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
         }
     }
     if hasCustomEmoji || hasStyle || hasFormattedDate {
-        let range = (result.text as NSString).range(of: justSpoiled)
+        let range = (result.text as NSString).range(of: justSpoiled, options: [.literal, .backwards, .anchored])
         if range.location != NSNotFound {
             if hasCustomEmoji {
-                result.embedEmoji(entities, associatedMedia: effective.associatedMedia, ignoreSpoiler: true, offset: range.location)
+                entities = result.embedEmoji(entities, associatedMedia: effective.associatedMedia, ignoreSpoiler: true, offset: range.location)
             }
             if hasStyle {
                 result.applyStyles(entities, offset: range.location)
