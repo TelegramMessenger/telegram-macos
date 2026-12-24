@@ -18,79 +18,7 @@ import TelegramTheme
 import TelegramUtils
 import Foundation; import PlatformServices; import Colors; import FoundationUtils
 
-protocol ChatLoomNamedOptions: OptionSet where Element == Self {
-    static var names: [(String, Self)] { get }
-    static var all: Self { get }
-}
-
-extension ChatLoomNamedOptions {
-    public init(list: String) {
-        var value: Self = []
-        for token in list.split(separator: ",") {
-            let name = token.trimmingCharacters(in: .whitespaces)
-            if let match = Self.names.first(where: { $0.0 == name }) { value.formUnion(match.1) }
-        }
-        self = value
-    }
-
-    public var list: String {
-        Self.names.filter { $0.1 != .all && contains($0.1) }.map(\.0).joined(separator: ",")
-    }
-}
-
-public struct ChatLoomHostTextFeatures: ChatLoomNamedOptions, Hashable {
-    public let rawValue: Int
-
-    public static let spoilers = ChatLoomHostTextFeatures(rawValue: 1 << 0)
-    public static let quotes = ChatLoomHostTextFeatures(rawValue: 1 << 1)
-    public static let code = ChatLoomHostTextFeatures(rawValue: 1 << 2)
-    public static let folding = ChatLoomHostTextFeatures(rawValue: 1 << 3)
-    public static let emoji = ChatLoomHostTextFeatures(rawValue: 1 << 4)
-    public static let layout = ChatLoomHostTextFeatures(rawValue: 1 << 7)
-    public static let all: ChatLoomHostTextFeatures = [.spoilers, .quotes, .code, .folding, .emoji, .layout]
-
-    public static let names: [(String, ChatLoomHostTextFeatures)] = [
-        ("spoilers", .spoilers), ("quotes", .quotes), ("code", .code), ("folding", .folding), ("emoji", .emoji),
-        ("layout", .layout), ("all", .all)
-    ]
-
-    public init(rawValue: Int) {
-        self.rawValue = rawValue
-    }
-
-    public static let configured: ChatLoomHostTextFeatures = ProcessInfo.processInfo.environment["TG_LOOM_CHAT_HOST_TEXT"]
-        .map(ChatLoomHostTextFeatures.init(list:)) ?? .all
-}
-
-public struct ChatLoomDrawnTextFold {
-    public let index: Int
-    public let size: CGSize
-    public let isRevealed: Bool
-    public let canReveal: Bool
-    public let wrapped: Bool
-    public let fadeOrigin: CGFloat?
-    public let layered: Bool
-    public var blockID: String?
-    public var reveal: ChatLoomDrawnTextReveal?
-    public var thinking = false
-    public var ink: PlatformColor?
-
-    public init(index: Int, size: CGSize, isRevealed: Bool, canReveal: Bool, wrapped: Bool, fadeOrigin: CGFloat?, layered: Bool = false) {
-        self.index = index
-        self.layered = layered
-        self.size = size
-        self.isRevealed = isRevealed
-        self.canReveal = canReveal
-        self.wrapped = wrapped
-        self.fadeOrigin = fadeOrigin
-    }
-
-    public static let maskInset: CGFloat = 5
-
-    public var collapsed: Bool { !isRevealed }
-
-    public var hidesGlyphs: Bool { canReveal && collapsed && fadeOrigin == nil }
-
+extension ChatLoomDrawnTextFold {
     public var record: Value {
         guard blockID != nil || canReveal || reveal != nil || thinking else { return .null }
         return Facts(block: blockID, k: "q\(index)", ink: canReveal ? ink.map(ChatLoomTextBubble.color) : nil,
@@ -110,36 +38,13 @@ public struct ChatLoomDrawnTextFold {
         let th: Bool?
     }
 
-    public var fadeFrame: CGRect {
-        CGRect(x: 0, y: 0, width: size.width, height: max(0, size.height - Self.maskInset))
-    }
-
     public var clip: CGPath? {
-        guard wrapped || canReveal else { return nil }
+        guard isClipped else { return nil }
         let bounds = CGRect(origin: .zero, size: size)
         if canReveal {
             return CGPath(roundedRect: bounds, cornerWidth: min(size.width / 2, 4), cornerHeight: min(size.height / 2, 4), transform: nil)
         }
         return CGPath(rect: bounds, transform: nil)
-    }
-}
-
-public struct ChatLoomDrawnTextReveal: Equatable {
-    public let from: Int
-    public let to: Int
-    public let duration: Double
-    public let restart: Int
-
-    public init(
-        from: Int,
-        to: Int,
-        duration: Double,
-        restart: Int
-    ) {
-        self.from = from
-        self.to = to
-        self.duration = duration
-        self.restart = restart
     }
 }
 
@@ -224,18 +129,6 @@ public enum ChatLoomDrawnHostText {
         TextInputAttributes.customEmoji.rawValue, TextInputAttributes.embedded.rawValue
     ]
 
-    private static func supportsInlineEmoji(_ items: [TelegramTextLayout.EmbeddedItem]) -> Bool {
-        for item in items {
-            guard let sticker = item.value as? InlineStickerItem,
-                  case .attribute = sticker.source,
-                  (sticker.playPolicy ?? .loop) == .loop,
-                  item.rect.origin.x.isFinite, item.rect.origin.y.isFinite,
-                  item.rect.width.isFinite, item.rect.height.isFinite,
-                  item.rect.width >= 0, item.rect.height > 0 else { return false }
-        }
-        return true
-    }
-
     static func hasUnplacedEmoji(_ text: ChatDrawnSelectableText) -> Bool {
         switch ChatDrawnTextKind(text) {
         case let .label(label): return !label.embeddedItems.isEmpty
@@ -243,88 +136,19 @@ public enum ChatLoomDrawnHostText {
         }
     }
 
-    struct BlockMarks {
-        let hasSpoiler: Bool
-        let emojis: [InlineStickerItem]
-        let quotes: [(range: NSRange, isCode: Bool)]
+    typealias BlockMarks = BubbleTextMarks
 
-        init(hasSpoiler: Bool, emojis: [InlineStickerItem], quotes: [(range: NSRange, isCode: Bool)]) {
-            self.hasSpoiler = hasSpoiler
-            self.emojis = emojis
-            self.quotes = quotes
-        }
-        init(_ spans: ChatTextSpans) {
-            let length = (spans.string as NSString).length
-            let present = { (range: NSRange) in range.length > 0 && NSMaxRange(range) <= length }
-            hasSpoiler = spans.spoilerRanges.contains(where: present)
-            emojis = spans.emojis.filter { present($0.range) }.map(\.sticker)
-            quotes = spans.blockStyle == nil ? [] : spans.blocks.filter { present($0.range) }.map { block in
-                if case .pre = block.mark { return (block.range, true) } else { return (block.range, false) }
-            }
-        }
-    }
-
-    static func supportsLayeredBlocks(_ blocks: [(marks: BlockMarks, items: [TelegramTextLayout.EmbeddedItem],
-                                                 revealed: Bool, canReveal: Bool, paintsBackground: Bool)]) -> Bool {
-        var requiresRevealAction = false
-        var hasInlineEmoji = false
-        for block in blocks {
-            let canReveal = block.canReveal
-            let inlineEmoji = !block.items.isEmpty && supportsInlineEmoji(block.items)
-            hasInlineEmoji = hasInlineEmoji || inlineEmoji
-            guard (block.revealed || canReveal), (block.items.isEmpty || inlineEmoji), !block.paintsBackground else { return false }
-            let marks = block.marks
-            guard !marks.hasSpoiler else { return false }
-            if !marks.emojis.isEmpty {
-                guard inlineEmoji else { return false }
-                let measured = Set(block.items.compactMap { ($0.value as? InlineStickerItem).map(ObjectIdentifier.init) })
-                guard marks.emojis.allSatisfy({ measured.contains(ObjectIdentifier($0)) }) else { return false }
-            }
-            if inlineEmoji && (!block.revealed || canReveal || !marks.quotes.isEmpty) { return false }
-            requiresRevealAction = requiresRevealAction || canReveal
-        }
-        if hasInlineEmoji && requiresRevealAction { return false }
-        return true
-    }
-
-    static func blockIdentifier(_ string: String, marks: BlockMarks, wrapped: Bool, occurrences: inout [Int: Int]) -> String {
-        var hasher = Hasher()
-        hasher.combine(string)
-        hasher.combine(wrapped)
-        if wrapped {
-            for quote in marks.quotes {
-                hasher.combine(quote.range)
-                hasher.combine(quote.isCode)
-            }
-        }
-        let hash = hasher.finalize()
-        let occurrence = occurrences[hash, default: 0]
-        occurrences[hash] = occurrence + 1
-        return "block\(hash):\(occurrence)"
-    }
-
-    static func emojis(_ items: [TelegramTextLayout.EmbeddedItem], in layout: TelegramTextLayout, fold: ChatLoomDrawnTextFold?,
-                       minWidth: CGFloat, policy: LottiePlayPolicy?) -> [(range: NSRange, id: String, rect: CGRect)] {
-        guard !items.isEmpty, fold?.hidesGlyphs != true else { return [] }
-        let textColor = layout.ink(at: layout.label.length - 1) ?? theme.colors.text
-        let visible = fold.flatMap { $0.collapsed ? $0.fadeFrame : nil }
-        var result: [(range: NSRange, id: String, rect: CGRect)] = []
-        for item in items where item.rect.width > minWidth {
-            guard let sticker = item.value as? InlineStickerItem else { continue }
-            let rect: CGRect
+    static func placements(_ items: [TelegramTextLayout.EmbeddedItem]) -> [BubbleTextEmoji] {
+        items.map { item in
+            guard let sticker = item.value as? InlineStickerItem else { return BubbleTextEmoji(range: item.range, rect: item.rect, kind: .other) }
+            let kind: BubbleTextEmoji.Kind
             switch sticker.source {
-            case .attribute:
-                rect = item.rect
-            case .avatar:
-                rect = NSMakeRect(item.rect.minX, item.rect.minY + 3, item.rect.width - 3, item.rect.width - 3)
-            case .reference, .rendered:
-                continue
+            case .attribute: kind = .custom
+            case .avatar: kind = .avatar
+            case .reference, .rendered: kind = .other
             }
-            if let visible, !visible.contains(CGPoint(x: rect.midX, y: rect.midY)) { continue }
-            guard valid(rect), let id = ChatLoomDrawnInlineEmoji.register(sticker, textColor: textColor, policy: policy) else { continue }
-            result.append((range: item.range, id: id, rect: rect))
+            return BubbleTextEmoji(range: item.range, rect: item.rect, kind: kind, loops: (sticker.playPolicy ?? .loop) == .loop, identity: sticker)
         }
-        return result
     }
 
     fileprivate static func codeHeaderFrame(_ frame: CGRect) -> CGRect {
@@ -356,6 +180,17 @@ public enum ChatLoomDrawnHostText {
     @inline(__always)
     public static func valid(_ rect: CGRect) -> Bool {
         ChatLoomDrawnRecord.validNonNegativeRect(rect)
+    }
+}
+
+extension BubbleTextMarks {
+    init(_ spans: ChatTextSpans) {
+        let length = (spans.string as NSString).length
+        let present = { (range: NSRange) in range.length > 0 && NSMaxRange(range) <= length }
+        self.init(hasSpoiler: spans.spoilerRanges.contains(where: present), emojis: spans.emojis.filter { present($0.range) }.map { $0.sticker },
+                  quotes: spans.blockStyle == nil ? [] : spans.blocks.filter { present($0.range) }.map { block in
+                      if case .pre = block.mark { return (block.range, true) } else { return (block.range, false) }
+                  })
     }
 }
 

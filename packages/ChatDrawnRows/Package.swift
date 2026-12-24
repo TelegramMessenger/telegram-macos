@@ -3,7 +3,13 @@
 import PackageDescription
 
 let platformServices: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
+let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
+let bubbleText: [Target.Dependency] = [
+    .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+]
 let drawnTargets: [Target] = [
+    .target(name: "BubbleText", dependencies: bubbleText),
+    .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + bubbleText),
     .target(name: "ChatDrawnRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", .product(name: "PlatformServices", package: "PlatformServices")]),
     .target(name: "LinkProgressHit", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
@@ -24,7 +30,7 @@ package = Package(
         .library(name: "ChatDrawnRules", targets: ["ChatDrawnRules"]),
     ],
     dependencies: [
-        .package(path: "../Loom"),
+        loom,
         .package(path: "../LoomTelegram"), .package(path: "../SharedCore"), .package(path: "../ChatCore"), .package(path: "../TelegramHelpers"),
         .package(path: "../TelegramMedia"), .package(path: "../OnDeviceSpeech"), .package(path: "../ChatHistoryModel"), .package(path: "../ChatModeTypes"),
         .package(path: "../DocumentXPC"), .package(path: "../HostedRows"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
@@ -35,7 +41,7 @@ package = Package(
     ],
     targets: drawnTargets + [
         .target(name: "ChatDrawnRows", dependencies: [
-            "ChatDrawnRules", "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
+            "BubbleText", "ChatDrawnRules", "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
             "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
             "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground", .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
@@ -46,7 +52,7 @@ package = Package(
 package = Package(
     name: "ChatDrawnRows",
     products: [.library(name: "ChatDrawnRules", targets: ["ChatDrawnRules"])],
-    dependencies: [platformServices],
+    dependencies: [loom, platformServices],
     targets: drawnTargets
 )
 }

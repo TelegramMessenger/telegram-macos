@@ -73,7 +73,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
                                          highlight: highlight)
         guard source.emojis.isEmpty || ChatLoomHostTextFeatures.configured.contains(.emoji) else { return nil }
-        let spoilers = spoilerColor == nil ? [] : Self.spoilerRects(source.spoilerRanges, paragraph: layout.paragraph)
+        let spoilers = spoilerColor == nil ? [] : layout.paragraph.map { BubblePreparedText.spoilerRects(source.spoilerRanges, in: $0) } ?? []
         let host = decorated.withSpoilers(spoilers, color: spoilerColor?.withAlphaComponent(1).cgColor)
             .withEmojis(Self.emojis(source, slots: decorated.emojis))
         self.init(host: host, value: source, interactions: interactions, mayItems: mayItems,
@@ -86,22 +86,10 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     private static func emojis(_ source: ChatTextSpans, slots: [(range: NSRange, id: String, rect: CGRect)]) -> [(range: NSRange, id: String, rect: CGRect)] {
         guard !slots.isEmpty else { return [] }
         let textColor = source.ink(at: max(0, (source.string as NSString).length - 1))
-        return slots.compactMap { slot in
-            guard slot.rect.width > 10, let index = Int(slot.id), source.emojis.indices.contains(index), ChatLoomDrawnHostText.valid(slot.rect),
-                  let id = ChatLoomDrawnInlineEmoji.register(source.emojis[index].sticker, textColor: textColor) else { return nil }
-            return (slot.range, id, slot.rect)
+        return BubbleTextEmoji.placed(slots.map { BubbleTextEmoji(range: $0.range, rect: $0.rect, kind: .custom) }, minWidth: 10) { position in
+            guard let index = Int(slots[position].id), source.emojis.indices.contains(index) else { return nil }
+            return ChatLoomDrawnInlineEmoji.register(source.emojis[index].sticker, textColor: textColor)
         }
-    }
-
-    private static func spoilerRects(_ ranges: [NSRange], paragraph: TextSystem.AttributedParagraphShape?) -> [(range: NSRange, rect: CGRect)] {
-        guard let paragraph else { return [] }
-        var result: [(range: NSRange, rect: CGRect)] = []
-        for range in ranges {
-            for (_, frame) in paragraph.coverRects(for: range) where ChatLoomDrawnHostText.valid(frame) && !frame.isEmpty {
-                result.append((range, frame))
-            }
-        }
-        return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
     }
 
     public func blockMask(color: PlatformColor) -> LoomPixelImage? {

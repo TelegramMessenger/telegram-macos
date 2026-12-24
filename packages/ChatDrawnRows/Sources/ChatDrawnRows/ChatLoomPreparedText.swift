@@ -17,7 +17,7 @@ public struct ChatLoomPreparedText {
     private let emojiPolicy: LottiePlayPolicy?
 
     private var value: ChatTextValue { layout.value }
-    private var lines: [TelegramTextLayout.Shape.Line] { layout.lines }
+    private var spoilerRanges: [NSRange] { spoilerColor == nil ? [] : value.spoilerRanges }
 
     public init(_ layout: TelegramTextLayout, interactions: TextViewInteractions, strokeLinks: Bool = false,
                 spoilerColor: PlatformColor? = nil, emojiMinWidth: CGFloat = 10) {
@@ -53,72 +53,32 @@ public struct ChatLoomPreparedText {
     }
 
     func hostLayout(fold: ChatLoomDrawnTextFold? = nil, drawingSize: CGSize? = nil, drawsEmoji: Bool = true) -> LoomHostTextLayout? {
-        let size = layout.size
-        let quotes = layout.quotes
-        let features = ChatLoomHostTextFeatures.configured
-        guard !lines.isEmpty, layout.shape.lineHeight.isFinite, layout.shape.lineHeight > 0,
-              ChatLoomTextBubble.valid(CGRect(origin: .zero, size: size)),
-              ChatLoomTextBubble.valid(CGRect(origin: .zero, size: drawingSize ?? size)),
-              quotes.allSatisfy({ features.contains($0.isCode ? .code : .quotes) && ChatLoomDrawnHostText.valid($0.frame) }),
-              layout.embeddedItems.isEmpty || features.contains(.emoji),
-              !layout.hasCutout || features.contains(.layout),
-              fold?.canReveal != true || features.contains(.folding) else { return nil }
-
-        let origins = layout.glyphOrigins(drawingSize: drawingSize)
-        guard origins.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
-        let spoilers = spoilerRects(fold: fold)
-        guard spoilers.isEmpty || features.contains(.spoilers) else { return nil }
-        let emojis = drawsEmoji ? ChatLoomDrawnHostText.emojis(layout.embeddedItems, in: layout, fold: fold,
-                                                                    minWidth: emojiMinWidth, policy: emojiPolicy) : []
-        return LoomHostTextLayout(lines: lines.map(\.line), origins: origins, size: fold?.size ?? size,
-                                  lineHeight: layout.shape.lineHeight, string: layout.label.string, paletteIdentity: 0, supported: true,
-                                  fills: decorationFills(origins: origins), backgroundFills: linkStrokeFills(), vouchedKeys: ChatLoomTextBubble.AttributeKeys.prepared,
-                                  spoilers: spoilers, spoilerColor: spoilers.isEmpty ? nil : spoilerColor?.withAlphaComponent(1).cgColor, emojis: emojis,
-                                  decoration: ChatLoomDrawnTextPainter.decoration(quotes: quotes, fold: fold))
+        let quotes = layout.quotes, items = layout.embeddedItems
+        let prepared = BubblePreparedText(shape: layout.shape, string: layout.label.string, quotes: quotes.map { ($0.frame, $0.isCode) },
+                                          emojis: ChatLoomDrawnHostText.placements(items), spoilers: spoilerRanges, hasCutout: layout.hasCutout,
+                                          features: ChatLoomHostTextFeatures.configured)
+        lazy var emojiColor = layout.ink(at: layout.label.length - 1) ?? theme.colors.text
+        return prepared.hostLayout(fold: fold, drawingSize: drawingSize, drawsEmoji: drawsEmoji, emojiMinWidth: emojiMinWidth, borderSize: .borderSize,
+                                   vouchedKeys: ChatLoomTextBubble.AttributeKeys.prepared, ink: presentation.colors.text.cgColor,
+                                   spoilerColor: spoilerColor?.withAlphaComponent(1).cgColor,
+                                   origins: { layout.glyphOrigins(drawingSize: drawingSize) },
+                                   emojiId: { index in
+                                       (items[index].value as? InlineStickerItem).flatMap { ChatLoomDrawnInlineEmoji.register($0, textColor: emojiColor, policy: emojiPolicy) }
+                                   },
+                                   linkStrokes: linkStrokeFills,
+                                   decoration: { ChatLoomDrawnTextPainter.decoration(quotes: quotes, fold: fold) })
     }
 
-    private func decorationFills(origins: [CGPoint]) -> [(rect: CGRect, color: LoomColor)] {
-        layout.shape.decorations.map { decoration in
-            let baseline = lines[decoration.line].frame.minY
-            let y = decoration.kind == .strikethrough ? baseline - decoration.frame.height / 2 : baseline + 1
-            let rect = CGRect(x: origins[decoration.line].x + decoration.frame.minX, y: y, width: decoration.frame.width, height: .borderSize)
-            return (rect, decoration.color ?? presentation.colors.text.cgColor)
-        }
-    }
-
-    func spoilerRects(fold: ChatLoomDrawnTextFold? = nil) -> [(range: NSRange, rect: CGRect)] {
-        guard spoilerColor != nil else { return [] }
-        var result: [(range: NSRange, rect: CGRect)] = []
-        let clip = fold.flatMap { $0.clip == nil ? nil : CGRect(origin: .zero, size: $0.size) }
-        for range in value.spoilerRanges {
-            for (_, frame) in layout.shape.coverRects(for: range) where ChatLoomDrawnHostText.valid(frame) {
-                let visible = clip.map { frame.intersection($0) } ?? frame
-                if !visible.isNull, !visible.isEmpty { result.append((range, visible)) }
-            }
-        }
-        return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
+    func spoilerRects() -> [(range: NSRange, rect: CGRect)] {
+        BubblePreparedText.spoilerRects(spoilerRanges, in: layout.shape)
     }
 
     private func linkStrokeFills() -> [(rect: CGRect, color: LoomColor)] {
         guard strokeLinks else { return [] }
-        var result: [(rect: CGRect, color: LoomColor)] = []
         let text = value
-        for (range, value) in text.linkRuns {
-            guard interactions.isDomainLink(value, text.substring(range)) else { continue }
-            let color = layout.ink(at: range.location) ?? theme.colors.link
-            for line in lines {
-                guard let intersection = range.intersection(line.range), intersection.length > 0 else { continue }
-                let start = Self.leadingOffset(of: intersection, in: line)
-                let end = ceil(line.line.offset(at: NSMaxRange(intersection)))
-                let rtlOffset = line.isRightToLeft ? layout.size.width - line.frame.width : 0
-                let frame = CGRect(x: line.frame.minX + start + rtlOffset, y: line.frame.minY + 1, width: end - start, height: 1)
-                result.append((frame, color.cgColor))
-            }
+        let links = text.linkRuns.filter { interactions.isDomainLink($0.value, text.substring($0.range)) }.map { link in
+            (range: link.range, color: (layout.ink(at: link.range.location) ?? theme.colors.link).cgColor)
         }
-        return result
-    }
-
-    private static func leadingOffset(of range: NSRange, in line: TelegramTextLayout.Shape.Line) -> CGFloat {
-        range.location == line.range.location ? 0 : floor(line.line.offset(at: range.location))
+        return BubblePreparedText.linkStrokeFills(links, in: layout.shape) { $0.offset(at: $1) }
     }
 }

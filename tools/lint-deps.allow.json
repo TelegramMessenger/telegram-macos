@@ -298,6 +298,7 @@
   "LoomSignalBridge -> LoomUIShared": "The AppKit-free half of LoomAppKit's bridge (#2816): Loom host protocols and SwiftSignalKit bridges that features use without LoomAppKit",
   "LoomSignalBridge -> SwiftSignalKit": "The AppKit-free half of LoomAppKit's bridge (#2816): Loom host protocols and SwiftSignalKit bridges that features use without LoomAppKit",
   "CaptureExclusion -> PlatformServices": "Tracks per-window capture exclusion regions through PlatformWindow and PlatformHost (#1542)",
+  "BubbleText -> PlatformServices": "The ink of a folded quote is a portable PlatformColor; builds on Linux and Windows",
   "ChatDrawnRules -> PlatformServices": "Tests drawn-row pointer visibility through PlatformHost and PlatformWindow (#1542)",
   "DataUsageRules -> PlatformServices": "Maps storage usage categories to portable PlatformColor values (#1542)",
   "StudioCore -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
