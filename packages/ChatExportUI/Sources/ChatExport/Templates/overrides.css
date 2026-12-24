@@ -115,6 +115,10 @@ body {
 .photo_wrap, .sticker_wrap, .video_file_wrap, .animated_wrap {
     cursor: zoom-in;
 }
+.default .body > .pull_left + .text, .default .body > .pull_left + .signature, .default .body > .pull_left + .reactions {
+    clear: left;
+    padding-top: 5px;
+}
 .lightbox {
     display: none;
     position: fixed;
