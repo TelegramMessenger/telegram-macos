@@ -71,9 +71,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 753 | Legend | 16 | 8 | 31 |
 | 34 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 35 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 36 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 37 | [@Ampermetorka](https://github.com/Ampermetorka) | 622 | Legend | 11 | 7 | – |
+| 35 | [@Ampermetorka](https://github.com/Ampermetorka) | 697 | Legend | 12 | 8 | – |
+| 36 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 37 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 38 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 604 | Legend | 16 | 7 | 9 |
 | 40 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
