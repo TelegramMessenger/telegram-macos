@@ -275,6 +275,43 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice?attach=bot&startattach", username: "alice", action: .attachBot("bot", nil, ["bot"]))
     }
 
+    func testAlbumAndCollectionQueriesOpenTheSameTabAsTheirPaths() {
+        assertPeer("https://t.me/alice?album=4", username: "alice", action: .album(album: 4, mode: .stories))
+        assertPeer("https://t.me/alice?collection=5", username: "alice", action: .album(album: 5, mode: .gifts))
+        assertPeer("https://alice.t.me/?album=4", username: "alice", action: .album(album: 4, mode: .stories))
+    }
+
+    func testPhoneLinksOpenTheAttachedBotInBothForms() {
+        for link in ["https://t.me/+1112223333?", "tg://resolve?phone=1112223333&"] {
+            assertPeer(link + "attach=bot&startattach=x", username: "1112223333", action: .attachBot("bot", "x", ["bot"]))
+            assertPeer(link + "text=hi&attach=bot", username: "1112223333", action: .attachBot("bot", nil, ["bot"]))
+        }
+    }
+
+    func testMessageShareLinksShareTheirAddress() {
+        for link in ["https://t.me/msg/url?", "https://t.me/msg/url/?", "t.me/msg/url?"] {
+            guard case let .shareUrl(_, url, text) = parse(link + "url=https%3A%2F%2Fexample.com&text=two+words") else {
+                XCTFail("Expected a share link: \(link)")
+                continue
+            }
+            XCTAssertEqual(url, "https://example.com")
+            XCTAssertEqual(text, "two words")
+        }
+        assertPeer("https://t.me/msg", username: "msg")
+        assertPeer("https://t.me/msg/42", username: "msg", post: 42)
+    }
+
+    func testWebLoginLinksCarryTheirCode() {
+        for link in ["https://t.me/login/12345", "https://t.me/login/12345/", "https://t.me/login/12345?a=b"] {
+            guard case let .loginCode(_, code) = parse(link) else {
+                XCTFail("Expected a login code: \(link)")
+                continue
+            }
+            XCTAssertEqual(code, "12345")
+        }
+        assertPeer("https://t.me/login", username: "login")
+    }
+
     func testSourceMessageTimecodesAndPollOptions() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
         let messageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7)
