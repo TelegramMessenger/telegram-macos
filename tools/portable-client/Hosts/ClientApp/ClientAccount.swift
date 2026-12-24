@@ -2,6 +2,7 @@ import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -34,7 +35,7 @@ final class ClientAccount: LoomAppDataBackend {
     private var listed: [RecentAccountSession] = []
     private var sampleWebItems = ClientSample.webSessions
     private let sampleWeb = ValuePromise(ClientSample.webSessions, ignoreRepeated: false)
-    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
+    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: SystemLanguage.current.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
@@ -157,7 +158,7 @@ final class ClientAccount: LoomAppDataBackend {
             return [
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
-                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(language), "proxy": proxy,
+                "decimalSeparator": .string(SystemLanguage.current.locale.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(language), "proxy": proxy,
                 "skin": ["order": ["notifications", "privacy", "sessions", "filters", "language", "stickers"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
@@ -175,7 +176,7 @@ final class ClientAccount: LoomAppDataBackend {
             if case .disabled = recent { suggestions = false }
             return [
                 "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": false, "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
-                "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
+                "debug": false, "languageCode": .string(SystemLanguage.current.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
         }

@@ -2,6 +2,7 @@
 import Foundation
 import LoomCompiler
 import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 import XCTest
@@ -87,10 +88,10 @@ final class ClientCallCardTests: XCTestCase {
         let strings = try Environment(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized)
         let document = LoomDocumentEvaluator(id: "dates", document: try LoomCompiler.compile(source), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 0)
         func read(_ locale: Value) -> [String] { document.value("read", [locale], slot: "output")?.asList?.compactMap { $0.asString } ?? [] }
-        XCTAssertEqual(read(.null), read(.string(ClientLanguage.system.documents.identifier)))
+        XCTAssertEqual(read(.null), read(.string(SystemLanguage.current.documents.identifier)))
         XCTAssertEqual(read(.null).first, "14:21")
         for (language, date) in [("en-US", "3/5/2024"), ("de-DE", "5.3.2024"), ("ru-RU", "05.03.2024")] {
-            XCTAssertEqual(read(.string(ClientLanguage(preferred: [language]).documents.identifier)), ["14:21", date], language)
+            XCTAssertEqual(read(.string(SystemLanguage(preferred: [language]).documents.identifier)), ["14:21", date], language)
         }
     }
 

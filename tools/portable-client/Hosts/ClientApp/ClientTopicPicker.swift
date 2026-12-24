@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -139,7 +140,7 @@ final class ClientTopicPicker: LoomAppDataBackend {
     }
 
     private func keywords(_ query: String) -> Signal<Value, NoError> {
-        engine.stickers.searchEmojiKeywords(inputLanguageCode: ClientLanguage.system.code, query: query.lowercased(), completeMatch: false) |> map { words in
+        engine.stickers.searchEmojiKeywords(inputLanguageCode: SystemLanguage.current.code, query: query.lowercased(), completeMatch: false) |> map { words in
             var seen = Set<String>()
             let values = words.flatMap(\.emoticons).filter { seen.insert($0).inserted }
             return ["query": .string(query), "values": .list(values.map { .string($0) })]
@@ -151,7 +152,7 @@ final class ClientTopicPicker: LoomAppDataBackend {
         let local: Signal<[StickerPackItem], NoError> = tokens.isEmpty ? .single([]) : postbox.transaction { transaction in
             transaction.searchItemCollection(namespace: Namespaces.ItemCollection.CloudEmojiPacks, query: .any(tokens.map { ValueBoxKey($0) })).compactMap { $0 as? StickerPackItem }
         }
-        results = remote ? stickers.emojiSearchContext(query: query.isEmpty ? nil : query, emoticon: values, inputLanguageCode: query.isEmpty ? "" : ClientLanguage.system.code) : nil
+        results = remote ? stickers.emojiSearchContext(query: query.isEmpty ? nil : query, emoticon: values, inputLanguageCode: query.isEmpty ? "" : SystemLanguage.current.code) : nil
         let page = results.map { $0.state |> map(Optional.some) } ?? .single(nil)
         let sets: Signal<(FoundStickerSets, Bool), NoError> = !remote || query.isEmpty ? .single((FoundStickerSets(), false)) : stickers.searchEmojiSets(query: query) |> mapToSignal { known in
             .single((known, true)) |> then((.single(FoundStickerSets()) |> then(stickers.searchEmojiSetsRemotely(query: query))) |> map { (known.merge(with: $0), false) })

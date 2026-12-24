@@ -123,4 +123,4 @@ extension Updated_ChatTextInputState {
     }
 }
 
-func appDateLexicon() -> DateLexicon { DateLexicon(languages: [Locale.current.identifier, "en"]) }
+func appDateLexicon() -> DateLexicon { DateLexicon(languages: [SystemLanguage.current.identifier, "en"]) }

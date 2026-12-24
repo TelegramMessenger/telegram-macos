@@ -4,6 +4,7 @@ import ClientSession
 import ClientUploads
 import Foundation
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -112,7 +113,7 @@ final class ClientMain {
                 self?.isPremium = limits.maxReactionsPerMessage > EngineConfiguration.UserLimits.defaultValue.maxReactionsPerMessage
                 self?.attachments.maximumBytes = Int64(limits.maxUploadFileParts) << 19
             }))
-        countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
+        countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: SystemLanguage.current.code)
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 
 public typealias NSWindow = AnyObject
 public protocol LoomScreenLibrary: AnyObject {}
@@ -21,7 +22,7 @@ final class ClientLibraries: ScreenLibraries {
 
     private static func formatter(_ format: String) -> DateFormatter {
         let made = DateFormatter()
-        made.locale = ClientLanguage.system.locale
+        made.locale = SystemLanguage.current.locale
         made.dateFormat = format
         return made
     }

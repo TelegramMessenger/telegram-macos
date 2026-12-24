@@ -2,6 +2,7 @@ import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -168,7 +169,7 @@ enum ClientSample {
         let now = Int32(Date().timeIntervalSince1970)
         return LoomAppData.sessionDetails(device: device.model, renamedDevice: nil, customName: nil, limit: 32, monochrome: false, app: device.app, apiId: device.apiId, version: device.version, platform: device.platform,
                                           system: device.system, official: true, ip: "192.0.2.\(device.minutes % 200 + 1)", country: "Norway", region: device.place, secret: true, calls: true, activityDate: now - device.minutes * 60,
-                                          creationDate: now - 8_000_000, languageCode: ClientLanguage.system.identifier, simBindPrimary: false)
+                                          creationDate: now - 8_000_000, languageCode: SystemLanguage.current.identifier, simBindPrimary: false)
     }
 
     static let privacy: AccountPrivacySettings = {

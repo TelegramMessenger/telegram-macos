@@ -2,6 +2,7 @@ import ChatPollRules
 import ClientPlatform
 import Foundation
 import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -18,7 +19,7 @@ final class ClientLabels {
     private let grouped = NumberFormatter()
     private let cash = NumberFormatter()
 
-    init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
+    init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = SystemLanguage.current.locale) {
         self.strings = strings
         self.events = events
         self.account = account
@@ -363,4 +364,13 @@ extension TelegramPeerNotificationSettings {
         guard case let .muted(until) = muteState else { return false }
         return until > Int32(Date().timeIntervalSince1970)
     }
+}
+
+extension SystemLanguage {
+    var documents: Locale { Locale(identifier: formatsIdentifier + "-u-hc-h23") }
+}
+
+extension Environment {
+    private static let locale = SystemLanguage.current.documents
+    var loomLocale: Locale { Self.locale }
 }

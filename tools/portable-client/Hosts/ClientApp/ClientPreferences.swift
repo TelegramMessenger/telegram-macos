@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -74,7 +75,7 @@ final class ClientPreferences {
     var snapshot: Stored { current }
 
     private var appliedLanguage: Signal<AppliedLanguage, NoError> {
-        let fallbackCode = ClientLanguage.system.code
+        let fallbackCode = SystemLanguage.current.code
         let fallback = AppliedLanguage(code: fallbackCode, base: fallbackCode, pluralization: fallbackCode, localizedName: nil)
         guard let manager else { return .single(fallback) }
         return manager.sharedData(keys: [SharedDataKeys.localizationSettings]) |> map { view in
@@ -135,7 +136,7 @@ final class ClientPreferences {
     func languages() -> Signal<Value, NoError> {
         let catalog = Translate.codes.map { LoomAppData.translationLanguage(language: $0.language, codes: $0.code, localizationKey: $0.localizationKey) }
         if sample {
-            let base = ClientLanguage.system.code
+            let base = SystemLanguage.current.code
             return combineLatest(stored.get(), sampleLanguage.get(), savedSample.get()) |> map { state, code, saved in
                 let official = Self.sampleOfficial.map { LoomAppData.languagePack(code: $0.code, title: $0.title, localized: $0.localized) }
                 let savedValues = saved.map { LoomAppData.languagePack(code: $0.code, title: $0.title, localized: $0.localized) }
