@@ -1,37 +1,23 @@
-import PlatformServices
-import BoundedMemory
-import LoomAssetWire
 import Foundation
-import IOSurface
+@_spi(WidgetRenderXPC) import PlatformMac
+import PlatformServices
+import LoomAssetWire
 @_spi(WidgetRenderXPC) import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 
-extension IOSurface: @retroactive WidgetSurfaceStorage {
-    public func setWidgetSRGB() {
-        if let widgetProfile { setAttachment(widgetProfile, forKey: kIOSurfaceColorSpace as String) }
-    }
-}
-
-public typealias WidgetSurfaceAllocation = RetainedWidgetSurface<IOSurface>
+public typealias WidgetSurfaceAllocation = RetainedWidgetSurface
 
 @_spi(WidgetRenderServer)
 public extension WidgetSurfaceAllocation {
-    static func makeFrame(width: Int, height: Int) -> Surface? {
-        Surface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat])
+    static func makeFrame(width: Int, height: Int) -> PlatformFrameSurface? {
+        Platform.current.compositor.makeFrameSurface(width: width, height: height, pixelFormat: WidgetSurfaceLayout.bgraPixelFormat)
     }
 
     var frameInUse: Bool { surface.isInUse }
 
     func synchronizeFrame() -> Bool {
-        guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return false }
-        return surface.unlock(options: .readOnly, seed: nil) == KERN_SUCCESS
-    }
-
-    func withLockedFrame(_ body: (Surface) -> Bool) -> Bool {
-        guard surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return false }
-        let success = body(surface)
-        return surface.unlock(options: [], seed: nil) == KERN_SUCCESS && success
+        surface.synchronize()
     }
 }
 
@@ -71,7 +57,15 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     public var onFrame: ((Int) -> Void)?
     public var onDied: ((String) -> Void)?
 
-    let remoteView: RemoteWidgetView
+    final class Presentation {
+        var selectionColor = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
+        let layers = MacHostedLayers()
+        let placed = WidgetHostedSurfaces<PlatformSurface>()
+    }
+
+    static let menuClaimTimeout: TimeInterval = 0.15
+
+    let remoteHost: PlatformRemoteWidgetHost
     private var channel: IsolatedChannel!
     let receiver: Receiver
     private var proxy: WidgetRenderServiceChannel!
@@ -82,7 +76,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     private var surfaces: [Int: WidgetSurfaceAllocation] = [:]
     private var clientFrames = WidgetClientFrames()
     private var shownAllocation: WidgetSurfaceAllocation?
-    var shownSurface: IOSurface? { shownAllocation?.surface }
+    var shownSurface: PlatformFrameSurface? { shownAllocation?.surface }
     private var shownGeometry: WidgetFrameGeometry?
     var shownScale: CGFloat { shownGeometry?.scale ?? 1 }
     var shownTop: CGFloat { shownGeometry?.top ?? 0 }
@@ -97,7 +91,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
         return surfaces.count
     }
     public private(set) var deathReason: String?
-    let presentation = RemoteWidgetView.Presentation()
+    let presentation = Presentation()
     private var reportedSurfaces: [WidgetRemoteSurface] = []
     private(set) var hostedSurfaces: [WidgetRemoteSurface] = []
 
@@ -117,7 +111,10 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     init(channels: IsolatedChannels, theme: String, width: CGFloat, selectsTextByDefault: Bool) {
         precondition(Thread.isMainThread)
         self.settings = WidgetRenderSettings(selectsTextByDefault: selectsTextByDefault)
-        self.remoteView = RemoteWidgetView(width: width)
+        guard let remoteHost = Platform.current.makeRemoteWidgetHost(width: width, windowThreshold: { WidgetRenderXPCInterface.windowThreshold }) else {
+            preconditionFailure("PlatformRemoteWidgetHost is unavailable")
+        }
+        self.remoteHost = remoteHost
         let receiver = Receiver()
         self.receiver = receiver
         let meter = MainTimeMeter(label: "render")
@@ -129,7 +126,21 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
         meter.onTrip = { [weak self] in
             self?.overloaded("the widget render service took too much of the main thread")
         }
-        remoteView.owner = self
+        remoteHost.handlers = PlatformRemoteWidgetHandlers(
+            onGeometryChanged: { [weak self] in self?.geometryChanged() },
+            onViewportChanged: { [weak self] in self?.viewportChanged() },
+            onVisibilityChanged: { [weak self] in self?.visibilityChanged() },
+            onInput: { [weak self] input in self?.input(WidgetRemoteInput(input)) },
+            shouldScroll: { [weak self] point in self?.scrolls(at: point) == true },
+            onContextMenuClick: { [weak self] point, passThrough in
+                guard let self else { return passThrough() }
+                self.ask(WidgetRemoteAsk(call: .menuClick, x: Double(point.x), y: Double(point.y)), timeout: RemoteWidgetRenderer.menuClaimTimeout) { [weak self] answer in
+                    guard !answer.ok else { return }
+                    self?.revokeMenuGrant()
+                    passThrough()
+                }
+            }
+        )
         let scale = Double(Platform.current.screens.main?.backingScaleFactor ?? 2)
         let opened = OpenOnce()
         let openTimeoutWork = DispatchWorkItem {
@@ -207,12 +218,8 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
 
     private func copySnapshot<Image>(make: (Data, WidgetSnapshotLayout) -> Image?) -> Image? {
         guard let allocation = shownAllocation, let geometry = shownGeometry,
-              let layout = WidgetSnapshotLayout(allocation, geometry: geometry) else { return nil }
-        let surface = allocation.surface
-        guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return nil }
-        let copied = SurfaceBytes.copy(surface, offset: 0, count: layout.byteCount)
-        surface.unlock(options: .readOnly, seed: nil)
-        guard let copied else { return nil }
+              let layout = WidgetSnapshotLayout(allocation, geometry: geometry),
+              let copied = allocation.surface.copyBytes(offset: 0, count: layout.byteCount) else { return nil }
         return make(copied, layout)
     }
 
@@ -239,7 +246,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
         surfaces.removeAll()
         clientFrames.resetSlots()
         shownAllocation = nil
-        remoteView.clearContent()
+        remoteHost.clearContent()
         receiver.stop()
         contentTimer?.cancel()
         contentTimer = nil
@@ -282,7 +289,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     }
 
     func visibilityChanged() {
-        let visible = hostVisible && remoteView.windowVisible
+        let visible = hostVisible && remoteHost.windowVisible
         if !presentation.placed.isEmpty {
             place(reportedSurfaces)
         }
@@ -316,7 +323,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     }
 
     func viewportChanged() {
-        guard !destroyed, let viewport = remoteView.viewport else { return }
+        guard !destroyed, let viewport = remoteHost.viewport else { return }
         if let sent = sentViewport, abs(sent.top - viewport.top) < RemoteWidgetRenderer.viewportStep, abs(sent.height - viewport.height) < 1 {
             return
         }
@@ -530,7 +537,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
         }
         shownAllocation = allocation
         shownGeometry = geometry
-        remoteView.show(allocation, geometry: geometry)
+        remoteHost.show(surface: allocation.surface, top: geometry.top, size: geometry.surfaceSize, scale: geometry.scale)
         framesShown += 1
         if sizes > 0, !contentReady, contentTimer == nil {
             let timer = DispatchWorkItem { [weak self] in
@@ -568,9 +575,13 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
 
     private func place(_ surfaces: [WidgetRemoteSurface]) {
         let scale = backingScale
-        hostedSurfaces = remoteView.place(surfaces, using: presentation, scale: scale,
-            visible: { hostVisible && remoteView.windowVisible },
-            layout: { surfaceLayout?($0, $1, scale, $2) })
+        hostedSurfaces = Platform.current.compositor.batch(animated: false) {
+            presentation.placed.place(surfaces, visible: { hostVisible && remoteHost.windowVisible },
+                make: { presentation.layers.attach($0, to: remoteHost.surfacesContainer) },
+                remove: presentation.layers.detach,
+                position: { presentation.layers.position($0, frame: $1, scale: scale) },
+                layout: { surfaceLayout?($0, $1, scale, $2) })
+        }
     }
 
     private var menuOpen = false
@@ -585,7 +596,8 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
             self?.menuOpen = false
             reply(choice.flatMap { menu.accepts($0) ? $0 : nil } ?? -1)
         }
-        remoteView.present(menu, anchor: anchor, completion: finish)
+        guard let present = RemoteWidgetRenderer.presentMenu else { return finish(nil) }
+        present(menu, anchor, remoteHost, finish)
     }
 
     func overloaded(_ reason: String) {
@@ -945,7 +957,7 @@ final class Receiver: WidgetRenderClientXPC {
         }
     }
 
-    func surface(_ slot: Int, surface: IOSurface) {
+    func surface(_ slot: Int, surface: PlatformFrameSurface) {
         guard WidgetRenderLimits.accepts(slot: slot), !orphaned else {
             return
         }
@@ -1085,6 +1097,56 @@ final class Receiver: WidgetRenderClientXPC {
             } else {
                 owner.received(menu: menu, reply: reply)
             }
+        }
+    }
+}
+
+private extension WidgetRemoteInput {
+    init(_ input: PlatformRemoteWidgetInput) {
+        let kind: Kind
+        switch input.kind {
+        case .down: kind = .down
+        case .drag: kind = .drag
+        case .up: kind = .up
+        case .move: kind = .move
+        case .exit: kind = .exit
+        case .scroll: kind = .scroll
+        }
+        self.init(kind: kind, x: input.x, y: input.y, clickCount: input.clickCount, modifiers: input.modifiers,
+                  deltaX: input.deltaX, deltaY: input.deltaY, precise: input.precise, phase: input.phase, momentumPhase: input.momentumPhase)
+    }
+}
+
+@_spi(WidgetRenderXPC)
+extension RemoteWidgetRenderer: MacLayerHosting {
+    public var hostedLayers: MacHostedLayers { presentation.layers }
+}
+
+extension RemoteWidgetRenderer: SurfaceHostingRenderer {}
+
+extension RemoteWidgetRenderer {
+    var host: PlatformHost { remoteHost }
+    public var view: WidgetSandbox.PlatformView { remoteHost as! WidgetSandbox.PlatformView }
+
+    public typealias MenuPresenter = (_ menu: WidgetRemoteMenu, _ anchor: CGRect, _ view: PlatformHost, _ completion: @escaping (Int?) -> Void) -> Void
+    public static var presentMenu: MenuPresenter?
+
+    public var selectionColor: PlatformColor {
+        get { presentation.selectionColor }
+        set {
+            presentation.selectionColor = newValue
+            if let color = newValue.convertedToSRGB() { setSelectionColor(color.components.map(Double.init)) }
+        }
+    }
+
+    public func snapshot(completion: @escaping (WidgetSandbox.PlatformImage?) -> Void) {
+        completion(snapshot()?.nsImage)
+    }
+
+    public func snapshot() -> PlatformServices.PlatformImage? {
+        snapshot { data, layout in
+            PlatformServices.PlatformImage(data: data, layout: PlatformPixelLayout(width: layout.width, height: layout.rows, bytesPerRow: layout.bytesPerRow, format: .bgra8),
+                                           scale: CGFloat(layout.width) / layout.size.width)
         }
     }
 }

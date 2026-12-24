@@ -15,6 +15,7 @@ public protocol PlatformServicing: AnyObject {
     var mapSnapshots: PlatformMapSnapshots { get }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView?
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage?
+    func makeRemoteWidgetHost(width: CGFloat, windowThreshold: @escaping () -> Double) -> PlatformRemoteWidgetHost?
     func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
@@ -127,6 +128,7 @@ public extension PlatformServicing {
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
+    func makeRemoteWidgetHost(width: CGFloat, windowThreshold: @escaping () -> Double) -> PlatformRemoteWidgetHost? { nil }
     func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }

@@ -123,9 +123,9 @@ final class WidgetFrameBufferTests: XCTestCase {
     func testBusyAndUnfinishedFramesStayUnavailableAcrossAcknowledgements() throws {
         let targets = Targets()
         let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
-        let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface)
+        let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface as? Surface)
         first.busy = true
-        XCTAssertEqual(buffers.free { $0.surface.busy }, 1)
+        XCTAssertEqual(buffers.free { ($0.surface as? Surface)?.busy == true }, 1)
         first.busy = false
         targets.deferFrame = true
         let done = expectation(description: "Older frame")

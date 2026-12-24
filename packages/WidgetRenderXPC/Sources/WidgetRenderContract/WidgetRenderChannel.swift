@@ -18,7 +18,7 @@ public protocol WidgetRenderServiceXPC: AnyObject {
 }
 
 public protocol WidgetRenderClientXPC: AnyObject {
-    associatedtype Surface: AnyObject
+    associatedtype Surface
     func preparedMessage(_ payload: Data, sourceBytes: Int)
     func diag(_ kind: String, detail: String)
     func reset()
@@ -154,7 +154,7 @@ public enum WidgetRenderChannel {
     }
 
     public static func receive<Client: WidgetRenderClientXPC>(_ message: IsolatedChannel.Message, for client: Client) -> Bool {
-        guard let kind = WidgetRenderClientChannel<Client.Surface>.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
+        guard let kind = WidgetRenderClientChannel<AnyObject>.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
         if let reply = message.reply {
             guard kind == .menu else { return false }
             client.menu(message.body) { choice in reply(body { $0.put(Int32(truncatingIfNeeded: choice)) }) }

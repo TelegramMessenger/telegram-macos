@@ -172,7 +172,6 @@
   "FeatureScreensUI -> HiddenChats": "NotificationsCore merged into FeatureScreensUI",
   "StarsUI -> TelegramHelpers": "InAppPurchaseManager merged into TelegramHelpers",
   "ImageDecodeTransport -> BoundedMemory": "SVG slot pixels are drawn through the shared bounds-checked heap helper",
-  "WidgetRenderXPC -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",
   "TelegramMediaResources -> PlatformServices": "Use the platform map snapshot service for cached JPEGs without linking MapKit.",
   "Colors -> PlatformColorMac": "Mac clients need typed CGColor extensions and ICC conversion even without a platform provider, without linking AppKit",
   "PlatformColorMac -> PlatformServices": "Extends the portable color and profile values with native Mac conversions",
