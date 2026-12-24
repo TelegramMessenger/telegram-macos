@@ -56,10 +56,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1321 | Legend | 32 | 10 | 80 |
 | 18 | [@savvax](https://github.com/savvax) | 1280 | Legend | 35 | 10 | 93 |
 | 19 | [@null00x](https://github.com/null00x) | 1095 | Legend | 23 | 10 | 353 |
-| 20 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 21 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 22 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 23 | [@CBEPX](https://github.com/CBEPX) | 1026 | Legend | 16 | 9 | 9 |
+| 20 | [@CBEPX](https://github.com/CBEPX) | 1041 | Legend | 17 | 9 | 9 |
+| 21 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 22 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 23 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 24 | [@scarexx](https://github.com/scarexx) | 943 | Legend | 39 | 12 | 154 |
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 826 | Legend | 20 | 10 | 12 |
 | 26 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
