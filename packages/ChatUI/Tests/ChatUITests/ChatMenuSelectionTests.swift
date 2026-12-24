@@ -1,15 +1,21 @@
 import AppKit
 import ChatDrawnRows
 import ChatHistoryModel
+import ChatModeTypes
+import HiddenChats
+import HostedRows
 import InputDataUI
 import InputTextView
 import InputView
 import LoomAppKit
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramMedia
 import TelegramTheme
+import TelegramUtils
 import XCTest
 @testable import ChatUI
 
@@ -148,6 +154,395 @@ extension ChatHistoryMediaModeTests {
                 try mouse.send(.rightMouseDown, mouse.point(1))
                 XCTAssertEqual(mouse.highlighted(), [NSRange(location: 10, length: 10)], "\(replacements)")
                 selectManager.removeAll()
+            }
+        }
+    }
+
+    private struct Rows {
+        let interaction: ChatInteraction
+        let place: (Int, Int?, CGFloat) throws -> CGPoint
+        let beside: (Int) throws -> CGPoint
+        let drag: (CGPoint, CGPoint) throws -> Void
+        let menu: (CGPoint) throws -> [ContextMenuItem]
+        let openWindow: (ChatInteraction) -> Void
+
+        func point(_ row: Int, _ x: CGFloat, part: Int? = nil) throws -> CGPoint { try place(row, part, x) }
+        func id(_ value: Int32) -> MessageId { MessageId(peerId: interaction.peerId, namespace: Namespaces.Message.Cloud, id: value) }
+    }
+
+    private struct Line {
+        let text: String
+        var mine = false
+        var flags: MessageFlags = []
+        var attributes: [MessageAttribute] = []
+        var media: [Media] = []
+        var replyTo: Int?
+    }
+
+    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, _ body: (Rows) throws -> Void) throws {
+        applyMacEnglishStrings()
+        installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, externalLink: { PreviewInAppLink(link: $0) }, forwardObject: { NoForward() })
+        let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
+        let context = try sharedCardAccount()
+        interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
+        MediaFetchPolicyHooks.install(.init())
+        let group = album ? MessageGroupInfo(stableId: UInt32(id)) : nil
+        var messages: [Message] = []
+        for (index, line) in lines.enumerated() {
+            var attributes = line.attributes, replied = SimpleDictionary<MessageId, Message>()
+            if let target = line.replyTo.map({ messages[$0] }) {
+                attributes.append(ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
+                replied[target.id] = target
+            }
+            messages.append(makeChatTestMessage(stableId: UInt32(index + 1), id: MessageId(peerId: chat.groupId, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group,
+                                                timestamp: 1_800_000_000 + Int32(index) * 60, flags: line.mine ? line.flags : line.flags.union(.Incoming), author: line.mine ? chat.me : chat.friend,
+                                                text: line.text, attributes: attributes, media: line.media, peers: chat.peers, associatedMessages: replied))
+        }
+        let stored = expectation(description: "stored")
+        _ = context.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal([chat.friend, chat.me] + [chat.peers[chat.groupId]].compactMap { $0 }, update: { _, updated in updated })
+            _ = transaction.addMessages(messages.map {
+                StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: $0.groupingKey, threadId: nil, timestamp: $0.timestamp, flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media)
+            }, location: .Random)
+        }.start(completed: { stored.fulfill() })
+        wait(for: [stored], timeout: 5)
+
+        let frame = CGRect(x: 0, y: 0, width: 460, height: 600)
+        let window = PointerWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        context.playbackWindow = window
+        let presenter = LoomAppMenuHooks.customPresenter
+        defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
+        let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+        window.contentView?.addSubview(model.container)
+        let entries = messages.map { ChatHistoryEntry.MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }
+        let items: [HostedRowItem] = prepareRows(group.map { [.groupedPhotos(entries, groupInfo: $0)] } ?? entries, interaction: interaction, width: frame.width).reversed()
+        for item in items { _ = item.makeSize(frame.width) }
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.reversed().enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
+        let view = try XCTUnwrap(host.list.loomView)
+        view.updateNow()
+        let selection = ChatSelectText(source: host)
+        selection.initializeHandlers(for: window, chatInteraction: interaction)
+        defer { selection.removeHandlers(for: window) }
+        let secondWindow = PointerWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false), secondSelection = ChatSelectText(source: host)
+        secondWindow.isReleasedWhenClosed = false
+        defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
+        func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {
+            let target = try XCTUnwrap(host.list.drawnTarget(for: items[row])), texts = target.selectables
+            return target.rootRect(try XCTUnwrap(part.map { texts.filter(\.layout.mayItems)[$0] } ?? texts.last).frame)
+        }
+        func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
+            window.pointer = point
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        try body(Rows(interaction: interaction, place: { row, part, x in
+            let rect = try textRect(row, part)
+            return view.convert(CGPoint(x: x < 0 ? rect.maxX + x : rect.minX + x, y: rect.midY), to: nil)
+        }, beside: { row in
+            let rect = try textRect(row)
+            return view.convert(CGPoint(x: rect.midX, y: rect.minY - 3), to: nil)
+        }, drag: { start, end in
+            try send(.leftMouseDown, start)
+            try send(.leftMouseDragged, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
+            try send(.leftMouseDragged, end)
+            try send(.leftMouseUp, end)
+        }, menu: { point in
+            var opened: [ContextMenuItem]?
+            LoomAppMenuHooks.customPresenter = { menu, _ in opened = menu.items; return true }
+            try send(.rightMouseDown, point)
+            let deadline = Date(timeIntervalSinceNow: 5)
+            while opened == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+            return try XCTUnwrap(opened, "the menu opens")
+        }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }))
+    }
+
+    private func copied(_ action: () -> Void) -> MemoryPasteboard {
+        let previous = Platform.current, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(previous) }
+        action()
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while !board.hasString, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        return board
+    }
+
+    private func copySelected(_ items: [ContextMenuItem]) -> ContextMenuItem? { items.first { $0.title == "Copy Selected Text" } }
+
+    func testMenuCopiesEveryMessageOfADraggedSelection() throws {
+        let quoted = "quoted words\nafter the quote"
+        let quote = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 12, type: .BlockQuote(isCollapsed: false))])
+        let lines = [Line(text: "first message here"), Line(text: quoted, mine: true, attributes: [quote]), Line(text: "last message here"), Line(text: "not selected at all")]
+        for render in [ChatItemRenderType.bubble, .list] {
+            try withRows(render == .bubble ? 5101 : 5111, lines, render: render) { rows in
+                for (start, end) in [((0, CGFloat(1)), (2, CGFloat(-1))), ((2, CGFloat(-1)), (0, CGFloat(1)))] {
+                    for clicked in 0 ... 2 {
+                        try rows.drag(rows.point(start.0, start.1), rows.point(end.0, end.1))
+                        let label = "\(render) row \(clicked)"
+                        let item = try XCTUnwrap(copySelected(rows.menu(rows.point(clicked, 6))), label)
+                        let menu = copied { item.handler?() }, keyboard = copied { selectManager.copy() }
+                        let text = try XCTUnwrap(menu.string(forType: .string), label)
+                        XCTAssertEqual(text, keyboard.string(forType: .string), label)
+                        let rich = PlatformPasteboardType("TelegramTextPboardType")
+                        XCTAssertNotNil(menu.data(forType: rich), label)
+                        XCTAssertEqual(menu.data(forType: rich), keyboard.data(forType: rich), label)
+                        let texts = ["first message here", "quoted words", "after the quote", "last message here"]
+                        let parts = ["Alice, [", texts[0], "Me, [", texts[1], texts[2], "Alice, [", texts[3]]
+                        var rest = text[...]
+                        for part in parts {
+                            let found = try XCTUnwrap(rest.range(of: part), "\(label): \(part) in \(text)")
+                            rest = rest[found.upperBound...]
+                        }
+                        XCTAssertFalse(text.contains("not selected"), label)
+                    }
+                }
+                let beside = try XCTUnwrap(copySelected(rows.menu(rows.beside(0))))
+                XCTAssertTrue(copied { beside.handler?() }.string(forType: .string)?.contains("last message here") == true)
+                let outside = try rows.menu(rows.point(3, 6))
+                XCTAssertNil(copySelected(outside))
+                let copyText = try XCTUnwrap(outside.first { $0.title == "Copy Text" })
+                XCTAssertEqual(copied { copyText.handler?() }.string(forType: .string), "not selected at all")
+            }
+        }
+    }
+
+    func testMenuCopiesASelectionInsideOneMessageAsBefore() throws {
+        let text = "plain docs words"
+        let link = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 10, type: .TextUrl(url: "https://example.org/docs"))])
+        try withRows(5121, [Line(text: text, attributes: [link]), Line(text: "second")]) { rows in
+            try rows.drag(rows.point(0, 1), rows.point(0, -1))
+            let whole = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+            let board = copied { whole.handler?() }
+            XCTAssertEqual(board.string(forType: .string), text)
+            let selected = try XCTUnwrap(selectManager.renderSelectedText(copying: true)?.copy)
+            XCTAssertFalse(selected.attributes.isEmpty)
+            XCTAssertEqual(board.data(forType: PlatformPasteboardType("TelegramTextPboardType")), copied { _ = selected.write() }.data(forType: PlatformPasteboardType("TelegramTextPboardType")))
+
+            let wide = try rows.point(0, -1).x - rows.point(0, 1).x
+            try rows.drag(rows.point(0, wide * 0.33), rows.point(0, -1))
+            let range = try XCTUnwrap(selectManager.renderSelectedText()?.text)
+            let part = try XCTUnwrap(copySelected(rows.menu(rows.point(0, -8))))
+            let copy = try XCTUnwrap(copied { part.handler?() }.string(forType: .string))
+            XCTAssertTrue(text.hasSuffix(copy) && copy != text && copy.hasSuffix(range) && !copy.contains("["), copy)
+        }
+    }
+
+    func testMenuLeavesProtectedMessagesOutOfADraggedSelection() throws {
+        try withRows(5131, [Line(text: "open first"), Line(text: "secret middle", flags: .CopyProtected), Line(text: "open last")]) { rows in
+            try rows.drag(rows.point(0, 1), rows.point(2, -1))
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+            let text = try XCTUnwrap(copied { item.handler?() }.string(forType: .string))
+            XCTAssertTrue(text.contains("open first") && text.contains("open last") && !text.contains("secret"), text)
+            XCTAssertNil(copySelected(try rows.menu(rows.point(1, 6))))
+        }
+    }
+
+    func testMenuCopiesByTheRulesOfItsOwnChat() throws {
+        try withRows(5135, [Line(text: "open first"), Line(text: "open last")]) { rows in
+            let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5136))
+            let protected = makeChatTestChannel(id: channelId, accessHash: nil, title: "Protected", username: nil, info: .broadcast(.init(flags: [])), flags: .copyProtectionEnabled)
+            let other = ChatInteraction(chatLocation: .peer(channelId), context: rows.interaction.context, mode: .history)
+            other.update { $0.updatingHeader { $0.peer = protected } }
+            rows.openWindow(other)
+            try rows.drag(rows.point(0, 1), rows.point(1, -1))
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+            let text = copied { item.handler?() }.string(forType: .string) ?? ""
+            XCTAssertTrue(text.contains("open first") && text.contains("open last"), text)
+            rows.interaction.update { $0.updatingHeader { $0.peer = protected } }
+            XCTAssertFalse(copied { item.handler?() }.hasString)
+        }
+    }
+
+    func testMenuCopiesTickedMessagesLikeTheKeyboard() throws {
+        try withRows(5141, [Line(text: "first ticked"), Line(text: "not ticked"), Line(text: "second ticked", mine: true), Line(text: "secret", flags: .CopyProtected)]) { rows in
+            for ids in [[rows.id(1), rows.id(3)], [rows.id(1)]] {
+                rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids) }
+                let item = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+                let keyboard = copied { selectManager.copy() }.string(forType: .string)
+                XCTAssertEqual(copied { item.handler?() }.string(forType: .string), keyboard)
+                XCTAssertTrue(keyboard?.hasPrefix("> Alice, [") == true && keyboard?.contains("]:\nfirst ticked") == true, keyboard ?? "nil")
+                XCTAssertEqual(keyboard?.contains("\n\n> Me, [") == true && keyboard?.hasSuffix("]:\nsecond ticked") == true, ids.count == 2)
+            }
+            rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1), rows.id(4)]) }
+            XCTAssertNil(copySelected(try rows.menu(rows.point(0, 6))))
+        }
+    }
+
+    func testMenuCopiesOneTextWhenTheDragStopsBeforeTheNext() throws {
+        try withRows(5261, [Line(text: "first message here"), Line(text: "second")]) { rows in
+            try rows.drag(rows.point(0, 1), rows.point(1, 0))
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+            XCTAssertEqual(copied { item.handler?() }.string(forType: .string), "first message here")
+        }
+    }
+
+    func testAReplyWithoutItsOriginalIsLeftOutOfAChatWithHiddenHistory() throws {
+        try withRows(5269, [Line(text: "answer")]) { rows in
+            let reply = ReplyMessageAttribute(messageId: rows.id(7), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+            let answer = makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, text: "answer", attributes: [reply])
+            XCTAssertNotNil(answer.replyAttribute)
+            XCTAssertNil(HiddenChatsContext.context(for: rows.interaction.interactionContext.account).withoutHiddenReply(answer, floor: 1).replyAttribute)
+        }
+    }
+
+    func testTickedMessagesKeepHiddenWordsAndLoginCodes() throws {
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
+        try withRows(5145, [Line(text: "hidden words", attributes: [spoiler]), Line(text: "hidden photo", attributes: [spoiler], media: [localTestPhoto(706)])]) { rows in
+            rows.interaction.update { $0.withSelectedMessages([rows.id(1), rows.id(2)]) }
+            let text = try sameCopy(rows, rows.point(0, 6), "hidden")
+            XCTAssertTrue(text.contains("]:\nhidden words\n\n> Alice, [") && text.hasSuffix("]:\n🖼 hidden photo"), text)
+            for peerId in [servicePeerId, verifyCodePeerId] {
+                let code = makeChatTestMessage(stableId: 9, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9), timestamp: scheduleWhenOnlineTimestamp, text: "Login code: 12345")
+                XCTAssertEqual(ChatSelectionCopyLoom.transcript([code], timeDifference: 0, threadId: nil), "> :\nLogin code: 12345")
+                XCTAssertFalse(pullText(from: code).string.contains("12345"))
+            }
+        }
+    }
+
+    private func sameCopy(_ rows: Rows, _ point: CGPoint, _ label: String) throws -> String {
+        let item = try XCTUnwrap(copySelected(rows.menu(point)), label)
+        let menu = copied { item.handler?() }, keyboard = copied { selectManager.copy() }
+        let text = try XCTUnwrap(menu.string(forType: .string), label)
+        XCTAssertEqual(text, keyboard.string(forType: .string), label)
+        let rich = PlatformPasteboardType("TelegramTextPboardType")
+        XCTAssertEqual(menu.data(forType: rich), keyboard.data(forType: rich), label)
+        return text
+    }
+
+    private func ticked(_ rows: Rows, _ ids: [Int32], at row: Int) throws -> String {
+        rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        return try sameCopy(rows, rows.point(row, 6), "\(ids)")
+    }
+
+    private func song(_ id: Int64) -> Media {
+        localTestFile(id, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "t.mp3")])
+    }
+
+    func testMenuCopiesEverySelectedPartOfOneRow() throws {
+        let quote = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 11, type: .BlockQuote(isCollapsed: false))])
+        let page = InstantPage(blocks: ["one", "two", "three"].map { .paragraph(.plain($0)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        let files = ["one", "two", "three"].enumerated().map { index, text in
+            Line(text: text, media: [localTestFile(Int64(index) + 600, mime: "application/pdf", attributes: [.FileName(fileName: "r\(index).pdf")])])
+        }
+        let cases: [(String, [Line], [String])] = [
+            ("album", files, ["one", "two", "three"]),
+            ("page", [Line(text: "", attributes: [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])], ["one", "two", "three"]),
+            ("quote", [Line(text: "above\ninner\nbelow", attributes: [quote])], ["above", "inner", "below"]),
+        ]
+        for (index, (name, lines, texts)) in cases.enumerated() {
+            try withRows(5151 + Int64(index) * 10, lines, album: name == "album") { rows in
+                for part in texts.indices {
+                    try rows.drag(rows.point(0, 1, part: 0), rows.point(0, -1, part: texts.count - 1))
+                    XCTAssertEqual(try sameCopy(rows, rows.point(0, 6, part: part), "\(name) \(part)"), texts.joined(separator: "\n"))
+                }
+            }
+        }
+    }
+
+    func testASelectionThatStartsInsideAMessageKeepsItsAuthorAndDate() throws {
+        let quote = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 11, type: .BlockQuote(isCollapsed: false))])
+        for (index, render) in [ChatItemRenderType.bubble, .list].enumerated() {
+            try withRows(5191 + Int64(index) * 10, [Line(text: "above\ninner\nbelow", attributes: [quote]), Line(text: "tail", mine: true)], render: render) { rows in
+                for part in 0 ... 2 {
+                    for reversed in [false, true] {
+                        let start = try rows.point(0, 1, part: part), end = try rows.point(1, -1)
+                        try rows.drag(reversed ? end : start, reversed ? start : end)
+                        let text = try sameCopy(rows, rows.point(1, 6), "\(render) \(part)")
+                        let lines = text.split(separator: "\n").map(String.init)
+                        XCTAssertEqual(lines.count, 6 - part, text)
+                        XCTAssertTrue(lines.first?.hasPrefix("Alice, [") == true && lines.first?.hasSuffix("]:") == true, text)
+                        XCTAssertEqual(Array(lines.dropFirst().prefix(3 - part)), Array(["above", "inner", "below"][part...]), text)
+                        XCTAssertTrue(lines.dropLast().last?.hasPrefix("Me, [") == true && lines.last == "tail", text)
+                    }
+                }
+            }
+        }
+    }
+
+    func testMenuOffersNoCopyOfAnExpiredPhotoAlone() throws {
+        try withRows(5215, [Line(text: "once only", media: [TelegramMediaExpiredContent(data: .image)]), Line(text: "last")]) { rows in
+            rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1), rows.id(2)]) }
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(1, 6))))
+            let text = try XCTUnwrap(copied { item.handler?() }.string(forType: .string))
+            XCTAssertTrue(text.hasSuffix("]:\nlast") && !text.contains("once only"), text)
+            rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1)]) }
+            let expired = makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, flags: .Incoming, text: "once only", media: [TelegramMediaExpiredContent(data: .image)])
+            var items: [ContextMenuItem] = []
+            let opened = expectation(description: "opened")
+            let menu = chatMenuItems(for: expired, entry: nil, textLayout: nil, chatInteraction: rows.interaction).start(next: { items = $0; opened.fulfill() })
+            wait(for: [opened], timeout: 5)
+            menu.dispose()
+            XCTAssertFalse(items.isEmpty)
+            XCTAssertNil(copySelected(items))
+        }
+    }
+
+    func testTickedSongKeepsItsCaption() throws {
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
+        try withRows(5211, [Line(text: "words under", media: [song(701)]), Line(text: "hidden words", attributes: [spoiler], media: [song(702)]), Line(text: "", media: [song(703)]), Line(text: "last")]) { rows in
+            let plain = try ticked(rows, [1], at: 0)
+            XCTAssertTrue(plain.hasSuffix("]:\n🎵 Track - Band\nwords under"), plain)
+            let covered = try ticked(rows, [2], at: 1)
+            XCTAssertTrue(covered.hasSuffix("]:\n🎵 Track - Band\nhidden words"), covered)
+            let bare = try ticked(rows, [3, 4], at: 3)
+            XCTAssertTrue(bare.contains("]:\n🎵 Track - Band\n\n> Alice, ["), bare)
+            let once = makeChatTestMessage(stableId: 9, id: rows.id(9), timestamp: 1_800_000_000, text: "once only", attributes: [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)], media: [song(704)])
+            XCTAssertEqual(ChatSelectionCopyLoom.transcript([once], for: rows.interaction)?.hasSuffix("🎵 Track - Band"), true)
+        }
+    }
+
+    func testTickedPollKeepsItsDescription() throws {
+        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 721), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick a colour", textEntities: [],
+                                     options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil,
+                                     results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
+        try withRows(5241, [Line(text: "words under", media: [poll]), Line(text: "colour", media: [poll]), Line(text: "hidden words", attributes: [spoiler], media: [poll]), Line(text: "", media: [poll]),
+                            Line(text: "photo words", media: [localTestPhoto(722)]), Line(text: "last")]) { rows in
+            for (id, caption) in [(Int32(1), "words under"), (2, "colour")] {
+                let text = try ticked(rows, [id, 6], at: 5)
+                XCTAssertTrue(text.contains("]:\n📊 Pick a colour\n\(caption)\n\n> Alice, ["), text)
+            }
+            let covered = try ticked(rows, [3, 6], at: 5)
+            XCTAssertTrue(covered.contains("]:\n📊 Pick a colour\nhidden words\n\n> Alice, ["), covered)
+            let bare = try ticked(rows, [4, 6], at: 5)
+            XCTAssertTrue(bare.contains("]:\n📊 Pick a colour\n\n> Alice, ["), bare)
+            let photo = try ticked(rows, [5, 6], at: 5)
+            XCTAssertTrue(photo.contains("]:\n🖼 photo words\n\n> Alice, ["), photo)
+        }
+    }
+
+    func testTickedReplyLeavesOutAMessageFromTheHiddenHistory() throws {
+        try withRows(5221, [Line(text: "older words"), Line(text: "answer", mine: true, replyTo: 0), Line(text: "second answer", mine: true, replyTo: 1)]) { rows in
+            let open = try ticked(rows, [2, 3], at: 1)
+            XCTAssertTrue(open.contains("Alice: older words"), open)
+            rows.interaction.hiddenChatsFloor = 1_800_000_060
+            let hidden = try ticked(rows, [2, 3], at: 1)
+            XCTAssertFalse(hidden.contains("Alice") || hidden.contains("older"), hidden)
+            XCTAssertTrue(hidden.contains("]:\nanswer") && hidden.contains("Me: answer"), hidden)
+        }
+    }
+
+    func testCopiedReplyLeavesOutAViewOnceCaption() throws {
+        let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
+        let opened = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 1_800_000_000)
+        let bold = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
+        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), ""), ([], TelegramMediaExpiredContent(data: .file), "")]
+        for (index, (attributes, media, label)) in states.enumerated() {
+            try withRows(5251 + Int64(index) * 10, [Line(text: "once only", attributes: attributes, media: [media]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
+                let picked = try ticked(rows, [2, 3], at: 2)
+                rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([1, 3].map(rows.id)) }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                let photo = try XCTUnwrap(copied { selectManager.copy() }.string(forType: .string))
+                XCTAssertTrue(photo.contains("last") && photo.contains("]:\n\(label)\n"), "\(index): \(photo)")
+                XCTAssertFalse(photo.contains("once only"), "\(index): \(photo)")
+                rows.interaction.update { $0.withoutSelectionState() }
+                try rows.drag(rows.point(1, 1), rows.point(2, -1))
+                for text in [picked, try sameCopy(rows, rows.point(2, 6), "dragged")] {
+                    XCTAssertTrue(text.contains("Alice\n") && text.contains("answer") && text.contains("last"), "\(index): \(text)")
+                    XCTAssertFalse(text.contains("once only"), "\(index): \(text)")
+                }
             }
         }
     }

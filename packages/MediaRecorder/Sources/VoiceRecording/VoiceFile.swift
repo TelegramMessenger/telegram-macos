@@ -34,6 +34,11 @@ public final class VoiceFile {
         return isStored
     }
 
+    var storedDuration: Double {
+        let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber
+        return Double(oggOpusSamples(inWholePagesOf: [UInt8](data.prefix(size?.intValue ?? 0)))) / Double(voiceSampleRate)
+    }
+
     #if os(Windows)
     private func writeMissing() -> Bool {
         guard let file = FileHandle(forWritingAtPath: path) else { return false }

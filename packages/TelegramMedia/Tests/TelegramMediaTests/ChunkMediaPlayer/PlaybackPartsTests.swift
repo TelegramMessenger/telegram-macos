@@ -158,7 +158,7 @@ final class PlaybackPartsTests: XCTestCase {
         let wire = MediaDecodeWire.encode([0, 0, 44100, 2, 1, 1, Int64(bitPattern: Double(0).bitPattern), Int64(bitPattern: Double(1).bitPattern)])
         let stream = FailingReadStream(info: try XCTUnwrap(MediaDecodeInfo(wire: wire)), readError: .missingTrack)
         let queue = Queue(name: "test-isolated-chunk-reader"), ready = expectation(description: "Reader updated"); ready.assertForOverFulfill = false
-        var reader: IsolatedChunkMediaDataReader?, result: MediaDataReaderReadSampleBufferResult?, hasAudio = true, closed = 0
+        var reader: IsolatedChunkMediaDataReader?, result: IsolatedChunkMediaDataReader.ReadResult?, hasAudio = true, closed = 0
         queue.async {
             reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, startAt: 0, appliesContentFilter: false, updated: {
                 guard let current = reader else { return }

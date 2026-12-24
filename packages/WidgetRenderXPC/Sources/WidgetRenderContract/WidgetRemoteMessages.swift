@@ -1,6 +1,8 @@
 import Foundation
 import PlatformServices
 
+public typealias WidgetRemoteInput = PlatformRemoteWidgetInput
+
 public struct WidgetRenderSettings: Codable, Equatable {
     public var selectsTextByDefault: Bool
     public var preparesOffscreen: Bool

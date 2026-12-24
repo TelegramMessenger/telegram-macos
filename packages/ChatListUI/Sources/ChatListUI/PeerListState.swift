@@ -152,7 +152,7 @@ public struct PeerListState : Equatable {
 func peersListNavigationBarLeftPosition(sidebar: Bool, isFilterEmpty: Bool, mode: PeerListMode, splitState: SplitViewState) -> CGFloat {
     if sidebar && !isFilterEmpty { return 0 }
     if case .forum = mode { return 0 }
-    return splitState != .minimisize ? windowControlsInset() : 0
+    return splitState != .minimisize ? Hosts.current.controlsInset : 0
 }
 
 func mergePeerListInputActivities(current: PeerListState.InputActivities?, next activities: [PeerActivitySpace: [PeerListState.InputActivities.Activity]]) -> PeerListState.InputActivities? {

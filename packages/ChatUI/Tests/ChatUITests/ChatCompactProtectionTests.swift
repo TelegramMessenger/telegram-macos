@@ -4,7 +4,7 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors; import LockdownMode
 import XCTest
 @testable import ChatUI
 
@@ -133,16 +133,9 @@ extension ChatHistoryMediaModeTests {
 
     func testLockdownRestrictedStickerIsADrawnPlaceholderWithoutAPlayer() throws {
         applyMacEnglishStrings()
-        let defaults = UserDefaults.standard
-        let keys = ["lockdown_mode_enabled", "lockdown_mode_rule_media"]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        defaults.set(true, forKey: keys[0])
-        defaults.set("ask", forKey: keys[1])
-        defer {
-            for (key, value) in zip(keys, saved) {
-                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-            }
-        }
+        UITestBootstrap.install()
+        LockdownMode.isEnabled = true
+        defer { LockdownMode.isEnabled = false }
         try cardContext { _, peer, interaction in
             let file = localTestFile(21, mime: "application/x-tgsticker", attributes: [
                 .Sticker(displayText: "\u{1F600}", packReference: nil, maskData: nil),

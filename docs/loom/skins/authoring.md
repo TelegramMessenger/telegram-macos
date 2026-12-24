@@ -86,7 +86,7 @@ A lab starts before normal account setup. In a signed Debug build, enable the in
 export TG_ISOLATED_PROFILE=skin-lab
 TG_LOOM_LAB="$TMPDIR/skin-lab" TG_LOOM_LAB_OFFLINE_ACCOUNT=1 \
 TG_LOOM_LAB_SCENE=chat.history TG_LOOM_LAB_VARIANT=list-unread-last \
-TG_LOOM_LAB_SCREENS=chat.history.list.drawn,chat.screen,chat.history.headers \
+TG_LOOM_LAB_SCREENS=chat.history.list.drawn,chat.screen \
 "$APP" -DevInspectorEnabled YES -Telegram.Skins.skin-lab.selected tdesktop
 ```
 

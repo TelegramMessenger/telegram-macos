@@ -38,6 +38,21 @@ final class DesktopSessionEventStreamTests: XCTestCase {
         XCTAssertTrue(events.isSessionAvailable)
     }
 
+    func testTheScreenLockIsUnknownUntilAServiceReportsItAndThenFollowsTheEvents() {
+        observations += lockEvents.map { event in events.observe(event) { [weak self] in self?.received.append(event) } }
+        send(.sleeping(true), .active(false), .displaysAsleep(true), .loginServiceLost, .notificationLost, .sleeping(false), .active(true))
+        XCTAssertNil(events.isScreenLocked)
+        let changes: [DesktopSessionChange] = [.locked(false), .locked(true), .screenSaver(true), .locked(false), .active(false), .screenSaver(false), .screenSaver(true), .loginServiceLost,
+                                               .screenSaver(false), .active(true), .locked(true), .loginServiceLost, .locked(false), .locked(true), .notificationLost, .screenSaver(true), .screenSaver(false)]
+        var values: [Bool?] = []
+        for change in changes {
+            send(change)
+            values.append(events.isScreenLocked)
+            XCTAssertEqual(events.isScreenLocked, received.last(where: lockEvents.contains) == .screenDidLock)
+        }
+        XCTAssertEqual(values, [false, true, true, true, true, false, true, true, false, false, true, true, true, true, true, true, false])
+    }
+
     func testServiceLossKeepsLockUntilConfirmedUnlockOrScreenSaverEnds() {
         send(.sleeping(true), .locked(true), .loginServiceLost)
         XCTAssertEqual(received, [.willSleep, .sessionDidResignActive, .didWake])

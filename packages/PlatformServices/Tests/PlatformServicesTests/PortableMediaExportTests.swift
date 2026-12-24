@@ -48,7 +48,7 @@ final class PortableMediaExportTests: XCTestCase {
         let writer = try XCTUnwrap(writer)
         XCTAssertEqual(writer.frames.map(\.level), [1, 2, 3, 4].map(FixtureMovies.level))
         for (index, frame) in writer.frames.enumerated() { XCTAssertEqual(frame.time, Double(index) / 10, accuracy: 1e-9) }
-        XCTAssertEqual([writer.format.width, writer.format.height, writer.format.soundRate, writer.format.soundChannels, writer.format.videoBitRate, writer.format.soundBitRate], [8, 4, 48000, 2, 900_000, 96000])
+        XCTAssertEqual([writer.format.width, writer.format.height, writer.format.soundRate, writer.format.soundChannels, writer.format.videoKilobits, writer.format.audioKilobits], [8, 4, 48000, 2, 900, 96])
         XCTAssertEqual(writer.sound.count, 19200 * 4)
         XCTAssertEqual(writer.soundBeforeFrame, [0, 4800, 9600, 14400].map { $0 * 4 })
         XCTAssertEqual(Array(writer.sound[0 ..< 6]), [192, 18, 192, 18, 193, 18])
@@ -116,7 +116,7 @@ final class PortableMediaExportTests: XCTestCase {
         let writer = try XCTUnwrap(writer)
         for (time, expected) in zip(writer.frames.map(\.time), [0, 0.05, 0.15]) { XCTAssertEqual(time, expected, accuracy: 1 / 600.0) }
         XCTAssertEqual(try XCTUnwrap(writer.end), 0.35, accuracy: 1 / 600.0)
-        XCTAssertEqual(writer.format.videoBitRate, 512_000)
+        XCTAssertEqual(writer.format.videoKilobits, 512)
         XCTAssertEqual(editing.writeMovie(frames: 3, size: size, to: url, isCancelled: { false }) { $0 == 1 ? nil : picture(1, 0.1) }, .failed)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(editing.writeMovie(frames: 3, size: size, to: url, isCancelled: { true }) { _ in picture(1, 0.1) }, .cancelled)

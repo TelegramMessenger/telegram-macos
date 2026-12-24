@@ -8,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
+import WalletRules
 import WalletEngineFFI
 
 @available(macOS 10.15, *)

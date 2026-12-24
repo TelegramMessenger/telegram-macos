@@ -120,6 +120,11 @@ private func parseShareUrl(link: String, vars: [String: String], options: InAppL
     return .shareUrl(link: link, url, vars["text"])
 }
 
+private func draftAction(_ value: String) -> ParsedChatLinkAction {
+    let text = escape(with: value, addPercent: false)
+    return .inputText(text: text.hasPrefix("@") ? " " + text : text, behavior: .automatic)
+}
+
 private func splitPlusList(_ raw: String?) -> [String]? {
     raw?.split(separator: "+").map(String.init)
 }
@@ -164,7 +169,7 @@ private func parseQueryChatAction(
             break loop
         case "text" where action == nil:
             if !value.isEmpty {
-                action = .inputText(text: escape(with: value, addPercent: false), behavior: .automatic)
+                action = draftAction(value)
             }
             if isResolve { break loop }
         case "album":
@@ -503,7 +508,7 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     guard options.hasOpenInfo else { return nil }
     guard let username = vars[keyURLUsername] else {
         let attach = vars["attach"].map { ParsedChatLinkAction.attachBot($0, vars["startattach"], splitPlusList($0)) }
-        let draft = vars["text"].flatMap { $0.isEmpty ? nil : ParsedChatLinkAction.inputText(text: escape(with: $0, addPercent: false), behavior: .automatic) }
+        let draft = vars["text"].flatMap { $0.isEmpty ? nil : draftAction($0) }
         return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: attach ?? draft) : nil }
     }
 

@@ -59,8 +59,8 @@
  "packages/PeerInfoUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/PlatformMac:sources": "Owner 2026-12-19: liquid glass moves from LoomNative into the platform layer (codex-glass); LoomNative shrinks by the same amount; issue #760: the XPC backend and helper every isolated service shares, and its Release harness, replace the per-client connection code in TelegramXPC (which shrinks by more); portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total; round video recorder (owner 2026-12-23): Swift replaces the Objective-C OpenGL renderer and the recorder parts of MediaRecorder and the app target",
  "packages/PlatformMac:tests": "Compare the platform accent channels with the native system accent; issue #760: the XPC backend against the shared frames, crash and race checks; round video recorder (owner 2026-12-23): Swift replaces the Objective-C OpenGL renderer and the recorder parts of MediaRecorder and the app target",
- "packages/PlatformServices:sources": "Issue #852 (owner 2026-12-21): portable image, color and display values replace CoreGraphics in the platform contract; issues #759 and #760: the isolated helper transport and helper loop every parser backend shares; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total; PR #3138: SystemLanguage replaces the client's own copy and adds the region of the formats",
- "packages/PlatformServices:tests": "Issue #852 (owner 2026-12-21): portable image, color and display values replace CoreGraphics in the platform contract; issue #759: golden frames and race tests of the isolated helper transport; PR #3138: SystemLanguageTests",
+ "packages/PlatformServices:sources": "Issue #852 (owner 2026-12-21): portable image, color and display values replace CoreGraphics in the platform contract; issues #759 and #760: the isolated helper transport and helper loop every parser backend shares; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total; PR #3138: SystemLanguage replaces the client's own copy and adds the region of the formats; PR #3226: WindowsTextReader reads text in pictures on Windows; PR #3221: the AAC encoder in Swift for systems without one; PR #3225: passkeys with a FIDO2 security key on Linux",
+ "packages/PlatformServices:tests": "Issue #852 (owner 2026-12-21): portable image, color and display values replace CoreGraphics in the platform contract; issue #759: golden frames and race tests of the isolated helper transport; PR #3138: SystemLanguageTests; PR #3226: WindowsTextReaderTests; PR #3221: tests of the Swift AAC encoder with a reader of its packets; PR #3225: a simulated security key",
  "packages/CallsUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/CallsUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/PrivateCallScreen:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
@@ -140,8 +140,8 @@
  "packages/TelegramMedia:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/TelegramMedia:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/InputDataUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/MediaDecodeXPC:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/MediaDecodeXPC:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/MediaDecodeXPC:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions; the media player is moved from tools/portable-client, which shrinks by the same lines",
+ "packages/MediaDecodeXPC:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions; the media player is moved from tools/portable-client, which shrinks by the same lines",
  "tools/engine": "Maintainer task 2026-12-24 (#3303): the replacements for Apple modules and the manifest of the engine package for Linux and Windows leave tools/portable-client, so that the folder can go",
  "tools/robustness": "Community task #770 moves document messages into a portable target; the fuzz driver follows it",
  "packages/ChatHeaderPanels:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
@@ -210,5 +210,6 @@
  "packages/ChatMessageContent:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LocalAnimations:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatHistoryModel:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/ColorPalette:sources": "Cross-platform #1542: the reader of theme files moved here from TelegramTheme, so it builds and is tested on Linux"
+ "packages/ColorPalette:sources": "Cross-platform #1542: the reader of theme files moved here from TelegramTheme, so it builds and is tested on Linux",
+ "packages/PeerMediaUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
 }

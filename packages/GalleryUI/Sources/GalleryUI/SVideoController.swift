@@ -590,7 +590,7 @@ public final class SVideoController {
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
             mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
-            let fsWindow = playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
+            let fsWindow = Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
             fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in

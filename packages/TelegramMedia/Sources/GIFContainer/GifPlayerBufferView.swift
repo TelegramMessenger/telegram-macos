@@ -14,19 +14,22 @@ public final class GifPlayerBuffer {
     let thumbnailLayer = LoomImageLoad()
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
     private var imageHolder: LoomPixelImage?
-    private static let players = NSMapTable<AnyObject, GifPlayerBuffer>.weakToWeakObjects()
+    private struct Shown { weak var player: GifPlayerBuffer? }
+    private static var players: [ObjectIdentifier: Shown] = [:]
 
     public static func snapshot(for layer: LoomHostLayer?) -> LoomPixelImage? {
-        guard let layer, let player = players.object(forKey: layer) else { return nil }
+        guard let layer, let player = players[ObjectIdentifier(layer)]?.player else { return nil }
         return player.image ?? player.imageHolder
     }
     public let slot = LoomLayerSlot()
+    private var shownLayer: ObjectIdentifier?
 
     public init() {
         thumbnailLayer.didDisplay = { [weak host = slot.view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
         if let layer = slot.view.layer {
             layer.addSublayer(thumbnailLayer.layer)
-            Self.players.setObject(self, forKey: layer)
+            shownLayer = ObjectIdentifier(layer)
+            Self.players[ObjectIdentifier(layer)] = Shown(player: self)
         }
         slot.onMove = { [weak self] changed in
             if changed { self?.viewDidMoveToWindow() }
@@ -74,7 +77,7 @@ public final class GifPlayerBuffer {
             return
         }
         let layerHolder = takeSampleBufferLayer()
-        layerHolder.layer.videoGravity = .resizeAspectFill
+        layerHolder.video?.gravity = .resizeAspectFill
         layerHolder.layer.backgroundColor = PlatformColor.clear.cgColor
         self.slot.view.layer?.addSublayer(layerHolder.layer)
         let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: fileReference, layerHolder: layerHolder)
@@ -142,6 +145,7 @@ public final class GifPlayerBuffer {
     
     deinit {
         self.idleRelease?.cancel()
+        if let shownLayer, Self.players[shownLayer]?.player == nil { Self.players[shownLayer] = nil }
     }
     
     private func layout() {

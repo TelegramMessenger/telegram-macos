@@ -46,7 +46,6 @@ public func delayedProgress<T, E>(_ signal: Signal<T, E>, after delay: Double, i
     }
 }
 
-#if os(macOS)
 public func deliverOnImageDisplayQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
     Signal { subscriber in
         signal.start(next: { v in LoomImagePipeline.deliverOnMain { subscriber.putNext(v) } },
@@ -92,4 +91,3 @@ public extension LoomImageLoad {
         }
     }
 }
-#endif

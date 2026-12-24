@@ -40,7 +40,7 @@ enum ClientServices {
     }
 
     static func install(answers: @escaping () -> Bool, platform: @escaping () -> Void) {
-        ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, network: PortalNetwork(bus: HostConnectivity(), address: localAddress), captureDevices: LinuxCaptureDevices(), fonts: LinuxFonts()) }
+        ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, network: PortalNetwork(bus: HostConnectivity(), address: localAddress), passkeys: LinuxPasskeys(), captureDevices: LinuxCaptureDevices(), fonts: LinuxFonts()) }
         LoomStandardLibrary.reduceMotionSource = (current: { Platform.current.accessibility.reduceMotion }, observe: { displayOptions.add($0).cancel })
         SystemDisplay.follow(reduceTransparency: { Platform.current.accessibility.reduceTransparency }, observe: { displayOptions.add($0).cancel })
         func connect() {

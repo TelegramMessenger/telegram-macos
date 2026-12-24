@@ -53,7 +53,7 @@ let package = Package(
             .linkedLibrary("sharpyuv"),
         ]),
         .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", "ImageDecodeWebPNative"]),
-        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"], linkerSettings: [.linkedLibrary("z")]),
+        .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeCore",
             "ImageDecodeValidation",
@@ -64,18 +64,20 @@ let package = Package(
             "ImageDecodeNative",
             .product(name: "IsolatedXPC", package: "PlatformMac"),
             .product(name: "MacPixels", package: "PlatformMac"),
+            .product(name: "PlatformImageMac", package: "PlatformMac"),
             .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
             .linkedFramework("IOSurface"),
-            .linkedFramework("Accelerate"),
         ]),
+        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "IsolatedBulk", package: "PlatformMac"),
+            .product(name: "PlatformImageMac", package: "PlatformMac"),
             .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
@@ -102,15 +104,13 @@ if portableOnly {
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
     package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
     let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests"] : []
-    let kept = Set(["ImageDecodeValidation", "ImageDecodeValidationTests"] + libwebp)
-    package.targets = package.targets.filter { kept.contains($0.name) } + [
+    package.targets = package.targets.filter { libwebp.contains($0.name) } + [
+        .target(name: "ImageDecodeValidation"),
         .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
-        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services], exclude: [
-            "ImageDecodeColorSpaceTests.swift", "ImageDecodeDownsamplingTests.swift", "ImageDecodeHostileMessageTests.swift", "ImageDecodeLockdownTests.swift",
-            "ImageDecodeMainRunLoopTests.swift", "ImageDecodePDFResourceTests.swift", "ImageDecodeResourceAttackTests.swift",
-            "ImageDecodeServiceSchedulingTests.swift", "ImageDecodeSourceIdentityTests.swift", "ImageDecodeTests.swift", "LocalImageImportTests.swift",
-            "RemoteImageSourceTests.swift", "ShareAttachmentLoaderTests.swift", "Support.swift", "WebPSessionAvailabilityTests.swift",
-        ]),
+        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
+        .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
+        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
+                    sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
 }

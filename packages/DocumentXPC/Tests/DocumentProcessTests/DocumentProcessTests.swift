@@ -42,8 +42,11 @@ final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
     fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }))
 
+    private static let drawsFormulas = false
+
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
+    private static let drawsFormulas = true
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
@@ -141,6 +144,46 @@ final class DocumentProcessTests: XCTestCase {
             try checkParsing(client)
             XCTAssertEqual(running(helper).count, 1)
         }
+    }
+
+    private func page(_ client: DocumentClient, _ source: String) -> DocumentPreparedMarkdown? {
+        answer { client.importPreparedMarkdown(data: Data(source.utf8), completion: $0) }
+    }
+
+    private static let page = "# Title\n\nText **bold** $x^2$ [site](<https://пример.рф/ё?q=a b>)\n\n$$\n\\frac{a}{b}\n$$\n\n| a |\n|--:|\n| $\\text{цена}$ |\n\n<b>raw</b>"
+
+    private func pictures(_ page: DocumentPreparedMarkdown) -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: page.formulas.map { ($0.latex, $0.image?.data.contains { $0 != 0 } == true) })
+    }
+
+    func testTheClientReadsMarkdownPagesWithFormulasThroughBothPrograms() throws {
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper), page = try XCTUnwrap(page(client(service), Self.page))
+            XCTAssertTrue(page.markdown.text.hasPrefix("TitleText bold TGMDMATH"), page.markdown.text)
+            XCTAssertEqual(page.markdown.runs.compactMap(\.link), ["https://xn--e1afmkfd.xn--p1ai/%D1%91?q=a%20b"])
+            XCTAssertEqual(page.markdown.runs.compactMap { $0.components.first { $0.kind == 8 }?.columns.first }, [2, 2])
+            XCTAssertEqual(pictures(page), ["x^2": Self.drawsFormulas, "\\frac{a}{b}": Self.drawsFormulas, "\\text{цена}": false])
+            XCTAssertEqual(page.formulas.first { $0.block }?.latex, "\\frac{a}{b}")
+            withExtendedLifetime(service) { XCTAssertEqual(running(helper).count, 1) }
+        }
+    }
+
+    func testHostileMarkdownPagesLeaveTheHelperRunning() throws {
+        let service = service(), client = client(service)
+        XCTAssertNotNil(page(client, "first"))
+        let first = running()
+        for source in [String(repeating: "- ", count: 200) + "a", String(repeating: "a\n\n", count: 30_000), String(repeating: "a", count: 40_000)] {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.text(.preparedMarkdown, nil), data: Data(source.utf8))), .failure(.rejected(.malformedInput)))
+            XCTAssertNil(page(client, source))
+        }
+        for unit in ["[a](", "**a *b ", "<!-- ", "| a ", "> ", "`a``b"] {
+            XCTAssertNotNil(page(client, String(repeating: String(repeating: unit, count: 20) + "\n", count: 200)), unit)
+        }
+        for (open, close) in [("{", "}"), ("\\sqrt{", "}"), ("x^{", "}"), ("\\left(", "\\right)"), ("\\frac{1}{", "}")] {
+            let count = 4_000 / (open + close).utf8.count
+            XCTAssertEqual(page(client, "$$\n" + String(repeating: open, count: count) + String(repeating: close, count: count) + "\n$$")?.formulas.count, 1, open)
+        }
+        XCTAssertEqual(running(), first)
     }
 
     func testTheSharedClientUsesTheInstalledHelper() throws {
@@ -242,6 +285,7 @@ final class DocumentProcessTests: XCTestCase {
         let reply = try outcome(helper, iconRequest(indexed)).get()
         let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
+        XCTAssertEqual(try outcome(helper, iconRequest(indexed + Data("\n<!-- served by a proxy -->".utf8))).get(), reply)
         XCTAssertEqual(running(), first)
     }
 
@@ -249,7 +293,7 @@ final class DocumentProcessTests: XCTestCase {
         let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
-        requests += [DocumentTextFormat.sanitizedRTF, .sanitizedRTFD, .preparedMarkdown].map { DocumentRequest(.text($0, nil), data: bytes) }
+        requests += [DocumentTextFormat.sanitizedRTF, .sanitizedRTFD].map { DocumentRequest(.text($0, nil), data: bytes) }
         requests += [DocumentNativeKind.phone, .wallpaper, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
         requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
         for helper in IsolatedHelper.documentHelpers {
@@ -340,6 +384,35 @@ final class DocumentProcessTests: XCTestCase {
     }
 
     #if os(Linux)
+    func testFormulasGoWithoutPicturesWhenTheFontIsMissing() throws {
+        let name = IsolatedHelper.documentFast.name
+        try FileManager.default.copyItem(at: Self.programs.appendingPathComponent(name), to: scratch.appendingPathComponent(name))
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: scratch)).isolatedService(.documentFast)
+        let page = try XCTUnwrap(page(client(service), Self.page))
+        XCTAssertEqual(pictures(page), ["x^2": false, "\\frac{a}{b}": false, "\\text{цена}": false])
+        XCTAssertEqual(running().count, 1)
+    }
+
+    func testPagesWithTooManyFormulaPicturesAreRefusedBeforeTheyAreDrawn() throws {
+        let service = service(), client = client(service)
+        let wide = Self.matrix(columns: 37, rows: String(repeating: "\\\\", count: 18)), huge = Self.matrix(columns: 100, rows: String(repeating: "\\\\1", count: 39))
+        let accepted = try XCTUnwrap(page(client, String(repeating: wide, count: 3)))
+        XCTAssertEqual(accepted.formulas.compactMap(\.image).count, 3)
+        let first = running(), limit = DocumentPreparedMarkdown.maximumImageBytes
+        XCTAssertGreaterThan(accepted.formulas.compactMap(\.image).reduce(0) { $0 + $1.data.count }, limit * 3 / 4)
+        for source in [String(repeating: wide, count: 4), huge, String(repeating: wide, count: 200)] {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.text(.preparedMarkdown, nil), data: Data(source.utf8))), .failure(.rejected(.malformedInput)))
+            XCTAssertNil(page(client, source))
+        }
+        XCTAssertEqual(page(client, Self.page).map(pictures)?["x^2"], true)
+        XCTAssertEqual(running(), first)
+        XCTAssertLessThan(try XCTUnwrap(HelperProcesses.status("\(XCTUnwrap(first.first))")["VmHWM"]?.split(separator: " ").first.flatMap { Int($0) }) * 1024, limit * 20)
+    }
+
+    private static func matrix(columns: Int, rows: String) -> String {
+        "$$\n\\begin{matrix}" + String(repeating: "M", count: columns) + rows + "\\end{matrix}\n$$\n\n"
+    }
+
     func testTheProgramsRunLockedDownWithLimits() throws {
         let own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         for helper in IsolatedHelper.documentHelpers {

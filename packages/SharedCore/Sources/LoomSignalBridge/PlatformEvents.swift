@@ -1,0 +1,132 @@
+import Colors
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
+
+extension System: PlatformVisualSettings {}
+
+public extension PlatformSurfacePalette {
+    var glassTintColor: PlatformColor? { usesPlainMaterial ? nil : background.withAlphaComponent(0.4) }
+    func backdropColor(nativeGlass: Bool, blur: Bool) -> PlatformColor {
+        if nativeGlass && usesPlainMaterial { return .clear }
+        if nativeGlass || (blur && isDark) { return background.withAlphaComponent(0.35) }
+        return blur ? PlatformColor.white.withAlphaComponent(0.45) : background
+    }
+}
+
+public extension PlatformHost {
+    func native<Native>() -> Native { self as! Native }
+    var morphLayer: LoomHostLayer? { Hosts.current.morphLayer(of: self) }
+    var morphImage: LoomPixelImage? { Hosts.current.morphImage(of: self) }
+    var visibleFraction: CGFloat { Hosts.current.visibleFraction(of: self) }
+}
+
+public extension PlatformInputEvent {
+    func native<Native>() -> Native? { self as? Native }
+    var loomEvent: LoomInputEvent? { self as? LoomInputEvent }
+}
+
+public extension LoomInputEvent {
+    #if os(macOS)
+    var platformEvent: PlatformInputEvent? { self as? PlatformInputEvent }
+    #else
+    var platformEvent: PlatformInputEvent? { self as? PlatformInputEvent ?? PortableEvent(self) }
+    #endif
+}
+
+public extension LoomImage {
+    @_disfavoredOverload @_alwaysEmitIntoClient
+    func precomposed(_ color: PlatformColor?, flipVertical: Bool = false, flipHorizontal: Bool = false, scale: CGFloat = System.backingScale, zoom: CGFloat = 1) -> LoomPixelImage {
+        precomposed(color?.cgColor, flipVertical: flipVertical, flipHorizontal: flipHorizontal, scale: scale, zoom: zoom)
+    }
+}
+
+public extension EmptyAvatartType {
+    @_alwaysEmitIntoClient
+    static func icon(_ colors: (top: PlatformColor, bottom: PlatformColor), icon: LoomPixelImage, iconSize: CGSize, cornerRadius: CGFloat? = nil) -> Self {
+        .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: iconSize, cornerRadius: cornerRadius)
+    }
+}
+
+public extension LoomView {
+    func scroll(_ event: PlatformInputEvent, in scroll: Element) {
+        #if os(macOS)
+        event.native().map { scrollWheel(with: $0, scrolling: scroll) }
+        #else
+        event.loomEvent.map { scrollWheel(with: $0) }
+        #endif
+    }
+    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
+}
+
+public extension LoomColorSpace {
+    #if os(macOS)
+    static let device = CGColorSpaceCreateDeviceRGB()
+    #else
+    static let device = LoomColorSpace(name: LoomColorSpace.sRGB)!
+    #endif
+}
+
+public extension LoomView {
+    var menuInput: PlatformInputEvent? { (menuEvent as LoomInputEvent?)?.platformEvent }
+    func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
+        #if os(macOS)
+        event.native().map { handleRevealScrollWheel($0, at: point) } == true
+        #else
+        false
+        #endif
+    }
+}
+
+public extension LoomSections {
+    @_disfavoredOverload func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { handleScrollEvent($0) } == true }
+}
+
+public extension LoomMenuPresenter {
+    func anchor(to host: PlatformHost) { morphOwner = host as? LoomHost }
+    @_disfavoredOverload @discardableResult func handleKeyDown(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { handleKeyDown($0) } == true }
+    func show(event: PlatformInputEvent, fromHost host: PlatformHost) { if let event = event.loomEvent, let host = host as? LoomHost { show(event: event, from: host) } }
+}
+
+#if os(macOS)
+public extension LoomView {
+    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.loomEvent.flatMap { keyName($0) } }
+    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
+    @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
+}
+
+public extension PlatformImage {
+    init(_ image: LoomImage) { self = Hosts.current.picture(image) }
+}
+
+public extension LoomPluginTransform { static let identity = CATransform3DIdentity }
+
+public extension CAMediaTimingFunctionName {
+    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
+}
+
+public extension PlatformCurve {
+    init(_ name: CAMediaTimingFunctionName) {
+        switch name {
+        case .linear: self = .linear
+        case .easeIn: self = .easeIn
+        case .easeInEaseOut: self = .easeInOut
+        case .spring: self = .spring
+        default: self = .easeOut
+        }
+    }
+}
+
+public extension CAMediaTimingFunction {
+    static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction { LoomTiming.curve(curve).function }
+}
+
+public extension LoomTiming {
+    static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomView.scrollTiming : .named(curve.rawValue) }
+}
+#else
+public extension LoomStageCurve {
+    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
+}
+#endif

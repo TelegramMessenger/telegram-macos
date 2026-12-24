@@ -20,6 +20,10 @@ final class MacKeyboardLayoutTests: XCTestCase {
         }
     }
 
+    func testTypingLanguagesAreAmongTheKeyboardLanguages() {
+        XCTAssertTrue(Set(input.typingLanguages).isSubset(of: Set(input.keyboardLanguages)))
+    }
+
     func testKeysThatTypeNothingHaveNoCharacter() {
         for code: UInt16 in [54, 63, 128, .max] {
             XCTAssertNil(input.latinCharacter(forKeyCode: code), "\(code)")

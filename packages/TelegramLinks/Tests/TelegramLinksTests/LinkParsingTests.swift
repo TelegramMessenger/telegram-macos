@@ -283,6 +283,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/c/5", username: "alice", action: .album(album: 5, mode: .gifts))
     }
 
+    func testADraftThatStartsWithAMentionGetsASpace() {
+        for link in ["tg://resolve?domain=alice&text=", "tg://resolve?phone=1112223333&text=", "https://t.me/alice?text=", "https://t.me/+1112223333?text="] {
+            for (text, draft) in [("@gif%20cat", " @gif cat"), ("%40gif%20cat", " @gif cat"), ("%20@gif", " @gif"), ("hi%20@bob", "hi @bob")] {
+                assertPeer(link + text, username: link.contains("alice") ? "alice" : "1112223333", action: .inputText(text: draft, behavior: .automatic))
+            }
+        }
+    }
+
     func testAttachLinksOpenTheNamedBotWithItsParameter() {
         for link in ["https://t.me/alice?attach=bot&startattach=foo", "tg://resolve?domain=alice&attach=bot&startattach=foo"] {
             assertPeer(link, username: "alice", action: .attachBot("bot", "foo", ["bot"]))
@@ -556,7 +564,20 @@ final class LinkParsingTests: XCTestCase {
             ("tg://settings/edit/username", .edit_profile(.username)),
             ("tg://settings/change-number", .change_number),
             ("tg://settings/my-stories", .my_stories),
-            ("tg://settings/chat", .chat)
+            ("tg://settings/chat", .chat),
+            ("tg://settings/privacy/phone-number", .privacy(.phone)),
+            ("tg://settings/privacy/active-websites", .privacy(.data_settings)),
+            ("tg://settings/auto_delete", .privacy(.auto_delete(nil))),
+            ("tg://settings/folders/create", .folders(.new)),
+            ("tg://settings/language/do-not-translate", .translation(.do_not_translate)),
+            ("tg://settings/data/usage", .data(.network)),
+            ("tg://settings/data/proxy/add-proxy", .data(.proxy(.add))),
+            ("tg://settings/edit_profile", .edit_profile(nil)),
+            ("tg://settings/edit/change-number", .change_number),
+            ("tg://settings/change_number", .change_number),
+            ("tg://settings/my-profile", .my_profile),
+            ("tg://settings/qr-code", .qr_code),
+            ("tg://settings/power-saving", .power_saving)
         ]
         for (url, expected) in cases {
             guard case let .settings(_, section) = parse(url) else { return XCTFail("Expected settings: \(url)") }
@@ -924,6 +945,16 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/boosty/123", username: "boosty", post: 123)
         assertPeer("https://t.me/boostchannel/45", username: "boostchannel", post: 45)
         assertPeer("https://t.me/boost_news/7?single", username: "boost_news", post: 7)
+    }
+
+    func testNamesThatStartWithACommandAreNotCommands() {
+        let commands = ["addtheme", "invoice", "addlist", "giftcode", "m", "nft", "call", "auction", "addstyle", "joinchat", "addstickers", "addemoji",
+                        "setlanguage", "bg", "newbot", "confirmphone", "socks", "proxy", "boost", "sendgrams", "c", "s", "iv"]
+        for name in commands.flatMap({ [$0 + "clicks", $0 + "_news"] }) {
+            assertPeer("https://t.me/\(name)/734", username: name, post: 734)
+            assertPeer("https://t.me/\(name)/734?single", username: name, post: 734)
+            assertPeer("https://t.me/\(name)", username: name)
+        }
     }
 
     func testWebQueryCommandsDoNotCaptureOrdinaryPeerLinks() {

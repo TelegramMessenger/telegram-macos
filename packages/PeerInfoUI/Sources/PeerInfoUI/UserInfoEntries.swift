@@ -237,7 +237,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     showModalAlert(for: context.window, data: data, completion: { _ in
                         let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(draft.0), "entities": draft.1])
                         let description = fields["description"]?.asString
-                        let entities = LoomRichText.messageEntities(draft.0, fields["entities"])
+                        let entities = ChatTextRecords.messageEntities(draft.0, fields["entities"])
                         let update = removing ? UpdateCustomVerificationValue.disabled : .enabled(description: description, descriptionEntities: entities.isEmpty ? nil : entities)
                         subscriber.putNext(true)
                         subscriber.putCompletion()
@@ -418,7 +418,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         guard let modal = LoomScreens.modal("peerinfo.contact", context: context, state: [
             "peerId": .string(String(user.id.toInt64())), "phone": .string(user.phone ?? ""),
             "first": .string(user.firstName ?? ""), "last": .string(user.lastName ?? ""), "note": .string(cached?.note?.text ?? ""),
-            "entities": LoomRichText.records(cached?.note?.entities ?? []), "birthday": .bool(cached?.birthday != nil),
+            "entities": ChatTextRecords.records(cached?.note?.entities ?? []), "birthday": .bool(cached?.birthday != nil),
             "paid": .bool(user.sendPaidMessageStars != nil), "personalPhoto": .bool(user.photo.contains(where: \.isPersonal)), "profilePhoto": .bool(cached?.photo != nil)
         ]) else { return controller.update(with: .Edit) }
         modal.screen.libraries = contactLibraries
@@ -433,7 +433,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         libraries.bindAction("app.contactDelete") { [weak self] call in self?.confirmDeletion { call.send("deleted", []) } }
         libraries.bindAction("app.contactSave") { [weak self] (first: String?, last: String?, text: String?, entities: Value, call: LoomCall) in
             guard let self else { return }
-            let note = text.map { CachedUserData.Note(text: $0, entities: LoomRichText.messageEntities($0, entities)) }
+            let note = text.map { CachedUserData.Note(text: $0, entities: ChatTextRecords.messageEntities($0, entities)) }
             _ = (combineLatest(self.contactRequests(first, last, note)) |> deliverOnMainQueue).startStandalone(error: { _ in call.send("failed", []) }, completed: { call.send("saved", []) })
         }
         return libraries

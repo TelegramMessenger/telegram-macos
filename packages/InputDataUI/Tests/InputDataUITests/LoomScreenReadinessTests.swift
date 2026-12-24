@@ -1,6 +1,4 @@
-import AppKit
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -19,8 +17,7 @@ final class LoomScreenReadinessTests: XCTestCase {
     }
 
     func testModalPresentsInTheTurnAfterReadinessUnlessClosed() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(800, 600)
         defer { window.close() }
         for closes in [false, true] {
             let screen = try makeScreen(), modal = LoomScreenModal(screen)

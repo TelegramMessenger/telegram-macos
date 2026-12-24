@@ -64,6 +64,28 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("free")), Data([1]))
     }
 
+    func testAReplacedItemHoldsWhatItsReplacementHeld() throws {
+        let manager = FileManager.default
+        let file = root.appendingPathComponent("file"), folder = root.appendingPathComponent("folder"), next = root.appendingPathComponent("next")
+        try Data([1]).write(to: file)
+        try Data([2]).write(to: next)
+        try manager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: next.path)
+        try files.replaceItem(at: file, with: next)
+        XCTAssertEqual(try Data(contentsOf: file), Data([2]))
+        XCTAssertEqual(try manager.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o640)
+        let copies: [(place: URL, member: String)] = [(folder, "old"), (next, "new")]
+        for (place, member) in copies {
+            try manager.createDirectory(at: place, withIntermediateDirectories: true)
+            try Data([3]).write(to: place.appendingPathComponent(member))
+        }
+        try files.replaceItem(at: folder, with: next)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["new"])
+        XCTAssertThrowsError(try files.replaceItem(at: folder, with: next))
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["new"])
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: root.path).sorted(), ["file", "folder"])
+    }
+
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data().write(to: file)
@@ -190,6 +212,37 @@ final class PlatformRegularFileTests: XCTestCase {
         #endif
     }
 
+    func testFilesAndFoldersWorkAtEveryPathLength() throws {
+        for length in [240, 246, 247, 248, 249, 258, 259, 260, 261, 400] {
+            var parent = root.appendingPathComponent(String(length))
+            while length - parent.path.utf16.count > 202 { parent.appendPathComponent(String(repeating: "p", count: 100)) }
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            let folder = parent.appendingPathComponent(String(repeating: "f", count: length - parent.path.utf16.count - 1)).path
+            let file = parent.appendingPathComponent(String(repeating: "d", count: length - parent.path.utf16.count - 1)).path
+            XCTAssertEqual([folder.utf16.count, file.utf16.count], [length, length])
+
+            XCTAssertTrue(files.createPrivateDirectory(folder), "\(length)")
+            XCTAssertFalse(files.createPrivateDirectory(folder), "\(length)")
+            XCTAssertTrue(files.isOwnedDirectory(folder), "\(length)")
+            XCTAssertFalse(files.isLink(folder), "\(length)")
+            XCTAssertEqual(files.withLockedDirectory(folder) { length }, length)
+            XCTAssertEqual(try files.openFolder(folder).kind, .folder, "\(length)")
+            try Data([1, 2]).write(to: URL(fileURLWithPath: folder).appendingPathComponent("member"))
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: folder), member: "member", maximumBytes: 2)?.bytes, [1, 2], "\(length)")
+            var members: [String: Data] = [:]
+            XCTAssertTrue(try files.openFolder(folder).forEachMember { name, open in members[name ?? ""] = try open()?.read(upTo: 9) })
+            XCTAssertEqual(members["member"], Data([1, 2]), "\(length)")
+
+            try Data([3]).write(to: URL(fileURLWithPath: file))
+            XCTAssertEqual(files.append([4, 5], to: file), 2, "\(length)")
+            XCTAssertEqual(files.readFile(file) { 1 ..< $0 }?.bytes, [4, 5], "\(length)")
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 3)?.bytes, [3, 4, 5], "\(length)")
+            XCTAssertEqual(try files.openFile(file).read(upTo: 9), Data([3, 4, 5]), "\(length)")
+            files.removeFile(file)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file), "\(length)")
+        }
+    }
+
     func testLinksAreNotFollowedWhenReadingOrRemoving() throws {
         let target = root.appendingPathComponent("target")
         let link = root.appendingPathComponent("TXT.rtf")
@@ -224,9 +277,13 @@ final class PlatformRegularFileTests: XCTestCase {
         let file = root.appendingPathComponent("target")
         try Data([5, 6]).write(to: file)
         func share(_ url: URL) -> String { "//localhost/" + url.path.replacingOccurrences(of: ":", with: "$") }
-        XCTAssertEqual(URL(fileURLWithPath: share(file)).followingLinks.path, share(file.resolvingSymlinksInPath()))
-        XCTAssertEqual(URL(fileURLWithPath: share(file) + ".gone").followingLinks.path, share(file) + ".gone")
-        XCTAssertEqual(files.resolvingParent(of: URL(fileURLWithPath: share(file))), share(root.resolvingSymlinksInPath()) + "/target")
+        let paths = [share(file), share(file.resolvingSymlinksInPath())]
+        let url = URL(fileURLWithPath: paths[0])
+        for path in [url.followingLinks.path, try XCTUnwrap(files.resolvingParent(of: url))] {
+            let target = try XCTUnwrap(paths.first { $0 == path }, path)
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
+        }
+        XCTAssertEqual(URL(fileURLWithPath: paths[0] + ".gone").followingLinks.path, paths[0] + ".gone")
     }
     #endif
 

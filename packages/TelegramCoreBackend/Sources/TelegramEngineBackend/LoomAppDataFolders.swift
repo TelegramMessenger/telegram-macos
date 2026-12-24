@@ -29,7 +29,7 @@ extension LoomAppDataAccountHooks {
         pickIcon: (String, LoomCall, @escaping (String?) -> Void) -> Void,
         selectPeers: (Set<PeerId>, [Peer], Int, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Void,
         initialEditor: (LoomCall) -> (filter: ChatListFilter, isNew: Bool)?,
-        sidebarEntry: (LoomCall, Int32) -> (filter: ChatListFilter, selected: Bool)?,
+        sidebarEntry: (LoomCall, Int32) -> ChatListFilter?,
         sidebarSelect: (ChatListFilter, Bool, LoomCall) -> Void,
         sidebarEdit: (LoomCall) -> Void
     )
@@ -458,26 +458,26 @@ extension LoomAppDataAccountBackend {
         case .foldersDeleteShared(let inputId): if let f = filter(Value.string(inputId)) { host.deleteShared(f, call) }
         case .foldersRemove(let inputId):
             if let id = Int32(inputId) { updateFilters { $0.filter { $0.folderId != id } } }
-        case .foldersSidebarSelect(let inputId):
-            if let id = Int32(inputId), let found = host.sidebarEntry(call, id) { host.sidebarSelect(found.filter, found.selected, call) }
+        case .foldersSidebarSelect(let inputId, let inputSelected):
+            if let id = Int32(inputId), let found = host.sidebarEntry(call, id) { host.sidebarSelect(found, inputSelected, call) }
         case .foldersSidebarPerform(let inputId, let menu):
             guard let id = Int32(inputId), let found = host.sidebarEntry(call, id) else { return }
             switch menu {
             case "mute", "unmute":
-                if let data = found.filter.folderData {
+                if let data = found.folderData {
                     _ = engine.peers.updateMultiplePeerMuteSettings(peerIds: data.includePeers.peers, muted: menu == "mute").start()
                 }
             case "markRead":
                 guard let predicates = host.filterPredicates(call) else { return }
                 let engine = self.engine
                 _ = (combineLatest(predicates |> take(1), hooks.visibility |> take(1)) |> mapToSignal { predicateForFilter, visibility -> Signal<Never, NoError> in
-                    guard var predicate = predicateForFilter(found.filter) else { return .complete() }
+                    guard var predicate = predicateForFilter(found) else { return .complete() }
                     if !visibility.isPrivate { predicate.excludePeerIds.formUnion(visibility.hiddenPeerIds) }
                     let items: [(EngineChatList.Group, ChatListFilterPredicate?)] = [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) }
                     return engine.messages.markAllChatsAsReadInteractively(items: items)
                 }).start()
             default:
-                host.menuAction(menu, found.filter, call)
+                host.menuAction(menu, found, call)
             }
         case .foldersSidebarMove(let from, let to):
             guard from != to else { return }

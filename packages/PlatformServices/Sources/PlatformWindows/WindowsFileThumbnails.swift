@@ -24,7 +24,7 @@ public struct WindowsFileState: Equatable, Sendable {
 
     var isDirectory: Bool { attributes & 0x10 != 0 }
     var isStoredElsewhere: Bool { attributes & (0x1000 | 0x4_0000 | 0x40_0000) != 0 }
-    func isSameFile(as other: WindowsFileState) -> Bool { lastWriteTime == other.lastWriteTime && size == other.size }
+    func isSameFile(as other: WindowsFileState) -> Bool { !isDirectory && !other.isDirectory && lastWriteTime == other.lastWriteTime && size == other.size }
 }
 
 public protocol WindowsThumbnailShell: AnyObject {
@@ -68,7 +68,11 @@ public final class WindowsFileThumbnails {
             }
             request(WindowsThumbnailRequest.thumbnailOnly | WindowsThumbnailRequest.inCacheOnly) { cached in
                 guard cached == nil, !state.isStoredElsewhere else { return finish(cached) }
-                work { request(WindowsThumbnailRequest.thumbnailOnly | WindowsThumbnailRequest.biggerSizeOK, finish) }
+                work {
+                    guard !answer.isFinished else { return }
+                    guard let current = shell.fileState(at: path), !current.isStoredElsewhere, current.isSameFile(as: state) else { return answer.finish(nil) }
+                    request(WindowsThumbnailRequest.thumbnailOnly | WindowsThumbnailRequest.biggerSizeOK, finish)
+                }
             }
         }
     }

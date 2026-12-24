@@ -5363,3 +5363,8 @@ test "expanding the strip opens the full reaction picker" {
     handle("reactionStripExpand")
     expectCall("ui.publish", args: [["openReactionPicker"]])
 }
+
+test "yesterday keeps its name across New Year" {
+    expect(mediumDate(1798736400, 1798822800, "en_US", "America/New_York") == "yesterday at 12:00 PM")
+    expect(mediumDate(1798650000, 1798822800, "en_US", "America/New_York") == "12/30/26")
+}

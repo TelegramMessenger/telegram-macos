@@ -9,6 +9,7 @@ import TelegramUtils
 import FeatureNavigation
 import InputDataUI
 import WalletContext
+import WalletRules
 import PasscodeCore
 import AppAnalytics
 import CurrencyFormat
@@ -20,13 +21,8 @@ import LoomTelegramAPI
 
 func walletParseRecipient(_ value: String) -> LoomTransferLink { LoomTransferLink(value) }
 
-enum WalletSendAmountSource: Equatable {
-    case manual
-    case transferLink
-}
-
 @available(macOS 10.15, *)
-struct WalletSendState: Equatable {
+struct WalletSendState: Equatable, WalletSendDraft {
     var amount: Int64 = 0
     var comment: String? = nil
     var isCommentPublic: Bool = false
@@ -50,14 +46,52 @@ struct WalletSendState: Equatable {
     var resolved: WalletContext.ResolvedTransferRecipient? = nil
     var recipientPublicKey: Data? = nil
     var isResolving: Bool = false
-    var feeEstimate: WalletSendFeeEstimate? = nil
+    var feeEstimate: WalletSendFeeEstimate<WalletContext.WalletError>? = nil
     var isEstimatingFee: Bool = false
-    var linkedPeer: WalletSendLinkedPeer? = nil
+    var linkedPeer: WalletSendLinkedPeer<EnginePeer>? = nil
 }
 
-struct WalletSendLinkedPeer: Equatable {
-    let address: String
-    let peer: EnginePeer
+@available(macOS 10.15, *)
+extension WalletSendState {
+    var recipientAddress: String? {
+        return resolved?.address
+    }
+
+    var sender: WalletSendSender? {
+        guard case let .wallet(info) = walletPhase else {
+            return nil
+        }
+        return WalletSendSender(address: info.address, publicKey: info.publicKey)
+    }
+
+    var isSelfTransfer: Bool {
+        guard let resolved else {
+            return false
+        }
+        return WalletContext.isSelfTransfer(recipient: resolved.address, walletAddress: walletAddress)
+    }
+
+    func quotaCoversFees(amount: Int64) -> Bool {
+        return WalletContext.isGaslessEligible(amount: amount, gaslessInfo: gaslessInfo, minimumAmount: gaslessMinAmount)
+    }
+}
+
+@available(macOS 10.15, *)
+extension WalletContext.WalletError: WalletApprovalFailure {
+    package var isCancellation: Bool {
+        return self == .authorizationCancelled
+    }
+}
+
+@available(macOS 10.15, *)
+private extension WalletContext.TransferFeeComment {
+    init(_ comment: WalletSendFeeComment) {
+        switch comment {
+        case .none: self = .none
+        case let .plainText(byteCount): self = .plainText(byteCount: byteCount)
+        case .encrypted: self = .encrypted
+        }
+    }
 }
 
 @available(macOS 10.15, *)
@@ -71,125 +105,6 @@ func walletSendPeerPublicKey(address: String, peerAddress: String, publicKey: Da
         return nil
     }
     return publicKey
-}
-
-@available(macOS 10.15, *)
-func walletSendLinkedPeer(_ state: WalletSendState) -> EnginePeer? {
-    guard !state.isPeerMode, !state.isResolving, let resolved = state.resolved, let linkedPeer = state.linkedPeer, linkedPeer.address == resolved.address else {
-        return nil
-    }
-    return linkedPeer.peer
-}
-
-@available(macOS 10.15, *)
-func walletSendCanOpenRecipientChat(_ state: WalletSendState) -> Bool {
-    return !state.isSending && !state.isResolvingSigningAccess
-}
-
-@available(macOS 10.15, *)
-func walletSendIsSelfTransfer(_ state: WalletSendState) -> Bool {
-    guard let resolved = state.resolved else {
-        return false
-    }
-    return WalletContext.isSelfTransfer(recipient: resolved.address, walletAddress: state.walletAddress)
-}
-
-@available(macOS 10.15, *)
-func walletSendFeesAreCovered(_ state: WalletSendState, amount: Int64) -> Bool {
-    guard !walletSendIsSelfTransfer(state) else {
-        return false
-    }
-    return WalletContext.isGaslessEligible(amount: amount, gaslessInfo: state.gaslessInfo, minimumAmount: state.gaslessMinAmount)
-}
-
-@available(macOS 10.15, *)
-func walletShouldSendAll(_ state: WalletSendState) -> Bool {
-    guard state.amountSource == .manual, state.amount > 0, let balance = state.balance else {
-        return false
-    }
-    return state.amount == balance && !walletSendFeesAreCovered(state, amount: state.amount)
-}
-
-@available(macOS 10.15, *)
-struct WalletSendFeeRequest: Equatable {
-    let walletAddress: String
-    let walletPublicKey: String
-    let address: String
-    let comment: WalletContext.TransferFeeComment
-}
-
-@available(macOS 10.15, *)
-struct WalletSendFeeEstimate: Equatable {
-    let request: WalletSendFeeRequest
-    let fee: Int64?
-    var error: WalletContext.WalletError? = nil
-}
-
-@available(macOS 10.15, *)
-enum WalletSendFeeReadiness: Equatable {
-    case estimating
-    case ready(Int64)
-    case failed(WalletContext.WalletError)
-    case changed
-}
-
-@available(macOS 10.15, *)
-func walletSendFeeRequest(_ state: WalletSendState) -> WalletSendFeeRequest? {
-    guard case let .wallet(info) = state.walletPhase, let resolved = state.resolved, !resolved.address.isEmpty else {
-        return nil
-    }
-    let comment: WalletContext.TransferFeeComment
-    if let text = walletTransactionComment(state.comment) {
-        comment = state.isPeerMode && !state.isCommentPublic ? .encrypted : .plainText(byteCount: text.utf8.count)
-    } else {
-        comment = .none
-    }
-    return WalletSendFeeRequest(walletAddress: info.address, walletPublicKey: info.publicKey, address: resolved.address, comment: comment)
-}
-
-@available(macOS 10.15, *)
-func walletSendFeeReadiness(_ state: WalletSendState, request: WalletSendFeeRequest) -> WalletSendFeeReadiness {
-    guard walletSendFeeRequest(state) == request else {
-        return .changed
-    }
-    guard let estimate = state.feeEstimate, estimate.request == request else {
-        return .estimating
-    }
-    if let fee = estimate.fee {
-        return .ready(fee)
-    }
-    return .failed(estimate.error ?? .previewFailed)
-}
-
-@available(macOS 10.15, *)
-func walletSendInitialFee(_ state: WalletSendState) -> Int64? {
-    guard let request = walletSendFeeRequest(state), let estimate = state.feeEstimate, estimate.request == request else {
-        return nil
-    }
-    return estimate.fee
-}
-
-@available(macOS 10.15, *)
-func walletSendRecipientIsLoading(_ state: WalletSendState) -> Bool {
-    return state.isPeerMode && state.resolved == nil && state.isResolving
-}
-
-@available(macOS 10.15, *)
-func walletSendStateForRestoreRetry(_ state: WalletSendState) -> WalletSendState {
-    var state = state
-    state.isResolvingSigningAccess = false
-    return state
-}
-
-@available(macOS 10.15, *)
-func walletCanSend(_ state: WalletSendState) -> Bool {
-    guard state.amount > 0, !state.isResolvingSigningAccess, !state.isSending else {
-        return false
-    }
-    guard !state.isLoading, let balance = state.balance, state.amount <= balance else {
-        return false
-    }
-    return state.resolved != nil
 }
 
 @available(macOS 10.15, *)
@@ -448,10 +363,10 @@ public final class WalletSendSession: LoomBoundLibrary {
             }
         }
         guard let quote else { return }
-        let estimate = quote(request.address, request.comment)
-        |> map { WalletSendFeeEstimate(request: request, fee: $0) }
+        let estimate = quote(request.address, WalletContext.TransferFeeComment(request.comment))
+        |> map { WalletSendFeeEstimate<WalletContext.WalletError>(request: request, fee: $0) }
         |> `catch` { error in
-            Signal<WalletSendFeeEstimate, NoError>.single(WalletSendFeeEstimate(request: request, fee: nil, error: error))
+            Signal<WalletSendFeeEstimate<WalletContext.WalletError>, NoError>.single(WalletSendFeeEstimate(request: request, fee: nil, error: error))
         }
         feeEstimateDisposable.set((estimate
         |> deliverOnMainQueue).start(next: { [weak self] estimate in
@@ -693,13 +608,13 @@ public final class WalletSendSession: LoomBoundLibrary {
             finish(.unavailable)
             return
         }
-        if case .failed = walletSendFeeReadiness(state, request: feeRequest) {
+        if case .failed = walletSendFeeReadiness(state, request: feeRequest, unknownFailure: .previewFailed) {
             startFeeEstimate(feeRequest)
         }
         updateState { $0.isSending = true }
         let environment = self.environment
         sendDisposable.set(analyticsContext.preservingPresentation(statePromise.get()
-        |> map { walletSendFeeReadiness($0, request: feeRequest) }
+        |> map { walletSendFeeReadiness($0, request: feeRequest, unknownFailure: .previewFailed) }
         |> filter { $0 != .estimating }
         |> take(1)
         |> castError(WalletContext.WalletError.self)
@@ -799,7 +714,6 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount])
-        _ = WalletCardAssets.shadersRegistered
         libraries.bindAction("walletAmount.spinDiamond") { [visuals] (velocity: Double, decay: Double, _: LoomCall) in
             visuals.spinDiamond(velocity, decay: decay)
         }

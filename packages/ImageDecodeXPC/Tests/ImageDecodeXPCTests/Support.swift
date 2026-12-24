@@ -40,14 +40,21 @@ extension ImageDecodeEngine {
     static func isBusy(_ data: Data, options: ImageDecodeOptions) -> Bool { failure(decode(data, options: options)) == .resourceLimit }
     static func isBusy(_ data: Data, options: DecodeOptions, session: SourceSession? = nil) -> Bool { failure(decode(data, options: options, session: session)) == .resourceLimit }
 
-    private static func failure(_ output: Output) -> IsolatedFailureCode? {
-        if case let .failure(code) = output { return code }
-        return nil
-    }
+    private static func failure(_ output: Output) -> IsolatedFailureCode? { if case let .failure(code) = output { return code } else { return nil } }
 }
 
 extension DecodeOptions {
     init?(_ options: ImageDecodeOptions) { self.init(ImageDecodeRequest(Data([0]), options: options)) }
+}
+
+extension ImageDecodeResult {
+    init?(_ reply: ImageDecodeReply, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
+        var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
+        options.displayColorSpace = displayColorSpace
+        options.preserveSourceColorSpace = preserveSourceColorSpace
+        options.preserveSourceBitDepth = preserveSourceBitDepth
+        self.init(reply, options: options)
+    }
 }
 
 class ImageDecodeLiveTestCase: XCTestCase {

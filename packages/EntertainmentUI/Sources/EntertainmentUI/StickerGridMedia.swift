@@ -50,50 +50,13 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
 
     typealias Source = StickerGridSource<TelegramMediaFile, EmojiSearchCategories.Group, Signal<TelegramMediaFile?, NoError>>
 
-    private final class ViewportPlanner {
-        private static let document = try? LoomScreenSource.bundled(id: "entertainment.stickers.viewport", bundle: .module).bundledDocument()
-        private lazy var runtime = Self.document.map { LoomRuntime(document: $0, trust: .app) }
-
-        enum TabPlacement {
-            case measured(offset: CGFloat, animated: Bool)
-            case anchor(offset: CGFloat)
-        }
-
-        func tabPlacement(measured: CGFloat?) -> TabPlacement? {
-            guard let runtime, runtime.handle("resolveTabPlacement", [measured.map { .double(Double($0)) } ?? .null]),
-                  case let .record(plan)? = runtime.value(of: "tabPlacement"),
-                  let offset = plan["offset"]?.asDouble else { return nil }
-            switch plan["kind"]?.asString {
-            case "measured":
-                return .measured(offset: CGFloat(offset), animated: plan["animated"] == .bool(true))
-            case "anchor":
-                return .anchor(offset: CGFloat(offset))
-            default:
-                return nil
-            }
-        }
-
-        func analyticsScreen(_ mode: EntertainmentViewControllerMode) -> AnalyticsScreen? {
-            guard let runtime, runtime.handle("planAnalytics", [.string(mode.rawValue)]) else { return nil }
-            return runtime.value(of: "analyticsScreen")?.asString.flatMap(AnalyticsScreen.init(rawValue:))
-        }
-
-        func scrollActivityMask() -> Int {
-            guard let runtime, runtime.handle("planScrollActivity", []) else { return 0 }
-            return runtime.value(of: "scrollActivityMask")?.asInt ?? 0
-        }
-
-    }
-
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
     let lifecycle = EmojiesDataLifecycle()
     let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<PeerId>(PeerId(0), ignoreRepeated: true)
-    private static let activityMask = ViewportPlanner().scrollActivityMask()
-    private let scrollActivityMask = StickerGridMedia.activityMask
-    private let viewportPlanner = ViewportPlanner()
+    private let viewport = StickerViewport()
     lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: LoomClosureImageSource(prefix: "stickerPanel:g:") { [weak self] name in
         guard let id = name.split(separator: ":").dropFirst(2).first else { return nil }
         return self?.categories[String(id)]?.categoryIcon()
@@ -117,7 +80,6 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
     private var cells: [String: Weak<StickersPanelCell>] = [:]
     private weak var observed: (any ChatInteractionProtocol)?
     private let chatDisposable = MetaDisposable()
-    private var applying = 0
 
     private var bindsPicker = false
 
@@ -177,8 +139,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
             self.lookup = lookup
             self.reference = reference
             self.avatars.update(peers)
-            self.applying += 1
-            DispatchQueue.main.async { [weak self] in self?.applying -= 1 }
+            self.viewport.contentChanges()
         }, { self.choosing = $0 }, LoomPeerAvatars.name, { [featuredPacks, onStage] signal, update in
             featuredPacks.start(signal, onStage: onStage.get(), firstLoadDelay: 1.0, queue: prepareQueue)
             let disposable = (combineLatest(featuredPacks.snapshot.get(), featuredPacks.hasUnread.get()) |> deliverOnMainQueue).start(next: { snapshot, unread in
@@ -284,7 +245,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
         }
     }
 
-    var analyticsScreen: AnalyticsScreen? { viewportPlanner.analyticsScreen(mode) }
+    var analyticsScreen: AnalyticsScreen? { viewport.analyticsScreen(mode: mode.rawValue).flatMap(AnalyticsScreen.init(rawValue:)) }
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
             guard let self else { return nil }
@@ -334,8 +295,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
     }
 
     func scrolled() {
-        let flags = (lifecycle.isVisible ? 2 : 0) + (applying == 0 ? 0 : 1)
-        guard scrollActivityMask & (1 << flags) != 0 else { return }
+        guard viewport.reportsChoosing(visible: lifecycle.isVisible) else { return }
         activity(true)
     }
 
@@ -345,13 +305,13 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
 
         let scroll = view.firstScroll()
         let measured = scroll.flatMap { view.contentOffset(of: header, in: $0) }
-        switch viewportPlanner.tabPlacement(measured: measured) {
+        switch viewport.tabPlacement(measured: measured.map { Double($0) }) {
         case let .measured(offset, animated):
             guard let scroll else { return nil }
-            view.scroll(scroll, toOffset: offset, animated: animated)
+            view.scroll(scroll, toOffset: CGFloat(offset), animated: animated)
             return scroll.scrollOffset.y
         case let .anchor(offset):
-            view.setScrollPosition(.init(key: .string(header), offset: offset))
+            view.setScrollPosition(.init(key: .string(header), offset: CGFloat(offset)))
             view.updateNow()
             return view.firstScroll()?.scrollOffset.y
         case nil:

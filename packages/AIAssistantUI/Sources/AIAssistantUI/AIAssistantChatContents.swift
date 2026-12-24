@@ -344,7 +344,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private weak var chats: AIAssistantChats?
 
     init(context: any AccountContextProtocol, chats: AIAssistantChats, conversation: Int32) {
-        self.mainWindow = { [weak context] in context?.window }
+        self.mainWindow = { [weak context] in context?.window as? AssistantWindow }
         self.installProject = { [weak context] files in
             guard let context else { return }
             AIAssistantChats.installProject?(context, files)
@@ -3969,7 +3969,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     static func attachment(_ media: Media) -> (MediaResource, AIAssistantRecord.Attachment)? {
-        if let image = media as? TelegramMediaImage, let largest = image.representations.max(by: { $0.dimensions.width * $0.dimensions.height < $1.dimensions.width * $1.dimensions.height }) {
+        if let image = media as? TelegramMediaImage, let largest = image.representations.max(by: { Int64($0.dimensions.width) * Int64($0.dimensions.height) < Int64($1.dimensions.width) * Int64($1.dimensions.height) }) {
             return (largest.resource, AIAssistantRecord.Attachment(fileName: "", name: "photo.jpg", mimeType: "image/jpeg", size: largest.resource.size ?? 0, width: largest.dimensions.width, height: largest.dimensions.height))
         }
         if let file = media as? TelegramMediaFile {

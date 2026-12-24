@@ -3,12 +3,13 @@ import Foundation
 import MacVideoPixels
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
+import PlatformServices
 
 struct MediaDecodeAnswer {
     var reply: MediaDecodeReply
-    var surface: MediaDecodeSurface?
+    var surface: PlatformFrameSurface?
 
-    init(_ reply: MediaDecodeReply, surface: MediaDecodeSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
+    init(_ reply: MediaDecodeReply, surface: PlatformFrameSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
     init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
 }
 
@@ -31,7 +32,7 @@ final class MediaDecodeHelperStream {
     private let owner = UUID()
     private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let framesLock = NSLock()
-    private var frames: [Int64: MacVideoPixels.FrameBuffer] = [:]
+    private var frames: [Int64: MacVideoPixels] = [:]
     private var lastFrame: Int64 = 0
     private var token: UInt = 0
     private var decoder: OpaquePointer?
@@ -81,8 +82,8 @@ final class MediaDecodeHelperStream {
 
     func release(_ released: [Int64]) {
         for frame in released {
-            guard let buffer = framesLock.withLock({ frames.removeValue(forKey: frame) }), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { continue }
-            budget.release(owner: owner, surface: IOSurfaceGetID(surface))
+            guard let surface = framesLock.withLock({ frames.removeValue(forKey: frame) })?.surface else { continue }
+            budget.release(owner: owner, surface: surface.identifier)
         }
     }
 
@@ -183,15 +184,15 @@ final class MediaDecodeHelperStream {
         pendingVideo = nil
         defer { MDDecodedFrameRelease(&frame) }
         guard status == MDDecodeFrame else { return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected) }
-        guard let buffer = frame.pixelBuffer?.takeUnretainedValue(), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
+        guard let pixels = (frame.pixelBuffer?.takeUnretainedValue()).map(MacVideoPixels.init), let (surface, identifier) = pixels.surface,
               MediaDecodeLimits.validSurface(surface) else { return MediaDecodeAnswer(.rejected) }
-        guard budget.reserve(owner: owner, surface: IOSurfaceGetID(surface), bytes: IOSurfaceGetAllocSize(surface)) else {
+        guard budget.reserve(owner: owner, surface: identifier, bytes: surface.allocationSize) else {
             pendingVideo = frame
             frame = MDDecodedFrame()
             return MediaDecodeAnswer(.busy)
         }
         lastFrame += 1
-        framesLock.withLock { frames[lastFrame] = buffer }
+        framesLock.withLock { frames[lastFrame] = pixels }
         return MediaDecodeAnswer(MediaDecodeReply(.frame, values: [
             frame.pts, frame.duration, Int64(frame.timescale), lastFrame, Int64(frame.colorMatrix), Int64(frame.colorPrimaries), Int64(frame.transferFunction),
             frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0
@@ -270,8 +271,8 @@ final class MediaDecodeHelperStream {
             MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.materializePicture(Int(bytes)) == true
         }) else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         var values: [Int64] = []
-        guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpaceID, sourceSize in
-            values = [colorSpaceID, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
+        guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpace, sourceSize in
+            values = [colorSpace, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
         }), values.count == 3 else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         return MediaDecodeAnswer(MediaDecodeReply(.picture, values: values), surface: surface)
     }

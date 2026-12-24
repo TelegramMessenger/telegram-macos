@@ -27,7 +27,6 @@ final class ClientAppearance {
     private var clock: ClientTimer?
     private var gallery: [String: Wallpaper] = [:]
     let catalog = ValuePromise<Value>(ignoreRepeated: true)
-    let schedule = ValuePromise<Value>(ignoreRepeated: true)
     let nightThemes = ValuePromise<Value>(ignoreRepeated: true)
     var changed: (() -> Void)?
     var staysDark = false { didSet { if staysDark != oldValue { refresh() } } }
@@ -57,7 +56,7 @@ final class ClientAppearance {
     static func resolve(_ settings: ThemePaletteSettings, night: AutoNightThemePreferences, systemDark: Bool, hour: Int32, forced: Bool? = nil) -> ThemePaletteSettings {
         let dark: Bool
         if let forced {
-            return settings.selecting(forced ? nightAccentPalette : whitePalette)
+            return settings.selectingLocalPalette(forced ? nightAccentPalette : whitePalette)
         } else if case let .timeSensitive(from, to)? = night.schedule {
             dark = from <= to ? hour >= from && hour < to : hour >= from || hour < to
         } else if night.systemBased {
@@ -121,7 +120,7 @@ final class ClientAppearance {
         guard let palette = Self.local.first(where: { $0.name == id }) else { return true }
         if isAutomatic, !confirmed { return false }
         stopAutomatic()
-        update { $0.selecting(palette) }
+        update { $0.selectingLocalPalette(palette) }
         return true
     }
 
@@ -252,9 +251,6 @@ final class ClientAppearance {
             "families": .list(families.map { .string($0.rawValue) }), "fontFamily": .string(shown.fontFamily.rawValue),
             "systemBased": .bool(night.systemBased), "scheduled": .bool(night.schedule != nil), "dock": [], "dockSelection": .null, "premium": false,
         ])
-        var hours = Value.null
-        if case let .timeSensitive(from, to)? = night.schedule { hours = ["kind": "hours", "from": .int(Int(from)), "to": .int(Int(to))] }
-        schedule.set(["ready": true, "schedule": hours, "system": .bool(night.systemBased), "sun": .null])
         let nightly = Self.nightly.map(painted)
         nightThemes.set([
             "local": .list(nightly.map { ["id": .string($0.name), "parent": .string($0.parent.rawValue), "image": .string("theme:" + $0.name)] }), "cloud": [],
@@ -271,7 +267,6 @@ final class ClientAppearance {
                 let peer = view.peers[view.peerId], name: Value = peer?.nameColor == nil ? .null : ["main": .string(ClientBubble.color(peer)), "secondary": .null, "tertiary": .null]
                 return .record(fields.merging(["nameColors": ["name": name, "profile": .null, "isGroup": false]]))
             }
-        case .nightSchedule: return schedule.get()
         case .nightThemes: return nightThemes.get()
         case .wallpaperGallery: return combineLatest(queue: .mainQueue(), .single([]) |> then(engine.themes.wallpapers()), catalog.get()) |> map { [weak self] cloud, _ in self?.gallery(cloud) ?? .null }
         default: return nil
@@ -338,22 +333,5 @@ final class ClientAppearance {
     func choose(wallpaper id: String) {
         guard let value = gallery[id] else { return }
         update { $0.updateWallpaper { $0.withUpdatedWallpaper(value).withUpdatedAssociated(nil) }.saveDefaultWallpaper() }
-    }
-}
-
-private extension ThemePaletteSettings {
-    private func withDefault(_ theme: DefaultTheme, dark: Bool) -> ThemePaletteSettings { dark ? withUpdatedDefaultDark(theme) : withUpdatedDefaultDay(theme) }
-
-    func selecting(_ palette: ColorPalette) -> ThemePaletteSettings {
-        withUpdatedPalette(palette).withUpdatedCloudTheme(nil).withDefault(DefaultTheme(local: palette.parent, cloud: nil), dark: palette.isDark)
-            .installDefaultWallpaper().installDefaultAccent().withUpdatedDefaultIsDark(palette.isDark).withSavedAssociatedTheme()
-    }
-
-    func resettingToDefaults() -> ThemePaletteSettings {
-        let builtin: TelegramBuiltinTheme = defaultIsDark ? .nightAccent : .dayClassic
-        let accent = defaultIsDark ? nightAccentPalette.accent : dayClassicPalette.accent
-        let base = palette.parent.palette.isDark == palette.isDark ? palette.parent.palette : builtin.palette
-        return withUpdatedPalette(base, selecting: false).withDefault(DefaultTheme(local: builtin, cloud: nil), dark: defaultIsDark)
-            .saveDefaultAccent(color: PaletteAccentColor(accent)).installDefaultAccent().withUpdatedCloudTheme(nil).installDefaultWallpaper()
     }
 }

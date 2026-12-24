@@ -63,6 +63,7 @@ final class PlatformColorTests: XCTestCase {
         XCTAssertEqual(PlatformColor(hexString: color.hexString), PlatformColor(0x0080ff, 0.5))
         XCTAssertEqual(color.withAlphaComponent(-0.1).hexString, "#0080FF:0.00")
         XCTAssertEqual(color.loomSRGBHex, "#0080FF80")
+        XCTAssertEqual(PlatformColor(red: .nan, green: -.infinity, blue: .infinity).hexString, "#FF00FF")
     }
 
     func testBlendsMixInCalibratedSpaceLikeAppKit() {

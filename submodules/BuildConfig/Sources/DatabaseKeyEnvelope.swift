@@ -74,8 +74,8 @@ struct DatabaseKeyEnvelope {
         }
         guard difference == 0 else { return nil }
         let vector = Array(bytes[headerLength - Self.blockLength ..< headerLength])
-        guard var plain = Self.cipher(key).decryptChain(Array(bytes[headerLength ..< end]), vector: vector),
-              plain.suffix(Self.blockLength).allSatisfy({ $0 == UInt8(Self.blockLength) }) else { return nil }
+        var plain = Self.cipher(key).decrypt(Array(bytes[headerLength ..< end]), vector: vector)
+        guard plain.suffix(Self.blockLength).allSatisfy({ $0 == UInt8(Self.blockLength) }) else { return nil }
         plain.removeLast(Self.blockLength)
         return plain
     }
@@ -96,8 +96,7 @@ struct DatabaseKeyEnvelope {
     private static func seal(_ plain: [UInt8], head: [UInt8], key: [UInt8]) -> DatabaseKeyEnvelope? {
         let vector = DatabaseKeyCrypto.random(blockLength)
         let padded = plain + [UInt8](repeating: UInt8(blockLength), count: blockLength)
-        guard let ciphertext = cipher(key).encryptChain(padded, vector: vector) else { return nil }
-        let body = head + vector + ciphertext
+        let body = head + vector + cipher(key).encrypt(padded, vector: vector)
         guard let envelope = DatabaseKeyEnvelope(body + mac(body, key: key)), envelope.open(key) == plain else { return nil }
         return envelope
     }
@@ -109,7 +108,7 @@ struct DatabaseKeyEnvelope {
 
     static func deviceBoundKey(_ deviceKey: [UInt8], passcodeKey: [UInt8]?) -> [UInt8]? {
         guard deviceKey.count == keyLength, passcodeKey == nil || passcodeKey?.count == keyLength else { return nil }
-        return HMACDigest.authenticate([UInt8]("telegram.database.kek.v3".utf8) + (passcodeKey ?? []), key: deviceKey)
+        return SHA256MAC(key: deviceKey).authenticate([UInt8]("telegram.database.kek.v3".utf8) + (passcodeKey ?? []))
     }
 
     static func check(deviceKey: [UInt8]) -> [UInt8] {
@@ -124,12 +123,12 @@ struct DatabaseKeyEnvelope {
         [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
     }
 
-    private static func cipher(_ key: [UInt8]) -> AES256 {
-        AES256(key: DatabaseKeyCrypto.authenticate("telegram.database.encryption.v2", key: key))
+    private static func cipher(_ key: [UInt8]) -> AES256BlockChain {
+        AES256BlockChain(key: DatabaseKeyCrypto.authenticate("telegram.database.encryption.v2", key: key))
     }
 
     private static func mac(_ body: [UInt8], key: [UInt8]) -> [UInt8] {
-        HMACDigest.authenticate(body, key: DatabaseKeyCrypto.authenticate("telegram.database.authentication.v2", key: key))
+        SHA256MAC(key: DatabaseKeyCrypto.authenticate("telegram.database.authentication.v2", key: key)).authenticate(body)
     }
 }
 
@@ -147,12 +146,12 @@ enum DatabaseKeyCrypto {
         precondition(status == Int32(kCCSuccess))
         return derived
         #else
-        return HMACDigest.derivedKey(password: password, salt: salt, iterations: Int(rounds))
+        return SHA256MAC.derivedKey(password: password, salt: salt, iterations: Int(rounds))
         #endif
     }
 
     static func authenticate(_ label: String, key: [UInt8]) -> [UInt8] {
-        HMACDigest.authenticate([UInt8](label.utf8), key: key)
+        SHA256MAC(key: key).authenticate([UInt8](label.utf8))
     }
 
     static func random(_ count: Int) -> [UInt8] {
@@ -169,9 +168,9 @@ enum DatabaseKeyCrypto {
     }
 
     static func openLegacy(_ bytes: [UInt8]?, digest: [UInt8]?) -> [UInt8]? {
-        guard let bytes, let digest, bytes.count == legacyLength, digest.count == 64,
-              let plain = AES256(key: Array(digest[0 ..< 32])).decryptChain(bytes, vector: Array(digest[48 ..< 64])),
-              plain[52...].reduce(0, |) == 0 else { return nil }
+        guard let bytes, let digest, bytes.count == legacyLength, digest.count == 64 else { return nil }
+        let plain = AES256BlockChain(key: Array(digest[0 ..< 32])).decrypt(bytes, vector: Array(digest[48 ..< 64]))
+        guard plain[52...].reduce(0, |) == 0 else { return nil }
         let payload = Array(plain[..<48])
         let stored = plain[48 ..< 52].reversed().reduce(0) { $0 << 8 | UInt32($1) }
         return checksum(payload) == stored ? payload : nil

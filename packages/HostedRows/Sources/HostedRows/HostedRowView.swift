@@ -29,7 +29,7 @@ public final class HostedRowView {
         view.acceptsFocus = false
         view.layer?.masksToBounds = true
         screen.onEvent = { [weak self, weak view] action, _ in
-            guard action == "menu", let event = view?.menuEvent else { return }
+            guard action == "menu", let event = (view?.menuEvent as LoomInputEvent?)?.platformEvent else { return }
             self?.showContextMenu(event)
         }
         view.hostHitTest = { [weak self, weak view] _, fallback in
@@ -42,7 +42,7 @@ public final class HostedRowView {
             if self.item?.accessibilityIsSpacer == true || self.isAccessibilityElement() { return [] }
             return defaults()
         }
-        view.onAccessibility(press: { [weak self] in self?.item?.accessibilityPerformPress() ?? false },
+        Hosts.current.onAccessibility(view, press: { [weak self] in self?.item?.accessibilityPerformPress() ?? false },
                              showMenu: { [weak self] in self?.accessibilityPerformShowMenu() ?? false })
     }
 
@@ -57,7 +57,7 @@ public final class HostedRowView {
             appliedFill = fill
             view.runtime.set("fill", .string(fill))
         }
-        view.setAccessibility(role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
+        Hosts.current.setAccessibility(view, role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)
         view.setAccessibilityValue(item.accessibilitySpokenValue)
         view.setAccessibilityHelp(item.accessibilityHelp)
@@ -70,7 +70,7 @@ public final class HostedRowView {
     }
 
     public func accessibilityPerformShowMenu() -> Bool {
-        guard let window = view.window, item != nil else { return false }
+        guard let window = view.hostWindow, item != nil else { return false }
         let point = view.convert(view.bounds.center, to: nil)
         guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
         showContextMenu(event)

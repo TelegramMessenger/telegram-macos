@@ -10,12 +10,16 @@ import Postbox
 import TelegramTheme
 import TelegramUtils
 
-final class ChatHistoryPhotos: ChatHistoryPins {
+final class ChatHistoryPhotos {
     private final class Live {
         weak var control: ChatLoomInlineAvatarControl?
     }
 
-    private var inset: CGFloat = 0
+    private unowned let pins: ChatHistoryPins
+    private var list: ChatLoomHistoryList? { pins.list }
+    var images: ChatLoomDrawnChromeAvatars? { list?.drawnRows.images.chrome }
+    private var protected = false
+    private var reveals: Value = .null
     private var facts: [Int: (item: ObjectIdentifier, empty: Bool, value: Value)] = [:]
     private var names: [PeerId: (look: [AnyHashable], name: String)] = [:]
     private var live: [String: Live] = [:]
@@ -25,37 +29,27 @@ final class ChatHistoryPhotos: ChatHistoryPins {
         didSet { if oldValue != isEnabled { update() } }
     }
 
-    func setInset(_ inset: CGFloat, animated: Bool) {
-        guard self.inset != inset else { return }
-        self.inset = inset
-        guard !isHeld else { return update() }
-        hold()
-        update()
-        release(animated ? .chatHistory : nil)
-    }
+    init(_ pins: ChatHistoryPins) { self.pins = pins }
 
     func metricsChanged() {
         facts = [:]
         update()
     }
 
-    override func update() {
+    func update() {
         guard let list else { return }
         let items = isEnabled ? list.lastList : []
-        guard let first = items.lazy.compactMap({ $0 as? any ChatFloatingAvatarRow }).first, let screen = screen ?? open(first, over: list) else {
-            return screen == nil ? () : show(.null, [])
-        }
-        let metrics = ChatHistoryMetrics.current, size = list.view.bounds.size
-        screen.presentationOverride = first.presentation
-        show(.record([
-            "w": .double(size.width), "h": .double(size.height), "size": .double(metrics.avatarSize), "shift": .double(metrics.avatarShift),
-            "inset": .double(inset), "lift": .double(ChatHistoryMetrics.bubbleRowMargins / 2 + metrics.avatarLift), "mirror": .bool(LoomView.interfaceRightToLeft),
+        guard let first = items.lazy.compactMap({ $0 as? any ChatFloatingAvatarRow }).first else { return pins.send("historyPhotos", [.null, .list([])], .bool(false)) }
+        let metrics = ChatHistoryMetrics.current
+        pins.send("historyPhotos", [.record([
+            "size": .double(metrics.avatarSize), "shift": .double(metrics.avatarShift),
+            "lift": .double(ChatHistoryMetrics.bubbleRowMargins / 2 + metrics.avatarLift), "mirror": .bool(LoomView.interfaceRightToLeft),
             "selecting": .bool(first.chatInteraction.presentation.isSelecting), "lite": .bool(TelegramUtilsHooks.shared.isLite(.animations))
-        ]), rows(items, over: list))
+        ]), .list(rows(items, over: list))], .bool(pins.animatesChange))
     }
 
     func reveal(released: Bool = false) {
-        guard let list, let screen else { return }
+        guard let list, let view = pins.view else { return }
         var next: Value = .null
         if list.hasDrawnReveals, let rows = list.historyRows, rows.count == list.lastList.count {
             var tops: [String: Value] = [:], moved: [Value] = []
@@ -67,7 +61,9 @@ final class ChatHistoryPhotos: ChatHistoryPins {
             }
             next = .record(["rows": .record(LoomRecord(tops)), "moved": .list(moved)])
         }
-        if changed("reveals", next) { screen.handle("photoReveals", [next, .bool(released)]) }
+        guard reveals != next else { return }
+        reveals = next
+        view.handle("photoReveals", [next, .bool(released)])
     }
 
     func storySlot(for messageId: MessageId?) -> ObjectIdentifier? {
@@ -77,12 +73,6 @@ final class ChatHistoryPhotos: ChatHistoryPins {
             if let slot = live.values.first(where: { $0.control?.key == key })?.control?.storyControl { return ObjectIdentifier(slot) }
         }
         return nil
-    }
-
-    private func show(_ page: Value, _ rows: [Value]) {
-        publish("page", page)
-        if changed("rows", .list(rows)) { screen?.handle("photoRows", [.list(rows), .bool(isHeld)]) }
-        screen?.view.updateNow()
     }
 
     private func rows(_ items: [HostedRowItem], over list: ChatLoomHistoryList) -> [Value] {
@@ -106,7 +96,7 @@ final class ChatHistoryPhotos: ChatHistoryPins {
             value = [
                 "key": .int(key), "author": .string(String(author.toInt64())), "short": .bool(short), "bubbled": .bool(row.isBubbled),
                 "gap": .double(row.bubbleGapDelta), "inset": .double(row.leftInset), "tip": .string(row.nameHide ?? ""),
-                "image": peer.map { .string(image($0, row: row, images: images)) } ?? .null,
+                "image": peer.map { .string(ChatHistoryPinSources.photoPrefix + image($0, row: row, images: images)) } ?? .null,
                 "label": .string(row.nameHide.flatMap { $0.isEmpty ? nil : $0 } ?? peer?.displayTitle ?? ""), "menu": .bool(peer?.id.id._internalGetInt64Value() != 0),
                 "stories": .bool(row.entry.additionalData.authorStoryStats != nil), "premium": .bool(peer?.isPremium == true), "video": .bool(peer?.hasVideo == true)
             ]
@@ -124,40 +114,46 @@ final class ChatHistoryPhotos: ChatHistoryPins {
         return name
     }
 
-    private func open(_ item: any ChatFloatingAvatarRow, over list: ChatLoomHistoryList) -> LoomEmbeddedScreen? {
-        open("chat.history.photos", context: item.context as AnyObject, isDark: item.presentation.colors.isDark, images: list.drawnRows.images.chrome,
-             media: { [weak self] element, _ in self?.control(element) })
+    func shows(_ host: PlatformHost) -> Bool { live.values.contains { $0.control?.view === host } }
+
+    func protect(_ enabled: Bool) {
+        protected = enabled
+        live.values.compactMap(\.control).forEach { Hosts.current.protectFromCapture($0.view, enabled) }
     }
 
-    private func control(_ element: Element) -> LoomNativeControl? {
+    func control(_ element: Element) -> LoomNativeControl? {
         let parts = element.style.image.split(separator: ":")
-        guard parts.count == 3, let key = Int(parts[2]), let list, let item = list.item(for: key) as? any ChatFloatingAvatarRow else { return nil }
+        guard parts.count == 3, parts[0] == "live", let key = Int(parts[2]), let list, let item = list.item(for: key) as? any ChatFloatingAvatarRow else { return nil }
         live = live.filter { $0.value.control != nil }
         let slot = live[String(parts[1])] ?? Live()
         let control = slot.control ?? ChatLoomInlineAvatarControl(item: item, owner: list.drawnRows, key: key, size: element.frame.size)
         control?.show(key)
+        control.map(ChatScreenSlots.sink)
         slot.control = control
         live[String(parts[1])] = slot
+        if protected, let control { Hosts.current.protectFromCapture(control.view, true) }
         return control
     }
 
-    override func perform(_ name: String, _ arguments: [Value]) {
-        guard let view = screen?.view, let key = arguments.first?.asInt, let row = list?.item(for: key) as? any ChatFloatingAvatarRow, let peer = row.peer else { return }
+    func perform(_ name: String, _ arguments: [Value]) -> Bool {
+        guard ["openAuthor", "selectMessage", "photoPress", "photoHold", "photoMenu"].contains(name) else { return false }
+        guard let view = pins.view, let key = arguments.first?.asInt, let row = list?.item(for: key) as? any ChatFloatingAvatarRow, let peer = row.peer else { return true }
         switch name {
         case "openAuthor":
-            controlClickHandled()
+            Hosts.current.controlClickHandled()
             row.openInfo()
         case "selectMessage":
-            controlClickHandled()
+            Hosts.current.controlClickHandled()
             row.chatInteraction.toggleUnderMouseMessage()
         case "photoPress":
             press = arguments.last?.isTruthy == true ? Platform.current.input.currentEvent : nil
         case "photoHold", "photoMenu":
             guard let event = name == "photoHold" ? press : view.menuEvent, event.hostWindow === view.window, event.clickCount == 1 || name == "photoHold",
-                  let menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })() else { return }
+                  let menu = ChatAvatarContextMenu.photoContextMenu(row, peer: peer, setOpenProgress: { _ in })() else { break }
             view.showMenu(menu, event: event)
         default:
             break
         }
+        return true
     }
 }

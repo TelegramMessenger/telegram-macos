@@ -8,7 +8,7 @@ import PlatformServices
 
 private let traceEvents = false
 
-public typealias MediaPlayerClock = AnyObject
+public typealias MediaPlayerClock = PlatformMediaClock
 
 struct MediaPlayerControlTimebase {
     let clock: PlatformMediaClock
@@ -38,8 +38,6 @@ private enum MediaPlayerPlaybackAction {
     case play
     case pause
 }
-
-
 
 private final class MediaPlayerLoadedState {
     let frameSource: DecodedMediaFrameSource
@@ -174,7 +172,7 @@ final class MediaPlayerContext {
     
     fileprivate var actionAtEnd: MediaPlayerActionAtEnd = .stop
     
-    fileprivate var timebasePromise: Promise<AnyObject?> = Promise()
+    fileprivate var timebasePromise: Promise<MediaPlayerClock?> = Promise()
     
     private var stoppedAtEnd = false
     private var pausedForVisibility = false
@@ -420,7 +418,7 @@ final class MediaPlayerContext {
         
         let loadedState = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
         loadedState.videoPreroll = seekResult.videoPreroll(isInitial: self.seekId == 0)
-        self.timebasePromise.set(.single(loadedState.controlTimebase.clock.nativeClock))
+        self.timebasePromise.set(.single(loadedState.controlTimebase.clock))
 
         if let audioRenderer = self.audioRenderer?.renderer {
             let queue = self.queue
@@ -860,9 +858,9 @@ public final class MediaPlayer {
     private let queue = Queue()
     private var contextRef: QueueLocalObject<MediaPlayerContext>
     
-    private let timebasePromise:Promise<AnyObject?> = Promise()
+    private let timebasePromise: Promise<MediaPlayerClock?> = Promise()
     
-    public var timebase: Signal<AnyObject?, NoError> {
+    public var timebase: Signal<MediaPlayerClock?, NoError> {
         return timebasePromise.get()
     }
     

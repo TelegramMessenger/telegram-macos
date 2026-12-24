@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+import concurrent.futures
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -505,6 +507,21 @@ def is_markup(path):
     return path.endswith((".loom", ".mock.json", ".md")) or name == "Localizable.strings" or (name.startswith("Strings+") and path.endswith(".swift"))
 
 
+def manifest_tests(directory):
+    try:
+        dump = subprocess.run(["swift", "package", "dump-package", "--package-path", os.path.join(ROOT, directory)], capture_output=True, text=True, timeout=120)
+        return {target["name"] for target in json.loads(dump.stdout)["targets"] if target["type"] == "test"}
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None
+
+
+def without_foreign_tests(found):
+    directories = sorted({directory for directory, *_ in found if directory})
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        known = dict(zip(directories, pool.map(manifest_tests, directories)))
+    return [(name, run) for directory, target, name, run in found if known.get(directory) is None or target in known[directory]]
+
+
 def affected_tests(change):
     import tgdocs_modules as tm
     changed = [path for path in change.paths(include_deleted=True) if not os.path.isdir(os.path.join(ROOT, path))]
@@ -516,6 +533,7 @@ def affected_tests(change):
     data, owners, screens = owning_modules(paths)
     lines = []
     runnable = []
+    found = []
     for name in sorted(owners):
         module = data["modules"].get(name)
         if module is None or module["kind"] not in ("package", "lab", "harness"):
@@ -527,9 +545,12 @@ def affected_tests(change):
                 continue
             target_run = re.sub(r"--filter \S+", "--filter %s" % test["target"], run)
             target_run = re.sub(r"-only-testing:[^/\s]+/\S+", "-only-testing:%s" % test["target"], target_run)
-            lines.append("%s: %s" % (name, target_run))
-            if target_run.startswith(("swift test", "../loom-ui-refactoring/tools/testcache.sh")):
-                runnable.append(target_run.split("   (")[0])
+            package = re.match(r"swift test --package-path (\S+)", target_run)
+            found.append((package and package.group(1), test["target"], name, target_run))
+    for name, target_run in without_foreign_tests(found):
+        lines.append("%s: %s" % (name, target_run))
+        if target_run.startswith(("swift test", "../loom-ui-refactoring/tools/testcache.sh")):
+            runnable.append(target_run.split("   (")[0])
     flow = sorted({test for screen in screens for test in data.get("flow_tests", {}).get(screen, [])})
     if flow:
         classes = sorted({os.path.basename(t)[:-6] for t in flow})
@@ -537,8 +558,8 @@ def affected_tests(change):
         lines.append("flow tests of the changed screens: %s" % command)
         runnable.append(command)
         for screen, path in sorted(screens.items()):
-            if os.path.isfile(os.path.join(ROOT, path[:-5] + ".test.loom")) or os.path.isfile(os.path.join(ROOT, os.path.dirname(path), screen + ".test.loom")):
-                lines.append("screen fixture: loom test %s" % screen)
+            fixtures = [path[:-5] + ".test.loom", os.path.join(os.path.dirname(path), screen + ".test.loom")]
+            lines.extend("screen fixture: loom test %s" % fixture.replace(os.sep, "/") for fixture in [found for found in fixtures if os.path.isfile(os.path.join(ROOT, found))][:1])
     if any(p.startswith("packages/Loom/") for p in paths):
         lines.append('engine change: ../loom-ui-refactoring/tools/testcache.sh "$PWD" --affected')
     return lines, runnable

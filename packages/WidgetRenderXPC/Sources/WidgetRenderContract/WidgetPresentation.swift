@@ -38,7 +38,7 @@ public struct WidgetSnapshotLayout {
     public let bytesPerRow: Int
     public var byteCount: Int { bytesPerRow * rows }
 
-    public init?(_ allocation: RetainedWidgetSurface, geometry: WidgetFrameGeometry) {
+    public init?(_ allocation: WidgetSurfaceAllocation, geometry: WidgetFrameGeometry) {
         size = geometry.shownSize
         guard size.width > 0, size.height > 0, geometry.top == 0, size.height + 1 >= geometry.height,
               let requested = Int(exactly: (size.height * geometry.scale).rounded(.up)) else { return nil }
