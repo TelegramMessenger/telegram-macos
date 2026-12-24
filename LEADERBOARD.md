@@ -99,10 +99,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@lickovan2](https://github.com/lickovan2) | 469 | Core | 11 | 7 | – |
 | 61 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 62 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
-| 63 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
-| 64 | [@waitmyhomie](https://github.com/waitmyhomie) | 412 | Core | 15 | 1 | 34 |
-| 65 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 66 | [@vitalikgpt](https://github.com/vitalikgpt) | 406 | Core | 13 | 3 | – |
+| 63 | [@vitalikgpt](https://github.com/vitalikgpt) | 431 | Core | 14 | 3 | – |
+| 64 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
+| 65 | [@waitmyhomie](https://github.com/waitmyhomie) | 412 | Core | 15 | 1 | 34 |
+| 66 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 67 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 68 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 69 | [@tkorsi](https://github.com/tkorsi) | 378 | Core | 5 | 5 | 3 |
