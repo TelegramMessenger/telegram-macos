@@ -13,6 +13,8 @@ typealias DocumentBulkMessage = IsolatedBulkMessage
 extension DocumentLimits {
     static let pageSize = NSPageSize()
     static let maximumCarriedBytes = Int.max
+    static let requestAttachments = IsolatedAttachmentCount(surfaces: 0 ... 2)
+    static let replyAttachments = IsolatedAttachmentCount(surfaces: 1)
     static func alignedRow(width: Int) -> Int { SurfaceBytes.alignedRow(bytes: width * 4) }
 
     public static func makeSurface(width: Int, height: Int, clear: Bool = true, bgra: Bool = false) -> DocumentSurface? {
