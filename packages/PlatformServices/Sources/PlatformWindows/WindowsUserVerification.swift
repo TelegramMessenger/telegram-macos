@@ -103,6 +103,7 @@ private final class WindowsHelloRequest {
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
+    private var hasStarted = false
     private var isFinished = false
     private var isClosed = false
     private var isPrompting = false
@@ -126,7 +127,11 @@ private final class WindowsHelloRequest {
     }
 
     func start() {
-        guard lock.withLock({ !isFinished }) else { return close() }
+        let starts = lock.withLock {
+            hasStarted = true
+            return !isFinished
+        }
+        guard starts else { return close() }
         guard method == .biometrics else { return ask() }
         host.readState { [self] state in
             if state.biometry.isAvailable { ask() } else { end(.failure(.unavailable)) }
@@ -134,19 +139,24 @@ private final class WindowsHelloRequest {
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
-        finish(.failure(.cancelled))
+        withExtendedLifetime(takeCompletion()) { end(nil) }
+    }
+
+    private func takeCompletion() -> ((Result<Void, PlatformUserVerificationError>) -> Void)? {
+        lock.withLock {
+            defer { completion = nil }
+            return completion
+        }
     }
 
     private func ask() {
         onMain { [self] in
-            let next: (asks: Bool, closes: Bool) = lock.withLock {
-                guard !isClosed, !isPrompting else { return (false, false) }
-                isPrompting = !isFinished
-                return (isPrompting, isFinished)
+            let asks = lock.withLock {
+                guard !isFinished, !isPrompting else { return false }
+                isPrompting = true
+                return true
             }
-            if next.closes { close() }
-            guard next.asks else { return }
+            guard asks else { return }
             keep(host.requestVerification(message: message) { [self] in answered($0) })
         }
     }
@@ -160,26 +170,17 @@ private final class WindowsHelloRequest {
         }
     }
 
-    private func end(_ result: Result<Void, PlatformUserVerificationError>) {
-        finish(result)
-        close()
-    }
-
-    private func finish(_ result: Result<Void, PlatformUserVerificationError>) {
+    private func end(_ result: Result<Void, PlatformUserVerificationError>?) {
         lock.lock()
         guard !isFinished else { return lock.unlock() }
         isFinished = true
         let prompt = self.prompt
+        let closes = hasStarted && (!isPrompting || prompt != nil)
         self.prompt = nil
         lock.unlock()
         prompt?.cancel()
-        onMain { [self] in
-            let completion: ((Result<Void, PlatformUserVerificationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
-        }
+        if let result { onMain { [self] in takeCompletion()?(result) } }
+        if closes { close() }
     }
 
     private func close() {
@@ -196,6 +197,9 @@ private final class WindowsHelloRequest {
             if !isFinished { prompt = observation }
             return !isFinished
         }
-        if !isOpen { observation.cancel() }
+        if !isOpen {
+            observation.cancel()
+            close()
+        }
     }
 }
