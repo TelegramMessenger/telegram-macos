@@ -96,6 +96,78 @@ final class PortablePictureColorTests: XCTestCase {
         }
     }
 
+    private func check(_ bytes: [UInt8], _ effects: [PlatformPictureEffect], _ expected: [UInt8], tolerance: Int, linear: Bool = false, line: UInt = #line) throws {
+        let result = effects.reduce(try picture(bytes)) { $0.applying($1) }
+        let output = try render(result, linear: linear)
+        XCTAssertEqual(output.count, expected.count, line: line)
+        for (index, byte) in output.enumerated() {
+            let alpha = index | 3
+            XCTAssertLessThanOrEqual(byte, bytes[alpha], line: line)
+            if index == alpha { XCTAssertEqual(byte, bytes[index], line: line) }
+            if index < expected.count {
+                XCTAssertLessThanOrEqual(abs(Int(byte) - Int(expected[index])), tolerance, "byte \(index) is \(byte), expected \(expected[index])", line: line)
+            }
+        }
+    }
+
+    func testTemperatureMovesTheWhitePointAndKeepsAlpha() throws {
+        let pixels: [UInt8] = [112, 112, 112, 255, 80, 56, 20, 128, 0, 0, 0, 0]
+        try check(pixels, [.temperature(neutral: 6500, target: 4200)], [147, 107, 63, 255, 99, 53, 10, 128, 0, 0, 0, 0], tolerance: 2)
+        try check(pixels, [.temperature(neutral: 6500, target: 8800)], [98, 112, 143, 255, 72, 57, 27, 128, 0, 0, 0, 0], tolerance: 2)
+        try check(pixels, [.temperature(neutral: 4200, target: 4200)], pixels, tolerance: 0)
+    }
+
+    func testHighlightsAndShadowsOnStraightColors() throws {
+        let pixels: [UInt8] = [24, 18, 9, 255, 203, 161, 95, 255, 80, 56, 20, 128]
+        try check(pixels, [.highlightShadow(highlights: 0.7, shadows: 0.4)], [43, 33, 18, 255, 197, 148, 77, 255, 79, 53, 16, 128], tolerance: 4)
+        try check(pixels, [.highlightShadow(highlights: 0.5, shadows: -0.5)], [19, 13, 4, 255, 185, 134, 63, 255, 71, 45, 11, 128], tolerance: 3)
+        try check(pixels, [.highlightShadow(highlights: 1, shadows: 0)], pixels, tolerance: 0)
+    }
+
+    func testMasterCurveUsesPerceptualKnotsAndPreservesTransparentBlack() throws {
+        let pixels: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 255, 42, 79, 135, 255, 61, 111, 88, 192]
+        let effect = PlatformPictureEffect.toneCurve([0.06, 0.17, 0.62, 0.92, 1])
+        try check(pixels, [effect], [0, 0, 0, 0, 1, 1, 1, 255, 57, 139, 213, 255, 107, 167, 147, 192], tolerance: 1)
+        try check(pixels, [effect], [0, 0, 0, 0, 15, 15, 15, 255, 24, 66, 171, 255, 52, 143, 104, 192], tolerance: 1, linear: true)
+        try check(pixels, [.toneCurve([0, 0.25, 0.5, 0.75, 1])], pixels, tolerance: 0, linear: true)
+    }
+
+    func testStrongShadowLiftKeepsSaturatedColorsAndAlpha() throws {
+        let pixels: [UInt8] = [127, 127, 15, 255, 15, 47, 111, 255, 31, 0, 63, 255, 50, 44, 11, 117]
+        try check(pixels, [.highlightShadow(highlights: 0, shadows: 1)],
+                  [186, 186, 63, 255, 45, 95, 170, 255, 70, 0, 116, 255, 80, 73, 35, 117], tolerance: 6, linear: true)
+        try check(pixels, [.toneCurve([0.04, 0.16])],
+                  [127, 127, 14, 255, 14, 27, 105, 255, 19, 10, 40, 255, 47, 38, 7, 117], tolerance: 1, linear: true)
+    }
+
+    func testStoryAdjustmentsPreserveTheMatchingDisplayP3Space() throws {
+        let bytes: [UInt8] = [148, 91, 41, 255, 66, 48, 121, 182, 51, 126, 75, 255, 0, 0, 0, 0, 210, 219, 166, 255]
+        let pixels = PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: bytes.count / 4, height: 1, pixels: pixels))
+        let renderer = pictures.renderer(matching: image, blendsInLinearLight: true)
+        let result = pictures.picture(image)
+            .applying(.temperature(neutral: 6500, target: 5200))
+            .applying(.highlightShadow(highlights: 0.7, shadows: 0.4))
+            .applying(.toneCurve([0.06, 0.17, 0.62, 0.92, 1]))
+        let output = try XCTUnwrap(renderer.image(result, in: result.extent)?.pixels)
+        XCTAssertEqual(output.colorSpace, .displayP3)
+        let expected = [206, 99, 43, 255, 83, 41, 150, 182, 86, 185, 73, 255, 0, 0, 0, 0, 247, 246, 168, 255]
+        XCTAssertEqual(output.premultipliedRGBA.count, expected.count)
+        for (index, byte) in output.premultipliedRGBA.enumerated() where index < expected.count {
+            XCTAssertLessThanOrEqual(abs(Int(byte) - expected[index]), index % 4 == 3 ? 0 : 4, "byte \(index) is \(byte)")
+        }
+    }
+
+    func testStoryAdjustmentsInRenderOrder() throws {
+        let pixels: [UInt8] = [0, 0, 0, 0, 112, 112, 112, 255, 80, 56, 20, 128, 61, 111, 88, 192]
+        let effects: [PlatformPictureEffect] = [
+            .temperature(neutral: 6500, target: 5200),
+            .highlightShadow(highlights: 0.7, shadows: 0.4),
+            .toneCurve([0.06, 0.17, 0.62, 0.92, 1])
+        ]
+        try check(pixels, effects, [0, 0, 0, 0, 184, 171, 148, 255, 112, 70, 10, 128, 85, 157, 102, 192], tolerance: 5, linear: true)
+    }
+
     func testIncompleteAndNonfiniteColorEffectsAreRejected() throws {
         let source = try picture([0, 0, 0, 255])
         let finite = cube { red, green, blue in [red, green, blue, 1] }
@@ -105,6 +177,9 @@ final class PortablePictureColorTests: XCTestCase {
         XCTAssertNil(renderer.image(source.applying(.colorCube(Data(finite.dropLast()), dimension: 2)), in: source.extent))
         XCTAssertNil(renderer.image(source.applying(.colorCube(nonfinite, dimension: 2)), in: source.extent))
         XCTAssertNil(renderer.image(source.applying(.polynomial(0, .infinity, 0, 0)), in: source.extent))
+        XCTAssertNil(renderer.image(source.applying(.temperature(neutral: .nan, target: 4200)), in: source.extent))
+        XCTAssertNil(renderer.image(source.applying(.highlightShadow(highlights: 1, shadows: .infinity)), in: source.extent))
+        XCTAssertNil(renderer.image(source.applying(.toneCurve([0, .nan, 0.5, 0.75, 1])), in: source.extent))
         XCTAssertNil(renderer.image(source.applying(.colorControls(brightness: 0, contrast: 1, saturation: .nan)), in: source.extent))
     }
 }

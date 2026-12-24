@@ -135,3 +135,117 @@ struct PictureColorCube {
         return first + (plane(index + dimension * dimension) - first) * z
     }
 }
+
+struct PictureCurve {
+    private let segments: [SIMD4<Float>]
+
+    init(_ a: Float, _ b: Float, _ c: Float, _ d: Float, _ e: Float) {
+        let left = a - 2 * b + c, middle = b - 2 * c + d, right = c - 2 * d + e
+        let centre = (4 * middle - left - right) / 14
+        let first = (left - centre) / 4, last = (right - centre) / 4
+        segments = [SIMD4(a, b, 0, first), SIMD4(b, c, first, centre), SIMD4(c, d, centre, last), SIMD4(d, e, last, 0)]
+    }
+
+    func value(_ input: Float) -> Float {
+        let x = min(1, max(0, input)) * 4, index = min(3, Int(x))
+        let p = segments[index], t = x - Float(index), u = 1 - t
+        return u * (p.x + (u * u - 1) * p.z) + t * (p.y + (t * t - 1) * p.w)
+    }
+}
+
+struct PictureHighlightsAndShadows {
+    private let contrast: Float
+    private let darken: Bool
+    private let saturation: SIMD3<Float>
+    private let response: [SIMD4<Float>]
+
+    init(highlights: Float, shadows: Float) {
+        func sample(_ position: Float, _ values: [Float]) -> Float {
+            let x = position * Float(values.count - 1)
+            let i = min(values.count - 2, Int(x))
+            return values[i] + (values[i + 1] - values[i]) * (x - Float(i))
+        }
+        let lift = max(0, shadows)
+        darken = shadows < 0
+        contrast = sample(abs(shadows), [0, 0.003, 0.018, 0.037, 0.05, 0.0625, 0.075, 0.0875, 0.1])
+        saturation = SIMD3(0.17, 0.083, 0.026) - SIMD3(0.115, 0.027, 0.026) * lift
+        let black = darken ? 0 : contrast / 2
+        let dark = sample(lift, [0, 0.008, 0.037, 0.084, 0.117, 0.154, 0.199, 0.233, 0.247])
+        let middle = sample(lift, [0, 0.024, 0.092, 0.179, 0.238, 0.34, 0.457, 0.532, 0.552])
+        let bright = sample(lift, [0, 0.039, 0.138, 0.241, 0.298, 0.397, 0.537, 0.65, 0.683])
+        let shadow = PictureCurve(black, dark, middle, bright, bright)
+        let blend = 0.27 - 0.09 * lift
+        let gain = sample(highlights, [0.5712, 0.716, 0.8503, 0.9367, 0.9744, 0.9841, 0.9901, 0.9975, 1])
+        let offset = max(0, (1 - highlights) * (0.07 - 0.1 * highlights))
+        let weights: [Float] = [0, 0.0072, 0.0625, 0.1763, 0.3308, 0.4937, 0.6495, 0.8185, 1]
+        response = (0...256).map { index in
+            let x = Float(index) / 256, toe = x * 16
+            let up = toe < 1 ? black + (dark - black) * toe * (1 + 0.45 * lift * (1 - toe)) : shadow.value(x.squareRoot())
+            let down = offset + x - gain * pow(x, 2 - highlights)
+            let chroma = blend + (1 - blend) * pow(x, 0.9 - 0.43 * lift)
+            return SIMD4(up * (1 - x) * (1 - x), sample(x, weights), down, chroma)
+        }
+    }
+
+    private func lookup(_ value: Float) -> SIMD4<Float> {
+        let x = min(1, max(0, value)) * 256, i = min(255, Int(x))
+        return response[i] + (response[i + 1] - response[i]) * (x - Float(i))
+    }
+
+    func apply(_ color: SIMD4<Float>, linear: Bool) -> SIMD4<Float> {
+        let peak = min(1, max(0, color.x, color.y, color.z))
+        guard peak > 0 else { return SIMD4(0, 0, 0, 1) }
+        let weights = lookup(peak)
+        func normalized(_ c: Float) -> Float { min(peak, max(0, c)) / peak }
+        let rgb = SIMD3(normalized(color.x), normalized(color.y), normalized(color.z))
+        let bias = (rgb - 1) * saturation
+        let shift = (bias.x + bias.y + bias.z) * min(1, peak * 32)
+        let green = max(0, rgb.y - 0.5 * rgb.x - 0.25 * rgb.z)
+        let amount = darken ? min(contrast, 1.7 * peak) * (1 - 0.3 * green) : contrast
+        func channel(_ c: Float, _ ratio: Float) -> Float {
+            let base = c - lookup(c).z * weights.y
+            let lift = weights.x * (lookup(ratio).w + shift)
+            let result = max(0, base + amount * (base - 0.5) + lift)
+            return linear && result.isFinite ? result : min(1, result)
+        }
+        return SIMD4(channel(color.x, rgb.x), channel(color.y, rgb.y), channel(color.z, rgb.z), 1)
+    }
+}
+
+struct PictureWhiteBalance {
+    private let red, green, blue: SIMD4<Float>
+
+    init?(neutral: Double, target: Double) {
+        guard (1667...25000).contains(neutral), (1667...25000).contains(target) else { return nil }
+        let ratio = Self.bradford(target) / Self.bradford(neutral)
+        func adapt(_ cones: SIMD3<Double>) -> SIMD4<Float> {
+            let v = cones * ratio
+            let r = 2.53844798 * v.x - 1.29348257 * v.y - 0.04024325 * v.z
+            let g = -0.14600037 * v.x + 1.11662241 * v.y - 0.02232852 * v.z
+            let b = -0.04228838 * v.x - 0.07159007 * v.y + 1.02250731 * v.z
+            return SIMD4(Float(r), Float(g), Float(b), 0)
+        }
+        red = adapt(SIMD3(0.42265804, 0.05569080, 0.02137924))
+        green = adapt(SIMD3(0.49135664, 0.96155621, 0.08764392))
+        blue = adapt(SIMD3(0.02736450, 0.02318937, 0.98074343))
+    }
+
+    private static func bradford(_ kelvin: Double) -> SIMD3<Double> {
+        let t = 1000 / kelvin
+        let x = kelvin <= 4000
+            ? ((-0.2661239 * t - 0.2343589) * t + 0.8776956) * t + 0.179910
+            : ((-3.0258469 * t + 2.1070379) * t + 0.2226347) * t + 0.24039
+        let y: Double
+        if kelvin <= 2222 { y = ((-1.1063814 * x - 1.34811020) * x + 2.18555832) * x - 0.20219683 }
+        else if kelvin <= 4000 { y = ((-0.9549476 * x - 1.37418593) * x + 2.09137015) * x - 0.16748867 }
+        else { y = ((3.0817580 * x - 5.8733867) * x + 3.75112997) * x - 0.37001483 }
+        let a = x / y, b = (1 - x - y) / y
+        return SIMD3(0.8951 * a + 0.2664 - 0.1614 * b, -0.7502 * a + 1.7135 + 0.0367 * b, 0.0389 * a - 0.0685 + 1.0296 * b)
+    }
+
+    func apply(_ color: SIMD4<Float>, linear: Bool) -> SIMD4<Float> {
+        let result = red * color.x + green * color.y + blue * color.z
+        func channel(_ c: Float) -> Float { linear && c.isFinite ? c : min(1, max(0, c)) }
+        return SIMD4(channel(result.x), channel(result.y), channel(result.z), 1)
+    }
+}
