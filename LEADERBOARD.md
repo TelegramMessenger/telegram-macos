@@ -76,8 +76,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@v0id-core](https://github.com/v0id-core) | 764 | Legend | 32 | 6 | 16 |
 | 38 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
-| 40 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 41 | [@shttrkk](https://github.com/shttrkk) | 674 | Legend | 24 | 7 | 21 |
+| 40 | [@shttrkk](https://github.com/shttrkk) | 712 | Legend | 25 | 7 | 21 |
+| 41 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 42 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 43 | [@TheStalin1](https://github.com/TheStalin1) | 649 | Legend | 61 | 3 | 48 |
 | 44 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
