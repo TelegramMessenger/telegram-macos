@@ -1,6 +1,8 @@
 import Foundation
 
 public struct PlatformPixels: Equatable {
+    static let byteLimit = 64 * 1024 * 1024
+
     public let premultipliedRGBA: Data
     public let colorSpace: PlatformColorSpace
 
@@ -79,7 +81,13 @@ public struct PlatformImage: Equatable {
     public func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace? = nil) -> PlatformPixels? {
         guard width > 0, height > 0 else { return nil }
         if let native = storage.pixels(width: width, height: height, colorSpace: colorSpace) { return native }
-        return pixels.flatMap { colorSpace == nil || colorSpace == $0.colorSpace ? $0.averaged(from: (self.width, self.height), to: (width, height)) : nil }
+        guard self.width > 0, self.height > 0, let source = pixels,
+              self.width <= source.premultipliedRGBA.count / 4 / self.height,
+              self.width * self.height * 4 == source.premultipliedRGBA.count,
+              width <= PlatformPixels.byteLimit / 4 / height,
+              let matched = source.converted(to: colorSpace ?? source.colorSpace) else { return nil }
+        if width == self.width, height == self.height { return matched }
+        return matched.averaged(from: (self.width, self.height), to: (width, height))
     }
     public func resized(width: Int, height: Int) -> PlatformImage? {
         pixels(width: width, height: height).flatMap { PlatformImage(width: width, height: height, pixels: $0) }
@@ -101,7 +109,7 @@ private final class MemoryImage: PlatformImageStorage {
 
     func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
         let source = value.premultipliedRGBA
-        guard opacity.isFinite, source.count <= 64 * 1024 * 1024 else { return nil }
+        guard opacity.isFinite, source.count <= PlatformPixels.byteLimit else { return nil }
         let alpha = Int((Float(min(1, max(0, opacity))) * 255).rounded())
         if alpha == 0 && !asMask { return image }
         func product(_ x: Int, _ y: Int) -> Int { (x * y + 127) / 255 }

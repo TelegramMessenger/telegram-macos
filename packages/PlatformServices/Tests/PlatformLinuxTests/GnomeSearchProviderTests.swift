@@ -143,6 +143,14 @@ final class GnomeSearchProviderTests: XCTestCase {
         XCTAssertEqual(Array(icon.pixels), [255, 0, 0, 255, 128, 64, 0, 128, 0, 0, 0, 0])
     }
 
+    func testDisplayP3ContactPicturesKeepAnSRGBSearchIcon() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([70, 130, 196, 255, 36, 72, 108, 144]), colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: pixels))
+        add(["1": "Anna"], thumbnail: image)
+        let icon = try XCTUnwrap(bus.metas("1")?.first?.icon)
+        XCTAssertEqual(icon.pixels, Data([44, 132, 202, 255, 32, 129, 197, 144]))
+    }
+
     func testThumbnailsSharingTheirBytesKeepTheirOwnDimensions() throws {
         let horizontal = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 0, 255, 255]))))
         let vertical = PlatformImage(width: 1, height: 2, storage: horizontal.storage)
