@@ -169,4 +169,20 @@ final class ChatDictationEngineTests: XCTestCase {
         XCTAssertEqual(transcripts.count, 2)
         XCTAssertEqual(finishes, [])
     }
+
+    func testWordsStayWhenTheirLanguageEndsFirst() throws {
+        for (end, other) in [(.failed, ""), (.stopped, "hell owe")] as [(PlatformSpeechEnd, String)] {
+            let speech = ScriptedSpeech(onDevice: ["en_US": true, "ru_RU": true])
+            let engine = try start(speech), english = speech.recognizers[0].tasks[0], russian = speech.recognizers[1].tasks[0]
+            (transcripts, finishes) = ([], [])
+            russian.send(.transcript(other, confidence: 0.1, isFinal: false))
+            english.send(.transcript("hello", confidence: 0.9, isFinal: false))
+            english.send(.ended(end))
+            russian.send(.transcript("late", confidence: 0.9, isFinal: true))
+            XCTAssertEqual(transcripts.last, "hello")
+            XCTAssertEqual(finishes, [nil])
+            XCTAssertEqual(russian.cancels, 1)
+            engine.cancel()
+        }
+    }
 }
