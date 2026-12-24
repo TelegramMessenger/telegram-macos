@@ -19,13 +19,9 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
     private var parts: [Part] = []
     private var timeline = BroadcastStreamTimeline()
 
-    var partTimestampsMs: [Int64] {
-        return self.parts.map(\.timestampMs)
-    }
+    var partTimestampsMs: [Int64] { self.parts.map(\.timestampMs) }
 
-    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> {
-        return self.partsPromise.get()
-    }
+    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { self.partsPromise.get() }
 
     init() {
         self.publish()

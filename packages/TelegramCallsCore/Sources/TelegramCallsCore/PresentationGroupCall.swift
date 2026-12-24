@@ -16,9 +16,7 @@ private final class PendingConferenceInvitationContext {
     
     init(engine: TelegramEngine, reference: InternalGroupCallReference, peerId: PeerId, isVideo: Bool, onRinging: @escaping () -> Void, onEnded: @escaping (Bool) -> Void, onError: @escaping (InviteConferenceCallParticipantError) -> Void) {
         self.requestDisposable = (engine.calls.inviteConferenceCallParticipant(reference: reference, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).startStrict(next: { [weak self] messageId in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
 
             self.messageId = messageId
             
@@ -38,9 +36,7 @@ private final class PendingConferenceInvitationContext {
                 timerSignal
             )
             |> deliverOnMainQueue).startStrict(next: { [weak self] message, _ in
-                guard let self else {
-                    return
-                }
+                guard let self else { return }
                 let status: ConferenceInvitationStatus
                 if let message {
                     self.hadMessage = true
@@ -56,9 +52,7 @@ private final class PendingConferenceInvitationContext {
                 }
             })
         }, error: { [weak self] error in
-            guard let self, !self.didNotifyEnded else {
-                return
-            }
+            guard let self, !self.didNotifyEnded else { return }
             self.didNotifyEnded = true
             onError(error)
             onEnded(false)
@@ -92,9 +86,7 @@ public final class AccountGroupCallContextImpl {
     public var participantsContext: GroupCallParticipantsContext?
     
     private let panelDataPromise = Promise<GroupCallPanelData?>()
-    public var panelData: Signal<GroupCallPanelData?, NoError> {
-        return self.panelDataPromise.get()
-    }
+    public var panelData: Signal<GroupCallPanelData?, NoError> { self.panelDataPromise.get() }
     
     public init(account: Account, engine: TelegramEngine, peerId: PeerId?, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) {
         self.panelDataPromise.set(.single(nil))
@@ -110,9 +102,7 @@ public final class AccountGroupCallContextImpl {
             peer
         )
         |> deliverOnMainQueue).start(next: { [weak self] state, peer in
-            guard let self, let state = state else {
-                return
-            }
+            guard let self, let state = state else { return }
             let context = engine.calls.groupCall(
                 peerId: peerId,
                 myPeerId: account.peerId,
@@ -354,26 +344,19 @@ enum GroupCallJoinConnectionAction: Equatable {
 
     static func resolve(connectionMode: JoinGroupCallResult.ConnectionMode, hasStreamPlayer: Bool) -> GroupCallJoinConnectionAction {
         switch (connectionMode, hasStreamPlayer) {
-        case (.rtc, false):
-            return .rtc
-        case (.broadcast(isExternalStream: true), true):
-            return .streamPlayerBroadcast(isExternalStream: true)
-        case (.broadcast(isExternalStream: false), false):
-            return .callContextBroadcast(isExternalStream: false)
-        default:
-            return .remove
+        case (.rtc, false): return .rtc
+        case (.broadcast(isExternalStream: true), true): return .streamPlayerBroadcast(isExternalStream: true)
+        case (.broadcast(isExternalStream: false), false): return .callContextBroadcast(isExternalStream: false)
+        default: return .remove
         }
     }
 }
 
 func groupCallJoinErrorCode(_ error: JoinGroupCallError) -> String? {
     switch error {
-    case .anonymousNotAllowed:
-        return "anonymousNotAllowed"
-    case .tooManyParticipants:
-        return "tooManyParticipants"
-    default:
-        return nil
+    case .anonymousNotAllowed: return "anonymousNotAllowed"
+    case .tooManyParticipants: return "tooManyParticipants"
+    default: return nil
     }
 }
 
@@ -519,7 +502,6 @@ struct GroupCallPlatform {
 }
 
 public class GroupCallSession {
-
     public var isStream = false
     private let streamPeerId: EnginePeer.Id?
     
@@ -534,9 +516,7 @@ public class GroupCallSession {
     private let devicesDisposable = MetaDisposable()
     
     private let displayAsPeersValue: Promise<[FoundPeer]?> = Promise(nil)
-    public var displayAsPeers: Signal<[FoundPeer]?, NoError> {
-        return displayAsPeersValue.get()
-    }
+    public var displayAsPeers: Signal<[FoundPeer]?, NoError> { displayAsPeersValue.get() }
 
     public var permissions: (PresentationGroupCallMuteAction, @escaping(Bool)->Void)->Void = { _, f in f(true) }
 
@@ -547,21 +527,16 @@ public class GroupCallSession {
         
         public var callInfo: GroupCallInfo? {
             switch self {
-            case .requesting:
-                return nil
-            case let .active(info), let .established(info, _, _, _):
-                return info
+            case .requesting: return nil
+            case let .active(info), let .established(info, _, _, _): return info
             }
         }
 
         var phase: GroupCallSessionPhase {
             switch self {
-            case .requesting:
-                return .requesting
-            case let .active(info):
-                return .active(scheduled: info.scheduleTimestamp != nil)
-            case .established:
-                return .established
+            case .requesting: return .requesting
+            case let .active(info): return .active(scheduled: info.scheduleTimestamp != nil)
+            case .established: return .established
             }
         }
     }
@@ -611,9 +586,7 @@ public class GroupCallSession {
     public let peerId: PeerId?
     private var invite: String?
     private var joinAsPeerIdSignal:ValuePromise<PeerId> = ValuePromise(ignoreRepeated: true)
-    public var joinAsPeerIdValue:Signal<PeerId, NoError> {
-        return joinAsPeerIdSignal.get()
-    }
+    public var joinAsPeerIdValue:Signal<PeerId, NoError> { joinAsPeerIdSignal.get() }
     private var joinAsPeerId: PeerId {
         didSet {
             joinAsPeerIdSignal.set(joinAsPeerId)
@@ -625,9 +598,7 @@ public class GroupCallSession {
     
     public private(set) var hasVideo: Bool
 
-    public var e2eEncryptionKeyHash: Signal<Data?, NoError> {
-        return self.e2eContext?.e2eEncryptionKeyHash ?? .single(nil)
-    }
+    public var e2eEncryptionKeyHash: Signal<Data?, NoError> { self.e2eContext?.e2eEncryptionKeyHash ?? .single(nil) }
         
     private let updateTitleDisposable = MetaDisposable()
     
@@ -658,23 +629,17 @@ public class GroupCallSession {
 
     private let summaryInfoState = Promise<GroupCallInfo?>(nil)
     
-    public var callInfo: Signal<GroupCallInfo?, NoError> {
-        return summaryInfoState.get()
-    }
+    public var callInfo: Signal<GroupCallInfo?, NoError> { summaryInfoState.get() }
     
     private var summaryParticipantsState = Promise<SummaryParticipantsState?>(nil)
     
     private let summaryStatePromise = Promise<PresentationGroupCallSummaryState?>(nil)
-    public var summaryState: Signal<PresentationGroupCallSummaryState?, NoError> {
-        return self.summaryStatePromise.get() |> distinctUntilChanged
-    }
+    public var summaryState: Signal<PresentationGroupCallSummaryState?, NoError> { self.summaryStatePromise.get() |> distinctUntilChanged }
     
     private var isMutedValue: PresentationGroupCallMuteAction = .muted(isPushToTalkActive: false)
     private var muteActionVersion = 0
     private let isMutedPromise = ValuePromise<PresentationGroupCallMuteAction>(.muted(isPushToTalkActive: false))
-    public var isMuted: Signal<Bool, NoError> {
-        self.isMutedPromise.get() |> map { $0.isEffectivelyMuted }
-    }
+    public var isMuted: Signal<Bool, NoError> { self.isMutedPromise.get() |> map { $0.isEffectivelyMuted } }
 
     private var settingsDisposable: Disposable?
         
@@ -682,81 +647,41 @@ public class GroupCallSession {
     
     private let speakingParticipantsContext = SpeakingParticipantsContext()
     private var speakingParticipantsReportTimestamp: [PeerId: Double] = [:]
-    public var audioLevels: Signal<[(PeerId, UInt32, Float, Bool)], NoError> {
-        return self.speakingParticipantsContext.getAudioLevels()
-    }
+    public var audioLevels: Signal<[(PeerId, UInt32, Float, Bool)], NoError> { self.speakingParticipantsContext.getAudioLevels() }
     
     private var participantsContextStateDisposable = MetaDisposable()
     private var temporaryParticipantsContext: GroupCallParticipantsContext?
     private var participantsContext: GroupCallParticipantsContext?
     
     private let myAudioLevelPipe = ValuePipe<Float>()
-    public var myAudioLevel: Signal<Float, NoError> {
-        return self.myAudioLevelPipe.signal()
-    }
+    public var myAudioLevel: Signal<Float, NoError> { self.myAudioLevelPipe.signal() }
         
     private let typingDisposable = MetaDisposable()
     
     private let _canBeRemoved = Promise<Bool>(false)
-    public var canBeRemoved: Signal<Bool, NoError> {
-        return self._canBeRemoved.get()
-    }
+    public var canBeRemoved: Signal<Bool, NoError> { self._canBeRemoved.get() }
     private var markedAsCanBeRemoved = false
     
     private var leaving = false
     
-    private var stateValue: PresentationGroupCallState {
-        didSet {
-            if self.stateValue != oldValue {
-                self.statePromise.set(self.stateValue)
-            }
-        }
-    }
+    private var stateValue: PresentationGroupCallState { didSet { self.statePromise.set(self.stateValue) } }
     private let statePromise: ValuePromise<PresentationGroupCallState>
-    public var state: Signal<PresentationGroupCallState, NoError> {
-        return self.statePromise.get()
-    }
+    public var state: Signal<PresentationGroupCallState, NoError> { self.statePromise.get() }
     
-    private var stateVersionValue: Int = 0 {
-        didSet {
-            if self.stateVersionValue != oldValue {
-                self.stateVersionPromise.set(self.stateVersionValue)
-            }
-        }
-    }
-    private let stateVersionPromise = ValuePromise<Int>(0)
-    public var stateVersion: Signal<Int, NoError> {
-        return self.stateVersionPromise.get()
-    }
+    private var stateVersionValue: Int = 0 { didSet { self.stateVersionPromise.set(self.stateVersionValue) } }
+    private let stateVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
+    public var stateVersion: Signal<Int, NoError> { self.stateVersionPromise.get() }
 
-    private var membersValue: PresentationGroupCallMembers? {
-        didSet {
-            if self.membersValue != oldValue {
-                self.membersPromise.set(self.membersValue)
-            }
-        }
-    }
-    private let membersPromise = ValuePromise<PresentationGroupCallMembers?>(nil)
-    public var members: Signal<PresentationGroupCallMembers?, NoError> {
-        return self.membersPromise.get()
-    }
+    private var membersValue: PresentationGroupCallMembers? { didSet { self.membersPromise.set(self.membersValue) } }
+    private let membersPromise = ValuePromise<PresentationGroupCallMembers?>(nil, ignoreRepeated: true)
+    public var members: Signal<PresentationGroupCallMembers?, NoError> { self.membersPromise.get() }
     
-    private var invitedPeersValue: [PresentationGroupCallInvitedPeer] = [] {
-        didSet {
-            if self.invitedPeersValue != oldValue {
-                self.inivitedPeersPromise.set(self.invitedPeersValue)
-            }
-        }
-    }
-    private let inivitedPeersPromise = ValuePromise<[PresentationGroupCallInvitedPeer]>([])
-    public var invitedPeers: Signal<[PresentationGroupCallInvitedPeer], NoError> {
-        return self.inivitedPeersPromise.get()
-    }
+    private var invitedPeersValue: [PresentationGroupCallInvitedPeer] = [] { didSet { self.inivitedPeersPromise.set(self.invitedPeersValue) } }
+    private let inivitedPeersPromise = ValuePromise<[PresentationGroupCallInvitedPeer]>([], ignoreRepeated: true)
+    public var invitedPeers: Signal<[PresentationGroupCallInvitedPeer], NoError> { self.inivitedPeersPromise.get() }
     
     private let invitationErrorsPipe = ValuePipe<InviteConferenceCallParticipantError>()
-    public var invitationErrors: Signal<InviteConferenceCallParticipantError, NoError> {
-        return self.invitationErrorsPipe.signal()
-    }
+    public var invitationErrors: Signal<InviteConferenceCallParticipantError, NoError> { self.invitationErrorsPipe.signal() }
 
     private let joinDisposable = MetaDisposable()
     private let screencastJoinDisposable = MetaDisposable()
@@ -767,14 +692,8 @@ public class GroupCallSession {
     private let networkStateDisposable = MetaDisposable()
     private let leaveDisposable = MetaDisposable()
 
-    private var isReconnectingAsSpeaker = false {
-        didSet {
-            if self.isReconnectingAsSpeaker != oldValue {
-                self.isReconnectingAsSpeakerPromise.set(self.isReconnectingAsSpeaker)
-            }
-        }
-    }
-    private let isReconnectingAsSpeakerPromise = ValuePromise<Bool>(false)
+    private var isReconnectingAsSpeaker = false { didSet { self.isReconnectingAsSpeakerPromise.set(self.isReconnectingAsSpeaker) } }
+    private let isReconnectingAsSpeakerPromise = ValuePromise<Bool>(false, ignoreRepeated: true)
     
     private var checkCallDisposable: Disposable?
     private var isCurrentlyConnecting: Bool?
@@ -796,9 +715,7 @@ public class GroupCallSession {
     public let isConference: Bool
     
     private let conferenceSourceId: CallSessionInternalId?
-    public var conferenceSource: CallSessionInternalId? {
-        return self.conferenceSourceId
-    }
+    public var conferenceSource: CallSessionInternalId? { self.conferenceSourceId }
     
     private var conferenceInvitationContexts: [PeerId: PendingConferenceInvitationContext] = [:]
 
@@ -813,9 +730,7 @@ public class GroupCallSession {
         }
     }
     private let messagesStatePromise = Promise<GroupCallMessagesContext.State>(GroupCallMessagesContext.State(messages: [], pinnedMessages: [], topStars: [], totalStars: 0, pendingMyStars: 0))
-    public var messagesState: Signal<GroupCallMessagesContext.State, NoError> {
-        return self.messagesStatePromise.get()
-    }
+    public var messagesState: Signal<GroupCallMessagesContext.State, NoError> { self.messagesStatePromise.get() }
 
     init(
         platform: GroupCallPlatform,
@@ -869,7 +784,7 @@ public class GroupCallSession {
         }
 
         self.stateValue = PresentationGroupCallState.initialValue(myPeerId: self.joinAsPeerId, title: initialCall?.description.title, scheduledTimestamp: initialCall?.description.scheduleTimestamp, subscribedToScheduled: initialCall?.description.subscribedToScheduled ?? false, isStream: self.isStream, isChannel: isChannel, isConference: isConference, isMuted: self.initialOutput.isMuted, messagesEnabled: isChannel ? nil : .init(isEnabled: true, canChange: false, sendPaidMessagesStars: nil))
-        self.statePromise = ValuePromise(self.stateValue)
+        self.statePromise = ValuePromise(self.stateValue, ignoreRepeated: true)
         
         self.temporaryJoinTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
         
@@ -891,9 +806,7 @@ public class GroupCallSession {
         var pendingInputDeviceId: String?
         var pendingOutputDeviceId: String?
         let applyPendingDevices: () -> Void = { [weak self] in
-            guard let `self` = self, devicesConnected else {
-                return
-            }
+            guard let `self` = self, devicesConnected else { return }
             if let id = pendingInputDeviceId {
                 pendingInputDeviceId = nil
                 self.genericCallContext?.setAudioInput(id)
@@ -951,7 +864,6 @@ public class GroupCallSession {
                                     } else {
                                         self.e2eContext?.synchronizeRemovedParticipants()
                                     }
-
                                 } else if participantUpdate.peerId == self.joinAsPeerId {
                                     if case let .established(_, connectionMode, ssrc, _) = self.internalState {
                                         if ssrc != participantUpdate.ssrc {
@@ -996,9 +908,7 @@ public class GroupCallSession {
             self.statePromise.get()
         )
         |> map { infoState, participantsState, callState -> PresentationGroupCallSummaryState? in
-            guard let participantsState = participantsState else {
-                return nil
-            }
+            guard let participantsState = participantsState else { return nil }
             return PresentationGroupCallSummaryState(
                 info: infoState,
                 participantCount: participantsState.participantCount,
@@ -1086,9 +996,7 @@ public class GroupCallSession {
         let timeout = OpusDredWeightsLoader.groupCallStartTimeout
         let fetch = OpusDredWeightsLoader.voipModelsFetch(engine: self.engine)
         let settled: (Data?) -> Void = { [weak self] weights in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
             self.dredWeights = weights
             if self.dredJoinGate.settle() {
                 self.updateSessionState(internalState: self.internalState)
@@ -1265,9 +1173,7 @@ public class GroupCallSession {
     }
 
     private func recordSsrcMapping(for participant: GroupCallParticipantsContext.Participant) {
-        guard let participantPeer = participant.peer else {
-            return
-        }
+        guard let participantPeer = participant.peer else { return }
         if let ssrc = participant.ssrc {
             self.ssrcMapping[ssrc] = GroupCallSsrcMapping(peerId: participantPeer.id, isPresentation: false)
         }
@@ -1277,9 +1183,7 @@ public class GroupCallSession {
     }
 
     private func makeGenerateE2EData() -> ((Data?) -> JoinGroupCallE2E?)? {
-        guard let keyPair = self.keyPair else {
-            return nil
-        }
+        guard let keyPair = self.keyPair else { return nil }
         let conference = CallConference(key: keyPair.id, user: self.joinAsPeerId.id._internalGetInt64Value())
         return { previous in conference.joinBlock(after: previous).map { JoinGroupCallE2E(publicKey: keyPair.publicKey, block: $0) } }
     }
@@ -1354,9 +1258,7 @@ public class GroupCallSession {
     }
 
     private func updateSessionState(internalState: InternalState) {
-        guard !self.leaving && !self.markedAsCanBeRemoved else {
-            return
-        }
+        guard !self.leaving && !self.markedAsCanBeRemoved else { return }
         let previousInternalState = self.internalState
         self.internalState = internalState
         self.internalStatePromise.set(.single(internalState))
@@ -1445,9 +1347,7 @@ public class GroupCallSession {
             }
         }, rejoin: { [weak self] in
             Queue.mainQueue().async {
-                guard let self, case .established = self.internalState else {
-                    return
-                }
+                guard let self, case .established = self.internalState else { return }
                 self.requestCall(movingFromBroadcastToRtc: false)
             }
         })
@@ -1956,7 +1856,6 @@ public class GroupCallSession {
     }
 
     public func toggleIsMuted() {
-        
         if stateValue.networkState == .connecting || stateValue.scheduleTimestamp != nil {
             return
         }
@@ -2026,9 +1925,7 @@ public class GroupCallSession {
     public var mustStopVideo:(()->Void)?
     
     public func requestScreencast(deviceId: String) {
-        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, self.genericCallContext != nil, let engineSelection = self.engineSelection, let callInfo = self.internalState.callInfo else {
-            return
-        }
+        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, self.genericCallContext != nil, let engineSelection = self.engineSelection, let callInfo = self.internalState.callInfo else { return }
         self.screencastRequestDisposable.set(nil)
         self.screenCapturer = CallCamera(deviceId)
         
@@ -2053,35 +1950,19 @@ public class GroupCallSession {
         self.screencastJoinDisposable.set((screencastCallContext.joinPayload
         |> distinctUntilChanged(isEqual: ==)
         |> deliverOnMainQueue).start(next: { [weak self, weak screencastCallContext] joinPayload, _ in
-            guard let strongSelf = self, let screencastCallContext, strongSelf.screencastCallContext === screencastCallContext else {
-                return
-            }
-
-            strongSelf.screencastRequestDisposable.set((strongSelf.engine.calls.joinGroupCallAsScreencast(
-                callId: callInfo.id,
-                accessHash: callInfo.accessHash,
-                joinPayload: joinPayload
-            )
-            |> deliverOnMainQueue).start(next: { [weak self, weak screencastCallContext] joinCallResult in
-                guard let strongSelf = self, let screencastCallContext, strongSelf.screencastCallContext === screencastCallContext else {
-                    return
-                }
-                let clientParams = joinCallResult.jsonParams
-
+            guard let self, let screencastCallContext, self.screencastCallContext === screencastCallContext else { return }
+            let join = self.engine.calls.joinGroupCallAsScreencast(callId: callInfo.id, accessHash: callInfo.accessHash, joinPayload: joinPayload)
+            self.screencastRequestDisposable.set((join |> deliverOnMainQueue).start(next: { [weak self, weak screencastCallContext] result in
+                guard let self, let screencastCallContext, self.screencastCallContext === screencastCallContext else { return }
                 screencastCallContext.setMode(.rtc)
-                screencastCallContext.join(response: clientParams)
-                                
-                strongSelf.stateValue.presentationEndpointId = joinCallResult.endpointId
-
+                screencastCallContext.join(response: result.jsonParams)
+                self.stateValue.presentationEndpointId = result.endpointId
             }, error: { [weak self, weak screencastCallContext] _ in
-                guard let strongSelf = self, let screencastCallContext, strongSelf.screencastCallContext === screencastCallContext else {
-                    return
-                }
-                strongSelf.disableScreencast()
-                strongSelf.mustStopSharing?()
+                guard let self, let screencastCallContext, self.screencastCallContext === screencastCallContext else { return }
+                self.disableScreencast()
+                self.mustStopSharing?()
             }))
         }))
-        
     }
 
     public func disableScreencast() {
@@ -2108,7 +1989,6 @@ public class GroupCallSession {
     
     public func toggleVideoFailed(failed: Bool) {
         self.stateValue.sources.failed = failed
-
     }
 
     public func requestVideo(deviceId: String) {
@@ -2147,7 +2027,6 @@ public class GroupCallSession {
         if found && sync {
             self.participantsContext?.updateMuteState(peerId: peerId, muteState: nil, volume: volume, raiseHand: nil)
         }
-        
     }
 
     private var requestedVideoChannels: [GroupCallInstance.Channel] = []
@@ -2202,9 +2081,7 @@ public class GroupCallSession {
     }
     
     private func requestCall(movingFromBroadcastToRtc: Bool) {
-        guard !self.leaving && !self.markedAsCanBeRemoved else {
-            return
-        }
+        guard !self.leaving && !self.markedAsCanBeRemoved else { return }
         self.currentConnectionMode = .none
         self.genericCallContext?.setMode(.none, keepsBroadcast: movingFromBroadcastToRtc)
                 
@@ -2270,10 +2147,7 @@ public class GroupCallSession {
 
     public func invitePeer(_ peerId: PeerId, isVideo: Bool = false) -> Bool {
         if self.isConference {
-            
-            guard let initialCall = self.initialCall, self.conferenceInvitationContexts[peerId] == nil else {
-                return false
-            }
+            guard let initialCall = self.initialCall, self.conferenceInvitationContexts[peerId] == nil else { return false }
             var didEndAlready = false
             let invitationContext = PendingConferenceInvitationContext(
                 engine: self.engine,
@@ -2303,11 +2177,8 @@ public class GroupCallSession {
                 }
             }
             return true
-
         } else {
-            guard let callInfo = self.internalState.callInfo, !self.invitedPeersValue.contains(where: { $0.id == peerId }) else {
-                return false
-            }
+            guard let callInfo = self.internalState.callInfo, !self.invitedPeersValue.contains(where: { $0.id == peerId }) else { return false }
             
             var updatedInvitedPeers = self.invitedPeersValue
             updatedInvitedPeers.insert(PresentationGroupCallInvitedPeer(id: peerId, state: nil), at: 0)
@@ -2343,13 +2214,10 @@ public class GroupCallSession {
                 self.account.callSessionManager.dropOutgoingConferenceRequest(messageId: messageId)
             }
         }
-
     }
     
     public func updateTitle(_ title: String, force: Bool) {
-        guard let callInfo = self.internalState.callInfo else {
-            return
-        }
+        guard let callInfo = self.internalState.callInfo else { return }
         self.stateValue.title = title.isEmpty ? nil : title
         
         var signal = engine.calls.editGroupCallTitle(callId: callInfo.id, accessHash: callInfo.accessHash, title: title)
@@ -2385,9 +2253,7 @@ public class GroupCallSession {
     private func restartMyAudioLevelTimer() {
         self.myAudioLevelTimer?.invalidate()
         
-        guard let peerId = self.peerId else {
-            return
-        }
+        guard let peerId = self.peerId else { return }
 
         let myAudioLevelTimer = SwiftSignalKit.Timer(timeout: 0.1, repeat: false, completion: { [weak self] in
             guard let self else { return }
@@ -2414,7 +2280,6 @@ public class GroupCallSession {
     }
     
     private func processMyAudioLevel(level: Float, hasVoice: Bool) {
-        
         if level > 0.01 && hasVoice {
             self.currentMyAudioLevelTimestamp = ProcessInfo.processInfo.systemUptime
             
@@ -2434,13 +2299,9 @@ public class GroupCallSession {
         }
     }
     public func startScheduled() {
-        guard case let .active(callInfo) = self.internalState else {
-            return
-        }
+        guard case let .active(callInfo) = self.internalState else { return }
         
-        guard let peerId = self.peerId else {
-            return
-        }
+        guard let peerId = self.peerId else { return }
 
         self.isScheduledStarted = true
         self.stateValue.scheduleTimestamp = nil
@@ -2450,9 +2311,7 @@ public class GroupCallSession {
             guard let self else { return }
             self.updateSessionState(internalState: .active(callInfo))
         }, error: { [weak self] _ in
-            guard let self else {
-                return
-            }
+            guard let self else { return }
             self.isScheduledStarted = false
             self.stateValue.scheduleTimestamp = callInfo.scheduleTimestamp
             self.requestCall(movingFromBroadcastToRtc: false)
@@ -2460,13 +2319,9 @@ public class GroupCallSession {
     }
         
     public func toggleScheduledSubscription(_ subscribe: Bool) {
-        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, self.peerId != nil else {
-            return
-        }
+        guard case let .active(callInfo) = self.internalState, callInfo.scheduleTimestamp != nil, self.peerId != nil else { return }
         
-        guard let peerId = self.peerId else {
-            return
-        }
+        guard let peerId = self.peerId else { return }
         
         self.stateValue.subscribedToScheduled = subscribe
         
@@ -2475,15 +2330,11 @@ public class GroupCallSession {
     }
     
     public func sendMessage(text: String, entities: [MessageTextEntity], paidStars: Int64?) {
-        if let messagesContext = self.messagesContext {
-            messagesContext.send(fromId: stateValue.defaultSendAs ?? stateValue.myPeerId, isAdmin: self.stateValue.adminIds.contains(stateValue.myPeerId), randomId: nil, text: text, entities: entities, paidStars: paidStars)
-        }
+        self.messagesContext?.send(fromId: stateValue.defaultSendAs ?? stateValue.myPeerId, isAdmin: self.stateValue.adminIds.contains(stateValue.myPeerId), randomId: nil, text: text, entities: entities, paidStars: paidStars)
     }
     
     public func sendStars(amount: Int64) {
-        if let messagesContext = self.messagesContext {
-            messagesContext.sendStars(fromId: stateValue.defaultSendAs ?? stateValue.myPeerId, isAdmin: self.stateValue.adminIds.contains(stateValue.myPeerId), amount: amount, delay: true)
-        }
+        self.messagesContext?.sendStars(fromId: stateValue.defaultSendAs ?? stateValue.myPeerId, isAdmin: self.stateValue.adminIds.contains(stateValue.myPeerId), amount: amount, delay: true)
     }
     
     public func deleteMessage(id: GroupCallMessagesContext.Message.Id, authorId: EnginePeer.Id, reportSpam: Bool, deleteAll: Bool) {
@@ -2503,5 +2354,4 @@ public class GroupCallSession {
     public func updateMessagesEnabled(isEnabled: Bool) {
         self.participantsContext?.updateMessagesEnabled(isEnabled: isEnabled, sendPaidMessageStars: nil)
     }
-    
 }

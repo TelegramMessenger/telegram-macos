@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -240,6 +241,28 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.write("packages/Base/Sources/Base/File.swift", "import Foundation\npublic let changed = 1\n")
         self.run_lint()
         self.assertEqual(len(os.listdir(os.path.join(self.cache, "modules"))), 4)
+
+    def test_a_cached_c_module_moves_to_the_checkout_that_still_has_it(self):
+        with unittest.mock.patch.object(FakeToolchain, "clang", "true"):
+            for name in ("first", "second"):
+                self.write(f"{name}/tools/.keep", "")
+                self.package("Rules", [target("Rules")], folder=f"{name}/packages")
+                os.remove(os.path.join(self.root, name, "packages/Rules/Sources/Rules/File.swift"))
+                self.write(f"{name}/packages/Rules/Sources/Rules/Rules.c", "")
+                self.write(f"{name}/packages/Rules/Sources/Rules/include/Rules.h", "")
+
+            def flags(name):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(lint.main(["--root", os.path.join(self.root, name), "--cache", self.cache]), 0)
+                stored = [entry for entry in Path(self.cache, "modules").glob("Rules-*/result.json")]
+                self.assertEqual(len(stored), 1)
+                return json.loads(stored[0].read_text())["flags"][-1], (stored[0].parent / "module.modulemap").read_text()
+
+            self.assertIn("first", flags("first")[0])
+            self.assertIn("first", flags("second")[0])
+            shutil.rmtree(os.path.join(self.root, "first"))
+            for text in flags("second"):
+                self.assertIn("second", text)
 
 
 if __name__ == "__main__":

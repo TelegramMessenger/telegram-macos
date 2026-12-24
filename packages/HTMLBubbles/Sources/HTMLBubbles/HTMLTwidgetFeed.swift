@@ -253,12 +253,12 @@ protocol TwidgetRendering: AnyObject {
 }
 
 extension RemoteWidgetRenderer: TwidgetRendering {
-    func setSelectionColor(_ color: PlatformColor) { textSelectionColor = color.nsColor }
+    func setSelectionColor(_ color: PlatformColor) { selectionColor = color }
     var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
         return (framesShown, 0, 0, 0)
     }
 
     func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
-        return snapshot().flatMap { HTMLTwidgetSnapshot.capture($0) }
+        snapshot().flatMap { HTMLTwidgetSnapshot(image: $0, size: $0.size, bytesPerRow: $0.width * 4) }.map { ($0, $0.byteCount) }
     }
 }

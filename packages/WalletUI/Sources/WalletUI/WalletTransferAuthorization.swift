@@ -140,7 +140,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     private let restoreAuthorization: WalletFlowAuthorization
 
     let images: any FeaturePeerAvatarSource
-    let amountHero = WalletAmountHeroLoom()
+    let amountHero: WalletAmountHeroLoom
     let collectibleHero: WalletCollectiblePlayback
     private weak var screen: LoomScreenController?
 
@@ -160,6 +160,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         self.environment = environment
         self.walletContext = walletContext
         self.subject = subject
+        amountHero = WalletAmountHeroLoom(arguments)
         origin = arguments.state["fromChat"]?.isTruthy == true ? .chat : .wallet
         decryptCommentOnOpen = arguments.state["decrypt"]?.isTruthy == true
         transferAnimation = arguments.native("animation")
@@ -635,8 +636,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
                 let source: WalletSendTransferAnimationSource? = nil
                 #endif
                 if !transferAnimation(presentationId, source) {
-                    source?.diamond.isRenderingEnabled = false
-                    source?.diamond.slot.view.removeFromSuperview()
+                    source?.discard()
                 }
                 self.closeModal()
             }

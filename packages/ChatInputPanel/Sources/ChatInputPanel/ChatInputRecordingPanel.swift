@@ -44,7 +44,7 @@ final class ChatInputRecordingPanel {
     static let dismissFade: Double = 0.18
     private var glassMotion = ChatInputDocumentMotion.immediate
     var glassInset: PlatformEdgeInsets = .zero
-    var sendCenterInWindow: (() -> NSPoint?)?
+    private var barFrame: NSRect?
     let chatInteraction: ChatInteraction
     let recorder: ChatRecordingState
 
@@ -178,6 +178,15 @@ final class ChatInputRecordingPanel {
         }
         updateDescription(false)
         if attachedWindow != nil, isPaused, preview == nil { loadPreview() }
+    }
+
+    func place(_ bar: LoomRecord, transition: ContainedViewLayoutTransition) {
+        let frame = bar.inputFrame("frame")
+        barFrame = frame
+        screen.documentHost?.batch {
+            updateSendButtonCenter(NSPoint(x: bar.length("centerX"), y: bar.length("centerY")), transition: transition)
+            updateLayout(size: frame.size, transition: transition)
+        }
     }
 
     func updateSendButtonCenter(_ center: NSPoint, transition: ContainedViewLayoutTransition) {
@@ -332,8 +341,9 @@ final class ChatInputRecordingPanel {
             let point = presenter.view.convert(NSPoint(x: rect.minX + sendButtonCenter.x, y: rect.minY + sendButtonCenter.y), to: nil)
             return overlayWindow.point(point, from: window)
         }
-        if let point = sendCenterInWindow?(), let window = attachedWindow {
-            return overlayWindow.point(point, from: window)
+        if let document = screen.documentHost, let barFrame, let window = attachedWindow {
+            let bar = document.canvasRect(forComposer: barFrame)
+            return overlayWindow.point(document.view.convert(NSPoint(x: bar.minX + sendButtonCenter.x, y: bar.minY + sendButtonCenter.y), to: nil), from: window)
         }
         return sendButtonCenter
     }

@@ -59,7 +59,7 @@ RECIPES = {
     ],
     "ffmpeg": [
         "env PKG_CONFIG_LIBDIR={output}/build/opus ./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
-        " --enable-pic --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-libopus --enable-decoder=h264,libopus --enable-demuxer=mov,ogg --enable-parser=h264",
+        " --enable-pic --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-libopus --enable-decoder=h264,libopus --enable-demuxer=mov,ogg --enable-parser=h264 --enable-bsf=h264_mp4toannexb",
         "make -j{jobs}",
     ],
     "tde2e": [

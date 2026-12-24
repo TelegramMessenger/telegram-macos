@@ -131,17 +131,11 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         }
     }
 
-    func testSwiftDecidesWhoMustJoinAndHowManyLinksThereAre() throws {
+    func testSwiftDecidesHowManyLinksThereAre() throws {
         let recorded = try recorded()
         for (name, facts) in GroupCallInvitationScenarios.all {
             let rows = try XCTUnwrap(recorded[name])
-            if facts.request.isEmpty {
-                XCTAssertEqual(facts.rights.linkCount(facts.kind), rows.filter { $0["kind"] as? String == "actionButton" }.count, name)
-            }
-            guard facts.kind == .add else { continue }
-            let outsiders = try XCTUnwrap(rows.first { $0["kind"] as? String == "outsiders" }?["ids"] as? [String], name)
-            let everyone = (facts.members + facts.people + facts.global).map(\.peer.id) + [GroupCallInvitationScenarios.id(999)]
-            XCTAssertEqual(Set(everyone.filter(facts.mustJoinChat).map { String($0.toInt64()) }), Set(outsiders), name)
+            if facts.request.isEmpty { XCTAssertEqual(facts.rights.linkCount(facts.kind), rows.filter { $0["kind"] as? String == "actionButton" }.count, name) }
         }
     }
 

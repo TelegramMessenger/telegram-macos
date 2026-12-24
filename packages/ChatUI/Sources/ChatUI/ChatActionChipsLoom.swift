@@ -1,230 +1,96 @@
 import Foundation
 import PlatformServices
-import TelegramTheme
 import TelegramContext
 import InlineStickerLayer
 import ChatModeTypes
 import InputView
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 
 final class ChatActionChipsLoom {
-    private static let planDocument = try? LoomScreenSource.bundled(id: "chat.input.actionchips.plan", bundle: .module).bundledDocument()
-    private static let metrics: LoomRecord = {
-        guard case let .record(metrics)? = planDocument?.state.first(where: { $0.name == "metrics" })?.initial else { return LoomRecord() }
-        return metrics
-    }()
-    static let fadeDuration = metrics["fade"]?.asDouble ?? 0
-
-    private final class Language: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-    }
-
     let screen: ChatInputPartScreen
-    var launch: ((ChatTextSendFlightSource) -> Void)?
-    var groupedGlass = false {
-        didSet {
-            guard groupedGlass != oldValue else { return }
-            push()
-        }
-    }
-    private(set) var chips: [ChatCustomActionChip] = []
+    var launch: ((ChatTextSendFlightSource, String) -> Void)?
+    private var chips: [ChatCustomActionChip] = []
 
-    private let context: any AccountContextProtocol
-    private let planner: LoomRuntime
-    private let vertical: Bool
-    private var records: [LoomRecord] = []
-    private(set) var contentSize: NSSize = .zero
-    var flown: Set<String> = []
-    private var emojiByMedia: [String: ChatCustomActionChip] = [:]
-    private var size: NSSize = .zero
-    private var transition: ContainedViewLayoutTransition = .immediate
-    private var last: Value = .null
-
-    init?(context: any AccountContextProtocol, vertical: Bool = false) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI, let document = Self.planDocument else { return nil }
-        self.context = context
-        self.vertical = vertical
-        planner = LoomRuntime(document: document, environment: Language(), libraries: .standard, trust: .app)
+    init?(context: any AccountContextProtocol) {
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         weak var owner: ChatActionChipsLoom?
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.actionchips", bundle: .module), environment: environment, frame: .zero, state: [:], layers: { element in
-            guard let owner, let chip = owner.emojiByMedia[element.style.image], let id = chip.iconFileId else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: owner.context.account, inlinePacksContext: owner.context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: id, file: nil, emoji: chip.icon), size: NSMakeSize(owner.emojiSize, owner.emojiSize)), respectsLiteMode: false)
+        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.actionchips", bundle: .module), environment: environment, frame: .zero, layers: { element in
+            guard let chip = owner?.chips.first(where: { "chatActionChipEmoji:\($0.id):\($0.iconFileId ?? 0)" == element.style.image }), let id = chip.iconFileId else { return nil }
+            return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: id, file: nil, emoji: chip.icon), size: element.frame.size), respectsLiteMode: false)
         }), screen.canAttach else { return nil }
         self.screen = screen
-        screen.role = "actionchips"
         owner = self
-        screen.onEvent = { [weak self] name, args in
-            guard let self, let id = args.last?.asString, let chip = chips.first(where: { $0.id == id }), let anchor = region(for: id) else { return }
-            if name == "partTap" {
-                if let launch, allowsFlight(id: id), let source = snapshot(id: id) {
-                    launch(source)
-                    flown.insert(id)
-                    push()
-                }
-                chip.tap(anchor)
-            } else if name == "partMenu" {
-                let items = chip.menu(anchor)
-                guard !items.isEmpty, let event = self.screen.menuEvent ?? Platform.current.input.currentEvent else { return }
-                LoomMenuHost.present(items, event: event, for: anchor.view)
-            }
-        }
+        screen.onEvent = { [weak self] in self?.perform($0, $1) }
     }
 
     static func popup(chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> PlatformWindow {
         let inset: CGFloat = 8
-        let strip = ChatActionChipsLoom(context: context, vertical: true)
-        strip?.update(chips, animated: false)
-        let size = strip?.contentSize ?? .zero
+        let strip = ChatActionChipsLoom(context: context), view = strip?.screen.view
+        if let strip { strip.screen.handle("update", [strip.show(chips), .bool(false)]) }
+        let sides = strip?.screen.value(of: "size")?.asList?.compactMap(\.asDouble) ?? []
+        let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : .zero
         let popup = popupPanel(NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2), holding: strip)
-        if let strip {
+        if let strip, let view {
             strip.screen.updateStandaloneFrame(NSRect(origin: NSPoint(x: inset, y: inset), size: size))
-            strip.updateLayout(size: size)
-            popup.contentHost?.attachSlot(strip.screen.view, below: nil)
+            popup.contentHost?.attachSlot(view, below: nil)
         }
         return popup
     }
 
-    private var emojiSize: CGFloat {
-        guard case let .record(metrics)? = planner.value(of: "metrics") else { return 16 }
-        return CGFloat(metrics["emoji"]?.asDouble ?? 16)
-    }
-
-    var isShown: Bool {
-        screen.isAttached
-    }
-
-    func show(in inputView: ChatInputView, animated: Bool) {
-        screen.attach(to: inputView.document, role: "actionchips", animated: animated)
-    }
-
-    func remove(animated: Bool) {
-        screen.detach(fade: animated ? Self.fadeDuration : 0)
-    }
-
-    func update(_ chips: [ChatCustomActionChip], animated: Bool) {
+    func show(_ chips: [ChatCustomActionChip]) -> Value {
         self.chips = chips
-        let ids = Set(chips.map(\.id))
-        flown = flown.intersection(ids)
-        let facts: [Value] = chips.map { chip in
+        return .list(chips.map { chip in
             let style: String
             switch chip.style {
             case .pinned: style = "pinned"
             case .suggested: style = "suggested"
             case .add: style = "add"
             }
-            return .record(["id": .string(chip.id), "running": .bool(chip.isRunning),
-                            "title": .string(chip.title), "icon": .string(chip.icon), "style": .string(style),
-                            "media": .string(chip.iconFileId.map { String($0) } ?? "")])
-        }
-        guard planner.handle("plan", [.list(facts), .bool(vertical)]),
-              case let .record(plan)? = planner.value(of: "output"), let rows = plan["rows"]?.asList, rows.count == chips.count,
-              let width = plan["width"]?.asDouble, let height = plan["height"]?.asDouble else { return }
-        records = rows.compactMap { if case let .record(record) = $0 { return record }; return nil }
-        var emojiByMedia: [String: ChatCustomActionChip] = [:]
-        for (chip, record) in zip(chips, records) {
-            if let media = record["emoji"]?.asString, !media.isEmpty { emojiByMedia[media] = chip }
-        }
-        self.emojiByMedia = emojiByMedia
-        contentSize = NSMakeSize(width, height)
-        transition = animated ? Self.transition(plan["motion"]) : .immediate
-        push()
+            return ["id": .string(chip.id), "running": .bool(chip.isRunning), "title": .string(chip.title), "icon": .string(chip.icon),
+                    "style": .string(style), "media": .string(chip.iconFileId.map { String($0) } ?? "")]
+        })
     }
 
-    private static func transition(_ motion: Value?) -> ContainedViewLayoutTransition {
-        guard case let .record(motion)? = motion, let duration = motion["duration"]?.asFiniteDouble, duration > 0 else { return .immediate }
-        return .animated(duration: duration, curve: motion["curve"]?.asString == "spring" ? .spring : .easeOut)
-    }
-
-    func updateLayout(size: NSSize) {
-        self.size = size
-        push()
-    }
-
-    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)] {
-        records.compactMap { chip in
-            guard let id = chip["id"]?.asString, let x = chip["x"]?.asDouble, let y = chip["y"]?.asDouble,
-                  let w = chip["w"]?.asDouble, let h = chip["h"]?.asDouble else { return nil }
-            return ("glass.chip.\(id)", NSMakeRect(x, y, w, h), h / 2, nil)
+    private func perform(_ name: String, _ args: [Value]) {
+        guard let id = args.last?.asString, let chip = chips.first(where: { $0.id == id }), let anchor = region(for: id) else { return }
+        if name == "partTap" {
+            if let launch, args.count == 5, args[1].isTruthy, let source = snapshot(id: id, textX: args[2].asDouble, baseline: args[3].asDouble) { launch(source, id) }
+            chip.tap(anchor)
+        } else if name == "partMenu" {
+            let items = chip.menu(anchor)
+            guard !items.isEmpty, let event = screen.menuEvent ?? Platform.current.input.currentEvent else { return }
+            LoomMenuHost.present(items, event: event, for: anchor.view)
         }
     }
 
-    func push() {
-        let rows: [Value] = records.map { record in
-            var record = record
-            record["flown"] = .bool(record["id"]?.asString.map(flown.contains) == true)
-            return .record(record)
-        }
-        let value: Value = .record(LoomRecord([
-            "w": .double(Double(size.width)),
-            "h": .double(Double(size.height)),
-            "vertical": .bool(vertical),
-            "m": ChatInputButtonsLoomMotion.value(transition),
-            "glass": .bool(!groupedGlass),
-            "tint": .null,
-            "chips": .list(rows),
-        ]))
-        guard value != last else { return }
-        last = value
-        Platform.current.compositor.batch(animated: transition.isAnimated) { _ = screen.handle("update", [value]) }
-        transition = .immediate
-    }
-
-    func region(for id: String) -> InteractionContentAnchor.Region? {
-        guard let presenter = screen.presenter, let element = presenter.view.element(id: presenter.prefix + "chip.\(id)") else {
-            return screen.partRegion
-        }
+    private func region(for id: String) -> InteractionContentAnchor.Region? {
+        guard let presenter = screen.presenter, let element = presenter.view.element(id: presenter.prefix + "chip.\(id)") else { return screen.partRegion }
         return InteractionContentAnchor.Region(view: presenter.view, rect: presenter.view.rect(of: element))
     }
 
-    func allowsFlight(id: String) -> Bool {
-        records.first { $0["id"]?.asString == id }?["flight"]?.isTruthy == true
-    }
-
-    func snapshot(id: String) -> ChatTextSendFlightSource? {
-        guard let presenter = screen.presenter, presenter.view.window != nil,
-              let (image, frame) = presenter.view.renderedImage(ofElement: presenter.prefix + "chip.\(id)", scale: presenter.view.window?.backingScaleFactor ?? 2) else { return nil }
+    private func snapshot(id: String, textX: Double?, baseline: Double?) -> ChatTextSendFlightSource? {
+        guard let presenter = screen.presenter, let window = presenter.view.window,
+              let (image, frame) = presenter.view.renderedImage(ofElement: presenter.prefix + "chip.\(id)", scale: window.backingScaleFactor) else { return nil }
         let rect = presenter.view.convert(frame, to: nil)
-        let chip = records.first { $0["id"]?.asString == id }
-        let textX = frame.minX + (chip?["tx"]?.asDouble ?? 0)
-        let textBottom = frame.minY + (chip?["baseline"]?.asDouble ?? frame.height)
-        let baseline = presenter.view.convert(NSMakePoint(textX, textBottom), to: nil)
-        return ChatTextSendFlightSource(contents: image, fieldRect: rect, textRect: rect, baseline: baseline)
+        let start = presenter.view.convert(NSPoint(x: frame.minX + (textX ?? 0), y: frame.minY + (baseline ?? frame.height)), to: nil)
+        return ChatTextSendFlightSource(contents: image, fieldRect: rect, textRect: rect, baseline: start)
     }
 }
 
 extension ChatControllerView {
-    func setActionChipsLoom(_ chips: [ChatCustomActionChip], context: any AccountContextProtocol) {
-        let had = actionChipsLoom != nil
-        if chips.isEmpty {
-            if let current = actionChipsLoom {
-                inputView.reserveActionChipsOverhang(duration: ChatActionChipsLoom.fadeDuration)
-                current.remove(animated: true)
-                actionChipsLoom = nil
-            }
-        } else {
-            let current: ChatActionChipsLoom
-            let isNew = actionChipsLoom == nil
-            if let existing = actionChipsLoom {
-                current = existing
-            } else {
-                guard let created = ChatActionChipsLoom(context: context) else { return }
-                created.launch = { [weak self] source in
-                    self?.launchChipFlight?(source)
-                }
-                inputView.actionChips = created
-                actionChipsLoom = created
-                current = created
-            }
-            if isNew {
-                current.show(in: inputView, animated: true)
-            }
-            current.update(chips, animated: !isNew)
+    func setActionChips(_ chips: [ChatCustomActionChip]) {
+        let had = actionChipsLoom != nil, document = inputView.document
+        guard had || !chips.isEmpty, let current = actionChipsLoom ?? ChatActionChipsLoom(context: chatInteraction.interactionContext) else { return }
+        current.launch = { [weak self] source, id in
+            self?.launchChipFlight?(source)
+            self?.inputView.document.drive("chipFlown", [.string(id)])
         }
-        if had != (actionChipsLoom != nil) {
-            inputChanged(height: inputView.height(for: frame.width), animated: true)
-        }
+        actionChipsLoom = chips.isEmpty ? nil : current
+        let plan = document.drive("actionChips", [current.show(chips), .bool(had)])
+        if !had { current.screen.attach(to: document, role: "actionchips", animated: true) }
+        if chips.isEmpty { current.screen.detach(fade: plan["fade"]?.asDouble ?? 0) }
+        if had == chips.isEmpty { inputChanged(height: inputView.height(for: frame.width), animated: true) }
     }
 }

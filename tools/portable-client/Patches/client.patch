@@ -22,52 +22,34 @@
 +#endif
  
  #endif
---- a/Sources/ClientApp/Desktop/Canvas.swift
-+++ b/Sources/ClientApp/Desktop/Canvas.swift
-@@ -86,6 +86,19 @@
-     var supportsBlendCapture = true
-     #endif
- 
-+    private(set) var isInlineImage = false
-+    private(set) var inlineRGBA: UInt32 = 0
-+
-+    var inlineInk: Ink? { isInlineImage ? Ink(rgba: inlineRGBA) : nil }
-+
-+    func forInlineImage(_ mark: Mark) -> Canvas {
-+        var canvas = self
-+        canvas.isInlineImage = true
-+        canvas.inlineRGBA = mark.imageRGBA
-+        canvas.alpha *= mark.shown
-+        return canvas
-+    }
-+
-     func moved(_ x: Double, _ y: Double, opacity: Double) -> Canvas {
-         var canvas = self
-         canvas.t = Affine.translation(x, y).then(t)
 --- a/Sources/ClientApp/Desktop/EditMenu.swift
 +++ b/Sources/ClientApp/Desktop/EditMenu.swift
 @@ -3,7 +3,7 @@
  
  struct EditMenu {
-     enum Command {
+     enum Command: Hashable {
 -        case undo, redo, cut, copy, paste, delete, selectAll, copyLink
 +        case undo, redo, cut, copy, paste, delete, selectAll, copyLink, settings
+         case guess(String), noGuesses, ignoreSpelling, learnSpelling
  
          static let editing: [Command] = [.undo, .redo, .cut, .copy, .paste, .delete, .selectAll]
- 
-@@ -17,10 +17,11 @@
+@@ -18,6 +18,7 @@
              case .delete: return "Delete"
              case .selectAll: return "Select All"
              case .copyLink: return "Copy Link"
 +            case .settings: return "Settings"
+             case let .guess(word): return word
+             case .noGuesses: return "No Guesses Found"
+             case .ignoreSpelling: return "Ignore Spelling"
+@@ -25,7 +26,7 @@
              }
          }
  
--        var opensGroup: Bool { self == .cut || self == .selectAll }
-+        var opensGroup: Bool { self == .cut || self == .selectAll || self == .settings }
+-        var opensGroup: Bool { [.undo, .cut, .selectAll, .ignoreSpelling].contains(self) }
++        var opensGroup: Bool { [.undo, .cut, .selectAll, .ignoreSpelling, .settings].contains(self) }
      }
  
-     static let width = 160.0
+     struct Misspelling {
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
 @@ -18,6 +18,20 @@
@@ -103,9 +85,9 @@
  
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
-@@ -53,6 +53,16 @@
-     let bitmapScale = 2.0
-     var probe: (UInt32) -> (state: UInt32, size: CGSize) = { (loom_image_state($0), CGSize(width: Double(loom_image_width($0)), height: Double(loom_image_height($0)))) }
+@@ -75,6 +75,16 @@
+     var close: (UInt32) -> Void = loom_image_close
+     private let session = loom_image_session()
  
 +    var natural: [String: CGSize] = [:]
 +    private static var known: [[URL?]: Images] = [:]
@@ -120,43 +102,17 @@
      init(icons: URL?, media: URL?) throws {
          let isSet = icons?.pathExtension.lowercased() == "lvt"
          iconSet = isSet ? try icons.map(LoomIconCatalog.init(file:)) : nil
-@@ -191,6 +201,7 @@
-     }
+@@ -240,6 +250,7 @@
  
      func size(_ name: String) -> CGSize? {
+         if hostHandles(name) { return hostSize?(name) }
 +        if let size = natural[name] { return size }
          switch art(name) {
          case let .vector(vector, icon)?:
              if let base = icon.base { return CGSize(width: base.side, height: base.side) }
---- a/Sources/ClientApp/Desktop/InlineImageLines.swift
-+++ b/Sources/ClientApp/Desktop/InlineImageLines.swift
-@@ -5,12 +5,13 @@
-     var image: String?
-     var height: Double?
-     var spoiler = false
-+    var imageRGBA: UInt32 = 0
-     var shown = 1.0
- }
- 
- extension Mark {
-     static func imageFragments(_ marks: [Mark], lines: Int, bounds: (Int) -> Range<Int>,
--                               visit: (String, Int, Range<Int>, Int, Double, Double?) -> Void) {
-+                               visit: (String, Int, Range<Int>, Int, Mark) -> Void) {
-         var line = 0, cached: Range<Int>?
-         for mark in marks {
-             guard let image = mark.image, mark.shown > 0, mark.start < mark.end else { continue }
-@@ -20,7 +21,7 @@
-                 if r.lowerBound >= mark.end { break }
-                 let a = max(mark.start, r.lowerBound), b = min(mark.end, r.upperBound)
-                 if a < b {
--                    visit(image, line, a..<b, r.upperBound, mark.shown, mark.height)
-+                    visit(image, line, a..<b, r.upperBound, mark)
-                     break
-                 }
-                 line += 1
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -870,7 +870,7 @@
+@@ -1082,7 +1082,7 @@
              }
          }
          #endif
@@ -165,22 +121,7 @@
          let shimmer = shader == nil && look == nil ? Shimmer(s.gradient, palette, bounds.size) : nil
          let ink = gradient == nil && shader == nil && wallpaper == nil ? (shown?.fill ?? fill(e)).ink : nil
          let backdrop = e.kind == .segments ? e.glassBackdrop : s.desktopBackdrop, isFlat = look == nil && !(e.kind == .segments && glassSegments(e) != nil), baked = isFlat && GlassLook.isBaked(backdrop)
-@@ -1213,11 +1213,9 @@
-         let block = placed.block, x = placed.origin.x, y = placed.origin.y
-         block.forEachImageRect(placed.content.marks, origin: { line in
-             CGPoint(x: block.lead(line, width: placed.width, align: placed.align), y: 0)
--        }) { name, rect, shown, height in
--            var c = c
--            c.alpha *= shown
--            let height: Double = height ?? min(rect.width, rect.height * 1.25)
--            picture(name, c, CGRect(x: x + rect.minX, y: y + rect.midY - height / 2, width: rect.width, height: height))
-+        }) { name, rect, mark in
-+            let height: Double = mark.height ?? min(rect.width, rect.height * 1.25)
-+            picture(name, c.forInlineImage(mark), CGRect(x: x + rect.minX, y: y + rect.midY - height / 2, width: rect.width, height: height))
-         }
-     }
- 
-@@ -1392,6 +1390,15 @@
+@@ -1678,6 +1678,15 @@
          }, ink)
      }
  
@@ -194,9 +135,9 @@
 +    }
 +
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
+         spoil()
          guard !isFixture else { return }
-         switch stand(name) {
-@@ -1442,9 +1449,11 @@
+@@ -1756,9 +1765,11 @@
          return nil
      }
  
@@ -206,10 +147,10 @@
          let name = Self.source(e)
 -        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint)
 +        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))
+         if embed != nil { spoil() }
          if embed?(name, e, c, rect, radii) == true { return }
          guard let resolved = mediaPicture(name, c, rect, radii, mode: mode, tint: tint, useRegistry: true) else {
-             return
-@@ -1548,6 +1557,9 @@
+@@ -1864,6 +1875,9 @@
              c.t = Affine.translation(shift, 0).then(c.t)
          }
          c.clipping(layout.area, Radii()) { inner in
@@ -221,64 +162,93 @@
              }
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
-@@ -1,8 +1,9 @@
- import Foundation
+@@ -3,30 +3,42 @@
  import LoomCore
  
--struct Prelude {
+ struct Prelude {
 -    let text: String
-+final class Prelude {
-+    private let file: URL?
-+    private var assembled: String?
++    private final class Source {
++        let assemble: () throws -> String
++        lazy var made = Result(catching: assemble)
++
++        init(_ assemble: @escaping () throws -> String) { self.assemble = assemble }
++    }
++
++    private let source: Source
      let libraries: LoomLibraries
      let nativeControls: Set<NodeKind>
  
-@@ -17,12 +18,19 @@
+-    private var inputs: [String] = []
+-    private var declarations: Data?
+-    private var contracts: Data?
+     private static var known: [URL: Prelude] = [:]
+ 
+     static func cached(_ file: URL?, refresh: Bool = false) throws -> Prelude {
+         guard let file else { return try Prelude(nil) }
+         if !refresh, let made = known[file] { return made }
+-        let made = try Prelude(file, previous: known[file])
++        let made = try Prelude(file)
+         known[file] = made
+         return made
      }
  
-     init(_ file: URL?) throws {
+-    init(_ file: URL?, previous: Prelude? = nil) throws {
 -        guard let file else {
 -            text = ""
 -            libraries = .standard
 -            nativeControls = []
 -            return
 -        }
-+        self.file = file
-+        let telegram = file?.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")
-+        libraries = try telegram.map(Self.registry) ?? .standard
-+        nativeControls = telegram.map { FileManager.default.fileExists(atPath: $0.path) } == true ? [.textField] : []
++    init(_ file: URL?) throws {
++        let declarations = try file.flatMap { try Self.read("TelegramLibraries.json", beside: $0) }
++        libraries = try declarations == nil ? .standard : Self.registry(declarations)
++        nativeControls = declarations != nil ? [.textField] : []
++        source = Source { try file.map(Self.assemble) ?? "" }
 +    }
 +
-+    func text() throws -> String {
-+        let text = try assembled ?? file.map(Self.assemble) ?? ""
-+        assembled = text
-+        return text
++    func text() throws -> String { try source.made.get() }
++
++    private static func read(_ name: String, beside file: URL) throws -> Data? {
++        let url = file.deletingLastPathComponent().appendingPathComponent(name)
++        return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
 +    }
 +
 +    private static func assemble(_ file: URL) throws -> String {
          let folder = file.deletingLastPathComponent()
          let core = try String(contentsOf: file, encoding: .utf8)
          let sources = { (name: String) -> [URL] in
-@@ -36,11 +44,8 @@
+@@ -39,23 +51,9 @@
+         let families = try sources("families").map {
              LoomPreludeBundle.Family(name: $0.deletingPathExtension().lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
          }
+-        func read(_ name: String) throws -> Data? {
+-            let url = folder.appendingPathComponent(name)
+-            return FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+-        }
+-        declarations = try read("TelegramLibraries.json")
+-        contracts = try read("contracts.json")
+-        let keys = [LoomScreenBuild.digest(core)] + families.flatMap { [$0.name, LoomScreenBuild.digest($0.text)] }
+-        if let previous, keys == previous.inputs, declarations == previous.declarations, contracts == previous.contracts {
+-            self = previous
+-            return
+-        }
+-        inputs = keys
          let whole = families.isEmpty || LoomPreludeBundle(core) != nil ? core
--            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
+-            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(contracts)), families: families).text
 -        text = Self.expand(whole)
--        let telegram = folder.appendingPathComponent("TelegramLibraries.json")
--        libraries = try Self.registry(telegram)
--        nativeControls = FileManager.default.fileExists(atPath: telegram.path) ? [.textField] : []
-+            : LoomPreludeBundle(core: core + "\n" + (try forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
+-        libraries = try Self.registry(declarations)
+-        nativeControls = declarations != nil ? [.textField] : []
++            : LoomPreludeBundle(core: core + "\n" + (try forwarding(read("contracts.json", beside: file))), families: families).text
 +        return expand(whole)
      }
  
-     private struct Contracts: Decodable {
-@@ -137,11 +142,13 @@
-     weak var type: Typesetter?
+     private static func decode<T: Decodable>(_ data: Data, _ make: (Value) throws -> T) throws -> T {
+@@ -230,10 +228,13 @@
      var sizes: (String) -> CGSize? = { _ in nil }
      var symbols: (String) -> Bool = { _ in false }
-+    private static var known: [URL: [String: String]] = [:]
  
++    private static var known: [URL: [String: String]] = [:]
++
      init(_ file: URL?) throws {
          _ = TextQueries.install
          guard let file else { return }
@@ -288,7 +258,15 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -187,7 +194,7 @@
+@@ -277,7 +278,6 @@
+         return key
+     }
+ 
+-    var loomLocale: Locale { fallback?.loomLocale ?? LoomEnvironmentDefaults.locale }
+     var loomTimeZone: TimeZone { fallback?.loomTimeZone ?? LoomEnvironmentDefaults.timeZone }
+ 
+     func formatted(_ key: String, _ args: [Value]) -> String? {
+@@ -288,7 +288,7 @@
              let base = String(key.dropLast("_other".count))
              template = strings[base + (count.magnitude == 1 ? "_one" : "_other")] ?? strings[key] ?? strings[base + "_countable"]
          } else {
@@ -299,40 +277,17 @@
      }
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -3,9 +3,6 @@
- import LoomCompiler
- import LoomCore
- import LoomCoreAnimation
--#if os(Linux) || os(Windows)
--import LoomAudio
--#endif
- 
- final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
-     struct Fixture {
-@@ -124,7 +121,7 @@
-     var wantedShakes: [String: Bool] = [:]
-     private weak var leaving: Field?
-     var nested: [String: Screen] = [:]
--    private(set) weak var parent: Screen?
-+    weak var parent: Screen?
-     private(set) weak var hostElement: Element?
-     private var layoutOriginAtPaint = CGPoint.zero
-     private var hoveredChild: Screen?
-@@ -147,6 +144,7 @@
+@@ -182,6 +182,7 @@
              loom_host_redraw()
          }
      }
 +    var scrollsFirst: ((Screen, Element, Double) -> Bool)?
      var emitted: ((String, [Value]) -> Bool)?
+     var needsFlush: (() -> Void)?
      var onFieldSync: ((Field?, Bool) -> Void)?
-     var typed: ((String, String, Int) -> Void)?
-@@ -154,10 +152,21 @@
-     var submitted: ((String, String) -> Void)?
-     var returned: (() -> Void)?
-     var opened: ((String) -> Void)?
--    #if os(Linux) || os(Windows)
--    private(set) lazy var sound = LoomAudioPlugin.applies(to: document) ? LoomAudioPlugin(view: self) : nil
--    #endif
+@@ -201,6 +202,20 @@
+     private(set) lazy var scenes = SceneDriver3D.applies(to: document) ? Scenes(self) : nil
+     #endif
      var resized: ((CGSize) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
@@ -351,19 +306,39 @@
      let title: String
      let initialSize: CGSize
      private(set) var fixtureSteps: [Options.Step] = []
-@@ -167,8 +176,8 @@
-     static func compile(_ url: URL, prelude: Prelude, source text: String? = nil, registry: LoomLibraries? = nil) throws -> Document {
-         let source = try text ?? String(contentsOf: url, encoding: .utf8)
+@@ -224,10 +239,11 @@
          let file = url.standardizedFileURL.resolvingSymlinksInPath()
--        let folder = file.deletingLastPathComponent()
--        return try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: registry ?? prelude.libraries,
-+        let folder = file.deletingLastPathComponent(), assembled = try prelude.text()
-+        return try LoomCompiler.compile(source, prelude: assembled.isEmpty ? nil : assembled, libraries: registry ?? prelude.libraries,
-                                         resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
-     }
- 
-@@ -178,16 +187,12 @@
-         let prelude = try Prelude.cached(options.prelude)
+         let folder = file.deletingLastPathComponent()
+         let libraries = registry ?? prelude.libraries
++        let assembled = try prelude.text()
+         let svg = LoomSVG.fileResolver(base: folder)
+         let files = LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder))
+         if let hit = cache?.last, hit.path.utf8.elementsEqual(file.path.utf8),
+-           hit.source.utf8.elementsEqual(source.utf8), hit.prelude.utf8.elementsEqual(prelude.text.utf8),
++           hit.source.utf8.elementsEqual(source.utf8), hit.prelude.utf8.elementsEqual(assembled.utf8),
+            hit.libraries === libraries, hit.host.utf8.elementsEqual(LoomHostModules.source.utf8),
+            hit.modules.allSatisfy({ path, importer, old in
+                guard let now = try? files(path, importer) else { return false }
+@@ -241,7 +257,7 @@
+         }
+         var modules: [(String, String?, LoomModuleSource)] = []
+         var resources: [(String, String?)] = []
+-        let document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: libraries,
++        let document = try LoomCompiler.compile(source, prelude: assembled.isEmpty ? nil : assembled, libraries: libraries,
+                                                  resources: { name in
+             let value = svg(name)
+             resources.append((name, value))
+@@ -251,7 +267,7 @@
+             modules.append((path, importer, value))
+             return value
+         }, sourceID: file.path)
+-        cache?.last = Compiled(path: file.path, source: source, prelude: prelude.text, host: LoomHostModules.source,
++        cache?.last = Compiled(path: file.path, source: source, prelude: assembled, host: LoomHostModules.source,
+                                libraries: libraries, modules: modules, resources: resources,
+                                document: document)
+         return document
+@@ -264,16 +280,12 @@
+         let prelude = try Prelude.cached(options.prelude, refresh: cache != nil)
          self.fixture = fixture
          let scenario = try fixture?.scenario ?? Scenario(options.mock, name: options.scenario)
 -        chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
@@ -375,40 +350,40 @@
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
 -        do {
--            document = try fixture?.document ?? Self.compile(screenURL, prelude: prelude)
+-            document = try fixture?.document ?? Self.compile(screenURL, prelude: prelude, cache: cache)
 -        } catch let error as CompileError {
 -            throw Failure("\(error.file ?? screenURL.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 -        }
-+        document = try fixture?.document ?? Self.compiled(screenURL, prelude)
++        document = try fixture?.document ?? Self.compiled(screenURL, prelude, cache)
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -214,6 +219,24 @@
+@@ -301,6 +313,24 @@
          dress(nil)
      }
  
-+    private static var documents: [URL: Document] = [:]
++    private static var compiledDocuments: [URL: Document] = [:]
 +
-+    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
-+        if let known = documents[screen] { return known }
++    private static func compiled(_ screen: URL, _ prelude: Prelude, _ cache: Cache?) throws -> Document {
++        if cache == nil, let known = compiledDocuments[screen] { return known }
 +        if screen.pathExtension == "loomb" {
 +            let document = try Document(data: Data(contentsOf: screen), limits: .bundled)
-+            documents[screen] = document
++            compiledDocuments[screen] = document
 +            return document
 +        }
 +        do {
-+            let document = try compile(screen, prelude: prelude)
-+            documents[screen] = document
++            let document = try compile(screen, prelude: prelude, cache: cache)
++            compiledDocuments[screen] = document
 +            return document
 +        } catch let error as CompileError {
 +            throw Failure("\(error.file ?? screen.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
 +        }
 +    }
 +
-     init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
+     init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false, palette: Palette? = nil, images shared: Images? = nil, libraries: LoomLibraries = .standard, trust: LoomTrust = .app, fallback: LoomEnvironment? = nil) throws {
          options = nil
-         theme = try Palette(file: nil, name: "Day")
-@@ -255,8 +278,20 @@
+         self.trust = trust
+@@ -347,8 +377,20 @@
          loom_host_redraw()
      }
  
@@ -429,7 +404,7 @@
      private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
          if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
          return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
-@@ -364,6 +399,8 @@
+@@ -478,6 +520,8 @@
          let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
          frameRoot = rootScreen
          frameNumber = number
@@ -438,44 +413,34 @@
          if size != self.size || !shown { resized?(size) }
          if size != self.size {
              painter.hostMenu?.fit(in: size)
-@@ -451,6 +488,7 @@
+@@ -572,6 +616,7 @@
              for (id, silent) in wanted { shake(id, silent: silent) }
-             root = session.layout(in: size)
+             root = layout(in: size)
          }
-+        if settled?() == true { root = session.layout(in: size) }
-         if startSlides(at: time) { root = session.layout(in: size) }
++        if settled?() == true { root = layout(in: size) }
+         if startSlides(at: time) { root = layout(in: size) }
          checkReorder()
          if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
-@@ -502,7 +540,8 @@
-         let embeds = nested
-         nested = [:]
-         painter.settleToggles()
+@@ -657,7 +702,8 @@
+         }
+         #endif
+         awaitsFrame = false
 -        let wake = painter.paint(root, size: size, background: paintsBackground ? background : .clear, on: canvas)
 +        backdrop?(canvas, CGRect(origin: .zero, size: size))
 +        let wake = painter.paint(root, size: size, background: backdrop == nil && paintsBackground ? background : .clear, on: canvas)
+         drawnPointer = pointerLook
          if parent == nil { closeStaleMenu() }
          if parent == nil, painter.hostMenu == nil, let tip = tooltip { painter.paint(tooltip: tip.text, at: tip.at, in: size, on: canvas) }
-         for child in embeds.values where !nested.values.contains(where: { $0 === child }) { child.cancelScroll() }
-@@ -529,9 +568,6 @@
-             loom_host_shield(showsGuarded)
-             describe()
+@@ -1580,7 +1626,7 @@
+             press(at: p)
+             if pressBody(at: p) { return loom_host_redraw() }
          }
--        #if os(Linux) || os(Windows)
--        sound?.didRender()
--        #endif
-         for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
-         for (e, event) in painter.mediaPlayers.takeEvents() { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [event]) } }
-         for then in overlayEffects.takeFinished() { then() }
-@@ -1265,7 +1301,7 @@
-         pressedPoint = p
-         pressStart = p
-         if let held = gesture?.last { drop(at: held, modifiers: modifiers) }
--        let control = hit(p, Self.takesPressFirst)
-+        let control = hit(p) { Self.takesPressFirst($0) || Self.interactive($0) }.flatMap { Self.takesPressFirst($0.element) ? $0 : nil }
-         pressedSpoiler = control == nil ? spoiler(at: p) : nil
-         if pressedSpoiler != nil {
-             painter.selection = nil
-@@ -1487,6 +1523,7 @@
+-        let control = pressTarget(p, Self.takesPressFirst)
++        let control = pressTarget(p) { Self.takesPressFirst($0) || Self.interactive($0) }.flatMap { Self.takesPressFirst($0.element) ? $0 : nil }
+         if control == nil, painter.tabs?.press(self, at: p) == true {
+             press(at: p)
+             return loom_host_redraw()
+@@ -1814,6 +1860,7 @@
              if hit.clears, over.clears { return remove(hit.token, from: e) }
              return keepsFocus ? () : choose(hit.token.part, of: e)
          }
@@ -483,7 +448,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .segments {
              let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
-@@ -1609,6 +1646,8 @@
+@@ -1947,6 +1994,8 @@
          runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
      }
  
@@ -492,7 +457,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -1963,12 +2002,14 @@
+@@ -2308,17 +2357,19 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -503,22 +468,28 @@
 +        if editor?.canRedo ?? edit.canRedo { enabled.insert(.redo) }
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
+         if e.kind == .codeField { enabled = [.paste] }
 +        if editor != nil { enabled.insert(.settings) }
          pressStart = p
+         #if os(Linux) || os(Windows)
+         let over = placing && e.kind != .codeField ? character(e, field, under: p) : edit.caret
+-        painter.menu = spellingMenu(field, over: over, at: p, enabled: enabled) ?? EditMenu(at: p, enabled: enabled, in: size)
++        painter.menu = spellingMenu(field, over: over, at: p, enabled: enabled) ?? EditMenu(at: p, commands: EditMenu.Command.editing + (editor == nil ? [] : [.settings]), enabled: enabled, in: size)
+         #else
 -        painter.menu = EditMenu(at: p, enabled: enabled, in: size)
 +        painter.menu = EditMenu(at: p, commands: EditMenu.Command.editing + (editor == nil ? [] : [.settings]), enabled: enabled, in: size)
+         #endif
          publish()
          loom_host_redraw()
-     }
-@@ -1986,6 +2027,7 @@
+@@ -2343,6 +2394,7 @@
          case .paste: loom_host_paste()
          case .delete: key("delete", modifiers: 0)
          case .selectAll: key("a", modifiers: 0)
 +        case .settings: _ = emitted?("fieldSettings", [])
+         case .guess, .noGuesses, .ignoreSpelling, .learnSpelling: break
          }
      }
- 
-@@ -2476,9 +2518,41 @@
+@@ -2894,11 +2946,43 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -553,14 +524,16 @@
 +
 +    func symbol(_ name: String, _ canvas: Canvas, _ rect: CGRect) { painter.symbol(name, canvas, rect, side: Double(rect.width) * 0.45) }
 +
+     func replace(_ range: Range<Int>, with text: String, in field: Field) { edited(field) { $0.replace(range, with: text) } }
+ 
      private func edited(_ field: Field, _ change: (inout LoomTextEdit) -> Void) {
          field.token = nil
          change(&field.edit)
 +        offer(field)
-         if field.element?.kind == .codeField {
-             let digits = Self.accepted(field.edit.text, to: field)
-             if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -2517,7 +2591,7 @@
+         save(field)
+         refresh(field)
+         tellHost(field)
+@@ -2933,7 +3017,7 @@
              (e.textLayout as? TokenList)?.typed = text
          }
          if let action = e.style.onChange {
@@ -569,15 +542,15 @@
              takeBoundText(field)
          }
      }
-@@ -2815,6 +2889,7 @@
+@@ -3281,6 +3365,7 @@
  
      private func publish() {
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
 +        if let field = painter.field { offer(field) }
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
-         let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
+         let e = painter.field?.element, edit = painter.field?.edit, secure = painter.field?.ownsInput == false || (e.map { Field.secret($0) || Field.takesKeys($0) } ?? false)
          let marked = edit?.marked, none = UInt32.max
-@@ -2984,6 +3059,7 @@
+@@ -3508,6 +3593,7 @@
                                       "home": "home", "end": "end", "escape": "escape", "pageup": "pageUp", "pagedown": "pageDown", "space": "space"]
  
      var openMenu: EditMenu? { painter.menu }
@@ -585,8 +558,8 @@
      var closingMenu: EditMenu? { painter.closingMenu }
      var enclosing: Screen? { parent }
      var viewport: CGSize { size }
-@@ -3172,6 +3248,7 @@
-         if name == "tab" { return tab(back: extending) }
+@@ -3697,6 +3783,7 @@
+         if name == "tab", painter.field?.element?.kind != .codeField { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }
 +        if formats(name, modifiers: modifiers) { return }
@@ -623,40 +596,19 @@
          if spec.monospaced == true || spec.designName == "monospaced" {
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
-@@ -271,10 +271,10 @@
-         }
-     }
- 
--    func forEachImageRect(_ marks: [Mark], origin: (Int) -> CGPoint, draw: (String, CGRect, Double, Double?) -> Void) {
--        Mark.imageFragments(marks, lines: lines, bounds: { start($0)..<end($0) }) { name, line, bytes, _, shown, height in
-+    func forEachImageRect(_ marks: [Mark], origin: (Int) -> CGPoint, draw: (String, CGRect, Mark) -> Void) {
-+        Mark.imageFragments(marks, lines: lines, bounds: { start($0)..<end($0) }) { name, line, bytes, _, mark in
-             let extent = extent(line, bytes), at = origin(line)
--            draw(name, CGRect(x: Double(at.x) + extent.left, y: Double(at.y) + baselines[line] - ascent, width: extent.right - extent.left, height: ascent + descent), shown, height)
-+            draw(name, CGRect(x: Double(at.x) + extent.left, y: Double(at.y) + baselines[line] - ascent, width: extent.right - extent.left, height: ascent + descent), mark)
-         }
-     }
- 
-@@ -382,8 +382,10 @@
+@@ -449,9 +449,11 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
      let images: Images
 +    var editors: [String: FieldEditing] = [:]
      let shaper = HostTextShaper()
+     var hostedText: ((Value) -> HostedText?)?
      let spoilers = Spoilers()
 +    var sized: ((Element, CGFloat) -> CGSize?)?
      var measureChild: ((Element, CGSize) -> CGSize?)?
-     var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { $0.rects($1.start, $1.end, origin: $2) }
-     var edges: (TextBlock, [Int]) -> [Double]? = { block, bytes in
-@@ -648,6 +650,7 @@
-             var mark = Mark(start: offset, end: offset + piece.utf8.count, link: run.link, spoiler: run.spoiler, shown: run.spoiler ? shown * shown * (3 - 2 * shown) : 1)
-             if let image = run.image ?? run.emoji {
-                 mark.image = image
-+                mark.imageRGBA = span.ink.packed
-                 let own = run.image.flatMap { size($0, for: element) }
-                 if let name = run.image { pictures.append((name, own)) }
-                 mark.height = own.map { Double($0.height) }
-@@ -751,7 +754,7 @@
+     var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { block, mark, origin in
+         let region: TextBlock.Region = mark.spoiler && mark.shown == 0 ? .spoiler : .link
+@@ -869,7 +871,7 @@
          return options.map { line($0.title, face, Ink(0, 0, 0)).size.width + $0.iconsWidth + 32 }
      }
  
@@ -685,69 +637,50 @@
          let size = LoomWallpaperGradient.imageSize(frame), colors = wallpaper.colors
          guard size.width > 0, size.height > 0 else { return nil }
          if reducesMotion { steps = [] }
-@@ -137,7 +137,7 @@
+@@ -139,7 +139,7 @@
  }
  
  extension Painter {
 -    func paint(_ wallpaper: Wallpaper, _ e: Element, _ c: Canvas, _ bounds: CGRect, _ radii: Radii) {
 +    func paint(_ wallpaper: GradientWallpaper, _ e: Element, _ c: Canvas, _ bounds: CGRect, _ radii: Radii) {
+         spoil()
          let frame = CGRect(origin: bounds.origin, size: LoomWallpaperLayout.canvas(wallpaper.canvas, screen: screen) ?? bounds.size)
          let inks = wallpaper.inks
-         guard frame.width > 0, frame.height > 0 else { return }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -18,6 +18,7 @@
+@@ -8,6 +8,7 @@
+     static var element: String?
      static var tree: URL?
      static var ahead = 0.0
-     static var back: (() -> Bool)?
 +    static var taken: ((String, UInt32) -> Bool)?
-     static var draw: ((Double) -> Void)?
-     static var tick: (() -> Double)?
-     static var pause: ((Double) -> Void)?
-@@ -71,14 +72,11 @@
- func frame(_ width: Float, _ height: Float, _ scale: Float, _ time: Double) {
-     if let draw = Desktop.draw { return draw(Double(scale)) }
-     let size = CGSize(width: Double(width), height: Double(height))
--    Desktop.arrange(in: size, scale: Double(scale), time: time + Desktop.ahead)
-     Desktop.screen?.frame(size, scale: Double(scale), time: time + Desktop.ahead)
- }
- 
- func mouse(_ kind: UInt32, _ x: Float, _ y: Float, _ button: UInt32, _ clicks: UInt32, _ modifiers: UInt32) {
-     let p = CGPoint(x: Double(x), y: Double(y))
--    Desktop.card?.track(kind < 3 ? p : nil, held: kind == 0 && button == 1)
--    if kind == 1 { Desktop.leavePopovers(at: p) }
-     guard let screen = Desktop.screen else { return }
-     switch kind {
-     case 0: screen.move(p, held: button == 1, modifiers: modifiers)
-@@ -90,7 +88,6 @@
- 
- func scroll(_ x: Float, _ y: Float, _ dx: Float, _ dy: Float, _ precise: Bool) {
-     let p = CGPoint(x: Double(x), y: Double(y))
--    Desktop.leavePopovers(at: p)
-     Desktop.screen?.scroll(p, dx: Double(dx), dy: Double(dy), precise: precise, modifiers: loom_host_scroll_modifiers())
- }
- 
-@@ -101,13 +98,13 @@
-             if modifiers & 32 == 0 { Desktop.screen?.openFocusedMenu() }
+     private static let gameFrame = 1.0 / 60
+     private static var shownAt = 0.0
+     private static var nextFrame: Double?
+@@ -140,15 +141,19 @@
              return
          }
--        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true || Int(code) >= Screen.editKeys.count { return }
--        if name == "escape", Desktop.card?.takesEscape(modifiers) == true { return }
+         if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
++        let isLetter = Int(code) >= Screen.editKeys.count
+         if modifiers & 14 != 0 || (name == "escape" && Desktop.screen?.editing == true), Desktop.stage?.takesKey(name, modifiers: modifiers) == true { return }
+-        if Int(code) >= Screen.editKeys.count { return }
+         if name == "escape", Desktop.card?.takesEscape(modifiers) == true { return }
 -        if Desktop.screen?.editing != true {
 -            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 -            if name == "escape", Desktop.back?() == true { return }
--            if name == "enter", Desktop.takesReturn() { return }
-+        if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
-+        let isLetter = Int(code) >= Screen.editKeys.count
++        let editing = Desktop.screen?.editing == true
 +        if Desktop.screen?.composing != true {
-+            if !isLetter, Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
++            if !isLetter, !editing, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
 +            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name, modifiers)) == true { return }
++        }
++        if !isLetter, !editing {
+             if Desktop.stage?.takesKey(name, modifiers: modifiers) == true { return }
+             if name == "enter", Desktop.takesReturn() { return }
          }
 +        if isLetter { return _ = Desktop.screen?.formats(name, modifiers: modifiers) }
          Desktop.screen?.key(name, modifiers: modifiers)
      }
  }
-@@ -149,12 +146,12 @@
+@@ -197,12 +202,12 @@
  }
  
  func saveTree() {
@@ -762,7 +695,7 @@
      do {
          let cut = try screen.elementCut(id, scale: GlassHost.scale)
          loom_host_cut(UInt32(cut.x), UInt32(cut.y), UInt32(cut.width), UInt32(cut.height))
-@@ -172,7 +169,7 @@
+@@ -220,7 +225,7 @@
      case let .click(x, y): press(x, y, false)
      case let .tap(id):
          do {
@@ -2549,29 +2482,16 @@
      let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
 --- a/host/gpui/Cargo.lock
 +++ b/host/gpui/Cargo.lock
-@@ -724,6 +724,8 @@
+@@ -758,6 +758,8 @@
  checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
  dependencies = [
   "find-msvc-tools",
 + "jobserver",
 + "libc",
-  "shlex",
+  "shlex 2.0.1",
  ]
  
-@@ -1961,6 +1963,12 @@
-  "xml-rs",
- ]
- 
-+[[package]]
-+name = "glob"
-+version = "0.3.4"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
-+
- [[package]]
- name = "glow"
- version = "0.18.0"
-@@ -2970,6 +2978,16 @@
+@@ -3049,6 +3051,16 @@
   "syn 2.0.119",
  ]
  
@@ -2588,8 +2508,8 @@
  [[package]]
  name = "js-sys"
  version = "0.3.107"
-@@ -3047,6 +3065,16 @@
-  "libc",
+@@ -3153,6 +3165,16 @@
+  "system-deps",
  ]
  
 +[[package]]
@@ -2605,9 +2525,9 @@
  [[package]]
  name = "linebender_resource_handle"
  version = "0.1.1"
-@@ -3160,9 +3188,12 @@
-  "ffmpeg-sidecar",
+@@ -3284,9 +3306,12 @@
   "flate2",
+  "gif",
   "image",
 + "mozjpeg",
   "safer-ffi",
@@ -2618,7 +2538,7 @@
  ]
  
  [[package]]
-@@ -3329,6 +3360,30 @@
+@@ -3461,6 +3486,30 @@
   "pxfm",
  ]
  
@@ -2649,7 +2569,7 @@
  [[package]]
  name = "multiversion_no_op"
  version = "1.0.0"
-@@ -6095,6 +6150,15 @@
+@@ -6302,6 +6351,15 @@
   "wasm-bindgen",
  ]
  
@@ -2663,8 +2583,8 @@
 +]
 +
  [[package]]
- name = "weezl"
- version = "0.1.12"
+ name = "webview2-com"
+ version = "0.39.1"
 --- a/host/gpui/src/desktop/dialogs.rs
 +++ b/host/gpui/src/desktop/dialogs.rs
 @@ -2,7 +2,7 @@
@@ -2717,11 +2637,11 @@
 +++ b/host/gpui/src/desktop/media/hosted.rs
 @@ -1,4 +1,5 @@
  use super::{Media, Pixmap, STORE, swap_red_blue};
-+use crate::desktop::video::LoomVideoFrame;
++use crate::desktop::video_frame::LoomVideoFrame;
  use safer_ffi::{prelude::*, slice};
  
  pub const HANDLE: u64 = u64::MAX;
-@@ -28,10 +29,19 @@
+@@ -29,14 +30,24 @@
      if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != width as usize * height as usize * 4 {
          return false;
      }
@@ -2736,30 +2656,36 @@
 +fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
      STORE.with_borrow_mut(|s| {
          let Some(media) = hosted(&mut s.items, id) else { return false };
+         let Some(ticket) = s.last_ticket.checked_add(1) else { return false };
+-        let Some(pixels) = Pixmap::from_bgra(width, height, swap_red_blue(&rgba)) else { return false };
++        let large = bgra.len() > SHARED_MIN_BYTES;
++        let Some(pixels) = Pixmap::from_bgra(width, height, bgra) else { return false };
+         s.last_ticket = ticket;
+         media.host_ticket = ticket;
          media.size = (width, height);
--        media.pixels = Pixmap::from_bgra(width, height, swap_red_blue(&rgba));
-+        media.pixels = Pixmap::from_bgra(width, height, bgra);
+-        media.pixels = Some(if media.tick == 0 && rgba.len() > SHARED_MIN_BYTES { s.still_images.intern(pixels) } else { pixels });
++        media.pixels = Some(if media.tick == 0 && large { s.still_images.intern(pixels) } else { pixels });
          media.tick += 1;
+         media.stamp = super::next_stamp();
          media.reduced = None;
-         media.reducing = false;
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
-@@ -65,6 +65,8 @@
- mod search;
+@@ -88,6 +88,8 @@
  #[cfg(target_os = "linux")]
  mod secrets;
-+#[cfg(target_os = "linux")]
+ #[cfg(target_os = "linux")]
 +mod settings;
++#[cfg(target_os = "linux")]
+ mod session;
  mod shade;
  mod shader;
- #[cfg(target_os = "windows")]
-@@ -89,6 +91,7 @@
- #[cfg(target_os = "linux")]
- mod tray;
- mod turn;
-+mod video;
- #[cfg(target_os = "windows")]
+@@ -123,6 +125,7 @@
  mod transport;
+ #[cfg(target_os = "windows")]
+ mod video;
++mod video_frame;
+ #[cfg(target_os = "windows")]
+ mod web;
  mod window;
 --- a/host/gpui/src/desktop/monitors/wayland.rs
 +++ b/host/gpui/src/desktop/monitors/wayland.rs
@@ -2941,8 +2867,8 @@
 +        assert_eq!(read(vec![("available", Value::Bool(true))]), Some(LoomConnectivity { known: true, available: true, metered: true, connectivity: 0 }));
 +    }
 +}
---- a/host/gpui/src/desktop/video.rs
-+++ b/host/gpui/src/desktop/video.rs
+--- a/host/gpui/src/desktop/video_frame.rs
++++ b/host/gpui/src/desktop/video_frame.rs
 @@ -0,0 +1,154 @@
 +use safer_ffi::prelude::*;
 +
@@ -3100,7 +3026,7 @@
 +}
 --- a/host/gpui/src/desktop/window.rs
 +++ b/host/gpui/src/desktop/window.rs
-@@ -64,7 +64,7 @@
+@@ -65,7 +65,7 @@
      static ATTEND: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
      static IDENTITY: RefCell<Option<String>> = const { RefCell::new(None) };
      static PASTE: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
@@ -3109,16 +3035,16 @@
      static SCROLL_CANCEL: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
      static SCROLL_MODIFIERS: Cell<u32> = const { Cell::new(0) };
      static LIFT: Cell<Option<extern "C" fn() -> bool>> = const { Cell::new(None) };
-@@ -615,7 +615,7 @@
- pub fn load_fonts(_: &mut App) {}
+@@ -733,7 +733,7 @@
  
  fn report_presence(window: &Window) {
+     let (active, visible) = panes::report(window);
 -    if let Some(changed) = PRESENCE.get() {
 +    for changed in PRESENCE.with_borrow(Vec::clone) {
-         changed(window.is_window_active(), window.is_visible());
+         changed(active, visible);
      }
- }
-@@ -1010,7 +1010,7 @@
+     #[cfg(target_os = "windows")]
+@@ -1219,7 +1219,7 @@
  
  #[ffi_export]
  pub fn loom_host_presence(changed: extern "C" fn(bool, bool)) {
@@ -3127,22 +3053,22 @@
  }
  
  #[ffi_export]
-@@ -1977,6 +1977,7 @@
+@@ -2225,6 +2225,7 @@
              SEEN.with_borrow_mut(|s| s.push((active, visible)));
          }
          loom_host_presence(seen);
 +        loom_host_presence(seen);
-         let mut cx = TestAppContext::build_with_text_system(TestDispatcher::new(0), None, gpui_platform::current_text_system());
+         let mut cx = TestAppContext::builder().with_text_system(gpui_platform::current_text_system()).build();
          let handle = cx.open_window(size(px(480.), px(320.)), screen_view);
          cx.run_until_parked();
-@@ -1992,10 +1993,10 @@
+@@ -2240,10 +2241,10 @@
          assert!(PENDING.with_borrow(|p| p.activate && p.attention && !p.hide && !p.redraw));
          cx.update_window(any, |_, window, cx| settle(window, cx)).unwrap();
          cx.run_until_parked();
 -        assert_eq!(SEEN.take(), [(true, false)]);
 +        assert_eq!(SEEN.take(), [(true, false); 2]);
          assert!(PENDING.with_borrow(|p| !p.activate && !p.attention && !p.hide));
-         cx.simulate_window_visibility_change(any, gpui::WindowVisibility::Visible);
+         cx.platform().window(any).unwrap().simulate_visibility_change(gpui::WindowVisibility::Visible);
 -        assert_eq!(SEEN.take(), [(true, true)]);
 -        PRESENCE.set(None);
 +        assert_eq!(SEEN.take(), [(true, true); 2]);
@@ -3363,35 +3289,37 @@
  
  mod frames;
 +mod photo;
+ mod gif;
  mod process;
  mod sound;
- mod stickers;
-@@ -127,47 +128,139 @@
-         limits.max_alloc = Some(128 << 20);
+@@ -13,7 +14,7 @@
+ 
+ use flate2::read::GzDecoder;
+ use frames::Frames;
+-use image::{ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
++use image::{AnimationDecoder, ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
+ use safer_ffi::{prelude::*, slice};
+ use std::{
+     collections::HashMap,
+@@ -121,25 +122,158 @@
          let format = image::guess_format(data).ok()?;
          match format {
--            ImageFormat::Gif => Self::gif(data, limits),
+             ImageFormat::Gif => gif::decode(data),
 -            ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP => {
 -                let mut reader = ImageReader::with_format(Cursor::new(data), format);
 -                reader.limits(limits);
 -                let mut decoder = reader.into_decoder().ok()?;
 -                let (width, height) = decoder.dimensions();
--                let mut size = Size::new(width, height)?;
+-                let size = Size::new(width, height)?;
 -                let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
--                if decoder.color_type() == ColorType::Rgb8
--                    && orientation == Orientation::NoTransforms
--                {
--                    return Self::still(size, decode_opaque_rgb(decoder, size)?);
--                }
--                let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
--                image.apply_orientation(orientation);
--                let pixels = image.into_rgba8();
--                (size.width, size.height) = pixels.dimensions();
--                let mut pixels = pixels.into_raw();
--                premultiply(&mut pixels);
+-                let opaque = match decoder.color_type() {
+-                    ColorType::Rgb8 => still::opaque::<3>,
+-                    ColorType::L8 => still::opaque::<1>,
+-                    _ => return Self::blended(decoder, orientation),
+-                };
+-                let (size, pixels) = opaque(decoder, size, orientation)?;
 -                Self::still(size, pixels)
 -            }
-+            ImageFormat::Gif => Self::moving(GifDecoder::new(Cursor::new(data)).ok()?, limits, true),
 +            ImageFormat::WebP => Self::webp(data, limits),
 +            ImageFormat::Jpeg => catch_unwind(|| Self::jpeg(data, limits)).ok()?,
 +            ImageFormat::Png => Self::read_still(data, format, limits),
@@ -3399,21 +3327,20 @@
          }
      }
  
--    fn gif(data: &[u8], limits: Limits) -> Option<Self> {
--        let mut gif = GifDecoder::new(Cursor::new(data)).ok()?;
--        gif.set_limits(limits).ok()?;
--        let (width, height) = gif.dimensions();
 +    fn read_still(data: &[u8], format: ImageFormat, limits: Limits) -> Option<Self> {
 +        let mut reader = ImageReader::with_format(Cursor::new(data), format);
 +        reader.limits(limits);
 +        let mut decoder = reader.into_decoder().ok()?;
 +        let (width, height) = decoder.dimensions();
-         let size = Size::new(width, height)?;
++        let size = Size::new(width, height)?;
 +        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-+        if decoder.color_type() == ColorType::Rgb8 && orientation == Orientation::NoTransforms {
-+            return Self::still(size, decode_opaque_rgb(decoder, size)?);
-+        }
-+        Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation)
++        let opaque = match decoder.color_type() {
++            ColorType::Rgb8 => still::opaque::<3>,
++            ColorType::L8 => still::opaque::<1>,
++            _ => return Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation),
++        };
++        let (size, pixels) = opaque(decoder, size, orientation)?;
++        Self::still(size, pixels)
 +    }
 +
 +    fn picture(mut image: image::DynamicImage, orientation: Orientation) -> Option<Self> {
@@ -3490,7 +3417,7 @@
 +            return None;
 +        }
 +        if info.has_animation() {
-+            return Self::moving(decoder, limits, false);
++            return Self::moving(decoder, limits);
 +        }
 +        let pixels = webp::Decoder::new(data).decode()?;
 +        let picture = if pixels.is_alpha() {
@@ -3509,58 +3436,62 @@
 +    fn moving<'a>(
 +        mut decoder: impl ImageDecoder + AnimationDecoder<'a>,
 +        limits: Limits,
-+        may_end_early: bool,
 +    ) -> Option<Self> {
 +        decoder.set_limits(limits).ok()?;
 +        let (width, height) = decoder.dimensions();
 +        Size::new(width, height)?;
 +        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-         let mut starts = Vec::new();
--        let mut frames = Frames::new(size);
++        let mut starts = Vec::new();
 +        let mut frames: Option<Frames> = None;
-         let mut duration = 0;
--        for frame in gif.into_frames() {
--            if frames.full() {
++        let mut duration = 0;
 +        for frame in decoder.into_frames() {
 +            if frames.as_ref().is_some_and(Frames::full) {
-                 return None;
-             }
-             let frame = match frame {
-                 Ok(frame) => frame,
-                 Err(image::ImageError::IoError(error))
--                    if error.kind() == std::io::ErrorKind::UnexpectedEof && !starts.is_empty() =>
-+                    if may_end_early
-+                        && error.kind() == std::io::ErrorKind::UnexpectedEof
-+                        && !starts.is_empty() =>
-                 {
-                     break;
-                 }
-@@ -185,13 +278,22 @@
-             };
-             let (num, den) = frame.delay().numer_denom_ms();
-             starts.push(duration);
--            duration += (u64::from(num) * 1000 / u64::from(den)).max(10_000);
++                return None;
++            }
++            let frame = match frame {
++                Ok(frame) => frame,
++                Err(_) => return None,
++            };
++            let (num, den) = frame.delay().numer_denom_ms();
++            starts.push(duration);
 +            duration += if num == 0 {
 +                10_000
 +            } else {
 +                u64::from(num) * 1000 / u64::from(den)
 +            };
-             if duration > MAX_DURATION {
-                 return None;
-             }
--            frames.push_premultiplied(frame.into_buffer().into_raw())?;
++            if duration > MAX_DURATION {
++                return None;
++            }
 +            let mut picture = image::DynamicImage::ImageRgba8(frame.into_buffer());
 +            picture.apply_orientation(orientation);
 +            let size = Size::new(picture.width(), picture.height())?;
 +            let mut pixels = picture.into_rgba8().into_raw();
 +            premultiply(&mut pixels);
 +            frames.get_or_insert_with(|| Frames::new(size)).push_premultiplied(pixels)?;
-         }
--        Self::animation(starts, duration, frames)
++        }
 +        Self::animation(starts, duration, frames?)
++    }
++
+     fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
+         if premultiplied.len() != size.bytes {
+             return None;
+@@ -152,16 +286,6 @@
+         })
      }
  
-     fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
+-    fn blended(decoder: impl ImageDecoder, orientation: Orientation) -> Option<Self> {
+-        let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
+-        image.apply_orientation(orientation);
+-        let pixels = image.into_rgba8();
+-        let size = Size::new(pixels.width(), pixels.height())?;
+-        let mut pixels = pixels.into_raw();
+-        premultiply(&mut pixels);
+-        Self::still(size, pixels)
+-    }
+-
+     fn animation(starts: Vec<u64>, duration: u64, frames: Frames) -> Option<Self> {
+         if starts.is_empty()
+             || starts.len() > MAX_FRAMES
 --- a/host/media/src/malformed.rs
 +++ b/host/media/src/malformed.rs
 @@ -2,6 +2,68 @@

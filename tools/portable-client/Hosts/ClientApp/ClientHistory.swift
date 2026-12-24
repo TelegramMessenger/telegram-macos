@@ -6,6 +6,7 @@ import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 struct ClientChatHeader {
     var title = ""
@@ -149,7 +150,7 @@ final class ClientHistory {
                 return true
             }
             if name == "drawnReaction" {
-                if let self, arguments.dropFirst(2).first?.asString != "hold", let message = self.message(key), let reaction = arguments[1].asString.flatMap(ClientReactions.reaction) { self.delegate?.history(self, react: reaction, to: message) }
+                if let self, arguments.dropFirst(2).first?.asString != "hold", let message = self.message(key), let reaction = arguments[1].asString.flatMap(ReactionRules.reaction) { self.delegate?.history(self, react: reaction, to: message) }
                 return true
             }
             guard name == "drawnRow", let self else { return false }

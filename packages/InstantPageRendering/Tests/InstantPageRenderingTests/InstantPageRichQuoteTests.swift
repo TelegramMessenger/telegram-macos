@@ -27,7 +27,7 @@ final class InstantPageRichQuoteTests: XCTestCase {
             XCTAssertEqual(rendered.spans.first?.url, InstantPageUrlItem(url: url, webpageId: nil))
             XCTAssertEqual(rendered.spans.first?.face.underline, underlined)
             XCTAssertNil(rendered.spans.last?.url)
-            XCTAssertEqual(rendered.spans.last?.color, .black)
+            XCTAssertEqual(rendered.spans.last?.color?.convertedToSRGB, .black)
         }
     }
 

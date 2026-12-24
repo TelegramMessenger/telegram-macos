@@ -9,21 +9,27 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
+import ModerationRules
+
+private func moderationEligibility(channel: TelegramChannel, accountPeerId: PeerId, member: Peer) -> ModerationEligibility {
+    ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: member.isUser || member.isBot)
+}
 
 private func canModerateChannelParticipant(channel: TelegramChannel, accountPeerId: PeerId, member: Peer, participant: ChannelParticipant?) -> Bool {
-    guard !channel.isChannel, channel.hasPermission(.banMembers), member.id != accountPeerId, member.isUser || member.isBot,
-          let participant = participant, participant.peerId == member.id else {
-        return false
-    }
+    let eligibility = moderationEligibility(channel: channel, accountPeerId: accountPeerId, member: member)
+    guard eligibility.mayOffer, let participant, participant.peerId == member.id else { return false }
+    let role: ModerationParticipantRole
     switch participant {
     case .creator:
-        return false
+        role = .creator
     case let .member(_, _, adminInfo, _, _, _):
-        if let adminInfo = adminInfo {
-            return channel.flags.contains(.isCreator) || adminInfo.canBeEditedByAccountPeer || adminInfo.promotedBy == accountPeerId
+        if let adminInfo {
+            role = .administrator(canEdit: adminInfo.canBeEditedByAccountPeer, promotedByAccount: adminInfo.promotedBy == accountPeerId)
+        } else {
+            role = .member
         }
-        return true
     }
+    return eligibility.mayModerate(role, accountIsCreator: channel.flags.contains(.isCreator))
 }
 
 final class ChannelParticipantModerationMenu {
@@ -50,7 +56,7 @@ final class ChannelParticipantModerationMenu {
     }
 
     func items(channel: TelegramChannel, participant: ChannelParticipant?, restrict: @escaping () -> Void, ban: @escaping () -> Void) -> [ContextMenuItem] {
-        guard !channel.isChannel, channel.hasPermission(.banMembers), member.id != accountPeerId, member.isUser || member.isBot else {
+        guard moderationEligibility(channel: channel, accountPeerId: accountPeerId, member: member).mayOffer else {
             return []
         }
         if let participant, !canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) {
@@ -125,18 +131,13 @@ private func channelParticipantHasBannedRights(_ participant: ChannelParticipant
     guard case let .member(_, _, _, banInfo, _, _)? = participant else {
         return false
     }
-    var expectedFlags = rights.flags
-    expectedFlags.remove(.banSendMedia)
-    expectedFlags.remove(TelegramChatBannedRightsFlags(rawValue: 1 << 1))
-    guard let banInfo = banInfo else {
-        return expectedFlags.isEmpty
-    }
-    let expectedUntilDate = rights.untilDate == 0 ? Int32.max : rights.untilDate
-    let actualUntilDate = banInfo.rights.untilDate == 0 ? Int32.max : banInfo.rights.untilDate
-    if rights.flags.contains(.banReadMessages) {
-        return banInfo.rights.flags.contains(.banReadMessages) && actualUntilDate == expectedUntilDate
-    }
-    return banInfo.rights.flags == expectedFlags && (expectedFlags.isEmpty || actualUntilDate == expectedUntilDate)
+    return ModerationRightsVerification.matches(
+        expectedFlags: rights.flags,
+        expectedUntilDate: rights.untilDate,
+        received: banInfo.map { (flags: $0.rights.flags, untilDate: $0.rights.untilDate) },
+        ignoredFlags: [.banSendMedia, TelegramChatBannedRightsFlags(rawValue: 1 << 1)],
+        readMessagesFlag: .banReadMessages
+    )
 }
 
 private enum ChannelParticipantModerationResult {

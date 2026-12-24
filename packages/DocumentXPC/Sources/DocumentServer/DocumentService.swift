@@ -2,6 +2,7 @@ import DocumentImportCore
 import DocumentXPC
 import Foundation
 import IsolatedXPC
+import MacPixels
 import PlatformServices
 
 public enum DocumentService {

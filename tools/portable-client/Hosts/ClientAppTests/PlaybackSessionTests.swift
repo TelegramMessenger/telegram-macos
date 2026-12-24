@@ -142,6 +142,45 @@ final class PlaybackSessionTests: XCTestCase {
         session.close()
     }
 
+    func testLongFilesMayAskForMoreRangesToOpen() {
+        for (size, limit) in [(1, 400), (100 << 18, 500), (8 << 30, 4096)] as [(Int64, Int)] {
+            let done = expectation(description: "open ended")
+            handle { $0 == .open || $0 == .info ? Self.reply(1, 0, 1) : Self.reply(0) }
+            var reads = 0
+            let session = PlaybackSession(size: size, edge: 1, rate: 1, service: service) { _, supply in
+                reads += 1
+                supply(Data([0]))
+            }
+            session.open { info in
+                XCTAssertNil(info)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 120)
+            XCTAssertEqual(reads, limit)
+            session.close()
+        }
+        XCTAssertEqual(commands.filter { $0 == .open }.count, 3)
+    }
+
+    func testLongFilesAskForNoMoreRangesToPlay() {
+        let done = expectation(description: "sound ended")
+        handle { $0 == .open ? Self.info(picture: false, audio: true) : $0 == .sound ? Self.reply(1, 0, 1) : Self.reply(0) }
+        var reads = 0
+        let session = PlaybackSession(size: 8 << 30, edge: 1, rate: 1, service: service) { _, supply in
+            reads += 1
+            supply(Data([0]))
+        }
+        session.open { _ in
+            session.sound(from: 0, count: 4) { sound in
+                XCTAssertNil(sound)
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 120)
+        XCTAssertEqual(reads, 400)
+        session.close()
+    }
+
     func testKeepsDecoderWhileWaitingForRange() {
         let done = expectation(description: "decoder ready")
         handle { command in

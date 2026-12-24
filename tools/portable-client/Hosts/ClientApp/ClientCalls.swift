@@ -12,6 +12,7 @@ protocol ClientRoom: AnyObject {
     var bar: Screen? { get }
     func handle(_ event: String, _ arguments: [Value]) -> Bool
     func toggleMute()
+    func show(_ isOpen: Bool)
     func end()
 }
 
@@ -19,7 +20,7 @@ struct ClientRoomTarget {
     let call: EngineGroupCallDescription
     let reference: InternalGroupCallReference
     var peerId: PeerId?, joinAs: PeerId?
-    var isChannel = false
+    var isChannel = false, isMuted = true
 }
 
 final class ClientCalls {
@@ -47,10 +48,11 @@ final class ClientCalls {
     private var surface: Screen?
     private var bar: Screen?
     private var notices: [Screen] = []
+    private var answered: CallSessionInternalId?
     var began: () -> Void = {}
-    var unavailable: () -> Void = {}
     var contexts: AnyObject?
-    var openProfile: (PeerId) -> Void = { _ in }
+    var share: (String) -> Void = { _ in }
+    weak var pages: ClientPages?
 
     private var canCall: Bool { !versions.isEmpty }
 
@@ -66,7 +68,7 @@ final class ClientCalls {
     init(_ app: ClientApp, account: Account, labels: ClientLabels, avatars: ClientAvatars, versions: [CallSessionManagerImplementationVersion] = ClientCallEngines.versions) {
         (self.app, self.account, self.labels, self.avatars, self.versions) = (app, account, labels, avatars, versions)
         tones = ClientTones(app.sounds)
-        devices = LoomAppDataCallDevices(app.session.manager, offersCameras: false)
+        devices = LoomAppDataCallDevices(app.session.manager)
         guard canCall else { return }
         account.callSessionManager.updateVersions(versions: versions)
         let settings = app.session.manager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) }
@@ -80,8 +82,11 @@ final class ClientCalls {
         }))
         watching.add((account.postbox.loadedPeerWithId(account.peerId) |> deliverOnMainQueue).start(next: { [weak self] in self?.me = $0 }))
         watching.add((app.session.accounts |> deliverOnMainQueue).start(next: { [weak self] in self?.accounts = $0.count }))
-        let ringing = combineLatest(account.stateManager.isUpdating, account.callSessionManager.ringingStates()) |> map { isUpdating, states in isUpdating ? [] : states.filter { $0.conferenceSource == nil } }
-        watching.add((ringing |> deliverOnMainQueue).start(next: { [weak self] in $0.first.map { self?.ring($0) } }))
+        let ringing = combineLatest(account.stateManager.isUpdating, account.callSessionManager.ringingStates()) |> mapToSignal { isUpdating, states -> Signal<(CallSessionRingingState, Bool), NoError> in
+            guard !isUpdating, let state = states.first else { return .complete() }
+            return state.conferenceSource == nil ? .single((state, true)) : currentSessionAcceptsIncomingCalls(TelegramEngine(account: account)) |> map { (state, $0) }
+        }
+        watching.add((ringing |> deliverOnMainQueue).start(next: { [weak self] in self?.ring($0, isAccepted: $1) }))
     }
 
     deinit {
@@ -97,21 +102,24 @@ final class ClientCalls {
         left?.end()
     }
 
-    private func ring(_ state: CallSessionRingingState) {
-        switch incomingRingingAction(state.id, hasActiveCall: call != nil || room != nil, activeCallId: call?.id, activeConferenceSourceId: nil, presentingId: nil) {
+    private func ring(_ state: CallSessionRingingState, isAccepted: Bool) {
+        switch incomingRingingAction(state.id, hasActiveCall: call != nil || room != nil, activeCallId: call?.id, activeConferenceSourceId: answered, presentingId: nil, acceptedOnThisDevice: isAccepted) {
         case .dropAsMissed: account.callSessionManager.drop(internalId: state.id, reason: .missed, debugLog: .single(nil))
         case .ignore: break
-        case .present: if state.peerId != account.peerId { begin(state.id, with: state.peerId, isOutgoing: false) }
+        case .present:
+            guard state.peerId != account.peerId else { return }
+            let invited = state.conferenceSource.map { ConferenceInvitation(account.callSessionManager, conferenceInvitationStates(TelegramEngine(account: account), $0)) }
+            begin(state.id, with: state.peerId, isOutgoing: false, invitation: state.conferenceSource.map { ($0, state.otherParticipants) }, sessions: invited)
         }
     }
 
     func place(_ peerId: PeerId) {
-        guard canCall else { return unavailable() }
+        guard canCall else { return pages?.unavailable() ?? () }
         guard peerId.namespace == Namespaces.Peer.CloudUser else { return join(peerId) }
         if let room { return replace(room.peerId, "voice", with: peerId, "call", ending: { room.end() }) { [weak self] in self?.request(peerId) } }
         guard let call else { return request(peerId) }
         if call.peerId == peerId, !call.canCallAgain { return open() }
-        if call.canCallAgain { return replace(call, with: peerId) }
+        if call.canCallAgain { return redial(peerId) }
         replace(call.peerId, "call", with: peerId, "call", ending: { call.end() }) { [weak self] in self?.request(peerId) }
     }
 
@@ -129,7 +137,7 @@ final class ClientCalls {
 
     func join(_ peerId: PeerId) {
         asking.set((account.postbox.peerView(id: peerId) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] view in
-            guard let self, let active = Self.activeCall(view), active.isStream != true else { self?.unavailable(); return }
+            guard let self, let active = Self.activeCall(view), active.isStream != true else { self?.pages?.unavailable(); return }
             let channel = peerViewMainPeer(view) as? TelegramChannel, joinAs = (view.cachedData as? CachedChannelData)?.callJoinPeerId ?? (view.cachedData as? CachedGroupData)?.callJoinPeerId
             var target = ClientRoomTarget(call: EngineGroupCallDescription(active), reference: .id(id: active.id, accessHash: active.accessHash), peerId: peerId, joinAs: joinAs)
             if case .broadcast? = channel?.info { target.isChannel = true }
@@ -137,12 +145,28 @@ final class ClientCalls {
         }))
     }
 
-    func join(_ message: MessageId) {
-        guard canCall else { return unavailable() }
-        asking.set((TelegramEngine(account: account).peers.joinCallInvitationInformation(messageId: message) |> deliverOnMainQueue).start(next: { [weak self] info in
-            let call = EngineGroupCallDescription(id: info.id, accessHash: info.accessHash, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false)
-            self?.enter(ClientRoomTarget(call: call, reference: info.reference))
-        }, error: { [weak self] _ in self?.notice("joinFailed", []) { _ in } }))
+    func join(_ reference: InternalGroupCallReference, isMuted: Bool = true) {
+        find(reference) { [weak self] found in
+            let call = EngineGroupCallDescription(id: found.info.id, accessHash: found.info.accessHash, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false)
+            self?.enter(ClientRoomTarget(call: call, reference: reference, isMuted: isMuted))
+        }
+    }
+
+    func offer(_ slug: String) {
+        find(.link(slug: slug)) { [weak self] found in
+            let people = found.topParticipants.compactMap(\.peer).map { peer -> Value in
+                _ = self?.avatars.name(peer._asPeer())
+                return .record(LoomPeerRecord.name(peer).merging(["id": .string(String(peer.id.toInt64()))]) { $1 })
+            }
+            guard let self else { return }
+            app.sheet.show("calls.joinconference", ["hasInviter": true, "participants": .list(people)], ClientSheet.Style(button: labels.text("GroupCall.Join.Title"), closes: false), backend: devices, draw: avatars.draw) { [weak self] in if $0 == true { self?.join(.link(slug: slug)) } }
+        }
+    }
+
+    private func find(_ reference: InternalGroupCallReference, _ done: @escaping (GroupCallSummary) -> Void) {
+        guard canCall else { return pages?.unavailable() ?? () }
+        let failed = { [weak self] in _ = self?.notice("joinFailed", []) { _ in } }
+        asking.set((TelegramEngine(account: account).calls.getCurrentGroupCall(reference: reference) |> deliverOnMainQueue).start(next: { $0.map(done) ?? failed() }, error: { _ in failed() }))
     }
 
     private func enter(_ target: ClientRoomTarget) {
@@ -175,8 +199,8 @@ final class ClientCalls {
         app.place(bar, "callbar")
     }
 
-    private func replace(_ call: ClientCall, with peerId: PeerId) {
-        call.end()
+    private func redial(_ peerId: PeerId) {
+        call?.end()
         request(peerId)
     }
 
@@ -189,10 +213,11 @@ final class ClientCalls {
         }))
     }
 
-    func begin(_ id: CallSessionInternalId, with peerId: PeerId, isOutgoing: Bool, sessions: ClientCallSessions? = nil) {
+    func begin(_ id: CallSessionInternalId, with peerId: PeerId, isOutgoing: Bool, invitation: (source: MessageId, others: [EnginePeer])? = nil, sessions: CallSessions? = nil) {
         began()
         let call = ClientCall(id, with: peerId, isOutgoing: isOutgoing, sessions: sessions ?? account.callSessionManager, play: { [weak self] in self?.tones.play($0) },
                               engine: { [weak self] session in self.flatMap { $0.makeEngine(session, $0.account, $0.proxy, $0.chosen) } }) { [weak self] in self?.report($0, $1) }
+        call.invitation = invitation
         (self.call, isOpen, peer) = (call, true, nil)
         do {
             surface = try app.screen("call.peer", background: "#000000") { [weak self] in self?.bind($0) }
@@ -216,7 +241,7 @@ final class ClientCalls {
 
     private func bind(_ libraries: LoomLibraries) {
         let actions: [String: (ClientCalls) -> Void] = ["mute": { $0.call?.toggleMute() }, "accept": { $0.call?.accept() }, "end": { $0.call?.end() }, "settings": { $0.showSettings() },
-                                                        "redial": { calls in calls.call.map { calls.replace($0, with: $0.peerId) } }]
+                                                        "redial": { calls in calls.call.map { calls.redial($0.peerId) } }]
         for (name, action) in actions { libraries.implementAction("peerCall." + name) { [weak self] _, _ in self.map(action) } }
     }
 
@@ -236,6 +261,8 @@ final class ClientCalls {
 
     func open() { show(true) }
 
+    func openProfile(_ id: PeerId) { show(false); pages?.profile(id) }
+
     func hide() {
         if let room { return room.handle("escape", []) ? () : show(false) }
         guard surface?.value("keyShown").isTruthy != true else { _ = surface?.send("windowKey", ["escape"]); return }
@@ -253,7 +280,7 @@ final class ClientCalls {
         isOpen = open
         app.show(["call": ["open": .bool(open)]])
         app.appearance.isInRoom = open && room != nil
-        _ = room?.bar?.send("callVisibility", [.bool(!open)])
+        room?.show(open)
         present()
     }
 
@@ -268,6 +295,10 @@ final class ClientCalls {
         case let .failed(error):
             let (kind, message) = callErrorFacts(error)
             notice("callFailed", [kind, .string(labels.title(peer)), message]) { _ in }
+        case let .moved(slug):
+            answered = call.id
+            call.close()
+            join(call.invitation.map { .message(id: $0.source) } ?? .link(slug: slug), isMuted: call.isMuted)
         case .closed:
             (self.call, surface, bar) = (nil, nil, nil)
             place(nil, nil)
@@ -289,9 +320,10 @@ final class ClientCalls {
         loom_host_redraw()
     }
 
-    func notice(_ event: String, _ arguments: [Value], _ done: @escaping (Value) -> Void) {
+    func play(_ sound: String) { tones.play((sound, "mp3", 0)) }
+    func notice(_ event: String, _ arguments: [Value], from document: String = "calls.notices", _ done: @escaping (Value) -> Void = { _ in }) {
         var notice: Screen?
-        notice = try? app.screen("calls.notices", libraries: { [weak self] libraries in
+        notice = try? app.screen(document, libraries: { [weak self] libraries in
             libraries.implementAction("ui.done") { [weak self] arguments, _ in
                 done(arguments.first ?? .null)
                 self?.notices.removeAll { $0 === notice }

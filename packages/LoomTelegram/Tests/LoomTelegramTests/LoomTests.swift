@@ -328,7 +328,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
         let packages = root.appendingPathComponent("packages")
-        let starters = packages.appendingPathComponent("AssistantStudio/Sources/AssistantStudio/StudioResources/Starters")
+        let starters = packages.appendingPathComponent("AssistantStudio/Sources/StudioCore/StudioResources/Starters")
         let widget = packages.appendingPathComponent("Loom/Devkit/Templates/widget")
         let ownHosts = [starters, widget].map { $0.path + "/" }
         let tools = LoomDeveloperTools(root: root)

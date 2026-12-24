@@ -16,4 +16,10 @@ final class SceneEffectsShaderLibraryTests: XCTestCase {
         XCTAssertFalse(DustLayer.isAvailable)
         #endif
     }
+
+    func testDiamondUniformsHaveTheLayoutOfTheShaders() {
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.StarUniforms>.stride, 128)
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.Uniforms>.stride, 480)
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.Uniforms>.offset(of: \.parameters), 192)
+    }
 }

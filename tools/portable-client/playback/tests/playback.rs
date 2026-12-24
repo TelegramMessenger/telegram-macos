@@ -90,6 +90,38 @@ fn plays_a_video_in_order_and_loops() {
 }
 
 #[test]
+fn every_picture_of_a_video_with_b_frames_is_shown_at_its_time() {
+    for (id, data) in [(3001, &include_bytes!("media/pyramid.mp4")[..]), (3002, include_bytes!("media/open.mp4"))] {
+        assert!(open(data, id, 160).is_some());
+        let numbers = |from: u64, count: u32| {
+            let (ended, starts, pixels) = frames(data, id, from, count).unwrap();
+            let shown: Vec<_> = pixels.chunks_exact(160 * 96 * 3 / 2).map(|frame| frame[..160 * 96].iter().map(|pixel| f64::from(*pixel)).sum::<f64>() / 160.0 / 96.0).collect();
+            let numbers: Vec<_> = starts.iter().map(|start| (start + 16_667) * 30 / 1_000_000).collect();
+            assert_eq!(numbers.len(), shown.len());
+            for (number, light) in numbers.iter().zip(shown) {
+                assert!((light - 47.5 - *number as f64 * 3.0).abs() < 1.5, "clip {id}, frame {number}, light {light}");
+            }
+            (ended, numbers, starts.last().copied())
+        };
+        for count in [1, 3, 8, 32] {
+            let (mut all, mut from) = (Vec::new(), 0);
+            loop {
+                let (ended, numbers, last) = numbers(from, count);
+                all.extend(numbers);
+                if ended {
+                    break;
+                }
+                from = last.unwrap() + 1;
+            }
+            assert_eq!(all, (0..60).collect::<Vec<_>>(), "clip {id}, {count} at a time");
+        }
+        for place in (0..58).map(|index| index * 23 % 58) {
+            assert_eq!(numbers(place * 1_000_000 / 30 + 5_000, 2).1, [place, place + 1], "clip {id}");
+        }
+    }
+}
+
+#[test]
 fn a_video_says_which_way_it_was_filmed() {
     let upright = include_bytes!("media/tone.mp4");
     let identity = [0x10000i32, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].map(i32::to_be_bytes).concat();
@@ -107,30 +139,66 @@ fn a_video_says_which_way_it_was_filmed() {
     }
 }
 
-fn with_edits(data: &[u8], track: usize, edits: &[(u32, i32)]) -> Vec<u8> {
-    let at = places(data, b"elst")[track] - 4;
-    let old = u32::from_be_bytes(data[at..at + 4].try_into().unwrap()) as usize;
-    let entries = edits.iter().flat_map(|(length, start)| [length.to_be_bytes(), start.to_be_bytes(), [0, 1, 0, 0]].concat());
-    let body: Vec<u8> = [[0; 4], (edits.len() as u32).to_be_bytes()].concat().into_iter().chain(entries).collect();
-    let list = [&(body.len() as u32 + 8).to_be_bytes()[..], b"elst", &body].concat();
-    let mut edited = [&data[..at], &list, &data[at + old..]].concat();
-    for parent in [b"moov", b"trak", b"edts"] {
-        let head = places(&data[..at], parent).pop().unwrap() - 4;
-        let size = u32::from_be_bytes(data[head..head + 4].try_into().unwrap()) as usize + list.len() - old;
+fn with_box(data: &[u8], at: usize, old: usize, new: &[u8], parents: &[&[u8; 4]]) -> Vec<u8> {
+    let mut edited = [&data[..at], new, &data[at + old..]].concat();
+    for parent in parents {
+        let head = places(&data[..at], *parent).pop().unwrap() - 4;
+        let size = u32::from_be_bytes(data[head..head + 4].try_into().unwrap()) as usize + new.len() - old;
         edited[head..head + 4].copy_from_slice(&(size as u32).to_be_bytes());
     }
     edited
+}
+
+fn box_size(data: &[u8], at: usize) -> usize {
+    u32::from_be_bytes(data[at..at + 4].try_into().unwrap()) as usize
+}
+
+fn with_edits(data: &[u8], track: usize, edits: &[(u32, i32)]) -> Vec<u8> {
+    let at = places(data, b"elst")[track] - 4;
+    let entries = edits.iter().flat_map(|(length, start)| [length.to_be_bytes(), start.to_be_bytes(), [0, 1, 0, 0]].concat());
+    let body: Vec<u8> = [[0; 4], (edits.len() as u32).to_be_bytes()].concat().into_iter().chain(entries).collect();
+    let list = [&(body.len() as u32 + 8).to_be_bytes()[..], b"elst", &body].concat();
+    with_box(data, at, box_size(data, at), &list, &[b"moov", b"trak", b"edts"])
+}
+
+fn sound_track(video: &[u8]) -> Vec<u8> {
+    let at = places(video, b"trak")[1] - 4;
+    video[at..at + box_size(video, at)].to_vec()
+}
+
+fn with_first_track(data: &[u8], track: &[u8]) -> Vec<u8> {
+    let mut track = track.to_vec();
+    let id = places(&track, b"tkhd")[0] + 16;
+    track[id..id + 4].copy_from_slice(&9u32.to_be_bytes());
+    with_box(data, places(data, b"trak")[0] - 4, 0, &track, &[b"moov"])
+}
+
+fn without_samples(track: &[u8]) -> Vec<u8> {
+    [(b"stts", 16u32), (b"stsc", 16), (b"stsz", 20), (b"stco", 16)].iter().fold(track.to_vec(), |track, (name, size)| {
+        let at = places(&track, *name)[0] - 4;
+        let empty = [&size.to_be_bytes()[..], *name, &vec![0; *size as usize - 8]].concat();
+        let old = box_size(&track, at);
+        with_box(&track, at, old, &empty, &[b"trak", b"mdia", b"minf", b"stbl"])
+    })
+}
+
+fn at_352800(flac: &[u8]) -> Vec<u8> {
+    let mut data = flac.to_vec();
+    let at = places(&data, b"dfLa")[0] + 4 + 4 + 4 + 10;
+    assert_eq!(&data[at..at + 2], &[0x0b, 0xb8]);
+    (data[at], data[at + 1]) = (0x56, 0x22);
+    data
 }
 
 #[test]
 fn a_trimmed_video_plays_only_what_its_edit_list_keeps() {
     let whole = include_bytes!("media/tone.mp4");
     let trimmed = with_edits(&with_edits(whole, 0, &[(88_200, 1024 + 23_040)]), 1, &[(88_200, 1024 + 66_150)]);
-    assert_eq!(open(whole, 610, 160), Some([160, 90, 4_000_000, 1]));
-    assert_eq!(open(&trimmed, 611, 160), Some([160, 90, 2_000_000, 1]));
+    assert_eq!(open(whole, 690, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&trimmed, 691, 160), Some([160, 90, 2_000_000, 1]));
     let (mut starts, mut from, mut first) = (Vec::<u64>::new(), 0, None);
     loop {
-        let (ended, found, pixels) = frames(&trimmed, 611, from, 8).unwrap();
+        let (ended, found, pixels) = frames(&trimmed, 691, from, 8).unwrap();
         first.get_or_insert(pixels[..160 * 90 * 3 / 2].to_vec());
         starts.extend(&found);
         if ended {
@@ -139,20 +207,20 @@ fn a_trimmed_video_plays_only_what_its_edit_list_keeps() {
         from = starts.last().unwrap() + 1;
     }
     assert_eq!((starts.len(), starts[0], *starts.last().unwrap()), (60, 0, 1_966_666));
-    assert!(first.unwrap() == frames(whole, 610, 1_500_000, 1).unwrap().2);
-    let kept = decode_all_audio(&trimmed, 611, 0, 9600);
+    assert!(first.unwrap() == frames(whole, 690, 1_500_000, 1).unwrap().2);
+    let kept = decode_all_audio(&trimmed, 691, 0, 9600);
     assert_eq!((kept.0, kept.1, kept.2), (0, 44_100, 2));
     assert!((88_200..88_200 + 1024).contains(&(kept.3.len() / 4)));
-    assert!(decode_all_audio(whole, 610, 1_500_000, 9600).3.starts_with(&kept.3));
+    assert!(decode_all_audio(whole, 690, 1_500_000, 9600).3.starts_with(&kept.3));
 }
 
 #[test]
 fn sound_that_starts_later_than_the_picture_waits() {
     let whole = include_bytes!("media/tone.mp4");
     let late = with_edits(whole, 1, &[(44_100, -1), (132_300, 1024)]);
-    assert_eq!(open(whole, 612, 160), Some([160, 90, 4_000_000, 1]));
-    assert_eq!(open(&late, 613, 160), Some([160, 90, 4_000_000, 1]));
-    let (on_time, delayed) = (decode_all_audio(whole, 612, 0, 9600).3, decode_all_audio(&late, 613, 0, 9600).3);
+    assert_eq!(open(whole, 692, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&late, 693, 160), Some([160, 90, 4_000_000, 1]));
+    let (on_time, delayed) = (decode_all_audio(whole, 692, 0, 9600).3, decode_all_audio(&late, 693, 0, 9600).3);
     assert!(delayed[..176_400].iter().all(|byte| *byte == 0));
     assert!(on_time.starts_with(&delayed[176_400..]));
     assert!(delayed[176_400..].iter().any(|byte| *byte != 0));
@@ -806,16 +874,99 @@ fn selects_only_alac_after_the_mp4_aac_path() {
 }
 
 #[test]
-fn an_alac_track_with_an_absurd_rate_makes_no_silence() {
+fn plays_and_seeks_mp3_opus_and_flac_sound_of_a_video() {
+    let files = [(include_bytes!("media/mp3.mp4").as_slice(), 2), (include_bytes!("media/opus.mp4"), 600), (include_bytes!("media/flac.mp4"), 0)];
+    for (id, (data, limit)) in (3070..).zip(files) {
+        assert_eq!(open(data, id, 160), Some([64, 48, 3_000_000, 1]), "{id}");
+        let (start, rate, channels, full) = decode_all_audio(data, id, 0, 4096);
+        assert_eq!((start, rate, channels), (0, 48000, 1), "{id}");
+        assert_eq!(full.len() / 2, 144_000, "{id}");
+        let whole: Vec<i16> = full.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0], pair[1]])).collect();
+        for (at, pitch) in [(12_000, 440.), (84_000, 880.)] {
+            let crossings = whole[at..at + 48_000].windows(2).filter(|pair| pair[0] < 0 && pair[1] >= 0).count();
+            assert!((crossings as f64 - pitch).abs() < 3., "{id}: {crossings}");
+        }
+        let change = (60_000..84_000).step_by(480).find(|at| whole[*at..at + 480].windows(2).filter(|pair| pair[0] < 0 && pair[1] >= 0).count() > 6).unwrap();
+        assert!(change.abs_diff(72_000) <= 960, "{id}: {change}");
+        for from in [2_500_000u64, 700_000] {
+            let reply = ask(data, id, request(5, id, &[&from.to_le_bytes(), &4800u32.to_le_bytes()])).unwrap();
+            assert_eq!((word(&reply, 0), reply.len()), (from, 32 + 9600), "{id}");
+            let at = from as usize * 48 / 1000;
+            let loudest = reply[32..].chunks_exact(2).zip(&whole[at..]).map(|(pair, sample)| i16::from_le_bytes([pair[0], pair[1]]).abs_diff(*sample)).max();
+            assert!(loudest.unwrap() <= limit, "{id} {from}: {loudest:?}");
+        }
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
+fn sound_ends_where_the_file_says() {
+    let files = [include_bytes!("media/mp3.mp4").as_slice(), include_bytes!("media/opus.mp4"), include_bytes!("media/flac.mp4")];
+    for (id, data) in (3080..).step_by(3).zip(files) {
+        open(data, id, 160).unwrap();
+        let near = ask(data, id, request(5, id, &[&2_990_000u64.to_le_bytes(), &4800u32.to_le_bytes()])).unwrap();
+        assert_eq!((word(&near, 1), near.len()), (1, 32 + 960), "{id}");
+        for from in [3_000_000u64, 3_010_000] {
+            let past = ask(data, id, request(5, id, &[&from.to_le_bytes(), &4800u32.to_le_bytes()])).unwrap();
+            assert_eq!((word(&past, 1), past.len()), (1, 32), "{id} {from}");
+        }
+        let full = decode_all_audio(data, id, 0, 4096).3;
+        answer(&request(6, id, &[])).unwrap();
+
+        let start = box_size(data, places(data, b"elst")[1] + 16);
+        let scale = box_size(data, places(data, b"mvhd")[0] + 16);
+        let short = with_edits(data, 1, &[(scale as u32 / 1000 * 1_005, start as i32)]);
+        open(&short, id + 1, 160).unwrap();
+        for chunk in [4096, 317] {
+            assert!(decode_all_audio(&short, id + 1, 0, chunk).3 == full[..48_240 * 2], "{id} {chunk}");
+        }
+        answer(&request(6, id + 1, &[])).unwrap();
+
+        let mut alone = data.to_vec();
+        let picture = places(&alone, b"trak")[0];
+        alone[picture..picture + 4].copy_from_slice(b"free");
+        assert_eq!(open(&alone, id + 2, 160), Some([0, 0, 3_000_000, 1]), "{id}");
+        assert!(decode_all_audio(&alone, id + 2, 0, 4096).3 == full, "{id}");
+        answer(&request(6, id + 2, &[])).unwrap();
+    }
+    let aac = include_bytes!("media/tone.mp4");
+    let short = with_edits(aac, 1, &[(44_321, 1024)]);
+    open(aac, 3090, 160).unwrap();
+    open(&short, 3091, 160).unwrap();
+    assert!(decode_all_audio(&short, 3091, 0, 4096).3 == decode_all_audio(aac, 3090, 0, 4096).3[..44_321 * 4]);
+    assert_eq!(decode_all_audio(aac, 3090, 0, 4096).3.len() / 4, 176_400);
+    answer(&request(6, 3090, &[])).unwrap();
+    answer(&request(6, 3091, &[])).unwrap();
+}
+
+#[test]
+fn a_track_that_cannot_play_does_not_hide_the_next_one() {
+    let alac = alac_m4a(&[*b"alac"]);
+    let flac = include_bytes!("media/flac.mp4");
+    let sounds = [include_bytes!("media/mp3.mp4").as_slice(), include_bytes!("media/opus.mp4"), flac, include_bytes!("media/tone.mp4")].map(sound_track);
+    let firsts = sounds.iter().map(|track| without_samples(track)).chain([sound_track(&at_352800(flac))]);
+    open(&alac, 3100, 160).unwrap();
+    let expected = decode_all_audio(&alac, 3100, 0, 4096);
+    answer(&request(6, 3100, &[])).unwrap();
+    for (id, first) in (3101..).zip(firsts) {
+        let mixed = with_first_track(&alac, &first);
+        assert_eq!(open(&mixed, id, 160), Some([0, 0, 8_192_000, 1]), "{id}");
+        assert!(decode_all_audio(&mixed, id, 0, 4096) == expected, "{id}");
+        answer(&request(6, id, &[])).unwrap();
+    }
+    assert_eq!(open(&at_352800(flac), 3110, 160), Some([64, 48, 3_000_000, 0]));
+    answer(&request(6, 3110, &[])).unwrap();
+}
+
+#[test]
+fn an_alac_track_with_an_absurd_rate_does_not_open() {
     let mut data = alac_m4a(&[*b"alac"]);
     let cookie = data.windows(4).rposition(|window| window == b"alac").unwrap();
     data[cookie + 28..cookie + 32].copy_from_slice(&u32::MAX.to_be_bytes());
     let times = data.windows(4).rposition(|window| window == b"stts").unwrap();
     data[times + 16..times + 20].copy_from_slice(&0xa900_1000u32.to_be_bytes());
-    open(&data, 3068, 160).unwrap();
-    let reply = ask(&data, 3068, request(5, 3068, &[&100_000u64.to_le_bytes(), &4800u32.to_le_bytes()])).unwrap();
-    assert_eq!((word(&reply, 1), reply.len()), (1, 32));
-    answer(&request(6, 3068, &[])).unwrap();
+    assert!(open(&data, 3068, 160).is_none());
+    answer(&request(6, 3068, &[]));
 }
 
 #[test]
@@ -1040,4 +1191,39 @@ fn video_batches_match_through_flush_rewind_and_seek() {
         assert!(frame == bytes[i * frame.len()..(i + 1) * frame.len()]);
         answer(&request(6, id, &[]));
     }
+}
+
+#[test]
+fn damaged_videos_survive_jumps() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut below = |limit: usize| {
+        seed = (seed ^ seed << 13) ^ (seed ^ seed << 13) >> 7;
+        seed ^= seed << 17;
+        (seed % limit as u64) as usize
+    };
+    let clips = [&include_bytes!("media/open.mp4")[..], include_bytes!("media/pyramid.mp4"), include_bytes!("media/weighted.mp4")];
+    let (mut shown, mut refused) = (0, 0);
+    for round in 0..std::env::var("ROUNDS").map_or(240, |rounds| rounds.parse().unwrap()) {
+        let clip = clips[round % clips.len()];
+        let mut data = clip.to_vec();
+        let at = data.windows(4).position(|name| name == b"mdat").unwrap() + 4;
+        let end = data.windows(4).rposition(|name| name == b"moov").filter(|end| *end > at).unwrap_or(data.len()) - 4;
+        for _ in 0..1 + below(12) {
+            let place = at + below(end - at);
+            data[place] = below(256) as u8;
+        }
+        if open(&data, 900, 160).is_none() {
+            assert!(answer(&request(6, 900, &[])).is_some());
+            continue;
+        }
+        for _ in 0..12 {
+            match frames(&data, 900, below(2_200_000) as u64, 1 + below(4) as u32) {
+                Some((_, starts, _)) => shown += starts.len(),
+                None => refused += 1,
+            }
+        }
+        assert!(answer(&request(6, 900, &[])).is_some());
+    }
+    println!("{shown} pictures, {refused} refused jumps");
+    assert!(shown > 1_000);
 }

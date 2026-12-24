@@ -8,8 +8,21 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
+
 let package: Package
-if portableOnly {
+if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
+package = Package(
+    name: "InputView",
+    products: [.library(name: "ChatInputText", targets: ["ChatInputText"])],
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")],
+    targets: [
+        .target(name: "ChatInputText", dependencies: loom + [sharedCore]),
+        .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
+                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "JoinedTextTests.swift"]),
+    ])
+} else if portableOnly {
 package = Package(name: "InputView", targets: [
     .target(name: "InputView", path: "Sources/ChatInputText/Portable"),
     .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
@@ -31,17 +44,12 @@ package = Package(
     targets: [
         .target(
             name: "ChatInputText",
-            dependencies: [
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-                .product(name: "SharedCore", package: "SharedCore"),
-            ]),
+            dependencies: loom + [sharedCore]),
         .target(
             name: "InputView",
             dependencies: [
                 "ChatInputText",
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-                .product(name: "SharedCore", package: "SharedCore"),
-            ],
+            ] + loom + [sharedCore],
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(

@@ -91,7 +91,7 @@ final class ClientAvatars {
                 let inset = rect.width * CGFloat(plate.inset / plate.side), disc = rect.insetBy(dx: inset, dy: inset)
                 canvas.fill(disc, Radii(Double(disc.width) / 2), palette.ink(plate.color))
             }
-            return canvas.vector(vector, rect, current: screen.ink("accent"), tint: palette.ink(icon.tint.flatMap { ColorRef(string: $0) }))
+            return canvas.vector(vector, rect, current: screen.ink("accent"), tint: palette.ink(icon.tint))
         }
         let ink = screen.ink(isSelected ? "accentText" : "red")
         let label = screen.type.line(labels.text(mark), Face(family: Palette.system, size: 9, weight: 600), ink)

@@ -19,7 +19,5 @@ package struct GroupCallDredSettings: Equatable {
         return GroupCallDredSettings(fixedPacketLossPercent: loss, receiveEnabled: receiveEnabled)
     }
 
-    package var needsWeights: Bool {
-        return self.fixedPacketLossPercent > 0 || self.receiveEnabled
-    }
+    package var needsWeights: Bool { self.fixedPacketLossPercent > 0 || self.receiveEnabled }
 }

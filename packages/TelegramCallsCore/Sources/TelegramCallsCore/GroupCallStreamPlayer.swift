@@ -1,5 +1,5 @@
 import BroadcastPlayback
-import CallEngine
+import CallParts
 import Foundation
 import SwiftSignalKit
 import TelegramCore
@@ -86,9 +86,7 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
     private var hasPosition = false
     private var stopped = false
 
-    var networkState: Signal<GroupCallMedia.NetworkState, NoError> {
-        self.networkStateValue.get()
-    }
+    var networkState: Signal<GroupCallMedia.NetworkState, NoError> { self.networkStateValue.get() }
 
     init(account: Account, rejoin: @escaping () -> Void) {
         self.rejoin = rejoin
@@ -219,7 +217,7 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
     }
 
     private static func readPart(_ data: Data) -> (file: EngineTempBoxFile, duration: Double?, codecName: String?)? {
-        guard let slice = broadcastSlice(of: data) else { return nil }
+        guard let slice = CallPartHeader(data)?.slice else { return nil }
         let file = EngineTempBox.shared.tempFile(fileName: "part.mp4")
         guard (try? slice.write(to: URL(fileURLWithPath: file.path), options: .atomic)) != nil,
               let info = extractFFMpegMediaInfo(path: file.path),

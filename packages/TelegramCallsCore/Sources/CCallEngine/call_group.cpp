@@ -7,8 +7,9 @@
 #include "group/GroupInstanceCustomImpl.h"
 #include "group/GroupInstanceImpl.h"
 #include "group/GroupInstanceReferenceImpl.h"
-#include "macos/Sources/BroadcastMedia/BroadcastPartHeader.h"
 #include "platform/PlatformInterface.h"
+
+#include <cstring>
 
 namespace call_engine {
 
@@ -392,38 +393,28 @@ double call_engine_broadcast_now(void) {
     return Broadcast::now();
 }
 
-size_t call_engine_broadcast_describe_sound(const uint8_t *bytes, size_t count) {
-    const auto sound = readBroadcastSound(bytes, count, false);
-    if (!sound) {
-        return keepMade(std::nullopt);
-    }
-    auto text = std::to_string(sound->milliseconds);
-    for (const auto &[endpoint, channel] : sound->videoChannels) {
-        text += " " + std::to_string(channel) + " " + endpoint;
-    }
-    return keepMade(text);
-}
-
-bool call_engine_broadcast_find_slice(const uint8_t *bytes, size_t count, size_t *start, size_t *length) {
-    const auto header = broadcast_media::parsePartHeaderLayout(bytes, count);
-    if (!header || header->sliceOffset > count || header->sliceSize > count - header->sliceOffset) {
-        return false;
-    }
-    *start = header->sliceOffset;
-    *length = header->sliceSize;
-    return true;
-}
-
 void call_engine_broadcast_set_playing(CallEngineID group, bool isPlaying) {
     useBroadcast(group, [&](Broadcast &broadcast) { broadcast.setPlaying(isPlaying); });
 }
 
-void call_engine_broadcast_add_sound(CallEngineID group, int64_t timestamp, const uint8_t *bytes, size_t count) {
-    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addSound(timestamp, {bytes, bytes + count}); });
+void call_engine_broadcast_add_voice(CallEngineID group, uint32_t source, size_t start, const uint8_t *samples, size_t byteCount) {
+    std::vector<int16_t> values(byteCount / sizeof(int16_t));
+    if (!values.empty()) {
+        memcpy(values.data(), samples, values.size() * sizeof(int16_t));
+    }
+    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addVoice({source, start, std::move(values)}); });
 }
 
-void call_engine_broadcast_add_video(CallEngineID group, const char *endpoint, int64_t timestamp, const uint8_t *bytes, size_t count) {
-    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addVideo(endpoint, timestamp, {bytes, bytes + count}); });
+void call_engine_broadcast_add_sound(CallEngineID group, int64_t timestamp) {
+    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addSound(timestamp); });
+}
+
+void call_engine_broadcast_add_frame(CallEngineID group, int64_t microseconds, bool isKey, const uint8_t *bytes, size_t count) {
+    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addFrame({microseconds, isKey, {bytes, bytes + count}}); });
+}
+
+void call_engine_broadcast_add_film(CallEngineID group, const char *endpoint, int64_t timestamp, CallEngineFilm film) {
+    useBroadcast(group, [&](Broadcast &broadcast) { broadcast.addFilm(endpoint, timestamp, {film.codec, film.width, film.height, film.rotation, {}}); });
 }
 
 void call_engine_broadcast_play(CallEngineID group, int64_t timestamp, double time, int32_t offset) {

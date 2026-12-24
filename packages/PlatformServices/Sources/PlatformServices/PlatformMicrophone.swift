@@ -76,6 +76,7 @@ public final class HeadlessMicrophone: PlatformMicrophone {
 
 public final class HeadlessCaptureDevices: PlatformCaptureDevices {
     public var microphones: [PlatformCaptureInput]
+    public var cameras: [PlatformCaptureInput] = []
     public var isMicrophoneDenied = false
     public var sampleRate = 48000
     public private(set) var opened: [HeadlessMicrophone] = []
@@ -83,8 +84,8 @@ public final class HeadlessCaptureDevices: PlatformCaptureDevices {
 
     public init(microphones: [PlatformCaptureInput] = []) { self.microphones = microphones }
 
-    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { [] }
-    public var defaultCamera: PlatformCaptureInput? { nil }
+    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { cameras }
+    public var defaultCamera: PlatformCaptureInput? { cameras.first }
     public var defaultMicrophone: PlatformCaptureInput? { microphones.first }
     public var audioOutputs: [PlatformAudioOutput] { [] }
     public var defaultAudioOutputID: String { "" }

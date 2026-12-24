@@ -1,5 +1,8 @@
 import Foundation
 import LottieFrameStorage
+#if canImport(MacVideoPixels)
+import MacVideoPixels
+#endif
 import MediaDecodeXPC
 import ColorPalette
 
@@ -33,7 +36,7 @@ extension WebmExportReader {
             case .failed: return .failed
             }
         }, onAvailable: { source.setOnAvailable($0) }) { frame, width, height, stride in
-            MediaDecodePixels.webm(frame.pixelBuffer, width: width, height: height, bytesPerRow: stride, unpremultiply: unpremultiply)
+            frame.pixels.bgra(width: width, height: height, bytesPerRow: stride, unpremultiply: unpremultiply)
         }
     }
 }
@@ -215,7 +218,8 @@ public struct IsolatedVideoLoopState {
 }
 
 public func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: MediaDecodeTimestamp = .zero, filterFrames: ContentFilterVideoFrames?) -> MediaTrackFrame? {
-    let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: ContentFilter.current) ?? frame.pixelBuffer
+    guard let source = frame.pixels.native else { return nil }
+    let imageBuffer = filterFrames?.filtered(source, filter: ContentFilter.current) ?? source
     return frame.displaySample(pixelBuffer: imageBuffer, offset: offset).map {
         MediaTrackFrame(type: .video, sampleBuffer: $0, resetDecoder: false, decoded: true)
     }

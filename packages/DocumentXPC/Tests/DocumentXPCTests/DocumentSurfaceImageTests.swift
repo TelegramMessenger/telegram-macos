@@ -1,3 +1,4 @@
+import MacPixels
 import XCTest
 import AppKit
 import IOSurface
@@ -66,7 +67,7 @@ final class DocumentSurfaceImageTests: XCTestCase {
     func testIOSurfaceServicePixelsMatchUnchangedAppSnapshot() throws {
         guard let surface = DocumentLimits.makeSurface(width: 7, height: 3) else { throw XCTSkip("IOSurface allocation unavailable") }
         XCTAssertTrue(SurfaceBytes.write(Data(repeating: 97, count: surface.bytesPerRow * surface.height), to: surface, at: 0))
-        let snapshot = try XCTUnwrap(DocumentLimits.image(surface, colorSpace: CGColorSpaceCreateDeviceRGB()))
+        let snapshot = try XCTUnwrap(DocumentLimits.image(surface, colorSpace: .deviceRGB)?.cgImage)
         let borrowed = try XCTUnwrap(DocumentSurfaceImage.make(surface))
         XCTAssertEqual(snapshot.dataProvider?.data as Data?, borrowed.dataProvider?.data as Data?)
         XCTAssertTrue(SurfaceBytes.write(Data([1]), to: surface, at: 0))

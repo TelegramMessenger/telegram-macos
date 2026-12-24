@@ -23,7 +23,7 @@ private func makeChatInputWalletHooks() -> Any? {
             let transferAnimation: WalletSendTransferAnimation? = handlers.transferAnimation.map { transferAnimation in
                 return { (id: String, source: WalletSendTransferAnimationSource?) -> Bool in
                     return transferAnimation(id, source.flatMap { source in
-                        return source.window.map { ChatWalletTransferFlightSource(diamond: source.diamond, window: $0, center: source.center, width: source.width) }
+                        return source.flightDiamond.flatMap { diamond in source.window.map { ChatWalletTransferFlightSource(diamond: diamond, window: $0, center: source.center, width: source.width) } }
                     })
                 }
             }

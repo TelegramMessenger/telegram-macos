@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+@testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentIngressPerformanceTests: XCTestCase {

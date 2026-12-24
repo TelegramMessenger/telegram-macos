@@ -31,7 +31,7 @@ fn layout(store: &Store) -> Option<(Range<u64>, bool)> {
 
 pub fn inspect(store: &Store) -> Option<Vec<u8>> {
     let (data, streamable) = layout(store)?;
-    let mp4 = movie(store, &mut Default::default())?;
+    let mp4 = movie(store, &mut Default::default(), &mut Vec::new())?;
     let movie = &mp4.moov.mvhd;
     if mp4.is_truncated || mp4.moov.mvex.is_some() || movie.timescale == 0 || !(1..=2).contains(&mp4.moov.traks.len()) || mp4.tracks().len() != mp4.moov.traks.len() {
         return None;

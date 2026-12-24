@@ -3,6 +3,7 @@ import LoomUI
 import Foundation
 import SwiftSignalKit
 import InputView
+import MessageSelection
 
 public final class ChatTextLinkHover {
     private var range = NSRange(location: NSNotFound, length: 0)
@@ -111,16 +112,6 @@ public final class ChatTextLinkElement: PlatformAccessibilityNode {
 
 public enum ChatTextLinkGeometry {
     public static func frame(of range: NSRange, lines: [some PlatformTextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
-        var frame: CGRect?
-        for (line, origin) in zip(lines, origins) {
-            guard let part = range.intersection(line.stringRange), part.length > 0 else { continue }
-            let metrics = line.metrics
-            let start = line.offset(at: part.location)
-            let end = line.offset(at: NSMaxRange(part))
-            let rect = CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
-                              width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
-            frame = frame.map { $0.union(rect) } ?? rect
-        }
-        return frame
+        LaidOutLines(lines, origins: origins, lineHeight: lineHeight, length: 0).frame(of: range)
     }
 }

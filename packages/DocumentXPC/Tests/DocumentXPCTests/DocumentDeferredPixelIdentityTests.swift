@@ -1,9 +1,12 @@
+import PlatformServices
+import MacPixels
 import XCTest
 import AppKit
 import CommonCrypto
 import IOSurface
 import BoundedMemory
 import PlatformRasterMac
+@testable import DocumentServer
 @testable import DocumentXPC
 import DocumentNative
 
@@ -11,7 +14,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
     func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
         let helper = FakeDocumentHelper(), client = helper.client()
         let image = try makeTestImage(width: 71, height: 197)
-        let full = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let full = try XCTUnwrap(DocumentClient.surface(PlatformImage(image), space: .deviceRGB))
         let strip = try XCTUnwrap(DocumentLimits.makeSurface(width: image.width, height: 64))
         let remaining = DocumentLimits.maximumPendingBytes - full.allocationSize - strip.allocationSize
         XCTAssertTrue(client.requests.reserve(remaining + 1))
@@ -52,10 +55,10 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         transport.clear(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         transport.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let expected = try digest(prefix: "vision:71:41", context: transport)
-        XCTAssertEqual(DocumentDigest.pixels(image, prefix: "vision:71:41"), expected)
+        XCTAssertEqual(DocumentDigest.pixels(PlatformImage(image), prefix: "vision:71:41"), expected)
         let other = try XCTUnwrap(context(width: 72).makeImage())
-        XCTAssertNotEqual(expected, DocumentDigest.pixels(other, prefix: "vision:72:41"))
-        XCTAssertNotEqual(expected, DocumentDigest.pixels(image, prefix: "native-pixels:71:41"))
+        XCTAssertNotEqual(expected, DocumentDigest.pixels(PlatformImage(other), prefix: "vision:72:41"))
+        XCTAssertNotEqual(expected, DocumentDigest.pixels(PlatformImage(image), prefix: "native-pixels:71:41"))
     }
 
     func testCopyStagingStreamsTilesAndMatchesSixKDigestWithReusableScratch() throws {
@@ -85,21 +88,21 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         canonical.clear(CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
         canonical.draw(tall, in: CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
         let expectedTall = try digest(prefix: "vision:71:197", context: canonical)
-        XCTAssertEqual(DocumentDigest.pixels(tall, prefix: "vision:71:197"), expectedTall)
-        XCTAssertEqual(DocumentPixelLayout(tall)?.scratchBytes, NSRoundUpToMultipleOfPageSize(canonical.bytesPerRow * 64))
+        XCTAssertEqual(DocumentDigest.pixels(PlatformImage(tall), prefix: "vision:71:197"), expectedTall)
+        XCTAssertEqual(DocumentPixelLayout(PlatformImage(tall))?.scratchBytes, NSRoundUpToMultipleOfPageSize(canonical.bytesPerRow * 64))
 
         let sixK = try XCTUnwrap(context(width: 6000, height: 3375).makeImage())
         let sixKCanonical = try context(width: 6000, height: 3375)
         sixKCanonical.clear(CGRect(x: 0, y: 0, width: sixK.width, height: sixK.height))
         sixKCanonical.draw(sixK, in: CGRect(x: 0, y: 0, width: sixK.width, height: sixK.height))
-        XCTAssertEqual(DocumentDigest.pixels(sixK, prefix: "vision:6000:3375"), try digest(prefix: "vision:6000:3375", context: sixKCanonical))
+        XCTAssertEqual(DocumentDigest.pixels(PlatformImage(sixK), prefix: "vision:6000:3375"), try digest(prefix: "vision:6000:3375", context: sixKCanonical))
     }
 
     func testPixelInitializationChannelOrderAndStaging() throws {
         for bgra in [false, true] {
             let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
             let c = try XCTUnwrap(CGContext(data: nil, width: 71, height: 15, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info))
-            XCTAssertEqual(DocumentClient.surface(try XCTUnwrap(c.makeImage()), space: CGColorSpaceCreateDeviceRGB())?.pixelFormat, bgra ? 0x42475241 : 0x52474241)
+            XCTAssertEqual(DocumentClient.surface(PlatformImage(try XCTUnwrap(c.makeImage())), space: .deviceRGB)?.pixelFormat, bgra ? 0x42475241 : 0x52474241)
         }
         for width in [1, 127, 300] {
             let height = 15
@@ -107,7 +110,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
                 c.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.1, alpha: 0.25))
                 c.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
             }
-            let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+            let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(image), space: .deviceRGB))
             let row = surface.bytesPerRow, allocation = surface.allocationSize
             let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
@@ -122,8 +125,8 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
             let profile = try [UInt8](XCTUnwrap(space.copyICCData()) as Data)
             var expected = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
             CC_SHA256(profile, CC_LONG(profile.count), &expected)
-            DocumentReceivedPDFWire.testDisplayColorSpace = { space }
-            defer { DocumentReceivedPDFWire.testDisplayColorSpace = nil }
+            MacDisplayProfile.testColorSpace = { space }
+            defer { MacDisplayProfile.testColorSpace = nil }
             let image = try makeTestImage(width: 16, height: 12, space: space)
             let page = try XCTUnwrap(DocumentReceivedPDFWire.encodeSurface(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 16, height: 12)), image: image))
             XCTAssertEqual(page.metadata[24 ..< 28], Data(repeating: 255, count: 4))

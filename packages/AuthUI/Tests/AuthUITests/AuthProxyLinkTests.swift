@@ -1,6 +1,6 @@
 import XCTest
 import InputDataUI
-import LoomAppKit
+import AppKit
 import LoomCore
 import TelegramCore
 @testable import AuthUI
@@ -12,7 +12,7 @@ final class AuthProxyLinkTests: XCTestCase {
         defer { LoomAsk.presentProvider = previous }
         var replies: [(Value) -> Void] = []
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         let server = ProxyServerSettings(host: "proxy.example", port: 1080, connection: .socks5(username: nil, password: nil))
 
         var connected = 0

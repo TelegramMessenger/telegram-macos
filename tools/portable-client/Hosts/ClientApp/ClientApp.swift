@@ -7,6 +7,7 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientApp {
     static let version = "12.0"
@@ -256,7 +257,7 @@ final class ClientApp {
     private func follow(_ route: ClientRoute) {
         switch route {
         case .web, .unsupported, .rejected: break
-        case .chat, .share, .invite, .folder, .proxy:
+        case .chat, .share, .invite, .folder, .call, .proxy:
             sheet.close()
             main?.stopFollowing()
         }
@@ -268,7 +269,8 @@ final class ClientApp {
         case let .share(text) where main != nil: main?.share(text)
         case let .invite(hash) where main != nil: main?.join(hash)
         case let .folder(slug) where main != nil: main?.addFolder(slug)
-        case .chat, .invite, .share, .folder: waiting.append(route)
+        case let .call(slug) where main != nil: main?.calls.offer(slug)
+        case .chat, .invite, .share, .folder, .call: waiting.append(route)
         case .unsupported: refuse()
         case .rejected: ask(ClientDialog(text: strings.localized("InAppLinks.InvalidWalletLink"), single: true)) { _ in }
         }
@@ -360,18 +362,20 @@ final class ClientApp {
         unfold()
     }
 
-    private func offer(_ reactions: [Value]) {
+    private func offer(_ reactions: [Value]) { place(reactionBar(reactions) { [weak self] in _ = self?.handle("reactionPick", [.string($0)]) }, "reactions") }
+
+    func reactionBar(_ reactions: [Value], _ pick: @escaping (String) -> Void) -> Screen? {
         let keys = reactions.compactMap { $0.fields?["key"]?.asString }
         let bar = keys.isEmpty ? nil : try? screen("chat.reactions.bar", background: "#00000000", state: ["items": .list(reactions), "size": [260, 60], "glass": true, "lite": true, "bubble": false, "frostColor": "vibrant", "dark": .bool(Screen.theme == "Night")], libraries: { _ in })
         bar?.emitted = { [weak self] name, arguments in
-            if name == "add", let key = arguments.first?.asString, keys.contains(key) { self?.handle("reactionPick", [.string(key)]) }
+            if name == "add", let key = arguments.first?.asString, keys.contains(key) { pick(key) } else if name == "expand" { self?.main?.pages.unavailable() }
             return true
         }
         bar?.draw { [weak self, weak bar] name, canvas, rect in
-            let key = String(name.dropFirst(15)), glyph = ClientReactions.reaction(key).map(ClientReactions.glyph) ?? ""
+            let key = String(name.dropFirst(15)), glyph = ReactionRules.reaction(key).map(ReactionRules.glyph) ?? ""
             return name.hasPrefix("reactions:item:") && self?.main?.media.draw("chat-reaction-emoji:" + (glyph.isEmpty ? key.replacingOccurrences(of: "custom:", with: "") : glyph), canvas, rect.insetBy(dx: 5, dy: 4), on: bar) == true
         }
-        place(bar, "reactions")
+        return bar
     }
 
     private func unfold() { window?.show(["menu": levels.last.map { .list(ClientMenus.shown($0, back: levels.count > 1 ? strings.localized("Navigation.back") : nil)) } ?? .null]) }

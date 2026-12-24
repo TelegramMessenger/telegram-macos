@@ -27,16 +27,6 @@ func giftPurchaseMessage(_ message: Updated_ChatTextInputState?) -> (String?, [M
     return (message.string, entities.isEmpty ? nil : entities)
 }
 
-func starGiftOriginalDetailsRemovalOutcome(_ removal: Signal<Never, DropStarGiftOriginalDetailsError>) -> Signal<Bool, NoError> {
-    return (removal
-    |> map { _ -> Bool in }
-    |> then(.single(true))
-    |> `catch` { _ -> Signal<Bool, NoError> in
-        return .single(false)
-    }
-    |> deliverOnMainQueue)
-}
-
 extension StarGiftNftSource {
     var screenPresentation: (mode: String, analytics: AnalyticsScreen) {
         switch self {

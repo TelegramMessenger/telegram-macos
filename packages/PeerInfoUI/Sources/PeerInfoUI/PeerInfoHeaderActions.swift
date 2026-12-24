@@ -5,6 +5,7 @@ import FeatureNavigation
 import InAppSettings
 import InputDataUI
 import LoomCore
+import PeerInfoHeaderActions
 import PlatformServices
 import LoomUI
 import Postbox
@@ -14,101 +15,25 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-struct PeerInfoHeaderEffect {
-    let run: () -> Void
-    var pending: PeerInfoHeaderPendingAction? = nil
-}
-
-struct PeerInfoHeaderActionSet {
-    static let empty = PeerInfoHeaderActionSet(buttons: [], effects: [:], tileHeight: nil, accent: "")
-
-    let buttons: [LoomRecord]
-    let effects: [String: PeerInfoHeaderEffect]
-    let tileHeight: Value?
-    let accent: String
-    var folders: Signal<[PeerFolderChoice], NoError>? = nil
-    var sharing: ((String, Bool?) -> Void)? = nil
-
-    func effect(_ entry: LoomRecord?) -> PeerInfoHeaderEffect? { entry?["action"]?.asString.flatMap { effects[$0] } }
-}
-
 final class PeerInfoPageHeaderActions {
-    private var folders: [PeerFolderChoice] = []
-    private var actions = PeerInfoHeaderActionSet.empty
     private var analytics: AnalyticsScreen = .peerInfo
-    private var menu: [(PeerInfoHeaderEffect?, AnalyticsMenuItems.PeerInfoMore?)]?
-    private var confirmed: (index: Int, action: PeerInfoHeaderPendingAction)?
     private let works = PeerInfoWorks()
+    private lazy var state = PeerInfoHeaderActionState(perform: works.perform, wait: works.wait, cancel: works.cancelAll, opened: { [weak self] in
+        let via: AnalyticsValues.Via = Platform.current.input.nativeEvent?.type == .rightMouseDown ? .rightClick : .click
+        Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.analytics ?? .peerInfo, via: via))
+    }, selected: { [weak self] name in
+        if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.analytics ?? .peerInfo)) }
+    })
 
     func record(_ header: PeerInfoPageHeaderRow) -> Value {
-        let layout = header.layout
-        actions = header.headerActions
-        analytics = layout["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:)) ?? .peerInfo
-        return .record([
-            "buttons": .list(actions.buttons.map(Value.record)), "columnWidth": layout["column"] ?? .null,
-            "ink": layout["actionInk"] ?? .null, "accent": .string(actions.accent)
-        ])
+        analytics = header.layout["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:)) ?? .peerInfo
+        return state.record(header.headerActions, layout: header.layout, profile: header.headerProfile)
     }
-
-    func cancelPending() { works.cancelAll() }
-    func clear() { actions = .empty }
-    private func button(_ index: Int) -> LoomRecord? { actions.buttons.indices.contains(index) ? actions.buttons[index] : nil }
-
-    func sharing(_ args: [Value]) {
-        guard args.count == 2, let peer = args[0].asString else { return }
-        if case let .bool(enabled) = args[1] { actions.sharing?(peer, enabled) }
-        else if args[1] == .null { actions.sharing?(peer, nil) }
-    }
-
-    func menuOpened(_ args: [Value]) {
-        guard let index = args.first?.asInt, let button = self.button(index) else { return }
-        self.menu = (button["subItems"]?.asList ?? []).map { value in
-            guard case let .record(item) = value else { return (nil, nil) }
-            return (self.actions.effect(item), item["analytics"]?.asString.flatMap(AnalyticsMenuItems.PeerInfoMore.init(rawValue:)))
-        }
-        let via: AnalyticsValues.Via = Platform.current.input.nativeEvent?.type == .rightMouseDown ? .rightClick : .click
-        Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self.analytics, via: via))
-    }
-
-    func request(_ name: String, _ args: [Value], _ call: LoomCall) {
-        switch name {
-        case "headerFolders":
-            guard let signal = actions.folders else { return call.reply(.list([])) }
-            _ = (signal |> deliverOnMainQueue).start(next: { [weak self] choices in
-                self?.folders = choices
-                call.reply(.list(choices.map { .record(["title": .string($0.title), "included": .bool($0.included), "enabled": .bool($0.enabled)]) }))
-            })
-        case "headerFolderPick":
-            if let i = args.first?.asInt, folders.indices.contains(i) { folders[i].pick() }
-            folders = []
-            call.reply(.null)
-        case "headerTap":
-            guard let index = args.first?.asInt, let effect = self.actions.effect(self.button(index)) else { return call.reply(.null) }
-            self.works.perform(call) { effect.run() }
-        case "headerWait":
-            works.wait(call, args.first?.asInt)
-        case "confirmAction":
-            guard let index = args.first?.asInt, let pending = actions.effect(button(index))?.pending else { return call.reply(.bool(false)) }
-            self.confirmed = nil
-            pending.confirm { [weak self] confirmed in
-                if confirmed { self?.confirmed = (index, pending) }
-                call.reply(.bool(confirmed))
-            }
-        case "runAction":
-            guard let index = args.first?.asInt, let confirmed = self.confirmed, confirmed.index == index else {
-                return call.fail(.string("failed"))
-            }
-            self.confirmed = nil
-            call.complete(confirmed.action.run())
-        case "headerPick":
-            guard let row = args.first?.asInt, let menu = self.menu, menu.indices.contains(row) else { return call.reply(.null) }
-            let (effect, event) = menu[row]
-            self.menu = nil
-            if let event { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self.analytics)) }
-            self.works.perform(call) { effect?.run() }
-        default: call.reply(.null)
-        }
-    }
+    func cancelPending() { state.cancelPending() }
+    func clear() { state.clear() }
+    func sharing(_ args: [Value]) { state.sharing(args) }
+    func menuOpened(_ args: [Value]) { state.menuOpened(args) }
+    func request(_ name: String, _ args: [Value], _ call: LoomCall) { state.request(name, args, call) }
 }
 
 func peerInfoHeaderActions<Context: AccountContextProtocol>(
@@ -210,10 +135,10 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         if id == "blockUser" || id == "blockBot", let user, let userArguments {
             let blocked = action["targetBlocked"] == .bool(true)
             let bot = id == "blockBot"
-            let pending = PeerInfoHeaderPendingAction(confirm: { userArguments.confirmBlocked(peer: user, blocked, $0) }, run: {
+            let pending = PeerInfoHeaderPendingAction(confirm: { userArguments.confirmBlocked(peer: user, blocked, $0) }, run: { call in
                 let request = userArguments.blockedRequest(peer: user, blocked)
                 userArguments.openRestartedBot(peer: user, blocked, bot)
-                return request
+                call.complete(request)
             })
             return PeerInfoHeaderEffect(run: { userArguments.updateBlocked(peer: user, blocked, bot) }, pending: pending)
         }
@@ -271,8 +196,12 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     guard runtime.handle("buttons", [.record(input)]), case let .record(result)? = runtime.value(of: "result") else { return .empty }
     var buttons: [LoomRecord] = []
     for case let .record(button) in result["buttons"]?.asList ?? [] { buttons.append(button) }
+    let folderSignal: Signal<[PeerFolderChoice], NoError>? = contactMenu ? user.flatMap { AppActions.perform(.featurePeerFolders, context, $0) } : nil
+    let folders: ((@escaping ([PeerInfoHeaderFolder]) -> Void) -> Void)? = folderSignal.map { signal in
+        { reply in _ = (signal |> deliverOnMainQueue).start(next: reply) }
+    }
     return PeerInfoHeaderActionSet(buttons: buttons, effects: effects, tileHeight: result["tileH"] == .null ? nil : result["tileH"],
-                                   accent: accent, folders: contactMenu ? user.flatMap { AppActions.perform(.featurePeerFolders, context, $0) } : nil, sharing: { peer, enabled in
+                                   accent: accent, folders: folders, sharing: { peer, enabled in
         guard let user, let userArguments, peer == String(user.id.toInt64()) else { return }
         if let enabled { userArguments.toggleCopyProtection(enabled) }
         else { AppActions.perform(.peerInfoShowDisableSharingModal, context, (user.id, userArguments.toggleCopyProtection)) }

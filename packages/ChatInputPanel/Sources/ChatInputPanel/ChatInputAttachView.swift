@@ -229,7 +229,6 @@ final class ChatInputAttachModel {
     let icon, ai: ChatInputPartScreen
     let width: CGFloat
     var onMorphHoldChange: ((Bool) -> Void)?
-    private(set) var isAIVisible = false
     private let glassDrag = ChatInputGlassDrag()
 
     var isHidden = false
@@ -256,7 +255,7 @@ final class ChatInputAttachModel {
             }
         }
         ai.onEvent = { [weak self] name, _ in
-            guard let self, isAIVisible, name == "partTap" else { return }
+            guard let self, name == "partTap" else { return }
             self.chatInteraction.openAIEditor(morphRegion: { [weak self] in self?.ai.buttonMorphRegion() })
         }
     }
@@ -288,12 +287,6 @@ final class ChatInputAttachModel {
         guard let anchor = region?.view ?? icon.menuView,
               let event = icon.pressEvent(rect: region?.rect ?? anchor.bounds, acceptsClick: acceptsCurrentClick) else { return }
         LoomMenuHost.present(menu, event: event, for: anchor)
-    }
-
-    func setAI(visible: Bool, transition: ContainedViewLayoutTransition) {
-        guard visible != isAIVisible else { return }
-        isAIVisible = visible
-        ai.handle("update", [["role": "ai", "off": .bool(!visible), "anim": .bool(transition.isAnimated)]])
     }
 
     func setGlassPress(_ press: @escaping ChatInputGlassPress) {

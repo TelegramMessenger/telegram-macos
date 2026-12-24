@@ -122,6 +122,7 @@ enum DesktopClipboardFormat {
 
     static func charset(_ format: String) -> String.Encoding? {
         let key = normalized(format)
+        if key == "string" { return .isoLatin1 }
         guard key.hasPrefix("text/plain;") || key.hasPrefix("text/html;") else { return nil }
         return charsets.first { key.hasSuffix(";charset=" + $0.0) }?.1
     }
@@ -143,7 +144,7 @@ enum DesktopClipboardFormat {
             return String(data: data, encoding: .utf16)
         }
         let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-        return String(data: data[..<end], encoding: format == "STRING" ? .isoLatin1 : .utf8)
+        return String(data: data[..<end], encoding: .utf8)
     }
 
     private static func privateFormat(_ type: PlatformPasteboardType) -> [String] {

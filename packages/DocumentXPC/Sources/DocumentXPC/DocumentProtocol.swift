@@ -1,5 +1,6 @@
 import Foundation
 import DocumentMessages
+import PlatformServices
 @_exported import DocumentRecords
 
 extension DocumentLimits {
@@ -51,6 +52,11 @@ public enum DocumentWire {
 
 public struct DocumentPDFPage {
     public let imageSize: CGSize
-    public let image: DocumentPixelImage
+    public let raster: PlatformImage
     public let pageCount: Int
+
+    init?(imageSize: CGSize, raster: PlatformImage?, pageCount: Int) {
+        guard let raster, raster.isDrawable else { return nil }
+        (self.imageSize, self.raster, self.pageCount) = (imageSize, raster, pageCount)
+    }
 }

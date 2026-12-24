@@ -211,7 +211,7 @@ struct EditImageCanvasSelection {
         case let .shape(shape):
             return resizeHandles(size: shape.size)
         case let .bubble(bubble):
-            return resizeHandles(size: bubble.size) + [(.tail, placement.tailHandle(bubble.size, tail: bubble.tailPosition))]
+            return resizeHandles(size: bubble.size) + [(.tail, placement.tailHandle(bubble.size, tail: bubble.tailPosition, mirrored: entity.mirrored))]
         }
     }
 

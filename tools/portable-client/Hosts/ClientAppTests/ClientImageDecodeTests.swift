@@ -54,5 +54,18 @@ final class ClientImageDecodeTests: XCTestCase {
             }
         }
     }
+
+    func testIsolatedCodeReading() throws {
+        let backend = ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode), done = expectation(description: "codes")
+        let picture = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAFcAAABXAQAAAABZs+TBAAAA0ElEQVR42s2TIQ7CQBRE50MTIATQJBB6BRyOOs7DBShcgHAB7oFFrcRhaYLA8qu2SdtBEVT/GhIY9cVk/7ydXSHeYgsf/WoGn0DqSmBWN/uFJZM4pXnmOc6LTLtfyCYuDniWGdfZyAe41m5icYEklSRpsOdn2ReVBLgoqwiLuNETAZ1pXswyo/cIQ7hhp8+et3bNqz2KnTbnEQLIr5Pj6XGze/ftGrR71wQHBHrHZazeZAcANxh5mh7R7sZ8q8oy5V2dlZkSaTLdzgP380d/8AUNE15q9zuyHwAAAABJRU5ErkJggg=="))
+        var result: Result<[PlatformQRCode], IsolatedServiceError>?
+        ImageDecodeIsolatedClient(service: { service }).qrCodes(in: picture) {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 12)
+        XCTAssertEqual(try XCTUnwrap(result).get().map(\.text), ["t.me/telegram"])
+    }
 }
 #endif

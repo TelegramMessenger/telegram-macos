@@ -53,6 +53,7 @@ func invalid(text, limit) {
 func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(tasks, task => task.enabled && invalid(task.text, data.taskTextLimit)), "id")
 func canSave() = data.ready && any(tasks, task => task.enabled) && count(invalidFields()) == 0
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": tasks, "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
+func hasDraft() = data.ready && (checklistTitle != (data.title ?? "") || filter(map(tasks, "text"), text => text != "") != map(data.tasks, "text"))
 func savedTodo(replacement) {
     let rewritten = data.mode == "create" ? replacement : nil
     return [
@@ -237,8 +238,14 @@ on saveDraft(replacement) {
 on close() {
     pendingRewrite = nil
     ui.publish(nil)
-    ui.done()
+    if hasDraft() {
+        ui.confirm("discardConfirmed", nil, l10n("Chat.Edit.Cancel.Text"), l10n("Alert.Discard"), false, l10n("Alert.NO"))
+    } else {
+        ui.done()
+    }
 }
+
+on discardConfirmed() { ui.done() }
 
 component TaskInput(task) {
     let trail = 47 + (premium ? 24 : 0)

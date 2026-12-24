@@ -83,4 +83,34 @@ final class QRCodeEncoderTests: XCTestCase {
             XCTAssertEqual(modules.reduce(14_695_981_039_346_656_037) { ($0 ^ ($1 ? 1 : 0)) &* 1_099_511_628_211 }, digest, "\(correction)")
         }
     }
+
+    private func mixedText(_ length: Int) -> String {
+        let parts = ["0123456789012345678", "HTTPS://T.ME/ADDSTICKERS/", "https://t.me/addlist/Zq_x-7?a=b&c=d"]
+        var text = "", index = 0
+        while text.count < length {
+            text += parts[index % 3] + String(index)
+            index += 1
+        }
+        return String(text.prefix(length))
+    }
+
+    func testLargeCodesOfMixedTextStayTheSame() throws {
+        let checked: [(Int, [Int], [UInt64])] = [
+            (700, [81, 93, 109, 121], [0xcbb779771595b88e, 0x2ea84cd9a188b0cb, 0xd70a17d70ffbc3e7, 0xdf4720cbd3fce46d]),
+            (1000, [97, 109, 129, 145], [0x3323edaab0416b01, 0x4cdeeb560119e1d5, 0xb4584e38bfcb5898, 0x1306745619532008]),
+            (1270, [109, 121, 145, 161], [0x48addfe5864decad, 0x1c0d6c6b9d9390c9, 0x722aa8db0d2d4c3a, 0xfa348a649d5657fa]),
+        ]
+        for (length, sizes, digests) in checked {
+            let text = mixedText(length)
+            for (index, correction) in QRCodeEncoder.Correction.allCases.enumerated() {
+                let code = try XCTUnwrap(QRCodeEncoder(text, correction: correction))
+                XCTAssertEqual(code.size, sizes[index], "\(length) \(correction)")
+                var digest: UInt64 = 14_695_981_039_346_656_037
+                for y in 0 ..< code.size {
+                    for x in 0 ..< code.size { digest = (digest ^ (code[x, y] ? 1 : 0)) &* 1_099_511_628_211 }
+                }
+                XCTAssertEqual(digest, digests[index], "\(length) \(correction)")
+            }
+        }
+    }
 }

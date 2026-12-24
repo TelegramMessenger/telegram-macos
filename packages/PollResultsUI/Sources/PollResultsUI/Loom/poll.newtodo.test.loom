@@ -148,3 +148,55 @@ test "append validates only new tasks when a read-only item exceeds the local li
     handle("returnPressed")
     expectCall("messages.updateChecklist", args: ["123", 42, true, ["title": "Packing", "titleEntities": [], "tasks": [["text": "Water", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true, "collection": "history"]], count: 1)
 }
+
+test "an empty new checklist closes without asking" {
+    handle("close")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a started checklist asks before discarding" {
+    handle("input", args: ["task.1", "Pack", []])
+    handle("close")
+    expectCall("ui.confirm", args: ["discardConfirmed", nil, "Are you sure you want to discard all changes?", "Discard", false, "No"], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discardConfirmed")
+    expectCall("ui.done", count: 1)
+}
+
+test "an edited checklist asks only when its text differs from the original" {
+    set(data: ["ready": false], original: ["mode": "edit", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
+    handle("change", args: ["premium"])
+    handle("addTask")
+    handle("close")
+    expectCall("ui.done", count: 1)
+    handle("input", args: ["task.2", "Train tickets", []])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    handle("input", args: ["task.2", "Tickets", []])
+    handle("close")
+    expectCall("ui.done", count: 2)
+    handle("removeTask", args: ["task.2"])
+    handle("close")
+    expectCall("ui.confirm", count: 2)
+    expectCall("ui.done", count: 2)
+}
+
+test "a changed checklist title alone asks before discarding" {
+    set(data: ["ready": false], original: ["mode": "edit", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
+    handle("change", args: ["premium"])
+    handle("input", args: ["title", "Journey", []])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "adding tasks to a checklist asks only when a new task has text" {
+    set(data: ["ready": false], original: ["mode": "append", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
+    handle("change", args: ["premium"])
+    handle("close")
+    expectCall("ui.done", count: 1)
+    handle("input", args: ["task.2", "Tickets", []])
+    handle("close")
+    expectCall("ui.confirm", count: 1)
+}

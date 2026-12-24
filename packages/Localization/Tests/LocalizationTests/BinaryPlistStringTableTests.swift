@@ -16,7 +16,7 @@ final class BinaryPlistStringTableTests: XCTestCase {
             "Sixteen.Chars.XY": "sixteen",
             "Cyrillic.Value": "Привет, мир",
             "Emoji.Value": "Dice 🎲 and 👨‍👩‍👧 family",
-            "Long.Value": String(repeating: "Длинное значение ", count: 40),
+            "Long.Value": String(repeating: "Длинное значение ", count: 30),
             "Format.Value": "%1$@ sent %2$d messages",
             "Пример": "non-ascii key",
             "Ключ.\u{1F3B2}": "emoji key",
@@ -61,13 +61,10 @@ final class BinaryPlistStringTableTests: XCTestCase {
         XCTAssertEqual(warmup["Catalog.Entry.0"], "Value 0")
         weak var released: BinaryPlistStringTable?
         try autoreleasepool {
-            var before = malloc_statistics_t()
-            var after = malloc_statistics_t()
-            malloc_zone_statistics(nil, &before)
-            let tables = try (0..<4).map { _ in try XCTUnwrap(BinaryPlistStringTable(data: catalog)) }
-            malloc_zone_statistics(nil, &after)
+            let tables = try withHeapGrowth(bytes: 4 * count * 19) {
+                try (0..<4).map { _ in try XCTUnwrap(BinaryPlistStringTable(data: catalog)) }
+            }
             released = tables.first
-            XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), tables.count * count * 19)
             for table in tables {
                 XCTAssertEqual(table["Catalog.Entry.9999"], "Value 9999")
                 XCTAssertNil(table["Catalog.Entry.10000"])

@@ -62,24 +62,8 @@ class MTElementWidthCalculator {
     // MARK: - Space Width Measurement
 
     /// Get width of explicit spacing command
-    func measureSpace(_ spaceType: MTMathAtomType) -> CGFloat {
-        guard let mathTable = font.mathTable else { return 0 }
-        let muUnit = mathTable.muUnit
-
-        // Note: These are the explicit spacing commands in LaTeX
-        // \, = thin space (3mu)
-        // \: = medium space (4mu)
-        // \; = thick space (5mu)
-        // \quad = 1em
-        // \qquad = 2em
-
-        switch spaceType {
-        case .space:
-            // Default space - context dependent
-            // For now, use thin space
-            return muUnit * 3
-        default:
-            return 0
-        }
+    func measureSpace(_ atom: MTMathAtom) -> CGFloat {
+        guard let mathTable = font.mathTable, let space = atom as? MTMathSpace else { return 0 }
+        return space.space * mathTable.muUnit
     }
 }

@@ -73,9 +73,10 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         CGPoint(x: spot.point.x, y: spot.point.y + CGFloat(3.0 * sin(time * 0.35 + spot.hash * 2.0 * .pi)))
     }
 
-    private static func symbolPose(hash h: Double) -> (side: Double, degrees: Double) {
-        let h5 = qrStudioFract(h * 41.9)
-        return (21.0 * (0.55 + 0.75 * h5 * h5), (qrStudioFract(h * 7.31) - 0.5) * 70.0)
+    private static func symbolPose(hash h: Double, time: Double) -> (side: Double, degrees: Double, twinkle: Double, opacity: Double) {
+        let h2 = qrStudioFract(h * 7.31), h5 = qrStudioFract(h * 41.9)
+        let twinkle = pow(0.5 + 0.5 * sin(time * (0.35 + 0.55 * h2) + h * 6.283), 2.0)
+        return (21.0 * (0.55 + 0.75 * h5 * h5), (h2 - 0.5) * 70.0, twinkle, 0.55 + 0.45 * twinkle)
     }
 
     private static func symbolPosition(for cell: QrStudioLattice.Cell, spots: [Spot]) -> CGPoint? {
@@ -92,8 +93,8 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         }
         for cell in symbols.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin, drift: drift, tilt: tilt) {
             guard let raw = symbolPosition(for: cell, spots: spots) else { continue }
-            let pose = symbolPose(hash: cell.hash)
-            items.append(QrStudioExportPatternItem(content: .symbol, point: raw, side: CGFloat(pose.side), degrees: pose.degrees, hash: cell.hash))
+            let pose = symbolPose(hash: cell.hash, time: 0.0)
+            items.append(QrStudioExportPatternItem(content: .symbol, point: raw, side: CGFloat(pose.side * (1.0 + 0.1 * pose.twinkle)), degrees: pose.degrees, hash: cell.hash, opacity: pose.opacity))
         }
         return items
     }
@@ -196,19 +197,18 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
                 let (point, k) = squeeze.apply(raw)
                 let alpha = squeeze.alpha(k), enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
                 guard alpha > 0.0, enter > 0.01 else { continue }
-                let h = cell.hash, h2 = qrStudioFract(h * 7.31), pose = Self.symbolPose(hash: h)
+                let pose = Self.symbolPose(hash: cell.hash, time: shaderTime)
                 let baseSide = pose.side * Double(k) * enter
-                let twinkle = pow(0.5 + 0.5 * sin(shaderTime * (0.35 + 0.55 * h2) + h * 6.283), 2.0)
                 let across = Double(point.x / size.width) * 0.55 + Double(point.y / size.height) * 0.45
                 let band = strength * exp(-pow((across - bandAt) / 0.11, 2.0))
                 let shine = min(1.0, band + QrStudioReveal.flash(point, center: self.revealCenter, since: shaderSince))
-                let scale = CGFloat(baseSide * (1.0 + 0.35 * shine + 0.1 * twinkle)) / Self.symbolSide
+                let scale = CGFloat(baseSide * (1.0 + 0.35 * shine + 0.1 * pose.twinkle)) / Self.symbolSide
                 let transform = qrStudioSpriteTransform(scale: scale, degrees: pose.degrees)
 
                 let node = self.symbolNode(for: cell.key)
                 node.isUsed = true
                 node.layer.position = point
-                node.layer.opacity = Float(alpha * (0.55 + 0.45 * twinkle) * 0.42)
+                node.layer.opacity = Float(alpha * pose.opacity * 0.42)
                 node.layer.setAffineTransform(transform)
 
                 let light = shine * alpha * 0.85

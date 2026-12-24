@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors; import PlatformServices
 import LoomUI
 import InputDataUI
 @testable import AIAssistantUI

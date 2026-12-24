@@ -48,16 +48,16 @@ enum WritingSystem: Hashable {
         }
     }
 
-    func languages(of words: [String]) -> [String: Double] {
+    func languages(of words: [String]) -> [(language: String, value: Double)] {
         switch self {
         case .latin: return LanguageModel.latin.probabilities(of: words)
         case .cyrillic: return LanguageModel.cyrillic.probabilities(of: words)
         case .arabic: return LanguageModel.arabic.probabilities(of: words)
         case .devanagari: return LanguageModel.devanagari.probabilities(of: words)
-        case .han: return HanCharacters.probabilities(of: words)
-        case .kana: return ["ja": 1]
-        case .bopomofo: return ["zh-Hant": 1]
-        case let .single(language): return [language: words.joined().unicodeScalars.count > 1 ? 1 : 0.6]
+        case .han: return HanCharacters.probabilities(of: words).map { ($0.key, $0.value) }
+        case .kana: return [("ja", 1)]
+        case .bopomofo: return [("zh-Hant", 1)]
+        case let .single(language): return [(language, words.joined().unicodeScalars.count > 1 ? 1 : 0.6)]
         }
     }
 }

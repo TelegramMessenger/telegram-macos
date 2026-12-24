@@ -1,3 +1,5 @@
+import PlatformServices
+import MacPixels
 import XCTest
 import AppKit
 import BoundedMemory
@@ -148,7 +150,7 @@ extension XCTestCase {
     }
 
     func bitmap(_ surface: IOSurface) throws -> CGContext {
-        try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: DocumentLimits.layout(of: surface).info))
+        try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (surface.pixelFormat == 0x42475241 ? MacRasterLayout.bgra : .rgba).info))
     }
 
     @discardableResult
@@ -170,7 +172,7 @@ extension XCTestCase {
 extension DocumentImageImport where Image == NSImage {
     convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient) {
         self.init(faviconSize: faviconSize, scale: scale, allowSVG: allowSVG, client: client) { value in
-            value.makeImage().map { NSImage(cgImage: $0, size: value.size) }
+            (value.makeImage()?.cgImage).map { NSImage(cgImage: $0, size: value.size) }
         }
     }
 }
@@ -194,4 +196,20 @@ extension DocumentMarkdownText.Component {
         case nil: return nil
         }
     }
+}
+
+extension DocumentClient {
+    @discardableResult
+    func recognize(image: CGImage, mode: DocumentRecognitionMode, progress: ((Double) -> Void)? = nil, completion: @escaping ([DocumentRecognition]?) -> Void) -> DocumentCancellation {
+        recognize(image: PlatformImage(image), mode: mode, progress: progress, completion: completion)
+    }
+
+    @discardableResult
+    func liftSubject(image: CGImage, point: CGPoint?, completion: @escaping (DocumentLiftedSubject?) -> Void) -> DocumentCancellation {
+        liftSubject(image: PlatformImage(image), point: point, completion: completion)
+    }
+}
+
+extension DocumentImagePreview {
+    init?(image: CGImage, size: CGSize) { self.init(image: PlatformImage(image), size: size) }
 }
