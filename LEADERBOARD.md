@@ -140,11 +140,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 101 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
 | 102 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
 | 103 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
-| 104 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
-| 105 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
-| 106 | [@Kapuletti27](https://github.com/Kapuletti27) | 116 | Contributor | 3 | 1 | – |
-| 107 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
-| 108 | [@expl9dE](https://github.com/expl9dE) | 114 | Contributor | 9 | 0 | 3 |
+| 104 | [@expl9dE](https://github.com/expl9dE) | 117 | Contributor | 10 | 0 | 3 |
+| 105 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
+| 106 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
+| 107 | [@Kapuletti27](https://github.com/Kapuletti27) | 116 | Contributor | 3 | 1 | – |
+| 108 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
 | 109 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 110 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
 | 111 | [@0443n](https://github.com/0443n) | 101 | Contributor | 5 | 1 | – |
