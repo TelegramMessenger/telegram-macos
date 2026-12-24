@@ -48,16 +48,10 @@ let package = Package(
                 "ModelPreviewCore",
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
                 .product(name: "PlatformModelMac", package: "PlatformMac"),
-                .product(name: "PlatformRasterMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomGLTF", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"),
             ],
-            path: "Sources/ModelPreviewImport",
-            linkerSettings: [
-                .linkedFramework("SceneKit"),
-                .linkedFramework("ModelIO"),
-            ]),
+            path: "Sources/ModelPreviewImport"),
         .target(
             name: "ModelPreviewUI",
             dependencies: [

@@ -32,8 +32,20 @@ let package = Package(
         .target(name: "PlatformMacSystem"),
         .target(name: "PlatformDocumentMac", linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
-        .target(name: "PlatformModelMac", linkerSettings: [.linkedFramework("SceneKit")]),
-        .testTarget(name: "PlatformModelMacTests", dependencies: ["PlatformModelMac"]),
+        .target(
+            name: "PlatformModelMac",
+            dependencies: [
+                "PlatformRasterMac",
+                .product(name: "LoomModelPayload", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
+            ],
+            linkerSettings: [.linkedFramework("SceneKit"), .linkedFramework("ModelIO")]),
+        .testTarget(
+            name: "PlatformModelMacTests",
+            dependencies: [
+                "PlatformModelMac",
+                .product(name: "LoomModelPayload", package: "Loom"),
+            ]),
         .target(
             name: "IsolatedBulk",
             dependencies: [
