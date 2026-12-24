@@ -244,6 +244,24 @@ final class MediaDecodeProcessTests: XCTestCase {
         later.close()
     }
 
+    func testAnHLGFilmLooksLikeOnTheMacScreenInPlaybackAndFirstFrame() throws {
+        let client = client(), film = try XCTUnwrap(Data(base64Encoded: "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAABgW1kYXQAAAFkKAGvBbgYLrDRGgD/0v/pX+jfz78u/Lvy78u/L/y/8v/L/y/8v/L/y//wiDMXrRWlYVH///Jr/kwfkafHc8SzxLPEs8SzxN/E38TfxN/E38TfxN/E33hP//kTtf//yo5IgY1yqqqqqsKCgoKCgoJw5/+x7oAf+t/9a/1b+nfn359+ffn35/+f/n/5/+f/n/5/+fslVRERkKnEj///W7+tTasFTOjqo6qOqjqo7zO8zvM7zO8zvM7zO8WU/tYr//+l/0ks96Tr9L9L9L9L+l+l+l+l+l+l+l9Tv81+///lyfLVspikPQlUJVCVQlUJzic4nOJzic4nOJziYy1WCN7NkAAKS/i33L4oXJa1rWta11rWta1rWta1rVDss7P//5tnzXxMnhXDITITITITKCKCKCKCKCKCKCJHjjbAAERIVjoRempUj6KuUt5ZS3ydMAAA50N4Sri6CK74aXV8iLmho3CgGsAAAAANAgHQCX4QxgtwLJ1ShAAAA1xtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAyAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACq3RyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAyAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAIAAAACAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAAMgAAAAAAAEAAAAAAiNtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAIAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAHObWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABjnN0YmwAAAEOc3RzZAAAAAAAAAABAAAA/mh2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAIAAgAEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY1AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAB3aHZjQwECIAAAAJAAAAAAAP/wAPz9+voAAA8DoAABABhAAQwB//8CIAAAAwCQAAADAAADAP+VmAmhAAEAK0IBAQIgAAADAJAAAAMAAAMA/6BCCE2WVmuTK5qEiQSCAAADAAIAAAMAFBCiAAEABkQBwXGpEgAAAApmaWVsAQAAAAATY29scm5jbHgACQASAAkAAAAAFGJ0cnQAAAAAAAA66AAAAAAAAAAYc3R0cwAAAAAAAAABAAAAAgAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAAWgAAAARAAAAFHN0Y28AAAAAAAAAAQAAACwAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0"))
+        func check(_ pixels: [UInt8]?, blueFirst: Bool, _ name: String) throws {
+            let pixels = try XCTUnwrap(pixels)
+            XCTAssertEqual(pixels.count, 4096)
+            for (corner, color) in [(0, [173, 173, 173]), (16, [161, 0, 15]), (512, [0, 140, 19]), (528, [183, 113, 94])] {
+                for index in 0 ..< 256 {
+                    let start = (corner + index / 16 * 32 + index % 16) * 4, pixel = pixels[start ..< start + 3].map { Int($0) }
+                    for (value, expected) in zip(blueFirst ? pixel.reversed() : pixel, color) { XCTAssertEqual(value, expected, accuracy: 16, "\(name), corner \(corner), \(pixel)") }
+                }
+            }
+        }
+        let stream = try open(film, in: client)
+        for index in 0 ..< 2 { try check(picture(stream)?.pixels.native?.bgra(), blueFirst: true, "frame \(index)") }
+        stream.close()
+        try check(firstFrame(film, 32, 32, in: client).image.pixels.map { Array($0.premultipliedRGBA) }, blueFirst: false, "first frame")
+    }
+
     func testSoundKeepsEverySample() throws {
         let (wave, samples) = MediaDecodeSessionTests.pcm(), stream = try open(wave, audio: true, in: client())
         XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2])

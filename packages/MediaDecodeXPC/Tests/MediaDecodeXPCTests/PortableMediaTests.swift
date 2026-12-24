@@ -54,6 +54,25 @@ final class PortableMediaTests: XCTestCase {
         }
     }
 
+    func testStandardRangeWideColorLooksLikeTheNativePicture() throws {
+        for step in 0 ..< 60 {
+            let luma = UInt8(30 + step * 37 % 180), cb = UInt8(98 + step * 23 % 60), cr = UInt8(98 + step * 41 % 60)
+            let target = try makePixelBuffer(width: 16, height: 16, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange), surface = try XCTUnwrap(CVPixelBufferGetIOSurface(target)?.takeUnretainedValue() as IOSurface?)
+            for (plane, bytes) in [(0, [luma]), (1, [cb, cr])] {
+                let count = surface.bytesPerRowOfPlane(at: plane) * surface.heightOfPlane(at: plane)
+                XCTAssertTrue(SurfaceBytes.write(Data((0 ..< count).map { bytes[$0 % bytes.count] }), to: surface, at: Int(BMSurfacePlaneOffset(surface, plane))))
+            }
+            XCTAssertTrue(MacVideoColor.attach(matrix: 3, primaries: 3, transfer: 1, to: target))
+            let image = try XCTUnwrap(MacVideoImages.image(target, transform: .identity, aspect: 1, maximumSize: CGSize(width: 16, height: 16)))
+            let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+            let data = try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data, native = data[8 * 64 + 32 ..< 8 * 64 + 35].map { Int($0) }
+            let planes = try XCTUnwrap(MediaPlaneBuffer(format: .videoRange, width: 1, height: 1, bytes: [luma, cb, cr]))
+            planes.color = MediaPlaneBuffer.Color(matrix: 3, primaries: 3, transfer: 1)
+            for (value, expected) in zip(planes.bgra().prefix(3).reversed(), native) { XCTAssertEqual(Int(value), expected, accuracy: 2, "\([luma, cb, cr])") }
+        }
+    }
+
     func testAlphaPlaneAndWrongSizes() throws {
         let bytes: [UInt8] = [235, 235, 235, 235, 128, 128, 255, 128, 0, 64]
         let buffer = try XCTUnwrap(MediaPlaneBuffer(format: .videoRangeAlpha, width: 2, height: 2, bytes: bytes))
