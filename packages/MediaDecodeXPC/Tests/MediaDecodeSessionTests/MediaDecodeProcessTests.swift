@@ -179,6 +179,71 @@ final class MediaDecodeProcessTests: XCTestCase {
         XCTAssertEqual(tenBit.bytes, plane { (64 + $0 * 32 + $1 * 3 + 2) / 4 } + chroma { ((360 + $0 + 2) / 4, (640 - $1 + 2) / 4) })
     }
 
+    func testWideColorPlaysAndGivesAFirstFrame() throws {
+        let client = client()
+        for film in WideChromaFilm.all {
+            let format: MediaPlaneBuffer.Format = film.alpha ? .videoRangeAlpha : film.fullRange ? .fullRange : .videoRange
+            func compare(_ bytes: [UInt8]?, _ expected: [UInt8]?, _ tolerance: Int, _ what: String) {
+                guard let bytes, let expected, bytes.count == expected.count else { return XCTFail("\(film.name): \(what)") }
+                XCTAssertLessThanOrEqual(zip(bytes, expected).map { abs(Int($0) - Int($1)) }.max() ?? .max, tolerance, "\(film.name): \(what)")
+            }
+            let expected = (0 ..< WideChromaFilm.frames).map { film.planes($0, tenBit: film.tenBit).map { UInt8(film.tenBit ? ($0 + 2) / 4 : $0) } }
+            let stream = try open(film.data, in: client)
+            for index in 0 ..< WideChromaFilm.frames {
+                let pixels = try picture(stream)?.pixels.native
+                XCTAssertEqual(pixels?.format, format, film.name)
+                compare(pixels?.bytes, expected[index], film.tolerance, "frame \(index)")
+            }
+            XCTAssertNil(try picture(stream), film.name)
+            stream.close()
+            let still = try XCTUnwrap(MediaPlaneBuffer(format: format, width: film.width, height: WideChromaFilm.height, bytes: expected[0]))
+            let first = try firstFrame(film.data, film.width, WideChromaFilm.height, in: client)
+            compare(first.image.pixels.map { Array($0.premultipliedRGBA) }, still.image?.pixels.map { Array($0.premultipliedRGBA) }, film.tolerance * 4, "first frame")
+        }
+        XCTAssertThrowsError(try picture(open(WideChromaFilm.rgb, in: client))) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+    }
+
+    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (PortableMediaStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
+        let stream = PortableMediaStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
+        return (stream, { first in
+            var answer = first
+            while let need = answer.reply.need { answer = stream.supply(offset: need.offset, bytes: Data(data.dropFirst(Int(need.offset)).prefix(need.count))) }
+            return answer
+        })
+    }
+
+    func testAFilmWaitsForMemoryOnlyIfItCanFit() throws {
+        let budget = MediaDecodeSurfaceBudget(maximumBytes: 5 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes), other = UUID()
+        XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1 << 20))
+        let (turning, finish) = stream(WideChromaFilm.turning, budget)
+        XCTAssertEqual(finish(turning.open(ignoreEditList: false)).reply.status, .opened)
+        for index in 0 ..< 4 {
+            if index == 2 {
+                for _ in 0 ..< 2 { XCTAssertEqual(finish(turning.read()).reply.status, .busy) }
+                budget.releaseWorking(owner: other)
+            }
+            XCTAssertEqual(finish(turning.read()).surface?.bytes, WideChromaFilm.all[0].planes(index % 2, tenBit: false).map { UInt8($0) })
+        }
+        turning.close()
+        let (large, finishLarge) = stream(WideChromaFilm.large, MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes))
+        XCTAssertEqual(finishLarge(large.open(ignoreEditList: false)).reply.status, .opened)
+        XCTAssertEqual(finishLarge(large.read()).reply.status, .rejected)
+        large.close()
+    }
+
+    func testASecondFilmWaitsAtOpenWhileTheFirstPlays() throws {
+        let budget = MediaDecodeSurfaceBudget(maximumBytes: 8 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
+        let (first, finishFirst) = stream(WideChromaFilm.odd, budget), (second, finishSecond) = stream(WideChromaFilm.odd, budget), (later, finishLater) = stream(WideChromaFilm.odd, budget)
+        XCTAssertEqual(finishFirst(first.open(ignoreEditList: false)).reply.status, .opened)
+        XCTAssertEqual(finishSecond(second.open(ignoreEditList: false)).reply.status, .busy)
+        second.close()
+        for status in [.frame, .ended] as [MediaDecodeReply.Status] { XCTAssertEqual(finishFirst(first.read()).reply.status, status) }
+        first.close()
+        XCTAssertEqual(finishLater(later.open(ignoreEditList: false)).reply.status, .opened)
+        XCTAssertEqual(finishLater(later.read()).reply.status, .frame)
+        later.close()
+    }
+
     func testSoundKeepsEverySample() throws {
         let (wave, samples) = MediaDecodeSessionTests.pcm(), stream = try open(wave, audio: true, in: client())
         XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2])
