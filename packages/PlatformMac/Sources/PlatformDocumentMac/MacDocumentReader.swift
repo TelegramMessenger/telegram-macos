@@ -1,4 +1,8 @@
+import BoundedMemory
+import IOSurface
 import Vision
+
+public typealias MacDocumentPixelBuffer = CVPixelBuffer
 
 @available(macOS 10.15, *)
 public final class MacDocumentReader {
@@ -63,6 +67,16 @@ public final class MacDocumentReader {
 
     public func read(_ kinds: [Kind], in session: Session) throws {
         try session.handler.perform(kinds.map { kind -> VNRequest in kind == .text ? text : qr })
+    }
+
+    public static func makePixelBuffer(_ surface: IOSurface) -> MacDocumentPixelBuffer? {
+        guard surface.pixelFormat == kCVPixelFormatType_32RGBA || surface.pixelFormat == kCVPixelFormatType_32BGRA else { return nil }
+        guard let buffer = SurfaceBytes.pixelBuffer(surface),
+              CVPixelBufferGetWidth(buffer) == surface.width, CVPixelBufferGetHeight(buffer) == surface.height,
+              CVPixelBufferGetBytesPerRow(buffer) == surface.bytesPerRow, CVPixelBufferGetPixelFormatType(buffer) == surface.pixelFormat else { return nil }
+        CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpaceCreateDeviceRGB(), .shouldPropagate)
+        CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha, .shouldPropagate)
+        return buffer
     }
 
     private static func reading(_ observation: VNRectangleObservation, text: String?, confidence: Float) -> Reading {

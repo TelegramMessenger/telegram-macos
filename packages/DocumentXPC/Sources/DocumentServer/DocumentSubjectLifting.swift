@@ -12,10 +12,10 @@ extension MacSubjectReader: @retroactive DocumentSubjectReader {}
 enum DocumentSubjectLifting {
     struct Output {
         let subject: DocumentSubject
-        let surface: IOSurface
+        let surface: DocumentSurface
     }
 
-    static func lift(image: CGImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
+    static func lift(image: DocumentPixelImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
         DocumentSubjectLift.lift(MacSubjectReader(image: image, byte: document_pixel_buffer_byte), at: point, register: register) { subject, rgba in
             let row = subject.width * 4
             guard let surface = DocumentLimits.makeSurface(width: subject.width, height: subject.height, clear: true),
@@ -24,7 +24,7 @@ enum DocumentSubjectLifting {
         }
     }
 
-    static func reply(surface: IOSurface, colorSpace: CGColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: IOSurface?)? {
+    static func reply(surface: DocumentSurface, colorSpace: DocumentColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: DocumentSurface?)? {
         guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace) else { return nil }
         switch lift(image: image, point: point, register: register) {
         case .none:

@@ -40,10 +40,10 @@ final class DocumentServiceWarmup {
     func prepareSubject(register: (([() -> Void]) -> Void)? = nil) -> Bool {
         if subjectReady { return true }
         let side = 128
-        let image = MacRaster.image(width: side, height: side, space: CGColorSpaceCreateDeviceRGB(), .bgra) { context in
-            context.setFillColor(CGColor(gray: 0.92, alpha: 1))
+        let image = MacRaster.image(width: side, height: side, space: MacRaster.deviceRGBColorSpace, .bgra) { context in
+            context.setFillColor(gray: 0.92, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            context.setFillColor(CGColor(red: 0.85, green: 0.2, blue: 0.15, alpha: 1))
+            context.setFillColor(red: 0.85, green: 0.2, blue: 0.15, alpha: 1)
             context.fillEllipse(in: CGRect(x: 32, y: 24, width: 64, height: 80))
         }
         guard let image, DocumentSubjectLifting.lift(image: image, point: nil, register: register) != nil else { return false }
@@ -54,8 +54,8 @@ final class DocumentServiceWarmup {
     @available(macOS 10.15, *)
     func prepareRecognition(runtime: DocumentRecognitionRuntime) -> Bool {
         if visionReady { return true }
-        let image = MacRaster.image(width: 320, height: 120, space: CGColorSpaceCreateDeviceRGB()) { context in
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
+        let image = MacRaster.image(width: 320, height: 120, space: MacRaster.deviceRGBColorSpace) { context in
+            context.setFillColor(gray: 1, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: 320, height: 120))
             MacRaster.draw("Document service 0123456789", font: "Helvetica", size: 20, at: CGPoint(x: 12, y: 50), in: context)
         }

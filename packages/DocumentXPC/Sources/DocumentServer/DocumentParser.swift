@@ -56,18 +56,18 @@ enum DocumentParser {
         return previews
     }()
 
-    static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
         guard let (metadata, image) = pictures.receivedPDF(data) else { rejected(); return nil }
         return receivedPDFSurface(metadata: metadata, image: image, rejected: rejected)
     }
 
-    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: DocumentPixelImage, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
         var needsConversion = false
         if let result = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image, rejected: { needsConversion = true }) { return result }
         guard needsConversion else { return nil }
         guard metadata.isValid, metadata.renderedSize == CGSize(width: image.width, height: image.height),
               DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4),
-              let converted = MacRaster.image(width: image.width, height: image.height, space: CGColorSpace(name: CGColorSpace.sRGB)!, .bgra, bytesPerRow: image.width * 4, draw: { context in
+              let converted = MacRaster.image(width: image.width, height: image.height, space: MacRaster.sRGBColorSpace, .bgra, bytesPerRow: image.width * 4, draw: { context in
                   context.setBlendMode(.copy)
                   context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
               }) else { rejected(); return nil }
@@ -82,7 +82,7 @@ enum DocumentParser {
         pictures.bounded(input).flatMap(DocumentNaturalWire.encode)
     }
 
-    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true) -> (DocumentPDFMetadata, CGImage)? {
+    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true) -> (DocumentPDFMetadata, DocumentPixelImage)? {
         pictures.page(page, of: data, includeText: includeText)
     }
 
@@ -105,14 +105,14 @@ enum DocumentParser {
     }
 
     @available(macOS 10.15, *)
-    static func recognize(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
+    static func recognize(surface: DocumentSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
         try recognizer.recognize(preferred: { DocumentSurfaceImage.make(surface).map(MacDocumentReader.Picture.image) },
                                  fallback: { DocumentSurfaceImage.makePixelBuffer(surface).map(MacDocumentReader.Picture.buffer) },
                                  mode: mode, progress: progress, register: register, readers: { runtime ?? DocumentRecognitionRuntime() })
     }
 
     @available(macOS 10.15, *)
-    static func recognize(image: CGImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
+    static func recognize(image: DocumentPixelImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
         try? recognizer.recognize(MacDocumentReader.Picture.image(image), mode: mode, readers: runtime ?? DocumentRecognitionRuntime())
     }
 }

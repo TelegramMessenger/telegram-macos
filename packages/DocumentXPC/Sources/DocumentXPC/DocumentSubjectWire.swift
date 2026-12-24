@@ -31,22 +31,23 @@ public enum DocumentSubjectWire {
 
 #if canImport(CoreGraphics)
 extension DocumentSubjectWire {
-    static let deviceSpace = CGColorSpaceCreateDeviceRGB()
-    static func transport(of image: CGImage) -> (space: CGColorSpace, data: Data)? { transport(image.colorSpace) }
+    static let deviceSpace = MacRaster.deviceRGBColorSpace
+    static func transport(of image: DocumentPixelImage) -> (space: DocumentColorSpace, data: Data)? { transport(image.colorSpace) }
 
-    public static func transport(_ space: CGColorSpace?) -> (space: CGColorSpace, data: Data)? {
+    public static func transport(_ space: DocumentColorSpace?) -> (space: DocumentColorSpace, data: Data)? {
         if let space, drawable(space), let data = encode(space) {
             return (space, data)
         }
-        guard let srgb = CGColorSpace(name: CGColorSpace.sRGB), let data = encode(srgb) else { return nil }
+        let srgb = MacRaster.sRGBColorSpace
+        guard let data = encode(srgb) else { return nil }
         return (srgb, data)
     }
 
-    static func encode(_ space: CGColorSpace) -> Data? {
-        if CFEqual(space, CGColorSpaceCreateDeviceRGB()) {
+    static func encode(_ space: DocumentColorSpace) -> Data? {
+        if CFEqual(space, MacRaster.deviceRGBColorSpace) {
             return Data([device])
         }
-        if let name = space.name as String?, let resolved = CGColorSpace(name: name as CFString), CFEqual(resolved, space) {
+        if let name = space.name as String?, let resolved = MacRaster.colorSpace(named: name), CFEqual(resolved, space) {
             return Data([named]) + Data(name.utf8)
         }
         if let profile = space.copyICCData() as Data?, !profile.isEmpty, profile.count < maximumColorSpaceBytes {
@@ -55,17 +56,17 @@ extension DocumentSubjectWire {
         return nil
     }
 
-    public static func decode(_ data: Data) -> CGColorSpace? {
+    public static func decode(_ data: Data) -> DocumentColorSpace? {
         guard let tag = data.first, data.count <= maximumColorSpaceBytes else { return nil }
         let payload = data.dropFirst()
-        let space: CGColorSpace?
+        let space: DocumentColorSpace?
         switch tag {
         case device:
-            space = payload.isEmpty ? CGColorSpaceCreateDeviceRGB() : nil
+            space = payload.isEmpty ? MacRaster.deviceRGBColorSpace : nil
         case named:
-            space = String(data: payload, encoding: .utf8).flatMap { CGColorSpace(name: $0 as CFString) }
+            space = String(data: payload, encoding: .utf8).flatMap { MacRaster.colorSpace(named: $0) }
         case icc:
-            space = payload.isEmpty ? nil : CGColorSpace(iccData: Data(payload) as CFData)
+            space = payload.isEmpty ? nil : MacRaster.colorSpace(iccData: Data(payload))
         default:
             space = nil
         }
@@ -73,13 +74,12 @@ extension DocumentSubjectWire {
         return space
     }
 
-    static func drawable(_ space: CGColorSpace) -> Bool {
-        guard space.model == .rgb, space.numberOfComponents == 3, !CGColorSpaceUsesExtendedRange(space) else { return false }
-        return HeapBytes.render(width: 1, height: 1, bytesPerRow: 4, space: space, bitmapInfo: MacRasterLayout.rgba.info, limit: 4) { _ in true } != nil
+    static func drawable(_ space: DocumentColorSpace) -> Bool {
+        MacRaster.isDrawableRGB(space)
     }
 
     static func lifted(_ data: Data, surface: DocumentSurface) -> DocumentLiftedSubject? {
-        guard let metadata = accepts(data, surface: surface), let image = CGColorSpace(name: CGColorSpace.sRGB).flatMap({ DocumentLimits.image(surface, colorSpace: $0) }) else { return nil }
+        guard let metadata = accepts(data, surface: surface), let image = DocumentLimits.image(surface, colorSpace: MacRaster.sRGBColorSpace) else { return nil }
         return DocumentLiftedSubject(image: image, rect: metadata.rect)
     }
 }
