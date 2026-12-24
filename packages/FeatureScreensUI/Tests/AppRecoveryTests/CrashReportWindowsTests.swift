@@ -68,7 +68,7 @@ final class CrashReportWindowsTests: XCTestCase {
         try FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true)
         for index in 0 ..< 8 {
             let file = reports.appendingPathComponent("Telegram.exe-\(index).ips")
-            try Data(index == 7 ? "" : "{}".utf8).write(to: file)
+            try Data((index == 7 ? "" : "{}").utf8).write(to: file)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1_000_000 + index * 60))], ofItemAtPath: file.path)
         }
         for name in ["note.txt", "Other.exe-1.ips"] { try Data().write(to: reports.appendingPathComponent(name)) }

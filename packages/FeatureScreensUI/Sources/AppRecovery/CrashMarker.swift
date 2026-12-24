@@ -25,7 +25,7 @@ public struct CrashedRun: Equatable {
 public func armCrashMarker(folder: String) {
     armCrashSignalMarker(crashMarkerPath(folder), Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
     #if os(Windows)
-    _ = isCrashReportArmed
+    DispatchQueue.global(qos: .userInitiated).async { _ = isCrashReportArmed }
     #endif
 }
 
