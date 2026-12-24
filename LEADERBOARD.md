@@ -81,9 +81,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 43 | [@v0id-core](https://github.com/v0id-core) | 576 | Core | 27 | 4 | 16 |
 | 44 | [@adirov](https://github.com/adirov) | 566 | Core | 8 | 6 | 3 |
-| 45 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 46 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 47 | [@TinyFrontier](https://github.com/TinyFrontier) | 500 | Core | 8 | 6 | – |
+| 45 | [@TinyFrontier](https://github.com/TinyFrontier) | 538 | Core | 9 | 6 | – |
+| 46 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 47 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 48 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 49 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 50 | [@RealMidnightman](https://github.com/RealMidnightman) | 413 | Core | 9 | 5 | – |
