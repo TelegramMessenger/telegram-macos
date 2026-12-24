@@ -149,17 +149,17 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-if engine.isEmpty {
+guard let engine = Context.environment["TELEGRAM_ENGINE"], !engine.isEmpty else {
     FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
 let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 package.platforms = nil
 package.products = []
-package.dependencies = [.package(name: "TelegramEngine", path: engine)]
-package.targets = [
-    .target(name: "ChatPeerRules", dependencies: engineModules),
-    .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules"] + engineModules),
-]
+package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(path: "../FoundationUtils")]
+package.targets = ["ChatPeerRules", "ChatPollRules"].flatMap { name -> [Target] in
+    let dependencies = name == "ChatPollRules" ? ["FoundationUtils"] + engineModules : engineModules
+    return [.target(name: name, dependencies: dependencies),
+            .testTarget(name: name + "Tests", dependencies: [.target(name: name)] + engineModules)]
+}
 }
