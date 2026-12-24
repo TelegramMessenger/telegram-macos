@@ -101,6 +101,7 @@ SUITES = [
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
+    {"package": "BroadcastPlayback", "suite": "BroadcastPlaybackTests", "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "submodules": [], "platform": "linux"},
     {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
