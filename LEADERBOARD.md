@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7204 | Legend | 349 | 86 | 1309 |
 | 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 6912 | Legend | 674 | 68 | 70 |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 6987 | Legend | 675 | 69 | 70 |
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@lexeler](https://github.com/lexeler) | 4176 | Legend | 60 | 47 | 9 |
 | 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3566 | Legend | 77 | 28 | 2133 |
