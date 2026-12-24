@@ -44,7 +44,7 @@ DRAWING = re.compile(r"\b(?:CG(?:Context|MutablePath|Gradient|Shading|Pattern)|C
                      r"|CI(?:Image|Filter|Context|Kernel)|CA(?:[A-Z]\w*)?(?:Layer|Animation|AnimationGroup|Transaction)|DrawingContext)(?![a-z])\w*")
 APPLE_TYPES = ("CGImage", "CGColor", "CGColorSpace", "CATransform3D", "IOSurface", "IOSurfaceRef", "CVPixelBuffer", "CVImageBuffer",
                "CMSampleBuffer", "NSView", "NSWindow", "NSEvent", "NSImage", "NSColor", "NSFont", "NSResponder", "NSTextAlignment",
-               "TextLine", "TextRun", "TextTypesetter", "PlatformResponder")
+               "TextLine", "TextTypesetter", "PlatformResponder")
 APPLE = re.compile(r"(?<![\w.])(?:" + "|".join(APPLE_TYPES) + r")(?!\w)")
 OBJC = re.compile(r"\bNSObject\b|@objc(?:Members)?\b")
 DRAWING_HINT = ("Draw in the .loom document or a shared prelude component (shapes, paths, gradients, masks, Svg, text layout) and keep geometry as "

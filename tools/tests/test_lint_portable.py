@@ -166,7 +166,7 @@ class LintPortableTests(unittest.TestCase):
         self.assertIn(FEATURE + ": CoreText", output)
 
     def test_apple_types_without_an_import_are_counted_but_not_comments_strings_or_longer_names(self):
-        self.write(FEATURE, "// CGImage\nlet a: CGImage? = nil, b: [CGColor] = [], c = \"NSView\", d: CGImageAlphaInfo, e: TextRun, f: Lib.CGColorSpace\n")
+        self.write(FEATURE, "// CGImage\nlet a: CGImage? = nil, b: [CGColor] = [], c = \"NSView\", d: CGImageAlphaInfo, e: TextLine, f: Lib.CGColorSpace\n")
         self.write("packages/LoomAppKit/Sources/LoomAppKit/A.swift", "let a: CGImage\n")
         self.assertEqual(lint.scan_apple(self.root), {FEATURE: 3})
 
