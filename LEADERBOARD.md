@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@savvax](https://github.com/savvax) | 2022 | Legend | 48 | 18 | 96 |
 | 12 | [@set-night](https://github.com/set-night) | 1859 | Legend | 62 | 10 | 334 |
 | 13 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 14 | [@markovvii](https://github.com/markovvii) | 1654 | Legend | 39 | 14 | 121 |
+| 14 | [@markovvii](https://github.com/markovvii) | 1729 | Legend | 40 | 15 | 121 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1590 | Legend | 52 | 10 | 108 |
 | 16 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 17 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
