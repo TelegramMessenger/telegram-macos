@@ -72,6 +72,27 @@ final class PortalWorkspaceTests: XCTestCase {
     }
     #endif
 
+    func testObserveUsesTheSessionEventsOrTheBase() {
+        let sessionBus = FakeSessionBus(), baseBus = FakeSessionBus()
+        let base = PortalWorkspace(bus: bus, base: workspace, sessionEvents: DesktopSessionEvents(bus: baseBus, deliver: { $0() }))
+        let session = PortalWorkspace(bus: bus, base: base, sessionEvents: DesktopSessionEvents(bus: sessionBus, deliver: { $0() }))
+        let changes: [DesktopSessionSignal] = [.sleeping(true), .sleeping(false), .displaysAsleep(true), .displaysAsleep(false),
+                                               .active(false), .locked(true), .locked(false), .active(true)]
+        for (workspace, used, unused) in [(session, sessionBus, baseBus), (PortalWorkspace(bus: bus, base: base), baseBus, sessionBus)] {
+            var received: [PlatformWorkspaceEvent] = []
+            let observations = PlatformWorkspaceEvent.allCases.map { event in workspace.observe(event) { received.append(event) } }
+            changes.forEach { unused.emit($0) }
+            XCTAssertEqual(received, [])
+            changes.forEach { used.emit($0) }
+            XCTAssertEqual(received, [.willSleep, .didWake, .screensDidSleep, .screensDidWake,
+                                      .sessionDidResignActive, .screenDidLock, .screenDidUnlock, .sessionDidBecomeActive])
+            observations.forEach { $0.cancel() }
+            used.emit(.sleeping(true))
+            used.emit(.sleeping(false))
+            XCTAssertEqual(received.count, changes.count)
+        }
+    }
+
     func testInvalidInputsNeverReachTheBus() throws {
         XCTAssertFalse(workspace.openFile(""))
         XCTAssertFalse(workspace.openFile(file.path))
