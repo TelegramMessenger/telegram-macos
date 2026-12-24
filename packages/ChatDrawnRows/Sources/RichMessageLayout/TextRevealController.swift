@@ -1,8 +1,4 @@
 import Foundation
-#if SHARE
-import TelegramThemeShare
-#else
-#endif
 
 final class TextRevealController {
     private static let velocityTau: Double = 0.12

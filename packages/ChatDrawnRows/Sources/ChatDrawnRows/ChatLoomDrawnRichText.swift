@@ -78,24 +78,9 @@ public final class ChatLoomDrawnRichTextHost {
         }
 
         public func link(at point: CGPoint) -> (Link, NSRange, CGRect)? {
-            guard !links.isEmpty, let host else { return nil }
-            for (line, origin) in zip(host.lines, origins) {
-                let metrics = line.metrics
-                let lineFrame = CGRect(x: origin.x, y: origin.y - metrics.ascent, width: metrics.width, height: metrics.ascent + metrics.descent)
-                guard lineFrame.contains(point) else { continue }
-                let lineRange = line.stringRange
-                for link in links {
-                    let range = NSIntersectionRange(link.range, lineRange)
-                    guard range.length > 0 else { continue }
-                    let start = line.offset(at: range.location)
-                    let end = line.offset(at: NSMaxRange(range))
-                    let rect = CGRect(x: origin.x + min(start, end), y: lineFrame.minY, width: abs(end - start), height: lineFrame.height)
-                    guard rect.contains(point) else { continue }
-                    let displayed = (label.string as NSString).substring(with: link.range)
-                    return (Link(item: link.value, displayed: displayed), link.range, rect)
-                }
-            }
-            return nil
+            guard !links.isEmpty, let host,
+                  let hit = ChatLoomDrawnRichText.link(at: point, in: links, lines: host.lines, origins: origins) else { return nil }
+            return (Link(item: hit.value, displayed: (label.string as NSString).substring(with: hit.range)), hit.range, hit.rect)
         }
 
         public func linkRanges(id: String) -> [(range: NSRange, target: String)] {
@@ -197,7 +182,7 @@ final class ChatLoomDrawnRichTextCache {
     }
 }
 
-public struct ChatLoomDrawnRichTextContent {
+public struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
     public indirect enum Piece {
         case element(ChatLoomDrawnElement)
         case text(ChatLoomDrawnRichTextHost.Entry, CGPoint, String)
@@ -205,18 +190,8 @@ public struct ChatLoomDrawnRichTextContent {
         case group(ChatLoomDrawnElement, [Piece])
     }
 
-    public struct BleedClip {
-        public let rect: CGRect
-        public let corners: LoomImageOptions
+    public typealias BleedClip = RichBleedClip
 
-        public init(rect: CGRect, corners: LoomImageOptions) {
-            self.rect = rect
-            self.corners = corners
-        }
-    }
-
-    public static let chevronSize = CGSize(width: 18, height: 18)
-    public static let quoteChevronSize: CGFloat = 22
     public static let mediaBoxRadius: CGFloat = 8
     public static let pressedAlpha: CGFloat = 0.8
 
@@ -323,8 +298,8 @@ public struct ChatLoomDrawnRichTextContent {
         pieces.append(.element(ChatLoomDrawnGeneratedImages.element(id, image, frame)))
     }
 
-    private mutating func chevron(center: CGPoint, color: PlatformColor, expanded: Bool) {
-        var element = ChatLoomDrawnElement.rect(nextId(), CGRect(x: center.x - 5, y: center.y - 2.5, width: 10, height: 5), color: color)
+    private mutating func chevron(_ frame: CGRect, color: PlatformColor, expanded: Bool) {
+        var element = ChatLoomDrawnElement.rect(nextId(), frame, color: color)
         element.custom = "rtChevron"
         element.extra = ["s": .double(expanded ? -1 : 1)]
         pieces.append(.element(element))
@@ -472,15 +447,12 @@ public struct ChatLoomDrawnRichTextContent {
                 }
             }
             for marked in line.markedItems where marked.color.alphaComponent > 0 {
-                let itemFrame = marked.frame.offsetBy(dx: lineFrame.minX, dy: 0)
-                let height = floor(itemFrame.height * 1.2)
-                let frame = CGRect(x: itemFrame.minX - 2, y: floor(itemFrame.minY + (itemFrame.height - height) / 2), width: itemFrame.width + 4, height: height)
+                let frame = Self.highlightFrame(marked.frame.offsetBy(dx: lineFrame.minX, dy: 0))
                 rect(frame.offsetBy(dx: origin.x, dy: origin.y), color: marked.color, radius: 3)
             }
             origins.append(CGPoint(x: lineFrame.minX, y: lineFrame.minY + lineFrame.height))
             for strike in line.strikethroughItems {
-                let itemFrame = strike.frame.offsetBy(dx: lineFrame.minX, dy: 0)
-                fills.append((CGRect(x: itemFrame.minX, y: itemFrame.minY + floor(lineFrame.height / 2 + 1), width: itemFrame.width, height: 1), strike.color.cgColor))
+                fills.append((Self.strikeFrame(strike.frame.offsetBy(dx: lineFrame.minX, dy: 0), lineHeight: lineFrame.height), strike.color.cgColor))
             }
             for button in line.buttonItems where !concealed.contains(where: { NSIntersectionRange($0.range, button.range).length > 0 }) {
                 let localFrame = button.frame.offsetBy(dx: lineFrame.minX, dy: 0)
@@ -544,9 +516,7 @@ public struct ChatLoomDrawnRichTextContent {
             rect(bar, color: color)
             return true
         }
-        let trailing = abs(bar.maxX - container.maxX) < 0.01 && abs(bar.minX - container.minX) >= 0.01
-        guard abs(bar.minY - container.minY) < 0.01, abs(bar.maxY - container.maxY) < 0.01, bar.height >= radius * 2,
-              trailing || abs(bar.minX - container.minX) < 0.01 else { return false }
+        guard let trailing = Self.isTrailingBar(bar, in: container, radius: radius) else { return false }
         var element = ChatLoomDrawnElement.rect(nextId(), bar, color: color, radius: radius)
         element.custom = "rtBar"
         element.extra = ["trailing": .bool(trailing)]
@@ -564,14 +534,10 @@ public struct ChatLoomDrawnRichTextContent {
             let headerRect = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: block.headerHeight)
             rect(headerRect, color: block.headerColor.withAlphaComponent(0.2), corners: .init(radius, radius, 0, 0))
             let label = LoomCoreTextBackend.Label(header, font: .medium(.text), color: block.headerColor.cgColor)
-            let line = label.line
-            let bounds = line.glyphBounds
-            let baseline = CGPoint(x: 8, y: headerRect.height / 2 + bounds.height / 2 - 1)
+            let baseline = Self.codeHeaderBaseline(height: headerRect.height, glyphs: label.line.glyphBounds)
             appendText(origins: [baseline], size: headerRect.size, lineHeight: headerRect.height, label: label, smooth: smoothing, isSelectable: false, at: headerRect.origin)
             if let icon = ChatLoomDrawnRichTextImages.named("Icon_CopyCode", color: block.headerColor) {
-                let size = icon.backingSize
-                image(icon, frame: CGRect(x: headerRect.maxX - size.width - 6, y: headerRect.minY + (headerRect.height - size.height) / 2,
-                                          width: size.width, height: size.height))
+                image(icon, frame: Self.copyIconFrame(icon.backingSize, in: headerRect))
             }
             pieces.append(.anchor("richtext:code:\(codeBase + codes.count)", headerRect))
             codes.append(block.textItem.text.string)
@@ -617,13 +583,11 @@ public struct ChatLoomDrawnRichTextContent {
         let bar = CGRect(x: quote.rtl ? frame.maxX - quote.barWidth : frame.minX, y: frame.minY, width: quote.barWidth, height: frame.height)
         guard clippedBar(bar, container: frame, radius: quote.backgroundCornerRadius, color: quote.color) else { return false }
         if let disclosure = quote.disclosure {
-            let size = Self.quoteChevronSize
-            let header = CGRect(x: quote.rtl ? frame.minX + 2 : frame.maxX - size - 2, y: frame.minY + 1, width: size, height: size)
-            chevron(center: CGPoint(x: header.minX + size / 2, y: header.minY + size / 2), color: quote.color, expanded: disclosure.isExpanded)
+            let header = Self.quoteChevronArea(in: frame, rtl: quote.rtl)
+            chevron(Self.quoteChevronFrame(in: header), color: quote.color, expanded: disclosure.isExpanded)
             pieces.append(.anchor("richtext:quote:\(disclosure.index)", header))
         } else if quote.drawsIcon, let icon = ChatLoomDrawnRichTextImages.named("Icon_Quote", color: quote.color) {
-            let size = icon.backingSize
-            image(icon, frame: CGRect(x: quote.rtl ? frame.minX + 4 : frame.maxX - 4 - size.width, y: frame.minY + 4, width: size.width, height: size.height))
+            image(icon, frame: Self.quoteIconFrame(icon.backingSize, in: frame, rtl: quote.rtl))
         }
         return true
     }
@@ -632,10 +596,8 @@ public struct ChatLoomDrawnRichTextContent {
         let base = CGPoint(x: origin.x + details.frame.minX, y: origin.y + details.frame.minY)
         guard text(details.titleTextItem, at: CGPoint(x: base.x + details.titleTextItem.frame.minX, y: base.y + details.titleTextItem.frame.minY), isSelectable: false) else { return false }
         let header = details.titleFrame.offsetBy(dx: base.x, dy: base.y)
-        let inset = details.sideInset + Self.chevronSize.width * 0.5
-        let center = CGPoint(x: details.rtl ? details.titleFrame.width - inset : inset,
-                             y: floorToScreenPixels(System.backingScale, details.titleFrame.midY))
-        chevron(center: CGPoint(x: header.minX + center.x, y: header.minY + center.y), color: theme.textCategories.paragraph.color, expanded: details.isExpanded)
+        let mark = Self.detailsChevronFrame(title: details.titleFrame, header: header, sideInset: details.sideInset, rtl: details.rtl, scale: System.backingScale)
+        chevron(mark, color: theme.textCategories.paragraph.color, expanded: details.isExpanded)
         pieces.append(.anchor("richtext:details:\(details.index)", header))
         if details.isExpanded, let inner = details.innerLayout {
             let saved = hostsMediaOverride
@@ -650,19 +612,6 @@ public struct ChatLoomDrawnRichTextContent {
 
     private var hostsMediaNow: Bool {
         hostsMediaOverride ?? hostsMedia
-    }
-
-    public static func scrollerThumbId(_ scrollId: String) -> String {
-        scrollId + ".thumb"
-    }
-
-    public static func viewportCorners(_ cell: CGRect, outer: CGRect, radius: CGFloat) -> ChatLoomDrawnElement.Corners {
-        func touches(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.51 }
-        let left = touches(cell.minX, outer.minX)
-        let right = touches(cell.maxX, outer.maxX) || cell.maxX > outer.maxX
-        let top = touches(cell.minY, outer.minY)
-        let bottom = touches(cell.maxY, outer.maxY)
-        return .init(top && left ? radius : 0, top && right ? radius : 0, bottom && left ? radius : 0, bottom && right ? radius : 0)
     }
 
     private mutating func table(_ table: InstantPageV2TableItem, at origin: CGPoint) -> Bool {
@@ -731,11 +680,7 @@ public struct ChatLoomDrawnRichTextContent {
         if table.bordered {
             tableBorder(viewport, radius: radius, color: table.borderColor)
         }
-        let trackInset: CGFloat = 4
-        let track = CGRect(x: base.x + trackInset, y: base.y + table.frame.height - v2TableScrollerHeight + trackInset,
-                           width: table.frame.width - trackInset * 2, height: v2TableScrollerHeight - trackInset * 2)
-        let visibleRatio = max(0.12, min(1.0, table.frame.width / table.contentSize.width))
-        let thumb = CGRect(x: track.minX, y: track.minY, width: min(track.width, max(28, track.width * visibleRatio)), height: track.height)
+        let (track, thumb) = Self.tableScroller(of: table.frame, at: base, contentWidth: table.contentSize.width, height: v2TableScrollerHeight)
         rect(track, color: table.borderColor.withAlphaComponent(0.25), radius: track.height / 2)
         var knob = ChatLoomDrawnElement.rect(Self.scrollerThumbId(scroll.id), thumb, color: theme.textCategories.paragraph.color.withAlphaComponent(0.55), radius: thumb.height / 2)
         knob.continuous = false
@@ -744,25 +689,6 @@ public struct ChatLoomDrawnRichTextContent {
         pieces.append(.element(knob))
         pieces.append(.anchor("richtext:tableScroller", track))
         return true
-    }
-
-    public static func corners(of rect: CGRect, in outer: CGRect, radius: CGFloat) -> ChatLoomDrawnElement.Corners? {
-        guard outer.insetBy(dx: -0.01, dy: -0.01).contains(rect) else { return nil }
-        var result = ChatLoomDrawnElement.Corners(0, 0, 0, 0)
-        guard radius > 0 else { return result }
-        let squares: [(CGRect, CGPoint, CGPoint, WritableKeyPath<ChatLoomDrawnElement.Corners, CGFloat>)] = [
-            (CGRect(x: outer.minX, y: outer.minY, width: radius, height: radius), CGPoint(x: outer.minX, y: outer.minY), CGPoint(x: rect.minX, y: rect.minY), \.topLeading),
-            (CGRect(x: outer.maxX - radius, y: outer.minY, width: radius, height: radius), CGPoint(x: outer.maxX, y: outer.minY), CGPoint(x: rect.maxX, y: rect.minY), \.topTrailing),
-            (CGRect(x: outer.minX, y: outer.maxY - radius, width: radius, height: radius), CGPoint(x: outer.minX, y: outer.maxY), CGPoint(x: rect.minX, y: rect.maxY), \.bottomLeading),
-            (CGRect(x: outer.maxX - radius, y: outer.maxY - radius, width: radius, height: radius), CGPoint(x: outer.maxX, y: outer.maxY), CGPoint(x: rect.maxX, y: rect.maxY), \.bottomTrailing)
-        ]
-        for (square, corner, own, path) in squares {
-            let overlap = square.intersection(rect)
-            guard !overlap.isNull, overlap.width > 0.01, overlap.height > 0.01 else { continue }
-            guard abs(corner.x - own.x) < 0.01, abs(corner.y - own.y) < 0.01, rect.width >= radius, rect.height >= radius else { return nil }
-            result[keyPath: path] = radius
-        }
-        return result
     }
 
     private mutating func button(_ attachment: InstantPageInlineButtonAttachment, frame: CGRect, isInline: Bool) -> Bool {
@@ -798,13 +724,10 @@ public struct ChatLoomDrawnRichTextContent {
                 ? frame.midY + ink.midY
                 : labelOrigin.y + attachment.ascent - attachment.verticalPadding
             var fills: [(rect: CGRect, color: LoomColor)] = []
-            let strikeY = floor(frame.midY)
             attachment.labelString.strikes { range in
-                let lower = line.offset(at: range.location)
-                let upper = line.offset(at: range.location + range.length)
-                let width = abs(upper - lower)
-                guard width > 0 else { return }
-                fills.append((CGRect(x: labelOrigin.x + min(lower, upper) - frame.minX, y: strikeY - frame.minY, width: width, height: 1), colors.label.cgColor))
+                let edges = (line.offset(at: range.location), line.offset(at: range.location + range.length))
+                guard let strike = Self.buttonStrikeFrame(edges, labelX: labelOrigin.x, in: frame) else { return }
+                fills.append((strike, colors.label.cgColor))
             }
             target.appendText(origins: [CGPoint(x: labelOrigin.x - frame.minX, y: y - frame.minY)], size: frame.size,
                               lineHeight: frame.height, label: label, fills: fills, emojis: emojis, smooth: !isInline && smoothing, isSelectable: false, at: local.origin)
@@ -865,17 +788,6 @@ public struct ChatLoomDrawnRichTextContent {
         return true
     }
 
-    private func bleedCorners(_ frame: CGRect) -> LoomImageOptions? {
-        guard let clip, frame.minX < clip.rect.minX + 0.5 || frame.maxX > clip.rect.maxX - 0.5 else { return nil }
-        func touches(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 1 }
-        let top = touches(frame.minY, clip.rect.minY)
-        let bottom = touches(frame.maxY, clip.rect.maxY)
-        let left = touches(frame.minX, clip.rect.minX)
-        let right = touches(frame.maxX, clip.rect.maxX)
-        return LoomImageOptions(topLeft: top && left ? clip.corners.topLeft : 0, topRight: top && right ? clip.corners.topRight : 0,
-                            bottomLeft: bottom && left ? clip.corners.bottomLeft : 0, bottomRight: bottom && right ? clip.corners.bottomRight : 0)
-    }
-
     private mutating func slideshow(_ placeholder: InstantPageV2MediaPlaceholderItem, first: Int, frame: CGRect) {
         let id = nextId()
         let slides = placeholder.slideshowMedias
@@ -911,7 +823,7 @@ public struct ChatLoomDrawnRichTextContent {
             rect(frame, color: theme.codeBlockBackgroundColor, radius: Self.mediaBoxRadius)
         }
         guard hostsMediaNow else { return true }
-        let bleed = bleedCorners(frame)
+        let bleed = clip?.corners(touching: frame)
         let square = cornerRadius <= 0
         let id = nextId()
         let hidden = spoiler && !ChatLoomDrawnRichTextSlides.isRevealed(media.index, in: item)
@@ -975,10 +887,6 @@ public struct ChatLoomDrawnRichTextContent {
         !(file.isVideo || file.isAnimated || file.isMusic || file.isVoice || hostsSticker(file))
     }
 
-    static func videoArgument(_ index: Int, square: Bool, round: Bool) -> String {
-        "video.\(index).\(round ? 2 : square ? 1 : 0)"
-    }
-
     private func mapImage(_ media: InstantPageMedia, frame: CGRect, bleed: LoomImageOptions?) -> String? {
         guard let host = item as? any ChatDrawnRichDocumentRow, let message = host.message,
               let (_, parameters) = ChatDrawnRowsHooks.shared.richDocumentMediaConfig(host)(media.media, frame.size, media.index, false),
@@ -1016,10 +924,9 @@ public struct ChatLoomDrawnRichTextContent {
         guard let duration = file.duration, duration > 0, let photo else { return nil }
         let text = String.durationTransformed(elapsed: duration)
         let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .normal(.text), color: .white), width: frame.width, alignment: .center)
-        let size = NSMakeSize(layout.size.width + 10, layout.size.height + 6)
-        guard size.width + 12 <= frame.width, size.height + 12 <= frame.height else { return nil }
-        let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)dur:\(ChatLoomDrawnWebpage.messageToken(photo.message)):\(size.width)x\(size.height):\(text)", .duration(layout))
-        return (name, CGRect(x: frame.minX + 6, y: frame.minY + 6, width: size.width, height: size.height))
+        guard let badge = Self.durationBadgeFrame(layout.size, in: frame) else { return nil }
+        let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)dur:\(ChatLoomDrawnWebpage.messageToken(photo.message)):\(badge.width)x\(badge.height):\(text)", .duration(layout))
+        return (name, badge)
     }
 
     private func photoImage(_ media: InstantPageMedia, frame: CGRect, square: Bool, bleed: LoomImageOptions?, spoiler: Bool) -> String? {
@@ -1049,23 +956,7 @@ public struct ChatLoomDrawnRichTextContent {
     }
 }
 
-public enum ChatLoomDrawnRichText {
-    public static let showMoreTopInset: CGFloat = 2
-    private static let buttonAnchorPrefix = "richtext:button:"
-
-    public static func buttonAnchorId(_ index: Int) -> String {
-        buttonAnchorPrefix + String(index)
-    }
-
-    public static func buttonIndex(anchorId: String) -> Int? {
-        guard anchorId.hasPrefix(buttonAnchorPrefix) else { return nil }
-        return Int(anchorId.dropFirst(buttonAnchorPrefix.count))
-    }
-
-    public static func buttonAnchor(at point: CGPoint, in anchors: [(id: String, frame: CGRect)]) -> Int? {
-        anchors.last(where: { $0.frame.contains(point) }).flatMap { buttonIndex(anchorId: $0.id) }
-    }
-
+extension ChatLoomDrawnRichText {
     public static func place(_ piece: ChatLoomDrawnRichTextContent.Piece, body: inout ChatLoomTextBubble.Text?, chrome: inout ChatLoomDrawnChrome) -> Bool {
         switch piece {
         case let .element(element):
@@ -1198,26 +1089,8 @@ public enum ChatLoomDrawnRichTextShowMore {
     public static var loading: [MessageId: MetaDisposable] = [:]
 }
 
-public enum ChatLoomDrawnRichTextReveal {
-    public struct Keyframe: Equatable {
-        public let time: Double
-        public let count: Int
-
-        public init(time: Double, count: Int) {
-            self.time = time
-            self.count = count
-        }
-    }
-
-    public struct Track {
-        public let keyframes: [Keyframe]
-        public let thinking: Bool
-
-        public init(keyframes: [Keyframe], thinking: Bool) {
-            self.keyframes = keyframes
-            self.thinking = thinking
-        }
-    }
+extension ChatLoomDrawnRichTextReveal {
+    public typealias Key = RichRevealKey<InstantPageV2RevealCostMap.DraftSegmentKey>
 
     public struct Plan {
         public let pieces: [ChatLoomDrawnRichTextContent.Piece]
@@ -1228,46 +1101,6 @@ public enum ChatLoomDrawnRichTextReveal {
             self.keyframes = keyframes
         }
     }
-
-    public enum Key: Hashable {
-        case main
-        case segment(InstantPageV2RevealCostMap.DraftSegmentKey)
-    }
-
-    public struct Stream {
-        public let start: Double
-        public let initialCount: Int
-        public let initialLength: Int
-        public var observations: [(time: Double, length: Int)]
-        public var finalized: (time: Double, length: Int)?
-        public var latest: Int
-        public let noAnimate: Bool
-
-        public init(
-            start: Double,
-            initialCount: Int,
-            initialLength: Int,
-            observations: [(time: Double, length: Int)],
-            finalized: (time: Double, length: Int)? = nil,
-            latest: Int,
-            noAnimate: Bool
-        ) {
-            self.start = start
-            self.initialCount = initialCount
-            self.initialLength = initialLength
-            self.observations = observations
-            self.finalized = finalized
-            self.latest = latest
-            self.noAnimate = noAnimate
-        }
-    }
-
-    public static let frame: Double = 1.0 / 60.0
-    public static let sampleEvery = 3
-    public static let horizon: Double = 10
-    public static let durationMultiplier: Double = 10.0
-    public static let fullCount = Int(Int32.max)
-    public static let freedLifetime: Double = 300
 
     public static var scheduled: [AnyHashable: Double] = [:]
     private static let blankLayout: ChatHostSelectableText? = {
@@ -1281,54 +1114,6 @@ public enum ChatLoomDrawnRichTextReveal {
 
     public static func blank() -> ChatHostSelectableText? {
         blankLayout
-    }
-
-    public static func simulate(_ stream: Stream, now: Double) -> (samples: [Keyframe], complete: Bool) {
-        if stream.noAnimate { return ([Keyframe(time: 0, count: stream.latest)], true) }
-        let controller = TextRevealController(initialRevealedCount: stream.initialCount, initialLength: stream.initialLength, durationMultiplier: durationMultiplier)
-        var index = 0
-        var finalizedApplied = false
-        func apply(_ t: Double) {
-            while index < stream.observations.count, stream.observations[index].time <= t {
-                controller.observeUpdate(latestLength: stream.observations[index].length, at: stream.observations[index].time)
-                index += 1
-            }
-            if !finalizedApplied, let finalized = stream.finalized, finalized.time <= t {
-                controller.finalize(finalLength: finalized.length)
-                finalizedApplied = true
-            }
-        }
-        var t = stream.start
-        var guardCount = 0
-        while t < now, guardCount < 1_000_000 {
-            apply(t)
-            _ = controller.tick(now: t)
-            t += frame
-            guardCount += 1
-        }
-        t = max(t, now)
-        var samples: [Keyframe] = []
-        var step = 0
-        while true {
-            apply(t)
-            let (count, complete) = controller.tick(now: t)
-            let caughtUp = count >= controller.latestLength
-            if step % sampleEvery == 0 || complete || caughtUp {
-                samples.append(Keyframe(time: max(0, t - now), count: count))
-            }
-            if complete { return (samples, true) }
-            if caughtUp, stream.finalized == nil { return (samples, false) }
-            if t - now >= horizon { return (samples, false) }
-            t += frame
-            step += 1
-        }
-    }
-
-    public static func topIndex(_ id: String) -> Int? {
-        guard id.hasPrefix("rt") else { return nil }
-        let rest = id.dropFirst(2)
-        guard let dot = rest.firstIndex(of: ".") else { return nil }
-        return Int(rest[rest.startIndex ..< dot])
     }
 
     public static func pieceId(_ piece: ChatLoomDrawnRichTextContent.Piece) -> String? {
@@ -1348,17 +1133,4 @@ public enum ChatLoomDrawnRichTextReveal {
         case .details, .table: return nil
         }
     }
-
-    public static func observed(_ previous: [Key: Stream], _ updated: [Key: Stream]) -> Bool {
-        guard previous.count == updated.count else { return true }
-        for (key, stream) in updated {
-            guard let old = previous[key] else { return true }
-            if old.observations.count != stream.observations.count || old.latest != stream.latest
-                || (old.finalized == nil) != (stream.finalized == nil) || old.noAnimate != stream.noAnimate {
-                return true
-            }
-        }
-        return false
-    }
-
 }
