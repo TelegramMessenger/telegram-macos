@@ -31,6 +31,19 @@ fn with_jumps(decoder: &str) -> String {
     changes.iter().fold("bool client_h264_is_jump ();\n".to_owned() + decoder, |source, (old, new)| replaced(&source, 1, old, new))
 }
 
+fn with_smoothed_skips(deblocking: &str) -> String {
+    replaced(deblocking, 1, "if (IS_SKIP (iCurMbType)) {", "if (IS_SKIP (iCurMbType) && !bBSlice) {")
+}
+
+fn with_kept_types(prediction: &str) -> String {
+    let store = "GetMbType (pCurDqLayer)[iMbXy] = mbType;\n\n  int16_t pMvd[4]";
+    replaced(prediction, 1, store, &format!("if (bSkipOrDirect) {store}"))
+}
+
+fn with_direct_references(reader: &str) -> String {
+    replaced(reader, 1, "int8_t iref = ref_idx_list[listIdx][i];", "int8_t iref = pCurDqLayer->pDec->pRefIndex[listIdx][iMbXy][g_kuiScan4[i << 2]];")
+}
+
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap().replace("\r\n", "\n")
 }
@@ -79,7 +92,14 @@ fn main() {
         }
         _ => {}
     }
-    let changes: [(_, fn(&str) -> String); 3] = [("rec_mb.cpp", with_fast_weights), ("welsDecoderExt.cpp", in_decoding_order), ("decoder_core.cpp", with_jumps)];
+    let changes: [(_, fn(&str) -> String); 6] = [
+        ("rec_mb.cpp", with_fast_weights),
+        ("welsDecoderExt.cpp", in_decoding_order),
+        ("decoder_core.cpp", with_jumps),
+        ("deblocking.cpp", with_smoothed_skips),
+        ("mv_pred.cpp", with_kept_types),
+        ("parse_mb_syn_cavlc.cpp", with_direct_references),
+    ];
     let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp"));
     let files = files.map(|path| {
         let Some((name, change)) = changes.iter().find(|(name, _)| path.ends_with(name)) else { return path };
