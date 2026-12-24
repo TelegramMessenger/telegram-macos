@@ -1,15 +1,15 @@
 import Foundation
 
-final class PreviewSenderPendingActions {
-    final class Token {
+public final class PreviewSenderPendingActions {
+    public final class Token {
         private let validate: () -> Bool
         private var consumed = false
 
         fileprivate init(validate: @escaping () -> Bool) { self.validate = validate }
 
-        var isCurrent: Bool { !consumed && validate() }
+        public var isCurrent: Bool { !consumed && validate() }
 
-        func take() -> Bool {
+        public func take() -> Bool {
             guard !consumed else { return false }
             consumed = true
             return validate()
@@ -17,21 +17,23 @@ final class PreviewSenderPendingActions {
     }
 
     private var revision = UUID()
-    private(set) var isClosed = false
+    public private(set) var isClosed = false
 
-    func invalidate() { revision = UUID() }
+    public init() {}
 
-    func close() {
+    public func invalidate() { revision = UUID() }
+
+    public func close() {
         isClosed = true
         invalidate()
     }
 
-    func capture() -> () -> Bool {
+    public func capture() -> () -> Bool {
         let token = captureToken()
         return { token.take() }
     }
 
-    func captureToken() -> Token {
+    public func captureToken() -> Token {
         invalidate()
         let revision = self.revision
         return Token { [weak self] in

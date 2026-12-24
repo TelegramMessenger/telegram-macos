@@ -65,6 +65,7 @@ on:
       - 'packages/LoomTelegramAPI/**'
       - 'packages/PlatformIsolation/**'
       - 'packages/PlatformServices/**'
+      - 'packages/PreviewSenderUI/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
       - 'tools/loom-bindings'

@@ -54,6 +54,7 @@ on:
       - 'packages/RichTextEditorViews/**'
       - 'packages/PlatformIsolation/**'
       - 'packages/PlatformServices/**'
+      - 'packages/PreviewSenderUI/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
       - 'tools/loom-bindings'
