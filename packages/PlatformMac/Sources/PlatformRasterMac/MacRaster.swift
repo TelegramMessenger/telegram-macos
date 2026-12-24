@@ -121,6 +121,10 @@ public extension SurfaceBytes {
         guard active == row || (0 ..< height).allSatisfy({ zero(surface, offset: $0 * row + active, count: row - active) }) else { return false }
         return surface.allocationSize == end || zero(surface, offset: end, count: surface.allocationSize - end)
     }
+
+    static func pixelBuffer(_ surface: Buffer, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
+        BMPixelBufferCreateWithSurface(surface, attributes as CFDictionary?)
+    }
 }
 
 public extension HeapBytes {

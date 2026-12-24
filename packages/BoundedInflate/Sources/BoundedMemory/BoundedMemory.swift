@@ -99,10 +99,6 @@ public enum SurfaceBytes: ByteStorage {
         guard offset >= 0, count > 0 else { return nil }
         return BMSurfaceCreateDataProvider(surface, offset, count, useCount)
     }
-
-    public static func pixelBuffer(_ surface: Buffer, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
-        BMPixelBufferCreateWithSurface(surface, attributes as CFDictionary?)
-    }
 }
 
 public struct BoardWord: Equatable {

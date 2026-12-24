@@ -2,6 +2,7 @@ import Foundation
 import CoreMedia
 import MediaDecodeTransport
 import BoundedMemory
+import PlatformRasterMac
 import PlatformServices
 @_exported import MediaDecodeValidation
 

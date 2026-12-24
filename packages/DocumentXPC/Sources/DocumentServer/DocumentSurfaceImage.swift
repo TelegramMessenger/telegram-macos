@@ -1,6 +1,7 @@
 import Foundation
 import DocumentXPC
 import BoundedMemory
+import PlatformRasterMac
 
 enum DocumentSurfaceImage {
     @available(macOS 10.15, *)
