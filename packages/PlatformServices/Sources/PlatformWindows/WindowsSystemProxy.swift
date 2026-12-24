@@ -498,7 +498,8 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                     options.lpszAutoConfigUrl = pacPointer
                 }
                 options.dwFlags = flags
-                options.fAutoLogonIfChallenged = true
+                // Never auto-send NTLM/Negotiate credentials to WPAD/PAC servers.
+                options.fAutoLogonIfChallenged = false
 
                 var proxyInfo = WINHTTP_PROXY_INFO()
                 guard WinHttpGetProxyForUrl(
