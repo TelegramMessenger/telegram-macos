@@ -369,7 +369,7 @@ int32_t posix_unlink(const char *path) {
         done = delete_handle(handle);
         error = GetLastError();
         struct posix_stat value;
-        if (!done && error == ERROR_ACCESS_DENIED && posix_lstat(path, &value) == 0 && !(value.st_mode & POSIX_S_IWUSR)) {
+        if (!done && error == ERROR_ACCESS_DENIED && posix_lstat(path, &value) == 0 && (value.st_mode & (POSIX_S_IFMT | POSIX_S_IWUSR)) == POSIX_S_IFREG) {
             done = delete_read_only(handle, path);
         }
     }
