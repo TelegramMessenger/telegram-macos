@@ -182,7 +182,7 @@ private func pcm16Bytes(_ samples: [Int16]) -> [UInt8] {
     return bytes
 }
 
-private func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
+func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
     (0 ..< bytes.count / 2).map { pcm16Sample(bytes, at: $0) }
 }
 
