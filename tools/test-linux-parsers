@@ -127,6 +127,7 @@ SUITES = [
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "EmojiAnimationsTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "LinkPreviewLayoutTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
