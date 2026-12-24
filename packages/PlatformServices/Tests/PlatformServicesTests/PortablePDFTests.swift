@@ -150,6 +150,12 @@ final class PortablePDFTests: XCTestCase {
         }
     }
 
+    func testAFontReachedThroughALinkIsRead() throws {
+        let link = folder.appendingPathComponent("link.ttf").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: try file(PDFTestFont(characters: "a")))
+        XCTAssertNotNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: link)))
+    }
+
     func testOnlyTheUsedOutlinesAndTheirPartsAreEmbedded() throws {
         var font = PDFTestFont(characters: "abcd")
         font.composite = [1, 2]

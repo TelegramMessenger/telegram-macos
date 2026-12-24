@@ -5,8 +5,9 @@ public final class WindowsFonts: PlatformFonts {
     private let installedFiles: PlatformInstalledFonts
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        let system = environment["WINDIR"].map { $0 + "/Fonts" }
-        let own = environment["LOCALAPPDATA"].map { $0 + "/Microsoft/Windows/Fonts" }
+        func folder(_ name: String) -> String? { environment.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value }
+        let system = folder("SystemRoot").map { $0 + "/Fonts" }
+        let own = folder("LOCALAPPDATA").map { $0 + "/Microsoft/Windows/Fonts" }
         installedFiles = PlatformInstalledFonts(directories: [own, system].compactMap { $0 }, families: ["Segoe UI", "Arial", "Tahoma"],
                                                 monospacedFamilies: ["Consolas", "Courier New"])
     }

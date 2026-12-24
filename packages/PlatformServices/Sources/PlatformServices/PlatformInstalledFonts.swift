@@ -80,11 +80,12 @@ public final class PlatformInstalledFonts {
     }
 
     static func faces(_ path: String, files: PlatformRegularFiles) -> [OpenTypeFace] {
-        guard let file = files.openReadOnly(path, maximumBytes: 1 << 28, followLinks: true) else { return [] }
+        let path = URL(fileURLWithPath: path).followingLinks.path
         return OpenTypeFace.faces { offset, count in
-            guard count >= 0, count <= 1 << 24 else { return nil }
-            var bytes = [UInt8](repeating: 0, count: count)
-            return files.readChunk(file.fileDescriptor, at: Int64(offset), count: count, into: &bytes) == count ? bytes : nil
+            guard offset >= 0, count > 0, count <= 1 << 24 else { return nil }
+            let start = UInt64(offset)
+            let read = files.readFile(path, range: { length in min(start, length) ..< min(start + UInt64(count), length) })
+            return read?.bytes.count == count ? read?.bytes : nil
         }
     }
 }
