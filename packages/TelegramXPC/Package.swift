@@ -303,7 +303,8 @@ let portableOnly = true
 if portableOnly {
     let macPackages: Set = ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"]
     let macTargets: Set = [
-        "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPCTests", "CodeHighlightServer", "CodeHighlightXPCTests", "LottieRenderServer", "LottieRenderXPCTests",
+        "AudioDecodeNative", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPCTests", "CodeHighlightBootstrap", "CodeHighlightServer", "CodeHighlightXPCTests",
+        "LottieRenderBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
         "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests",
     ]
     package.dependencies.removeAll {
