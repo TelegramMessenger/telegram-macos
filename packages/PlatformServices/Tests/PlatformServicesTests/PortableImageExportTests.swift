@@ -80,6 +80,33 @@ final class PortableImageExportTests: XCTestCase {
         }
     }
 
+    func testJPEGKeepsEveryByte() throws {
+        var seed: UInt64 = 1
+        func noise(_ limit: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int(seed >> 33) % limit
+        }
+        let kinds: [(name: String, digest: UInt64, color: (Int, Int) -> [Int])] = [
+            ("noise", 0xdacc_3c2a_40bf_104d, { _, _ in (0..<4).map { _ in noise(256) } }),
+            ("sharp", 0x4c74_cc12_2b51_0dae, { _, _ in (0..<3).map { _ in noise(2) * 255 } + [255] }),
+            ("one color", 0xee49_e846_3df8_f437, { _, _ in [31, 140, 219, 255] }),
+            ("tiles", 0x90ba_a785_d20e_a117, { x, y in (x / 24 + y / 16) % 2 == 0 ? [250, 250, 252, 255] : [x % 5 * 50, 90, 0, 255] }),
+            ("ramp", 0xf91a_c35d_1d47_74fe, { x, y in [x % 256, y % 256, (x + y) % 256, 255] }),
+            ("see-through", 0x3ac3_7eac_443d_df19, { x, y in [noise(y % 200 + 1), 0, noise(y % 200 + 1), y % 200] })
+        ]
+        for kind in kinds {
+            var digest: UInt64 = 0xcbf2_9ce4_8422_2325
+            for (width, height) in [(1, 1), (8, 8), (7, 9), (33, 17), (24, 41), (301, 113)] {
+                let pixels = (0..<height).flatMap { y in (0..<width).flatMap { x in kind.color(x, y).map { UInt8($0) } } }
+                let native = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels)))).storage.identity
+                for quality: Float in [0, 0.3, 0.5, 0.9, 1] {
+                    for byte in try XCTUnwrap(platform.jpegData(native, quality: quality)) { digest = (digest ^ UInt64(byte)) &* 0x100_0000_01b3 }
+                }
+            }
+            XCTAssertEqual(digest, kind.digest, kind.name)
+        }
+    }
+
     func testEmbeddedProfileSpansJPEGSegmentsAndStaysWholeInTIFF() throws {
         var bytes = Data(repeating: 0x32, count: 65_519 + 4)
         bytes.append(contentsOf: [0x10, 0x20, 0x30])
