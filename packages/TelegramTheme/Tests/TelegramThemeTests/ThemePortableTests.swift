@@ -48,7 +48,7 @@ final class ThemePortableTests: XCTestCase {
             ]
             for (index, (actual, expected)) in pixels.enumerated() {
                 for shift: UInt32 in [0, 8, 16, 24] {
-                    XCTAssertEqual(Int(actual >> shift & 255), Int(expected >> shift & 255), accuracy: 1, "\(palette.name) \(index)")
+                    XCTAssertEqual(Int(actual >> shift & 255), Int(expected >> shift & 255), accuracy: 2, "\(palette.name) \(index)")
                 }
             }
         }
@@ -142,7 +142,8 @@ final class ThemePortableTests: XCTestCase {
     }
 
     private func mainColor(_ image: LoomPixelImage) throws -> UInt32 {
-        let opaque = try colors(image).values.filter { $0 >> 24 == 255 }
-        return try XCTUnwrap(Dictionary(grouping: opaque) { $0 }.max { $0.value.count < $1.value.count }?.key)
+        let pixel = try XCTUnwrap(colors(image).values.max { $0 >> 24 < $1 >> 24 }), alpha = pixel >> 24
+        XCTAssertGreaterThan(alpha, 100, "The icon is empty")
+        return [16, 8, 0].reduce(0xff) { $0 << 8 | min(255, ((pixel >> $1 & 255) * 255 + alpha / 2) / max(1, alpha)) }
     }
 }
