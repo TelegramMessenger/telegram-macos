@@ -649,6 +649,8 @@ private final class Previewer: LinuxPreviewerBus {
         reply(true)
     }
 
+    func hidePreview() {}
+
     func observePreviewer(_ isVisible: @escaping (Bool) -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
 }
 
