@@ -72,11 +72,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
 | 34 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 35 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
-| 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 37 | [@linkoln-1](https://github.com/linkoln-1) | 499 | Core | 11 | 5 | – |
-| 38 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 40 | [@Devilumen](https://github.com/Devilumen) | 478 | Core | 19 | 9 | 3 |
+| 36 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 37 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 38 | [@linkoln-1](https://github.com/linkoln-1) | 499 | Core | 11 | 5 | – |
+| 39 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 40 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 41 | [@egoritak](https://github.com/egoritak) | 473 | Core | 11 | 5 | – |
 | 42 | [@Jevga22](https://github.com/Jevga22) | 469 | Core | 16 | 5 | 57 |
 | 43 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
