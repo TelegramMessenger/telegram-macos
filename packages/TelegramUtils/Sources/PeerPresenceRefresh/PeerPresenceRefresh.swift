@@ -19,7 +19,6 @@ public func userPresenceStringRefreshTimeout(_ presence: TelegramUserPresence, t
     }
 }
 
-/// The hours are counted until midnight. From then on the text has the time of yesterday, and after one more day the date.
 private func hoursAgoRefreshTimeout(elapsed: Int64, relativeTo timestamp: Int32) -> Double {
     let calendar = Calendar.current
     let now = Date(timeIntervalSince1970: Double(timestamp))

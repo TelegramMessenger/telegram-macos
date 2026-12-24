@@ -139,7 +139,6 @@ private func parseQueryChatAction(
     }
 
     var action: ParsedChatLinkAction? = nil
-    // A link can have several of these. The draft comes last, so that it doesn't keep a bot or an app from starting.
     let keys = ["album", "collection", "startapp", "start", "startgroup", "startchannel", "voicechat", "videochat", "livestream", "attach", "appname", "text"]
     loop: for key in keys {
         guard let value = vars[key] else { continue }

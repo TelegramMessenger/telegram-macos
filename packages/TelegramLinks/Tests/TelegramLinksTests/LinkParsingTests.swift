@@ -327,7 +327,6 @@ final class LinkParsingTests: XCTestCase {
 
     func testStartingABotTakesPrecedenceOverADraftInAnyOrder() {
         let start = ParsedChatLinkAction.start(parameter: "abc", behavior: .none)
-        // The order of a dictionary changes with every launch and with its other keys.
         for index in 0 ..< 32 {
             for query in ["start=abc&text=hi", "text=hi&start=abc"] {
                 assertPeer("tg://resolve?domain=alice&\(query)&x\(index)=1", username: "alice", action: start)

@@ -34,7 +34,6 @@ package struct QrStudioDrag {
 
     package mutating func move(dx: Double, dy: Double, ended: Bool, at time: Double, pan: QrStudioPan) {
         if let last = self.last {
-            // The button is usually released a moment after the last movement, in the same place.
             let isReleased = ended && dx == last.dx && dy == last.dy && time - last.time < Self.restingTime
             if time > last.time, !isReleased {
                 self.velocity = CGSize(width: (dx - last.dx) / (time - last.time), height: (dy - last.dy) / (time - last.time))
