@@ -41,8 +41,7 @@ final class PortableSampleSynchronizer: PlatformSampleSynchronizer {
     }
 
     func attachAudio(muted: Bool, volume: Float) -> (any PlatformAudioSampleQueue)? {
-        guard let queue = sound.addSound(PortableSampleAudio.format, muted: muted, volume: volume) else { return nil }
-        let audio = PortableSampleAudio(queue)
+        guard let audio = PortableSampleAudio(sound, muted: muted, volume: volume) else { return nil }
         let previous = lock.withLock {
             let previous = self.audio
             self.audio = audio

@@ -205,7 +205,7 @@ final class SampleRig {
             if let output { device.run(output, for: step) }
             if time.now >= nextTick {
                 nextTick = time.now + 0.02
-                speaker.sync { sound.tick() }
+                sound.tick()
             }
             let due = timers.filter { $0.due <= time.now }
             timers.removeAll { $0.due <= time.now }

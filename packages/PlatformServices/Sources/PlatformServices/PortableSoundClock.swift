@@ -26,24 +26,29 @@ public final class PortableSoundClock {
     public var seconds: Double { clock.seconds }
 
     public func setRate(_ rate: Float, atSeconds seconds: Double?) {
-        let (closed, sound) = lock.withLock { (isClosed, self.sound) }
-        guard !closed, rate.isFinite else { return }
-        let wanted = max(0, Double(rate)), before = clock.requestedRate
-        _ = clock.change(rate: wanted, at: seconds)
-        if seconds != nil { sound?.forget() }
-        if wanted == 0 {
-            sound?.pause()
-        } else if before == 0 || seconds != nil {
-            sound?.hold()
-        } else if before != wanted {
-            sound?.measureAgain()
+        guard rate.isFinite else { return }
+        let changed: Bool = lock.withLock {
+            guard !isClosed else { return false }
+            let wanted = max(0, Double(rate)), before = clock.requestedRate
+            _ = clock.change(rate: wanted, at: seconds)
+            if seconds != nil { sound?.forget() }
+            if wanted == 0 {
+                sound?.pause()
+            } else if before == 0 || seconds != nil {
+                sound?.hold()
+            } else if before != wanted {
+                sound?.measureAgain()
+            }
+            return true
         }
+        guard changed else { return }
         output.update()
         onMove?()
     }
 
-    public func addSound(_ format: PlatformPCMFormat, muted: Bool, volume: Float) -> PortableSoundQueue? {
-        let sound = PortableSoundQueue(format, clock: clock, muted: muted, volume: volume, now: now)
+    public func addSound(_ format: PlatformPCMFormat, muted: Bool, volume: Float,
+                         onRoom: ((PortableSoundQueue) -> Void)? = nil) -> PortableSoundQueue? {
+        let sound = PortableSoundQueue(format, clock: clock, muted: muted, volume: volume, now: now, onRoom: onRoom)
         sound.onGain = { [weak output] in output?.update() }
         sound.onFlush = { [weak output] in output?.reset() }
         sound.onClock = { [weak self] in self?.onMove?() }
@@ -155,6 +160,10 @@ final class PortableSoundOutput {
     }
 
     func tick() {
+        queue.async { [self] in step() }
+    }
+
+    private func step() {
         if isRunning, output?.isRunning != true {
             discard()
             retryAt = now() + Self.retryDelay
@@ -218,7 +227,7 @@ final class PortableSoundOutput {
         guard timer == nil, let interval else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
-        timer.setEventHandler { [weak self] in self?.tick() }
+        timer.setEventHandler { [weak self] in self?.step() }
         self.timer = timer
         timer.resume()
     }

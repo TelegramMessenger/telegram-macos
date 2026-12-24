@@ -15,7 +15,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
     private static let settling = 0.2
 
     public let format: PlatformPCMFormat
-    public var onRoom: (() -> Void)?
+    private let onRoom: ((PortableSoundQueue) -> Void)?
     var onGain: (() -> Void)?
     var onFlush: (() -> Void)?
     var onClock: (() -> Void)?
@@ -38,8 +38,9 @@ public final class PortableSoundQueue: PlatformPCMSource {
     private var muted: Bool
     private var level: Float
 
-    init(_ format: PlatformPCMFormat, clock: PortableMediaClock, muted: Bool, volume: Float, now: @escaping () -> Double) {
-        (self.format, self.clock, self.muted, level, self.now) = (format, clock, muted, volume, now)
+    init(_ format: PlatformPCMFormat, clock: PortableMediaClock, muted: Bool, volume: Float, now: @escaping () -> Double,
+         onRoom: ((PortableSoundQueue) -> Void)?) {
+        (self.format, self.clock, self.muted, level, self.now, self.onRoom) = (format, clock, muted, volume, now, onRoom)
     }
 
     public var hasRoom: Bool { lock.withLock { !isClosed && queued < Int64(format.sampleRate) } }
@@ -78,7 +79,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
             isDriving = false
         }
         onFlush?()
-        onRoom?()
+        onRoom?(self)
     }
 
     public func render(into bytes: inout [UInt8], count: Int) -> Int {
@@ -106,7 +107,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
             return Int(written) * format.bytesPerFrame
         }
         if clockMoved { onClock?() }
-        onRoom?()
+        onRoom?(self)
         return filled
     }
 
@@ -158,7 +159,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
             return released
         }
         if released { onClock?() }
-        onRoom?()
+        onRoom?(self)
     }
 
     private func align() {

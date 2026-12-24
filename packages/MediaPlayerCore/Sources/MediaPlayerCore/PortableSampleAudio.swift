@@ -7,11 +7,14 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
     static let format = PlatformPCMFormat(sampleRate: Int(PortableSample.sampleRate), channels: PortableSample.channels)
 
     let sound: PortableSoundQueue
-    private let requests = PortableSampleRequests()
+    private let requests: PortableSampleRequests
 
-    init(_ sound: PortableSoundQueue) {
-        self.sound = sound
-        sound.onRoom = { [weak self] in self?.ask() }
+    init?(_ clock: PortableSoundClock, muted: Bool, volume: Float) {
+        let requests = PortableSampleRequests()
+        guard let sound = clock.addSound(Self.format, muted: muted, volume: volume, onRoom: { [weak requests] sound in
+            requests?.ask(while: { sound.hasRoom })
+        }) else { return nil }
+        (self.sound, self.requests) = (sound, requests)
     }
 
     var isReadyForMoreMediaData: Bool { sound.hasRoom }

@@ -76,10 +76,12 @@ final class PortableSoundClockTests: XCTestCase {
         XCTAssertNotNil(clock.addSound(format, muted: false, volume: 1))
         clock.setRate(1, atSeconds: 0)
         time.now = 0.2
-        queue.sync { clock.tick() }
+        clock.tick()
+        queue.sync {}
         XCTAssertEqual(clock.seconds, 0)
         time.now = 0.35
-        queue.sync { clock.tick() }
+        clock.tick()
+        queue.sync {}
         time.now = 1.35
         XCTAssertEqual(clock.seconds, 1, accuracy: 0.001)
         XCTAssertEqual(moves, 2)
