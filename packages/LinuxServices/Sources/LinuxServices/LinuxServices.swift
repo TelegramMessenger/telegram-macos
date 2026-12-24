@@ -11,21 +11,27 @@ public enum LinuxServices {
         public var glass: (host: LinuxGlassHost, capability: LinuxGlassMode)?
         public var sharing: DesktopShareTransport?
         public var hyprland: ((String) -> String)?
+        public var network: PlatformNetwork?
+        public var captureDevices: PlatformCaptureDevices?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil) {
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, captureDevices: PlatformCaptureDevices? = nil) {
             self.geocoder = geocoder
             self.transport = transport
             self.glass = glass
             self.sharing = sharing
             self.hyprland = hyprland
+            self.network = network
+            self.captureDevices = captureDevices
         }
     }
 
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
+            network: options.network,
+            captureDevices: options.captureDevices ?? HeadlessCaptureDevices(),
             fonts: LinuxFonts(),
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },

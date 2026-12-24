@@ -35,6 +35,10 @@ final class LinuxServicesTests: XCTestCase {
         }
     }
 
+    private final class Network: PlatformNetwork {
+        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    }
+
     private final class GlassHost: LinuxGlassHost {
         func makeSurface(_ style: PlatformGlassStyle, mode: LinuxGlassMode) -> PlatformGlassSurface? { nil }
         func makeGroup(flipped: Bool, spacing: CGFloat, mode: LinuxGlassMode) -> PlatformGlassGroup? { nil }
@@ -101,6 +105,14 @@ final class LinuxServicesTests: XCTestCase {
         let blurOnly = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(glass: (host, .blur)))
         XCTAssertFalse(blurOnly.glass.available)
         XCTAssertTrue(blurOnly.glass.blurEnabled)
+    }
+
+    func testTheNetworkAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
+        let network = Network(), devices = HeadlessCaptureDevices()
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, captureDevices: devices))
+        XCTAssertTrue(platform.network === network)
+        XCTAssertTrue(platform.captureDevices === devices)
+        XCTAssertFalse(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).network === network)
     }
 
     func testWithoutAHyprlandRequestNothingIsProtected() {
@@ -195,7 +207,7 @@ final class LinuxServicesTests: XCTestCase {
         let place = PlatformPlace(street: "Test Road", city: "Example", country: "Sample", countryCode: "GB", state: "District")
         lookup(place) { geocoder.place(at: coordinate, completion: $0) }
         lookup(nil as PlatformPlace?) { geocoder.place(at: PlatformCoordinate(latitude: 2, longitude: 2)!, completion: $0) }
-        for address in ["refused", "redirect", "garbage", "huge", "slow"] {
+        for address in ["refused", "redirect", "garbage", "huge", "stream", "slow"] {
             lookup(nil as PlatformCoordinate?) { geocoder.coordinate(of: address, completion: $0) }
         }
         lookup(coordinate) { geocoder.coordinate(of: "Test Road, Example", completion: $0) }

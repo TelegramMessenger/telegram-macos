@@ -23,6 +23,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def stream(self, data):
+        try:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        self.close_connection = True
+
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(url.query)
@@ -32,7 +41,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if "refused" in text:
             return self.answer(429, {"error": "slow down"})
         if "redirect" in text:
-            return self.answer(302, b"", [("Location", "http://127.0.0.1:1/elsewhere")])
+            return self.answer(302, b"", [("Location", "http://127.0.0.1:%d/search?q=landing" % self.server.server_address[1])])
+        if "stream" in text:
+            return self.stream(b" " * (200 * 1024) + b'[{"lat":"1","lon":"2"}]')
         if "garbage" in text:
             return self.answer(200, b"[{")
         if "huge" in text:
