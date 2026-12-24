@@ -1,9 +1,10 @@
 {
-  "total": 311,
+  "total": 312,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
     "AuthUI",
+    "AvatarEditorUI",
     "BoundedInflate",
     "BroadcastPlayback",
     "BusinessUI",
@@ -83,6 +84,7 @@
     "AppAnalytics": ["AppAnalytics"],
     "AssistantStudio": ["StudioCore"],
     "AuthUI": ["AuthUI"],
+    "AvatarEditorUI": ["AvatarEditorUI"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "UpdateDelta", "ZipArchive", "ZipDeflate", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
     "BusinessUI": ["BusinessUI"],
