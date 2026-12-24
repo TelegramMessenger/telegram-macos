@@ -25,6 +25,23 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(reads, [.png])
     }
 
+    func testFallbackFormatsNeverReadTheNextCopy() throws {
+        let dib = try XCTUnwrap(WindowsClipboardCodec.encodeDIB(width: 1, height: 1, premultipliedRGBA: Data([0, 0, 0, 255])))
+        let jpeg = WindowsClipboardEntry(format: .jpegMIME, data: Data([1]))
+        let text = WindowsClipboardEntry(format: .text, data: Data("new".utf8))
+        let bitmap = WindowsClipboardEntry(format: .dib, data: dib)
+        transport.setExternal([jpeg])
+        let load = try XCTUnwrap(pasteboard.pictureWithoutText)
+        transport.duringRead = { board, _ in board.setExternal([jpeg, text, bitmap]) }
+        XCTAssertNil(load())
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertNil(pasteboard.data(forType: .png))
+        transport.duringRead = nil
+        XCTAssertEqual(pasteboard.data(forType: PlatformPasteboardType("public.jpeg")), jpeg.data)
+        XCTAssertEqual(pasteboard.string(forType: .string), "new")
+        XCTAssertNotNil(pasteboard.data(forType: .png))
+    }
+
     func testCopyAndReadUnicodeTextNormalizesLineEndingsAndTracksChanges() {
         let initial = pasteboard.changeCount
         XCTAssertTrue(pasteboard.copy("Hello\nWorld\r\nПривет 👋\rEnd"))
