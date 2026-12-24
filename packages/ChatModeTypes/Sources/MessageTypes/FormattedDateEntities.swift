@@ -1,5 +1,5 @@
-import Foundation
 import TelegramCore
+import Foundation
 
 public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) {
     var dateEntities: [(entityIndex: Int, range: Range<Int>, format: MessageTextEntityType.DateTimeFormat, date: Int32)] = []

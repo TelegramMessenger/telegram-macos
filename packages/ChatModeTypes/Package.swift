@@ -28,7 +28,7 @@ package = Package(
     targets: [
         .target(name: "PreviewRanges"),
         .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
-        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils")]),
+        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils"), .product(name: "TelegramCore", package: "SharedCore", condition: nil)]),
         .testTarget(name: "MessageTypesTests", dependencies: ["MessageTypes", "SharedCore"]),
         .target(name: "ChatPermissions", dependencies: [
             "SharedCore",
@@ -57,7 +57,7 @@ package = Package(
         .target(name: "PreviewRanges"),
         .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
     ] + (hasEngine ? [
-        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils")]),
+        .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils"), .product(name: "TelegramCore", package: "SharedCore", condition: nil)]),
         .testTarget(name: "MessageTypesTests", dependencies: ["MessageTypes", "SharedCore"]),
         .target(name: "ChatPermissions", dependencies: [
             "SharedCore",
