@@ -41,6 +41,23 @@ final class DesktopPasteboardTests: XCTestCase {
         }
     }
 
+    func testX11StringReturnsLatin1TextAndItsUTF8Bytes() {
+        let cases: [([String: Data], String)] = [
+            (["STRING": Data([0xFF, 0xFE, 9, 0xE9, 10, 0, 0])], "ÿþ\té\n"),
+            (["STRING": Data([0xFE, 0xFF, 65, 66])], "þÿAB"),
+            (["STRING": Data([99, 97, 102, 0xE9])], "café"),
+            (["sTrInG": Data([0xE9])], "é"),
+            (["STRING": Data([65, 0, 66, 0])], "A\0B"),
+            (["STRING": Data()], ""),
+            (["STRING": Data([0xE9]), "UTF8_STRING": Data("Привет".utf8)], "Привет"),
+        ]
+        for (contents, expected) in cases {
+            clipboard.copyElsewhere(contents)
+            XCTAssertEqual(pasteboard.string(forType: .string), expected)
+            XCTAssertEqual(pasteboard.data(forType: .string), Data(expected.utf8))
+        }
+    }
+
     func testClipboardCharsetsProvideUTF8TextAndHTML() throws {
         let value = "Я👋A"
         for (charset, encoding) in [("utf-16", String.Encoding.utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian)] {
