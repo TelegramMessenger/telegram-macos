@@ -31,6 +31,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         layer.onTransformChange = { [weak self] in self?.draw() }
     }
 
+    var presented: ((MediaDecodeSampleBuffer) -> Void)?
     var clock: AnyObject? { didSet { advance() } }
     var gravity = PlatformSampleGravity.resize {
         didSet {
@@ -95,6 +96,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         if let due, let pixels = due.pixels, case let .video(buffer) = due.sample.content {
             shown = (pixels, buffer.width, buffer.height)
             draw()
+            presented?(due.sample)
         }
         askForMore()
         guard let next = entries.first, next.display == .hidden || next.pixels != nil else { return }
