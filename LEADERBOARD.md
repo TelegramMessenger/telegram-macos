@@ -108,11 +108,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
 | 70 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
 | 71 | [@vitalikgpt](https://github.com/vitalikgpt) | 331 | Core | 12 | 2 | – |
-| 72 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 73 | [@lickovan2](https://github.com/lickovan2) | 319 | Core | 9 | 5 | – |
-| 74 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 75 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 76 | [@artembyblik337](https://github.com/artembyblik337) | 288 | Regular | 17 | 0 | – |
+| 72 | [@artembyblik337](https://github.com/artembyblik337) | 326 | Core | 18 | 0 | – |
+| 73 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 74 | [@lickovan2](https://github.com/lickovan2) | 319 | Core | 9 | 5 | – |
+| 75 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 76 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 77 | [@KLFzx](https://github.com/KLFzx) | 281 | Regular | 6 | 3 | 3 |
 | 78 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
 | 79 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
