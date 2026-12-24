@@ -283,6 +283,14 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertEqual(bold.location, 3)
     }
 
+    func testLineBreakAddedByCopyingIsNotABlankLine() throws {
+        let added = "<br class=\"Apple-interchange-newline\">"
+        XCTAssertEqual(try text("<!--StartFragment--><p>one</p><p>two</p><!--EndFragment-->" + added), "one\ntwo\n")
+        XCTAssertEqual(try text("<div>one</div><div><br></div>" + added), "one\n\n")
+        XCTAssertEqual(try text("<span>one</span>" + added), "one\n")
+        XCTAssertEqual(try text("<p>one</p><br class=\"other\">"), "one\n\n")
+    }
+
     func testIndentedMarkupDoesNotIndentTheText() throws {
         for (html, expected) in [
             ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),

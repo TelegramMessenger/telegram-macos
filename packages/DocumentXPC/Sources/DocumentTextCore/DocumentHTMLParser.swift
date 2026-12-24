@@ -23,6 +23,7 @@ public enum DocumentHTMLParser {
     private static let bangClose: [Unicode.Scalar] = Array("!>".unicodeScalars)
     private static let hrefScalars: [Unicode.Scalar] = Array("href".unicodeScalars)
     private static let styleScalars: [Unicode.Scalar] = Array("style".unicodeScalars)
+    private static let copiedLineBreak: [Unicode.Scalar] = Array("Apple-interchange-newline".unicodeScalars)
 
     public static func importText(data: Data, sanitized: Bool) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
@@ -440,6 +441,7 @@ public enum DocumentHTMLParser {
                     continue
                 }
                 if let parsed = tag(at: index) {
+                    let markup = index ..< parsed.end
                     tags += 1
                     guard tags <= maximumTagCount else { return nil }
                     index = parsed.end
@@ -449,7 +451,8 @@ public enum DocumentHTMLParser {
                     }
                     if dropped.contains(parsed.name) { continue }
                     if parsed.name == "br" {
-                        guard newline(always: true) else { return nil }
+                        let endsCopy = markup.contains { starts(copiedLineBreak, at: $0) }
+                        guard newline(always: !endsCopy) else { return nil }
                         continue
                     }
                     if parsed.closing {
