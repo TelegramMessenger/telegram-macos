@@ -52,6 +52,26 @@ final class WindowsDisplayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.screens.map(\.frame.width), [1920, 1920, 1920])
     }
 
+    func testNeighborsAcrossAGapKeepTheirSharedEdge() {
+        let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
+        let middle = monitor("middle", 4000, 0, 1920, 1080)
+        let far = monitor("far", 5920, 0, 2880, 1620, dpi: 144)
+        let layout = WindowsDisplayLayout([far, main, middle])
+        XCTAssertEqual(layout.screens.map(\.frame.minX), [0, 2000, 3920])
+        XCTAssertEqual(layout.frame(of: far.bounds), CGRect(x: 3920, y: 0, width: 1920, height: 1080))
+    }
+
+    func testGapsOnNegativeAxesStayOutsideThePrimary() {
+        let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
+        let left = monitor("left", -2080, 0, 1920, 1080)
+        let far = monitor("far", -4960, 0, 2880, 1620, dpi: 144)
+        let above = monitor("above", 0, -1240, 1920, 1080)
+        let layout = WindowsDisplayLayout([far, left, main, above])
+        XCTAssertEqual(layout.frame(of: left.bounds)?.maxX, -80)
+        XCTAssertEqual(layout.frame(of: far.bounds)?.maxX, -2000)
+        XCTAssertEqual(layout.frame(of: above.bounds)?.minY, 1160)
+    }
+
     func testSharedEdgeTakesPrecedenceOverPrimaryCorner() {
         let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
         let right = monitor("right", 3840, 0, 1920, 2160)
