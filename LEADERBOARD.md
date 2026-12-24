@@ -106,10 +106,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
 | 68 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 69 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 315 | Core | 9 | 3 | – |
-| 70 | [@vexi1es](https://github.com/vexi1es) | 286 | Regular | 7 | 2 | – |
-| 71 | [@le-sanzhar](https://github.com/le-sanzhar) | 284 | Regular | 6 | 3 | 9 |
-| 72 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
-| 73 | [@artembyblik337](https://github.com/artembyblik337) | 273 | Regular | 16 | 0 | – |
+| 70 | [@artembyblik337](https://github.com/artembyblik337) | 288 | Regular | 17 | 0 | – |
+| 71 | [@vexi1es](https://github.com/vexi1es) | 286 | Regular | 7 | 2 | – |
+| 72 | [@le-sanzhar](https://github.com/le-sanzhar) | 284 | Regular | 6 | 3 | 9 |
+| 73 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
 | 74 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 75 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 76 | [@toolittlecakes](https://github.com/toolittlecakes) | 254 | Regular | 9 | 1 | – |
