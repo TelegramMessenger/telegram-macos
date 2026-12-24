@@ -5,6 +5,9 @@ import IsolatedProcess
 import IsolatedServiceChecks
 import PlatformServices
 import XCTest
+#if os(Linux)
+@testable import DocumentRecognitionService
+#endif
 
 private final class RecordingBackend: IsolatedBackend {
     private let lock = NSLock()
@@ -143,18 +146,10 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual([contact.birthday?.year, contact.birthday?.month, contact.birthday?.day], [1985, 4, 12])
     }
 
-    func testQRRecognitionThroughTheHelper() throws {
+    private func drawQR(in pixels: inout Data, width: Int) {
         let rows = [0x1fca7f, 0x105941, 0x17425d, 0x17585d, 0x17555d, 0x105041, 0x1fd57f,
                     0x001c00, 0x090c55, 0x1922a5, 0x1bb3d4, 0x0a0433, 0x1bb265, 0x178d00,
                     0x19c87f, 0x02be41, 0x01cb5d, 0x0d425d, 0x13975d, 0x0b4041, 0x18d77f]
-        let width = 160, height = 144
-        var pixels = Data(repeating: 255, count: width * height * 4)
-        func image() throws -> PlatformImage {
-            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
-        }
-        let client = client(service(.documentRecognition))
-        let blank = try image()
-        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
         for y in 20 ..< 104 {
             for x in 28 ..< 112 where rows[(y - 20) / 4] & (1 << ((x - 28) / 4)) != 0 {
                 let offset = (y * width + x) * 4
@@ -163,6 +158,18 @@ final class DocumentProcessTests: XCTestCase {
                 pixels[offset + 2] = 0
             }
         }
+    }
+
+    func testQRRecognitionThroughTheHelper() throws {
+        let width = 160, height = 144
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let client = client(service(.documentRecognition))
+        let blank = try image()
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+        drawQR(in: &pixels, width: width)
         let picture = try image()
         let codes = try XCTUnwrap(answer { client.recognize(image: picture, mode: .qr, progress: { _ in }, completion: $0) })
         XCTAssertEqual(codes.map(\.text), ["tg://test"])
@@ -178,6 +185,56 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
         XCTAssertNil(poison)
     }
+
+    #if os(Linux)
+    func testTextAndQRThroughTheRecognitionHelper() throws {
+        let service = service(.documentRecognition), client = client(service)
+        let width = 186, height = 240
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let blank = try image()
+        let surface = try XCTUnwrap(DocumentSurface(width: width, height: height, bytesPerRow: width * 4, pixels: pixels))
+        let probe = try outcome(service, DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface))
+        if case .failure(.rejected(.unsupportedInput)) = probe {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.recognize(.textAndQR, reportsProgress: false), surface: surface)),
+                           .failure(.rejected(.unsupportedInput)))
+            XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+            throw XCTSkip("Tesseract 5 or language data unavailable")
+        }
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .text, completion: $0) }?.count, 0)
+        try XCTSkipUnless(LinuxRecognitionService.directories.contains { FileManager.default.fileExists(atPath: $0 + "/eng.traineddata") },
+                          "The text fixture needs English language data")
+        let rows = ["##### ##### .#### #####", "..#.. #.... #.... ..#..", "..#.. #.... #.... ..#..",
+                    "..#.. ####. .###. ..#..", "..#.. #.... ....# ..#..", "..#.. #.... ....# ..#..",
+                    "..#.. ##### ####. ..#.."].map { Array($0.utf8) }
+        for y in 0 ..< 42 {
+            for x in 0 ..< 138 where rows[y / 6][x / 6] == UInt8(ascii: "#") {
+                let offset = ((y + 156) * width + x + 24) * 4
+                pixels[offset] = 0
+                pixels[offset + 1] = 0
+                pixels[offset + 2] = 0
+            }
+        }
+        let text = try image()
+        let lines = try XCTUnwrap(answer { client.recognize(image: text, mode: .text, completion: $0) })
+        let line = try XCTUnwrap(lines.first { $0.kind == .text && $0.text == "TEST" })
+        XCTAssertEqual(line.topLeft.x, 24.0 / 186, accuracy: 0.03)
+        XCTAssertEqual(line.topLeft.y, 84.0 / 240, accuracy: 0.03)
+        XCTAssertEqual(line.bottomRight.x, 162.0 / 186, accuracy: 0.03)
+        XCTAssertEqual(line.bottomRight.y, 42.0 / 240, accuracy: 0.03)
+        XCTAssertEqual(line.boundingBox.origin, line.bottomLeft)
+        drawQR(in: &pixels, width: width)
+        let mixed = try image()
+        let values = try XCTUnwrap(answer { client.recognize(image: mixed, mode: .textAndQR, progress: { _ in }, completion: $0) })
+        XCTAssertTrue(values.contains { $0.kind == .text && $0.text == "TEST" })
+        XCTAssertEqual(values.filter { $0.kind == .qr }.map(\.text), ["tg://test"])
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .textAndQR, completion: $0) }?.count, 0)
+        XCTAssertEqual(backend.launches, 1)
+        XCTAssertNil(poison)
+    }
+    #endif
 
     func testTheClientReadsTextAndContactsThroughBothPrograms() throws {
         for helper in [IsolatedHelper.document, .documentFast] {
@@ -513,10 +570,19 @@ final class DocumentProcessTests: XCTestCase {
         #if os(Windows)
         requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
         #endif
-        requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
+        requests.append(DocumentRequest(.liftSubject(point), data: bytes, surface: surface))
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
-            for request in requests {
+            var unsupported = requests
+            #if os(Linux)
+            let hasReader = helper.name == IsolatedHelper.documentRecognition.name
+            #else
+            let hasReader = false
+            #endif
+            if !hasReader {
+                unsupported += [DocumentRecognitionMode.text, .textAndQR].map { DocumentRequest(.recognize($0, reportsProgress: false), surface: surface) }
+            }
+            for request in unsupported {
                 XCTAssertEqual(try outcome(service, request), .failure(.rejected(.unsupportedInput)), "\(helper.name) \(request.kind)")
             }
             XCTAssertEqual(running(helper).count, 1)

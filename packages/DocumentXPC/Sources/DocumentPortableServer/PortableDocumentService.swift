@@ -11,6 +11,11 @@ public enum PortableDocumentService {
     public static func prepare() { PortableFormulas.prepare() }
 
     public static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        answer(request, isCancelled: isCancelled) { _, _, _ in throw IsolatedFailureCode.unsupportedInput }
+    }
+
+    public static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool,
+                              readText: (DocumentSurface, IsolatedRequestControl, Bool) throws -> [DocumentRecognition]) -> Result<Data, IsolatedFailureCode> {
         guard let document = DocumentRequest(request.message, as: request.operation), let data = document.copyData() else { return .failure(.malformedInput) }
         switch document.kind {
         case .warmUp: return .success(Data())
@@ -21,14 +26,24 @@ public enum PortableDocumentService {
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
-        case .recognize(.qr, _):
+        case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
-            guard let surface = document.surface, let image = DocumentLimits.image(surface) else { return .failure(.malformedInput) }
-            let codes = Platform.current.qrCodes.codes(in: image).map(recognition)
+            guard let surface = document.surface else { return .failure(.malformedInput) }
+            var values: [DocumentRecognition] = []
+            if mode != .qr {
+                do { values = try readText(surface, request.control, reportsProgress) }
+                catch let failure as IsolatedFailureCode { return .failure(failure) }
+                catch { return .failure(.internalError) }
+            }
+            if mode != .text {
+                guard !isCancelled() else { return .failure(.cancelled) }
+                guard let image = DocumentLimits.image(surface) else { return .failure(.malformedInput) }
+                values += Platform.current.qrCodes.codes(in: image).map(recognition)
+            }
             guard !isCancelled() else { return .failure(.cancelled) }
-            guard let reply = DocumentRecordWire.encodeRecognitions(codes) else { return .failure(.malformedInput) }
+            guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
-        case .text, .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject: return .failure(.unsupportedInput)
+        case .text, .native, .receivedPDF, .naturalPDF, .liftSubject: return .failure(.unsupportedInput)
         }
     }
 
