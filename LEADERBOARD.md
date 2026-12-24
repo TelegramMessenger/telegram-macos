@@ -143,11 +143,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
 | 105 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 106 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 107 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 108 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 109 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
-| 110 | [@Zebatuq](https://github.com/Zebatuq) | 88 | Contributor | 3 | 0 | – |
-| 111 | [@expl9dE](https://github.com/expl9dE) | 86 | Contributor | 6 | 0 | 3 |
+| 107 | [@expl9dE](https://github.com/expl9dE) | 101 | Contributor | 7 | 0 | 3 |
+| 108 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 109 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 110 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
+| 111 | [@Zebatuq](https://github.com/Zebatuq) | 88 | Contributor | 3 | 0 | – |
 | 112 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 113 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 114 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
