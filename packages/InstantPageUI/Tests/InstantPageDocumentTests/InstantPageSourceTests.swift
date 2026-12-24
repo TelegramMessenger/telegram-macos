@@ -264,6 +264,9 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows[3]["captioned"], true)
         XCTAssertEqual(rows[4]["avatar"], .null)
         XCTAssertEqual(rows[6]["avatar"], .null)
+        let credited = self.rows(self.source([post("Author", nil, InstantPageCaption(text: .empty, credit: .plain("credit")))]))
+        XCTAssertEqual(credited.map { $0["style"]?.asString }, [nil, "paragraph", "credit"])
+        XCTAssertEqual(credited.last?["captioned"], false)
     }
 
     func testRelatedArticlesKeepTheirOrderAcrossBlocks() {
@@ -327,6 +330,13 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertTrue(photo.isSame(as: InstantPageDrawnMedia(role: .photo, image: image(1), webpage: webpage)))
         XCTAssertFalse(photo.isSame(as: InstantPageDrawnMedia(role: .thumbnail, image: image(1), webpage: webpage)))
         XCTAssertFalse(photo.isSame(as: InstantPageDrawnMedia(role: .photo, image: image(2), webpage: webpage)))
+    }
+
+    func testACoverWatchesItsLastSizeAndAPhotoItsLargest() {
+        let picture = image(1, sizes: [(1280, 720), (90, 60)])
+        func watched(_ role: InstantPageDrawnMedia.Role) -> MediaResourceId? { InstantPageDrawnMedia(role: role, image: picture, webpage: webpage).statusResource?.id }
+        XCTAssertEqual(watched(.cover), picture.representations[1].resource.id)
+        XCTAssertEqual(watched(.photo), picture.representations[0].resource.id)
     }
 
     func testIdentifiersOfMediaRoundTripAndRefuseBrokenText() {
