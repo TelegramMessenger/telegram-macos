@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 @testable import StudioCore
 
 final class DraftStoreTests: XCTestCase {
@@ -117,7 +120,12 @@ final class DraftStoreTests: XCTestCase {
             assertRefused("denied", name) { _ = try drafts.files(id) }
             try FileManager.default.removeItem(at: link)
         }
-        try FileManager.default.linkItem(at: outside.appendingPathComponent("main.loom"), to: drafts.folder(id).appendingPathComponent("plugin.json"))
+        let secret = outside.appendingPathComponent("main.loom"), second = drafts.folder(id).appendingPathComponent("plugin.json")
+        #if os(Windows)
+        XCTAssertTrue(CreateHardLinkW(Array(second.path.utf16) + [0], Array(secret.path.utf16) + [0], nil))
+        #else
+        try FileManager.default.linkItem(at: secret, to: second)
+        #endif
         assertRefused("denied") { _ = try drafts.files(id) }
         let alias = base.appendingPathComponent("alias", isDirectory: true)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: drafts.root)
