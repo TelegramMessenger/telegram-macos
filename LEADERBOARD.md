@@ -124,9 +124,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 85 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 86 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 87 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 88 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 89 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 90 | [@Zebatuq](https://github.com/Zebatuq) | 164 | Regular | 5 | 0 | – |
+| 88 | [@Zebatuq](https://github.com/Zebatuq) | 168 | Regular | 6 | 0 | – |
+| 89 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 90 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 91 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 92 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
 | 93 | [@tkorsi](https://github.com/tkorsi) | 153 | Regular | 2 | 2 | 3 |
