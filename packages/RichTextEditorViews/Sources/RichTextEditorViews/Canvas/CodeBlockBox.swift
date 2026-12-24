@@ -82,7 +82,7 @@ final class CodeBlockBox {
     func currentCode() -> CodeBlock {
         let typed = languageLayout.attributedString.string.trimmingCharacters(in: .whitespacesAndNewlines)
         return CodeBlock(id: id, language: typed.isEmpty ? nil : typed,
-                         runs: [TextRun(text: layout.attributedString.string)])
+                         runs: [RichTextEditorCore.TextRun(text: layout.attributedString.string)])
     }
 }
 

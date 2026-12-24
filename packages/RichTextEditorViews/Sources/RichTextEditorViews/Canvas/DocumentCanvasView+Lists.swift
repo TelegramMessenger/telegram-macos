@@ -42,7 +42,7 @@ extension DocumentCanvasSession {
                     let membership = ListMembership(marker: marker, level: p.listMembership?.level ?? 0, checked: checked)
                     let paragraph = p.currentParagraph()
                     var lineStart = boxLo
-                    var lines: [(runs: [TextRun], listed: Bool)] = []
+                    var lines: [(runs: [RichTextEditorCore.TextRun], listed: Bool)] = []
                     for runs in splitRunsOnNewlines(paragraph.runs) {
                         let length = runs.reduce(0) { $0 + ($1.text as NSString).length }
                         if length > 0 {

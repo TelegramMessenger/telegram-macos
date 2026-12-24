@@ -61,7 +61,7 @@ extension DocumentCanvasSession {
             var merged = prefix
             if !text.isEmpty {
                 let attributes = mapper.characterAttributes(from: typingAttributesAtGlobal(insertionPosition))
-                merged.runs.append(TextRun(text: text, attributes: attributes))
+                merged.runs.append(RichTextEditorCore.TextRun(text: text, attributes: attributes))
             }
             let box = BlockBox(paragraph: merged.merging(suffix), mapper: first.mapper, width: effectiveWidth)
             start.stack.boxes.replaceSubrange(start.index...end.index, with: [box])
@@ -274,7 +274,7 @@ extension DocumentCanvasSession {
     }
 
     func makeBodyParagraph(text: String = "") -> BlockBox {
-        let runs = text.isEmpty ? [] : [TextRun(text: text)]
+        let runs = text.isEmpty ? [] : [RichTextEditorCore.TextRun(text: text)]
         return BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: runs),
                         mapper: mapper, width: effectiveWidth)
     }

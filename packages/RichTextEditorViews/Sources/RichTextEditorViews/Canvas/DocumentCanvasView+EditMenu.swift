@@ -219,7 +219,7 @@ extension DocumentCanvasSession {
         let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
         let lines = normalized.components(separatedBy: .newlines)
         if lines.count > 1 {
-            let blocks = lines.map { Block.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [TextRun(text: $0)])) }
+            let blocks = lines.map { Block.paragraph(ParagraphBlock(id: BlockID.generate(), runs: [RichTextEditorCore.TextRun(text: $0)])) }
             insertFragment(blocks, downgradeUnsupportedActions: true)
         } else {
             replace(globalRange: (selFrom, selTo), withText: normalized)

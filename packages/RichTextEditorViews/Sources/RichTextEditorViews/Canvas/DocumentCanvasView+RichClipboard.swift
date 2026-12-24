@@ -36,12 +36,12 @@ extension DocumentCanvasSession {
                 let text = code.textLayout.attributedString.string as NSString
                 let selected = text.substring(with: NSRange(location: lower - start, length: upper - lower))
                 return .code(CodeBlock(id: BlockID.generate(), language: code.currentCode().language,
-                                       runs: [TextRun(text: selected)]))
+                                       runs: [RichTextEditorCore.TextRun(text: selected)]))
             }
             if let quote = box as? PullQuoteBox, case .pullQuote(let model) = quote.currentBlock() {
                 let regions = quote.leafRegions()
                 guard let body = regions.first(where: { $0.ref == .pullQuote(quote.id) }) else { return nil }
-                func sliced(_ runs: [TextRun], in region: LeafTextRegion) -> [TextRun] {
+                func sliced(_ runs: [RichTextEditorCore.TextRun], in region: LeafTextRegion) -> [RichTextEditorCore.TextRun] {
                     sliceRuns(runs, fromUTF16: lo - region.globalStart, toUTF16: min(hi - region.globalStart, region.length))
                 }
                 let author = regions.first(where: { $0.ref == .quoteAuthor(quote.id) }).map { sliced(model.author, in: $0) } ?? []
@@ -83,7 +83,7 @@ extension DocumentCanvasSession {
         return Self.reid(.table(selected))
     }
 
-    private static func reidRuns(_ runs: [TextRun]) -> [TextRun] {
+    private static func reidRuns(_ runs: [RichTextEditorCore.TextRun]) -> [RichTextEditorCore.TextRun] {
         guard runs.contains(where: { $0.attributes.emoji != nil || $0.attributes.button != nil }) else { return runs }
         return runs.map { run in
             var copy = run

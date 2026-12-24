@@ -52,7 +52,7 @@ final class BlockBox {
             paragraphSpacingAfter: pa.paragraphSpacingAfter
         )
         if let cached = BlockBox.measuredLineHeights[key] { return cached }
-        let probe = ParagraphBlock(id: BlockID.generate(), style: style, paragraph: pa, list: listMembership, runs: [TextRun(text: "x")])
+        let probe = ParagraphBlock(id: BlockID.generate(), style: style, paragraph: pa, list: listMembership, runs: [RichTextEditorCore.TextRun(text: "x")])
         let measured = BlockLayout(attributedString: mapper.attributedString(for: probe), width: 100_000).boundingHeight
         BlockBox.measuredLineHeights[key] = measured
         return measured
@@ -112,11 +112,11 @@ final class BlockBox {
         appliedDisplayOverride = key
     }
 
-    private var cachedRuns: (version: UInt64, runs: [TextRun])?
+    private var cachedRuns: (version: UInt64, runs: [RichTextEditorCore.TextRun])?
 
     func currentParagraph() -> ParagraphBlock {
         let version = layout.contentVersion
-        let runs: [TextRun]
+        let runs: [RichTextEditorCore.TextRun]
         if let cached = cachedRuns, cached.version == version {
             runs = cached.runs
         } else {

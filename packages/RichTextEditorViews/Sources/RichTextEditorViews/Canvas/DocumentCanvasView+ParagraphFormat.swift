@@ -74,7 +74,7 @@ extension DocumentCanvasSession {
                     var a = run.attributes
                     a.fontSize = nil
                     a.fontFamily = nil
-                    return TextRun(text: run.text, attributes: a)
+                    return RichTextEditorCore.TextRun(text: run.text, attributes: a)
                 }
                 p.layout.attributedString = mapper.attributedString(for: para)
             }
@@ -115,7 +115,7 @@ extension DocumentCanvasSession {
                 if let paragraph = box as? BlockBox { return paragraph.currentParagraph().text }
                 return (box as? CodeBlockBox)?.currentCode().text
             }.joined(separator: "\n")
-            let code = CodeBlock(id: BlockID.generate(), language: nil, runs: [TextRun(text: text)])
+            let code = CodeBlock(id: BlockID.generate(), language: nil, runs: [RichTextEditorCore.TextRun(text: text)])
             replaceTopLevelBoxes(range, with: [CodeBlockBox(code: code, mapper: mapper, width: effectiveWidth)], caretAtEnd: true)
         }
     }
@@ -219,8 +219,8 @@ extension DocumentCanvasSession {
     func makePullQuote() {
         guard let range = selectedBoxRange(in: boxes),
               boxes[range].allSatisfy({ $0 is BlockBox || $0 is PullQuoteBox }) else { return }
-        func runsWithAuthor(_ quote: PullQuote) -> [TextRun] {
-            quote.author.isEmpty ? quote.runs : quote.runs + [TextRun(text: "\n")] + quote.author
+        func runsWithAuthor(_ quote: PullQuote) -> [RichTextEditorCore.TextRun] {
+            quote.author.isEmpty ? quote.runs : quote.runs + [RichTextEditorCore.TextRun(text: "\n")] + quote.author
         }
         editing {
             if range.count == 1, let quote = boxes[range.lowerBound] as? PullQuoteBox,
@@ -232,9 +232,9 @@ extension DocumentCanvasSession {
                 replaceTopLevelBoxes(range, with: paragraphs)
                 return
             }
-            var runs: [TextRun] = []
+            var runs: [RichTextEditorCore.TextRun] = []
             for (index, box) in boxes[range].enumerated() {
-                if index > 0 { runs.append(TextRun(text: "\n")) }
+                if index > 0 { runs.append(RichTextEditorCore.TextRun(text: "\n")) }
                 if let paragraph = box as? BlockBox {
                     runs.append(contentsOf: paragraph.currentParagraph().runs)
                 } else if let quote = box as? PullQuoteBox, case .pullQuote(let model) = quote.currentBlock() {
@@ -246,13 +246,13 @@ extension DocumentCanvasSession {
         }
     }
 
-    func splitRunsOnNewlines(_ runs: [TextRun]) -> [[TextRun]] {
-        var paras: [[TextRun]] = [[]]
+    func splitRunsOnNewlines(_ runs: [RichTextEditorCore.TextRun]) -> [[RichTextEditorCore.TextRun]] {
+        var paras: [[RichTextEditorCore.TextRun]] = [[]]
         for run in runs {
             let parts = run.text.components(separatedBy: "\n")
             for (i, part) in parts.enumerated() {
                 if i > 0 { paras.append([]) }
-                if !part.isEmpty { paras[paras.count - 1].append(TextRun(text: part, attributes: run.attributes)) }
+                if !part.isEmpty { paras[paras.count - 1].append(RichTextEditorCore.TextRun(text: part, attributes: run.attributes)) }
             }
         }
         return paras.filter { !( $0.isEmpty && paras.count == 1 ) }

@@ -15,14 +15,14 @@ extension CaptionedMediaBlock {
     static var verticalInset: CGFloat { 8 }
     static var captionGap: CGFloat { 4 }
 
-    static func makeCaptionLayout(id: BlockID, runs: [TextRun], mapper: AttributedStringMapper, width: CGFloat) -> BlockLayout {
+    static func makeCaptionLayout(id: BlockID, runs: [RichTextEditorCore.TextRun], mapper: AttributedStringMapper, width: CGFloat) -> BlockLayout {
         let paragraph = ParagraphBlock(id: id, style: .caption, paragraph: ParagraphAttributes(alignment: .left), runs: runs)
         return BlockLayout(attributedString: mapper.attributedString(for: paragraph), width: max(width, 1))
     }
 
     private func captionLineHeight() -> CGFloat {
         if let height = Self.measuredCaptionLineHeight { return height }
-        let sample = ParagraphBlock(id: BlockID.generate(), style: .caption, runs: [TextRun(text: "x")])
+        let sample = ParagraphBlock(id: BlockID.generate(), style: .caption, runs: [RichTextEditorCore.TextRun(text: "x")])
         let height = BlockLayout(attributedString: mapper.attributedString(for: sample), width: 100_000).boundingHeight
         Self.measuredCaptionLineHeight = height
         return height

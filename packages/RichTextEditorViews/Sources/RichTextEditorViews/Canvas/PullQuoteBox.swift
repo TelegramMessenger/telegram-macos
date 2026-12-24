@@ -79,7 +79,7 @@ final class PullQuoteBox {
 
     static func pullQuoteTypingAttributes(_ mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
         let probe = mapper.attributedString(for: ParagraphBlock(id: BlockID("pq-typing"), style: .pullQuote,
-                                                                runs: [TextRun(text: " ")]))
+                                                                runs: [RichTextEditorCore.TextRun(text: " ")]))
         return probe.attributes(at: 0, effectiveRange: nil)
     }
 }
