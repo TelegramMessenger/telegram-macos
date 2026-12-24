@@ -1188,7 +1188,7 @@ mod tests {
         let data = include_bytes!("../tests/media/tone.mp4");
         let store = Store::new(data.len() as u64);
         store.provide(0, data);
-        let mp4 = Mp4::read(crate::Reader::new(&store), store.size()).unwrap();
+        let mp4 = Mp4::read(crate::store::Reader::new(&store), store.size()).unwrap();
         let mut video = Video::open(&mp4, 160, 30).unwrap();
         let bytes = video.size.0 as usize * video.size.1 as usize
             + halves(video.size).0 as usize * halves(video.size).1 as usize * 2;

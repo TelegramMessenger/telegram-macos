@@ -18,7 +18,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, Mutex},
 };
-use store::{Missing, Reader, Store};
+use store::{Missing, Replay, Store};
 use video::{Video, halves};
 use webm::Webm;
 
@@ -47,6 +47,7 @@ struct Player {
     fps: u32,
     opened: Option<Opened>,
     checked: boxes::Total,
+    tape: Vec<u8>,
 }
 
 enum Reply {
@@ -89,6 +90,7 @@ impl Player {
         if let Some(missing) = self.store.missing() {
             return Some(Err(missing));
         }
+        self.tape = Vec::new();
         self.opened = Some(made?);
         Some(Ok(()))
     }
@@ -109,7 +111,7 @@ impl Player {
             if !boxes::fits(&self.store, &mut self.checked) {
                 return None;
             }
-            let mp4 = Mp4::read(boxes::Limited::new(Reader::new(&self.store), &self.checked), self.store.size()).ok()?;
+            let mp4 = Mp4::read(boxes::Limited::new(Replay::new(&self.store, &mut self.tape), &self.checked), self.store.size()).ok()?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
             let audio = Audio::track(&mp4);
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
@@ -238,7 +240,7 @@ impl Registry {
             if size == 0 || !(1..=MAX_EDGE).contains(&edge) || !(1..=60).contains(&fps) || self.players.len() >= MAX_PLAYERS {
                 return None;
             }
-            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None, checked: Default::default() });
+            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None, checked: Default::default(), tape: Vec::new() });
         }
         if command == 6 {
             self.players.remove(&id);

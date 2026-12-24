@@ -148,7 +148,7 @@ impl Blocks {
             Some(last) if last.offset + last.length == offset => last.length * 2,
             _ => BLOCK,
         };
-        let length = grown.max(wanted.div_ceil(BLOCK) * BLOCK - offset).min(MAX_REQUEST).min(self.size - offset);
+        let length = grown.max(wanted.div_ceil(BLOCK).saturating_mul(BLOCK) - offset).min(MAX_REQUEST).min(self.size - offset);
         self.missing = Some(Missing { offset, length });
         self.last = self.missing;
     }
@@ -212,6 +212,39 @@ impl Seek for Reader {
     }
 }
 
+pub struct Replay<'a> {
+    reader: Reader,
+    tape: &'a mut Vec<u8>,
+    at: usize,
+}
+
+impl<'a> Replay<'a> {
+    pub fn new(store: &Store, tape: &'a mut Vec<u8>) -> Self {
+        Self { reader: Reader::new(store), tape, at: 0 }
+    }
+}
+
+impl Read for Replay<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let mut count = out.len().min(self.tape.len() - self.at);
+        if count > 0 {
+            out[..count].copy_from_slice(&self.tape[self.at..self.at + count]);
+            self.reader.seek(SeekFrom::Current(count as i64))?;
+        } else {
+            count = self.reader.read(out)?;
+            self.tape.extend_from_slice(&out[..count]);
+        }
+        self.at += count;
+        Ok(count)
+    }
+}
+
+impl Seek for Replay<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.reader.seek(to)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +263,13 @@ mod tests {
         assert_eq!(store.missing(), Some(Missing { offset: 0, length: BLOCK * 3 }));
         assert!(store.provide(0, &bytes[..BLOCK as usize * 3]));
         assert_eq!(store.whole(u64::MAX).as_deref(), Some(&bytes[..]));
+    }
+
+    #[test]
+    fn asks_for_the_end_of_the_largest_size() {
+        let store = Store::new(u64::MAX);
+        assert!(store.range(u64::MAX - 15, 8).is_none());
+        assert_eq!(store.missing(), Some(Missing { offset: u64::MAX - (BLOCK - 1), length: BLOCK - 1 }));
     }
 
     #[test]
