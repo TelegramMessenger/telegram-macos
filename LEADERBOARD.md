@@ -106,10 +106,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 68 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 69 | [@tkorsi](https://github.com/tkorsi) | 378 | Core | 5 | 5 | 3 |
-| 70 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 71 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 353 | Core | 10 | 3 | – |
-| 73 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
+| 70 | [@larrymandes](https://github.com/larrymandes) | 370 | Core | 22 | 1 | 29 |
+| 71 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 72 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 353 | Core | 10 | 3 | – |
 | 74 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
 | 75 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 76 | [@KLFzx](https://github.com/KLFzx) | 319 | Core | 7 | 3 | 3 |
