@@ -172,7 +172,7 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-L\(tlottieLibrary)"]),
                 .linkedLibrary("tlottie"),
-            ]),
+            ] + ["ntdll", "userenv", "ws2_32", "dbghelp", "synchronization"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(
             name: "LottieRenderPortable",
             dependencies: [
@@ -307,7 +307,7 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
-#if os(Linux)
+#if os(Linux) || os(Windows)
 package.products.append(.executable(name: "LottieRenderService", targets: ["LottieRenderService"]))
 package.targets += [
     .executableTarget(
@@ -328,6 +328,7 @@ package.targets += [
             "LottieRenderXPC",
             .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
 ]
