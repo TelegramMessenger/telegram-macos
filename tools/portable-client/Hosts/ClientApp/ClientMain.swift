@@ -89,6 +89,7 @@ final class ClientMain {
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
+        pages.willOpen = { [weak self] in self?.closeNews() }
         pages.chat = { [weak self] peer in
             self?.closeNews()
             self?.open(peer)
@@ -369,9 +370,9 @@ final class ClientMain {
         if forum { open(place.peerId) } else { open(place) }
     }
 
-    func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
+    func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil, keepingNews: Bool = false) {
         let fromNews = app.screens["news"] != nil
-        closeNews()
+        if !keepingNews { closeNews() }
         routing.set(nil)
         leaveScheduled()
         if !fromNews, !forwarding.isEmpty {
@@ -414,7 +415,7 @@ final class ClientMain {
         if replacement != nil || isShown && !added.isEmpty { persistDraft() }
         showHeader()
         if let message { history?.reveal(message) }
-        app.focus("draft")
+        if !keepingNews { app.focus("draft") }
     }
 
     private var isScheduled: Bool { history?.isScheduled == true }
@@ -740,7 +741,11 @@ extension ClientMain: ClientHistoryDelegate {
         attachments.clear(history.place)
         attachments.clear(Self.shelf(planned: history.place))
         guard self.history === history else { return }
-        [.tabs, .chat].contains(header.topics) ? open(PeerAndThreadId(peerId: history.peerId, threadId: nil)) : close()
+        if [.tabs, .chat].contains(header.topics) {
+            open(PeerAndThreadId(peerId: history.peerId, threadId: nil), keepingNews: app.screens["news"] != nil)
+        } else {
+            close()
+        }
     }
 
     func history(_ history: ClientHistory, visit link: String) { visit(link) }

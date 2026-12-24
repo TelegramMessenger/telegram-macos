@@ -23,6 +23,7 @@ final class ClientPages {
     let account: ClientAccount
     let labels: ClientLabels
     let avatars: ClientAvatars
+    var willOpen: () -> Void = {}
     var chat: (PeerId) -> Void = { _ in }
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
@@ -120,6 +121,7 @@ final class ClientPages {
     }
 
     private func push(_ page: Page) {
+        willOpen()
         page.screen.settled = { [weak self, weak screen = page.screen] in
             guard let self, let screen, self.stack.last?.screen === screen else { return false }
             if self.modal == nil, self.focus.contains(where: { screen.focus(on: $0) }) { self.focus = [] }

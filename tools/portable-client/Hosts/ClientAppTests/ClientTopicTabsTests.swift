@@ -127,6 +127,23 @@ final class ClientTopicTabsTests: XCTestCase {
         try sample.settle("the new order") { (panel(sample)?["items"]?.asList ?? []).prefix(2).map { $0.fields?["id"] } == [5, 2] }
     }
 
+    func testADeletedTopicDoesNotInterruptNews() throws {
+        let sample = try opened(ClientSample.tabbed)
+        try sample.settle("tabs") { sample.shows("mf.1") }
+        try sample.tap("mf.1")
+        try wait(sample, ClientSample.pinnedTopic)
+        try sample.tap("tabs.item.news")
+        try sample.settle("reader") { sample.shows("readerTabs") }
+        let reader = try XCTUnwrap(sample.app.screens["news"])
+        let _ = sample.account.postbox.transaction { [tabbed] in $0.setMessageHistoryThreadInfo(peerId: tabbed, threadId: ClientSample.pinnedTopic, info: nil) }.start()
+        try wait(sample, nil)
+        XCTAssertTrue(sample.app.screens["news"] === reader)
+        XCTAssertTrue(sample.shows("readerTabs"))
+        try sample.tap("tabs.item.chats")
+        try sample.settle("all topics") { sample.shows("mf.1") }
+        XCTAssertEqual(sample.history?.place, PeerAndThreadId(peerId: tabbed, threadId: nil))
+    }
+
     func testADeletedTopicReturnsToAllMessages() throws {
         let sample = try opened(ClientSample.tabbed)
         try sample.settle("tabs") { sample.shows("mf.1") }

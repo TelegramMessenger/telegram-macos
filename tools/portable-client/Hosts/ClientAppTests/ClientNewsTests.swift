@@ -246,6 +246,14 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertNil(run.app.screens["news"])
     }
 
+    func testAProfileLinkOpensOverNews() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        try run.tap("tabs.item.news")
+        try run.settle("reader") { run.shows("readerTabs") }
+        run.app.visit("https://t.me/mira?profile")
+        try run.settle("profile") { run.title == "Info" && run.shows("page") && run.app.screens["news"] == nil }
+    }
+
     func testLeavingNewsRestoresTheOpenChatProfile() throws {
         let run = try SampleApp(self, opensSettings: false)
         try run.chat("Mira Lindqvist")
@@ -285,6 +293,26 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("settings selected") { selected("settings") && run.app.screens["news"] == nil }
         try escape(run)
         try run.settle("back to news") { selected("news") && run.shows("readerTabs") }
+    }
+
+    func testARequestToSwitchTabsBehindAMenuDoesNotChangeTheSelectedTab() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        try run.settle("tabs") { run.shows("tabs.item.news") }
+        let bar = try XCTUnwrap(run.app.screens["tabs"])
+        let selected = try XCTUnwrap(bar.value("group").fields?["selected"]?.asInt)
+        func pressNews() throws {
+            let item = try XCTUnwrap(bar.accessNodes().first { $0.element.style.id == "tabs.item.news" })
+            bar.perform(item, .press, value: .nan, text: "")
+        }
+        run.app.choose([["id": "pin", "title": "Pin"]]) { _ in }
+        try run.settle("menu") { run.shows("menu-outside") }
+        try pressNews()
+        try escape(run)
+        try run.settle("menu closed") { !run.shows("menu-outside") }
+        XCTAssertNil(run.app.screens["news"])
+        XCTAssertEqual(bar.value("group").fields?["selected"]?.asInt, selected)
+        try pressNews()
+        try run.settle("reader") { run.shows("readerTabs") }
     }
 
     func testNewsAccessibilityAndPlacementBesideTheChatList() throws {

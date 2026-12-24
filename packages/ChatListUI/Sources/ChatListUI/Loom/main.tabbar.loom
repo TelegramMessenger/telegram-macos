@@ -162,7 +162,7 @@ on backdropTab(key) {
     }
 }
 
-func activateTab(index) {
+on tabRepeat(index) {
     if index == group.selected {
         emit("repeatTab", index)
     } else {
@@ -171,8 +171,6 @@ func activateTab(index) {
         emit("selectTabKey", keyAt(index))
     }
 }
-
-on tabRepeat(index) { activateTab(index) }
 
 on tabReorder(from, to) {
     let fromKey = keyAt(from)
@@ -261,7 +259,9 @@ ZStack(alignment: .top) {
                         .onHover { emit("hoverTab", tabs[i].key, hovering) }
                         .onMenu { emit("longHoverTab", tabs[i].key) }
                         .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
-                        .onAccessibilityPress { activateTab(i) }
+                        .onAccessibilityPress {
+                            if i == group.selected { emit("repeatTab", i) } else { emit("selectTabKey", tabs[i].key) }
+                        }
                 }
             }.id("tabs")
                 .accessibility(l10n("VoiceOver.Common.Tabs"), role: "tabGroup")
