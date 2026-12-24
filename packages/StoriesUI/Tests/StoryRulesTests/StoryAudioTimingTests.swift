@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import StoriesUI
+@testable import StoryRules
 
 final class StoryAudioTimingTests: XCTestCase {
     private let timing = StoryAudioTiming(start: 2, trim: 1...5)

@@ -79,6 +79,7 @@
   "RepliesPeerIds -> SharedCore": "Uses Telegram peer IDs and namespaces.",
   "StatisticsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "StoriesUI -> ChatCore": "Uses shared message entity spans for story captions and stream messages.",
+  "StoryRules -> PlatformServices": "The place of a story's photo or video is a portable coordinate; builds on Linux",
   "PremiumUI -> small package": "Premium screens opened through the registry; the SceneKit scenes moved to Loom documents in SceneEffects",
   "TelegramMediaImages -> small package": "Shared photo loading, import and encoding used by the chat, gallery, stories and share extension; moving image encoding to PlatformMac trimmed it just below the limit",
   "NumberPluralization -> small package": "Localization and SharedCore already link this package. The rules are C; only the Swift interface that preserves their existing call sites counts toward the size limit.",

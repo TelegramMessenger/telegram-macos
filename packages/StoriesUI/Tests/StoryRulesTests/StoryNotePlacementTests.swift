@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import StoriesUI
+@testable import StoryRules
 
 final class StoryNotePlacementTests: XCTestCase {
     private let canvas = CGSize(width: 1000, height: 2000)

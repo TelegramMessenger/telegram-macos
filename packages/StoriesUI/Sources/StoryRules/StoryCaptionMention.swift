@@ -1,11 +1,10 @@
 import Foundation
-import InputView
 
-struct StoryCaptionMention: Equatable {
-    let query: String
+package struct StoryCaptionMention: Equatable {
+    package let query: String
     let usernameRange: NSRange
 
-    init?(text: String, selection: Range<Int>) {
+    package init?(text: String, selection: Range<Int>) {
         let utf16 = text.utf16
         guard selection.isEmpty, selection.lowerBound > 0, selection.lowerBound <= utf16.count else { return nil }
         let utf16Cursor = utf16.index(utf16.startIndex, offsetBy: selection.lowerBound)
@@ -31,17 +30,13 @@ struct StoryCaptionMention: Equatable {
         self.usernameRange = NSRange(start..<end, in: text)
     }
 
-    func replacingUsername(with username: String, in state: Updated_ChatTextInputState) -> Updated_ChatTextInputState {
-        let original = state.string as NSString
-        let end = NSMaxRange(usernameRange)
-        let hasSpace = end < original.length && original.character(at: end) == 0x20
-        var updated = state.replacingCharacters(in: usernameRange.location ..< end, with: hasSpace ? username : username + " ")
-        let cursor = usernameRange.location + username.utf16.count + 1
-        updated.selectionRange = cursor ..< cursor
-        return updated
+    package func insertion(of username: String, in text: String) -> (range: Range<Int>, text: String, cursor: Int) {
+        let range = usernameRange.location ..< NSMaxRange(usernameRange)
+        let hasSpace = text.utf16.dropFirst(range.upperBound).first == 0x20
+        return (range, hasSpace ? username : username + " ", range.lowerBound + username.utf16.count + 1)
     }
 
-    static func isWholeUsername(in text: String, range: Range<Int>) -> Bool {
+    package static func isWholeUsername(in text: String, range: Range<Int>) -> Bool {
         guard range.count > 1,
               let mention = Self(text: text, selection: range.upperBound..<range.upperBound) else { return false }
         return mention.usernameRange == NSRange((range.lowerBound + 1)..<range.upperBound)
