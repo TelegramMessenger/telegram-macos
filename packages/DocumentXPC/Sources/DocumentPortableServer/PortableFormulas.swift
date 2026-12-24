@@ -20,15 +20,11 @@ struct PortableFormulaPicture {
 
 enum PortableFormulas {
     private static let fonts = Platform.headless().formulaFonts
-    #if os(Windows)
-    private static let isFontLoaded = false
-    #else
     private static let isFontLoaded: Bool = {
         let folder = Bundle.main.bundleURL
         let hasResources = ["bundle", "resources"].contains { FileManager.default.fileExists(atPath: folder.appendingPathComponent("SwiftMath_SwiftMath." + $0).path) }
         return hasResources && formula("x", isBlock: false) != nil
     }()
-    #endif
 
     static func prepare() { _ = isFontLoaded }
 

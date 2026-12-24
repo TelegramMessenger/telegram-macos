@@ -40,13 +40,11 @@ private final class RecordingBackend: IsolatedBackend {
 
 final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }))
-
-    private static let drawsFormulas = false
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: resources)
+    private static let resources = Set(IsolatedHelper.documentHelpers.flatMap(\.files)).map { URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent($0) }
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
-    private static let drawsFormulas = true
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
@@ -207,7 +205,7 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertTrue(page.markdown.text.hasPrefix("TitleText bold TGMDMATH"), page.markdown.text)
             XCTAssertEqual(page.markdown.runs.compactMap(\.link), ["https://xn--e1afmkfd.xn--p1ai/%D1%91?q=a%20b"])
             XCTAssertEqual(page.markdown.runs.compactMap { $0.components.first { $0.kind == 8 }?.columns.first }, [2, 2])
-            XCTAssertEqual(pictures(page), ["x^2": Self.drawsFormulas, "\\frac{a}{b}": Self.drawsFormulas, "\\text{цена}": false])
+            XCTAssertEqual(pictures(page), ["x^2": true, "\\frac{a}{b}": true, "\\text{цена}": false])
             XCTAssertEqual(page.formulas.first { $0.block }?.latex, "\\frac{a}{b}")
             withExtendedLifetime(service) { XCTAssertEqual(running(helper).count, 1) }
         }
@@ -247,7 +245,7 @@ final class DocumentProcessTests: XCTestCase {
         let links = [field("https://example.org", "site"), field("javascript:alert(1)", "script"), field("file:///etc/passwd", "disk")].joined(separator: " ")
         let source = Data((head + styles + words + links + #"\par}"#).utf8)
         for helper in [IsolatedHelper.document, .documentFast] {
-            let value = try XCTUnwrap(rich(client(service(helper)), source))
+            let client = client(service(helper)), value = try XCTUnwrap(rich(client, source))
             XCTAssertEqual(value.text, "bold italic under gone code red\nПривет мир site script disk\n")
             XCTAssertEqual(pieces(value) { $0.bold }, ["bold"])
             XCTAssertEqual(pieces(value) { $0.italic }, ["italic"])
@@ -258,7 +256,7 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(pieces(value) { $0.alignment == 1 }.joined(), "bold italic under gone code red\n")
             XCTAssertEqual(pieces(value) { $0.link != nil }, ["site"])
             XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
-            XCTAssertEqual(running(helper).count, 1)
+            withExtendedLifetime(client) { XCTAssertEqual(running(helper).count, 1) }
         }
         let japanese = Data(#"{\rtf1\ansi\ansicpg932 \'93\'fa\'96\'7b}"#.utf8)
         let reader = client(service())
@@ -737,11 +735,10 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
     }
 
-    #if os(Linux)
     func testFormulasGoWithoutPicturesWhenTheFontIsMissing() throws {
-        let name = IsolatedHelper.documentFast.name
-        try FileManager.default.copyItem(at: Self.programs.appendingPathComponent(name), to: scratch.appendingPathComponent(name))
-        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: scratch)).isolatedService(.documentFast)
+        let name = IsolatedHelper.documentFast.name, folder = try IsolatedHelperFolder.make([name: name], isPrepared: true)
+        defer { IsolatedHelperFolder.remove(folder) }
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: folder)).isolatedService(.documentFast)
         let page = try XCTUnwrap(page(client(service), Self.page))
         XCTAssertEqual(pictures(page), ["x^2": false, "\\frac{a}{b}": false, "\\text{цена}": false])
         XCTAssertEqual(running().count, 1)
@@ -760,13 +757,16 @@ final class DocumentProcessTests: XCTestCase {
         }
         XCTAssertEqual(page(client, Self.page).map(pictures)?["x^2"], true)
         XCTAssertEqual(running(), first)
+        #if os(Linux)
         XCTAssertLessThan(try XCTUnwrap(HelperProcesses.status("\(XCTUnwrap(first.first))")["VmHWM"]?.split(separator: " ").first.flatMap { Int($0) }) * 1024, limit * 20)
+        #endif
     }
 
     private static func matrix(columns: Int, rows: String) -> String {
         "$$\n\\begin{matrix}" + String(repeating: "M", count: columns) + rows + "\\end{matrix}\n$$\n\n"
     }
 
+    #if os(Linux)
     func testTheProgramsRunLockedDownWithLimits() throws {
         let own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         for helper in IsolatedHelper.documentHelpers {
