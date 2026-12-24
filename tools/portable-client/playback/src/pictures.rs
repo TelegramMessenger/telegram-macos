@@ -190,6 +190,9 @@ impl Gif {
         limits.max_alloc = Some(128 << 20);
         decoder.set_limits(limits).ok()?;
         let (width, height) = decoder.dimensions();
+        if width == 0 || height == 0 {
+            return None;
+        }
         let size = fit(width, height, edge);
         let frame_bytes = size.0 as usize * size.1 as usize * 4;
         let same_size = (width, height) == size;
@@ -204,11 +207,9 @@ impl Gif {
             (0..size.1).map(|y| (u64::from(y) * u64::from(height) / u64::from(size.1)) as usize).collect()
         };
         let (mut frames, mut duration, mut stored) = (Vec::new(), 0, 0);
-        for frame in decoder.into_frames() {
-            let Ok(frame) = frame else { break };
-            if frames.len() >= MAX_FRAMES || stored + frame_bytes > MAX_STORED {
-                break;
-            }
+        let mut iter = decoder.into_frames();
+        while frames.len() < MAX_FRAMES && stored + frame_bytes <= MAX_STORED {
+            let Some(Ok(frame)) = iter.next() else { break };
             let (delay, unit) = frame.delay().numer_denom_ms();
             let pixels = if same_size {
                 let mut pixels = frame.into_buffer().into_raw();
@@ -218,9 +219,6 @@ impl Gif {
                 scale_and_premultiply(frame.buffer(), width as usize, &x_indices, &y_rows)
             };
             stored += pixels.len();
-            if stored > MAX_STORED {
-                break;
-            }
             frames.push(Frame { start: duration, pixels });
             let delay = u64::from(delay) * 1000 / u64::from(unit.max(1));
             duration += if delay < SHORTEST_GIF_DELAY { DEFAULT_GIF_DELAY } else { delay };
@@ -415,5 +413,39 @@ mod tests {
             }
             assert_eq!(got, expected);
         }
+    }
+
+    #[test]
+    fn gif_open_rejects_zero_dimension_without_panicking() {
+        let mut gif = Vec::new();
+        gif.extend_from_slice(b"GIF89a");
+        gif.extend_from_slice(&0u16.to_le_bytes());
+        gif.extend_from_slice(&1u16.to_le_bytes());
+        gif.extend_from_slice(&[0x80, 0x00, 0x00]);
+        gif.extend_from_slice(&[0x00, 0x00, 0x00, 0xff, 0xff, 0xff]);
+        gif.extend_from_slice(&[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x00]);
+        gif.extend_from_slice(&[0x02, 0x02, 0x4c, 0x01, 0x00]);
+        gif.push(0x3b);
+        assert!(Gif::open(&gif, 64).is_none());
+    }
+
+    #[test]
+    fn gif_open_stops_before_decoding_frame_past_limit() {
+        let mut gif = Vec::new();
+        gif.extend_from_slice(b"GIF89a");
+        gif.extend_from_slice(&1u16.to_le_bytes());
+        gif.extend_from_slice(&1u16.to_le_bytes());
+        gif.extend_from_slice(&[0x80, 0x00, 0x00]);
+        gif.extend_from_slice(&[0x00, 0x00, 0x00, 0xff, 0xff, 0xff]);
+        for _ in 0..MAX_FRAMES {
+            gif.extend_from_slice(&[0x21, 0xf9, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00]);
+            gif.extend_from_slice(&[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x00]);
+            gif.extend_from_slice(&[0x02, 0x02, 0x4c, 0x01, 0x00]);
+        }
+        gif.extend_from_slice(&[0x2c, 0, 0, 0, 0, 0x00, 0x08, 0x00, 0x08, 0x00]);
+        gif.extend_from_slice(&[0x02, 0xff]);
+        gif.push(0x3b);
+        let opened = Gif::open(&gif, 64).unwrap();
+        assert_eq!(opened.frames.len(), MAX_FRAMES);
     }
 }
