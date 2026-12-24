@@ -5,8 +5,6 @@ import PlatformServices
 import LoomUI
 
 final class EditableInputToken {
-    static let document = EditableLoom.document("input.editable.token")
-
     let view: LoomView
     var expand: (() -> Void)?
     private let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
@@ -20,7 +18,7 @@ final class EditableInputToken {
     private var shapedTitle: (text: String, width: CGFloat)?
 
     init?() {
-        guard let document = Self.document else { return nil }
+        guard let document = EditableLoom.token else { return nil }
         view = LoomView(document: document, trust: .app, rendersInitially: false, hostTextRegistry: hostText)
         view.backgroundToken = "clear"
         view.acceptsFocus = false

@@ -366,7 +366,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
         let fragment = NSMutableAttributedString(string: string, attributes: [.font: expected])
         guard fragment.length == range.length, fragment.length > 0 else { return false }
         let full = NSRange(location: 0, length: fragment.length)
-        fragment.fixFontAttribute(in: full)
+        fixFonts(in: fragment)
         var effective = NSRange()
         guard let resolved = LoomFont.attribute(fragment.attribute(.font, at: 0, effectiveRange: &effective)), effective == full else { return false }
         if cacheable && normalFontSubstitutions.count < 32 {
@@ -381,17 +381,12 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     refreshTextMentions(text: text, attributedText: textStorage, fullRange: fullRange)
     refreshBlockQuotes(text: text, attributedText: textStorage, fullRange: fullRange)
 
-    let styleRange: NSRange
-    if let input = ChatInputTextView.owner(of: textView) {
-        let style = ComposerAttributeStyle(primary: primaryTextColor, accent: accentTextColor, fontSize: baseFontSize, family: ThemeFontFamily(rawValue: LoomFontFamily.current.id) ?? .system, spoilersRevealed: spoilersRevealed)
-        styleRange = input.rangeForStyleRefresh(style, storage: textStorage)
-    } else {
-        styleRange = fullRange
-    }
+    let style = ComposerAttributeStyle(primary: primaryTextColor, accent: accentTextColor, fontSize: baseFontSize, family: ThemeFontFamily(rawValue: LoomFontFamily.current.id) ?? .system, spoilersRevealed: spoilersRevealed)
+    let styleRange = composerStyleRange(of: textView, style: style, storage: textStorage)
     textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
         func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: AnyObject?) {
             if let value {
-                if !value.isEqual(old) {
+                if !isSameAttribute(value, old) {
                     textStorage.addAttribute(key, value: value, range: range)
                 }
             } else if old != nil {

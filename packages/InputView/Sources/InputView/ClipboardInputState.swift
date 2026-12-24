@@ -24,13 +24,15 @@ public func copyToClipboard(_ input: ChatTextInputState, rtf text: NSAttributedS
     guard !text.string.isEmpty else { return false }
     let pb = Platform.current.pasteboard
     pb.clearContents()
-    let rtf = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-    pb.declareTypes([.rtf, PlatformPasteboardType("TelegramTextPboardType")])
+    let rtf = richText(text)
+    pb.declareTypes((writesRichText ? [.rtf] : []) + [PlatformPasteboardType("TelegramTextPboardType")])
     if let data = try? AdaptedPostboxEncoder().encode(input) {
         pb.setData(data, forType: PlatformPasteboardType("TelegramTextPboardType"))
     }
-    guard let rtf else { return false }
-    pb.setData(rtf, forType: .rtf)
+    if writesRichText {
+        guard let rtf else { return false }
+        pb.setData(rtf, forType: .rtf)
+    }
     pb.setString(text.string, forType: .string)
     return true
 }

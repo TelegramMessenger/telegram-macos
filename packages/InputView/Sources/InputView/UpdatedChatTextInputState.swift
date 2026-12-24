@@ -2,6 +2,20 @@ import Foundation
 import Postbox
 import TelegramCore
 
+extension String {
+    func replacingUnits(in range: Range<Int>, with text: String) -> String {
+        #if canImport(ObjectiveC)
+        return (self as NSString).replacingCharacters(in: NSRange(range), with: text)
+        #else
+        let start = utf16.index(startIndex, offsetBy: range.lowerBound), end = utf16.index(start, offsetBy: range.count)
+        guard start.samePosition(in: unicodeScalars) != nil, end.samePosition(in: unicodeScalars) != nil else {
+            return String(decoding: Array(utf16[..<start]) + Array(text.utf16) + Array(utf16[end...]), as: UTF16.self)
+        }
+        return String(self[..<start]) + text + String(self[end...])
+        #endif
+    }
+}
+
 public struct Updated_ChatTextInputState: Equatable {
     public private(set) var string: String
     public private(set) var attributes: [ChatTextInputAttribute]
@@ -109,7 +123,7 @@ public struct Updated_ChatTextInputState: Equatable {
         for attribute in fragment.attributes {
             result.append(attribute.updateRange(attribute.range.lowerBound + range.lowerBound ..< attribute.range.upperBound + range.lowerBound))
         }
-        let text = (string as NSString).replacingCharacters(in: NSRange(range), with: fragment.string)
+        let text = string.replacingUnits(in: range, with: fragment.string)
         let end = range.lowerBound + inserted
         return Updated_ChatTextInputState(string: text, attributes: result, selectionRange: end ..< end)
     }
@@ -149,7 +163,7 @@ public struct Updated_ChatTextInputState: Equatable {
         for attribute in fragment.attributes {
             result.append(attribute.updateRange(attribute.range.lowerBound + range.lowerBound ..< attribute.range.upperBound + range.lowerBound))
         }
-        let updated = (string as NSString).replacingCharacters(in: NSRange(range), with: fragment.string)
+        let updated = string.replacingUnits(in: range, with: fragment.string)
         let end = range.lowerBound + inserted
         return Updated_ChatTextInputState(string: updated, attributes: result, selectionRange: end ..< end)
     }
