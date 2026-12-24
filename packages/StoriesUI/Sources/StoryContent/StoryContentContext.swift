@@ -11,13 +11,27 @@ struct StoryKey: Hashable {
     let id: Int32
 }
 
-struct StoryContentSource {
+public struct StoryContentSource {
     let account: Account
     let engine: TelegramEngine
     let prefersHighQuality: Signal<Bool, NoError>
     let subscriptions: (_ isHidden: Bool) -> Signal<EngineStorySubscriptions, NoError>
     let refresh: (_ peerId: EnginePeer.Id, _ ids: [Int32]) -> Signal<Never, NoError>
     let preload: (StoryPreloadInfo) -> Signal<Never, NoError>
+
+    public init(
+        account: Account, engine: TelegramEngine, prefersHighQuality: Signal<Bool, NoError>,
+        subscriptions: @escaping (_ isHidden: Bool) -> Signal<EngineStorySubscriptions, NoError>,
+        refresh: @escaping (_ peerId: EnginePeer.Id, _ ids: [Int32]) -> Signal<Never, NoError>,
+        preload: @escaping (StoryPreloadInfo) -> Signal<Never, NoError>
+    ) {
+        self.account = account
+        self.engine = engine
+        self.prefersHighQuality = prefersHighQuality
+        self.subscriptions = subscriptions
+        self.refresh = refresh
+        self.preload = preload
+    }
 }
 
 func syncForwardInfoStories(
@@ -213,26 +227,26 @@ public final class StoryContentItem: ValueEquatable {
 
 public final class StoryContentContextState {
     public struct AdditionalPeerData: Equatable {
-        let areVoiceMessagesAvailable: Bool
-        let canViewStats: Bool
-        let premiumRequired: Bool
-        let preferHighQualityStories: Bool
-        let slowModeTimeout: Int32?
-        let slowModeValidUntilTimestamp: Int32?
-        let canAvoidRestrictions: Bool
-        let paidMessage: StarsAmount?
+        public let areVoiceMessagesAvailable: Bool
+        public let canViewStats: Bool
+        public let premiumRequired: Bool
+        public let preferHighQualityStories: Bool
+        public let slowModeTimeout: Int32?
+        public let slowModeValidUntilTimestamp: Int32?
+        public let canAvoidRestrictions: Bool
+        public let paidMessage: StarsAmount?
 
     }
 
     public final class FocusedSlice: ValueEquatable {
         public let peer: EnginePeer
-        let additionalPeerData: AdditionalPeerData
+        public let additionalPeerData: AdditionalPeerData
         public let item: StoryContentItem
-        let totalCount: Int
-        let previousItemId: Int32?
-        let nextItemId: Int32?
+        public let totalCount: Int
+        public let previousItemId: Int32?
+        public let nextItemId: Int32?
         let allItems: [StoryContentItem]
-        let forwardInfoStories: [StoryId: Promise<EngineStoryItem?>]
+        public let forwardInfoStories: [StoryId: Promise<EngineStoryItem?>]
 
         init(peer: EnginePeer, additionalPeerData: AdditionalPeerData, item: StoryContentItem, totalCount: Int, previousItemId: Int32?, nextItemId: Int32?, allItems: [StoryContentItem], forwardInfoStories: [StoryId: Promise<EngineStoryItem?>]) {
             self.peer = peer
@@ -245,8 +259,8 @@ public final class StoryContentContextState {
             self.forwardInfoStories = forwardInfoStories
         }
 
-        var mediaPeer: EnginePeer { item.itemPeer ?? peer }
-        var mediaId: StoryId { StoryId(peerId: mediaPeer.id, id: item.storyItem.id) }
+        public var mediaPeer: EnginePeer { item.itemPeer ?? peer }
+        public var mediaId: StoryId { StoryId(peerId: mediaPeer.id, id: item.storyItem.id) }
 
         public func isValueEqual(to rhs: FocusedSlice) -> Bool {
             peer == rhs.peer && additionalPeerData == rhs.additionalPeerData && item == rhs.item
@@ -255,9 +269,9 @@ public final class StoryContentContextState {
         }
     }
 
-    let slice: FocusedSlice?
-    let previousSlice: FocusedSlice?
-    let nextSlice: FocusedSlice?
+    public let slice: FocusedSlice?
+    public let previousSlice: FocusedSlice?
+    public let nextSlice: FocusedSlice?
 
     init(slice: FocusedSlice?, previousSlice: FocusedSlice?, nextSlice: FocusedSlice?) {
         self.slice = slice
@@ -282,7 +296,7 @@ public enum StoryContentContextNavigation {
     case peer(PeerDirection)
 }
 
-protocol StoryContentContext: AnyObject {
+public protocol StoryContentContext: AnyObject {
     var stateValue: StoryContentContextState? { get }
     var state: Signal<StoryContentContextState, NoError> { get }
     
@@ -290,10 +304,10 @@ protocol StoryContentContext: AnyObject {
     func markAsSeen(id: StoryId)
 }
 
-final class StorySubscriptionOrder {
+public final class StorySubscriptionOrder {
     private let runtime: LoomRuntime?
 
-    init(document: Document?, fixedSubscriptionOrder: [EnginePeer.Id]) {
+    public init(document: Document?, fixedSubscriptionOrder: [EnginePeer.Id]) {
         runtime = document.map { LoomRuntime(document: $0, trust: .app) }
         runtime?.set("previousPeers", .list(fixedSubscriptionOrder.map { .string(String($0.toInt64())) }))
     }
@@ -341,7 +355,7 @@ struct StoryDependencies {
     }
 }
 
-final class StoryContentContextImpl: StoryContentContext {
+public final class StoryContentContextImpl: StoryContentContext {
     private final class PeerContext {
         private let source: StoryContentSource
         let peerId: EnginePeer.Id
@@ -591,8 +605,8 @@ final class StoryContentContextImpl: StoryContentContext {
     
     private let source: StoryContentSource
     
-    private(set) var stateValue: StoryContentContextState?
-    var state: Signal<StoryContentContextState, NoError> {
+    public private(set) var stateValue: StoryContentContextState?
+    public var state: Signal<StoryContentContextState, NoError> {
         return self.statePromise.get()
     }
     private let statePromise = Promise<StoryContentContextState>()
@@ -617,7 +631,7 @@ final class StoryContentContextImpl: StoryContentContext {
     
     private var singlePeerListContext: PeerExpiringStoryListContext?
     
-    init(
+    public init(
         source: StoryContentSource,
         order: StorySubscriptionOrder,
         isHidden: Bool,
@@ -780,7 +794,7 @@ final class StoryContentContextImpl: StoryContentContext {
         storyMetadataRefresh.update(pollItems) { self.source.engine.messages.refreshStoryViews(peerId: $0, ids: $1) }
     }
 
-    func navigate(navigation: StoryContentContextNavigation) {
+    public func navigate(navigation: StoryContentContextNavigation) {
         guard let currentState else { return }
         switch navigation {
         case let .peer(direction):
@@ -801,7 +815,7 @@ final class StoryContentContextImpl: StoryContentContext {
         }
     }
     
-    func markAsSeen(id: StoryId) {
+    public func markAsSeen(id: StoryId) {
         let _ = self.source.engine.messages.markStoryAsSeen(peerId: id.peerId, id: id.id, asPinned: false).startStandalone()
     }
 }
@@ -870,7 +884,7 @@ private func getCachedStory(storyId: StoryId, transaction: Transaction) -> Engin
     }, peer: transaction.getPeer)
 }
 
-func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, MediaBoxFetchPriority)? {
+public func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, MediaBoxFetchPriority)? {
     for attribute in file.attributes {
         if case let .Video(_, _, _, preloadSize, _, _, _) = attribute {
             guard let preloadSize else { return nil }
@@ -884,13 +898,13 @@ func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, MediaBo
     return nil
 }
 
-func storyFetchSignal(mediaBox: MediaBox, peer: PeerReference, storyId: Int32, media: EngineMedia, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<Never, NoError> {
+public func storyFetchSignal(mediaBox: MediaBox, peer: PeerReference, storyId: Int32, media: EngineMedia, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<Never, NoError> {
     fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyId, media: media._asMedia()), resource: resource), range: range)
         |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in .complete() }
 }
 
-func storyMediaFetch(_ info: StoryPreloadInfo, mediaBox: MediaBox) -> Signal<Never, NoError> {
+public func storyMediaFetch(_ info: StoryPreloadInfo, mediaBox: MediaBox) -> Signal<Never, NoError> {
     switch info.media {
     case let .image(image):
         guard let representation = largestImageRepresentation(image.representations) else { return .complete() }
@@ -901,7 +915,7 @@ func storyMediaFetch(_ info: StoryPreloadInfo, mediaBox: MediaBox) -> Signal<Nev
     }
 }
 
-func storyMediaStatus(_ media: EngineMedia, mediaBox: MediaBox) -> Signal<Never, NoError> {
+public func storyMediaStatus(_ media: EngineMedia, mediaBox: MediaBox) -> Signal<Never, NoError> {
     switch media {
     case let .image(image):
         guard let representation = largestImageRepresentation(image.representations) else { return .complete() }
@@ -913,7 +927,7 @@ func storyMediaStatus(_ media: EngineMedia, mediaBox: MediaBox) -> Signal<Never,
     }
 }
 
-func storyMediaPreload(status: Signal<Never, NoError>, fetch: Signal<Never, NoError>, priority: (() -> Disposable)? = nil, auxiliary: [Signal<Never, NoError>] = []) -> Signal<Never, NoError> {
+public func storyMediaPreload(status: Signal<Never, NoError>, fetch: Signal<Never, NoError>, priority: (() -> Disposable)? = nil, auxiliary: [Signal<Never, NoError>] = []) -> Signal<Never, NoError> {
     return Signal { subscriber in
         let finished = Atomic(value: false)
         let disposables = DisposableSet()
@@ -945,4 +959,41 @@ func storyMediaPreload(status: Signal<Never, NoError>, fetch: Signal<Never, NoEr
             disposables.dispose()
         }
     }
+}
+
+public func storyReactionPreloadSignals(
+    _ reactions: [MessageReaction.Reaction],
+    available: () -> Signal<AvailableReactions?, NoError>,
+    resolve: ([Int64]) -> Signal<[Int64: TelegramMediaFile], NoError>,
+    preload: @escaping (TelegramMediaFile) -> Signal<Never, NoError>
+) -> [Signal<Never, NoError>] {
+    var signals: [Signal<Never, NoError>] = []
+    var builtinReactions: [String] = []
+    var customReactions: [Int64] = []
+    for reaction in reactions {
+        switch reaction {
+        case let .builtin(value): if !builtinReactions.contains(value) { builtinReactions.append(value) }
+        case let .custom(fileId): if !customReactions.contains(fileId) { customReactions.append(fileId) }
+        case .stars: break
+        }
+    }
+    if !builtinReactions.isEmpty {
+        signals.append(available() |> take(1) |> mapToSignal { availableReactions -> Signal<Never, NoError> in
+            guard let availableReactions else { return .complete() }
+            let files = availableReactions.reactions.flatMap { reaction in
+                builtinReactions.compactMap { value -> TelegramMediaFile? in
+                    if case .builtin(value) = reaction.value { return reaction.selectAnimation._parse() }
+                    return nil
+                }
+            }
+            return combineLatest(files.map(preload)) |> ignoreValues
+        })
+    }
+    if !customReactions.isEmpty {
+        signals.append(resolve(customReactions) |> take(1) |> mapToSignal { resolvedFiles -> Signal<Never, NoError> in
+            let files = resolvedFiles.values.filter { customReactions.contains($0.fileId.id) }
+            return combineLatest(files.map(preload)) |> ignoreValues
+        })
+    }
+    return signals
 }

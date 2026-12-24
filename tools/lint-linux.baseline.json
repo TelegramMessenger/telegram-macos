@@ -1,5 +1,5 @@
 {
-  "total": 244,
+  "total": 245,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -129,7 +129,7 @@
     "SceneEffects": ["RadialDust", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsRules", "SettingsState"],
     "SharedCore": ["LoomSignalBridge", "SharedCore", "SharedCoreExports", "TGUIKit"],
-    "StoriesUI": ["StoryRules", "StoryViewerPolicy"],
+    "StoriesUI": ["StoryContent", "StoryRules", "StoryViewerPolicy"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "Strings"],
     "Svg": ["Svg", "SvgPlayback"],
     "SwiftMath": ["SwiftMath"],

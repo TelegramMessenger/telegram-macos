@@ -2,7 +2,7 @@ import XCTest
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-@testable import StoriesUI
+@testable import StoryContent
 
 final class StoryMediaPreloadTests: XCTestCase {
     private func info(_ id: Int32, priority: Int, peer: Int64 = 1, media: Int64 = 1, reactions: [MessageReaction.Reaction] = []) -> StoryPreloadInfo {
