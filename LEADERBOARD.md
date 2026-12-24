@@ -91,11 +91,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@ded-achtung](https://github.com/ded-achtung) | 519 | Core | 20 | 6 | – |
 | 53 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
 | 54 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
-| 55 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 56 | [@vezmenov](https://github.com/vezmenov) | 487 | Core | 10 | 5 | – |
-| 57 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 58 | [@korolevpavel](https://github.com/korolevpavel) | 428 | Core | 20 | 0 | 6 |
-| 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
+| 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
+| 56 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 57 | [@vezmenov](https://github.com/vezmenov) | 487 | Core | 10 | 5 | – |
+| 58 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 59 | [@korolevpavel](https://github.com/korolevpavel) | 428 | Core | 20 | 0 | 6 |
 | 60 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 61 | [@govbss-spec](https://github.com/govbss-spec) | 407 | Core | 9 | 5 | 6 |
 | 62 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
