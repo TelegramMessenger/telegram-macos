@@ -1,5 +1,5 @@
 {
-  "total": 312,
+  "total": 313,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -51,6 +51,7 @@
     "NewsUI",
     "NumberPluralization",
     "OnDeviceSpeech",
+    "PeerMediaUI",
     "PeerModerationUI",
     "PlatformIsolation",
     "PlatformServices",
@@ -150,7 +151,7 @@
     "NumberPluralization": ["NumberPluralization"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "SpeechRoutingCore", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoHeaderActions", "PeerInfoLayout", "PeerInfoRules"],
-    "PeerMediaUI": ["PeerMediaPaging", "SharedMediaRows"],
+    "PeerMediaUI": ["PeerMediaPaging", "PeerMediaUI", "SharedMediaRows"],
     "PeerModerationUI": ["ModerationRules", "PeerModerationUI"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["CWinHTTP", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative"],
