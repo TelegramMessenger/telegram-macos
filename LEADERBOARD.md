@@ -97,7 +97,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@korolevpavel](https://github.com/korolevpavel) | 329 | Core | 15 | 0 | 6 |
 | 59 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 60 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
-| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
+| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 309 | Core | 11 | 1 | 34 |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
 | 63 | [@ded-achtung](https://github.com/ded-achtung) | 291 | Regular | 14 | 3 | – |
 | 64 | [@DemidPT](https://github.com/DemidPT) | 275 | Regular | 4 | 4 | – |
