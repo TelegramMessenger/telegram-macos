@@ -127,6 +127,12 @@ final class PortablePDFTests: XCTestCase {
         XCTAssertTrue(content.contains("<0001> <044F>"))
     }
 
+    func testALetterThatNormalisesToAnotherIsCopiedAsWritten() throws {
+        let content = text(try make("\u{212B}e\u{301}", "\u{C5}\u{E9}"))
+        XCTAssertTrue(content.contains("<0001> <212B>"))
+        XCTAssertTrue(content.contains("<0002> <00650301>"))
+    }
+
     func testALetterNoFontHasIsABoxThatCanBeCopied() throws {
         let content = text(try make("a漢", "a"))
         XCTAssertTrue(content.contains("<00010002> Tj"))

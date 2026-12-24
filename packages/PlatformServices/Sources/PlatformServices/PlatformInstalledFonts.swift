@@ -15,6 +15,7 @@ public final class PlatformInstalledFonts {
     private let lock = NSLock()
     private var found: (names: [String: [Face]], all: [Face])?
     private var coverage: [PlatformFontFile: Set<UInt32>] = [:]
+    private var everyScalar: Set<UInt32>?
 
     public init(directories: [String], families: [String], monospacedFamilies: [String]) {
         (self.directories, self.families, self.monospacedFamilies) = (directories, families, monospacedFamilies)
@@ -35,11 +36,14 @@ public final class PlatformInstalledFonts {
 
     public func file(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? {
         lock.withLock {
+            if let everyScalar, !everyScalar.contains(scalar.value) { return nil }
             let installed = installedFaces()
             let preferred = (font.isMonospaced ? monospacedFamilies : families).flatMap { installed.names[$0] ?? [] }
             let candidates = preferred + installed.all
             let styled = candidates.filter { $0.isBold == font.isBold && $0.isItalic == font.isItalic }
-            return (styled + candidates).first { covered(by: $0.file).contains(scalar.value) }?.file
+            let found = (styled + candidates).first { covered(by: $0.file).contains(scalar.value) }?.file
+            if found == nil, everyScalar == nil { everyScalar = coverage.values.reduce(into: []) { $0.formUnion($1) } }
+            return found
         }
     }
 

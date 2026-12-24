@@ -77,6 +77,7 @@ final class PortablePDFTypeface {
             pending = String.UnicodeScalarView()
         }
         if !pending.isEmpty, !shape.isEmpty { shape[shape.count - 1].text.unicodeScalars.append(contentsOf: pending) }
+        if shape.count == 1 { shape[0].text = text }
         return shape
     }
 

@@ -156,6 +156,8 @@ extension LinuxFontsTests {
         XCTAssertEqual(name(PlatformPDFFont(name: "Liberation Sans", size: 12)), "plain.ttf")
         XCTAssertEqual(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)).map { ($0.path as NSString).lastPathComponent }, "other.ttf")
         XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
+        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
+        XCTAssertNotNil(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)))
     }
 }
 
