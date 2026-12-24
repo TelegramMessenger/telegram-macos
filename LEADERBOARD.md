@@ -79,10 +79,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@fizicore](https://github.com/fizicore) | 585 | Core | 11 | 8 | 51 |
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 566 | Core | 15 | 7 | 9 |
 | 42 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 43 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 44 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 45 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 46 | [@Ampermetorka](https://github.com/Ampermetorka) | 472 | Core | 9 | 5 | – |
+| 43 | [@Ampermetorka](https://github.com/Ampermetorka) | 547 | Core | 10 | 6 | – |
+| 44 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 45 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 46 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 47 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 48 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 49 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
