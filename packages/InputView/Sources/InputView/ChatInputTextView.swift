@@ -620,6 +620,11 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     public weak var customDelegate: ChatInputTextViewDelegate?
     private var quoteContinuation: (location: Int, quote: TextInputTextQuoteAttribute)?
     private var insertedText: String?
+
+    private enum MarkedReturn {
+        case idle, interpreting, forwarded
+    }
+    private var markedReturn: MarkedReturn = .idle
     
     private var initialTypingForegroundColor: Any?
     private var capturedInitialTypingForegroundColor: Bool = false
@@ -1567,38 +1572,50 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
     }
 
     public override func keyDown(with theEvent: NSEvent) {
-        if let delegate = self.customDelegate {
-            if delegate.inputViewIsEnabled(theEvent) {
-
-                if isEnterEvent(theEvent) && !self.hasMarkedText() {
-
-                    let result = delegate.inputViewProcessEnter(theEvent)
-
-                    if (!result) {
-                        if handleBulletListContinuation() {
-                            return
-                        }
-                        let quote = self.quoteToContinueOnNewLine()
-                        self.quoteContinuation = nil
-                        super.insertNewline(self)
-                        self.quoteContinuation = quote.map { (location: self.selectedRange().location, quote: $0) }
-                        return
-                    }
-
-                    if result {
-                        return
-                    }
-                } else if theEvent.keyCode == 53, delegate.inputViewMaybeClosed() {
-                    return
-                }
-
-                if !theEvent.modifierFlags.contains(.command) || !isEnterEvent(theEvent) {
-                    super.keyDown(with: theEvent)
-                }
-            }
-        } else {
+        handleKeyDown(theEvent) {
             super.keyDown(with: theEvent)
         }
+    }
+
+    func handleKeyDown(_ event: NSEvent, interpret: () -> Void) {
+        guard let delegate = customDelegate else {
+            interpret()
+            return
+        }
+        guard delegate.inputViewIsEnabled(event) else { return }
+        guard isEnterEvent(event) else {
+            if event.keyCode == 53, delegate.inputViewMaybeClosed() { return }
+            interpret()
+            return
+        }
+
+        if hasMarkedText() {
+            guard !event.modifierFlags.contains(.command) else { return }
+            guard event.modifierFlags.isDisjoint(with: [.shift, .option, .control]) else {
+                interpret()
+                return
+            }
+            let previous = markedReturn
+            markedReturn = .interpreting
+            defer { markedReturn = previous }
+            interpret()
+            guard markedReturn == .forwarded, !hasMarkedText(), customDelegate === delegate else { return }
+        }
+
+        if delegate.inputViewProcessEnter(event) { return }
+        if handleBulletListContinuation() { return }
+        let quote = self.quoteToContinueOnNewLine()
+        self.quoteContinuation = nil
+        super.insertNewline(self)
+        self.quoteContinuation = quote.map { (location: self.selectedRange().location, quote: $0) }
+    }
+
+    public override func insertNewline(_ sender: Any?) {
+        if markedReturn == .interpreting, !hasMarkedText() {
+            markedReturn = .forwarded
+            return
+        }
+        super.insertNewline(sender)
     }
 
     public override func moveLeft(_ sender: Any?) {
