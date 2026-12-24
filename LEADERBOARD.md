@@ -92,8 +92,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 54 | [@RealMidnightman](https://github.com/RealMidnightman) | 325 | Core | 5 | 5 | – |
 | 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 56 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
-| 57 | [@TinyFrontier](https://github.com/TinyFrontier) | 300 | Core | 4 | 4 | – |
+| 56 | [@TinyFrontier](https://github.com/TinyFrontier) | 312 | Core | 5 | 4 | – |
+| 57 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
 | 59 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
 | 60 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
