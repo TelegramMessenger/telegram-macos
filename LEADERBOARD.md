@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@TinyFrontier](https://github.com/TinyFrontier) | 1031 | Legend | 17 | 10 | – |
 | 32 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 33 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
-| 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
+| 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 891 | Legend | 19 | 9 | 31 |
 | 35 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 36 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 37 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
