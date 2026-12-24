@@ -95,6 +95,14 @@ final class DocumentSubjectLiftingTests: XCTestCase {
         }
     }
 
+    func testALiftRegistersItsCancellation() throws {
+        let surface = try XCTUnwrap(DocumentClient.surface(makeTestImage(width: 64, height: 64), space: CGColorSpaceCreateDeviceRGB()))
+        let space = try XCTUnwrap(DocumentSubjectWire.transport(CGColorSpaceCreateDeviceRGB()))
+        var registered: [Bool] = []
+        _ = DocumentParser.previews.reply(to: .liftSubject(nil), data: space.data, surface: surface, whenCancelled: { registered.append($0 != nil) })
+        XCTAssertEqual(registered, [true, true, false])
+    }
+
     func testWarmUpYieldsToALiftAndRecognitionRunsBesideIt() throws {
         let dog = try emojiCanvas(CGSize(width: 1200, height: 900), emojis: [("🐶", 360, CGPoint(x: 400, y: 450))])
         let warmed = makeClient()
