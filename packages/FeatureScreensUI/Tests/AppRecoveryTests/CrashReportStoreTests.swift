@@ -1,3 +1,4 @@
+import SwiftSignalKit
 import XCTest
 @testable import AppRecovery
 
