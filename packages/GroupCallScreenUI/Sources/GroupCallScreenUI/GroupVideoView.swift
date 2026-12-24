@@ -22,7 +22,7 @@ final class GroupCallVideoRenderer {
     init(videoView: PresentationCallVideoView) {
         self.videoView = videoView
         guard layer == nil else { return }
-        videoView.view.wantsLayer = true
+        videoView.view.appKitView?.wantsLayer = true
         videoView.setOnIsMirroredUpdated { [weak self] in self?.isMirrored = $0 }
     }
 
@@ -45,7 +45,7 @@ final class GroupCallVideoRenderer {
         validLayout = size
         let bounds = CGRect(origin: .zero, size: size)
         videoView.renderToSize(size, false)
-        for subview in videoView.view.subviews where subview.frame != bounds {
+        for subview in videoView.view.childHosts where subview.frame != bounds {
             subview.frame = bounds
         }
     }

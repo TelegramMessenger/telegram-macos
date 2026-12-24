@@ -67,11 +67,10 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2}
   },
-  "objc_total": 1,
+  "objc_total": 0,
   "objc": {
-    "TelegramCallsCore": 1
   },
-  "apple_total": 1380,
+  "apple_total": 1378,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -298,7 +297,6 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryTileImages.swift": 2,
     "packages/StoriesUI/Sources/StoriesUI/StoryVideoCollage.swift": 5,
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift": 6,
-    "packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCallManager.swift": 2,
     "packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPeerAvatarsBackend.swift": 18,
     "packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift": 2,
     "packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift": 21,

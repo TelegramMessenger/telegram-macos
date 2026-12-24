@@ -1,5 +1,6 @@
 import MediaPlayerCore
 import Foundation
+import LoomCore
 import Strings
 import TelegramVoip
 import Postbox
@@ -51,7 +52,7 @@ public final class PresentationCallVideoView {
     }
     
     public let holder: AnyObject
-    public let view: NSView
+    public let view: LoomHost
     public let setVideoContentMode: (VideoGravity) -> Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
@@ -59,7 +60,7 @@ public final class PresentationCallVideoView {
 
     public init(
         holder: AnyObject,
-        view: NSView,
+        view: LoomHost,
         setOnFirstFrameReceived _: @escaping (((Float) -> Void)?) -> Void,
         getOrientation _: @escaping () -> Orientation,
         getAspect _: @escaping () -> CGFloat,

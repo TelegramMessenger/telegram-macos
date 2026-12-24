@@ -92,9 +92,9 @@ private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeConten
     }
 }
 
-private final class GroupCallVideoControl: LoomNativeControl {
+private final class GroupCallVideoControl: LoomHostProvider {
     private let renderer: GroupCallVideoRenderer
-    var view: NSView { renderer.videoView.view }
+    var nativeHost: LoomHost { renderer.videoView.view }
     var hitPolicy: LoomNativeHitPolicy { .none }
 
     init(renderer: GroupCallVideoRenderer) { self.renderer = renderer }

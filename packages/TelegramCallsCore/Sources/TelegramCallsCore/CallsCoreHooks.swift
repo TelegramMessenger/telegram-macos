@@ -25,6 +25,7 @@ public struct CallsCoreHooks {
     public let isMetalSupported: () -> Bool
     public let isCallVideoOptimized: () -> Bool
     public let makeMetalVideoSource: (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject?
+    public let makeCallQueue: (Queue) -> OngoingCallThreadLocalContextQueueWebrtc
 
     public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (VideoSourceMac, Bool) -> Void) -> PlatformWindow?,
                 showCall: @escaping (PCallSession) -> Void,
@@ -35,7 +36,8 @@ public struct CallsCoreHooks {
                 notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
                 isMetalSupported: @escaping () -> Bool,
                 isCallVideoOptimized: @escaping () -> Bool = { true },
-                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil }) {
+                makeMetalVideoSource: @escaping (Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> AnyObject? = { _ in nil },
+                makeCallQueue: @escaping (Queue) -> OngoingCallThreadLocalContextQueueWebrtc) {
         self.presentScreenCapturePicker = presentScreenCapturePicker
         self.showCall = showCall
         self.removeCall = removeCall
@@ -46,6 +48,7 @@ public struct CallsCoreHooks {
         self.isMetalSupported = isMetalSupported
         self.isCallVideoOptimized = isCallVideoOptimized
         self.makeMetalVideoSource = makeMetalVideoSource
+        self.makeCallQueue = makeCallQueue
     }
 
     private static var value: CallsCoreHooks?
