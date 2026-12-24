@@ -475,6 +475,33 @@ class MTLineDisplay : MTDisplay {
     
 }
 
+final class MTBoxDisplay: MTLineDisplay {
+    private let padding: CGFloat
+
+    init(withInner inner: MTMathListDisplay, position: CGPoint, range: NSRange, padding: CGFloat, thickness: CGFloat) {
+        self.padding = padding
+        super.init(withInner: inner, position: position, range: range)
+        lineThickness = thickness
+        ascent = inner.ascent + padding + thickness
+        descent = inner.descent + padding + thickness
+        width = inner.width + 2 * (padding + thickness)
+        updateInnerPosition()
+    }
+
+    override func updateInnerPosition() {
+        inner?.position = CGPoint(x: position.x + padding + lineThickness, y: position.y)
+    }
+
+    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
+        let half = lineThickness / 2
+        let corners = [(half, half - descent), (width - half, half - descent), (width - half, ascent - half), (half, ascent - half)]
+            .map { point(from: origin, x: $0.0, y: $0.1) }
+        return (inner?.marks(at: origin) ?? []) + corners.indices.map {
+            .line(from: corners[$0], to: corners[($0 + 1) % corners.count], thickness: lineThickness, round: false)
+        }
+    }
+}
+
 // MARK: - MTAccentDisplay
 
 /// Rendering an accent as a display
