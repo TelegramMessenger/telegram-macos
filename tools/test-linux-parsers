@@ -20,6 +20,7 @@ SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
+    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "platform": "linux", "tlottie": True},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
@@ -168,6 +169,7 @@ ONE_AT_A_TIME = ["--parallel", "--num-workers", "1"]
 ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if PLATFORM == "windows" else []
 
 WEBP = ROOT / "core-xprojects" / "libwebp" / "libwebp-1.6.0.tar.gz"
+TLOTTIE = ROOT / "core-xprojects" / "tlottie" / "build.sh"
 WEBP_MANIFEST = """// swift-tools-version:5.6
 import PackageDescription
 
@@ -366,6 +368,8 @@ def run(entry, scratch, prefix):
     targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+    if entry.get("tlottie"):
+        subprocess.run([str(TLOTTIE)], check=True)
     report = scratch / (entry["suite"] + ".xml")
     for path in reports(report):
         path.unlink(missing_ok=True)

@@ -232,6 +232,48 @@ final class LottieIsolatedTests: XCTestCase {
         }
     }
 
+    func testLargeFramesWaitInTheClientAndEveryWayOutMakesRoom() throws {
+        let sent = NSCondition(), large = try XCTUnwrap(LottieFrameBatch(frame: 2, count: 1, step: 1, width: 2048, height: 2560, bytesPerRow: 8192))
+        var answers: [(HeadlessIsolatedHelpers.Answer) -> Void] = [], count = 0, isHeld = true
+        helpers.handle(helperName) { [unowned self] request, answer in
+            guard request.operation == LottieOperation.render.id, sent.withLock({ isHeld }) else { return serve(request, answer) }
+            sent.withLock { answers.append(answer); count += 1; sent.broadcast() }
+        }
+        func reply(_ answer: HeadlessIsolatedHelpers.Answer) { sent.withLock { answers.removeFirst() }(answer) }
+        let service = self.service, client = LottieIsolatedClient { service }, animations = try (0 ..< 9).map { _ in try open(client) }
+        func awaitSent(_ expected: Int, inFlight: Int = 3, waiting: Int) {
+            sent.withLock { while count < expected, sent.wait(until: Date(timeIntervalSinceNow: 10)) {} }
+            XCTAssertEqual([client.frameUsage.inFlight, client.frameUsage.waiting], [inFlight * large.byteCount, waiting])
+            XCTAssertEqual(sent.withLock { [count, answers.count] }, [expected, inFlight])
+        }
+        let results = animations.map { _ in expectation(description: "answered") }
+        var errors = [IsolatedServiceError?](repeating: nil, count: animations.count)
+        for (index, animation) in animations.enumerated() {
+            client.render(animation, large) { [self] result in
+                sent.withLock { errors[index] = error(result) }
+                results[index].fulfill()
+            }
+        }
+        awaitSent(3, waiting: 6)
+        reply(.reply(LottieRenderReply.encode(Data(count: large.byteCount), duration: 0)))
+        awaitSent(4, waiting: 5)
+        reply(.failure(.internalError))
+        awaitSent(5, waiting: 4)
+        client.close(animations[5])
+        reply(.failure(.cancelled))
+        awaitSent(6, waiting: 2)
+        reply(.crash)
+        wait(for: results, timeout: 10)
+        XCTAssertEqual(errors, [nil, .rejected(.internalError), .rejected(.cancelled), .connectionLost, .connectionLost, .invalidRequest, .connectionLost, .invalidRequest, .invalidRequest])
+        sent.withLock { answers.removeAll() }
+        awaitSent(6, inFlight: 0, waiting: 0)
+        sent.withLock { isHeld = false }
+        let next = try open(client)
+        let tooLarge = try XCTUnwrap(LottieFrameBatch(frame: 2, count: 1, step: 1, width: 4096, height: 4097, bytesPerRow: 16384))
+        XCTAssertEqual(error(wait { client.render(next, tooLarge, completion: $0) }), .invalidRequest)
+        XCTAssertEqual(try wait { client.render(next, large, completion: $0) }.get().frames, [Data(repeating: 2, count: large.byteCount)])
+    }
+
     func testOpenAnimationsKeepTheirHelper() throws {
         helpers.handle(helperName) { [unowned self] in serve($0, $1) }
         let helper = IsolatedHelper.lottieRender
