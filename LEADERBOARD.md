@@ -65,10 +65,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@linkoln-1](https://github.com/linkoln-1) | 849 | Legend | 17 | 9 | – |
 | 27 | [@Jevga22](https://github.com/Jevga22) | 809 | Legend | 25 | 8 | 57 |
 | 28 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 29 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
-| 30 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
-| 31 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 32 | [@egoritak](https://github.com/egoritak) | 711 | Legend | 15 | 8 | – |
+| 29 | [@egoritak](https://github.com/egoritak) | 786 | Legend | 16 | 9 | – |
+| 30 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
+| 31 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
+| 32 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 33 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 34 | [@fizicore](https://github.com/fizicore) | 660 | Legend | 12 | 9 | 51 |
 | 35 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
