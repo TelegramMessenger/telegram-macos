@@ -145,10 +145,30 @@ final class DocumentWarmthRulesTests: XCTestCase {
         warmth.succeeded()
         helper.lose()
         expect(7) { helper.leases }
-        XCTAssertEqual(helper.notes, ["0.01", "0.02", "0.04", "0.05", "0.05", "0.01"].map { "lost while warm, retrying in \($0) s" })
-        XCTAssertEqual(helper.endedLeases, 6)
+        helper.requests[0].finish(ready)
+        helper.lose()
+        expect(8) { helper.leases }
+        XCTAssertEqual(helper.notes, ["0.01", "0.02", "0.04", "0.05", "0.05", "0.01", "0.01"].map { "lost while warm, retrying in \($0) s" })
+        XCTAssertEqual(helper.endedLeases, 7)
         hold.cancel()
-        expect(7) { helper.endedLeases }
+        expect(8) { helper.endedLeases }
+    }
+
+    func testOnlyOneRetryWaitsAndCallersDoNotWaitForIt() {
+        let helper = Helper(), warmth = helper.warmth(.text)
+        warmth.retryInterval = 30
+        let hold = warmth.hold(prewarm: true)
+        expect(1) { helper.requests.count }
+        helper.requests[0].finish(.failure(.crashed))
+        helper.lose()
+        helper.lose()
+        warmth.prepare(completion: helper.answer)
+        expect(2) { helper.requests.count }
+        helper.requests[1].finish(ready)
+        expect([true]) { helper.answers }
+        XCTAssertEqual(helper.notes, ["warmup failed: crashed", "lost while warm, retrying in 30.00 s"])
+        XCTAssertEqual([helper.leases, helper.endedLeases], [1, 1])
+        hold.cancel()
     }
 
     func testSixFailuresStopWarmingButCancelledAndRefusedRequestsDoNotCount() {
