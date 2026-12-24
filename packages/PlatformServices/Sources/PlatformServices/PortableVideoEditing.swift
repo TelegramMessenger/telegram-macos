@@ -15,9 +15,9 @@ final class PortableVideoAsset {
         (self.track, start, self.decoder, self.pictures) = (track, source.span.start.seconds, decoder, pictures)
     }
 
-    func open(_ composition: AnyObject, isCancelled: @escaping () -> Bool = { false }) -> MediaPictures? {
+    func open(_ composition: AnyObject, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }) -> MediaPictures? {
         guard let composition = composition as? PortableMediaComposition else { return nil }
-        return MediaPictures(composition, decoder, pictures, isCancelled: isCancelled)
+        return MediaPictures(composition, decoder, pictures, longestSkip: longestSkip, isCancelled: isCancelled)
     }
 }
 

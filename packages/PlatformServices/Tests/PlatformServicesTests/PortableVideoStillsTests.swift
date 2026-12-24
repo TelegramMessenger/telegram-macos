@@ -81,6 +81,16 @@ final class PortableVideoStillsTests: XCTestCase {
         XCTAssertEqual(Set(shown).count, 4)
     }
 
+    func testStillsSeekToAFarTimeInsteadOfReadingUpToIt() throws {
+        let session = try session(FixtureMovies.Movie(frames: 30, step: (1, 10), size: (16, 8)))
+        let size = CGSize(width: 16, height: 8)
+        let composition = try XCTUnwrap(session.composition(size: size, transform: AffineTransform()))
+        let shown = try read(try stills(session, composition), [0, 60, 84], size).map { try bytes($0) }
+        XCTAssertLessThan(decoder.reads, 14)
+        XCTAssertEqual(shown, try [0, 60, 84].map { try bytes(session.thumbnail(composition: composition, time: try XCTUnwrap(PlatformVideoTime(ticks: $0, timescale: 30)), maximumSize: size)) })
+        XCTAssertEqual(Set(shown).count, 3)
+    }
+
     func testStillsAreCutTurnedAndMirroredAsTheEditorSetsThem() throws {
         let session = try session(patterned())
         let cut = AffineTransform(translationByX: -4, byY: 0), upright = AffineTransform()

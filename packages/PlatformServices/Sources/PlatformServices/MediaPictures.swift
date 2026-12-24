@@ -1,7 +1,7 @@
 import Foundation
 
 private final class MediaPictureCursor {
-    private static let longestSkip = MediaTicks(edit: 2)
+    private let longestSkip: MediaTicks
     private let track: MediaTimeline
     private let decoder: PlatformMediaDecoding
     private var reader: (url: URL, value: PlatformMediaPictureReader)?
@@ -9,7 +9,9 @@ private final class MediaPictureCursor {
     private var upcoming: PlatformMediaPicture?
     private let isCancelled: () -> Bool
 
-    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding, _ isCancelled: @escaping () -> Bool) { (self.track, self.decoder, self.isCancelled) = (track, decoder, isCancelled) }
+    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding, _ longestSkip: Double, _ isCancelled: @escaping () -> Bool) {
+        (self.track, self.decoder, self.longestSkip, self.isCancelled) = (track, decoder, MediaTicks(edit: longestSkip), isCancelled)
+    }
 
     func frame(at time: MediaTicks) throws -> PlatformVideoFrame? {
         guard let index = track.index(at: time) else { return nil }
@@ -31,7 +33,7 @@ private final class MediaPictureCursor {
             (reader, current, upcoming) = ((segment.url, opened), nil, nil)
         }
         let isBehind = current.map { MediaTicks($0.time) > position } ?? true
-        let isFar = upcoming.map { position - MediaTicks($0.time) > Self.longestSkip } ?? false
+        let isFar = upcoming.map { position - MediaTicks($0.time) > longestSkip } ?? false
         if isBehind || isFar {
             guard let start = position.time, reader?.value.seek(to: start) == true else { throw MediaDecodingFailure() }
             (current, upcoming) = (try read(), nil)
@@ -56,6 +58,7 @@ private final class MediaPictureCursor {
 
 final class MediaPictures {
     static let look = PlatformVideoFrame.Look()
+    static let longestSkip = 2.0
     private static let gridScale: Float = 90_000
     private static let gridLengths: ClosedRange<Float> = 1 ... 90_000 * 3600
     private static let black = PlatformColor(space: .sRGB, components: [0, 0, 0, 1])
@@ -70,12 +73,12 @@ final class MediaPictures {
         return pictures.renderer(managesColor: true)
     }()
 
-    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, isCancelled: @escaping () -> Bool = { false }) {
+    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }) {
         let size = composition.renderSize
         guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
               PlatformVideoFrame.bytes(width: width, height: height) > 0, let first = composition.pictures.first else { return nil }
         (self.composition, pictures, self.size) = (composition, output, (width, height))
-        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder, isCancelled)) })
+        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder, longestSkip, isCancelled)) })
         switch composition.rule {
         case let .filter(_, step?, _, _): self.step = step
         case let .compositor(_, step, _), let .placed(_, step, _): self.step = step

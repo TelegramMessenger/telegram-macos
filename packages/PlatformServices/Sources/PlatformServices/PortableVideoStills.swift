@@ -1,6 +1,7 @@
 import Foundation
 
 public struct PortableVideoStills {
+    private static let longestSkip = 0.25
     private let asset: PortableVideoAsset
     private let composition: PortableMediaComposition
 
@@ -16,7 +17,7 @@ public struct PortableVideoStills {
         let cancellation = MediaCancellation()
         let (asset, composition) = (asset, composition.fitted(within: maximumSize) ?? composition)
         DispatchQueue(label: "PlatformServices.video.stills", qos: .userInitiated).async {
-            let pictures = asset.open(composition) { cancellation.isCancelled }
+            let pictures = asset.open(composition, longestSkip: Self.longestSkip) { cancellation.isCancelled }
             for tick in ticks {
                 guard !cancellation.isCancelled else { return }
                 let time = PlatformVideoTime(ticks: tick, timescale: timescale).map(MediaTicks.init)
