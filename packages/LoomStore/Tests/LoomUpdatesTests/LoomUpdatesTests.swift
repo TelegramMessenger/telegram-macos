@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 import LoomCompiler
 import LoomCore
 @testable import LoomUpdates
@@ -573,7 +576,33 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: lateURL.path))
     }
 
-    func testCatalogCoverageSymlinkDigestsAndSharedDirectoryIndexing() throws {
+    private func createTestSymbolicLink(at link: URL, to target: URL, directory: Bool) throws {
+        #if os(Windows)
+        func winPath(_ url: URL) -> String {
+            var path = url.path
+            if path.hasPrefix("/"), path.count >= 3, path[path.index(path.startIndex, offsetBy: 2)] == ":" {
+                path.removeFirst()
+            }
+            return path.replacingOccurrences(of: "/", with: "\\")
+        }
+        let flags = DWORD(SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) | (directory ? DWORD(SYMBOLIC_LINK_FLAG_DIRECTORY) : 0)
+        let failure: DWORD? = winPath(link).withCString(encodedAs: UTF16.self) { name in
+            winPath(target).withCString(encodedAs: UTF16.self) { destination in
+                CreateSymbolicLinkW(name, destination, flags) == 0 ? GetLastError() : nil
+            }
+        }
+        if let failure {
+            if failure == DWORD(ERROR_PRIVILEGE_NOT_HELD) {
+                throw XCTSkip("Creating symbolic links requires a privilege on this Windows host")
+            }
+            throw NSError(domain: "NSWin32ErrorDomain", code: Int(failure), userInfo: nil)
+        }
+        #else
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        #endif
+    }
+
+    func testCatalogCoverageAndRegularFileDigests() throws {
         let screens = (0..<128).map { LoomBaselineSources.UpdatedScreen(id: "chat.\(1000 + $0)", source: fixture.root, sha256: "digest\($0)") }
         let served = Dictionary(uniqueKeysWithValues: screens.map { ($0.id, $0.sha256) })
         var catalog = LoomBaselineSources.Catalog(commit: "", screens: [])
@@ -585,8 +614,19 @@ final class LoomUpdatesTests: XCTestCase {
         wrong["chat.1127"] = nil; wrong["chat.extra"] = "digest127"; XCTAssertFalse(catalog.covers(served: wrong))
         wrong["chat.1127"] = "digest127"; XCTAssertFalse(catalog.covers(served: wrong))
 
+        let file = fixture.root.appendingPathComponent("screen.loom"), body = Data("example".utf8)
+        try body.write(to: file)
+        let path = file.standardizedFileURL.path, hash = LoomUpdateFormat.sha256(body)
+        var plain = LoomBaselineSources.Catalog(commit: "", screens: [], digests: [path: hash])
+        XCTAssertEqual(plain.verifiedData(file), body)
+        plain.revision = LoomBaselineSources.Revision(revision: 1, commit: "", screens: [], digests: [path: "changed"])
+        XCTAssertNil(plain.verifiedData(file))
+        XCTAssertNil(plain.digest(of: fixture.root.appendingPathComponent("absent")))
+    }
+
+    func testCatalogSymlinkDigests() throws {
         let file = fixture.root.appendingPathComponent("screen.loom"), link = fixture.root.appendingPathComponent("alias.loom"), body = Data("example".utf8)
-        try body.write(to: file); try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        try body.write(to: file); try createTestSymbolicLink(at: link, to: file, directory: false)
         let direct = link.standardizedFileURL.path, res = file.resolvingSymlinksInPath().standardizedFileURL.path, hash = LoomUpdateFormat.sha256(body)
         var sym = LoomBaselineSources.Catalog(commit: "", screens: [], digests: [res: hash])
         XCTAssertEqual(sym.verifiedData(link), body)
@@ -594,16 +634,28 @@ final class LoomUpdatesTests: XCTestCase {
         sym.digests[direct] = hash; XCTAssertEqual(sym.verifiedData(link), body)
         sym.revision?.digests[direct] = "changed"; XCTAssertNil(sym.verifiedData(link))
         XCTAssertNil(sym.digest(of: fixture.root.appendingPathComponent("absent")))
+    }
 
+    func testSharedDirectoryIndexing() throws {
+        let dir = fixture.root.appendingPathComponent("Source files + cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("beta/283600", isDirectory: true), withIntermediateDirectories: true)
+        try checkSharedDirectoryIndexing(dir)
+    }
+
+    func testSharedSymlinkDirectoryIndexing() throws {
         let dir = fixture.root.appendingPathComponent("Source files + cache", isDirectory: true), alias = fixture.root.appendingPathComponent("Alias", isDirectory: true)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("beta/283600", isDirectory: true), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: dir)
+        try createTestSymbolicLink(at: alias, to: dir, directory: true)
+        try checkSharedDirectoryIndexing(alias)
+    }
+
+    private func checkSharedDirectoryIndexing(_ directory: URL) throws {
         let archive = try fixture.sourcesArchive()
         let baseline = LoomUpdateIndex.Baseline(message: 88, size: archive.count, sha256: LoomUpdateFormat.sha256(archive), signature: fixture.key.signature(for: archive))
-        let sources = LoomBaselineSources(configuration: fixture.configuration(), directory: alias, channel: FakeChannel(), verify: fixture.verify)
+        let sources = LoomBaselineSources(configuration: fixture.configuration(), directory: directory, channel: FakeChannel(), verify: fixture.verify)
         let installed = try sources.install(archive: archive, baseline: baseline), reloaded = try sources.loadCached()
         XCTAssertEqual(installed, reloaded)
-        let folder = alias.appendingPathComponent("beta/283600/sources/packages/ChatUI/Sources/ChatUI/Loom", isDirectory: true)
+        let folder = directory.appendingPathComponent("beta/283600/sources/packages/ChatUI/Sources/ChatUI/Loom", isDirectory: true)
         var expected: [String: String] = [:]
         for name in ["chat.info.loom", "chat.info.mock.json", "chat.row.loom", "components.loom"] {
             let url = folder.appendingPathComponent(name), r = url.resolvingSymlinksInPath(), data = try Data(contentsOf: url), digest = LoomUpdateFormat.sha256(data)
