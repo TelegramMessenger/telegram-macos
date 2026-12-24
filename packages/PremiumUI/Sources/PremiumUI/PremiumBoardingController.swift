@@ -4,7 +4,7 @@ import ChatModeTypes
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -183,7 +183,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             call.reply(.null)
         case "accept":
             guard args.count >= 2, let event = args[0].asString else { return call.reply(.null) }
-            accept(months: args[1].asInt, window: call.ownerScreen?.window, call: call) { call.send(event, []) }
+            accept(months: args[1].asInt, call: call) { call.send(event, []) }
         case "link":
             if args.count >= 2, let event = args[0].asString, let target = args[1].asString, openLink(target) {
                 call.send(event, [])
@@ -218,14 +218,14 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         guard let feature, pageController == nil else { return nil }
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
-        let accept: (Window?, LoomCall) -> Void = { [weak self] window, call in
+        let accept: (LoomCall) -> Void = { [weak self] call in
             guard let self else { return call.reply(.null) }
             if case let .gift(_, toId, _, slug?, true) = self.source, toId == self.context.peerId, !slug.isEmpty {
                 self.screen?.handle("buy")
                 return call.reply(.null)
             }
             guard self.canMakePayment else { return call.reply(.null) }
-            self.accept(months: feature.months, window: window, call: call) { [weak self] in self?.closeScreen?() }
+            self.accept(months: feature.months, call: call) { [weak self] in self?.closeScreen?() }
         }
         guard let controller = LoomScreens.controller("premium.features", context: context,
             state: ["feature": .string(feature.value.rawValue), "offerButton": element.style.embedState],
@@ -251,7 +251,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         return supported.first { Int($0.months) == months } ?? supported.first
     }
 
-    func accept(months: Int?, window: Window?, call: LoomCall, close: @escaping () -> Void) {
+    func accept(months: Int?, call: LoomCall, close: @escaping () -> Void) {
         var answered = false
         defer { if !answered { call.reply(.null) } }
         let context = self.context, analyticsContext = self.analyticsContext
