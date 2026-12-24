@@ -142,6 +142,18 @@ public final class WindowsWorkspace: PlatformWorkspace {
         }
     }
 
+    public func trash(_ item: URL) throws -> URL? {
+        guard let path = WindowsFilePath.windowsPath(from: item), Self.isRecyclable(path) else { throw WindowsWorkspaceError.invalidPath }
+        let finished = DispatchSemaphore(value: 0)
+        var result: Result<[String: String], Error> = .failure(WindowsWorkspaceError.recycleFailed)
+        shell.recycle([path]) {
+            result = $0
+            finished.signal()
+        }
+        finished.wait()
+        return try result.get()[path].flatMap(Self.fileURL)
+    }
+
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         if let events {
             return events.observe(event, handler)
