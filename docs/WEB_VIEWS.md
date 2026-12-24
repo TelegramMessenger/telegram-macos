@@ -19,6 +19,7 @@
 - `url` is the address being loaded, otherwise the shown one.
 - A download ends with `.failed(.interrupted)`. A second window is never made: it arrives as `.newWindow`, sometimes with an empty address. `.window` can repeat what it last gave, `nil` too.
 - `canFind` is false where the engine has no search, as before macOS 11.
+- `Platform.current.paymentPage(_:)` shows a payment form in such a view on every platform with an engine; macOS keeps its own. It is `nil` when the engine can't show the page, as in Lockdown on Windows.
 - `close()` ends all events and every load. A script, call or search that already runs may still answer once, or never. Dropping the view without `close()` ends the events only: the page runs until its native view is gone.
 
 ## Write an engine

@@ -137,7 +137,7 @@ public extension PlatformServicing {
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
-    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
+    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
     func distanceString(meters: Double) -> String {
