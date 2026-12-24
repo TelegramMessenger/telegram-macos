@@ -339,6 +339,10 @@ final class PortableHosts: HostProvider {
     func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? { nil }
     func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject? { nil }
+    func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource? { nil }
+    func pageStrip() -> PageStrip { PortablePageStrip() }
+    func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { false }
+    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount { PortableLayerMount(layer: layer, frame: frame) }
     func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { PortableSurface(onResize: onResize) }
     func spriteProgram(_ name: String) -> SpriteProgram? { nil }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }

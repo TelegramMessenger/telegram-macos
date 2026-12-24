@@ -60,15 +60,16 @@ public protocol HostProvider: AnyObject {
     func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject?
+    func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource?
+    func pageStrip() -> PageStrip
+    func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool
+    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount
     #if os(macOS)
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow
     func openMenuFrames(in window: PlatformWindow) -> [CGRect]
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
-    func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource?
-    func pageStrip() -> PageStrip
-    func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool
     func pointerHandler(of view: LoomView) -> PointerHandler?
     func picture(_ image: LoomImage) -> PlatformImage
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect?
@@ -78,7 +79,6 @@ public protocol HostProvider: AnyObject {
     func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer?
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)]
     func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer
-    func layerMount(_ layer: LoomHostLayer, frame: CGRect) -> LayerMount
     #endif
 }
 
