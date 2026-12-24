@@ -70,9 +70,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@adirov](https://github.com/adirov) | 929 | Legend | 14 | 10 | 3 |
 | 32 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
-| 34 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 35 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 36 | [@TinyFrontier](https://github.com/TinyFrontier) | 764 | Legend | 13 | 8 | – |
+| 34 | [@TinyFrontier](https://github.com/TinyFrontier) | 802 | Legend | 14 | 8 | – |
+| 35 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 36 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 37 | [@v0id-core](https://github.com/v0id-core) | 764 | Legend | 32 | 6 | 16 |
 | 38 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
