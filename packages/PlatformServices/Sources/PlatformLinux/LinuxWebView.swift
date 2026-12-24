@@ -86,7 +86,8 @@ final class LinuxWebView: PlatformWebView, LinuxWebPageClient {
     }
 
     func run(_ script: String, completion: ((Any?) -> Void)?) {
-        page?.run(script) { completion?($0) }
+        guard let page else { completion?(nil); return }
+        page.run(script) { completion?($0) }
     }
 
     func call(_ function: String, arguments: [String: Any], isolated: Bool, completion: @escaping (Result<Any?, PlatformWebScriptError>) -> Void) {
@@ -218,7 +219,9 @@ final class LinuxWebView: PlatformWebView, LinuxWebPageClient {
     private func fail(_ error: PlatformWebLoadError) {
         guard let ended = visit else { return }
         visit = nil
-        if !ended.isCommitted, request == nil, url == ended.url { move(to: shown) }
+        if !ended.isCommitted, request == nil {
+            if url == ended.url { move(to: shown) } else { change(shown: url) }
+        }
         send(.failed(ended.isCancelled && error == .interrupted ? .cancelled : error, isCommitted: ended.isCommitted))
     }
 
@@ -234,8 +237,12 @@ final class LinuxWebView: PlatformWebView, LinuxWebPageClient {
         guard address != reported else { return }
         reported = address
         guard request == nil, let address = URL(string: address) else { return }
-        if visit?.isCommitted ?? true { shown = address }
+        if visit?.isCommitted ?? true { change(shown: address) }
         move(to: address)
+    }
+
+    private func change(shown address: URL?) {
+        if origin(address?.absoluteString) == origin(shown?.absoluteString) { shown = address }
     }
 
     private func change(title text: String) {

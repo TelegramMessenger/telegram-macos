@@ -263,6 +263,54 @@ final class LinuxWebViewsTests: XCTestCase {
         XCTAssertEqual(browser.take(), ["address \(two)", "back true", "decide \(two) mainFrame", "started"])
     }
 
+    func testABackThatFailsOrStopsLeavesTheOldPageShown() {
+        for (back, origin) in [(three, "https://a.test"), (two, "https://a.test")] {
+            for end in ["fail", "stop", "early stop"] {
+                let browser = browser(showing: one), item = Item()
+                func post(_ origin: String) -> PlatformWebOrigin? {
+                    browser.page.send(.message(body: ["event": "ready"], isMainFrame: true, origin: origin))
+                    return browser.messages.last?.origin
+                }
+                let shown = PlatformWebOrigin(scheme: "https", host: "a.test", port: nil)
+                browser.page.history = ([item], [])
+                browser.view.goBack()
+                browser.page.send(.address(back))
+                XCTAssertEqual(post(origin), shown, "\(back) \(end)")
+                XCTAssertNil(post("https://b.test"))
+                if end != "early stop" {
+                    _ = browser.page.ask(back)
+                    browser.page.reach(.started, back)
+                    XCTAssertNil(post("https://b.test"))
+                }
+                if end != "fail" { browser.view.stopLoading() }
+                browser.page.send(.address(one))
+                if end != "early stop" { browser.page.send(end == "fail" ? .failed(.hostNotFound) : cancelled) }
+                XCTAssertEqual(post(origin), shown, "\(back) \(end)")
+                XCTAssertNil(post("https://b.test"))
+                browser.answer = { _ in false }
+                _ = browser.load("https://c.test/")
+                _ = browser.page.ask("https://c.test/")
+                XCTAssertEqual(browser.view.url?.absoluteString, one, "\(back) \(end)")
+            }
+        }
+    }
+
+    func testABackThatArrivesShowsItsPage() {
+        let browser = browser(showing: one), item = Item()
+        browser.page.history = ([item], [])
+        browser.view.goBack()
+        browser.page.show(three)
+        for origin in ["https://a.test", "https://b.test"] { browser.page.send(.message(body: ["event": "ready"], isMainFrame: true, origin: origin)) }
+        XCTAssertEqual(browser.messages.map(\.origin), [nil, PlatformWebOrigin(scheme: "https", host: "b.test", port: nil)])
+    }
+
+    func testAScriptIsAnsweredWithoutAPage() {
+        let browser = Browser(refuses: true)
+        var answers: [String] = []
+        browser.view.run("1") { answers.append($0 == nil ? "nothing" : "value") }
+        XCTAssertEqual(answers, ["nothing"])
+    }
+
     func testARefusedFirstHopBringsTheOldAddressBackOnce() {
         for address in [two, "\(one)#part"] {
             let browser = browser(showing: one)
