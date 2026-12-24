@@ -216,7 +216,11 @@ public struct PlatformRegularFiles {
         #if canImport(Darwin)
         _ = try manager.replaceItemAt(original, withItemAt: replacement)
         #else
-        #if !os(Windows)
+        #if os(Windows)
+        let current = nativePath(original.path)
+        if GetFileAttributesW(current) != INVALID_FILE_ATTRIBUTES,
+           MoveFileExW(nativePath(replacement.path), current, DWORD(MOVEFILE_REPLACE_EXISTING)) { return }
+        #else
         let attributes = try manager.attributesOfItem(atPath: original.path)
         if attributes[.type] as? FileAttributeType == .typeRegular, let permissions = attributes[.posixPermissions] {
             try? manager.setAttributes([.posixPermissions: permissions], ofItemAtPath: replacement.path)
@@ -251,7 +255,7 @@ public struct PlatformRegularFiles {
     public func version(ofFile path: String) -> (size: Int64, stamp: String)? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard let handle = CreateFileW(Array(path.utf16) + [0], DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+        guard let handle = CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var info = BY_HANDLE_FILE_INFORMATION()
@@ -273,6 +277,13 @@ public struct PlatformRegularFiles {
     }
 
     #if os(Windows)
+    public func moveFile(_ source: String, toUnused destination: String) throws {
+        guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard !MoveFileExW(nativePath(source), nativePath(destination), DWORD(MOVEFILE_COPY_ALLOWED)) else { return }
+        let taken = [DWORD(ERROR_ALREADY_EXISTS), DWORD(ERROR_FILE_EXISTS)].contains(GetLastError())
+        throw CocoaError(taken ? .fileWriteFileExists : .fileWriteUnknown)
+    }
+
     private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
         guard let handle = CreateFileW(nativePath(path), access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
