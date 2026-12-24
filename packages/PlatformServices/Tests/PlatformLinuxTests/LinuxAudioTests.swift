@@ -352,6 +352,27 @@ final class LinuxAudioTests: XCTestCase {
         watching.cancel()
     }
 
+    func testAServerThatStopsAnsweringIsPulledNoFurtherAndGivingItUpIsToldOnce() throws {
+        let linux = audio()
+        var told = 0
+        let watching = try XCTUnwrap(linux.observeDefaultOutput { told += 1 })
+        let source = Counter()
+        let output = try output(source, audio: linux)
+        XCTAssertTrue(output.start())
+        let id = try XCTUnwrap(engine.ids().first)
+        engine.ask(id, 96)
+        output.stop()
+        XCTAssertFalse(output.isRunning)
+        XCTAssertTrue(output.start())
+        XCTAssertEqual(source.counts, [96])
+        engine.lock.withLock { engine.states[id] = 1 }
+        engine.ask(id, 0)
+        XCTAssertEqual(told, 1)
+        XCTAssertFalse(output.start())
+        output.close()
+        watching.cancel()
+    }
+
     func testTheDefaultDeviceObserverFollowsTheDriverAndCancelsCleanly() throws {
         let linux = audio()
         var told = 0
