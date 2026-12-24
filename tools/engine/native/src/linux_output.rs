@@ -253,16 +253,8 @@ fn start(id: u32, rate: u32, channels: u32, wants: Wants) -> Result<(), Protocol
     let connection = server.connection.get_ref();
     connection.set_read_timeout(None)?;
     connection.set_write_timeout(Some(ANSWER))?;
-    let stream = Stream {
-        lost: false,
-        closed: false,
-        asked: reply.requested_bytes as usize,
-        speed: 1.,
-        gain: 1.,
-        applied: 1.,
-        queue: Retime::new(rate, channels as usize),
-        sent: 0.,
-    };
+    let stream =
+        Stream { lost: false, closed: false, asked: reply.requested_bytes as usize, speed: 1., gain: 1., applied: 1., queue: Retime::new(rate, channels as usize), sent: 0. };
     let output = Arc::new(Output {
         id,
         wants,
@@ -276,11 +268,7 @@ fn start(id: u32, rate: u32, channels: u32, wants: Wants) -> Result<(), Protocol
         hangup: connection.try_clone()?,
     });
     lock(&OUTPUTS).insert(id, output.clone());
-    thread::Builder::new()
-        .name("output".into())
-        .spawn(move || output.follow(&mut server.connection))
-        .map(drop)
-        .inspect_err(|_| drop(lock(&OUTPUTS).remove(&id)))?;
+    thread::Builder::new().name("output".into()).spawn(move || output.follow(&mut server.connection)).map(drop).inspect_err(|_| drop(lock(&OUTPUTS).remove(&id)))?;
     Ok(())
 }
 
@@ -447,16 +435,7 @@ mod tests {
 
     fn output(channels: usize) -> (Arc<Output>, UnixStream) {
         let (near, far) = UnixStream::pair().unwrap();
-        let stream = Stream {
-            lost: false,
-            closed: false,
-            asked: 0,
-            speed: 1.,
-            gain: 1.,
-            applied: 1.,
-            queue: Retime::new(48_000, channels),
-            sent: 0.,
-        };
+        let stream = Stream { lost: false, closed: false, asked: 0, speed: 1., gain: 1., applied: 1., queue: Retime::new(48_000, channels), sent: 0. };
         let output = Output {
             id: 1,
             wants: nothing,

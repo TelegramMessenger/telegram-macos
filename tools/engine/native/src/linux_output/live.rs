@@ -234,7 +234,9 @@ fn live_2_two_outputs_are_mixed_by_the_server_each_in_its_own_channel() {
     let heard = recorder.finish();
     let lefts = heard.chunks(2).map(|frame| frame[0]).filter(|value| *value > 0).collect::<Vec<_>>();
     let rights = heard.chunks(2).map(|frame| frame[1]).filter(|value| *value < 0).collect::<Vec<_>>();
-    let wrong = |values: &[i16], pattern: fn(usize) -> (i16, i16), pick: fn((i16, i16)) -> i16| values.iter().enumerate().filter(|(index, value)| **value != pick(pattern(*index + LEAD))).count();
+    let wrong = |values: &[i16], pattern: fn(usize) -> (i16, i16), pick: fn((i16, i16)) -> i16| {
+        values.iter().enumerate().filter(|(index, value)| **value != pick(pattern(*index + LEAD))).count()
+    };
     say(format!("left {} frames, right {} frames, wrong {} and {}", lefts.len(), rights.len(), wrong(&lefts, small, |pair| pair.0), wrong(&rights, small_right, |pair| pair.1)));
     assert_eq!((lefts.len(), rights.len()), (RATE * 3 - LEAD, RATE * 3 - LEAD));
     assert_eq!((wrong(&lefts, small, |pair| pair.0), wrong(&rights, small_right, |pair| pair.1)), (0, 0));
@@ -252,7 +254,11 @@ fn live_3_gain_is_per_output_and_exact() {
     let start = sound_start(&heard);
     let half = |value: i16| i32::from((f32::from(value) * 0.5).round() as i16);
     let wrong = (0..RATE * 3 - LEAD)
-        .filter(|&frame| heard.get((start + frame) * 2..(start + frame) * 2 + 2).is_none_or(|heard| (i32::from(heard[0]), i32::from(heard[1])) != (half(ramp(frame + LEAD).0), half(ramp(frame + LEAD).1))))
+        .filter(|&frame| {
+            heard
+                .get((start + frame) * 2..(start + frame) * 2 + 2)
+                .is_none_or(|heard| (i32::from(heard[0]), i32::from(heard[1])) != (half(ramp(frame + LEAD).0), half(ramp(frame + LEAD).1)))
+        })
         .count();
     say(format!("{} frames compared at the level 0.5, {wrong} differ", RATE * 3 - LEAD));
     assert_eq!(wrong, 0);
@@ -393,7 +399,13 @@ fn live_7_a_stream_follows_its_device_when_another_is_left_and_stops_when_none_i
 #[ignore = "needs a sound server"]
 fn live_8_a_thousand_starts_and_stops_leave_nothing_behind() {
     fn status(field: &str) -> usize {
-        std::fs::read_to_string("/proc/self/status").unwrap().lines().find(|line| line.starts_with(field)).and_then(|line| line.split_whitespace().nth(1)).and_then(|value| value.parse().ok()).unwrap()
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find(|line| line.starts_with(field))
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap()
     }
     let descriptors = || std::fs::read_dir("/proc/self/fd").unwrap().count();
     awake();
@@ -418,7 +430,10 @@ fn live_8_a_thousand_starts_and_stops_leave_nothing_behind() {
     let took = started.elapsed().as_secs_f64();
     thread::sleep(Duration::from_millis(1000));
     let (memory_after, threads_after, files_after) = (status("VmRSS:"), status("Threads:"), descriptors());
-    say(format!("1000 cycles in {took:.1} s: memory {memory} kB -> {memory_after} kB, threads {threads} -> {threads_after}, descriptors {files} -> {files_after}, outputs left {} of {baseline}", lock(&OUTPUTS).len()));
+    say(format!(
+        "1000 cycles in {took:.1} s: memory {memory} kB -> {memory_after} kB, threads {threads} -> {threads_after}, descriptors {files} -> {files_after}, outputs left {} of {baseline}",
+        lock(&OUTPUTS).len()
+    ));
     assert!(memory_after < memory + 4_096);
     assert!(threads_after <= threads + 1 && files_after <= files + 1);
     assert_eq!(lock(&OUTPUTS).len(), baseline);
