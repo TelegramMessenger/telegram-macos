@@ -1,5 +1,12 @@
 import CodeHighlightCore
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 struct CodeHighlightFailurePolicy {
     static let maximumFailures = HighlightRecovery.maximumFailures
@@ -17,6 +24,21 @@ struct CodeHighlightFailurePolicy {
         self.poisonFile = poisonFile
         guard let poisonFile else { return }
         Self.resetForBuild(poisonFile, build: build)
+        #if os(Windows)
+        guard let length = Self.regularFileSize(poisonFile) else { return }
+        let range = HighlightRecovery.readRange(length: length)
+        let bytes: [UInt8]
+        if range.isEmpty {
+            bytes = []
+        } else {
+            guard let handle = try? FileHandle(forReadingFrom: poisonFile) else { return }
+            defer { try? handle.close() }
+            guard (try? handle.seek(toOffset: range.lowerBound)) != nil,
+                  let chunk = try? handle.read(upToCount: Int(range.count)) else { return }
+            bytes = [UInt8](chunk)
+        }
+        if recovery.restore(bytes: bytes, length: length) { compact() }
+        #else
         let file = open(poisonFile.path, O_RDONLY | O_NOFOLLOW)
         guard file >= 0 else { return }
         defer { close(file) }
@@ -29,13 +51,25 @@ struct CodeHighlightFailurePolicy {
         guard count >= 0 else { return }
         bytes.removeSubrange(count ..< bytes.count)
         if recovery.restore(bytes: bytes, length: length) { compact() }
+        #endif
     }
 
     static func resetForBuild(_ file: URL, build: String) {
         guard !build.isEmpty else { return }
         let marker = file.appendingPathExtension("build")
-        let descriptor = open(marker.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         var stored: String?
+        #if os(Windows)
+        if let size = Self.regularFileSize(marker), size > 0,
+           let handle = try? FileHandle(forReadingFrom: marker) {
+            defer { try? handle.close() }
+            if let chunk = try? handle.read(upToCount: min(Int(size), 256)), !chunk.isEmpty {
+                stored = String(data: chunk, encoding: .utf8)
+            }
+        }
+        guard stored != build else { return }
+        try? FileManager.default.removeItem(at: file)
+        #else
+        let descriptor = open(marker.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         if descriptor >= 0 {
             var bytes = [UInt8](repeating: 0, count: 256)
             let count = read(descriptor, &bytes, bytes.count)
@@ -44,6 +78,7 @@ struct CodeHighlightFailurePolicy {
         }
         guard stored != build else { return }
         unlink(file.path)
+        #endif
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(build.utf8).write(to: marker, options: .atomic)
     }
@@ -70,6 +105,21 @@ struct CodeHighlightFailurePolicy {
 
     private mutating func persist(_ key: String) {
         guard let poisonFile, let data = HighlightRecovery.bytes(key) else { return }
+        #if os(Windows)
+        if recovery.needsCompaction || Self.regularFileSize(poisonFile) == nil {
+            compact()
+            return
+        }
+        do {
+            let handle = try FileHandle(forWritingTo: poisonFile)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+            recovery.didAppend()
+        } catch {
+            compact()
+        }
+        #else
         if recovery.needsCompaction || !FileManager.default.fileExists(atPath: poisonFile.path) {
             compact()
             return
@@ -79,6 +129,7 @@ struct CodeHighlightFailurePolicy {
         let count = write(file, Array(data), data.count)
         close(file)
         if count == data.count { recovery.didAppend() } else { compact() }
+        #endif
     }
 
     private mutating func compact() {
@@ -90,4 +141,15 @@ struct CodeHighlightFailurePolicy {
             recovery.didCompact(byteCount: data.count)
         } catch {}
     }
+
+    #if os(Windows)
+    private static func regularFileSize(_ url: URL) -> UInt64? {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true,
+              let size = values.fileSize,
+              size >= 0 else { return nil }
+        return UInt64(size)
+    }
+    #endif
 }

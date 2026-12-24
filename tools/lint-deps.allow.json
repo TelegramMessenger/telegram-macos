@@ -180,6 +180,7 @@
   "ImageDecodePortable -> small package": "The portable image decode protocol and helper core build alone with SwiftPM on Linux and Windows; ImageDecodeXPC needs Apple frameworks and the Mac app does not link this package",
   "CodeHighlightCore -> PlatformServices": "The highlighting request, reply limits and helper name are declared as an IsolatedHelper",
   "CodeHighlightServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter instead of its own listener",
+  "CodeHighlightServer -> IsolatedProcess": "Serves code highlighting over the sandboxed process helper backend on Linux and Windows",
   "LoomCompilerServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter instead of its own listener",
   "LoomAssetHelper -> LoomAssetClient": "Gives the shared asset client a transport over IsolatedService",
   "LoomAssetHelper -> PlatformServices": "The asset and signature operations, their limits, helper names and clients are declared over IsolatedService",

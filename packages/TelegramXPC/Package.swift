@@ -22,6 +22,7 @@ let package = Package(
         .library(name: "CodeHighlightCore", targets: ["CodeHighlightCore"]),
         .library(name: "CodeHighlightXPC", targets: ["CodeHighlightXPC"]),
         .library(name: "CodeHighlightServer", targets: ["CodeHighlightServer"]),
+        .executable(name: "CodeHighlightServiceRunner", targets: ["CodeHighlightServiceRunner"]),
         .library(name: "LottieRenderCore", targets: ["LottieRenderCore"]),
         .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
         .library(name: "LottieRenderServer", targets: ["LottieRenderServer"]),
@@ -33,6 +34,7 @@ let package = Package(
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
@@ -130,13 +132,18 @@ let package = Package(
         .target(
             name: "CodeHighlightServer",
             dependencies: [
-                "CodeHighlightBootstrap",
+                .target(name: "CodeHighlightBootstrap", condition: .when(platforms: [.macOS])),
                 "CodeHighlightCore",
                 "CodeHighlightTokenizerCore",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/CodeHighlightServer"),
+        .executableTarget(
+            name: "CodeHighlightServiceRunner",
+            dependencies: ["CodeHighlightServer"],
+            path: "Sources/CodeHighlightServiceRunner"),
         .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
         .testTarget(
             name: "CodeHighlightCoreTests",

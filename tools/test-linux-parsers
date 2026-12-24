@@ -22,6 +22,7 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+    {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
     {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
