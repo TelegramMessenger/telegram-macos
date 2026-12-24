@@ -94,10 +94,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 397 | Core | 24 | 1 | – |
 | 56 | [@Pilot767](https://github.com/Pilot767) | 396 | Core | 9 | 4 | – |
 | 57 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 58 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
-| 59 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 60 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 353 | Core | 14 | 2 | 9 |
-| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 349 | Core | 13 | 1 | 34 |
+| 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 374 | Core | 14 | 1 | 34 |
+| 59 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
+| 60 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 61 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 353 | Core | 14 | 2 | 9 |
 | 62 | [@vezmenov](https://github.com/vezmenov) | 348 | Core | 6 | 4 | – |
 | 63 | [@korolevpavel](https://github.com/korolevpavel) | 339 | Core | 16 | 0 | 6 |
 | 64 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
