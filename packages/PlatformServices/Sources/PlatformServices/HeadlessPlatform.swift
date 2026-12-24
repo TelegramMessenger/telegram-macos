@@ -33,7 +33,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
     private let isolatedHelpers: IsolatedBackend
-    private var isolatedServices: [String: IsolatedService] = [:]
+    private var isolatedServices: [String: [Set<IsolatedOperationID>: IsolatedService]] = [:]
     private let videoSamples: PlatformVideoSamples?
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
@@ -91,10 +91,11 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     }
 
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
-        lock.withLock {
-            if let service = isolatedServices[helper.name] { return service }
+        let operations = Set(helper.operations.keys)
+        return lock.withLock {
+            if let service = isolatedServices[helper.name]?[operations] { return service }
             let service = IsolatedTransport(helper: helper, backend: isolatedHelpers)
-            isolatedServices[helper.name] = service
+            isolatedServices[helper.name, default: [:]][operations] = service
             return service
         }
     }
