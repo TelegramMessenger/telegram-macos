@@ -27,10 +27,20 @@ let package = Package(
             linkerSettings: [.linkedLibrary("winmm", .when(platforms: [.windows]))]
         ),
         .target(
+            name: "PlatformWindowsCodeSigningNative",
+            linkerSettings: [
+                .linkedLibrary("bcrypt", .when(platforms: [.windows])),
+                .linkedLibrary("crypt32", .when(platforms: [.windows])),
+                .linkedLibrary("version", .when(platforms: [.windows])),
+                .linkedLibrary("wintrust", .when(platforms: [.windows])),
+            ]
+        ),
+        .target(
             name: "PlatformWindows",
             dependencies: [
                 "PlatformServices",
                 .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
+                .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
             ]
         ),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
