@@ -52,6 +52,6 @@ let package = Package(
             path: "Sources/Colors"),
         .target(name: "ColorLiterals"),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),
-        .testTarget(name: "StringsTests", dependencies: ["Strings"]),
+        .testTarget(name: "StringsTests", dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")]),
     ]
 )

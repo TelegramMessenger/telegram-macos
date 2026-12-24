@@ -13,15 +13,16 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Localization", path: "../Localization"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(
             name: "CurrencyFormat",
-            dependencies: [.product(name: "Localization", package: "Localization", condition: nil)],
+            dependencies: [.product(name: "Localization", package: "Localization", condition: nil), .product(name: "PlatformServices", package: "PlatformServices")],
             resources: [.copy("Resources/currencies.json")]),
         .testTarget(
             name: "CurrencyFormatTests",
-            dependencies: ["CurrencyFormat"]),
+            dependencies: ["CurrencyFormat", .product(name: "PlatformServices", package: "PlatformServices")]),
     ]
 )
 #if os(macOS)
@@ -33,8 +34,8 @@ let portableOnly = true
 if portableOnly {
 package.platforms = nil
 if (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
-    package.dependencies = []
-    package.targets[0].dependencies = []
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+    package.targets[0].dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
     package.targets[0].exclude += ["GramsText.swift", "Strings+CurrencyFormat.swift"]
 }
 }

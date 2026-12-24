@@ -27,7 +27,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "PeerPresenceRefresh", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
-        .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "RepliesPeerIds", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "TelegramUtils",
@@ -64,6 +64,6 @@ let portableOnly = true
 if portableOnly {
     let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"]
     package.products = portable.map { .library(name: $0, targets: [$0]) }
-    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")]
-    package.targets = portable.map { .target(name: $0, dependencies: common) }
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore")]
+    package.targets.removeAll { !portable.contains($0.name) }
 }

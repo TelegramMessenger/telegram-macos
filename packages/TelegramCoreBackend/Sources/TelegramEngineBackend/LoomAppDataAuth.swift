@@ -864,7 +864,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
                     "appName": .string(hooks.appName),
                     "countries": hooks.countries(state.countries),
-                    "region": .string(Locale.current.regionCode ?? "US"),
+                    "region": .string(SystemLanguage.formats.regionCode ?? "US"),
                     "entry": entry,
                     "external": .string(phoneNumber),
                 ]
