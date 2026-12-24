@@ -113,8 +113,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 239 | Regular | 7 | 3 | – |
 | 75 | [@ballisarium](https://github.com/ballisarium) | 236 | Regular | 10 | 1 | – |
 | 76 | [@synt2x](https://github.com/synt2x) | 235 | Regular | 20 | 0 | 3 |
-| 77 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 78 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
+| 77 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
+| 78 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 79 | [@le-sanzhar](https://github.com/le-sanzhar) | 209 | Regular | 5 | 2 | 9 |
 | 80 | [@vitalikgpt](https://github.com/vitalikgpt) | 203 | Regular | 9 | 1 | – |
 | 81 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
