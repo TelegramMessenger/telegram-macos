@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 7525 | Legend | 683 | 76 | 70 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7345 | Legend | 355 | 86 | 1309 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7383 | Legend | 356 | 86 | 1309 |
 | 3 🥉 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 4 | [@lexeler](https://github.com/lexeler) | 5524 | Legend | 78 | 61 | 18 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -46,8 +46,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@vedma1337](https://github.com/vedma1337) | 3157 | Legend | 106 | 25 | 614 |
 | 8 | [@lincoln-study](https://github.com/lincoln-study) | 3136 | Legend | 62 | 40 | 50 |
 | 9 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
-| 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2107 | Legend | 66 | 23 | – |
-| 11 | [@savvax](https://github.com/savvax) | 2097 | Legend | 49 | 19 | 96 |
+| 10 | [@savvax](https://github.com/savvax) | 2172 | Legend | 50 | 20 | 96 |
+| 11 | [@Stognushenko12](https://github.com/Stognushenko12) | 2107 | Legend | 66 | 23 | – |
 | 12 | [@set-night](https://github.com/set-night) | 1906 | Legend | 64 | 10 | 334 |
 | 13 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 14 | [@markovvii](https://github.com/markovvii) | 1729 | Legend | 40 | 15 | 121 |
