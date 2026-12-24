@@ -28,8 +28,10 @@ struct ByteSet: Hashable {
         return set
     }
 
+    var count: Int { (0 ..< 4).reduce(0) { $0 + bits[$1].nonzeroBitCount } }
+
     var only: UInt8? {
-        guard (0 ..< 4).reduce(0, { $0 + bits[$1].nonzeroBitCount }) == 1 else { return nil }
+        guard count == 1 else { return nil }
         return (UInt8.min ... .max).first { self[$0] }
     }
 

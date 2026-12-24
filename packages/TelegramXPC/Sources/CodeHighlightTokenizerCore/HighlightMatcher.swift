@@ -21,7 +21,7 @@ struct HighlightTables {
 struct HighlightProgram {
     fileprivate enum Kind: UInt8 {
         case accept, byte, set, open, close, reference, lineStart, lineEnd, textStart, textEnd, wordEdge, wordInside
-        case choice, run, lazyRun, enter, loop, lazyLoop, look, lookAway, whole
+        case choice, jump, run, lazyRun, enter, loop, lazyLoop, look, lookAway, whole
     }
 
     fileprivate struct Step {
@@ -62,6 +62,8 @@ struct HighlightProgram {
     fileprivate var gapTable = 0
     fileprivate var lineTable = -1
     fileprivate var startsText = false
+    fileprivate var soonTable = -1
+    fileprivate var jumps: [Int32] = []
     fileprivate var slots = 0
     fileprivate var loops = 0
     fileprivate var lead: Int?
@@ -81,6 +83,7 @@ struct HighlightProgram {
         steps = [Step(.accept)]
         (entry, start) = emit(node, 0, .anything, &tables)
         gapTable = tables.place(start.set.inverted)
+        if let soon = Self.soon(node), soon.count < start.set.count { soonTable = tables.place(soon.inverted) }
         switch firstCheck() {
         case .lineStart: lineTable = tables.place(ByteSet.separators.inverted)
         case .textStart: startsText = true
@@ -126,6 +129,22 @@ struct HighlightProgram {
         }
     }
 
+    private static func soon(_ node: HighlightNode) -> ByteSet? {
+        guard case let .sequence(items) = node, let lead = items.first, isShort(lead) else { return nil }
+        let rest = first(.sequence(Array(items.dropFirst())), .anything)
+        return rest.atEnd ? nil : rest.set
+    }
+
+    private static func isShort(_ node: HighlightNode) -> Bool {
+        switch node {
+        case let .choice(items): return items.allSatisfy(isShort)
+        case let .group(_, body): return isShort(body)
+        case let .loop(.bytes, _, most, _): return most <= 1
+        case .sequence, .whole, .loop, .reference: return false
+        default: return true
+        }
+    }
+
     private static func sureBytes(_ body: HighlightNode, _ follow: First) -> ByteSet {
         guard case let .choice(items) = body else { return .empty }
         return items.indices.reduce(.empty) { result, index in
@@ -150,12 +169,17 @@ struct HighlightProgram {
             return items.reversed().reduce((next, follow)) { emit($1, $0.0, $0.1, &tables) }
         case let .choice(items):
             var (entry, first) = emit(items[items.count - 1], next, follow, &tables)
+            var targets = [(entry, first)]
             for item in items.dropLast().reversed() {
                 let (other, start) = emit(item, next, follow, &tables)
                 entry = add(Step(.choice, next: other, first: tables.place(start.set), firstAtEnd: start.atEnd, other: entry, otherTable: tables.place(first.set), otherAtEnd: first.atEnd))
                 first = first | start
+                targets.append((entry, start))
             }
-            return (entry, first)
+            guard items.count >= 4 else { return (entry, first) }
+            let table = jumps.count
+            for byte in UInt8.min ... .max { jumps.append(Int32((targets.last { $0.1.set[byte] } ?? targets[0]).0)) }
+            return (add(Step(.jump, other: entry, table: table)), first)
         case let .group(group, body):
             guard let slot = groups[group] else { return emit(body, next, follow, &tables) }
             let close = add(Step(.close, next: next, slot: slot))
@@ -234,6 +258,11 @@ struct HighlightMatcher {
                     if position > last { return nil }
                     continue
                 }
+            }
+            if program.soonTable >= 0 {
+                let soon = pass(program.soonTable, tables, text, position, range.upperBound)
+                guard soon < range.upperBound else { return nil }
+                position = max(position, soon - 1)
             }
             position = pass(program.gapTable, tables, text, position, range.upperBound)
             if position > last || position == range.upperBound && !program.start.atEnd { return nil }
@@ -321,6 +350,9 @@ struct HighlightMatcher {
             case .lineEnd: isMatched = position == end || isSeparator(position) && (position == range.lowerBound || !splitsLineEnd(position))
             case .wordEdge: isMatched = isWord(position - 1) != isWord(position)
             case .wordInside: isMatched = isWord(position - 1) == isWord(position)
+            case .jump:
+                current = position < end ? Int(program.jumps[step.table + Int(text[position])]) : step.other
+                continue
             case .choice:
                 let takesFirst = position < end ? tables[step.first + Int(text[position])] : step.firstAtEnd
                 let takesOther = position < end ? tables[step.otherTable + Int(text[position])] : step.otherAtEnd
