@@ -30,4 +30,24 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         host.requestAttention(critical: request == .critical)
     }
     public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
+
+    #if os(Linux)
+    var flatpakInfo = "/.flatpak-info"
+    private var restart: (process: Process, exit: FileHandle)?
+
+    public override func relaunchAfterExit() throws {
+        guard restart?.process.isRunning != true else { return }
+        let files = FileManager.default
+        guard !files.fileExists(atPath: flatpakInfo) else { throw CocoaError(.featureUnsupported) }
+        var ends: [Int32] = [-1, -1]
+        guard let program = Bundle.main.executableURL?.path, files.isExecutableFile(atPath: program),
+              socketpair(AF_UNIX, streamSocket, 0, &ends) == 0 else { throw CocoaError(.executableNotLoadable) }
+        let process = Process(), exit = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "read -r line; exec \"$1\" </dev/null", "telegram-restart", program]
+        process.standardInput = FileHandle(fileDescriptor: ends[0], closeOnDealloc: true)
+        try process.run()
+        restart = (process, exit)
+    }
+    #endif
 }

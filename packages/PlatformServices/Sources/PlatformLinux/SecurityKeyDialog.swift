@@ -17,9 +17,9 @@ enum SecurityKeyReply {
 
 #if os(Linux)
 #if canImport(Musl)
-private let streamSocket = SOCK_STREAM | SOCK_CLOEXEC
+let streamSocket = SOCK_STREAM | SOCK_CLOEXEC
 #else
-private let streamSocket = Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue)
+let streamSocket = Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue)
 #endif
 
 private func sendBytes(_ bytes: [UInt8], to number: Int32) -> Int { send(number, bytes, bytes.count, Int32(MSG_NOSIGNAL)) }
