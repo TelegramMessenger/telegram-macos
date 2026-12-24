@@ -103,7 +103,7 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 
 `ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--select x,y,x2,y2,1` (a mouse drag) and `--wait seconds` work too.
 
-The window follows the light or dark theme of the system while it runs; `--theme Day` or `--theme Night` keeps one. Dates, member counts, country names and the language named to Telegram follow the system, the client's own texts are English.
+The window follows the light or dark theme of the system while it runs; `--theme Day` or `--theme Night` keeps one. When the settings portal of a Linux desktop has no preference, the theme comes from the Plasma, Xfce or GTK settings files. Dates, member counts, country names and the language named to Telegram follow the system, the client's own texts are English.
 
 Links can stand among the options, and every argument after `--` is one: `ClientApp --root <folder> "tg://resolve?domain=durov"`. Links that name a chat, a message, an invite, a shared folder or a proxy, with `tg://` or on t.me, telegram.me and telegram.dog, open in the window, and so do those clicked inside it. An invite, a folder and a proxy ask first. Other web, mail and phone addresses go to the system, anything else is refused. A second start with the same `--root` hands its links to the open window and ends. On Linux they go through a socket in `<root>/instance`. The client keeps that folder at mode 0700 and doesn't use one that belongs to somebody else, so only the same user can reach the socket.
 
