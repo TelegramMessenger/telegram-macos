@@ -1,8 +1,6 @@
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
-import protocol TelegramMediaPlayer.MediaDataReader
-import enum TelegramMediaPlayer.MediaDataReaderReadSampleBufferResult
 import MediaPlayerCore
 import MediaDecodeXPC
 
@@ -16,7 +14,7 @@ protocol IsolatedMediaReaderStream: AnyObject {
 
 extension MediaDecodeStream: IsolatedMediaReaderStream {}
 
-final class IsolatedChunkMediaDataReader: MediaDataReader {
+final class IsolatedChunkMediaDataReader {
     private let queue: Queue
     private let isVideo: Bool
     private let updated: () -> Void
@@ -35,15 +33,15 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
 
     private let filterFrames: ContentFilterVideoFrames?
 
-    init(queue: Queue, isVideo: Bool, startAt: Double, appliesContentFilter: Bool = true, updated: @escaping () -> Void, open: @escaping (@escaping (Result<IsolatedMediaReaderStream, MediaDecodeError>) -> Void) -> Void) {
+    init(queue: Queue, isVideo: Bool, appliesContentFilter: Bool = true, updated: @escaping () -> Void, open: @escaping (@escaping (Result<IsolatedMediaReaderStream, MediaDecodeError>) -> Void) -> Void) {
         self.filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
         self.queue = queue
         self.isVideo = isVideo
         self.updated = updated
-        openStream(startAt: startAt, open: open)
+        openStream(open)
     }
 
-    private func openStream(startAt: Double, open: @escaping (@escaping (Result<IsolatedMediaReaderStream, MediaDecodeError>) -> Void) -> Void) {
+    private func openStream(_ open: @escaping (@escaping (Result<IsolatedMediaReaderStream, MediaDecodeError>) -> Void) -> Void) {
         let queue = self.queue
         open { [weak self] result in
             queue.async { [weak self] in
@@ -64,7 +62,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
                         delay = 0.05 * Double(self.openInterruptions)
                     default: self.fail(error); return
                     }
-                    queue.after(delay) { [weak self] in self?.openStream(startAt: startAt, open: open) }
+                    queue.after(delay) { [weak self] in self?.openStream(open) }
                 case let .success(stream):
                     self.stream = stream
                     self.videoRotationAngle = stream.info.rotationRadians
@@ -74,27 +72,17 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
                             if case let .failed(error) = state { self.fail(error) }
                         }
                     }
-                    let ready = { [weak self, weak stream] (accepted: Bool) in
-                        queue.async { [weak self, weak stream] in
-                            guard let self, let stream, self.failure == nil else { return }
-                            guard accepted else { self.fail(.rejected); return }
-                            self.isOpening = false
-                            let prefetch = MediaDecodePrefetch<MediaTrackFrame, Double>(capacity: self.isVideo ? 4 : 32, read: { [weak self] completion in
-                                self?.read(completion)
-                            }, seek: { [weak stream] seconds, completion in
-                                guard let stream else { completion(false); return }
-                                stream.seek(toSeconds: seconds, preferredTimescale: 1_000_000, completion: completion)
-                            })
-                            self.prefetch = prefetch
-                            prefetch.start()
-                            self.updated()
-                        }
-                    }
-                    if startAt.isFinite && startAt > 0 {
-                        stream.seek(toSeconds: startAt, preferredTimescale: 1_000_000, completion: ready)
-                    } else {
-                        ready(true)
-                    }
+                    guard self.failure == nil else { return }
+                    self.isOpening = false
+                    let prefetch = MediaDecodePrefetch<MediaTrackFrame, Double>(capacity: self.isVideo ? 4 : 32, read: { [weak self] completion in
+                        self?.read(completion)
+                    }, seek: { [weak stream] seconds, completion in
+                        guard let stream else { completion(false); return }
+                        stream.seek(toSeconds: seconds, preferredTimescale: 1_000_000, completion: completion)
+                    })
+                    self.prefetch = prefetch
+                    prefetch.start()
+                    self.updated()
                 }
             }
         }

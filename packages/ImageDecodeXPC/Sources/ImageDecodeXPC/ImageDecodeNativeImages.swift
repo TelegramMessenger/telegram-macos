@@ -46,6 +46,10 @@ extension PlatformImage {
     var encodable: AnyObject? { storage.identity }
 }
 
+public extension ImageDecodeColorSpace {
+    static var displayP3: ImageDecodeColorSpace? { nil }
+}
+
 public extension ImageDecodeOptions {
     init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: LoomColorSpace) {
         guard colorSpace.name == LoomColorSpace.sRGB else { return nil }

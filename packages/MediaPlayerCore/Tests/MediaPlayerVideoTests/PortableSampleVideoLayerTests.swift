@@ -64,6 +64,18 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertEqual(level, 50)
     }
 
+    func testAShownPictureNeedsNoClockAndTheNewestOneStays() throws {
+        let video = PortableSampleVideoLayer(layer) { _, _ in XCTFail() }
+        XCTAssertTrue(video.isMainThreadOnly)
+        video.show(try sample(60, at: 90))
+        video.show(try sample(70, at: 10))
+        settle()
+        XCTAssertEqual(level, 70)
+        video.enqueue(try sample(80, at: 0))
+        settle()
+        XCTAssertEqual(level, 70)
+    }
+
     func testAFullQueueAsksForMoreOnceItHasRoom() throws {
         let video = PortableSampleVideoLayer(layer) { _, _ in }
         for index in 0 ..< PortableSampleVideoLayer.capacity { video.enqueue(try sample(1, at: Int64(index))) }

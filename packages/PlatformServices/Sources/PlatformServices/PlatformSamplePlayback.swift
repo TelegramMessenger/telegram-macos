@@ -40,5 +40,4 @@ public protocol PlatformSampleBuffers: AnyObject {
     func hasVideoImageBuffer(_ sample: AnyObject) -> Bool
     func makeAudioNormalizer() -> any PlatformAudioSampleNormalizer
     func sampleTimescale(_ sample: AnyObject) -> Int32?
-    func enqueueSample(_ sample: AnyObject, on display: AnyObject)
 }

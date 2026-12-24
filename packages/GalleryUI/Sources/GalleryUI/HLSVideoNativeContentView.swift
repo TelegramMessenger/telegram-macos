@@ -3,7 +3,6 @@ import TelegramMedia
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 import RangeSet
 import LoomUI
 import HLSPlayback
@@ -233,7 +232,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
 
     private func bufferChanged(parts: [HLSBufferedPart], duration: Double?) {
         let playerParts = self.partStore.parts(for: parts)
-        self.playerSource.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, content: .parts(playerParts), startNotBefore: self.controller.startNotBefore)))
+        self.playerSource.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, parts: playerParts, startNotBefore: self.controller.startNotBefore)))
         self._bufferingStatus.set(.single(hlsBufferingStatus(parts: parts, duration: duration)))
         self.updateDownloadPriority()
     }

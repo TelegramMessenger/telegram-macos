@@ -1,6 +1,6 @@
-import AssetBytes
 import Foundation
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 
@@ -53,21 +53,21 @@ func mediaBoxAssetURL(path: String, pathExtension: String, isProtected: () -> Bo
     return components.url ?? URL(string: "tgmediabox://local/file.\(pathExtension)")!
 }
 
-public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AssetFile {
+func mediaBoxVideoSource(path: String, pathExtension: String, mimeType: String? = nil) -> PlatformVideoSource {
     let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { MediaBoxContent.isProtected(path: path) }
-    if url.isFileURL { return AssetFile(url: url, options: options) }
-    let loader = AssetByteLoader(label: "org.telegram.MediaBoxAssetResourceLoader", contentType: mediaBoxAssetContentType(pathExtension: pathExtension, mimeType: mimeType)) {
+    if url.isFileURL { return PlatformVideoSource(url: url) }
+    return PlatformVideoSource(url: url, contentType: mediaBoxAssetContentType(pathExtension: pathExtension, mimeType: mimeType)) {
         MediaBoxContent.reader(path: path).map { reader in
-            AssetByteLoader.Source(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
+            PlatformVideoByteSource(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
         }
     }
-    return AssetFile(url: url, options: options, loader: loader)
 }
 
 func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> LoomPixelImage? {
-    mediaBoxAsset(path: path, pathExtension: "mov").thumbnails(composition: nil).firstFrame(size: maximumSize)
+    Platform.current.videoMedia?.thumbnails(of: mediaBoxVideoSource(path: path, pathExtension: "mov")).firstFrame(size: maximumSize)?.cgImage
 }
 
 public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError> {
-    generateVideoScrubberThumbs(for: AssetFile(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
+    guard let thumbnails = Platform.current.videoMedia?.thumbnails(of: PlatformVideoSource(url: URL(fileURLWithPath: path))) else { return .single(([], true)) }
+    return VideoThumbnails(source: thumbnails).scrubber(size: size, count: count, gradually: true, blur: true)
 }

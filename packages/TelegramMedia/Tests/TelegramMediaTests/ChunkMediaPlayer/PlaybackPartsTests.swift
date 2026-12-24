@@ -1,7 +1,6 @@
 import MediaDecodeXPC
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 
@@ -19,21 +18,20 @@ final class PlaybackPartsTests: XCTestCase {
         let source = StubPlayerSource(usePipe: true), ready = expectation(description: "Seek completed")
         let player = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .custom(source), video: true, enableSound: false, onSeeked: { ready.fulfill() }, playerSurface: .init())
         player.seek(timestamp: 7, play: false)
-        source.parts.putNext(.init(duration: 30, content: .parts([part(0, 2), part(10, 12)])))
+        source.parts.putNext(.init(duration: 30, parts: [part(0, 2), part(10, 12)]))
         wait(for: [ready], timeout: 3)
         let initial = source.updateCount
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         XCTAssertLessThanOrEqual(source.updateCount - initial, 4)
         let idle = source.updateCount
-        source.parts.putNext(.init(duration: 30, content: .parts([part(10, 12)])))
+        source.parts.putNext(.init(duration: 30, parts: [part(10, 12)]))
         XCTAssertGreaterThan(source.updateCount, idle); XCTAssertFalse(source.isPlaying)
         player.play(); XCTAssertTrue(source.isPlaying); player.pause()
 
         let first = part(0, 2), second = part(2, 4), overlap = part(2, 5)
-        let input = ChunkMediaPlayerPartsState(duration: 10, content: .parts([second, first, overlap]), startNotBefore: 65, minimumPlayableDuration: 0.2)
+        let input = ChunkMediaPlayerPartsState(duration: 10, parts: [second, first, overlap], startNotBefore: 65, minimumPlayableDuration: 0.2)
         let ordered = ChunkMediaPlayerV2.orderedPartsState(input)
-        guard case let .parts(parts) = ordered.content else { return XCTFail() }
-        XCTAssertEqual(parts.map(\.id), [first.id, second.id, overlap.id])
+        XCTAssertEqual(ordered.parts.map(\.id), [first.id, second.id, overlap.id])
         XCTAssertEqual(ordered.duration, input.duration); XCTAssertEqual(ordered.startNotBefore, input.startNotBefore)
         XCTAssertEqual(ordered.minimumPlayableDuration, input.minimumPlayableDuration)
         XCTAssertTrue(ChunkMediaPlayerV2.orderedPartsState(ordered) === ordered)
@@ -160,7 +158,7 @@ final class PlaybackPartsTests: XCTestCase {
         let queue = Queue(name: "test-isolated-chunk-reader"), ready = expectation(description: "Reader updated"); ready.assertForOverFulfill = false
         var reader: IsolatedChunkMediaDataReader?, result: MediaDataReaderReadSampleBufferResult?, hasAudio = true, closed = 0
         queue.async {
-            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, startAt: 0, appliesContentFilter: false, updated: {
+            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, appliesContentFilter: false, updated: {
                 guard let current = reader else { return }
                 let next = current.readSampleBuffer()
                 if case .waitingForMoreData = next { return }

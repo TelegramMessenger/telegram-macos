@@ -1,4 +1,3 @@
-#if canImport(QuartzCore)
 import Foundation
 import LoomUI
 import Postbox
@@ -8,13 +7,7 @@ public struct StickerFrame {
     public let layer: SimpleLayer
     public let playback: (any LottieFramePlayback)?
 
-    public init(fileId: MediaId, layer: SimpleLayer, player: LottiePlayerView? = nil) {
-        self.fileId = fileId
-        self.layer = layer
-        self.playback = player
-    }
-
-    public init(fileId: MediaId, layer: SimpleLayer, playback: LottieLayerPlayer) {
+    public init(fileId: MediaId, layer: SimpleLayer, playback: (any LottieFramePlayback)? = nil) {
         self.fileId = fileId
         self.layer = layer
         self.playback = playback
@@ -34,4 +27,3 @@ public struct StickerFrameSource {
         self.revealDidStart = revealDidStart
     }
 }
-#endif

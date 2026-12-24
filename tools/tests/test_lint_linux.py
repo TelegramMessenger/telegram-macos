@@ -109,7 +109,7 @@ class LintLinuxTests(unittest.TestCase):
         self.assertEqual(lint.view(source, "Linux"), "#if false\n#elseif true\n#endif")
         self.assertEqual(lint.view(source, "macOS"), "#if true\n#elseif false\n#endif")
 
-    def test_a_package_that_takes_the_engine_is_read_with_its_mac_graph(self):
+    def test_every_package_is_read_with_its_mac_graph(self):
         manifest = """// swift-tools-version:5.5
 import Foundation
 import PackageDescription
@@ -118,7 +118,6 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]
 let package = Package(name: portableOnly ? "Portable" : "Mac")
 """
         self.write("packages/Base/Package.swift", manifest)

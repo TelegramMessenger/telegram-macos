@@ -23,6 +23,15 @@ public protocol PlatformMediaClock: AnyObject {
     @discardableResult func setRate(_ rate: Double) -> Bool
     func setTime(_ seconds: Double)
     @discardableResult func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool
+    var time: PlatformVideoTime? { get }
+    func ticks(in timescale: Int32) -> Int64?
+    func attach(_ timer: DispatchSourceTimer, firingAt time: PlatformVideoTime) -> PlatformObservation?
+}
+
+public extension PlatformMediaClock {
+    var time: PlatformVideoTime? { PlatformVideoTime(seconds: seconds, timescale: 1_000_000_000) }
+    func ticks(in timescale: Int32) -> Int64? { Int64(exactly: (seconds * Double(timescale)).rounded(.towardZero)) }
+    func attach(_ timer: DispatchSourceTimer, firingAt time: PlatformVideoTime) -> PlatformObservation? { nil }
 }
 
 public protocol PlatformPCMOutput: AnyObject {
@@ -45,5 +54,10 @@ public protocol PlatformAudio: AnyObject {
     func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput?
     func makeOutputClock() -> PlatformMediaClock
     func makeHostClock() -> PlatformMediaClock
+    func clock(following nativeClock: AnyObject) -> PlatformMediaClock?
     func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation?
+}
+
+public extension PlatformAudio {
+    func clock(following nativeClock: AnyObject) -> PlatformMediaClock? { nativeClock as? PlatformMediaClock }
 }

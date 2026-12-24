@@ -60,19 +60,19 @@ let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
     ? ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
     : [.product(name: "SharedCore", package: "SharedCore")]
 
-let package = Package(
-    name: "TelegramCallsCore",
-    platforms: [.macOS(.v10_13)],
-    products: [
+let products: [Product] = [
         .library(name: "CallDeviceRouting", targets: ["CallDeviceRouting"]),
     ] + engineProducts + (portableOnly ? [] : [
         .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
-    ]),
-    dependencies: [
+    ])
+
+let dependencies: [Package.Dependency] = [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
-    ] + (portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
+    ]
+
+let others: [Package.Dependency] = portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -83,8 +83,9 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-    ]),
-    targets: [
+    ]
+
+let rules: [Target] = [
         .target(name: "CallDeviceRouting"),
         .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
         .target(
@@ -101,7 +102,9 @@ let package = Package(
                 "CallRemovalTests.swift", "CallTerminationTests.swift", "ConferenceInvitationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
                 "GroupCallDredWeightsSettlingTests.swift", "GroupCallEngineSelectionTests.swift", "IncomingRingingTests.swift", "OpusDredWeightsLoaderTests.swift",
             ] : []),
-    ] + engineTargets + (portableOnly ? [] : [
+    ]
+
+let mac: [Target] = portableOnly ? [] : [
         .target(name: "TelegramCallsCore",
             dependencies: [
                 "CallDeviceRouting", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
@@ -129,6 +132,13 @@ let package = Package(
             linkerSettings: engineLinks),
         .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
             cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
-    ]),
+    ]
+
+let package = Package(
+    name: "TelegramCallsCore",
+    platforms: [.macOS(.v10_13)],
+    products: products,
+    dependencies: dependencies + others,
+    targets: rules + engineTargets + mac,
     cxxLanguageStandard: .cxx20
 )

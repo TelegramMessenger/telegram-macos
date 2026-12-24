@@ -1,5 +1,5 @@
 {
-  "total": 265,
+  "total": 268,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -49,6 +49,7 @@
     "TelegramHelpers",
     "TelegramIconsTheme",
     "TelegramLinks",
+    "TelegramMedia",
     "TelegramMediaImages",
     "TelegramMediaResources",
     "TelegramTheme",
@@ -65,6 +66,7 @@
     "AssistantStudio": ["StudioCore"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
+    "CallVideoLayer": ["CallVideoCore"],
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
     "ChatCompactRows": ["ChatCompactRules"],
     "ChatCore": ["AlbumGeometry", "ChatMessageRules", "DraftSaves", "HistoryPointer"],
@@ -146,7 +148,7 @@
     "TelegramHelpers": ["TelegramHelpers"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],
-    "TelegramMedia": ["AudioFeatureExtraction", "GIFTiming", "InlineResultRules", "ProfileMusicAnalysis", "VideoTrimCore", "VideoTrimming", "WallpaperCacheCore"],
+    "TelegramMedia": ["AudioFeatureExtraction", "GIFTiming", "InlineResultRules", "ProfileMusicAnalysis", "TelegramMedia", "VideoTrimCore", "VideoTrimming", "WallpaperCacheCore"],
     "TelegramMediaImages": ["ImageBoxBlur", "TelegramMediaImages", "VideoThumbnailTiming"],
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],

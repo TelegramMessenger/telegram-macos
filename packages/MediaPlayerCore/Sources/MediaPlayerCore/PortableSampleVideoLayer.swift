@@ -43,10 +43,16 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
     var preventsCapture = false
     let hasFailed = false
+    let isMainThreadOnly = true
     var isReadyForMoreMediaData: Bool { entries.count < Self.capacity }
     var clockSeconds: Double { (clock as? PlatformMediaClock)?.seconds ?? 0 }
 
     func mark(_ sample: AnyObject, display: PlatformSampleDisplay, resetsDecoder: Bool) { marks[ObjectIdentifier(sample)] = display }
+
+    func show(_ sample: AnyObject) {
+        mark(sample, display: .immediate, resetsDecoder: false)
+        enqueue(sample)
+    }
 
     func enqueue(_ sample: AnyObject) {
         let display = marks.removeValue(forKey: ObjectIdentifier(sample)) ?? .normal
@@ -84,8 +90,8 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
 
     func advance() {
         turn += 1
-        guard let clock = clock as? PlatformMediaClock else { return }
-        let now = clock.seconds
+        let clock = clock as? PlatformMediaClock
+        guard let now = clock?.seconds ?? (entries.first?.display == .immediate ? -.infinity : nil) else { return }
         var due: Entry?
         while let next = entries.first, next.display != .normal || next.sample.position.seconds <= now {
             guard next.display == .hidden || next.pixels != nil else { break }
@@ -97,7 +103,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
             draw()
         }
         askForMore()
-        guard let next = entries.first, next.display == .hidden || next.pixels != nil else { return }
+        guard let clock, let next = entries.first, next.display == .hidden || next.pixels != nil else { return }
         let rate = clock.rate, wait = rate > 0 ? min(0.1, max(0.001, (next.sample.position.seconds - now) / rate)) : 0.1, asked = turn
         schedule(wait) { [weak self] in
             guard let self, self.turn == asked else { return }

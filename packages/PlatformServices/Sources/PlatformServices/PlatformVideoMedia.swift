@@ -21,7 +21,26 @@ public protocol PlatformVideoFrameWriter: AnyObject {
     func cancel()
 }
 
+public struct PlatformVideoSource {
+    public let url: URL
+    public let contentType: String?
+    public let openByteSource: (() -> PlatformVideoByteSource?)?
+
+    public init(url: URL, contentType: String? = nil, openByteSource: (() -> PlatformVideoByteSource?)? = nil) {
+        (self.url, self.contentType, self.openByteSource) = (url, contentType, openByteSource)
+    }
+}
+
+public protocol PlatformVideoThumbnails {
+    var duration: (value: Int64, timescale: Int32)? { get }
+    func thumbnailTime(at seconds: Double) -> (value: Int64, timescale: Int32)?
+    func firstFrame(size: CGSize) -> PlatformImage?
+    func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping (Int64, Int32, Int64, PlatformImage?) -> Void) -> () -> Void
+}
+
 public protocol PlatformVideoMedia: AnyObject {
+    func thumbnails(of source: PlatformVideoSource) -> PlatformVideoThumbnails
+    func thumbnails(ofAsset nativeAsset: AnyObject, composition: AnyObject) -> PlatformVideoThumbnails?
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage?
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader?
     func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter?

@@ -3,7 +3,7 @@ import TelegramMediaImages
 import Foundation; import LoomCore
 import TelegramCore
 import LoomUI
-
+import PlatformServices
 import TelegramTheme
 import TelegramContext
 import GIFTiming
@@ -74,7 +74,6 @@ public final class GifPlayerBuffer {
             return
         }
         let layerHolder = takeSampleBufferLayer()
-        layerHolder.layer.videoGravity = .resizeAspectFill
         layerHolder.layer.backgroundColor = PlatformColor.clear.cgColor
         self.slot.view.layer?.addSublayer(layerHolder.layer)
         let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: fileReference, layerHolder: layerHolder)

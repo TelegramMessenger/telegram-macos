@@ -2,7 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import TelegramMediaPlayer
 import BroadcastPlayback
 
 final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
@@ -97,6 +96,6 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
                 offsetTime: part.offset
             )
         }
-        self.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: BroadcastStreamPlayerSource.liveDuration, content: .parts(playerParts))))
+        self.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: BroadcastStreamPlayerSource.liveDuration, parts: playerParts)))
     }
 }

@@ -3,7 +3,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TelegramMediaPlayer
+import TelegramMedia
 import HLSPlayback
 
 final class HLSNativePartStore {

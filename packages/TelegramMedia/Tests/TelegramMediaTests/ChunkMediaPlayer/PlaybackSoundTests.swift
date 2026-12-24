@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 
@@ -19,12 +18,12 @@ final class PlaybackSoundTests: XCTestCase {
 
     func testPausedEmptyPlaylistUsesIdleUpdatesAndRespondsImmediately() {
         let source = StubPlayerSource(usePipe: true), player = makePlayer(source)
-        source.parts.putNext(.init(duration: 30, content: .parts([]))); player.pause()
+        source.parts.putNext(.init(duration: 30, parts: [])); player.pause()
         let initial = source.updateCount
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         XCTAssertLessThanOrEqual(source.updateCount - initial, 4)
         let idle = source.updateCount
-        source.parts.putNext(.init(duration: 60, content: .parts([])))
+        source.parts.putNext(.init(duration: 60, parts: []))
         XCTAssertGreaterThan(source.updateCount, idle); XCTAssertTrue(source.playingPositions.isEmpty)
         player.play(); XCTAssertEqual(source.playingPositions.first, 0); player.pause()
     }
@@ -53,14 +52,14 @@ final class PlaybackSoundTests: XCTestCase {
             let source = StubPlayerSource(usePipe: waiting), player = makePlayer(source, sound: true)
             if !waiting { player.seek(timestamp: 4, play: false); source.seeks.removeAll() }
             player.continuePlayingWithoutSound(seek: .timecode(7))
-            if waiting { source.parts.putNext(.init(duration: 30, content: .parts([]))) }
+            if waiting { source.parts.putNext(.init(duration: 30, parts: [])) }
             XCTAssertEqual(source.seeks.map(\.position), [7]); XCTAssertEqual(source.playingPositions.first, 7)
             XCTAssertTrue(source.playingPositions.allSatisfy { $0 == 7 }); player.pause()
         }
         for withSound in [false, true] {
             let source = StubPlayerSource(usePipe: true), player = makePlayer(source)
             if withSound { player.playOnceWithSound(playAndRecord: false, seek: .timecode(7)) } else { player.seek(timestamp: 7, play: false) }
-            source.parts.putNext(.init(duration: 30, content: .parts([])))
+            source.parts.putNext(.init(duration: 30, parts: []))
             XCTAssertEqual(source.seeks.map(\.id), [1]); XCTAssertEqual(source.seeks.map(\.position), [7])
             XCTAssertEqual(source.lastSeekTimestamp, 7); XCTAssertEqual(source.lastPosition, 7); player.pause()
         }

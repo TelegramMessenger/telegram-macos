@@ -177,7 +177,36 @@ private final class MacVideoFrameWriter: PlatformVideoFrameWriter {
     }
 }
 
+private struct MacVideoThumbnails: PlatformVideoThumbnails {
+    let thumbnails: AssetThumbnails
+
+    var duration: (value: Int64, timescale: Int32)? { thumbnails.duration }
+
+    func thumbnailTime(at seconds: Double) -> (value: Int64, timescale: Int32)? { thumbnails.thumbnailTime(at: seconds) }
+
+    func firstFrame(size: CGSize) -> PlatformImage? { thumbnails.firstFrame(size: size).map { PlatformImage($0) } }
+
+    func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping (Int64, Int32, Int64, PlatformImage?) -> Void) -> () -> Void {
+        thumbnails.generate(size: size, ticks: ticks, timescale: timescale) { value, timescale, epoch, image in
+            reply(value, timescale, epoch, image.map { PlatformImage($0) })
+        }
+    }
+}
+
 final class MacVideoMedia: PlatformVideoMedia {
+    func thumbnails(of source: PlatformVideoSource) -> PlatformVideoThumbnails {
+        let loader = source.openByteSource.map { open in
+            AssetByteLoader(label: "org.telegram.PlatformVideoSourceLoader", contentType: source.contentType) {
+                open().map { AssetByteLoader.Source(size: $0.size, read: $0.read) }
+            }
+        }
+        return MacVideoThumbnails(thumbnails: AssetFile(url: source.url, loader: loader).thumbnails(composition: nil))
+    }
+
+    func thumbnails(ofAsset nativeAsset: AnyObject, composition: AnyObject) -> PlatformVideoThumbnails? {
+        AssetThumbnails.fromPlatformAsset(nativeAsset, composition: composition).map { MacVideoThumbnails(thumbnails: $0) }
+    }
+
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? {
         let generator = AVAssetImageGenerator(asset: makeVideoAsset(path: path, pathExtension: pathExtension, openByteSource: openByteSource))
         generator.appliesPreferredTrackTransform = true

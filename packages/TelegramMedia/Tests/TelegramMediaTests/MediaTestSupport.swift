@@ -7,7 +7,6 @@ import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 
@@ -60,7 +59,7 @@ func makeTestVideoSampleBuffer(width: Int = 32, height: Int = 32, start: CMTime 
 final class StubPlayerSource: ChunkMediaPlayerSourceImpl {
     let parts = ValuePipe<ChunkMediaPlayerPartsState>()
     private let usePipe: Bool
-    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { usePipe ? parts.signal() : .single(.init(duration: 30, content: .parts([]))) }
+    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { usePipe ? parts.signal() : .single(.init(duration: 30, parts: [])) }
     var seeks: [(id: Int, position: Double)] = [], playingPositions: [Double] = []
     var updateCount = 0, isPlaying = false
     var lastSeekTimestamp: Double?, lastPosition: Double?
