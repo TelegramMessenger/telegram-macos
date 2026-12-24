@@ -1,8 +1,8 @@
 import DocumentRecords
 import DocumentXPC
 import Foundation
-import Glibc
 import IsolatedProcess
+import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
@@ -39,11 +39,17 @@ private final class RecordingBackend: IsolatedBackend {
 }
 
 final class DocumentProcessTests: XCTestCase {
+    #if os(Windows)
+    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }))
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
     private let backend = RecordingBackend()
     private var scratch = URL(fileURLWithPath: "")
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUpWithError() throws {
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("documents-" + UUID().uuidString, isDirectory: true)
@@ -87,10 +93,8 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
-    private func running(_ helper: IsolatedHelper = .documentFast) -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(helper.name.prefix(15)) + "\n" }
+    private func running(_ helper: IsolatedHelper = .documentFast) -> [HelperProcesses.ID] {
+        HelperProcesses.running(helper.name).filter { !earlier.contains($0) }
     }
 
     private func awaitTrue(_ description: String, _ condition: () -> Bool) {
@@ -101,10 +105,9 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
-    private func stop() throws -> pid_t {
+    private func stop() throws -> HelperProcesses.ID {
         let process = try XCTUnwrap(running().first)
-        XCTAssertEqual(kill(process, SIGSTOP), 0)
-        awaitTrue("stopped") { (try? status("\(process)"))?["State"]?.hasPrefix("T") == true }
+        XCTAssertTrue(HelperProcesses.stop(process))
         return process
     }
 
@@ -143,7 +146,7 @@ final class DocumentProcessTests: XCTestCase {
     func testTheSharedClientUsesTheInstalledHelper() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
-        ProcessIsolatedBackend.install()
+        ProcessIsolatedBackend.install(directory: Self.programs)
         try checkParsing(.fast)
         XCTAssertEqual(running().count, 1)
     }
@@ -207,13 +210,13 @@ final class DocumentProcessTests: XCTestCase {
             lost.fulfill()
         }
         awaitTrue("sent") { backend.sent("<p>busy</p>") == 1 }
-        XCTAssertEqual(kill(first, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(first))
         wait(for: [lost], timeout: 30)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>busy</p>"))
         let second = try XCTUnwrap(running().first)
         XCTAssertNotEqual(first, second)
-        XCTAssertEqual(kill(second, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(second))
         awaitTrue("ended") { !running().contains(second) }
         try checkParsing(client)
         XCTAssertEqual(backend.launches, 3)
@@ -233,7 +236,7 @@ final class DocumentProcessTests: XCTestCase {
                 XCTAssertEqual(value?.text.contains("other \(round)"), true)
                 served.fulfill()
             }
-            XCTAssertEqual(kill(process, SIGKILL), 0)
+            XCTAssertTrue(HelperProcesses.end(process))
             wait(for: [lost, served], timeout: 30)
             XCTAssertEqual(backend.launches, round + 1)
         }
@@ -250,19 +253,20 @@ final class DocumentProcessTests: XCTestCase {
         let waiting = client.importSanitizedText(data: Data("<p>waiting</p>".utf8), format: .html) { _ in XCTFail("answered a cancelled request") }
         running.cancel()
         waiting.cancel()
-        XCTAssertEqual(kill(process, SIGCONT), 0)
+        XCTAssertTrue(HelperProcesses.resume(process))
         XCTAssertNotNil(html(client, "<p>next</p>"))
         XCTAssertEqual(backend.sent("<p>waiting</p>"), 0)
         XCTAssertEqual(backend.launches, 1)
         XCTAssertNil(poison)
     }
 
+    #if os(Linux)
     func testTheProgramsRunLockedDownWithLimits() throws {
-        let own = try XCTUnwrap(status("self")["Seccomp_filters"].flatMap { Int($0) })
+        let own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             XCTAssertEqual(try outcome(service, DocumentRequest(.warmUp(.text))), .success(Data()))
-            let process = try XCTUnwrap(running(helper).first), status = try status("\(process)")
+            let process = try XCTUnwrap(running(helper).first), status = try HelperProcesses.status("\(process)")
             XCTAssertEqual(status["NoNewPrivs"], "1")
             XCTAssertEqual(status["Seccomp"], "2")
             XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
@@ -272,16 +276,12 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertTrue(limits.contains { $0.starts(with: ["Max", "open", "files", "32", "32"]) })
         }
     }
-
-    private func status(_ process: String) throws -> [String: String] {
-        let lines = try String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8).split(separator: "\n").map { $0.split(separator: ":", maxSplits: 1) }
-        return Dictionary(lines.filter { $0.count == 2 }.map { (String($0[0]), $0[1].trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { first, _ in first })
-    }
+    #endif
 
     func testAProgramOutsideTheSandboxRefusesToRunAndAMissingOneIsUnavailable() throws {
         for helper in IsolatedHelper.documentHelpers {
             let program = Process()
-            program.executableURL = Self.programs.appendingPathComponent(helper.name)
+            program.executableURL = URL(fileURLWithPath: try XCTUnwrap(helper.program(in: Self.programs)))
             program.standardInput = FileHandle.nullDevice
             try program.run()
             program.waitUntilExit()
