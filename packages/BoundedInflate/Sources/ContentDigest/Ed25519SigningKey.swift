@@ -26,12 +26,12 @@ extension Ed25519 {
             scalar = Ed25519.littleEndianWords(digest[..<32])
             prefix = Array(digest[32...])
             rawRepresentation = Data(seed)
-            publicKey = Data(EdwardsPoint.base.multiplied(bySecret: scalar).words.littleEndianBytes)
+            publicKey = Data(EdwardsPoint.baseMultiplied(bySecret: scalar).words.littleEndianBytes)
         }
 
         public func signature(for message: Data) -> Data {
             let nonce = Ed25519.reduced(Ed25519.littleEndianWords(SHA512Digest.hash(prefix + message)[...]))
-            let commitment = EdwardsPoint.base.multiplied(bySecret: nonce).words.littleEndianBytes
+            let commitment = EdwardsPoint.baseMultiplied(bySecret: nonce).words.littleEndianBytes
             let challenge = Ed25519.reduced(Ed25519.littleEndianWords(SHA512Digest.hash(commitment + publicKey + message)[...]))
             return Data(commitment + Ed25519.product(challenge, scalar, adding: nonce).littleEndianBytes)
         }
