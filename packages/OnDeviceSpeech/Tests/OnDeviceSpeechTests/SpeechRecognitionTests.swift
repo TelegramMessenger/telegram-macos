@@ -76,6 +76,45 @@ final class SpeechRecognitionTests: XCTestCase {
         }
     }
 
+    func testPackedModelsUnpackWithinTheLimitAndNeverReplaceAFile() throws {
+        let packed: [UInt8] = [
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xed, 0xc7, 0xb1, 0x09, 0x00, 0x20,
+            0x0c, 0x00, 0xb0, 0x57, 0xfa, 0x9b, 0x16, 0x1c, 0x94, 0x0a, 0xfd, 0x1f, 0xbc, 0xc0, 0x0f, 0x92,
+            0x2d, 0x7d, 0x33, 0xc7, 0x8a, 0x53, 0x33, 0x77, 0xb4, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88,
+            0x88, 0x88, 0xc8, 0x3f, 0x0f, 0xc2, 0xc4, 0x4a, 0x51, 0x50, 0x14, 0x00, 0x00,
+        ]
+        let model = Data(String(repeating: "speech model ", count: 400).utf8)
+        let source = try file("модель.gz", packed)
+        let stage = directory.appendingPathComponent("модель.stage")
+        XCTAssertFalse(SpeechModelFiles.unpack(source, to: stage, maximumSize: model.count - 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path))
+        XCTAssertTrue(SpeechModelFiles.unpack(source, to: stage, maximumSize: model.count))
+        XCTAssertEqual(try Data(contentsOf: stage), model)
+        XCTAssertFalse(SpeechModelFiles.unpack(source, to: stage))
+        XCTAssertEqual(try Data(contentsOf: stage), model)
+
+        var damaged = packed
+        damaged[damaged.count - 5] ^= 1
+        for (name, bytes) in [("damaged", damaged), ("short", Array(packed.dropLast(9))), ("empty", [])] {
+            let target = directory.appendingPathComponent(name + ".stage")
+            XCTAssertFalse(SpeechModelFiles.unpack(try file(name + ".gz", bytes), to: target), name)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), name)
+        }
+        XCTAssertFalse(SpeechModelFiles.unpack(directory.appendingPathComponent("missing"), to: directory.appendingPathComponent("missing.stage")))
+    }
+
+    func testModelFilesAreIdentifiedByFileAndNotByPath() throws {
+        let first = try file("первая.model", [1, 2, 3])
+        let second = try file("second.model", [1, 2, 3])
+        let moved = directory.appendingPathComponent("moved.model")
+        let identity = try SpeechModelFiles(recognizer: first, voiceDetector: second).identity
+        XCTAssertNotEqual(try SpeechModelFiles(recognizer: second, voiceDetector: first).identity, identity)
+        try FileManager.default.moveItem(at: first, to: moved)
+        XCTAssertEqual(try SpeechModelFiles(recognizer: moved, voiceDetector: second).identity, identity)
+        XCTAssertThrowsError(try SpeechModelFiles(recognizer: try file("empty", []), voiceDetector: second))
+        XCTAssertThrowsError(try SpeechModelFiles(recognizer: directory.appendingPathComponent("missing"), voiceDetector: second))
+    }
+
     private static let recordedSpeech: [(name: String, language: String, samples: Int, session: String, file: String)] = [
         ("en-Daniel", "en", 149_535,
          "The weather in London was gray this morning, but by noon the sun came out, we walked along the river and talked about the new project, then we had lunch near the station.",

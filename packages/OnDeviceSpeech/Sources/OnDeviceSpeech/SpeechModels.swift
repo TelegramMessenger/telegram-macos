@@ -742,7 +742,7 @@ public final class SpeechModels: @unchecked Sendable {
         files.async {
             let key = job.entry.key
             let source = resource.lease(fileName: "speech.model")
-            let unpacked = source.map { telegram_speech_unpack($0.path, stage.path, 256 * 1024 * 1024) } ?? false
+            let unpacked = source.map { SpeechModelFiles.unpack(URL(fileURLWithPath: $0.path), to: stage) } ?? false
             source?.release()
             let asset: SpeechAsset?
             if !unpacked {
