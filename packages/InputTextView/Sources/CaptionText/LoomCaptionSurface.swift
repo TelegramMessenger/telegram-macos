@@ -1,7 +1,6 @@
-import LoomCore
 import Foundation
+import LoomCore
 import LoomUI
-import TelegramTheme; import Colors
 
 public struct LoomCaptionSurface {
     public final class Presentation {
@@ -16,17 +15,13 @@ public struct LoomCaptionSurface {
     public let codeHeaders: [(rect: CGRect, firstLine: NSRange)]
     public let hosted: LoomHostTextLayout?
 
-    public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
-                revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil) {
-        self.init(content: content, shape: shape, presentation: presentation, revealOnly: revealOnly,
-                  drawsBlockChrome: drawsBlockChrome, spoilerCanvasSize: spoilerCanvasSize, usesNativeBlockArtwork: false, includesLinks: true)
-    }
+    public typealias Draw = (LoomDrawingContext, LoomHostTextDecoration.Pass, () -> Void) -> Void
 
-    public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
-                revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil,
-                usesNativeBlockArtwork _: Bool, includesLinks: Bool) {
+    public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, includesLinks: Bool, ruler: LoomCaptionRuler,
+                plain: () -> (font: LoomFont, color: LoomColor),
+                draw: (_ blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], _ spoilers: [CGRect]) -> Draw) {
         let lines = shape.lines.map(\.line)
-        let linePens = shape.lines.map { $0.line.penOffset(flush: $0.flush, width: shape.size.width) }
+        let linePens = shape.lines.map { ruler.pen($0.line, $0.flush, shape.size.width) }
         let positioned = zip(shape.lines, linePens).map { line, pen in
             CGPoint(x: pen + line.frame.minX, y: line.frame.minY)
         }
@@ -34,7 +29,7 @@ public struct LoomCaptionSurface {
             let indentation: CGFloat = line.flush == 1 && shape.blocks.contains(where: { $0.frame.contains(line.frame.origin) }) ? 28 : 0
             return CGPoint(x: origin.x - indentation, y: origin.y)
         }
-        let spoilerRects = Self.spoilerFrames(shape, ranges: content.spoilers)
+        let spoilerRects = Self.spoilerFrames(shape, ranges: content.spoilers, ruler: ruler)
         self.spoilerRects = spoilerRects
         let blocks = shape.blocks.map { (frame: $0.frame, data: content.blockData[$0.index]) }
         codeHeaders = shape.blocks.compactMap { block in
@@ -51,66 +46,51 @@ public struct LoomCaptionSurface {
             dragX: { positioned[$0].x },
             constrainsLeadingEdge: { shape.lines[$0].flush == 1 }
         )
-        let chrome = revealOnly || !drawsBlockChrome ? nil : CaptionBlocksInk(blocks: blocks, size: shape.size)
         let decoration: LoomHostTextDecoration? = selectionGeometry == nil && spoilerRects.isEmpty ? nil : .init(
-            bounds: CGRect(origin: .zero, size: shape.size), selectionGeometry: selectionGeometry
-        ) { ctx, pass, glyphs in
-            if pass == .full, let chrome {
-                chrome.ink.draw(in: ctx, dirtyRect: ctx.boundingBoxOfClipPath, flipped: true)
-            }
-            ctx.saveGState()
-            if revealOnly {
-                ctx.clip(to: spoilerRects)
-            } else if !spoilerRects.isEmpty && (!presentation.spoilersVisible || presentation.isRevealingSpoilers) {
-                ctx.addRects(spoilerRects)
-                ctx.addRect(CGRect(origin: .zero, size: spoilerCanvasSize ?? shape.size))
-                ctx.clip(using: .evenOdd)
-            }
-            glyphs()
-            ctx.restoreGState()
-        }
+            bounds: CGRect(origin: .zero, size: shape.size), selectionGeometry: selectionGeometry, draw: draw(blocks, spoilerRects)
+        )
         hosted = LoomHostTextLayout(lines: lines, origins: origins, size: shape.size, lineHeight: shape.lineHeight,
                                     string: content.shaped.string, paletteIdentity: 0, supported: true, links: includesLinks ? content.hitLinks : [],
-                                    fills: Self.fills(for: content.runs, lines: shape.lines, positions: origins), decoration: decoration)
+                                    fills: Self.fills(for: content.runs, lines: shape.lines, positions: origins, ruler: ruler, plain: plain), decoration: decoration)
     }
 
-    private static func spoilerFrames(_ shape: TextSystem.AttributedParagraphShape, ranges: [NSRange]) -> [CGRect] {
+    private static func spoilerFrames(_ shape: TextSystem.AttributedParagraphShape, ranges: [NSRange], ruler: LoomCaptionRuler) -> [CGRect] {
         guard !ranges.isEmpty else { return [] }
         return shape.lines.flatMap { line -> [CGRect] in
-            let metrics = line.line.metrics
             let rectY = line.frame.minY - line.frame.height + 2
-            let rectHeight = line.frame.height + ceil(metrics.descent - metrics.leading)
+            let rectHeight = line.frame.height + ceil(ruler.tail(line.line))
             let flushOffset = line.flush == 1 ? shape.size.width - line.frame.width : 0
             return ranges.compactMap { range -> CGRect? in
                 guard let kept = range.intersection(line.range) else { return nil }
-                let a = line.line.offset(at: kept.location)
-                let b = line.line.offset(at: NSMaxRange(kept))
+                let a = ruler.offset(line.line, kept.location)
+                let b = ruler.offset(line.line, NSMaxRange(kept))
                 return CGRect(x: min(a,b) + line.frame.minX + flushOffset, y: rectY, width: abs(b-a), height: rectHeight)
             }
         }
     }
 
-    private static func fills(for runs: [LoomCaptionContent.Run], lines: [TextSystem.AttributedParagraphShape.Line], positions: [CGPoint]) -> [(rect: CGRect, color: CGColor)] {
-        var result: [(rect: CGRect, color: CGColor)] = []
+    private static func fills(for runs: [LoomCaptionContent.Run], lines: [TextSystem.AttributedParagraphShape.Line], positions: [CGPoint], ruler: LoomCaptionRuler,
+                              plain: () -> (font: LoomFont, color: LoomColor)) -> [(rect: CGRect, color: LoomColor)] {
+        var result: [(rect: CGRect, color: LoomColor)] = []
         for (line, position) in zip(lines, positions) {
             for run in runs where (run.strikethrough && !run.embedded) || run.underline {
                 guard let range = run.range.intersection(line.range), range.length > 0 else { continue }
                 if !line.isLastAllowedLine && run.customEmoji { continue }
-                let start = floor(line.line.offset(at: range.location))
-                var end = ceil(line.line.offset(at: min(NSMaxRange(range), NSMaxRange(line.range))))
+                let start = floor(ruler.offset(line.line, range.location))
+                var end = ceil(ruler.offset(line.line, min(NSMaxRange(range), NSMaxRange(line.range))))
                 if line.isLastAllowedLine {
-                    let visibleStart = line.line.index(at: CGPoint(x: start, y: line.frame.minY))
+                    let visibleStart = ruler.index(line.line, CGPoint(x: start, y: line.frame.minY))
                     if start > 0 && end == 0 { end = line.frame.width }
                     if start == 0 && !NSLocationInRange(visibleStart, range) { continue }
                 }
-                let color = (run.embedded ? PlatformColor.clear : run.color ?? presentation.colors.text).cgColor
+                let color = run.embedded ? LoomColor(red: 0, green: 0, blue: 0, alpha: 0) : run.ink ?? plain().color
                 let x = min(start, end) + position.x
                 let width = abs(end - start)
                 if run.strikethrough && !run.embedded {
-                    let font = run.font ?? .normal(.text)
-                    result.append((CGRect(x: x, y: position.y - font.capHeight / 2, width: width, height: .borderSize), color))
+                    let font = run.font ?? plain().font
+                    result.append((CGRect(x: x, y: position.y - font.capHeight / 2, width: width, height: 1), color))
                 }
-                if run.underline { result.append((CGRect(x: x, y: position.y + 1, width: width, height: .borderSize), color)) }
+                if run.underline { result.append((CGRect(x: x, y: position.y + 1, width: width, height: 1), color)) }
             }
         }
         return result

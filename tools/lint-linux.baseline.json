@@ -1,5 +1,5 @@
 {
-  "total": 244,
+  "total": 245,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -92,7 +92,7 @@
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickerLayer", "InlineStickersShare", "InlineText"],
-    "InputTextView": ["RichTextPasteCore"],
+    "InputTextView": ["CaptionText", "RichTextPasteCore"],
     "InputView": ["ChatInputText"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
     "InstantPageUI": ["InstantPageState"],

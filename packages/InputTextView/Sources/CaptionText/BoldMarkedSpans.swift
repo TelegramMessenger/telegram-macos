@@ -1,5 +1,6 @@
 import Foundation
-import LoomCore; import LoomUI
+import LoomCore
+import LoomUI
 
 public extension LoomCaptionSpans {
     static func emphasized(_ caption: LoomCaptionSpans, font: LoomFont) -> LoomCaptionSpans {

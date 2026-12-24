@@ -8,6 +8,14 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let captionText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let portableTargets: [Target] = [
+    .target(name: "RichTextPasteCore"),
+    .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    .target(name: "CaptionText", dependencies: captionText),
+    .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + captionText),
+]
+
 let package: Package
 if !portableOnly {
 package = Package(
@@ -32,12 +40,11 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "RichTextPasteCore"),
-        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    targets: portableTargets + [
         .target(
             name: "InputTextView",
             dependencies: [
+                "CaptionText",
                 "RichTextPasteCore",
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
@@ -74,9 +81,7 @@ package = Package(
 } else {
 package = Package(
     name: "InputTextView",
-    targets: [
-        .target(name: "RichTextPasteCore"),
-        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    ]
+    dependencies: [.package(name: "Loom", path: "../Loom")],
+    targets: portableTargets
 )
 }

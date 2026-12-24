@@ -1,7 +1,6 @@
 import Foundation
-import InputView
-import LoomCore; import LoomUI
-import PlatformServices; import FoundationUtils
+import LoomCore
+import LoomUI
 
 public struct LoomCaptionContent {
     public struct Link {
@@ -17,14 +16,14 @@ public struct LoomCaptionContent {
     public struct Run {
         public let range: NSRange
         public let font: LoomFont?
-        public let color: PlatformColor?
+        public let ink: LoomColor?
         public let strikethrough: Bool
         public let underline: Bool
         public let embedded: Bool
         public let customEmoji: Bool
     }
 
-    private let source: LoomCaptionSpans
+    public let source: LoomCaptionSpans
     public let text: String
     public let shaped: LoomCoreTextBackend.Label
     public let runs: [Run]
@@ -36,8 +35,6 @@ public struct LoomCaptionContent {
     public let quotes: [NSRange]
     public let spoilers: [NSRange]
     public let formattedDates: [(range: NSRange, date: TextViewFormattedDateData)]
-
-    public var original: NSAttributedString { source.attributed }
 
     public var spokenText: String {
         guard !marks.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -51,7 +48,7 @@ public struct LoomCaptionContent {
 
     public func isEqual(to other: LoomCaptionContent) -> Bool {
         func same(_ a: [Any], _ b: [Any]) -> Bool {
-            a.count == b.count && zip(a, b).allSatisfy { ($0 as AnyObject).isEqual($1 as AnyObject) }
+            a.count == b.count && zip(a, b).allSatisfy { isSameCaptionValue($0 as AnyObject, $1 as AnyObject) }
         }
         return text == other.text && shaped == other.shaped && same(links.map(\.value), other.links.map(\.value))
             && same(marks.map(\.value), other.marks.map(\.value)) && same(blockData, other.blockData)
@@ -88,7 +85,7 @@ public struct LoomCaptionContent {
         self.links = links
         self.hitLinks = hitLinks
         shaped = LoomCoreTextBackend.Label(spans: runs.enumerated().map { index, run in
-            var span = LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font, color: run.embedded ? .clear : run.color?.cgColor, underline: run.underline)
+            var span = LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font, color: run.embedded ? .clear : run.ink, underline: run.underline)
             span.link = linkIds[index]
             span.identity = index
             return span
@@ -113,6 +110,17 @@ public struct LoomCaptionContent {
     }
 }
 
+private func isSameCaptionValue(_ a: AnyObject, _ b: AnyObject) -> Bool {
+    #if canImport(ObjectiveC)
+    return a.isEqual(b)
+    #else
+    if a === b { return true }
+    if let a = a as? NSObject, let b = b as? NSObject { return a.isEqual(b) }
+    guard let a = a as? AnyHashable, let b = b as? AnyHashable else { return false }
+    return a == b
+    #endif
+}
+
 private struct CaptionSegments {
     enum Kind: Hashable {
         case bold, italic, monospace, strike, strikeStyle, underline, underlineStyle, spoiler
@@ -122,12 +130,12 @@ private struct CaptionSegments {
     struct Segment {
         let range: NSRange
         let font: LoomFont?
-        let color: PlatformColor?
+        let ink: LoomColor?
         var values: [Kind: AnyObject] = [:]
 
         func matches(_ other: Segment) -> Bool {
-            guard font == other.font, color == other.color, values.count == other.values.count else { return false }
-            return values.allSatisfy { key, value in other.values[key].map { value.isEqual($0) } ?? false }
+            guard font == other.font, ink == other.ink, values.count == other.values.count else { return false }
+            return values.allSatisfy { key, value in other.values[key].map { isSameCaptionValue(value, $0) } ?? false }
         }
     }
 
@@ -157,7 +165,7 @@ private struct CaptionSegments {
         for (lower, upper) in zip(points, points.dropFirst()) where lower < upper {
             while spanIndex + 1 < spanRanges.count, NSMaxRange(spanRanges[spanIndex].range) <= lower { spanIndex += 1 }
             let span = spanRanges.isEmpty ? nil : spanRanges[spanIndex].span
-            var segment = Segment(range: NSRange(location: lower, length: upper - lower), font: span?.font, color: span?.color.map { PlatformColor($0) })
+            var segment = Segment(range: NSRange(location: lower, length: upper - lower), font: span?.font, ink: span?.color)
             for (range, format) in formats where range.location <= lower && upper <= NSMaxRange(range) {
                 for (kind, value) in Self.values(format) { segment.values[kind] = value }
             }
@@ -171,7 +179,7 @@ private struct CaptionSegments {
             while end < segments.count, segments[end].matches(segments[start]) { end += 1 }
             let first = segments[start]
             let range = NSRange(location: first.range.location, length: NSMaxRange(segments[end - 1].range) - first.range.location)
-            runs.append(LoomCaptionContent.Run(range: range, font: first.font, color: first.color, strikethrough: first.values[.strikeStyle] != nil,
+            runs.append(LoomCaptionContent.Run(range: range, font: first.font, ink: first.ink, strikethrough: first.values[.strikeStyle] != nil,
                             underline: first.values[.underlineStyle] != nil || first.values[.underline] != nil,
                             embedded: first.values[.embedded] != nil, customEmoji: first.values[.customEmoji] != nil))
             start = end
@@ -183,7 +191,7 @@ private struct CaptionSegments {
         var result: [(range: NSRange, value: AnyObject)] = []
         for segment in segments {
             guard let value = segment.values[kind] else { continue }
-            if let last = result.last, NSMaxRange(last.range) == segment.range.location, last.value.isEqual(value) {
+            if let last = result.last, NSMaxRange(last.range) == segment.range.location, isSameCaptionValue(last.value, value) {
                 result[result.count - 1].range.length += segment.range.length
             } else {
                 result.append((segment.range, value))
@@ -202,7 +210,7 @@ private struct CaptionSegments {
         case .underline: return [(.underlineStyle, flag), (.underline, flag)]
         case .linkUnderline: return [(.underlineStyle, flag)]
         case .spoiler: return [(.spoiler, flag)]
-        case let .textUrl(url): return [(.textUrl, TextInputTextUrlAttribute(url: url) as AnyObject)]
+        case let .textUrl(url): return [(.textUrl, url as NSString)]
         case let .textMention(mention): return [(.textMention, mention)]
         case let .quote(data): return [(.quote, data)]
         case let .customEmoji(emoji): return [(.customEmoji, emoji)]
