@@ -98,7 +98,7 @@ class LintLinuxTests(unittest.TestCase):
         self.assertEqual(lint.view(source, "Linux"), "#if false\n#elseif true\n#endif")
         self.assertEqual(lint.view(source, "macOS"), "#if true\n#elseif false\n#endif")
 
-    def test_a_package_that_takes_the_engine_is_read_with_its_mac_graph(self):
+    def test_every_host_reads_a_package_with_its_mac_graph(self):
         manifest = """// swift-tools-version:5.5
 import Foundation
 import PackageDescription
@@ -107,13 +107,14 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]
 let package = Package(name: portableOnly ? "Portable" : "Mac")
 """
         self.write("packages/Base/Package.swift", manifest)
+        self.write("packages/Engine/Package.swift", manifest + 'let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]\n')
         with unittest.mock.patch.dict(os.environ, {"LOOM_PORTABLE": "1"}):
-            for linux, name in ((False, "Mac"), (True, "Portable")):
-                self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["name"], name)
+            for folder in ("packages/Base", "packages/Engine"):
+                for linux, name in ((False, "Mac"), (True, "Portable")):
+                    self.assertEqual(self.originals[1](os.path.join(self.root, folder), linux, self.cache)["name"], name, folder)
 
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
