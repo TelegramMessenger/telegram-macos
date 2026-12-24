@@ -37,7 +37,7 @@ public final class WindowsMemoryPressure: PlatformMemoryPressure {
         let shortages = PlatformMemoryShortages(queue: queue, clock: clock, handler: handler)
         let read: () -> Void = { [weak shortages, source] in
             guard let shortages, let status = source.currentMemoryStatus() else { return }
-            shortages.report(status.level)
+            if status.isPhysicalMemoryLow || (status.commitLimit > 0 && status.availableCommit <= status.commitLimit) { shortages.report(status.level) }
         }
         let notifications = source.observeLowMemory(read), readings = schedule(read)
         shortages.follow(PlatformBlockObservation {
