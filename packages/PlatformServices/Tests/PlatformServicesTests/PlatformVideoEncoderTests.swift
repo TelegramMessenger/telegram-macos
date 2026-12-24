@@ -13,6 +13,18 @@ final class PlatformVideoEncoderTests: XCTestCase {
         XCTAssertNil(Platform.headless().makeVideoFileExport(request))
     }
 
+    func testHeadlessGivesOnlyTheEncoderItWasHanded() throws {
+        final class Idle: PlatformVideoEncoder {
+            func start(on queue: DispatchQueue, cancelled: @escaping () -> Bool, next: @escaping () -> PlatformVideoEncodingFrame, completed: @escaping (Bool) -> Void) {}
+            func cancel() {}
+        }
+        let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("video.mp4")
+        let configuration = try XCTUnwrap(PlatformVideoEncoderConfiguration(output: output, width: 64, height: 64, codec: .h264, bitRate: 1000, keyFrameInterval: 1))
+        let encoder = Idle()
+        XCTAssertTrue(Platform.headless(videoEncoder: { _ in encoder }).makeVideoEncoder(configuration) === encoder)
+        XCTAssertNil(Platform.headless().makeVideoEncoder(configuration))
+    }
+
     func testHeadlessHasNoEditSession() {
         XCTAssertNil(Platform.headless().makeVideoEditSession(url: URL(fileURLWithPath: NSTemporaryDirectory() + "no-such-video.mp4")))
     }
