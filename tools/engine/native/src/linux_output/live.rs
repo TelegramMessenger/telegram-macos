@@ -375,7 +375,7 @@ fn live_6_the_default_output_is_watched_and_listed() {
 
 #[test]
 #[ignore = "needs a sound server"]
-fn live_7_a_stream_follows_its_device_when_another_is_left_and_stops_when_none_is() {
+fn live_7_a_stream_follows_the_default_when_its_device_is_unplugged() {
     let second = pactl(&["load-module", "module-null-sink", "sink_name=second", "rate=48000"]);
     pactl(&["set-default-sink", "second"]);
     thread::sleep(Duration::from_millis(300));
@@ -393,6 +393,34 @@ fn live_7_a_stream_follows_its_device_when_another_is_left_and_stops_when_none_i
     assert!(still_fed);
     finish_voice(7);
     pactl(&["set-default-sink", "nul"]);
+}
+
+#[test]
+#[ignore = "needs a sound server"]
+fn live_7b_a_stream_whose_last_device_is_gone_is_lost_and_says_so() {
+    static TOLD: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn told(id: u32) {
+        TOLD.fetch_add(1, Ordering::Relaxed);
+        feed(id);
+    }
+    voice(11, 2, RATE * 60, ramp);
+    assert_eq!(client_output_open(11, RATE as u32, 2, told), 0);
+    client_output_run(11, true);
+    thread::sleep(Duration::from_millis(500));
+    let before = TOLD.load(Ordering::Relaxed);
+    for line in pactl(&["list", "short", "modules"]).lines().filter(|line| line.contains("module-null-sink")) {
+        pactl(&["unload-module", line.split('\t').next().unwrap()]);
+    }
+    let lost = wait_until(Duration::from_secs(3), || client_output_state(11) == LOST);
+    let put = client_output_put(11, (&[0u8; 8][..]).into());
+    say(format!("after the last device left: state {}, lost {lost}, put answers {put}, told {} more times", client_output_state(11), TOLD.load(Ordering::Relaxed) - before));
+    client_output_close(11);
+    pactl(&["load-module", "module-null-sink", "sink_name=nul", "rate=48000", "channels=2", "format=s16le"]);
+    thread::sleep(Duration::from_millis(300));
+    pactl(&["set-default-sink", "nul"]);
+    if env::var("SOUND_EXPECT_KILL").as_deref() != Ok("0") {
+        assert!(lost && put < 0);
+    }
 }
 
 #[test]
