@@ -12,6 +12,7 @@
   "TelegramEngineBackend -> TextDetection": "Recognizes a copied link on systems without NSDataDetector",
   "HistoryPointer -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
   "LinkProgressHit -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
+  "MessageSelection -> PlatformServices": "Selects text in the lines of the portable PlatformTextLine protocol; builds on Linux",
   "LoomPluginsCore -> ContentDigest": "Hashes plugin package bytes and bot authentication codes with SHA-256 without CommonCrypto",
   "ImageDecodeServer -> Svg": "The former SvgCore renderer under the package's only name; its AppKit wrapper is gone",
   "InputDataUI -> InputView": "Loom screens host the shared text input; it came through SharedCore before",
