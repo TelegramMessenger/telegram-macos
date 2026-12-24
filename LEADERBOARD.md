@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@shttrkk](https://github.com/shttrkk) | 484 | Core | 20 | 5 | 21 |
 | 50 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 51 | [@ded-achtung](https://github.com/ded-achtung) | 416 | Core | 17 | 5 | – |
-| 52 | [@RealMidnightman](https://github.com/RealMidnightman) | 413 | Core | 9 | 5 | – |
+| 52 | [@RealMidnightman](https://github.com/RealMidnightman) | 416 | Core | 10 | 5 | – |
 | 53 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 54 | [@bozzhik](https://github.com/bozzhik) | 403 | Core | 10 | 4 | 3 |
 | 55 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
