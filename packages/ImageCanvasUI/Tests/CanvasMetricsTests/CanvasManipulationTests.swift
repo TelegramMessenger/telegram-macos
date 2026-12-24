@@ -42,7 +42,8 @@ final class CanvasManipulationTests: XCTestCase {
 
     func testTailHandleStartsAtTheBottomEdge() {
         let size = CGSize(width: 40, height: 20)
-        check(placement().tailHandle(size, tail: CGPoint(x: 0.25, y: 6)), 55, 128)
+        check(placement().tailHandle(size, tail: CGPoint(x: 0.25, y: 6), mirrored: false), 55, 128)
+        check(placement().tailHandle(size, tail: CGPoint(x: 0.25, y: 6), mirrored: true), 65, 128)
         check(CanvasManipulation.tail(at: CGPoint(x: -10, y: 16), of: size), 0.25, 6)
         check(CanvasManipulation.tail(at: CGPoint(x: -90, y: -3), of: size), 0, 0)
         check(CanvasManipulation.tail(at: CGPoint(x: 90, y: 300), of: size), 1, 20)

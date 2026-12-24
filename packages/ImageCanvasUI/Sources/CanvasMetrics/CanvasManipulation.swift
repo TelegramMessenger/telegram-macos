@@ -35,8 +35,8 @@ public struct CanvasPlacement {
         }
     }
 
-    public func tailHandle(_ size: CGSize, tail: CGPoint) -> CGPoint {
-        apply(CGPoint(x: (tail.x - 0.5) * size.width, y: size.height / 2 + tail.y))
+    public func tailHandle(_ size: CGSize, tail: CGPoint, mirrored: Bool) -> CGPoint {
+        apply(CGPoint(x: (mirrored ? 0.5 - tail.x : tail.x - 0.5) * size.width, y: size.height / 2 + tail.y))
     }
 
     public func outline(_ size: CGSize, inset: CGFloat) -> CGSize {
