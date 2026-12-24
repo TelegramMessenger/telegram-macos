@@ -19,6 +19,7 @@ final class LinuxAudioTests: XCTestCase {
         var closed: [UInt32] = []
         var changed: [UInt32: LinuxNativeSound.Wants] = [:]
         var unwatched: [UInt32] = []
+        var watchGate: DispatchSemaphore?
 
         func native() -> LinuxNativeSound {
             LinuxNativeSound(open: { id, rate, channels, wants in
@@ -58,10 +59,11 @@ final class LinuxAudioTests: XCTestCase {
                     self.closed.append(id)
                 }
             }, watch: { id, changed in
-                self.lock.withLock {
+                self.watchGate?.wait()
+                return self.lock.withLock { () -> Int32 in
                     if self.watchAnswer == 0 { self.changed[id] = changed }
+                    return self.watchAnswer
                 }
-                return self.watchAnswer
             }, unwatch: { id in
                 self.lock.withLock { self.unwatched.append(id) }
             }, devices: { names in
@@ -77,6 +79,14 @@ final class LinuxAudioTests: XCTestCase {
                 return self.wants[id]
             }
             wants?(id)
+        }
+
+        func waitForWatch() -> UInt32? {
+            for _ in 0 ..< 500 {
+                if let id = lock.withLock({ changed.keys.first }) { return id }
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            return nil
         }
 
         func ids() -> [UInt32] { lock.withLock { wants.keys.sorted() } }
@@ -322,7 +332,7 @@ final class LinuxAudioTests: XCTestCase {
         let linux = audio()
         var told = 0
         let watching = try XCTUnwrap(linux.observeDefaultOutput { told += 1 })
-        let id = try XCTUnwrap(engine.lock.withLock { engine.changed.keys.first })
+        let id = try XCTUnwrap(engine.waitForWatch())
         engine.changed[id]?(id)
         engine.changed[id]?(id)
         XCTAssertEqual(told, 2)
@@ -330,8 +340,35 @@ final class LinuxAudioTests: XCTestCase {
         XCTAssertEqual(engine.unwatched, [id])
         engine.changed[id]?(id)
         XCTAssertEqual(told, 2)
+    }
+
+    func testObservingNeverWaitsForTheDriverAndACancelDuringTheWaitUndoesTheWatch() throws {
+        let linux = audio()
+        let gate = DispatchSemaphore(value: 0)
+        engine.watchGate = gate
+        var told = 0
+        let begun = Date()
+        let watching = try XCTUnwrap(linux.observeDefaultOutput { told += 1 })
+        XCTAssertLessThan(Date().timeIntervalSince(begun), 2)
+        watching.cancel()
+        gate.signal()
+        let id = try XCTUnwrap(engine.waitForWatch())
+        for _ in 0 ..< 500 where engine.lock.withLock({ engine.unwatched.isEmpty }) { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertEqual(engine.unwatched, [id])
+        engine.changed[id]?(id)
+        XCTAssertEqual(told, 0)
+    }
+
+    func testAWatchTheDriverRefusesLeavesNoListenerAndNothingToUndo() throws {
+        let linux = audio()
         engine.watchAnswer = 2
-        XCTAssertNil(linux.observeDefaultOutput { told += 1 })
+        var told = 0
+        let watching = try XCTUnwrap(linux.observeDefaultOutput { told += 1 })
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertTrue(engine.lock.withLock { engine.changed.isEmpty })
+        XCTAssertEqual(told, 0)
+        watching.cancel()
+        XCTAssertEqual(engine.unwatched, [])
     }
 
     func testTheListOfDevicesIsReadWithTheDefaultMarked() {

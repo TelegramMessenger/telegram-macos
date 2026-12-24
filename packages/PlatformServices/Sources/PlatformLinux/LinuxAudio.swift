@@ -40,6 +40,26 @@ public struct LinuxOutputDevice: Equatable {
     }
 }
 
+private final class LinuxWatchPhase: @unchecked Sendable {
+    private let lock = NSLock()
+    private var live = false
+    private var cancelled = false
+
+    func connected(_ isLive: Bool) -> Bool {
+        lock.withLock {
+            live = isLive
+            return cancelled
+        }
+    }
+
+    func cancel() -> Bool {
+        lock.withLock {
+            cancelled = true
+            return live
+        }
+    }
+}
+
 public final class LinuxAudio: PlatformAudio {
     private static let registry = NSLock()
     private static var last: UInt32 = 0
@@ -92,13 +112,18 @@ public final class LinuxAudio: PlatformAudio {
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
         let id = Self.register { id in { [weak self] in self?.announce(id) } }
         lock.withLock { listeners[id] = changed }
-        guard native.watch(id, Self.changed) == LinuxNativeSound.live else {
-            lock.withLock { listeners[id] = nil }
-            Self.unregister(id)
-            return nil
+        let phase = LinuxWatchPhase()
+        DispatchQueue.global().async { [weak self, native] in
+            let isLive = native.watch(id, Self.changed) == LinuxNativeSound.live
+            let wasCancelled = phase.connected(isLive)
+            if isLive, wasCancelled { native.unwatch(id) }
+            if !isLive || wasCancelled {
+                Self.unregister(id)
+                self?.lock.withLock { self?.listeners[id] = nil }
+            }
         }
         return PlatformBlockObservation { [weak self, native] in
-            native.unwatch(id)
+            if phase.cancel() { native.unwatch(id) }
             Self.unregister(id)
             self?.lock.withLock { self?.listeners[id] = nil }
         }
