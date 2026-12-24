@@ -33,3 +33,10 @@ public func posix_open(_ path: String, _ flags: Int32) -> Int32 {
 public func posix_fcntl(_ descriptor: Int32, _ command: Int32) -> Int32 {
     return posix_fcntl(descriptor, command, 0)
 }
+
+#if !canImport(LocalAuthentication)
+public final class LAContext {
+    public init() {
+    }
+}
+#endif

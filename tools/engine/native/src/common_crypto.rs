@@ -1,4 +1,5 @@
 use std::ffi::c_void;
+use std::time::{Duration, Instant};
 
 use aes::Block;
 use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray};
@@ -207,6 +208,34 @@ pub unsafe extern "C" fn CCKeyDerivationPBKDF(algorithm: u32, password: *const u
         _ => return PARAM_ERROR,
     }
     SUCCESS
+}
+
+fn sha256_rounds(password: &[u8], salt: &[u8], out: &mut [u8], time: Duration) -> u32 {
+    let mut rounds = 10_000u32;
+    loop {
+        let spent = (0..3)
+            .map(|_| {
+                let started = Instant::now();
+                pbkdf2::pbkdf2_hmac::<Sha256>(password, salt, rounds, out);
+                std::hint::black_box(&out);
+                started.elapsed()
+            })
+            .min()
+            .unwrap_or_default();
+        if spent >= Duration::from_millis(5) || rounds > u32::MAX / 4 {
+            return (f64::from(rounds) * time.as_secs_f64() / spent.as_secs_f64()) as u32;
+        }
+        rounds *= 4;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn CCCalibratePBKDF(algorithm: u32, password_length: usize, salt_length: usize, prf: u32, length: usize, milliseconds: u32) -> u32 {
+    const LIMIT: usize = 1024;
+    if algorithm != 2 || prf != 3 || length == 0 || password_length > LIMIT || salt_length > LIMIT || length > LIMIT {
+        return 0;
+    }
+    sha256_rounds(&vec![0; password_length], &vec![0; salt_length], &mut vec![0; length], Duration::from_millis(milliseconds.into())).max(1)
 }
 
 enum Aes {

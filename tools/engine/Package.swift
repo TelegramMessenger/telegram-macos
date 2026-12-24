@@ -146,8 +146,20 @@ let targets: [Target] = [
         "Postbox", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "TelegramApi", "CryptoUtils", "NetworkLogging", "DarwinDirStat",
         "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC",
     ], settings: api),
+    module("PortableCrypto", ["ClientNative", commonCrypto]),
+    module("PasscodeCore", ["PortableCrypto", commonCrypto, "SwiftSignalKit", .product(name: "PlatformServices", package: "PlatformServices")]),
+    module("PasscodeAccountManager", ["PasscodeCore", "TelegramCore"]),
     module("MTProtoRustEngineMapping"),
     module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
+]
+
+func suite(_ name: String, _ dependencies: [Target.Dependency]) -> Target {
+    return .testTarget(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", swiftSettings: portable + [.unsafeFlags(["-Xfrontend", "-disable-cross-import-overlays"])])
+}
+
+let suites: [Target] = [
+    suite("PasscodeCoreTests", ["PasscodeCore", .product(name: "PlatformServices", package: "PlatformServices")]),
+    suite("PortableCryptoTests", ["PortableCrypto"]),
 ]
 
 let package = Package(
@@ -155,6 +167,6 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: targets.map { .library(name: $0.name, targets: [$0.name]) },
     dependencies: [.package(path: servicesPackage)],
-    targets: targets,
+    targets: targets + suites,
     cxxLanguageStandard: .cxx20
 )

@@ -43,6 +43,7 @@ void CCHmacUpdate(CCHmacContext *context, const void *data, size_t length);
 void CCHmacFinal(CCHmacContext *context, void *out);
 void CCHmac(CCHmacAlgorithm algorithm, const void *key, size_t keyLength, const void *data, size_t length, void *out);
 int CCKeyDerivationPBKDF(CCPBKDFAlgorithm algorithm, const char *password, size_t passwordLength, const uint8_t *salt, size_t saltLength, CCPseudoRandomAlgorithm prf, uint32_t rounds, uint8_t *out, size_t length);
+unsigned CCCalibratePBKDF(CCPBKDFAlgorithm algorithm, size_t passwordLength, size_t saltLength, CCPseudoRandomAlgorithm prf, size_t length, uint32_t milliseconds);
 CCCryptorStatus CCCryptorCreate(CCOperation operation, CCAlgorithm algorithm, CCOptions options, const void *key, size_t keyLength, const void *iv, CCCryptorRef *out);
 CCCryptorStatus CCCryptorCreateWithMode(CCOperation operation, CCMode mode, CCAlgorithm algorithm, CCPadding padding, const void *iv, const void *key, size_t keyLength, const void *tweak, size_t tweakLength, int rounds, CCModeOptions options, CCCryptorRef *out);
 CCCryptorStatus CCCryptorUpdate(CCCryptorRef cryptor, const void *data, size_t length, void *out, size_t available, size_t *moved);

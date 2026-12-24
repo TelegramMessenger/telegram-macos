@@ -103,7 +103,7 @@ let package = Package(
                 .product(name: "NumberPluralization", package: "NumberPluralization"),
                 .product(name: "ObjcUtils", package: "FoundationUtils", condition: mac),
                 .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption", condition: mac),
-                .product(name: "PasscodeCore", package: "PasscodeCore", condition: mac),
+                .product(name: "PasscodeCore", package: "PasscodeCore"),
                 .product(name: "Postbox", package: "Postbox"),
                 .product(name: "RangeSet", package: "RangeSet"),
                 .product(name: "Reachability", package: "Reachability"),
@@ -146,7 +146,7 @@ let package = Package(
 
 let engineModules = [
     "Crc32", "CryptoUtils", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "LeanRuntime", "LeanSyncCoreC",
-    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "Postbox", "RangeSet", "Reachability",
+    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "PasscodeCore", "Postbox", "RangeSet", "Reachability",
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [

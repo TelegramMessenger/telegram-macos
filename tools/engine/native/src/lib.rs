@@ -1,6 +1,7 @@
 pub use mtproto_engine_ffi::*;
 
 mod address;
+mod authenticated_encryption;
 mod bignum;
 pub mod carriers;
 mod common_crypto;

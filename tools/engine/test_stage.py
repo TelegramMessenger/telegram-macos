@@ -334,9 +334,9 @@ class EngineTests(FolderTests):
 
     def test_manifest_has_every_engine_module_the_packages_take(self):
         shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()}
-        modules = shims | set(stage.SWIFT_SOURCES) | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
+        modules = shims | set(stage.SWIFT_SOURCES) | {Path(name).parts[1] for name in stage.FILES} | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
         text = stage.manifest()
-        self.assertEqual(set(re.findall(r'^    (?:module\(|\.target\(\s*name: )"(\w+)"', text, re.M)), modules)
+        self.assertEqual(set(re.findall(r'^    (?:module\(|suite\(|\.target\(\s*name: )"(\w+)"', text, re.M)), modules)
         needed = {name for names in re.findall(r'^    module\("\w+", \[(.*?)\]', text, re.M | re.S) for name in re.findall(r'"(\w+)"', names)}
         self.assertEqual(needed - modules, {"PlatformServices"})
         self.assertIn(f'let servicesPackage = "{stage.SERVICES.resolve().as_posix()}"\n', text)

@@ -349,6 +349,255 @@
          switch mode {
              case .read:
                  fileMode = POSIX_O_RDONLY
+--- a/Sources/PasscodeAccountManager/AccountManagerIntegration.swift
++++ b/Sources/PasscodeAccountManager/AccountManagerIntegration.swift
+@@ -1,7 +1,5 @@
+ import TelegramCore
+-#if os(macOS)
+ import PasscodeCore
+-#endif
+ 
+ public func passcodeKind(from kind: PostboxAccessChallengeData.Kind) -> PasscodeKind {
+     switch kind {
+--- a/Sources/PasscodeCore/Passcode.swift
++++ b/Sources/PasscodeCore/Passcode.swift
+@@ -44,7 +44,7 @@
+     public func configure(_ configuration: PasscodeConfiguration, privateAccessGroup: (() -> String?)? = nil) throws {
+         self.mutex.lock()
+         defer { self.mutex.unlock() }
+-        #if os(macOS)
++        #if !os(iOS)
+         guard !configuration.appGroupIdentifier.isEmpty, configuration.appGroupIdentifier.contains(".") else {
+             throw PasscodeError.unavailable
+         }
+@@ -100,7 +100,7 @@
+         guard let group = self.resolvePrivateAccessGroup?(), !group.isEmpty else {
+             throw PasscodeError.unavailable
+         }
+-        #if !os(macOS)
++        #if os(iOS)
+         guard !group.hasPrefix("group."),
+               group.hasSuffix("." + configuration.appGroupIdentifier.dropFirst("group.".count)) else {
+             throw PasscodeError.unavailable
+@@ -117,110 +117,6 @@
+     func remove(_ account: String) throws
+ }
+ 
+-@available(macOS 10.15, *)
+-final class PasscodeKeychain: PasscodeStorage {
+-    private let environment: PasscodeEnvironment
+-    init(environment: PasscodeEnvironment = .shared) { self.environment = environment }
+-
+-    func query(_ account: String) throws -> [String: Any] {
+-        var query: [String: Any] = [
+-            kSecClass as String: kSecClassGenericPassword,
+-            kSecAttrService as String: try self.service(account),
+-            kSecAttrAccount as String: account,
+-            kSecAttrSynchronizable as String: false
+-        ]
+-        #if !os(macOS)
+-        query[kSecAttrAccessGroup as String] = try account.hasPrefix("biometric.") ? self.environment.privateAccessGroup() : self.environment.sharedAccessGroup()
+-        #endif
+-        return query
+-    }
+-
+-    private func service(_ account: String) throws -> String {
+-        let service = try account.hasPrefix("biometric.") ? self.environment.biometricKeychainService() : "org.telegram.passcode.v1"
+-        #if os(macOS)
+-        return PasscodeKeychainScope.service(service, environment: self.environment)
+-        #else
+-        return service
+-        #endif
+-    }
+-
+-    func read(_ account: String, context: LAContext? = nil) throws -> Data? {
+-        if let value = try self.rawRead(account, context: context) {
+-            return value
+-        }
+-        #if os(macOS)
+-        if !account.hasPrefix("biometric."), self.environment.keychainScope == nil {
+-            return self.adoptGroupedItem(account)
+-        }
+-        #endif
+-        return nil
+-    }
+-
+-    private func rawRead(_ account: String, context: LAContext?) throws -> Data? {
+-        var query = try self.query(account)
+-        query[kSecReturnData as String] = true
+-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+-        if let context { query[kSecUseAuthenticationContext as String] = context }
+-        var result: CFTypeRef?
+-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+-        if status == errSecItemNotFound { return nil }
+-        if status == errSecUserCanceled { throw PasscodeError.cancelled }
+-        guard status == errSecSuccess, let data = result as? Data else { throw PasscodeError.keychain(status) }
+-        return data
+-    }
+-
+-    #if os(macOS)
+-    private func adoptGroupedItem(_ account: String) -> Data? {
+-        guard let group = try? self.environment.sharedAccessGroup(),
+-              var query = try? self.query(account) else {
+-            return nil
+-        }
+-        query[kSecAttrAccessGroup as String] = group
+-        query[kSecUseDataProtectionKeychain as String] = true
+-        query[kSecReturnData as String] = true
+-        query[kSecMatchLimit as String] = kSecMatchLimitOne
+-        var result: CFTypeRef?
+-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+-              let data = result as? Data else {
+-            return nil
+-        }
+-        try? self.write(data, account: account)
+-        return data
+-    }
+-    #endif
+-
+-    func write(_ data: Data, account: String, biometric: Bool = false) throws {
+-        let query = try self.query(account)
+-        if !biometric {
+-            let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+-            if status == errSecSuccess { return }
+-            guard status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+-        }
+-        var insert = query
+-        insert[kSecValueData as String] = data
+-        if biometric {
+-            var error: Unmanaged<CFError>?
+-            guard let acl = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, &error) else {
+-                _ = error?.takeRetainedValue()
+-                throw PasscodeError.biometricsUnavailable
+-            }
+-            insert[kSecAttrAccessControl as String] = acl
+-        } else {
+-            insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+-        }
+-        let status = SecItemAdd(insert as CFDictionary, nil)
+-        if biometric, status == errSecMissingEntitlement {
+-            throw PasscodeError.biometricsUnavailable
+-        }
+-        guard status == errSecSuccess else { throw PasscodeError.keychain(status) }
+-    }
+-
+-    func remove(_ account: String) throws {
+-        let status = SecItemDelete(try self.query(account) as CFDictionary)
+-        guard status == errSecSuccess || status == errSecItemNotFound else { throw PasscodeError.keychain(status) }
+-    }
+-}
+-
+ public enum PasscodeKind: String, Codable, Sendable {
+     case digits4, digits6, alphanumeric
+ 
+@@ -296,10 +192,7 @@
+ 
+     init(storage: PasscodeStorage, iterations: @escaping () -> Int = PasscodeCrypto.iterations,
+          clock: @escaping () -> (Int64, TimeInterval) = {
+-             var time = posix_timeval()
+-             var size = MemoryLayout<posix_timeval>.size
+-             guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return (0, ProcessInfo.processInfo.systemUptime) }
+-             return (Int64(time.tv_sec), ProcessInfo.processInfo.systemUptime)
++             return (posix_boot_identity(), ProcessInfo.processInfo.systemUptime)
+          }) {
+         self.storage = storage
+         self.iterationCount = iterations
+@@ -367,7 +260,7 @@
+         }
+         var fd: Int32 = -1
+         if let lockPath {
+-            fd = posix_open(lockPath, POSIX_O_CREAT | POSIX_O_RDWR | O_CLOEXEC, POSIX_S_IRUSR | POSIX_S_IWUSR)
++            fd = posix_open(lockPath, POSIX_O_CREAT | POSIX_O_RDWR, POSIX_S_IRUSR | POSIX_S_IWUSR)
+             guard fd >= 0 else {
+                 throw PasscodeError.unavailable
+             }
+@@ -682,38 +575,7 @@
+ 
+     public func enableBiometrics(session: PasscodeSession, context: LAContext) throws {
+         try session.require(scope: .settings, passcode: true)
+-        let account = "biometric." + UUID().uuidString
+-        try self.serialized {
+-            var record = try self.validatedRecord(session)
+-            guard record.protectionEnabled else { throw PasscodeError.authenticationRequired }
+-            try self.cleanupBiometrics(record: &record)
+-            record.pendingBiometricAccount = account
+-            try self.save(record, notify: false)
+-            try session.withKey { try self.storage.write($0, account: account, biometric: true) }
+-        }
+-        var committed = false
+-        do {
+-            guard let result = try self.storage.read(account, context: context),
+-                  try session.withKey({ $0 == result }) else { throw PasscodeError.biometricsUnavailable }
+-            try self.serialized {
+-                var record = try self.validatedRecord(session)
+-                guard record.pendingBiometricAccount == account else { throw PasscodeError.staleAuthorization }
+-                if let previous = record.biometricAccount { record.biometricCleanup.append(previous) }
+-                record.pendingBiometricAccount = nil
+-                record.biometricAccount = account
+-                record.revision &+= 1
+-                try self.save(record)
+-                committed = true
+-                PasscodeSession.invalidateAll(except: session)
+-                try session.advance(to: record.revision)
+-                try self.cleanupBiometrics(record: &record)
+-            }
+-        } catch {
+-            // Once the credential points to this key, only obsolete entries may
+-            // be removed. Failed cleanup remains journaled for resumeCleanup().
+-            if !committed { try? self.storage.remove(account) }
+-            throw error
+-        }
++        throw PasscodeError.biometricsUnavailable
+     }
+ 
+     public func authenticateBiometrics(context: LAContext, scope: PasscodeSession.Scope, lifetime: PasscodeSession.Lifetime = .standard) throws -> PasscodeSession {
+--- a/Sources/PasscodeCore/PasscodeCrypto.swift
++++ b/Sources/PasscodeCore/PasscodeCrypto.swift
+@@ -94,7 +94,7 @@
+     }
+ 
+     private static let registryLock = NSRecursiveLock()
+-    private static let registry = NSHashTable<PasscodeSession>.weakObjects()
++    private static var registry = WeakValues<UUID, PasscodeSession>()
+     private static var revocationGeneration: UInt64 = 0
+     private static var applicationAvailable = false
+ 
+@@ -156,7 +156,7 @@
+         self.uptime = uptime
+         Self.registryLock.lock()
+         self.generation = Self.revocationGeneration
+-        Self.registry.add(self)
++        Self.registry[self.id] = self
+         Self.registryLock.unlock()
+         if let expiresAt = self.expiresAt {
+             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + max(0, expiresAt - uptime())) { [weak self] in self?.invalidate() }
+@@ -198,7 +198,7 @@
+         return try self.withKey { accessKey in
+             let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: accessKey),
+                 salt: Data(namespace.utf8), info: Data(domain.utf8), outputByteCount: 32)
+-            var derivedKey = key.withUnsafeBytes { Data($0) }
++            var derivedKey = key.data
+             defer { derivedKey.resetBytes(in: 0 ..< derivedKey.count) }
+             return try body(derivedKey)
+         }
+@@ -238,7 +238,7 @@
+         }
+         guard self.applicationAvailable != available else { return }
+         self.applicationAvailable = available
+-        for session in self.registry.allObjects {
++        for session in self.registry.values {
+             if !available, session.lifetime == .standard {
+                 session.invalidate()
+             } else if available {
+@@ -285,7 +285,7 @@
+         let retainIsValid = retained?.isValidLocked == true
+         Self.revocationGeneration &+= 1
+         if retainIsValid { retained?.generation = Self.revocationGeneration }
+-        for value in self.registry.allObjects where value !== retained || !retainIsValid {
++        for value in self.registry.values where value !== retained || !retainIsValid {
+             value.invalidate()
+         }
+     }
 --- a/Sources/Postbox/IpcPipe.swift
 +++ b/Sources/Postbox/IpcPipe.swift
 @@ -1,6 +1,7 @@

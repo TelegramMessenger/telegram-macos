@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winioctl.h>
+#include <winternl.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -623,6 +624,14 @@ int64_t posix_process_start(int32_t process) {
     bool alive = GetProcessTimes(handle, &created, &exited, &kernel, &user) && GetExitCodeProcess(handle, &code) && code == STILL_ACTIVE;
     CloseHandle(handle);
     return alive ? (int64_t)((((uint64_t)created.dwHighDateTime << 32) | created.dwLowDateTime) / 10) : 0;
+}
+
+int64_t posix_boot_identity(void) {
+    LARGE_INTEGER times[6] = {0};
+    if (!NT_SUCCESS(NtQuerySystemInformation(SystemTimeOfDayInformation, times, sizeof(times), NULL))) {
+        return 0;
+    }
+    return times[0].QuadPart / 10000000;
 }
 
 int32_t posix_getpid(void) {
