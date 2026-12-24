@@ -55,7 +55,7 @@ def main():
     version, checksum = calls.pinned("opus")
     archive = calls.DOWNLOADS["opus"] / f"opus-{version}.tar.gz"
     if not archive.is_file():
-        sys.exit(f"check out {calls.IOS.relative_to(calls.REPO).as_posix()} as Calls/README.md says")
+        sys.exit(f"check out {calls.IOS.relative_to(calls.REPO).as_posix()} as core-xprojects/calls/README.md says")
     output = options.output.resolve()
     if output.exists():
         sys.exit(f"{output} is there already: remove it or choose another folder")

@@ -1,0 +1,32 @@
+# Package the app for Linux and Windows
+
+`package.py` builds a SwiftPM app in release mode, collects a folder that runs on a machine without Swift and packs it beside that folder:
+
+```sh
+python3 -B tools/package-app/package.py --tree <package> <new folder>
+```
+
+- **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. It checks that every program and library is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
+- **Linux** makes `<new folder>.tar.gz`, started with `Telegram`. The third-party libraries are in `lib`; the machine provides glibc and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
+
+`--smoke` unpacks the finished package into a temporary folder, starts it with `--shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
+
+## Describe an app
+
+A `package.json` in `--tree` names what goes in:
+
+| Key | What it is |
+|---|---|
+| `programs` | The products to build. The first one is the app, the others are its helpers |
+| `crates` | Rust static libraries: the variable that tells `Package.swift` where one is, and its folder |
+| `window` | Loom's window library: its variable, its crate and its name. It is linked dynamically and lies beside the app |
+| `assembled` | The crate that needs `nasm` on x86-64 |
+| `rust` | The `Cargo.toml` whose `rust-version` the toolchain on Windows has to reach |
+| `resources` | The folder with the screens. The app compiles them with `--compile <folder>` |
+| `licenses` | Files to add: the name in the package and the source |
+| `prebuilt` | Libraries that come along when their variable names a folder, and under `linux` the ones and the programs only Linux has |
+| `smoke` | The arguments for `--smoke` |
+
+The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <file>`.
+
+Tests: `python3 -B tools/package-app/test_package.py`.

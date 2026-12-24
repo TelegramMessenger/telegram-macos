@@ -4,7 +4,7 @@ use re_mp4::{Mp4, StsdBoxContent};
 const CLIPS: [(&[u8], usize, u64); 3] = [
     (include_bytes!("media/tone.mp4"), 120, 0x50ebb8b3241b4f01),
     (include_bytes!("media/weighted.mp4"), 35, 0xbccd9d7a90b82dc4),
-    (include_bytes!("../../../tests/video-playback/fixtures/h264.mp4"), 30, 0xe9da891709cdf4c4),
+    (include_bytes!("../../../tools/tests/video-playback/fixtures/h264.mp4"), 30, 0xe9da891709cdf4c4),
 ];
 
 unsafe extern "C" {

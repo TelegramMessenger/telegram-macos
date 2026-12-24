@@ -93,7 +93,7 @@ fn functions(name: &str, definitions: &str, levels: &[Level], pointers: &mut Str
 
 fn main() {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let places = ["../../libvpx", "../../../../submodules/telegram-ios/third-party/libvpx/libvpx"].map(|place| root.join(place));
+    let places = ["../../libvpx", "../../../submodules/telegram-ios/third-party/libvpx/libvpx"].map(|place| root.join(place));
     let Some(library) = places.iter().find(|place| place.join("vp9/vp9_dx_iface.c").is_file()) else {
         panic!("libvpx is missing: run git -C submodules/telegram-ios submodule update --init -- third-party/libvpx/libvpx");
     };

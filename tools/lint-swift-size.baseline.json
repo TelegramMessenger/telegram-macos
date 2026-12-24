@@ -228,14 +228,15 @@
   "packages/WidgetRenderXPC:sources": 4932,
   "packages/WidgetRenderXPC:tests": 4497,
   "tools/loom-telegram-gen": 142,
-  "tools/portable-client": 34233,
+  "tools/engine": 1705,
+  "tools/portable-client": 32649,
   "tools/robustness": 569,
   "tools/tests": 6674
  },
  "locked": {
   "tools/portable-client/Hosts/CLoomMedia": 0,
   "tools/portable-client/Hosts/CLoomPlayback": 0,
-  "tools/portable-client/Hosts/ClientApp": 16634,
+  "tools/portable-client/Hosts/ClientApp": 16594,
   "tools/portable-client/Hosts/ClientDownloads": 359,
   "tools/portable-client/Hosts/ClientProbe": 117,
   "tools/portable-client/Hosts/ClientSession": 447,

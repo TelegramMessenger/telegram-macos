@@ -295,12 +295,12 @@ fn plays_music() {
 #[test]
 fn plays_every_tone_of_a_call() {
     let tones: [(&[u8], u64, u64); 6] = [
-        (include_bytes!("../../../../Resources/audio/voip_busy.caf"), 44_100, 1000),
-        (include_bytes!("../../../../Resources/audio/voip_ringback.caf"), 44_100, 6000),
-        (include_bytes!("../../../../Resources/audio/voip_connecting.mp3"), 11_025, 3536),
-        (include_bytes!("../../../../Resources/audio/voip_fail.caf"), 11_025, 2050),
-        (include_bytes!("../../../../Resources/audio/voip_end.caf"), 44_100, 1200),
-        (include_bytes!("../../../../Resources/audio/opening.m4a"), 44_100, 6867),
+        (include_bytes!("../../../Resources/audio/voip_busy.caf"), 44_100, 1000),
+        (include_bytes!("../../../Resources/audio/voip_ringback.caf"), 44_100, 6000),
+        (include_bytes!("../../../Resources/audio/voip_connecting.mp3"), 11_025, 3536),
+        (include_bytes!("../../../Resources/audio/voip_fail.caf"), 11_025, 2050),
+        (include_bytes!("../../../Resources/audio/voip_end.caf"), 44_100, 1200),
+        (include_bytes!("../../../Resources/audio/opening.m4a"), 44_100, 6867),
     ];
     for (index, (data, rate, milliseconds)) in tones.into_iter().enumerate() {
         let id = 9_100 + index as u64;
@@ -578,7 +578,7 @@ fn a_gif_without_a_usable_delay_plays_at_ten_frames_a_second() {
 
 #[test]
 fn plays_a_sticker_at_its_size() {
-    let data = include_bytes!("../../../../Resources/tgs/duck_empty.tgs");
+    let data = include_bytes!("../../../Resources/tgs/duck_empty.tgs");
     let info = open(data, 6, 80).unwrap();
     assert_eq!((info[0], info[1], info[3]), (80, 80, 0));
     let (_, starts, pixels) = frames(data, 6, 0, 4).unwrap();
@@ -1054,9 +1054,9 @@ fn surround_opus_is_mixed_into_two_channels() {
 #[test]
 fn sticker_renderer_reuse_is_exact_across_batches_seeks_and_loops() {
     let cases: &[(&[u8], u64, u32)] = &[
-        (include_bytes!("../../../../Resources/tgs/birthday_cake.tgs"), 1001, 128),
-        (include_bytes!("../../../../Resources/lottie/dice_roll.tgs"), 1002, 128),
-        (include_bytes!("../../../../Resources/tgs/duck_empty.tgs"), 1003, 96),
+        (include_bytes!("../../../Resources/tgs/birthday_cake.tgs"), 1001, 128),
+        (include_bytes!("../../../Resources/lottie/dice_roll.tgs"), 1002, 128),
+        (include_bytes!("../../../Resources/tgs/duck_empty.tgs"), 1003, 96),
     ];
     for &(data, id, edge) in cases {
         let info = open(data, id, edge).unwrap();

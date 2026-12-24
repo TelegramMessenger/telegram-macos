@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import struct
 import sys
@@ -55,7 +56,7 @@ class LinuxLibraryTests(unittest.TestCase):
                 f"\tlibasound.so.2 => {sound} (0x00007f4d6396e000)\n"
                 "\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f4d6397e000)\n"
             )
-            package.collect_libraries(output)
+            package.collect_libraries(output, ["App", "Helper"], ["libwindow.so"])
             copy.assert_any_call(library, output / "lib/libexample.so.1")
             copy.assert_any_call(sound, output / "lib/sound/libasound.so.2")
             self.assertEqual(copy.call_count, 2)
@@ -64,8 +65,8 @@ class LinuxLibraryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
             run.return_value.stdout = "\tlibmissing.so.1 => not found\n"
             with self.assertRaises(SystemExit) as stopped:
-                package.collect_libraries(Path(scratch))
-            self.assertEqual(str(stopped.exception), f"{package.PROGRAMS[0]} needs libmissing.so.1")
+                package.collect_libraries(Path(scratch), ["App"], [])
+            self.assertEqual(str(stopped.exception), "App needs libmissing.so.1")
 
 
 class RuntimeTests(unittest.TestCase):
@@ -148,6 +149,31 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(package.swift_target(), (architecture, ["C:/Swift"]))
 
 
+class DescriptionTests(unittest.TestCase):
+    DESCRIPTION = {
+        "programs": ["App", "Helper"], "crates": {"NATIVE_LIBRARY": "native"}, "window": {"variable": "WINDOW_LIBRARY", "crate": "window", "library": "window"},
+        "assembled": "native", "rust": "Cargo.toml", "resources": "screens", "licenses": {"license.txt": "LICENSE"},
+        "prebuilt": {"CALLS_LIBRARY": {"libraries": ["calls"], "linux": {"libraries": ["parts"], "programs": ["PartsService"]}}}, "smoke": [],
+    }
+
+    def app(self, system, **environment):
+        names = {"Windows": ("{}.dll", "{}.exe"), "Darwin": ("lib{}.dylib", "{}"), "Linux": ("lib{}.so", "{}")}[system]
+        with tempfile.TemporaryDirectory() as scratch:
+            Path(scratch, "package.json").write_text(json.dumps(self.DESCRIPTION))
+            with patch.object(package, "SYSTEM", system), patch.object(package, "LIBRARY", names[0].format), patch.object(package, "PROGRAM", names[1].format), patch.dict(os.environ, environment, clear=True):
+                app = package.App(Path(scratch))
+                return app.programs, app.libraries()
+
+    def test_names_follow_the_system(self):
+        self.assertEqual(self.app("Windows"), (["App.exe", "Helper.exe"], ["window.dll"]))
+        self.assertEqual(self.app("Darwin"), (["App", "Helper"], ["libwindow.dylib"]))
+
+    def test_prebuilt_libraries_come_along_only_when_they_are_named(self):
+        self.assertEqual(self.app("Linux"), (["App", "Helper"], ["libwindow.so"]))
+        self.assertEqual(self.app("Linux", CALLS_LIBRARY="/calls"), (["App", "Helper", "PartsService"], ["libwindow.so", "libcalls.so", "libparts.so"]))
+        self.assertEqual(self.app("Windows", CALLS_LIBRARY="C:/calls"), (["App.exe", "Helper.exe"], ["window.dll", "calls.dll"]))
+
+
 class ToolTests(unittest.TestCase):
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:
@@ -159,7 +185,7 @@ class ToolTests(unittest.TestCase):
         for host, found, stops in (("x86_64-unknown-linux-gnu", None, True), ("x86_64-pc-windows-msvc", None, True), ("x86_64-apple-darwin", None, True), ("x86_64-unknown-linux-gnu", "nasm", False), ("aarch64-pc-windows-msvc", None, False)):
             with patch.object(package, "run") as run, patch("shutil.which", return_value=found), self.assertRaises(SystemExit) if stops else contextlib.nullcontext() as stopped:
                 run.return_value.stdout = f"rustc 1.96.1\nhost: {host}\nrelease: 1.96.1\n"
-                package.check_assembler()
+                package.check_assembler(Path("crate"))
             if stops:
                 self.assertIn("nasm is not on PATH", str(stopped.exception))
 
@@ -174,11 +200,11 @@ class ToolTests(unittest.TestCase):
             package.check_paths("/Клиент")
 
     def rust(self, architecture, host, release="1.100.0"):
-        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "TREE", Path(scratch)), patch.object(package, "run") as run:
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
             Path(scratch, "engine").mkdir()
             Path(scratch, "engine/Cargo.toml").write_text('[workspace.package]\nrust-version = "1.96.1"\n')
             run.return_value.stdout = f"rustc {release}\nhost: {host}\nrelease: {release}\n"
-            package.check_rust(architecture, "native")
+            package.check_rust(architecture, Path(scratch), Path(scratch, "engine/Cargo.toml"))
 
     def test_old_rust_is_refused(self):
         for release in ("1.96.1", "1.97.0-nightly", "2.0.0"):
@@ -261,7 +287,7 @@ class CleanPathTests(unittest.TestCase):
             run.return_value.returncode = 1
             Path(scratch, "Telegram-test").mkdir()
             with self.assertRaises(SystemExit):
-                package.smoke(Path(scratch, "Telegram-test"))
+                package.smoke(Path(scratch, "Telegram-test"), "App.exe", [])
         self.assertEqual(run.call_args.kwargs["env"]["PATH"].split(os.pathsep), [str(Path(scratch, "System32")), scratch])
 
 
@@ -276,12 +302,12 @@ class SmokeTests(unittest.TestCase):
     def smoke(self, script, rows=None):
         if rows:
             (self.folder / "ready.png").write_bytes(png(8, 8, 6, rows))
-        program = self.folder / ("Telegram" if package.SYSTEM == "Linux" else package.PROGRAMS[0])
+        program = self.folder / "App"
         program.write_text(f"#!/bin/sh\n{script}\n")
         program.chmod(0o755)
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            package.smoke(self.folder)
+            package.smoke(self.folder, "App", ["--sample", "--wait", "10"])
         return output.getvalue()
 
     def test_drawn_window_passes(self):

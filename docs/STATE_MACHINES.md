@@ -1272,7 +1272,7 @@ Scope: `packages/ChatMessageContent/Sources/EmojiAnimations`, the clipped-avatar
 | Active request | Subscriber disposes or catalog changes | Dispose previous resource observations and fetches |
 | Any | `cleanup()` or deinit | Serialize on the resource queue, stop subscriptions and requests, clear bytes and timers, and suppress teardown payload emissions |
 
-Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/portable-client/README.md#engine-for-the-repositorys-packages)). Without it only the three caches are built and tested.
+Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/engine/README.md#stage)). Without it only the three caches are built and tested.
 
 ### Clipped-avatar cache retention
 
