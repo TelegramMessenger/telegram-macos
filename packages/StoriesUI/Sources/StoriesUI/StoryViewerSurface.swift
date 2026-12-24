@@ -1,5 +1,6 @@
 import Foundation; import ChatCore; import PlatformServices
 import ChatPermissions
+import StoryViewerPolicy
 import Strings
 import LoomAppKit; import Colors
 import Postbox
@@ -146,30 +147,16 @@ final class StoryInteraction {
     var presentationUpdates: Signal<Update, NoError> {
         presentationPromise.get() |> filter { [weak self] update in self?.presentation == update.value }
     }
-    private var replyActionRevision = UUID()
+    private let replyActions: StoryReplyActionGate
 
     init(presentation: State = .init(isMuted: FastSettings.storyIsMuted)) {
         self.presentation = presentation
+        self.replyActions = StoryReplyActionGate(closed: presentation.closed)
         self.presentationPromise = ValuePromise(.init(value: presentation, animated: false))
     }
 
-    func captureReplyValidity() -> () -> Bool {
-        let revision = replyActionRevision
-        return { [weak self] in
-            guard let self, !self.presentation.closed else { return false }
-            return self.replyActionRevision == revision
-        }
-    }
-
-    func captureReplyAction() -> () -> Bool {
-        let isCurrent = captureReplyValidity()
-        var consumed = false
-        return {
-            guard !consumed else { return false }
-            consumed = true
-            return isCurrent()
-        }
-    }
+    func captureReplyValidity() -> () -> Bool { replyActions.captureValidity() }
+    func captureReplyAction() -> () -> Bool { replyActions.captureAction() }
 
     func startRecording(context: any AccountContextProtocol, analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via? = nil, sendMedia: @escaping ([MediaSenderContainer]) -> Void, sendRecordingMedia: (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)? = nil) {
         let isAudio = presentation.recordType == .voice
@@ -185,9 +172,9 @@ final class StoryInteraction {
         var updated = oldValue
         f(&updated)
         presentation = updated
-        if oldValue.entryId != presentation.entryId || oldValue.focusedStoryId != presentation.focusedStoryId || oldValue.closed != presentation.closed || (oldValue.mediaCall != nil) != (presentation.mediaCall != nil) || oldValue.mediaCall?.call?.internalId != presentation.mediaCall?.call?.internalId {
-            replyActionRevision = UUID()
-        }
+        replyActions.update(
+            from: StoryReplyScope(peer: oldValue.entryId, story: oldValue.focusedStoryId, closed: oldValue.closed, live: oldValue.mediaCall != nil, call: oldValue.mediaCall?.call?.internalId),
+            to: StoryReplyScope(peer: presentation.entryId, story: presentation.focusedStoryId, closed: presentation.closed, live: presentation.mediaCall != nil, call: presentation.mediaCall?.call?.internalId))
         if oldValue != presentation {
             presentationPromise.set(.init(value: presentation, animated: animated))
         }
