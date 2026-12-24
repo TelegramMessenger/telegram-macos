@@ -21,8 +21,14 @@ final class AvatarVideoOutputTests: XCTestCase {
         XCTAssertThrowsError(try AvatarVideoExport(codec: "hvc1"))
     }
 
-    func testUnknownCodecIsRefused() {
+    func testUnknownCodecIsRefusedBeforeAnEncoderIsAsked() {
+        var asked = 0
+        Platform.install(Platform.headless(videoEncoder: { _ in
+            asked += 1
+            return nil
+        }))
         XCTAssertThrowsError(try AvatarVideoExport(codec: "vp09"))
+        XCTAssertEqual(asked, 0)
     }
 
     func testOutputKeepsItsFileOnSuccessAndAnswersOnce() throws {
