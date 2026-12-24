@@ -153,10 +153,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 114 | [@esurvanov](https://github.com/esurvanov) | 113 | Contributor | 2 | 1 | – |
 | 115 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
 | 116 | [@niikmynick](https://github.com/niikmynick) | 103 | Contributor | 7 | 1 | – |
-| 117 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 118 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 119 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
-| 120 | [@SrlDnk](https://github.com/SrlDnk) | 93 | Contributor | 6 | 0 | – |
+| 117 | [@SrlDnk](https://github.com/SrlDnk) | 103 | Contributor | 7 | 0 | – |
+| 118 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 119 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 120 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
 | 121 | [@VolokhMike](https://github.com/VolokhMike) | 85 | Contributor | 2 | 1 | – |
 | 122 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 123 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
