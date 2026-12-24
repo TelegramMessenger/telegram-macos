@@ -16,6 +16,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "HostedRowRulesTests"
+               BuildableName = "HostedRowRulesTests"
+               BlueprintName = "HostedRowRulesTests"
+               ReferencedContainer = "container:packages/HostedRows">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "HostedRowsTests"
                BuildableName = "HostedRowsTests"
                BlueprintName = "HostedRowsTests"

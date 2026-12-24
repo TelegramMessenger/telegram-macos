@@ -47,7 +47,7 @@ public struct CallVideoFrame: Equatable {
         self.sourceId = sourceId
     }
 
-    init?(pixelLayout: PixelLayout, turns: Int, deviceTurns: Int?, horizontal: Bool, vertical: Bool) {
+    public init?(pixelLayout: PixelLayout, turns: Int, deviceTurns: Int?, horizontal: Bool, vertical: Bool) {
         let shown = deviceTurns ?? turns
         guard (0...3).contains(shown), (0...3).contains(turns) else { return nil }
         var mirror: MirrorDirection = []
@@ -58,7 +58,7 @@ public struct CallVideoFrame: Equatable {
                   followsDeviceOrientation: deviceTurns != nil, mirrorDirection: mirror, sourceId: mirror.isEmpty ? 0 : 1)
     }
 
-    var mirrorAxes: SIMD2<UInt32> {
+    public var mirrorAxes: SIMD2<UInt32> {
         SIMD2(mirrorDirection.contains(.horizontal) ? 1 : 0, mirrorDirection.contains(.vertical) ? 1 : 0)
     }
 
@@ -70,28 +70,28 @@ public struct CallVideoFrame: Equatable {
     }
 }
 
-extension CallVideoFrame {
+public extension CallVideoFrame {
     struct I420Layout {
-        let luma: Plane
-        let chroma: Plane
+        public let luma: Plane
+        public let chroma: Plane
 
-        init?(width: Int, height: Int) {
+        public init?(width: Int, height: Int) {
             guard width > 0, height > 0, width < Int32.max, height <= Int32.max else { return nil }
             luma = Plane(width: width, height: height)
             chroma = Plane(width: width - width / 2, height: height - height / 2)
         }
 
-        func acceptsI420(y: (Int, Int), u: (Int, Int), v: (Int, Int)) -> Bool {
+        public func acceptsI420(y: (Int, Int), u: (Int, Int), v: (Int, Int)) -> Bool {
             luma.covers(count: y.0, stride: y.1) && chroma.covers(count: u.0, stride: u.1) && chroma.covers(count: v.0, stride: v.1)
         }
 
-        func acceptsNV12(strideY: Int, strideUV: Int) -> Bool {
+        public func acceptsNV12(strideY: Int, strideUV: Int) -> Bool {
             strideY >= luma.width && strideUV >= chroma.width * 2 && strideY <= Int32.max && strideUV <= Int32.max
         }
     }
 }
 
-extension CallVideoFrame.Plane {
+public extension CallVideoFrame.Plane {
     func covers(count: Int, stride: Int) -> Bool {
         guard width > 0, height > 0, stride >= width, stride <= Int32.max, count >= width else { return false }
         return (count - width) / stride >= height - 1

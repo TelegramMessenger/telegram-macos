@@ -108,7 +108,7 @@ public final class CallVideoWindow: CallVideo {
     }
 }
 
-extension PlatformWindowState {
+public extension PlatformWindowState {
     var showsCallVideo: Bool { isVisible && !isMinimized }
 }
 

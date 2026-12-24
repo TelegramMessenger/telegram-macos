@@ -1,6 +1,6 @@
 import XCTest
 import PlatformServices
-@testable import CallVideoLayer
+@testable import CallVideoCore
 
 final class CallVideoRendererTests: XCTestCase {
     private let layout = CallVideoFrame.PixelLayout.bgra(.init(width: 3, height: 2))

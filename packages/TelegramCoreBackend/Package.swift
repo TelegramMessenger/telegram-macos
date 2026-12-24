@@ -2,11 +2,33 @@
 
 import PackageDescription
 
-let package = Package(
+let proxyClipboardTargets: [Target] = [
+    .target(name: "ProxyClipboardInput"),
+    .testTarget(name: "ProxyClipboardInputTests", dependencies: ["ProxyClipboardInput"]),
+]
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
+    name: "TelegramCoreBackend",
+    products: [
+        .library(name: "ProxyClipboardInput", targets: ["ProxyClipboardInput"]),
+    ],
+    targets: proxyClipboardTargets
+)
+} else {
+package = Package(
     name: "TelegramCoreBackend",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
+        .library(name: "ProxyClipboardInput", targets: ["ProxyClipboardInput"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -23,10 +45,11 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"),
     ],
-    targets: [
+    targets: proxyClipboardTargets + [
         .target(
             name: "TelegramEngineBackend",
             dependencies: [
+                "ProxyClipboardInput",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
@@ -65,3 +88,4 @@ let package = Package(
         ),
     ]
 )
+}

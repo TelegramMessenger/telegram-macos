@@ -1,10 +1,10 @@
 import Foundation
 
-enum ProxyClipboardInput: Equatable {
+public enum ProxyClipboardInput: Equatable {
     case telegram(String)
     case socks5(host: String, port: Int32, user: String?, password: String?)
 
-    init?(_ clipboard: String) {
+    public init?(_ clipboard: String) {
         guard clipboard.utf8.count <= 8192 else { return nil }
         let text = clipboard.trimmingCharacters(in: .whitespacesAndNewlines)
         let scheme = "socks5://"

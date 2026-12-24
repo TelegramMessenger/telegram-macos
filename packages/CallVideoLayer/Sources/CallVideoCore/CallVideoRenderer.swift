@@ -8,7 +8,7 @@ extension CallVideoFrame {
         case i420(y: [UInt8], strideY: Int, u: [UInt8], strideU: Int, v: [UInt8], strideV: Int)
     }
 
-    var fitsSoftwareRenderer: Bool {
+    public var fitsSoftwareRenderer: Bool {
         switch pixelLayout {
         case let .bgra(size), let .biPlanar(size, _):
             return size.width <= 16_777_216 / size.height

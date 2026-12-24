@@ -30,11 +30,11 @@ open class CallVideo {
     public var firstFrameRendered: (() -> Void)?
     open var isPaused = false
 
-    public internal(set) var videoMetrics: VideoMetrics? {
+    public var videoMetrics: VideoMetrics? {
         didSet { if oldValue != videoMetrics { videoMetricsDidUpdate?(videoMetrics) } }
     }
 
-    func notifyFirstFrameIfReady() {
+    public func notifyFirstFrameIfReady() {
         guard videoMetrics != nil, let handler = firstFrameRendered else { return }
         firstFrameRendered = nil
         handler()
@@ -43,21 +43,23 @@ open class CallVideo {
     public init() {}
 }
 
-extension CallVideoFrame {
+public extension CallVideoFrame {
     var metrics: CallVideo.VideoMetrics {
         CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId, mirrorDirection: mirrorDirection)
     }
 }
 
-struct CallVideoPlayback {
-    var received = false
+public struct CallVideoPlayback {
+    public var received = false
     private var rendered = false
 
-    func wantsFrames(shown: Bool, playing: Bool, optimized: Bool) -> Bool {
+    public init() {}
+
+    public func wantsFrames(shown: Bool, playing: Bool, optimized: Bool) -> Bool {
         !optimized || !received || (shown && playing)
     }
 
-    mutating func shouldRender(shown: Bool, playing: Bool, hasOutput: Bool, optimized: Bool) -> Bool {
+    public mutating func shouldRender(shown: Bool, playing: Bool, hasOutput: Bool, optimized: Bool) -> Bool {
         guard !optimized || (shown && (playing || (!rendered && hasOutput))) else { return false }
         if hasOutput { rendered = true }
         return true

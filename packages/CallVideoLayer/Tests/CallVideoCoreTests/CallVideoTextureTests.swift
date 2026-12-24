@@ -1,5 +1,5 @@
 import XCTest
-@testable import CallVideoLayer
+@testable import CallVideoCore
 
 final class CallVideoTextureTests: XCTestCase {
     private final class Token {

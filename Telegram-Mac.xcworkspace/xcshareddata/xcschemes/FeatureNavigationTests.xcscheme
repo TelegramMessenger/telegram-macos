@@ -16,6 +16,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "LottieRenderHooksTests"
+               BuildableName = "LottieRenderHooksTests"
+               BlueprintName = "LottieRenderHooksTests"
+               ReferencedContainer = "container:packages/FeatureNavigation">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "FeatureNavigationTests"
                BuildableName = "FeatureNavigationTests"
                BlueprintName = "FeatureNavigationTests"

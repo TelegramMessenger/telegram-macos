@@ -28,16 +28,16 @@ public class CallVideoOutput<Texture, Reference> {
         case software(PlatformImage)
     }
 
-    enum Channel { case color, luma, chroma }
+    public enum Channel { case color, luma, chroma }
 
-    static func presentation(for frame: CallVideoFrame, hardware: () -> (layout: TextureLayout, references: [Reference])?,
-                             pixels: () -> CallVideoFrame.Pixels?) -> (layout: TextureLayout, references: [Reference])? {
+    public static func presentation(for frame: CallVideoFrame, hardware: () -> (layout: TextureLayout, references: [Reference])?,
+                                    pixels: () -> CallVideoFrame.Pixels?) -> (layout: TextureLayout, references: [Reference])? {
         if let textures = hardware() { return textures }
         guard frame.fitsSoftwareRenderer, let pixels = pixels(), let image = frame.render(pixels) else { return nil }
         return (.software(image), [])
     }
 
-    static func textures(for frame: CallVideoFrame, make: (CallVideoFrame.Plane, Channel, Int) -> (reference: Reference, texture: Texture)?) -> (layout: TextureLayout, references: [Reference])? {
+    public static func textures(for frame: CallVideoFrame, make: (CallVideoFrame.Plane, Channel, Int) -> (reference: Reference, texture: Texture)?) -> (layout: TextureLayout, references: [Reference])? {
         switch frame.pixelLayout {
         case let .bgra(plane):
             guard let color = make(plane, .color, 0) else { return nil }
@@ -69,7 +69,7 @@ public enum CallVideoTuning {
     public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
 }
 
-final class CallVideoSubscription {
+public final class CallVideoSubscription {
     private final class Token {
         var cancel: (() -> Void)?
         var delivered = false
@@ -77,17 +77,19 @@ final class CallVideoSubscription {
 
     private var active: Token?
 
+    public init() {}
+
     deinit { stop() }
 
-    func stop() {
+    public func stop() {
         let previous = active
         active = nil
         previous?.cancel?()
     }
 
     @discardableResult
-    func start<Frame>(_ subscribe: (@escaping (Frame) -> Void) -> () -> Void,
-                      receive: @escaping (Frame) -> Void) -> Bool {
+    public func start<Frame>(_ subscribe: (@escaping (Frame) -> Void) -> () -> Void,
+                             receive: @escaping (Frame) -> Void) -> Bool {
         guard active == nil else { return false }
         let token = Token()
         active = token
