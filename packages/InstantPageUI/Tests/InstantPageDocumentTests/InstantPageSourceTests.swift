@@ -317,6 +317,11 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertTrue(InstantPageSource(page: page, webPage: webpage).drawn.isEmpty)
     }
 
+    func testTheFirstBlockDecidesWhichArticleALinkOpens() {
+        func link(_ id: Int64) -> InstantPageBlock { .paragraph(.url(text: .plain("link"), url: "https://example.com", webpageId: MediaId(namespace: 1, id: id))) }
+        XCTAssertEqual(source([link(1), link(2)]).links, ["https://example.com": "1:1"])
+    }
+
     func testTheSameImageInAnotherRoleOrAnotherImageIsNotTheSame() {
         let photo = InstantPageDrawnMedia(role: .photo, image: image(1), webpage: webpage)
         XCTAssertTrue(photo.isSame(as: InstantPageDrawnMedia(role: .photo, image: image(1), webpage: webpage)))
