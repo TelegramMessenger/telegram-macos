@@ -102,9 +102,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@fizicore](https://github.com/fizicore) | 235 | Regular | 6 | 3 | 51 |
 | 64 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
 | 65 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 66 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 67 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
-| 68 | [@korolevpavel](https://github.com/korolevpavel) | 206 | Regular | 8 | 0 | 3 |
+| 66 | [@korolevpavel](https://github.com/korolevpavel) | 221 | Regular | 9 | 0 | 3 |
+| 67 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 68 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
 | 69 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 70 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 71 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
