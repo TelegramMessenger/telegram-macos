@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
+import SettingsRules
 import SwiftSignalKit
 import TelegramCore
 
@@ -30,7 +31,7 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     var summary: Signal<Value, NoError> {
-        combineLatest(settings, connection) |> map { ["enabled": .bool($0.enabled), "servers": .int($0.servers.count), "status": .string(Self.name($1))] }
+        combineLatest(settings, connection) |> map { ["enabled": .bool($0.enabled), "servers": .int($0.servers.count), "status": .string(proxyNetworkState($1))] }
     }
 
     func show() {
@@ -71,15 +72,15 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     private func open(_ id: String, _ server: ProxyServerSettings?) {
-        let opened = server.map(ClientProxyDraft.opened)
+        let form = ProxyForm(server)
         do {
-            let page = try app.screen(id, state: opened?.state ?? [:], backend: { [weak self] _ in self }) { [weak self] libraries in
+            let page = try app.screen(id, state: id == "proxy.edit" ? form.state : [:], backend: { [weak self] _ in self }) { [weak self] libraries in
                 libraries.implementAction("navigate.back") { _, _ in self?.back() }
                 libraries.implementAction("ui.shake") { arguments, _ in self?.point(at: arguments.first?.asString ?? "") }
                 libraries.implementAction("ui.alert") { arguments, _ in self?.app.ask(ClientDialog(text: arguments.first?.asString ?? "", single: true)) { _ in } }
             }
-            page.setText("proxy.secret", opened?.secret ?? "")
-            page.setText("proxy.password", opened?.password ?? "")
+            page.setText("proxy.secret", form.secret)
+            page.setText("proxy.password", form.password)
             page.draw { [weak self] name, canvas, rect in self.map { name == "proxyCode" && $0.code.draw($0.link, canvas, rect, badge: false) } ?? false }
             pages.append((page, server))
             _ = page.send("appear")
@@ -91,7 +92,7 @@ final class ClientProxies: LoomAppDataBackend {
 
     private func point(at field: String) {
         guard mistake.isEmpty, let page = pages.last?.screen else { return }
-        mistake = ClientProxyDraft.mistake(field, page.value("kind").asString ?? "")
+        mistake = Self.mistake(field, page.value("kind").asString ?? "")
         _ = page.focus(on: field)
         present()
     }
@@ -117,10 +118,10 @@ final class ClientProxies: LoomAppDataBackend {
     private func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
         case .proxySettings:
-            return settings |> map { ["enabled": .bool($0.enabled), "selectedKind": $0.activeServer.map { .string($0.kind) } ?? .null, "serverCount": .int($0.servers.count), "calls": .bool($0.useForCalls)] }
+            return settings |> map(proxySettingsRecord)
         case .proxyServers: return servers.get()
         case let .proxyPreview(kind, host, port, user, password, _):
-            link = draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? ""
+            link = Self.link(typed(LoomProxyFields(kind, host, port, user, password), ProxyForm.server))
             if !mistake.isEmpty {
                 mistake = ""
                 present()
@@ -136,17 +137,18 @@ final class ClientProxies: LoomAppDataBackend {
             if id.isEmpty || known[id] != nil { open("proxy.edit", known[id]) }
         case let .checkProxy(event, kind, host, port, user, password):
             mistake = ""
-            call.send(event, [draft(LoomProxyFields(kind, host, port, user, password)).verdict(on: pages.last?.server)])
+            call.send(event, [typed(LoomProxyFields(kind, host, port, user, password), ProxyForm(pages.last?.server).check)])
             present()
         case .clearProxySecrets: for key in ["proxy.secret", "proxy.password"] { pages.last?.screen.setText(key, "") }
-        case let .copyProxyLink(kind, host, port, user, password): _ = Screen.copy(draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? "")
+        case let .copyProxyLink(kind, host, port, user, password): _ = Screen.copy(Self.link(typed(LoomProxyFields(kind, host, port, user, password), ProxyForm.server)))
         case .enableProxy: change(.enable)
         case .disableProxy: change(.disable)
         case let .proxyForCalls(on): change(.calls(on))
         case let .connectProxy(id): if let server = known[id] { change(.connect(server)) }
         case let .removeProxy(id): if let server = known[id] { change(.remove(server)) }
         case let .saveProxy(kind, host, port, user, password):
-            if let server = draft(LoomProxyFields(kind, host, port, user, password)).server { change(.save(server, over: pages.last?.server)) { call.send("saved", []) } }
+            let server = typed(LoomProxyFields(kind, host, port, user, password), ProxyForm.server)
+            if !server.isEmpty { change(.save(server, over: pages.last?.server)) { call.send("saved", []) } }
         default: break
         }
     }
@@ -159,9 +161,31 @@ final class ClientProxies: LoomAppDataBackend {
         } |> deliverOnMainQueue).start(next: { _ in done() })
     }
 
-    private func draft(_ fields: LoomProxyFields) -> ClientProxyDraft {
+    private func typed<Answer>(_ fields: LoomProxyFields, _ read: (LoomProxyFields, String, String) -> Answer) -> Answer {
         let page = pages.last?.screen
-        return ClientProxyDraft(fields: fields, secret: page?.text("proxy.secret") ?? "", password: page?.text("proxy.password") ?? "")
+        return read(Self.trimmed(fields, password: page?.text("proxy.password") ?? ""), page?.text("proxy.secret") ?? "", page?.text("proxy.password") ?? "")
+    }
+
+    static func link(_ server: ProxyServerSettings) -> String {
+        guard !server.isEmpty else { return "" }
+        if case .web = server.connection { return server.link }
+        let host = server.host.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~:[]"))) ?? server.host
+        return ProxyServerSettings(host: host, port: server.port, connection: server.connection).link
+    }
+
+    static func trimmed(_ fields: LoomProxyFields, password: String) -> LoomProxyFields {
+        let hasLogin = fields.username?.isEmpty == false || fields.hasPassword && !password.isEmpty
+        return LoomProxyFields(fields.kind, fields.host.trimmingCharacters(in: .whitespaces), fields.port, hasLogin ? fields.username : nil, hasLogin && fields.hasPassword)
+    }
+
+    static func mistake(_ field: String, _ kind: String) -> String {
+        switch (field, kind) {
+        case ("host", "web"): return "ProxySettings.Web.InvalidHost"
+        case ("host", _): return "ProxySettings.Error.Server"
+        case ("port", _): return "ProxySettings.Error.Port"
+        case (_, "web"): return "ProxySettings.Web.InvalidSecret"
+        default: return "ProxySettings.IncorrectSecret"
+        }
     }
 
     private func update(_ plan: ClientProxyPlan) {
@@ -171,24 +195,36 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     private func record(_ server: ProxyServerSettings, _ plan: ClientProxyPlan) -> Value {
-        let id = ids[server] ?? "proxy\(ids.count + 1)", isActive = server == plan.settings.effectiveActiveServer
+        let id = ids[server] ?? "proxy\(ids.count + 1)", status: ProxyServerStatus
         (ids[server], known[id]) = (id, server)
-        var fields: [String: Value] = ["id": .string(id), "kind": .string(server.kind), "host": .string(server.host), "port": .int(Int(server.port)), "address": .string(server.webProxyAddress ?? ""),
-                                       "selected": .bool(server == plan.settings.activeServer), "active": .bool(isActive), "network": isActive ? .string(Self.name(plan.connection)) : .null]
         switch plan.results[server] {
-        case let .works(seconds): (fields["availability"], fields["seconds"]) = ("available", .double(seconds))
-        case .fails: fields["availability"] = "unavailable"
-        case nil: fields["availability"] = "checking"
+        case let .works(seconds): status = .available(seconds)
+        case .fails: status = .notAvailable
+        case nil: status = .checking
         }
-        return .record(LoomRecord(fields))
+        return proxyServerRecord(server, id: id, settings: plan.settings, network: proxyNetworkState(plan.connection), status: status)
     }
+}
 
-    private static func name(_ status: ConnectionStatus) -> String {
-        switch status {
-        case .waitingForNetwork: return "waitingForNetwork"
-        case .connecting: return "connecting"
-        case .updating: return "updating"
-        case .online: return "online"
+enum ClientProxyChange {
+    case enable, disable, calls(Bool), connect(ProxyServerSettings), remove(ProxyServerSettings), save(ProxyServerSettings, over: ProxyServerSettings?)
+
+    func apply(to settings: inout ProxySettings) {
+        switch self {
+        case .enable:
+            settings.activeServer = settings.activeServer ?? settings.servers.first
+            settings.enabled = settings.activeServer != nil
+        case .disable: settings.enabled = false
+        case let .calls(on): settings.useForCalls = on
+        case let .connect(server): (settings.activeServer, settings.enabled) = (server, true)
+        case let .remove(server):
+            settings.servers.removeAll { $0 == server }
+            if settings.activeServer == server { (settings.activeServer, settings.enabled) = (nil, false) }
+        case let .save(server, saved):
+            var seen = Set<ProxyServerSettings>()
+            settings.servers = settings.servers.map { $0 == saved ? server : $0 }.filter { seen.insert($0).inserted }
+            if !seen.contains(server) { settings.servers.append(server) }
+            if saved == nil { (settings.activeServer, settings.enabled) = (server, true) } else if settings.activeServer == saved { settings.activeServer = server }
         }
     }
 }

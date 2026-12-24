@@ -229,6 +229,8 @@ let package = Package(
         module("IdentifiedEquatable"),
         module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
         module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
+        module("SettingsState"),
+        module("SettingsRules", ["LoomCore", "LoomTelegramAPI", "NetworkPrimitives", "Postbox", "SettingsState", "SwiftSignalKit", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
         service("ImageDecodeIsolated", ["PlatformServices"]),
@@ -259,7 +261,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "SettingsRules", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
             swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
@@ -270,7 +272,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

@@ -71,6 +71,7 @@ PORTABLE = {
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
     **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
+    **{name: PACKAGES / "SettingsUI/Sources" / name for name in ("SettingsRules", "SettingsState")},
 }
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"

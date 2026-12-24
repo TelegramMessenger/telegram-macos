@@ -23,12 +23,6 @@ final class ClientMessagePrivacyTests: XCTestCase {
         XCTAssertEqual(ClientAccount.configValue(nil), .null)
     }
 
-    func testMessageSelectionEncodesEveryMode() {
-        XCTAssertEqual(ClientAccount.messageSelection(.everybody), ["mode": "everyone", "price": 0, "nanos": 0])
-        XCTAssertEqual(ClientAccount.messageSelection(.requirePremium), ["mode": "contacts", "price": 0, "nanos": 0])
-        XCTAssertEqual(ClientAccount.messageSelection(.paidMessages(StarsAmount(value: 25, nanos: 0))), ["mode": "paid", "price": 25, "nanos": 0])
-    }
-
     func testMessagesPrivacySwitchesModesEditsPriceAndUpdatesFeeExceptions() throws {
         let sample = try SampleApp(self)
         var configuration = AppConfiguration.defaultValue

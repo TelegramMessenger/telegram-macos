@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
+import SettingsRules
 import SwiftSignalKit
 import TelegramCore
 
@@ -105,7 +106,7 @@ final class ClientEditing {
         func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
         let birthday = cached?.birthday.map { ["day": .int(Int($0.day)), "month": .int(Int($0.month)), "year": $0.year.map { .int(Int($0)) } ?? .null] as Value } ?? .null
         let known: Value = cached.map { ["about": text($0.about), "birthday": birthday, "businessHoursTimeZoneId": .null, "businessLocationAddress": .null] } ?? .null
-        let rule = birthdayRule.map { ["everybody": "enableEveryone", "contacts": "enableContacts", "nobody": "disableEveryone"][ClientRule($0).mode] ?? "" }
+        let rule = birthdayRule.map { ["everybody": "enableEveryone", "contacts": "enableContacts", "nobody": "disableEveryone"][PrivacyRule($0).mode.rawValue] ?? "" }
         return ["firstName": text(user.firstName), "lastName": text(user.lastName), "cachedProfile": known, "defaultAboutLimit": .int(Int(limits.plain.maxAboutLength)), "premiumAboutLimit": .int(Int(limits.premium.maxAboutLength)),
                 "premium": .bool(user.isPremium), "birthdayPrivacy": text(rule), "username": text(user.addressName), "usernames": .list(user.usernames.map { ["username": .string($0.username), "isActive": .bool($0.isActive)] }),
                 "phone": text(user.phone), "channel": .null, "avatar": .string(avatar), "nameColors": [], "uploadProgress": .null, "uploadStage": .null, "uploadImage": .null]

@@ -3,6 +3,7 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
+import SettingsRules
 import SwiftSignalKit
 import TelegramCore
 
@@ -175,7 +176,7 @@ final class ClientAccount: LoomAppDataBackend {
             if case .disabled = recent { suggestions = false }
             return [
                 "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": false, "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
-                "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
+                "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(\.loomRecord) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
         }
@@ -205,26 +206,6 @@ final class ClientAccount: LoomAppDataBackend {
             return .record(LoomRecord(fields))
         default: return .null
         }
-    }
-
-    static func messageSelection(_ privacy: GlobalPrivacySettings.NonContactChatsPrivacy) -> Value {
-        switch privacy {
-        case .everybody: return ["mode": "everyone", "price": 0, "nanos": 0]
-        case .requirePremium: return ["mode": "contacts", "price": 0, "nanos": 0]
-        case let .paidMessages(amount): return ["mode": "paid", "price": .int(Int(amount.value)), "nanos": .int(Int(amount.nanos))]
-        }
-    }
-
-    private static func users(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value { .list(peers.values.map { .int($0.userCount) }) }
-
-    private static func record(_ privacy: AccountPrivacySettings) -> Value {
-        var fields: [String: Value] = ["messageAutoremoveTimeout": privacy.messageAutoremoveTimeout.map { .int(Int($0)) } ?? .null, "accountRemovalTimeout": .int(Int(privacy.accountRemovalTimeout))]
-        for (name, rule) in ClientRuleDraft.rules {
-            let parts = ClientRule(privacy[keyPath: rule.path])
-            fields[name] = ["mode": .string(parts.mode), "allowed": users(parts.allowed), "denied": users(parts.denied), "premium": .bool(parts.premium)]
-        }
-        fields["messages"] = messageSelection(privacy.globalSettings.nonContactChatsPrivacy)
-        return .record(LoomRecord(fields))
     }
 
     private func blockedPeers() -> Signal<Value, NoError> {
@@ -448,7 +429,7 @@ final class ClientAccount: LoomAppDataBackend {
             pages?.open("settings.autoremove")
         case "messages":
             rules.openFeeExceptions(settings)
-            pages?.open("settings.privacy.messages", ["initial": ["selection": Self.messageSelection(settings.globalSettings.nonContactChatsPrivacy), "exceptionCounts": Self.users(rules.feePeers)]])
+            pages?.open("settings.privacy.messages", ["initial": ["selection": settings.globalSettings.nonContactChatsPrivacy.loomSelection, "exceptionCounts": selectivePrivacyPeerUsers(rules.feePeers)]])
         default:
             guard rules.open(kind, settings) else { return Log.note("no page: \(kind)") }
             pages?.open("settings.privacy.selective")
@@ -469,38 +450,8 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func save(_ selection: LoomRecord) {
         guard let draft = rules.draft, let global = known?.globalSettings else { return }
-        for update in draft.changes(selection, now: global) {
-            change { $0.apply(update) }
-            switch update {
-            case let .rule(rule, settings): let _ = engine.privacy.updateSelectiveAccountPrivacySettings(type: rule.type, settings: settings).start()
-            case let .discovery(on): let _ = engine.privacy.updatePhoneNumberDiscovery(value: on).start()
-            case let .global(settings): let _ = engine.privacy.updateGlobalPrivacySettings(settings: settings).start()
-            }
-        }
-    }
-}
-
-struct ClientRule {
-    var mode = "everybody"
-    var allowed: [PeerId: SelectivePrivacyPeer] = [:]
-    var denied: [PeerId: SelectivePrivacyPeer] = [:]
-    var premium = false
-    var bots = false
-    var friends = false
-
-    init(_ settings: SelectivePrivacySettings) {
-        switch settings {
-        case let .enableEveryone(excluded): denied = excluded
-        case let .enableContacts(included, excluded, premium, bots): (mode, allowed, denied, self.premium, self.bots) = ("contacts", included, excluded, premium, bots)
-        case let .disableEveryone(included, friends, premium, bots): (mode, allowed, self.friends, self.premium, self.bots) = ("nobody", included, friends, premium, bots)
-        }
-    }
-
-    func settings(_ mode: String) -> SelectivePrivacySettings {
-        switch mode {
-        case "contacts": return .enableContacts(enableFor: allowed, disableFor: denied, enableForPremium: premium, enableForBots: bots)
-        case "nobody": return .disableEveryone(enableFor: allowed, enableForCloseFriends: friends, enableForPremium: premium, enableForBots: bots)
-        default: return .enableEveryone(disableFor: denied)
-        }
+        let changes = draft.changes(selection, now: global), kind = draft.input.kind
+        change { $0.apply(changes, to: kind) }
+        changes.send(kind, to: engine.privacy)
     }
 }

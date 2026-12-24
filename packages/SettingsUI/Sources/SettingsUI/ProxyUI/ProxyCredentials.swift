@@ -3,64 +3,13 @@ import LoomTelegramAPI
 import LoomAppKit
 import TelegramCore
 import SwiftSignalKit
-import NetworkPrimitives
 import TelegramTheme
 import InputDataUI
 import TelegramHelpers
 import LoomCore
+import SettingsRules
 import SettingsState
 import LoomUI
-
-extension ProxyServerSettings {
-    func withHexedStringData() -> ProxyServerSettings {
-        switch self.connection {
-        case let .mtp(secret):
-            let data = MTProxySecret.parseData(secret)?.serializeToString().data(using: .utf8) ?? Data()
-            return ProxyServerSettings(host: host, port: port, connection: .mtp(secret: data))
-        case let .web(secret, path):
-            let address = path.isEmpty ? host : "\(host)/\(path)"
-            return ProxyServerSettings(host: address, port: 443, connection: .web(secret: webProxySecretString(secret).data(using: .utf8) ?? Data(), path: ""))
-        default:
-            return self
-        }
-    }
-
-    func withDataHextString() -> ProxyServerSettings {
-        switch self.connection {
-        case let .mtp(secret):
-            let data = MTProxySecret.parse(String(data: secret, encoding: .utf8) ?? "")?.serialize() ?? Data()
-            return ProxyServerSettings(host: host, port: port, connection: .mtp(secret: data))
-        case let .web(secret, _):
-            let data = parseWebProxySecret(String(data: secret, encoding: .utf8) ?? "") ?? Data()
-            let address = canonicalWebProxyAddress(host)
-            return ProxyServerSettings(host: address?.host ?? host, port: 443, connection: .web(secret: data, path: address?.path ?? ""))
-        default:
-            return self
-        }
-    }
-
-    var loomKind: String { ProxyType(connection).rawValue }
-
-    var loomId: String { "\(loomKind):\(host):\(port):\(withHexedStringData().link)" }
-}
-
-extension ProxyType {
-    init(_ connection: ProxyServerConnection) {
-        self = switch connection {
-        case .socks5: .socks5
-        case .mtp: .mtp
-        case .web: .web
-        }
-    }
-
-    func connection(secret: String = "", username: String? = nil, password: String? = nil) -> ProxyServerConnection {
-        switch self {
-        case .socks5: .socks5(username: username, password: password)
-        case .mtp: .mtp(secret: secret.data(using: .utf8) ?? Data())
-        case .web: .web(secret: secret.data(using: .utf8) ?? Data(), path: "")
-        }
-    }
-}
 
 final class ProxyConnections: LoomBoundLibrary {
     let network: Network
@@ -84,46 +33,6 @@ final class ProxyConnections: LoomBoundLibrary {
         byKey[key] = id
         return id
     }
-}
-
-private func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?) -> Value {
-    let availability: Value
-    var seconds = Value.null
-    switch status {
-    case .checking?: availability = .string("checking")
-    case .notAvailable?: availability = .string("unavailable")
-    case let .available(value)?:
-        availability = .string("available")
-        seconds = .double(value)
-    case nil: availability = .null
-    }
-    let active = server == settings.effectiveActiveServer
-    return .record([
-        "id": .string(id), "kind": .string(server.loomKind), "host": .string(server.host),
-        "port": .int(Int(server.port)), "address": .string(server.webProxyAddress ?? ""), "availability": availability, "seconds": seconds,
-        "selected": .bool(server == settings.activeServer), "active": .bool(active), "network": active ? .string(network) : .null,
-    ])
-}
-
-private func proxyNetworkState(_ connection: ConnectionStatus) -> String {
-    switch connection {
-    case .connecting: return "connecting"
-    case .waitingForNetwork: return "waitingForNetwork"
-    case .online: return "online"
-    case .updating: return "updating"
-    }
-}
-
-private func proxySettingsRecord(_ settings: ProxySettings) -> Value {
-    return .record([
-        "enabled": .bool(settings.enabled), "selectedKind": settings.activeServer.map { .string($0.loomKind) } ?? .null,
-        "serverCount": .int(settings.servers.count), "calls": .bool(settings.useForCalls),
-    ])
-}
-
-private func proxyServer(kind: String, host: String, port: String, secret: String, username: String?, password: String?) -> ProxyServerSettings {
-    let type = ProxyType(rawValue: kind) ?? .socks5
-    return ProxyServerSettings(host: host, port: type.port(port), connection: type.connection(secret: secret, username: username, password: password))
 }
 
 private final class ProxyCredential {
@@ -151,46 +60,22 @@ private final class ProxyCredential {
 
 final class ProxyEditorDraft: LoomBoundLibrary {
     let settings: ProxyServerSettings?
-    let state: [String: Value]
+    private let form: ProxyForm
     private let secret, password: ProxyCredential
-    private let original: String
     private var qr = ProxyPreview()
     private weak var view: LoomView?
     private var refresh: (() -> Void)?
     private var generation = 0
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state.merge(state) { $1 }
+        screen.state.merge(form.state) { $1 }
         screen.images = makeProxyQRImages(draft: self)
     }
 
     init?(_ arguments: LoomScreenArguments) {
         settings = arguments.native("settings")
-        let new = (settings ?? arguments.native("prefill"))?.withHexedStringData() ?? ProxyServerSettings(host: "", port: 0, connection: ProxyType.socks5.connection())
-        var secretText = ""
-        var username: String?
-        var passwordText: String?
-        switch new.connection {
-        case let .mtp(data), let .web(data, _):
-            secretText = String(data: data, encoding: .utf8) ?? ""
-        case let .socks5(user, pass):
-            username = user
-            passwordText = pass
-        }
-        let kind = new.loomKind
-        let port = new.port > 0 ? "\(new.port)" : ""
-        let originalServer = proxyServer(kind: kind, host: new.host, port: port, secret: secretText, username: username, password: passwordText).withDataHextString()
-        secret = ProxyCredential(secretText)
-        password = ProxyCredential(passwordText ?? "")
-        original = settings == nil || originalServer.isEmpty ? "" : originalServer.link
-        state = [
-            "savedKind": settings.map { .string($0.loomKind) } ?? .null,
-            "kind": .string(kind),
-            "host": .string(new.host),
-            "port": .string(port),
-            "username": username.map(Value.string) ?? .null,
-            "hasPassword": .bool(passwordText != nil),
-        ]
+        form = ProxyForm(settings, prefill: arguments.native("prefill"))
+        (secret, password) = (ProxyCredential(form.secret), ProxyCredential(form.password))
     }
 
     func clearSecrets() {
@@ -199,14 +84,9 @@ final class ProxyEditorDraft: LoomBoundLibrary {
         password.clear()
     }
 
-    func server(_ fields: LoomProxyFields) -> ProxyServerSettings {
-        proxyServer(kind: fields.kind, host: fields.host, port: fields.port, secret: secret.text, username: fields.username, password: fields.hasPassword ? password.text : nil)
-    }
-
-    func link(_ args: LoomProxyFields) -> String {
-        let server = self.server(args).withDataHextString()
-        return server.isEmpty ? "" : server.link
-    }
+    func server(_ fields: LoomProxyFields) -> ProxyServerSettings { ProxyForm.server(fields, secret: secret.text, password: password.text) }
+    func link(_ fields: LoomProxyFields) -> String { ProxyForm.link(fields, secret: secret.text, password: password.text) }
+    func check(_ fields: LoomProxyFields) -> Value { form.check(fields, secret: secret.text, password: password.text) }
 
     func start(view: LoomView?, args: LoomProxyFields, update: @escaping (Value) -> Void) -> () -> Void {
         if let view = view, view !== self.view {
@@ -229,33 +109,6 @@ final class ProxyEditorDraft: LoomBoundLibrary {
     }
 
     func imageLink(_ name: String) -> String? { qr.link(for: name) }
-
-    func check(_ args: LoomProxyFields) -> Value {
-        let current = server(args)
-        let converted = current.withDataHextString()
-        var fields: [String: Value] = ["kind": .string(current.loomKind), "host": .string(current.host), "port": .int(Int(current.port))]
-        switch current.connection {
-        case let .mtp(secret):
-            fields["secretEmpty"] = .bool(secret.isEmpty)
-        case let .web(secret, _):
-            fields["secretParsed"] = .bool(parseWebProxySecret(String(data: secret, encoding: .utf8) ?? "") != nil)
-            fields["addressParsed"] = .bool(canonicalWebProxyAddress(current.host) != nil)
-        case let .socks5(_, password):
-            fields["passwordEmpty"] = .bool(password?.isEmpty ?? true)
-        }
-        switch converted.connection {
-        case let .mtp(secret):
-            fields["convertedSecretValid"] = .bool(!secret.isEmpty)
-        case let .web(secret, _):
-            fields["convertedAddressValid"] = .bool(converted.webProxyAddress.flatMap(canonicalWebProxyAddress) != nil)
-            fields["convertedSecretValid"] = .bool(parseWebProxySecret(webProxySecretString(secret)) != nil)
-        case .socks5:
-            break
-        }
-        let link = converted.isEmpty ? "" : converted.link
-        fields["changed"] = .bool(link != original)
-        return .record(fields)
-    }
 }
 
 func makeProxyQRImages(draft: ProxyEditorDraft) -> LoomImageSource {
@@ -311,6 +164,6 @@ public enum ProxyLoomScreens {
     public static func link(_ call: LoomCall, fields: LoomProxyFields) -> String? { editor(call)?.link(fields) }
     public static func draft(_ call: LoomCall, fields: LoomProxyFields) -> (ProxyServerSettings?, ProxyServerSettings)? {
         guard let draft = editor(call) else { return nil }
-        return (draft.settings, draft.server(fields).withDataHextString())
+        return (draft.settings, draft.server(fields))
     }
 }

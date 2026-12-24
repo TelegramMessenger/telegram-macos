@@ -120,6 +120,7 @@
   "StatisticsUI -> ChatModeTypes": "Monetization screens open chats and ad info with the shared chat mode types.",
   "SettingsUI -> HiddenChats": "Hidden space settings list and unlock hidden chats.",
   "SettingsUI -> HiddenSpace": "Hidden space settings derive and check the passphrase key.",
+  "SettingsRules -> LoomTelegramAPI": "Reads and checks the typed fields of the proxy form, for the Mac app and the portable client.",
   "SettingsUI -> HostedRows": "Profile color settings preview hosted chat rows.",
   "StarsUI -> Stripe": "Checkout tokenizes cards with Stripe.",
   "FeatureScreensUI -> ChatHistoryModel": "Renders channel event log message entries in ChannelAdminUI.",
