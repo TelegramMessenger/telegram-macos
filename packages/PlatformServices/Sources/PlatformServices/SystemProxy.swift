@@ -37,13 +37,38 @@ public struct SystemProxySettings: Equatable, Sendable {
 public protocol PlatformSystemProxy: Sendable {
     func currentSettings() -> SystemProxySettings
     func resolve(for url: URL) -> SystemProxyResolution
+    func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void)
 }
 
 public extension PlatformSystemProxy {
+    func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
+        completion(resolve(for: url))
+    }
+
     func resolve(host: String, port: UInt16 = 443, scheme: String = "https") -> SystemProxyResolution {
+        guard let url = Self.makeURL(host: host, port: port, scheme: scheme) else {
+            return .direct
+        }
+        return resolve(for: url)
+    }
+
+    func resolve(
+        host: String,
+        port: UInt16 = 443,
+        scheme: String = "https",
+        completion: @escaping @Sendable (SystemProxyResolution) -> Void
+    ) {
+        guard let url = Self.makeURL(host: host, port: port, scheme: scheme) else {
+            completion(.direct)
+            return
+        }
+        resolve(for: url, completion: completion)
+    }
+
+    private static func makeURL(host: String, port: UInt16, scheme: String) -> URL? {
         let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedHost.isEmpty else {
-            return .direct
+            return nil
         }
         let formattedHost: String
         if trimmedHost.contains(":") && !trimmedHost.hasPrefix("[") {
@@ -51,10 +76,7 @@ public extension PlatformSystemProxy {
         } else {
             formattedHost = trimmedHost
         }
-        guard let url = URL(string: "\(scheme)://\(formattedHost):\(port)/") else {
-            return .direct
-        }
-        return resolve(for: url)
+        return URL(string: "\(scheme)://\(formattedHost):\(port)/")
     }
 }
 
@@ -67,5 +89,9 @@ public struct NoopSystemProxy: PlatformSystemProxy, Sendable {
 
     public func resolve(for url: URL) -> SystemProxyResolution {
         .direct
+    }
+
+    public func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
+        completion(.direct)
     }
 }

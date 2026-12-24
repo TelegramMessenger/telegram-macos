@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import PlatformServices
 #if os(Windows)
@@ -30,9 +31,17 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
     public static let system = WindowsSystemProxy(host: makeSystemHost())
 
     private let host: any WindowsSystemProxyHost
+    private let queue: DispatchQueue
 
-    public init(host: any WindowsSystemProxyHost) {
+    public init(
+        host: any WindowsSystemProxyHost,
+        queue: DispatchQueue = DispatchQueue(
+            label: "org.telegram.WindowsSystemProxy",
+            qos: .utility
+        )
+    ) {
         self.host = host
+        self.queue = queue
     }
 
     public func currentSettings() -> SystemProxySettings {
@@ -83,6 +92,15 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         )
     }
 
+    public func resolve(
+        for url: URL,
+        completion: @escaping @Sendable (SystemProxyResolution) -> Void
+    ) {
+        queue.async { [self] in
+            completion(self.resolve(for: url))
+        }
+    }
+
     private static func resolve(
         url: URL,
         proxy: String?,
@@ -96,8 +114,6 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         }
         return parseProxyString(proxy)
     }
-
-    // MARK: - Proxy & PAC String Parsing
 
     public static func parseProxyString(_ raw: String) -> SystemProxyResolution {
         for rawEntry in raw.split(separator: ";") {
@@ -119,7 +135,6 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                 continue
             }
 
-            // Plain HTTP/HTTPS and SOCKS4 directives are out of scope.
             if directive == "PROXY"
                 || directive == "HTTP"
                 || directive == "HTTPS"
@@ -128,8 +143,6 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                 continue
             }
 
-            // WinHTTP proxy list segment (space-separated tokens, scheme=host:port,
-            // socks5://host:port, or bare host:port).
             for token in tokens {
                 if token.uppercased() == "DIRECT" {
                     return .direct
@@ -145,7 +158,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
                     continue
                 }
 
-                if let endpoint = parseEndpoint(token) {
+                if token.contains("://"), let endpoint = parseEndpoint(token) {
                     return .socks5(endpoint)
                 }
             }
@@ -206,8 +219,6 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         }
         return SystemProxyEndpoint(host: host, port: port)
     }
-
-    // MARK: - Bypass Matching
 
     public static func shouldBypass(url: URL, bypassList: String?) -> Bool {
         guard let bypassList = bypassList?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -401,9 +412,9 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             return nil
         }
         defer {
-            if let ptr = config.lpszAutoConfigUrl { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
-            if let ptr = config.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
-            if let ptr = config.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+            if let ptr = config.lpszAutoConfigUrl { _ = GlobalFree(ptr) }
+            if let ptr = config.lpszProxy { _ = GlobalFree(ptr) }
+            if let ptr = config.lpszProxyBypass { _ = GlobalFree(ptr) }
         }
         return SystemProxySettings(
             autoDetect: config.fAutoDetect.boolValue,
@@ -418,10 +429,9 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
         autoDetect: Bool,
         autoConfigURL: String?
     ) -> WindowsWinHTTPProxyResult? {
-        let userAgent = Array("Telegram".utf16) + [0]
-        guard let session = userAgent.withUnsafeBufferPointer({ buffer in
+        guard let session = "Telegram".withCString(encodedAs: UTF16.self, { userAgent in
             WinHttpOpen(
-                buffer.baseAddress,
+                userAgent,
                 DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY),
                 nil,
                 nil,
@@ -441,7 +451,6 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             return result
         }
 
-        // If WPAD failed while an explicit PAC URL is also configured, retry PAC URL alone.
         if autoDetect, let autoConfigURL {
             return queryAutoProxy(
                 session: session,
@@ -459,8 +468,8 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             return nil
         }
         defer {
-            if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
-            if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+            if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(ptr) }
+            if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(ptr) }
         }
         if proxyInfo.dwAccessType == DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY) {
             return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
@@ -480,10 +489,8 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
         guard autoDetect || autoConfigURL != nil else {
             return nil
         }
-        let urlUTF16 = Array(url.utf16) + [0]
-        let pacUTF16 = autoConfigURL.map { Array($0.utf16) + [0] }
 
-        return urlUTF16.withUnsafeBufferPointer { urlBuffer in
+        return url.withCString(encodedAs: UTF16.self) { urlPointer in
             let invoke: (UnsafePointer<WCHAR>?) -> WindowsWinHTTPProxyResult? = { pacPointer in
                 var options = WINHTTP_AUTOPROXY_OPTIONS()
                 var flags: DWORD = 0
@@ -498,21 +505,20 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                     options.lpszAutoConfigUrl = pacPointer
                 }
                 options.dwFlags = flags
-                // Never auto-send NTLM/Negotiate credentials to WPAD/PAC servers.
                 options.fAutoLogonIfChallenged = false
 
                 var proxyInfo = WINHTTP_PROXY_INFO()
                 guard WinHttpGetProxyForUrl(
                     session,
-                    urlBuffer.baseAddress,
+                    urlPointer,
                     &options,
                     &proxyInfo
                 ).boolValue else {
                     return nil
                 }
                 defer {
-                    if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
-                    if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+                    if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(ptr) }
+                    if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(ptr) }
                 }
 
                 if proxyInfo.dwAccessType == DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY) {
@@ -524,9 +530,9 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                 )
             }
 
-            if let pacUTF16 {
-                return pacUTF16.withUnsafeBufferPointer { pacBuffer in
-                    invoke(pacBuffer.baseAddress)
+            if let autoConfigURL {
+                return autoConfigURL.withCString(encodedAs: UTF16.self) { pacPointer in
+                    invoke(pacPointer)
                 }
             }
             return invoke(nil)

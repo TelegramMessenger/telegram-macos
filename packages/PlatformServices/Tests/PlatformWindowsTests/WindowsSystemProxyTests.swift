@@ -1,7 +1,30 @@
+import Dispatch
 import Foundation
 import PlatformServices
 import PlatformWindows
 import XCTest
+
+private final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: Value
+
+    init(_ value: Value) {
+        _value = value
+    }
+
+    var value: Value {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _value
+        }
+        set {
+            lock.lock()
+            _value = newValue
+            lock.unlock()
+        }
+    }
+}
 
 private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @unchecked Sendable {
     struct AutoProxyCall: Equatable, Sendable {
@@ -98,9 +121,13 @@ final class WindowsSystemProxyTests: XCTestCase {
         )
     }
 
-    func testSocks5URLAndBareHostPortAndIPv6Parsing() {
+    func testExplicitSocksFormatsAndIPv6Parsing() {
         XCTAssertEqual(
             WindowsSystemProxy.parseProxyString("socks5://127.0.0.1:1080"),
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("socks://127.0.0.1:1080"),
             .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
         )
         XCTAssertEqual(
@@ -108,31 +135,49 @@ final class WindowsSystemProxyTests: XCTestCase {
             .socks5(SystemProxyEndpoint(host: "::1", port: 1080))
         )
         XCTAssertEqual(
-            WindowsSystemProxy.parseProxyString("127.0.0.1:1080"),
-            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
-        )
-        XCTAssertEqual(
-            WindowsSystemProxy.parseProxyString("[::1]:1080"),
-            .socks5(SystemProxyEndpoint(host: "::1", port: 1080))
-        )
-        XCTAssertEqual(
             WindowsSystemProxy.parseProxyString("SOCKS [2001:db8::1]:9050"),
             .socks5(SystemProxyEndpoint(host: "2001:db8::1", port: 9050))
         )
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("SOCKS5 [::1]:1080"),
+            .socks5(SystemProxyEndpoint(host: "::1", port: 1080))
+        )
     }
 
-    func testPlainHTTPProxiesAreIgnored() {
+    func testPlainHostPortAndHTTPProxiesAreIgnored() {
+        XCTAssertEqual(WindowsSystemProxy.parseProxyString("10.0.0.1:8080"), .direct)
+        XCTAssertEqual(WindowsSystemProxy.parseProxyString("127.0.0.1:1080"), .direct)
+        XCTAssertEqual(WindowsSystemProxy.parseProxyString("[::1]:1080"), .direct)
         XCTAssertEqual(WindowsSystemProxy.parseProxyString("http=10.0.0.1:8080;https=10.0.0.1:8443"), .direct)
         XCTAssertEqual(WindowsSystemProxy.parseProxyString("http://10.0.0.1:8080"), .direct)
         XCTAssertEqual(WindowsSystemProxy.parseProxyString("PROXY 10.0.0.1:8080"), .direct)
         XCTAssertEqual(WindowsSystemProxy.parseProxyString("SOCKS4 127.0.0.1:1080"), .direct)
     }
 
-    func testPACDirectiveOrderAndFallthrough() {
+    func testPlainHostPortAndProxyEntriesSkippedInFavorOfLaterSocks() {
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("10.0.0.1:8080; socks=127.0.0.1:1080"),
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("10.0.0.1:8080 socks=127.0.0.1:1080"),
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("10.0.0.1:8080; socks5://127.0.0.1:1080"),
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
         XCTAssertEqual(
             WindowsSystemProxy.parseProxyString("PROXY 10.0.0.1:8080; SOCKS5 127.0.0.1:1080; DIRECT"),
             .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
         )
+        XCTAssertEqual(
+            WindowsSystemProxy.parseProxyString("PROXY 10.0.0.1:8080; SOCKS 127.0.0.1:1080"),
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
+    }
+
+    func testPACDirectiveOrderAndFallthrough() {
         XCTAssertEqual(
             WindowsSystemProxy.parseProxyString("DIRECT; SOCKS5 127.0.0.1:1080"),
             .direct
@@ -249,21 +294,81 @@ final class WindowsSystemProxyTests: XCTestCase {
         let proxy = WindowsSystemProxy(host: host)
         let expected = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
 
-        // <local> matches unqualified hosts and IPv6 loopback, but NOT global IPv6 DCs.
         XCTAssertEqual(proxy.resolve(host: "localhost"), .direct)
         XCTAssertEqual(proxy.resolve(host: "intranet"), .direct)
         XCTAssertEqual(proxy.resolve(host: "::1"), .direct)
         XCTAssertEqual(proxy.resolve(host: "2001:67c:4e8:f002::a"), expected)
 
-        // Wildcard subdomain and IP prefix matching.
         XCTAssertEqual(proxy.resolve(host: "api.corp.example.com"), .direct)
         XCTAssertEqual(proxy.resolve(host: "corp.example.com"), expected)
         XCTAssertEqual(proxy.resolve(host: "10.0.1.5"), .direct)
         XCTAssertEqual(proxy.resolve(host: "149.154.167.50"), expected)
 
-        // Port-scoped bypass rule.
         XCTAssertEqual(proxy.resolve(host: "example.org", port: 8443), .direct)
         XCTAssertEqual(proxy.resolve(host: "example.org", port: 443), expected)
+    }
+
+    func testAsyncResolveRunsOffCallingThreadAndDeliversSocks5AndDirect() {
+        let callingThreadID = ObjectIdentifier(Thread.current)
+        let workerThreadID = LockedBox<ObjectIdentifier?>(nil)
+        let completionThreadID = LockedBox<ObjectIdentifier?>(nil)
+        let socksResult = LockedBox<SystemProxyResolution?>(nil)
+        let entered = DispatchSemaphore(value: 0)
+        let gate = DispatchSemaphore(value: 0)
+
+        let socksHost = FakeWindowsSystemProxyHost(
+            currentUserConfig: SystemProxySettings(
+                autoDetect: true,
+                autoConfigURL: "https://corp.example.com/proxy.pac"
+            ),
+            autoProxy: { _, _, _ in
+                workerThreadID.value = ObjectIdentifier(Thread.current)
+                entered.signal()
+                gate.wait()
+                return WindowsWinHTTPProxyResult(proxy: "SOCKS5 127.0.0.1:1080")
+            }
+        )
+        let socksProxy = WindowsSystemProxy(host: socksHost)
+        let socksExpectation = expectation(description: "socks5")
+
+        socksProxy.resolve(for: telegramURL) { resolution in
+            completionThreadID.value = ObjectIdentifier(Thread.current)
+            socksResult.value = resolution
+            socksExpectation.fulfill()
+        }
+
+        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success)
+        gate.signal()
+        wait(for: [socksExpectation], timeout: 2)
+
+        XCTAssertEqual(
+            socksResult.value,
+            .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
+        )
+        XCTAssertNotNil(workerThreadID.value)
+        XCTAssertNotEqual(workerThreadID.value, callingThreadID)
+        XCTAssertNotNil(completionThreadID.value)
+        XCTAssertNotEqual(completionThreadID.value, callingThreadID)
+
+        let directThreadID = LockedBox<ObjectIdentifier?>(nil)
+        let directResult = LockedBox<SystemProxyResolution?>(nil)
+        let directHost = FakeWindowsSystemProxyHost(
+            currentUserConfig: SystemProxySettings(proxy: "PROXY 10.0.0.1:8080")
+        )
+        let directProxy = WindowsSystemProxy(host: directHost)
+        let directExpectation = expectation(description: "direct")
+
+        directProxy.resolve(for: telegramURL) { resolution in
+            directThreadID.value = ObjectIdentifier(Thread.current)
+            directResult.value = resolution
+            directExpectation.fulfill()
+        }
+
+        wait(for: [directExpectation], timeout: 2)
+
+        XCTAssertEqual(directResult.value, .direct)
+        XCTAssertNotNil(directThreadID.value)
+        XCTAssertNotEqual(directThreadID.value, callingThreadID)
     }
 
     func testNoopSystemProxyAlwaysDirect() {
@@ -271,5 +376,14 @@ final class WindowsSystemProxyTests: XCTestCase {
         XCTAssertEqual(noop.currentSettings(), SystemProxySettings())
         XCTAssertEqual(noop.resolve(for: telegramURL), .direct)
         XCTAssertEqual(noop.resolve(host: "149.154.167.50", port: 443), .direct)
+
+        let asyncResult = LockedBox<SystemProxyResolution?>(nil)
+        let asyncExpectation = expectation(description: "noop")
+        noop.resolve(for: telegramURL) { resolution in
+            asyncResult.value = resolution
+            asyncExpectation.fulfill()
+        }
+        wait(for: [asyncExpectation], timeout: 2)
+        XCTAssertEqual(asyncResult.value, .direct)
     }
 }
