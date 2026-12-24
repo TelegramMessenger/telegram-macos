@@ -179,6 +179,26 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
     }
 
+    func testAChangeAfterTheColorPickerClosesHasItsOwnUndoStep() throws {
+        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let shape = EditImageCanvasEntity(id: 3, content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.1, size: CGSize(width: 100, height: 100))),
+            position: CGPoint(x: 400, y: 300), referenceSize: CGSize(width: 800, height: 600))
+        let session = canvasFixture(image, [shape])
+        session.updateState(false) { $0.selectedEntityId = shape.id }
+        let red = EditImageCanvasColor(red: 1, green: 0, blue: 0, alpha: 1)
+        session.showColorPicker()
+        session.selectColor(EditImageCanvasColor(red: 0, green: 0, blue: 1, alpha: 1), final: false)
+        session.selectColor(red, final: false)
+        session.hideColorPicker()
+        XCTAssertEqual(session.state.undo.count, 1)
+        session.selectColor(EditImageCanvasColor(red: 0, green: 1, blue: 0, alpha: 1), final: true)
+        XCTAssertEqual(session.state.undo.count, 2)
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertEqual(session.state.entity(shape.id)?.color, red)
+        session.restoreHistory(from: \.undo, to: \.redo)
+        XCTAssertEqual(session.state.entity(shape.id)?.color, .white)
+    }
+
     func testCanvasGesturesKeepTheirThresholdsAndUndoSteps() throws {
         let image = try XCTUnwrap(bitmap(800, 600).makeImage())
         let reference = CGSize(width: 800, height: 600)
