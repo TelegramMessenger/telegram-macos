@@ -21,6 +21,7 @@ final class WebAppPermissionsStateTests: XCTestCase {
     }
 
     override func tearDown() {
+        if let box = postbox?.mediaBox { for storage in [box.storageBox, box.cacheStorageBox] { _ = outcome(storage.totalSize() |> take(1)) } }
         postbox = nil
         let folder = self.folder!
         Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) }
