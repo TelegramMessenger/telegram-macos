@@ -189,10 +189,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 150 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 22 | Newcomer | 5 | 0 | – |
 | 151 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 152 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
-| 153 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
-| 154 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
-| 155 | [@Ratiug-99](https://github.com/Ratiug-99) | 15 | Newcomer | 1 | 0 | – |
-| 156 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 15 | Newcomer | 1 | 0 | – |
+| 153 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 18 | Newcomer | 2 | 0 | – |
+| 154 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 155 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
+| 156 | [@Ratiug-99](https://github.com/Ratiug-99) | 15 | Newcomer | 1 | 0 | – |
 | 157 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 158 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 159 | [@muurakami](https://github.com/muurakami) | 13 | Newcomer | 2 | 0 | – |
