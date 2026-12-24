@@ -108,8 +108,8 @@ typedef struct {
 typedef struct {
     MDMediaTiming timing;
     double duration;
-    int32_t width;
-    int32_t height;
+    double width;
+    double height;
     double frameRate;
 } MDMediaFacts;
 

@@ -94,6 +94,28 @@ final class MediaDecodeProcessTests: XCTestCase {
         return try value { client.firstFrame(input: ClipInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, maximumSize: size, completion: $0) }.get()
     }
 
+    private static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
+        var data = movie
+        func write(_ values: [Int32], _ offset: Int, after name: String) {
+            let start = data.range(of: Data(name.utf8))!.upperBound + offset
+            data.replaceSubrange(start ..< start + values.count * 4, with: values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
+        }
+        let values = matrix.map { Int32($0 * 65536) }
+        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, pixels[0] * 16 * 65536 / pixels[1], 8 * 65536], 40, after: "tkhd")
+        write(pixels, 0, after: "pasp")
+        return data
+    }
+
+    private func facts(_ movie: Data, timing: Bool, in service: IsolatedService) throws -> MediaDecodeReply {
+        let probe = MediaDecodePortableCommand.probe(stream: 1, size: Int64(movie.count), timing: timing)
+        var reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(probe.kind.id, payload: probe.data, timeout: 10)))).reply
+        while reply.status == .waiting, let need = reply.need {
+            let supply = MediaDecodeCommand.supply(stream: 1, offset: need.offset, bytes: movie.dropFirst(Int(need.offset)).prefix(need.count))
+            reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(supply.kind.id, payload: supply.data, timeout: 10)))).reply
+        }
+        return reply
+    }
+
     func testBothHelpersAnswerTheClientOfTheApp() throws {
         let client = client()
         XCTAssertTrue(try value { client.prewarm(completion: $0) })
@@ -394,22 +416,36 @@ final class MediaDecodeProcessTests: XCTestCase {
 
     func testTimingAndMetadataAreReadInParts() throws {
         let service = Self.service()
-        func facts(_ timing: Bool) throws -> MediaDecodeReply {
-            let probe = MediaDecodePortableCommand.probe(stream: 1, size: Int64(Self.movie.count), timing: timing)
-            var reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(probe.kind.id, payload: probe.data, timeout: 10)))).reply
-            while reply.status == .waiting, let need = reply.need {
-                let supply = MediaDecodeCommand.supply(stream: 1, offset: need.offset, bytes: Self.movie.dropFirst(Int(need.offset)).prefix(need.count))
-                reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(supply.kind.id, payload: supply.data, timeout: 10)))).reply
-            }
-            return reply
-        }
-        let metadata = try facts(false), timing = try XCTUnwrap(MediaDecodeTiming(values: facts(true).values))
+        let metadata = try facts(Self.movie, timing: false, in: service), timing = try XCTUnwrap(MediaDecodeTiming(values: facts(Self.movie, timing: true, in: service).values))
         XCTAssertEqual(MediaDecodeMetadata(values: metadata.values, title: metadata.title, performer: metadata.performer),
                        MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+        XCTAssertEqual(metadata.values[3 ... 4].map(MediaDecodeWire.double), [8, 32])
         XCTAssertEqual(timing.audio?.duration, 1)
         XCTAssertEqual(timing.video?.start, 5)
         XCTAssertEqual(timing.video?.duration, 1)
         XCTAssertEqual(timing.videoCodecName, "h264")
+    }
+
+    func testMetadataGivesTheDisplayedSize() throws {
+        let service = Self.service(), upright = [1.0, 0, 0, 1], quarter = [0.0, 1, -1, 0]
+        func check(_ movie: Data, _ size: [Double], _ name: String) throws {
+            let reply = try facts(movie, timing: false, in: service)
+            XCTAssertNotNil(MediaDecodeMetadata(values: reply.values), name)
+            XCTAssertEqual(reply.values.count == 9 ? reply.values[3 ... 4].map(MediaDecodeWire.double) : [], size, name)
+        }
+        for (name, matrix, turned) in [("0°", upright, false), ("90°", quarter, true), ("180°", [-1, 0, 0, -1], false), ("270°", [0, -1, 1, 0], true),
+                                       ("mirrored", [-1, 0, 0, 1], false), ("mirrored and turned", [0, 1, 1, 0], true)] {
+            for (pixels, width) in [([1, 1], 16.0), ([2, 1], 32), ([1, 2], 8), ([4, 3], 64.0 / 3)] as [([Int32], Double)] {
+                try check(Self.movie(matrix, pixels: pixels), turned ? [8, width] : [width, 8], "\(name), pixels \(pixels)")
+            }
+        }
+        try check(Self.movie([2, 0, 0, 1], pixels: [2, 1]), [64, 8], "stretched")
+        try check(Self.movie([0, 2, -1, 0], pixels: [2, 1]), [8, 64], "stretched and turned")
+        for (name, movie, width) in [("no inverse", Self.movie([1, 1, 1, 1], pixels: [2, 1]), 32.0), ("empty", Self.movie([0, 0, 0, 0], pixels: [2, 1]), 32),
+                                     ("perspective", Self.movie(quarter, corner: 1, pixels: [2, 1]), 32), ("too large", Self.movie([4096, 0, 0, 4096], pixels: [2, 1]), 32),
+                                     ("wide pixels", Self.movie(upright, pixels: [101, 1]), 16), ("narrow pixels", Self.movie(upright, pixels: [1, 17]), 16)] {
+            try check(movie, [width, 8], name)
+        }
     }
 }
 #endif
