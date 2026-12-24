@@ -2,6 +2,7 @@ import ImageDecodeXPC
 import FoundationUtils
 import Foundation
 import LoomUI
+import PhotoEditing
 import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
@@ -11,7 +12,7 @@ private let editImageCanvasSourceQueue = DispatchQueue(label: "org.telegram.Edit
 
 public struct EditedImageData : Equatable {
 
-    public enum Orientation { case right, down, left }
+    public typealias Orientation = PhotoCut.Turn
 
     public enum UndoRedoAction : Equatable {
         case images([Image], AnyHashable?)
@@ -79,22 +80,19 @@ public struct EditedImageData : Equatable {
     func composed(_ image: CGImage, crop: CGRect? = nil, paint: Bool = true, overlays: Bool = true) -> CGImage? {
         let paints = paint && (!paintings.isEmpty || !entities.isEmpty), overlays = overlays && !images.isEmpty
         guard paints || overlays || crop != nil || orientation != nil || isHorizontalFlipped else { return image }
-        let pictures = Platform.current.pictures, source = PlatformImage(image), size = exportImageSize(image.size), mirror: CGFloat = isHorizontalFlipped ? -1 : 1
+        guard let cut = PhotoCut(width: image.width, height: image.height, turn: orientation, isMirrored: isHorizontalFlipped, crop: crop) else { return nil }
+        let pictures = Platform.current.pictures, source = PlatformImage(image)
         var picture = pictures.picture(source)
         if paints {
             guard let layers = Self.paintLayers(over: image, size: image.size, paintings: paintings, entities: entities) else { return nil }
             picture = layers.reduce(picture) { $1.composited(over: $0) }
         }
-        let (c, s): (CGFloat, CGFloat) = orientation == .right ? (0, 1) : orientation == .left ? (0, -1) : orientation == .down ? (-1, 0) : (1, 0)
-        picture = picture.transformed(by: AffineTransform(translationByX: -image.size.width / 2, byY: -image.size.height / 2))
-            .transformed(by: AffineTransform(m11: c * mirror, m12: s, m21: -s * mirror, m22: c, tX: size.width / 2, tY: size.height / 2))
+        picture = picture.transformed(by: cut.transform)
         for layer in overlays ? images : [] {
             let rect = layer.rect.apply(multiplier: layer.multiplier)
-            picture = pictures.picture(PlatformImage(layer.image)).resized(to: rect.size).transformed(by: AffineTransform(translationByX: rect.minX, byY: size.height - rect.maxY)).composited(over: picture)
+            picture = pictures.picture(PlatformImage(layer.image)).resized(to: rect.size).transformed(by: AffineTransform(translationByX: rect.minX, byY: cut.fullSize.height - rect.maxY)).composited(over: picture)
         }
-        let rect = (crop ?? size.bounds).integral
-        guard !rect.isEmpty, size.bounds.contains(rect) else { return nil }
-        return pictures.renderer(matching: source, blendsInLinearLight: false).image(picture, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))?.cgImage
+        return pictures.renderer(matching: source, blendsInLinearLight: false).image(picture, in: cut.frame)?.cgImage
     }
 
     private static func paintLayers(over image: CGImage?, size: CGSize, paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) -> [PlatformPicture]? {
@@ -280,17 +278,8 @@ public struct EditedImageData : Equatable {
         }
     }
 
-    private func exportImageSize(_ size: CGSize) -> CGSize {
-        switch orientation {
-        case .left, .right:
-            return CGSize(width: size.height, height: size.width)
-        default:
-            return size
-        }
-    }
-
     private func exportData(imageSize: CGSize, selectedImageSize: CGSize) -> EditedImageData {
-        let outputSize = exportImageSize(imageSize)
+        let outputSize = PhotoCut.size(imageSize, turned: orientation)
         var data = self
         data.images = images.map { image in
             var image = image
@@ -303,7 +292,7 @@ public struct EditedImageData : Equatable {
 
     public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, drawPaintings: Bool = true, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
         let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
-            guard editImageExportRect(selectedRect, selectedImageSize: selectedImageSize, outputImageSize: selectedImageSize) != nil,
+            guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil,
                   let image = isolatedEditorImage(contentsOf: data.originalUrl) else {
                 subscriber.putNext(.failure)
                 subscriber.putCompletion()
@@ -315,7 +304,7 @@ public struct EditedImageData : Equatable {
                 return EmptyDisposable
             }
             let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
-            guard let crop = editImageExportRect(selectedRect, selectedImageSize: selectedImageSize, outputImageSize: exportData.exportImageSize(image.size)),
+            guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: exportData.orientation)),
                   let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
                 subscriber.putNext(.failure)
                 subscriber.putCompletion()
@@ -331,13 +320,13 @@ public struct EditedImageData : Equatable {
         } |> runOn(resourcesQueue)
 
         guard allowsAnimation, drawPaintings, data.hasAnimatedStickers,
-              editImageExportRect(selectedRect, selectedImageSize: selectedImageSize, outputImageSize: selectedImageSize) != nil else {
+              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
             return still
         }
         let video = renderAnimatedPhoto(data: data) {
             isolatedEditorImage(contentsOf: data.originalUrl)
         } selectedRect: { image in
-            editImageExportRect(selectedRect, selectedImageSize: selectedImageSize, outputImageSize: data.exportImageSize(image.size)) ?? .zero
+            PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: data.orientation)) ?? .zero
         } exportData: { image in
             data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
         }

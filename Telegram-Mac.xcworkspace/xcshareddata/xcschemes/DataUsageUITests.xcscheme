@@ -16,6 +16,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DataUsageRulesTests"
+               BuildableName = "DataUsageRulesTests"
+               BlueprintName = "DataUsageRulesTests"
+               ReferencedContainer = "container:packages/DataUsageUI">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "DataUsageUITests"
                BuildableName = "DataUsageUITests"
                BlueprintName = "DataUsageUITests"

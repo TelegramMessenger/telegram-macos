@@ -12,6 +12,7 @@ import TelegramCore
 import LottiePlayer
 import TelegramTheme
 import OnDeviceSpeech
+import PhotoEditing
 import LoomAppKit; import Colors; import FoundationUtils
 
 private protocol EditImageCanvasLoomNamed: RawRepresentable where RawValue == Int {
@@ -111,9 +112,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     var state: EditImageCanvasState
     private var originalTextEntity: EditImageCanvasEntity?
     private var isContinuousChange = false
-    private var isClosing = false
-    private var isExporting = false
-    private var didCallCloseHandler = false
+    private var saves = PhotoEditSession<EditImageCanvasSnapshot>()
     private var didHandleAppear = false
     private var colorPickerOpen = false
     private var eyedropperOpen = false
@@ -434,10 +433,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func close() {
         cleanup()
-        if !isClosing {
-            isClosing = true
-            invokeCloseHandler()
-        }
+        if saves.close() { closeHandler() }
     }
 
     private func cleanup() {
@@ -455,12 +451,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             eyedropperOpen = false
             Platform.current.cursor.set(.arrow)
         }
-    }
-
-    private func invokeCloseHandler() {
-        guard !didCallCloseHandler else { return }
-        didCallCloseHandler = true
-        closeHandler()
     }
 
     func stateValue() -> Value {
@@ -503,7 +493,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             "canRedo": .bool(state.canRedo),
             "canClear": .bool(state.canClear),
             "isEditingText": .bool(state.editingEntityId != nil),
-            "isExporting": .bool(isExporting),
+            "isExporting": .bool(saves.isSaving),
             "stickersAvailable": .bool(stickerPicker != nil),
             "isZoomed": .bool(canvas.zoom > 1),
             "zoom": .double(Double(canvas.zoom)),
@@ -833,7 +823,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         let pasteboard = Platform.current.pasteboard
         guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
-            guard let self, !self.isClosing, self.currentWindow != nil,
+            guard let self, !self.saves.isClosed, self.currentWindow != nil,
                   let image else { return }
             self.addSticker(image, fileId: nil)
         }
@@ -944,7 +934,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             stickerDragView?.removeFromSuperview()
             stickerDragView = nil
         case let .dropped(pick, point):
-            guard !isStickerDragCancelled, !isClosing, let position = stickerDropPosition(point) else { return }
+            guard !isStickerDragCancelled, !saves.isClosed, let position = stickerDropPosition(point) else { return }
             finishTextEditing(commit: true)
             addSticker(pick.image, fileId: pick.fileId, animation: pick.animation, position: position)
             stickerPicker?.close()
@@ -1237,49 +1227,45 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func commitDone(completion: @escaping (Bool) -> Void) {
-        guard !isClosing, !isExporting else { return }
+        guard saves.isEditing else { return }
         finishTextEditing(commit: true)
         saveToolSettings()
-        let touches = state.touches.map { $0.copy() }
-        let entities = state.entities
-        if let exportImage = options.exportImage {
-            isExporting = true
-            publishState()
-            exportDisposable.set(exportImage(touches, entities, { [weak self] in
-                guard let self, !self.isClosing else { return false }
-                return self.state.touches == touches && self.state.entities == entities
-            }, { [weak self] success in
-                guard let self, !self.isClosing else { return }
-                self.isExporting = false
-                guard success else {
-                    self.publishState()
-                    completion(false)
-                    return
-                }
-                self.isClosing = true
-                self.updatedImage(touches, entities)
-                self.invokeCloseHandler()
-                completion(true)
-            }))
-        } else {
-            isClosing = true
-            updatedImage(touches, entities)
-            invokeCloseHandler()
-            completion(true)
-        }
+        let edit = EditImageCanvasSnapshot(touches: state.touches.map { $0.copy() }, entities: state.entities)
+        guard let exportImage = options.exportImage else { return apply(edit, completion) }
+        let save = saves.save(edit)
+        publishState()
+        exportDisposable.set(exportImage(edit.touches, edit.entities, { [weak self] in
+            guard let self else { return false }
+            return self.saves.isCurrent(save, with: self.state.snapshot)
+        }, { [weak self] success in
+            guard let self else { return }
+            switch self.saves.finish(save, succeeded: success, with: self.state.snapshot) {
+            case .saved: self.apply(edit, completion)
+            case .failed, .overtaken:
+                self.publishState()
+                completion(false)
+            case .ignored: break
+            }
+        }))
+    }
+
+    private func apply(_ edit: EditImageCanvasSnapshot, _ completion: (Bool) -> Void) {
+        guard saves.close() else { return }
+        updatedImage(edit.touches, edit.entities)
+        closeHandler()
+        completion(true)
     }
 
     func prepareCancel(completion: @escaping (Bool) -> Void) {
-        guard !isClosing else { return }
+        guard !saves.isClosed else { return }
         saveToolSettings()
         completion(hasChanges)
     }
 
     func finishCancel() {
-        let cb = isClosing ? nil : options.onCancelled
-        isClosing = true
-        cb?()
-        invokeCloseHandler()
+        guard saves.close() else { return }
+        options.onCancelled?()
+        closeHandler()
     }
 }
 
