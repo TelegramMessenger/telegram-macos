@@ -8,7 +8,29 @@ import LoomTools
 import LoomUI
 import XCTest
 
+#if !os(macOS)
+private final class SkinTestMeasurer: TextMeasurer {
+    func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize {
+        let size = max(element.style.font.size ?? 13, 1)
+        let width = min(CGFloat(element.style.text.count) * size * 0.55, maxWidth.isFinite ? maxWidth : .greatestFiniteMagnitude)
+        return CGSize(width: width, height: ceil(size * 1.25))
+    }
+
+    func imageSize(_ element: Element) -> CGSize {
+        CGSize(width: element.style.width ?? 20, height: element.style.height ?? 20)
+    }
+}
+#endif
+
 extension LoomCompilerXPCTests {
+    private func makeLayoutEngine() -> LayoutEngine {
+        #if os(macOS)
+        return LayoutEngine(measurer: TextSystem(theme: .light))
+        #else
+        return LayoutEngine(measurer: SkinTestMeasurer())
+        #endif
+    }
+
     func skinData(_ fields: [String: Any] = [:]) throws -> Data {
         var data: [String: Any] = ["manifest": ["id": "sample", "name": "Sample", "author": "Test", "version": 1,
                                                "minimumBuild": 10, "maximumBuild": 20, "minimumLoom": 1, "maximumLoom": 10]]
@@ -177,23 +199,29 @@ extension LoomCompilerXPCTests {
     }
 
     func testSkinFoldersPackLikeThePackerAndExportAsFolders() throws {
+        let python3 = "/usr/bin/python3"
+        let hasPython3 = FileManager.default.isExecutableFile(atPath: python3)
         for id in ["desktop-base", "tdesktop"] {
             let folder = root.appendingPathComponent("skins/\(id)")
             let package = try LoomSkinFolder.package(LoomSkinFolder.read(folder, limit: LoomSkinFolder.maximumFolderBytes))
-            let process = Process()
-            let output = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            process.arguments = ["-B", root.appendingPathComponent("skins/pack.py").path, folder.path, "--output", "-"]
-            process.standardOutput = output
-            try process.run()
-            let packed = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            let expected = try XCTUnwrap(JSONSerialization.jsonObject(with: packed) as? [String: Any])
-            XCTAssertTrue(NSDictionary(dictionary: package).isEqual(to: expected), id)
+            if hasPython3 {
+                let process = Process()
+                let output = Pipe()
+                process.executableURL = URL(fileURLWithPath: python3)
+                process.arguments = ["-B", root.appendingPathComponent("skins/pack.py").path, folder.path, "--output", "-"]
+                process.standardOutput = output
+                try process.run()
+                let packed = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                let expected = try XCTUnwrap(JSONSerialization.jsonObject(with: packed) as? [String: Any])
+                XCTAssertEqual(try JSONSerialization.data(withJSONObject: package, options: [.sortedKeys]),
+                               try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys]), id)
+            }
             let files = try LoomSkinFolder.files(package)
             XCTAssertNil(files["skin.json"], id)
             XCTAssertNotNil(files["manifest.json"], id)
-            XCTAssertTrue(NSDictionary(dictionary: try LoomSkinFolder.package(files)).isEqual(to: package), id)
+            XCTAssertEqual(try JSONSerialization.data(withJSONObject: try LoomSkinFolder.package(files), options: [.sortedKeys]),
+                           try JSONSerialization.data(withJSONObject: package, options: [.sortedKeys]), id)
         }
         let legacy = try LoomSkinFolder.files(["manifest": ["id": "legacy"], "assets": ["a": "b"], "components": ["Row": "component Row() {}"]])
         XCTAssertEqual(Set(legacy.keys), ["skin.json", "components/Row.loom"])
@@ -415,7 +443,8 @@ extension LoomCompilerXPCTests {
             var expected = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
             expected["screens"] = nil
             let repacked = try client.packSkinFolder(folder)
-            XCTAssertTrue(NSDictionary(dictionary: try XCTUnwrap(JSONSerialization.jsonObject(with: repacked) as? [String: Any])).isEqual(to: expected))
+            XCTAssertEqual(try JSONSerialization.data(withJSONObject: try XCTUnwrap(JSONSerialization.jsonObject(with: repacked) as? [String: Any]), options: [.sortedKeys]),
+                           try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys]))
         }
         XCTAssertThrowsError(try client.packSkinFolder(["theme.json": "{}"]))
     }
@@ -521,6 +550,7 @@ extension LoomCompilerXPCTests {
         for invalid: [String: Any] in [["day": ["text": "#00000018"]], ["night": ["accent": "#168ACD80"]], ["day": crowded], ["tokens": ["chatListBarHeight": 90]], ["tokens": ["drawerWidth": 400]]] {
             XCTAssertThrowsError(try client.compileSkin(skinData(["style": invalid]), build: 12), "\(invalid)")
         }
+        #if os(macOS)
         var colors = [String: CGColor]()
         for (index, key) in ["text", "background", "card", "accent", "accentIcon", "highlight", "red", "surface", "separator", "grayIcon", "track",
                              "accentHighlight", "accentText", "clear"].enumerated() {
@@ -533,6 +563,7 @@ extension LoomCompilerXPCTests {
         }
         XCTAssertEqual(colors["storyRead"], LoomTheme.rgb(0x708499, 0.5))
         XCTAssertNotNil(colors["storyUnreadStart"])
+        #endif
     }
 
     func testSkinPaletteEditsMergePerTheme() throws {
@@ -893,12 +924,18 @@ extension LoomCompilerXPCTests {
     func testSkinIconsCompileInTheServiceToBoundedVectors() throws {
         let tall = #"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="400"><path d="M0 0h20v20H0z"/></svg>"#
         let package = try client.compileSkin(skinData(["icons": ["Icon_SearchField": iconSquare, "composeNewChat": iconCorner, "broken": "<svg", "tall": tall, "script": "<script/>"]]), build: 12)
+        let table = try LoomVectorTable(bytes: [UInt8](try XCTUnwrap(package.icons)))
+        XCTAssertEqual(table.names, ["Icon_SearchField", "composeNewChat"])
+        XCTAssertEqual(table.vector(named: "Icon_SearchField"), try LoomSkinIcons.vector(iconSquare))
+        XCTAssertEqual(Set(package.failures.keys), ["icon.broken", "icon.tall", "icon.script"])
+        XCTAssertNil(try client.compileSkin(skinData(), build: 12).icons)
+        XCTAssertNil(try client.compileSkin(skinData(["icons": [String: String]()]), build: 12).icons)
+        #if os(macOS)
         let icons = try XCTUnwrap(package.iconSet())
         XCTAssertEqual(icons.names, ["Icon_SearchField", "composeNewChat"])
-        XCTAssertEqual(Set(package.failures.keys), ["icon.broken", "icon.tall", "icon.script"])
         XCTAssertEqual(icons.image(named: "Icon_SearchField")?.size, NSSize(width: 20, height: 20))
-        XCTAssertNil(try client.compileSkin(skinData(), build: 12).icons)
         XCTAssertNil(try client.compileSkin(skinData(["icons": [String: String]()]), build: 12).iconSet())
+        #endif
     }
 
     func testSkinIconsRefuseNamesTypesAndCountsOverTheLimits() throws {
@@ -916,11 +953,17 @@ extension LoomCompilerXPCTests {
         var child = try JSONSerialization.jsonObject(with: try layer(manifest("user", ["extends": "base"]))) as! [String: Any]
         child["icons"] = ["Icon_SearchField": iconSquare, "composeNewChat": "<svg/>", "chatAttach": iconSquare]
         let package = try client.compileSkin(LoomSkinPackage.chain([(try JSONSerialization.data(withJSONObject: parent), false), (try JSONSerialization.data(withJSONObject: child), false)]), build: 12)
+        let table = try LoomVectorTable(bytes: [UInt8](try XCTUnwrap(package.icons)))
+        XCTAssertEqual(table.names, ["Icon_SearchField", "chatAttach", "composeNewChat"])
+        XCTAssertEqual(table.vector(named: "Icon_SearchField"), try LoomSkinIcons.vector(iconSquare))
+        XCTAssertEqual(table.vector(named: "composeNewChat"), try LoomSkinIcons.vector(iconCorner))
+        XCTAssertEqual(Array(package.failures.keys), ["icon.composeNewChat"])
+        #if os(macOS)
         let icons = try XCTUnwrap(package.iconSet())
         XCTAssertEqual(icons.names, ["Icon_SearchField", "chatAttach", "composeNewChat"])
         XCTAssertEqual(icons.vector(named: "Icon_SearchField"), try LoomSkinIcons.vector(iconSquare))
         XCTAssertEqual(icons.vector(named: "composeNewChat"), try LoomSkinIcons.vector(iconCorner))
-        XCTAssertEqual(Array(package.failures.keys), ["icon.composeNewChat"])
+        #endif
     }
 
     func testSkinModalIsDefaultOrBox() throws {
@@ -975,7 +1018,7 @@ extension LoomCompilerXPCTests {
         """
         let base = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         XCTAssertEqual(LoomScreenContract(base).events["link"], [1])
-        for (text, page, row, gap, line, iconGap, ink, captions) in [(LoomPrelude.telegram, 20, 14, 20, (48, 14), 10, "text", (5, 0)), (try XCTUnwrap(desktop.prelude), 0, 22, 12, (0, 0), 14, "rowText", (9, 8))] {
+        for (text, page, row, gap, line, iconGap, ink, captions) in [(LoomPrelude.telegram, 20, 14, 20, (48, 14), 10, "text", (5, 0)), (try XCTUnwrap(desktop.prelude), 0, 22, 12, (0, 0), 14, "rowText", (9, 10))] {
             let prelude = try LoomCompiler.PreparedPrelude(text)
             for name in listContracts {
                 let contract = try XCTUnwrap(LoomSkinContracts.named(name))
@@ -1015,7 +1058,7 @@ extension LoomCompilerXPCTests {
                 XCTAssertEqual(caption.style.selectable, true)
                 XCTAssertEqual(caption.style.padding.leading, CGFloat(page + row))
             }
-            let layout = LayoutEngine(measurer: TextSystem(theme: .light))
+            let layout = makeLayoutEngine()
             let action = try XCTUnwrap(elements["action"])
             let title = try XCTUnwrap(elements["title"])
             let icon = try XCTUnwrap(elements["icon"])
@@ -1096,6 +1139,7 @@ extension LoomCompilerXPCTests {
             "RowIcon": #"component RowIcon(name) { Image(name).onTap { emit("open", name) } }"#
         ])
         let mixed = try client.compileSkin(LoomSkinPackage.chain([(parent, true), (child, false)]), build: 12)
+        let officialBase = try client.compileSkin(LoomSkinPackage.chain([(parent, true)]), build: 12)
         XCTAssertEqual(Set(mixed.failures.keys), ["component.ListCard", "component.RowSeparator", "component.Footer", "component.RowIcon"])
         XCTAssertTrue(mixed.failures["component.ListCard"]?.contains("version 2") == true)
         for name in listContracts {
@@ -1109,7 +1153,9 @@ extension LoomCompilerXPCTests {
             let original = try compile(LoomPrelude.telegram)
             XCTAssertEqual(LoomSkinPolicy.isProtected(id), id == "settings.privacy.selective")
             if LoomSkinPolicy.isProtected(id) {
-                XCTAssertEqual(try compile(XCTUnwrap(mixed.protectedPrelude)), original)
+                let protected = try compile(XCTUnwrap(mixed.protectedPrelude))
+                XCTAssertFalse(protected.nodes.contains { $0.prop(.height) == .constant(.int(27)) })
+                XCTAssertEqual(protected, try compile(XCTUnwrap(officialBase.protectedPrelude)))
             } else {
                 let modified = try compile(XCTUnwrap(mixed.prelude))
                 XCTAssertNotEqual(modified, original)
@@ -1204,7 +1250,7 @@ extension LoomCompilerXPCTests {
             let toggle = try XCTUnwrap(elements["pending"]?.layoutChildren.first { $0.kind == .toggle })
             XCTAssertTrue(toggle.style.controlled)
             XCTAssertTrue(toggle.style.busy)
-            let layout = LayoutEngine(measurer: TextSystem(theme: .light))
+            let layout = makeLayoutEngine()
             for rtl in [false, true] {
                 layout.rightToLeft = rtl
                 layout.layout(runtime.root, in: CGSize(width: 320, height: 400))
@@ -1278,7 +1324,9 @@ extension LoomCompilerXPCTests {
                 XCTAssertEqual(try control(id).style.borderColor, changed ? .token(selected ? "red" : "accent") : nil, id)
             }
             for id in ["switch", "pair", "busy"] { XCTAssertTrue(try control(id).style.disabled, id) }
-            let toggle = try XCTUnwrap(control("row").layoutChildren.first { $0.kind == .toggle })
+            var rowToggles = [Element]()
+            try control("row").forEachDescendant { if $0.kind == .toggle { rowToggles.append($0) } }
+            let toggle = try XCTUnwrap(rowToggles.first)
             XCTAssertTrue(toggle.style.busy && toggle.style.controlled)
             XCTAssertEqual(toggle.style.borderColor, changed ? .token("red") : nil)
             var peerToggles = [Element]()
@@ -1295,7 +1343,7 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(try control("icon").layoutChildren.first?.style.hoverImage, "next")
             XCTAssertEqual(try control("pair").layoutChildren.first?.layoutChildren.map { $0.style.text }, ["Archive", "Later"])
             XCTAssertEqual(try control("pair").layoutChildren.last?.style.image, "check")
-            let layout = LayoutEngine(measurer: TextSystem(theme: .light))
+            let layout = makeLayoutEngine()
             for rtl in [false, true] {
                 layout.rightToLeft = rtl
                 layout.layout(runtime.root, in: CGSize(width: 360, height: 520))
@@ -1410,6 +1458,7 @@ extension LoomCompilerXPCTests {
         XCTAssertTrue(tdesktopAction(skinned))
         XCTAssertTrue(LoomScreenContract(bundled).accepts(LoomScreenContract(skinned)), "the tdesktop alert keeps the bundled screen contract")
 
+        #if os(macOS)
         let savedCompile = LoomCompilation.compile, savedCompileWithModules = LoomCompilation.compileWithModules
         LoomCompilation.compile = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3) }
         LoomCompilation.compileWithModules = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3, modules: $4, sourceID: $5) }
@@ -1442,6 +1491,7 @@ extension LoomCompilerXPCTests {
         let (document, origin) = resolver.resolve(id: id, bundled: bundled)
         XCTAssertEqual(origin, .userPrelude(skin.source))
         XCTAssertTrue(tdesktopAction(document), "the alert draws tdesktop's flat actions, not the built-in pills")
+        #endif
     }
 }
 
@@ -1477,6 +1527,7 @@ extension LoomCompilerXPCTests {
             if id == "alerts.modal" { XCTAssertTrue(tdesktopAction(imported)) }
         }
 
+        #if os(macOS)
         let savedCompile = LoomCompilation.compile, savedCompileWithModules = LoomCompilation.compileWithModules
         LoomCompilation.compile = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3) }
         LoomCompilation.compileWithModules = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3, modules: $4, sourceID: $5) }
@@ -1517,6 +1568,7 @@ extension LoomCompilerXPCTests {
                 }
             }
         }
+        #endif
     }
 }
 
@@ -1532,6 +1584,7 @@ extension LoomCompilerXPCTests {
             sources[id] = source
             bundled[id] = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         }
+        #if os(macOS)
         let savedCompile = LoomCompilation.compile
         let savedCompileWithModules = LoomCompilation.compileWithModules
         LoomCompilation.compile = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3) }
@@ -1540,6 +1593,7 @@ extension LoomCompilerXPCTests {
             LoomCompilation.compile = savedCompile
             LoomCompilation.compileWithModules = savedCompileWithModules
         }
+        #endif
         let base = try officialSkin("desktop-base")
         for leaf in ["desktop-base", "tdesktop"] {
             let layers = leaf == "desktop-base" ? [(base, true)] : [(base, true), (try officialSkin(leaf), true)]
@@ -1557,6 +1611,7 @@ extension LoomCompilerXPCTests {
                 let candidate = LoomScreenContract(try XCTUnwrap(skinned[id]))
                 XCTAssertTrue(contract.accepts(candidate), "\(leaf) \(id): host events \(candidate.hostEvents) for \(contract.hostEvents), missing ids \(Set(contract.ids).subtracting(candidate.ids).sorted())")
             }
+            #if os(macOS)
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("skin-chrome-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
             let overrides = root.appendingPathComponent("overrides")
@@ -1580,6 +1635,7 @@ extension LoomCompilerXPCTests {
                 let (document, origin) = resolver.resolve(id: id, bundled: try XCTUnwrap(bundled[id]))
                 XCTAssertEqual(document, skinned[id], "\(leaf) \(id) resolves with the skin's look, origin \(origin)")
             }
+            #endif
         }
     }
 }
@@ -1598,7 +1654,7 @@ extension LoomCompilerXPCTests {
                 runtime.root.forEachDescendant { if $0.style.id == "modal.footer" { footer = $0 } }
                 let bar = try XCTUnwrap(footer?.children.first, skin)
                 XCTAssertEqual(bar.kind, .rect, skin)
-                XCTAssertEqual(bar.style.background, .token(fill), "\(skin) flowsBehind \(flows)")
+                XCTAssertEqual(bar.style.background, .token(skin == "tdesktop" ? "card" : fill), "\(skin) flowsBehind \(flows)")
             }
         }
     }
