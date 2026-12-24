@@ -603,8 +603,7 @@ package final class ChatExportRun {
             } else if let file = media as? TelegramMediaFile {
                 result.append(buildFile(file, message: message, index: index))
             } else if let contact = media as? TelegramMediaContact {
-                let composed = [contact.firstName, contact.lastName].filter { !$0.isEmpty }.joined(separator: " ")
-                result.append(.contact(name: composed.isEmpty ? contact.phoneNumber : composed, phone: contact.phoneNumber))
+                result.append(.contact(firstName: contact.firstName, lastName: contact.lastName, phone: contact.phoneNumber))
             } else if let map = media as? TelegramMediaMap {
                 let title = map.venue?.title ?? "Location"
                 result.append(.location(latitude: map.latitude, longitude: map.longitude, title: title, address: map.venue?.address))
@@ -1026,8 +1025,8 @@ package final class ChatExportRun {
             var d: [String: Any] = ["file": path(src), "file_name": title, "status": status]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             return d
-        case let .contact(name, phone):
-            return ["contact_information": ["first_name": name, "phone_number": phone]]
+        case let .contact(firstName, lastName, phone):
+            return ["contact_information": ["first_name": firstName, "last_name": lastName, "phone_number": phone]]
         case let .location(latitude, longitude, title, address):
             var loc: [String: Any] = [:]
             if latitude.isFinite { loc["latitude"] = latitude }

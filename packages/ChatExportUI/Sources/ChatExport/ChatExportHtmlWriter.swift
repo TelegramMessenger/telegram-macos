@@ -11,7 +11,7 @@ public enum ExportMediaRender {
     case voice(src: String?, status: String)
     case audio(src: String?, title: String, status: String)
     case file(src: String?, thumb: String?, title: String, status: String)
-    case contact(name: String, phone: String)
+    case contact(firstName: String, lastName: String, phone: String)
     case location(latitude: Double, longitude: Double, title: String, address: String?)
     case poll(question: String, options: [String], total: String, closed: Bool, anonymous: Bool, results: ExportPollResults? = nil)
     case checklist(title: String, items: [(text: String, completed: Bool)])
@@ -403,8 +403,9 @@ final class ChatExportHtmlWriter {
             return try mediaBlock(type: "audio_file", href: src, thumb: nil, title: title, description: nil, status: status)
         case let .file(src, thumb, title, status):
             return try mediaBlock(type: "file", href: src, thumb: thumb, title: title, description: nil, status: status)
-        case let .contact(name, phone):
-            return try mediaBlock(type: "contact", href: nil, thumb: nil, title: name, description: nil, status: phone)
+        case let .contact(firstName, lastName, phone):
+            let name = [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ")
+            return try mediaBlock(type: "contact", href: nil, thumb: nil, title: name.isEmpty ? phone : name, description: nil, status: phone)
         case let .location(latitude, longitude, title, address):
             let coords = String(format: "%.6f, %.6f", latitude, longitude)
             let href = "https://maps.google.com/?q=\(latitude),\(longitude)"

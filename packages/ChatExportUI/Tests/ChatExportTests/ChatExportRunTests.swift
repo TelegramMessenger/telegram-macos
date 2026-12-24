@@ -284,6 +284,16 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertEqual(page.components(separatedBy: "<div class=\"description\">0:05</div>").count, 3)
         for link in StartTag.all(in: page).compactMap({ $0.attributes["href"] }) { XCTAssertFalse(link.contains("thumb"), link) }
     }
+
+    func testAContactKeepsBothNames() throws {
+        try add(1, "", [], [TelegramMediaContact(firstName: "Ada", lastName: "Park", phoneNumber: "15550100", peerId: nil, vCardData: nil)])
+        try add(2, "", [], [TelegramMediaContact(firstName: "", lastName: "", phoneNumber: "15550101", peerId: nil, vCardData: nil)])
+        _ = try export(context(), settings())
+        let page = try page()
+        for title in ["Ada Park", "15550101"] { XCTAssertTrue(page.contains("<div class=\"title bold\">\(title)</div>"), title) }
+        let saved = try messages(context(), settings()).map { $0["contact_information"] as? NSDictionary }
+        XCTAssertEqual(saved, [["first_name": "Ada", "last_name": "Park", "phone_number": "15550100"], ["first_name": "", "last_name": "", "phone_number": "15550101"]])
+    }
 }
 
 private struct StartTag {
