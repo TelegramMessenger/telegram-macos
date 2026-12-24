@@ -14,12 +14,14 @@ extension LoomCaptionContent.Run {
     public var color: PlatformColor? { ink.map { PlatformColor($0) } }
 }
 
-extension LoomCaptionSurface {
-    private static let ruler = LoomCaptionRuler(
+extension LoomCaptionRuler {
+    public static let native = LoomCaptionRuler(
         offset: { $0.offset(at: $1) }, index: { $0.index(at: $1) },
         pen: { $0.penOffset(flush: $1, width: $2) }, tail: { $0.metrics.descent - $0.metrics.leading }
     )
+}
 
+extension LoomCaptionSurface {
     public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
                 revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil) {
         self.init(content: content, shape: shape, presentation: presentation, revealOnly: revealOnly,
@@ -29,7 +31,7 @@ extension LoomCaptionSurface {
     public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
                 revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil,
                 usesNativeBlockArtwork _: Bool, includesLinks: Bool) {
-        self.init(content: content, shape: shape, includesLinks: includesLinks, ruler: Self.ruler,
+        self.init(content: content, shape: shape, includesLinks: includesLinks, ruler: .native,
                   plain: { (.normal(.text), TelegramTheme.presentation.colors.text.cgColor) }) { blocks, spoilerRects in
             let chrome = revealOnly || !drawsBlockChrome ? nil : CaptionBlocksInk(blocks: blocks, size: shape.size)
             return { ctx, pass, glyphs in

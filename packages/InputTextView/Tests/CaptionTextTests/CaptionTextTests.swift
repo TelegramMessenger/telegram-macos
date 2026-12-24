@@ -142,6 +142,45 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertNotNil(surface(LoomCaptionContent(caption("quote", [("quote", .quote(quote(1)))]))).hosted?.decoration)
     }
 
+    private func comment(_ content: LoomCaptionContent, width: CGFloat = 1000, cutout: CGSize? = nil, emojis: [LoomCaptionBody.Emoji] = []) -> LoomHostTextLayout? {
+        LoomCaptionBody(content: content, width: width, cutout: cutout, style: .init(font: font, color: ink, spoilerColor: blue),
+                        ruler: .clusters, emojis: emojis) { _, _ in nil }?.layout
+    }
+
+    func testCommentStartsAfterTheName() throws {
+        let content = LoomCaptionContent(caption("a comment"))
+        let plain = try XCTUnwrap(comment(content)), after = try XCTUnwrap(comment(content, cutout: CGSize(width: 60, height: 15)))
+        XCTAssertEqual(try XCTUnwrap(plain.origins.first).x, 0)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(after.origins.first).x, 60)
+    }
+
+    func testCommentKeepsRulesByLineAndColorsItsSpoilers() throws {
+        let content = LoomCaptionContent(caption("one\ntwo secret", [("one", .strikethrough), ("two", .underline), ("secret", .spoiler)]))
+        let layout = try XCTUnwrap(comment(content))
+        XCTAssertEqual(layout.lineFills.map(\.count), [1, 1])
+        XCTAssertEqual(layout.spoilers.map(\.range), [NSRange(location: 8, length: 6)])
+        XCTAssertNotNil(layout.decoration)
+        XCTAssertNil(try XCTUnwrap(comment(LoomCaptionContent(caption("plain")))).decoration)
+    }
+
+    func testCommentCountsOnlyVisibleEmoji() throws {
+        let text = "🤡 and 🤡", source = text as NSString
+        let first = source.range(of: "🤡"), last = source.range(of: "🤡", options: .backwards)
+        let formats = [first, last].map { (range: $0, format: Format.embedded(Mark())) }
+        let content = LoomCaptionContent(LoomCaptionSpans(spans: [Span(text, font: LoomFont.systemFont(ofSize: 20), color: ink)], formats: formats))
+        var asked: [Int] = []
+        let emojis = [first, NSRange(location: 400, length: 2), last].map { range in
+            LoomCaptionBody.Emoji(range: range) { index, _ in
+                asked.append(index)
+                return index == 0 ? nil : "emoji.\(index)"
+            }
+        }
+        let layout = try XCTUnwrap(comment(content, emojis: emojis))
+        XCTAssertEqual(asked, [0, 1])
+        XCTAssertEqual(layout.emojis.map(\.id), ["emoji.1"])
+        XCTAssertEqual(layout.emojis.map(\.range), [last])
+    }
+
     func testLinksCanBeLeftOut() {
         let content = LoomCaptionContent(caption("open telegram.org now", [("telegram.org", .link("https://telegram.org"))]))
         XCTAssertEqual(surface(content).hosted?.links.isEmpty, false)
