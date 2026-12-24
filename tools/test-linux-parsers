@@ -76,6 +76,7 @@ SUITES = [
     {"package": "RichTextEditorViews", "suite": "EditorTextGeometryTests", "submodules": [], "platform": "linux"},
     {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": [], "platform": "linux"},
     {"package": "WalletUI", "suite": "WalletUITests", "submodules": [], "platform": "linux"},
+    {"package": "NewsUI", "suite": "NewsRulesTests", "submodules": [], "platform": "linux"},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
     {"package": "Strings", "suite": "StringsTests", "submodules": []},

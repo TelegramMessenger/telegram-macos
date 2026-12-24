@@ -1,5 +1,6 @@
 import LoomCore
 import LoomUI
+import NewsRules
 import LoomAppKit; import PlatformServices
 import Postbox
 import TelegramCore

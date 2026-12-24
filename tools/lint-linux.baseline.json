@@ -1,5 +1,5 @@
 {
-  "total": 164,
+  "total": 165,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -78,6 +78,7 @@
     "MediaRecorder": ["AppTooltips"],
     "ModelPreviewUI": ["ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion"],
+    "NewsUI": ["NewsRules"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative"],
     "PeerInfoUI": ["PeerInfoLayout"],

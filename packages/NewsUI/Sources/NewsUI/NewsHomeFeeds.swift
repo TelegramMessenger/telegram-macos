@@ -6,6 +6,7 @@ import Postbox
 import TelegramCore
 import TelegramUtils
 import LoomUI
+import NewsRules
 import SwiftSignalKit
 import TelegramContext
 import PlatformServices; import FoundationUtils
@@ -273,7 +274,7 @@ final class NewsFeedHost: LoomScreenLibrary {
         case "newsHome.state": return state.map { ($0 |> deliverOnMainQueue).start(next: update).dispose }
         case "newsHome.reading": return reading?.observeReading(call: call, update: update)
         case "newsHome.readingEdge": return reading?.observeReadingEdge(call: call, update: update)
-        case "newsHome.viewedVersion": return viewed.map { ($0.changes |> map { Value.int($0) } |> deliverOnMainQueue).start(next: update).dispose }
+        case "newsHome.viewedVersion": return viewed?.observe { update(.int($0)) }
         case "newsHome.readerMatches": return readerMatches?(args[0].text, update)
         default: return feeds.observe(name, args: args, call: call, update: update)
         }

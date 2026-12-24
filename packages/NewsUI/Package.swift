@@ -41,7 +41,18 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
 
-let package = Package(
+let rules: [Target] = [
+    .target(name: "NewsRules"),
+    .testTarget(name: "NewsRulesTests", dependencies: ["NewsRules"]),
+]
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -54,10 +65,11 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: rules + [
         .target(
             name: "NewsUI",
             dependencies: [
+                "NewsRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -68,6 +80,7 @@ let package = Package(
             name: "NewsUITests",
             dependencies: [
                 "NewsUI",
+                "NewsRules",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

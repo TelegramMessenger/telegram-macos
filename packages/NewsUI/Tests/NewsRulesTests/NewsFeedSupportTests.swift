@@ -1,5 +1,5 @@
 import XCTest
-@testable import NewsUI
+import NewsRules
 
 final class NewsFeedSupportTests: XCTestCase {
     func testWeakEntriesSurviveSweepsOnlyWhileOwned() {

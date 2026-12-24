@@ -3,6 +3,7 @@ import LoomAppKit; import LoomCore
 import PlatformServices
 import LoomUI
 import SwiftSignalKit
+import NewsRules
 
 final class NewsReadingChannel {
     private struct Reading {

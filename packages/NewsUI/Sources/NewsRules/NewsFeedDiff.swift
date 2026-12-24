@@ -1,12 +1,11 @@
-
-struct NewsStableDiff<Entry> {
-    let deleted: [Int]
-    let inserted: [(Int, Entry)]
-    let updated: [(Int, Entry)]
+package struct NewsStableDiff<Entry> {
+    package let deleted: [Int]
+    package let inserted: [(Int, Entry)]
+    package let updated: [(Int, Entry)]
 }
 
 @inline(__always)
-func newsPartitionIndex(count: Int, _ isBefore: (Int) -> Bool) -> Int {
+package func newsPartitionIndex(count: Int, _ isBefore: (Int) -> Bool) -> Int {
     var low = 0
     var high = count
     while low < high {
@@ -16,7 +15,7 @@ func newsPartitionIndex(count: Int, _ isBefore: (Int) -> Bool) -> Int {
     return low
 }
 
-func newsStableDiff<Entry: Equatable>(left: [Entry], right: [Entry], id: (Entry) -> AnyHashable) -> NewsStableDiff<Entry> {
+package func newsStableDiff<Entry: Equatable>(left: [Entry], right: [Entry], id: (Entry) -> AnyHashable) -> NewsStableDiff<Entry> {
     var leftIndex: [AnyHashable: Int] = [:]
     leftIndex.reserveCapacity(left.count)
     for (index, entry) in left.enumerated() {

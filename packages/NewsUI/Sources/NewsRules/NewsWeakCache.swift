@@ -1,12 +1,14 @@
 import Foundation
 
-final class NewsWeakCache<Value: AnyObject> {
+package final class NewsWeakCache<Value: AnyObject> {
     private struct Slot { weak var value: Value? }
     private var slots: [String: Slot] = [:]
     private var nextSweep = 64
     private let lock = NSLock()
 
-    subscript(key: String) -> Value? {
+    package init() {}
+
+    package subscript(key: String) -> Value? {
         get {
             lock.lock()
             defer { lock.unlock() }

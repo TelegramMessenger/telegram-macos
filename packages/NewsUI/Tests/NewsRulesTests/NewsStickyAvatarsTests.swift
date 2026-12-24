@@ -1,5 +1,5 @@
 import XCTest
-@testable import NewsUI
+import NewsRules
 
 final class NewsStickyAvatarsTests: XCTestCase {
     private typealias Row = NewsStickyAvatars.Row<Int>

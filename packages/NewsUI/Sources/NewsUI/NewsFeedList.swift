@@ -2,79 +2,11 @@ import Foundation
 import LoomAppKit
 import LoomCore
 import LoomUI
+import NewsRules
 import SwiftSignalKit
 
 func newsAfter(_ seconds: Double, _ action: @escaping () -> Void) -> Disposable {
     (Signal<Void, NoError>.single(Void()) |> delay(seconds, queue: .mainQueue())).startStrict(next: { _ in action() })
-}
-
-final class NewsDeadlineTimer {
-    private var work: DispatchWorkItem?
-    private var due: CFTimeInterval = 0
-    private var action: () -> Void
-
-    init(_ action: @escaping () -> Void = {}) {
-        self.action = action
-    }
-
-    var isArmed: Bool { work != nil }
-
-    func schedule(after delay: Double) {
-        cancel()
-        let item = DispatchWorkItem { [weak self] in
-            self?.work = nil
-            self?.action()
-        }
-        work = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay), execute: item)
-    }
-
-    func schedule(after delay: Double, _ action: @escaping () -> Void) {
-        self.action = action
-        schedule(after: delay)
-    }
-
-    func scheduleIfIdle(after delay: Double) {
-        guard work == nil else { return }
-        schedule(after: delay)
-    }
-
-    func extend(until deadline: CFTimeInterval) {
-        due = max(due, deadline)
-        guard work == nil else { return }
-        armUntilDue()
-    }
-
-    func push(delay: Double) {
-        due = ProcessInfo.processInfo.systemUptime + delay
-        guard work == nil else { return }
-        armUntilDue()
-    }
-
-    private func armUntilDue() {
-        let remaining = due - ProcessInfo.processInfo.systemUptime
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.work = nil
-            if self.due - ProcessInfo.processInfo.systemUptime > 0.001 {
-                self.armUntilDue()
-                return
-            }
-            self.action()
-        }
-        work = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, remaining), execute: item)
-    }
-
-    func cancel() {
-        work?.cancel()
-        work = nil
-        due = 0
-    }
-
-    deinit {
-        work?.cancel()
-    }
 }
 
 final class NewsLoomSurface {

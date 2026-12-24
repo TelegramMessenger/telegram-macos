@@ -42,6 +42,7 @@ on:
       - 'packages/MediaDecodeXPC/**'
       - 'packages/MediaRecorder/**'
       - 'packages/ModelPreviewUI/**'
+      - 'packages/NewsUI/**'
       - 'packages/NumberPluralization/**'
       - 'packages/PeerInfoUI/**'
       - 'packages/RichTextEditorViews/**'

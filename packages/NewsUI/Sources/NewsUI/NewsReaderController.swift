@@ -4,6 +4,7 @@ import InputDataUI
 import LoomAppKit
 import LoomCore
 import LoomUI
+import NewsRules
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme

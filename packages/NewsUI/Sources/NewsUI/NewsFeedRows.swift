@@ -8,6 +8,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomUI
+import NewsRules
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramMedia

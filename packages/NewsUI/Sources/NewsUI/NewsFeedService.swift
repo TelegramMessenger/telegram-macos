@@ -3,6 +3,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import HiddenChats
+import NewsRules
 
 protocol NewsFeedService: AnyObject {
     func makeForYouFeed() -> ForYouFeedContext

@@ -1,26 +1,8 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import NewsRules
 import Postbox
-
-enum NewsPostFeedbackChoice: String {
-    case hideChannel
-    case fewerLikeThis
-
-    var hidesChannel: Bool {
-        self == .hideChannel
-    }
-}
-
-enum NewsPostFeedbackPhase: Equatable {
-    case asking
-    case done(NewsPostFeedbackChoice)
-
-    var choice: NewsPostFeedbackChoice? {
-        guard case let .done(choice) = self else { return nil }
-        return choice
-    }
-}
 
 struct NewsPostFeedbackState: Equatable {
     enum Command: String {
@@ -137,62 +119,4 @@ final class NewsFeedInteractionDriver: LoomRuntimeDelegate {
     }
 
     func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) {}
-}
-
-enum NewsFeedbackTiming {
-    static let appearDelay: Double = 0.08
-    static let appearWindow: Double = 0.3
-
-    static func pruned(_ times: [String: Double], now: Double) -> [String: Double] {
-        return times.filter { now - $0.value < appearWindow }
-    }
-}
-
-enum NewsLikedPostsStore {
-    private static let key = "NewsLikedPosts"
-    private static let limit = 500
-
-    static func load() -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
-    }
-
-    static func save(_ posts: Set<String>) {
-        UserDefaults.standard.set(Array(posts.sorted().suffix(limit)), forKey: key)
-    }
-}
-
-enum NewsPostVote: Equatable {
-    case like
-    case dislike
-}
-
-struct NewsPostVoteRequest: Equatable {
-    let messageId: MessageId
-    let vote: NewsPostVote
-}
-
-struct NewsPostVoteQueue {
-    private var pending: [NewsPostVoteRequest] = []
-    private var isSending = false
-
-    mutating func cast(_ vote: NewsPostVote, messageId: MessageId) -> NewsPostVoteRequest? {
-        pending.append(NewsPostVoteRequest(messageId: messageId, vote: vote))
-        if isSending {
-            return nil
-        }
-        return takeNext()
-    }
-
-    mutating func finished() -> NewsPostVoteRequest? {
-        isSending = false
-        return takeNext()
-    }
-
-    private mutating func takeNext() -> NewsPostVoteRequest? {
-        guard !pending.isEmpty else {
-            return nil
-        }
-        isSending = true
-        return pending.removeFirst()
-    }
 }

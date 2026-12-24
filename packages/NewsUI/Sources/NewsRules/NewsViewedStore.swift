@@ -1,10 +1,9 @@
 import Foundation
-import LoomCore
-import SwiftSignalKit
 
-final class NewsViewedStore {
-    static weak var active: NewsViewedStore?
-    enum State: UInt8 {
+package final class NewsViewedStore {
+    package static weak var active: NewsViewedStore?
+
+    package enum State: UInt8 {
         case skimmed = 1
         case read = 2
 
@@ -18,48 +17,49 @@ final class NewsViewedStore {
         }
     }
 
-    static let limit = 5000
+    package static let limit = 5000
     private static let trimSlack = 500
     private static let saveDelay: Double = 2
     private static let fileName = "news-viewed"
 
     private let url: URL
-    private let queue = Queue(name: "org.telegram.news.viewed", qos: .utility)
+    private let queue = DispatchQueue(label: "org.telegram.news.viewed", qos: .utility)
     private var states: [String: State] = [:]
     private var order: [String] = []
     private var counter = 0
-    private let version = ValuePromise<Int>(0, ignoreRepeated: true)
-    private let save = MetaDisposable()
+    private var version = 0
+    private var observers: [Int: (Int) -> Void] = [:]
+    private var nextObserver = 0
     private static let markDelay: Double = 0.3
     private lazy var markTimer = NewsDeadlineTimer { [weak self] in
-        guard let self else { return }
-        self.version.set(self.counter)
+        self?.publish()
     }
+    private lazy var saveTimer = NewsDeadlineTimer { [weak self] in self?.write() }
 
-    init(basePath: String) {
+    package init(basePath: String) {
         url = URL(fileURLWithPath: basePath).appendingPathComponent(NewsViewedStore.fileName)
         let url = self.url
         queue.async { [weak self] in
             let entries = NewsViewedStore.read(url)
-            Queue.mainQueue().async {
+            DispatchQueue.main.async {
                 self?.merge(entries)
             }
         }
     }
 
-    deinit {
-        save.dispose()
+    package func observe(_ update: @escaping (Int) -> Void) -> () -> Void {
+        nextObserver += 1
+        let id = nextObserver
+        observers[id] = update
+        update(version)
+        return { [weak self] in self?.observers[id] = nil }
     }
 
-    var changes: Signal<Int, NoError> {
-        version.get()
-    }
-
-    func state(_ identity: String) -> State? {
+    package func state(_ identity: String) -> State? {
         states[identity]
     }
 
-    func mark(_ identity: String, _ state: State) {
+    package func mark(_ identity: String, _ state: State) {
         if let current = states[identity], current.rawValue >= state.rawValue {
             return
         }
@@ -70,13 +70,21 @@ final class NewsViewedStore {
         trim()
         counter += 1
         markTimer.scheduleIfIdle(after: NewsViewedStore.markDelay)
-        scheduleSave()
+        saveTimer.schedule(after: NewsViewedStore.saveDelay)
     }
 
     private func changed() {
         counter += 1
         markTimer.cancel()
-        version.set(counter)
+        publish()
+    }
+
+    private func publish() {
+        guard version != counter else { return }
+        version = counter
+        for update in Array(observers.values) {
+            update(counter)
+        }
     }
 
     private func trim() {
@@ -104,12 +112,6 @@ final class NewsViewedStore {
         order = loadedOrder
         trim()
         changed()
-    }
-
-    private func scheduleSave() {
-        save.set(newsAfter(NewsViewedStore.saveDelay) { [weak self] in
-            self?.write()
-        })
     }
 
     private func write() {
@@ -140,36 +142,27 @@ final class NewsViewedStore {
         return entries
     }
 
-    func unreadCounts(_ args: [Value]) -> Value {
-        guard let runs = args.first?.asList else { return .list([]) }
-        return .list(runs.map { run in
-            guard let pair = run.asList, pair.count == 2, let identities = pair[1].asList else { return .int(-1) }
-            return .int(identities.lazy.compactMap(\.asString).filter { self.state($0) != .read }.count)
-        })
+    package func unreadCount(_ identities: [String]) -> Int {
+        identities.lazy.filter { self.state($0) != .read }.count
     }
 }
 
-final class NewsViewedTracker {
-    static let readAfter: Double = 1
+package final class NewsViewedTracker {
+    package static let readAfter: Double = 1
 
     private let store: NewsViewedStore
     private var current: String?
     private var since: TimeInterval = 0
-    private let timer = MetaDisposable()
+    private let timer = NewsDeadlineTimer()
     private var shownSince: [String: TimeInterval] = [:]
-    private let shownTimer = MetaDisposable()
-    var isVisible: () -> Bool = { true }
+    private let shownTimer = NewsDeadlineTimer()
+    package var isVisible: () -> Bool = { true }
 
-    init(store: NewsViewedStore) {
+    package init(store: NewsViewedStore) {
         self.store = store
     }
 
-    deinit {
-        timer.dispose()
-        shownTimer.dispose()
-    }
-
-    func reading(_ identity: String?) {
+    package func reading(_ identity: String?) {
         guard identity != current else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if let current, store.state(current) == nil, now - since < NewsViewedTracker.readAfter {
@@ -178,16 +171,16 @@ final class NewsViewedTracker {
         current = identity
         since = now
         guard let identity, store.state(identity) != .read else {
-            timer.set(nil)
+            timer.cancel()
             return
         }
-        timer.set(newsAfter(NewsViewedTracker.readAfter) { [weak self] in
+        timer.schedule(after: NewsViewedTracker.readAfter) { [weak self] in
             guard let self, self.current == identity, self.isVisible() else { return }
             self.store.mark(identity, .read)
-        })
+        }
     }
 
-    func shown(_ identities: [String]) {
+    package func shown(_ identities: [String]) {
         let now = ProcessInfo.processInfo.systemUptime
         var next: [String: TimeInterval] = [:]
         for identity in identities where store.state(identity) != .read {
@@ -200,13 +193,13 @@ final class NewsViewedTracker {
 
     private func scheduleShown() {
         guard let earliest = shownSince.values.min() else {
-            shownTimer.set(nil)
+            shownTimer.cancel()
             return
         }
         let wait = max(0, earliest + NewsViewedTracker.readAfter - ProcessInfo.processInfo.systemUptime)
-        shownTimer.set(newsAfter(wait) { [weak self] in
+        shownTimer.schedule(after: wait) { [weak self] in
             self?.markShown()
-        })
+        }
     }
 
     private func markShown() {
