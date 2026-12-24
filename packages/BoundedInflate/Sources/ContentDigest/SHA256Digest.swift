@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(CommonCrypto)
-import CommonCrypto
-#endif
 
 public struct SHA256Digest {
     public static let byteCount = 32
@@ -13,9 +10,6 @@ public struct SHA256Digest {
         0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
     ]
 
-    #if canImport(CommonCrypto)
-    private var context: CC_SHA256_CTX = { var context = CC_SHA256_CTX(); CC_SHA256_Init(&context); return context }()
-    #endif
     private var state = SHA256Digest.initialState
     private var schedule = [UInt32](repeating: 0, count: 64)
     private var pending: [UInt8] = []
@@ -41,13 +35,6 @@ public struct SHA256Digest {
     }
 
     public mutating func update(_ bytes: [UInt8]) {
-        #if canImport(CommonCrypto)
-        if bytes.count <= Int(UInt32.max) { _ = CC_SHA256_Update(&context, bytes, CC_LONG(bytes.count)); return }
-        stride(from: 0, to: bytes.count, by: Int(UInt32.max)).forEach { start in
-            let end = start > bytes.count - Int(UInt32.max) ? bytes.count : start + Int(UInt32.max), chunk = Array(bytes[start..<end])
-            _ = CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
-        }
-        #else
         length &+= UInt64(bytes.count)
         var offset = 0
         if !pending.isEmpty {
@@ -60,7 +47,6 @@ public struct SHA256Digest {
         let blocks = (bytes.count - offset) / Self.blockBytes
         compress(bytes, from: offset, blocks: blocks)
         pending.append(contentsOf: bytes[(offset + blocks * Self.blockBytes)...])
-        #endif
     }
 
     public mutating func update(_ data: Data) {
@@ -84,29 +70,18 @@ public struct SHA256Digest {
     }
 
     public mutating func wipe() {
-        #if canImport(CommonCrypto)
-        _ = memset_s(&context, MemoryLayout<CC_SHA256_CTX>.size, 0, MemoryLayout<CC_SHA256_CTX>.size)
-        #else
         Self.clear(&state)
         Self.clear(&schedule)
         Self.clear(&pending)
-        #endif
         self = SHA256Digest()
     }
 
-    #if !canImport(CommonCrypto)
     @inline(never)
     private static func clear<Value: FixedWidthInteger>(_ values: inout [Value]) {
         for index in values.indices { values[index] = 0 }
     }
-    #endif
 
     private mutating func finish() -> [UInt8] {
-        #if canImport(CommonCrypto)
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest
-        #else
         let bitLength = length &* 8
         var padding: [UInt8] = [0x80]
         let filled = (pending.count + 1 + 8) % Self.blockBytes
@@ -116,7 +91,6 @@ public struct SHA256Digest {
         }
         update(padding)
         return state.flatMap { [UInt8(truncatingIfNeeded: $0 >> 24), UInt8(truncatingIfNeeded: $0 >> 16), UInt8(truncatingIfNeeded: $0 >> 8), UInt8(truncatingIfNeeded: $0)] }
-        #endif
     }
 
     private static func rotateRight(_ value: UInt32, _ count: UInt32) -> UInt32 { value &>> count | value &<< (32 &- count) }
