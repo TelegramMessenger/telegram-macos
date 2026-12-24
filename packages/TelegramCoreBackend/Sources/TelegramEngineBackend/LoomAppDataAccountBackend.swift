@@ -71,7 +71,7 @@ public struct LoomAppDataAccountHooks {
     public var sessionEnvironment: () -> Signal<LoomSessionEnvironment, NoError> = { .never() }
     public var renameDevice: (String, LoomCall) -> Void = { _, _ in }
     public var pickAutoremoveChats: (Int32, @escaping ([PeerId]) -> Signal<Never, NoError>) -> Void = { _, _ in }
-    public var present: ([Peer], LoomCall) -> Void = { _, _ in }
+    public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
     public var displayEntities: ([MessageTextEntity]) -> Value = { _ in .list([]) }
 
     public static func balance(_ context: StarsContext?, force: Bool = false) -> Signal<StarsContext.State?, NoError> {
@@ -83,8 +83,8 @@ public struct LoomAppDataAccountHooks {
     }
 
     public let visibility: Signal<LoomTelegramReadVisibility, NoError>
-    public var openPeer: (PeerId, LoomCall) -> Void = { _, _ in }, openMessage: (MessageId, LoomCall) -> Void = { _, _ in }, block: (PeerId, Bool, LoomCall) -> Void = { _, _, _ in }
-    public var openURL: (String, LoomCall) -> Void = { _, _ in }, share: (String, LoomCall) -> Void = { _, _ in }
+    public package(set) var openPeer: (PeerId, LoomCall) -> Void = { _, _ in }, openMessage: (MessageId, LoomCall) -> Void = { _, _ in }, block: (PeerId, Bool, LoomCall) -> Void = { _, _, _ in }
+    public package(set) var openURL: (String, LoomCall) -> Void = { _, _ in }, share: (String, LoomCall) -> Void = { _, _ in }
     public var textEntities: (String, Value) -> [MessageTextEntity] = { _, _ in [] }
     public var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
     public var confirmClearHistory: (PeerId, LoomCall, @escaping (Bool) -> Void) -> Void = { _, _, done in done(true) }
@@ -169,7 +169,7 @@ public struct LoomAppDataAccountHooks {
     public var createWallet: (LoomCall) -> CreateWallet? = { _ in nil }
     public typealias Card = (id: Int64, name: String, state: Signal<(String?, Value, Int64?, Int64?), NoError>, attach: (LoomCall) -> Void, render: (WalletCard?, Value, Int64?) -> Void)
     public var walletCard: (LoomCall) -> Card? = { _ in nil }
-    public weak var context: (any LoomBackendContext)?
+    package weak var context: (any LoomBackendContext)?
     package var features: (any LoomBackendFeatures)?
     public typealias Signing = (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void)
     public var signing: (LoomCall) -> Signing? = { _ in nil }
@@ -216,26 +216,26 @@ public struct LoomAppDataAccountHooks {
                                     animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>,
                                     chooseAccount: ([(Account, Peer, Bool)], String, String, LoomCall) -> Void)
     public var loginWidget: (LoomCall) -> LoginWidget? = { _ in nil }
-    public var accountManager: AccountManager<TelegramAccountManagerTypes>?
-    public var languageCode: Signal<String?, NoError> = .single(nil), activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
-    public var avatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }, savedAvatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
-    public var stickerName: (TelegramMediaFile) -> String = { "sticker:\($0.fileId.id)" }, stickerFile: (String, LoomCall) -> TelegramMediaFile? = { _, _ in nil }
-    public var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
-    public var isCopyProtected: (Peer, EngineCachedPeerData?) -> Bool = { _, _ in true }
-    public var listDate: (Int32) -> String = { _ in "" }, localizationRevision: () -> Int = { 0 }
-    public var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
-    public var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }, joinRequests: (LoomCall) -> PeerInvitationImportersContext? = { _ in nil }
-    public var workspace: (LoomCall) -> (any LoomWorkspaceEditing)? = { _ in nil }, secretText: (String, LoomCall) -> String = { _, _ in "" }
-    public var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
-    public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
-    public var moreChannelMembers: (PeerId, LoomCall) -> Void = { _, _ in }
-    public var updateMemberRank: (PeerId, PeerId, String?, LoomCall) -> Signal<Void, UpdateChatRankError>? = { _, _, _, _ in nil }
-    public var onlineCounts: (PeerId, Bool) -> Signal<(total: Int32?, recent: Int32)?, NoError> = { _, _ in .single(nil) }
-    public var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in }
-    public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, _, _ in }
-    public var pickCommunityChat: (String, [PeerId], String, LoomCall) -> Disposable = { _, _, _, _ in EmptyDisposable }
-    public var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
-    public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
+    package var accountManager: AccountManager<TelegramAccountManagerTypes>?
+    package var languageCode: Signal<String?, NoError> = .single(nil), activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
+    package var avatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }, savedAvatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
+    package var stickerName: (TelegramMediaFile) -> String = { "sticker:\($0.fileId.id)" }, stickerFile: (String, LoomCall) -> TelegramMediaFile? = { _, _ in nil }
+    package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
+    package var isCopyProtected: (Peer, EngineCachedPeerData?) -> Bool = { _, _ in true }
+    package var listDate: (Int32) -> String = { _ in "" }, localizationRevision: () -> Int = { 0 }
+    package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
+    package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }, joinRequests: (LoomCall) -> PeerInvitationImportersContext? = { _ in nil }
+    package var workspace: (LoomCall) -> (any LoomWorkspaceEditing)? = { _ in nil }, secretText: (String, LoomCall) -> String = { _, _ in "" }
+    package var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
+    package var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
+    package var moreChannelMembers: (PeerId, LoomCall) -> Void = { _, _ in }
+    package var updateMemberRank: (PeerId, PeerId, String?, LoomCall) -> Signal<Void, UpdateChatRankError>? = { _, _, _, _ in nil }
+    package var onlineCounts: (PeerId, Bool) -> Signal<(total: Int32?, recent: Int32)?, NoError> = { _, _ in .single(nil) }
+    package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in }
+    package var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, _, _ in }
+    package var pickCommunityChat: (String, [PeerId], String, LoomCall) -> Disposable = { _, _, _, _ in EmptyDisposable }
+    package var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
+    package init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
     func addMembers(_ id: PeerId, _ members: [PeerId]) { _ = context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: members).startStandalone() }

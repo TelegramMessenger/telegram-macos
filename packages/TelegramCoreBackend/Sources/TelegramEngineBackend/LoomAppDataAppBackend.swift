@@ -153,7 +153,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     private let accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: (String, LoomCall) -> AnyObject?
     let settings: [String: LoomAppSetting]
-    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
+    package init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
         (self.accountManager, self.hooks, self.hostObject) = (accountManager, hooks, hostObject)
         let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged)
         self.settings = Dictionary(catalog.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
