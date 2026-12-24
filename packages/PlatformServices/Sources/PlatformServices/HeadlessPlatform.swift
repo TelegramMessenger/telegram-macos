@@ -27,6 +27,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     let audio: PlatformAudio
+    let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -39,7 +40,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil, videoMedia: PlatformVideoMedia? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -53,6 +54,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.videoSamples = videoSamples
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
+        self.videoMedia = videoMedia
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         let application = HeadlessApplication(windows: windows, appearance: appearance)

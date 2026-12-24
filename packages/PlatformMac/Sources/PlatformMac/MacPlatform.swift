@@ -25,6 +25,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var haptics: PlatformHaptics { feedback }
     public var sounds: PlatformSounds { feedback }
     public let audio: PlatformAudio = MacAudio()
+    public let callSound: PlatformCallSound = MacCallSound()
     public func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? {
         (nativeLayer as? AVSampleBufferDisplayLayer).map { MacSampleVideoLayer($0) }
     }
@@ -43,6 +44,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let modelPreview: PlatformModelPreview? = MacModelPreview()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public let codeSigning: PlatformCodeSigning = MacCodeSigning()
+    public let blockCipher: PlatformBlockCipher? = MacBlockCipher()
     public var application: PlatformApplication { macApplication }
     public var input: PlatformInput { macApplication }
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -183,7 +185,7 @@ public protocol MacSnapshotHost: PlatformHost {
 
 extension NSScrollView: @retroactive PlatformScrollBoundary {}
 
-extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost {
+extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost, MacInspectedHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true

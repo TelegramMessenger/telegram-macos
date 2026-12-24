@@ -197,6 +197,31 @@ public struct PlatformRegularFiles {
         return try body()
     }
 
+    public func replaceItem(at original: URL, with replacement: URL) throws {
+        let manager = FileManager.default
+        #if canImport(Darwin)
+        _ = try manager.replaceItemAt(original, withItemAt: replacement)
+        #else
+        #if !os(Windows)
+        let attributes = try manager.attributesOfItem(atPath: original.path)
+        if attributes[.type] as? FileAttributeType == .typeRegular, let permissions = attributes[.posixPermissions] {
+            try? manager.setAttributes([.posixPermissions: permissions], ofItemAtPath: replacement.path)
+        }
+        if rename(replacement.path, original.path) == 0 { return }
+        #endif
+        let previous = original.deletingLastPathComponent().appendingPathComponent(".replaced-\(UUID().uuidString)")
+        try manager.moveItem(at: original, to: previous)
+        do {
+            try manager.moveItem(at: replacement, to: original)
+        } catch {
+            try? manager.removeItem(at: original)
+            try manager.moveItem(at: previous, to: original)
+            throw error
+        }
+        try? manager.removeItem(at: previous)
+        #endif
+    }
+
     public func isProcessRunning(_ identifier: Int32) -> Bool {
         #if os(Windows)
         guard let process = OpenProcess(DWORD(SYNCHRONIZE), false, DWORD(bitPattern: identifier)) else {

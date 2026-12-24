@@ -34,6 +34,9 @@ final class PortableImageExportTests: XCTestCase {
         XCTAssertLessThan(compact.count, full.count)
         try checkJPEG(platform.jpegData(native, quality: 0.1, maximumPixelSize: 90), width: 90, height: 34)
         try checkJPEG(platform.jpegData(native, quality: 0.8, maximumPixelSize: 500), width: 301, height: 113)
+        let whole = platform.jpegData(native, quality: 0.8, maximumPixelSize: nil)
+        try checkJPEG(whole, width: 301, height: 113)
+        XCTAssertEqual(whole, platform.jpegData(native, quality: 0.8, maximumPixelSize: 301))
         try checkJPEG(platform.jpegData(try image(1, 19), quality: 0.8, maximumPixelSize: 1), width: 1, height: 1)
         try checkJPEG(platform.imageData(native, typeIdentifier: "public.jpeg"), width: 301, height: 113)
     }
@@ -100,6 +103,7 @@ final class PortableImageExportTests: XCTestCase {
         for quality in [-0.1, 1.1, .nan, .infinity, -.infinity] as [Double] {
             XCTAssertNil(platform.jpegData(native, quality: Float(quality)))
             XCTAssertNil(platform.jpegData(native, quality: quality, maximumPixelSize: 10))
+            XCTAssertNil(platform.jpegData(native, quality: quality, maximumPixelSize: nil))
         }
         for size in [0, -1, Int.min] {
             XCTAssertNil(platform.jpegData(native, quality: 0.8, maximumPixelSize: size))

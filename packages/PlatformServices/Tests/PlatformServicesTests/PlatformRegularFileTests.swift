@@ -64,6 +64,28 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("free")), Data([1]))
     }
 
+    func testAReplacedItemHoldsWhatItsReplacementHeld() throws {
+        let manager = FileManager.default
+        let file = root.appendingPathComponent("file"), folder = root.appendingPathComponent("folder"), next = root.appendingPathComponent("next")
+        try Data([1]).write(to: file)
+        try Data([2]).write(to: next)
+        try manager.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: next.path)
+        try files.replaceItem(at: file, with: next)
+        XCTAssertEqual(try Data(contentsOf: file), Data([2]))
+        XCTAssertEqual(try manager.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o640)
+        let copies: [(place: URL, member: String)] = [(folder, "old"), (next, "new")]
+        for (place, member) in copies {
+            try manager.createDirectory(at: place, withIntermediateDirectories: true)
+            try Data([3]).write(to: place.appendingPathComponent(member))
+        }
+        try files.replaceItem(at: folder, with: next)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["new"])
+        XCTAssertThrowsError(try files.replaceItem(at: folder, with: next))
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["new"])
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: root.path).sorted(), ["file", "folder"])
+    }
+
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data().write(to: file)
