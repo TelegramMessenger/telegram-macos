@@ -507,7 +507,7 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
             action = .makeWebview(appname: "", command: nil)
         } else if !emptyVars.isDisjoint(with: voiceChatKeys) {
             action = .joinVoiceChat(nil)
-        } else if vars["startattach"] != nil || vars["attach"] != nil {
+        } else if vars["startattach"] != nil || vars["attach"] != nil || emptyVars.contains("startattach") {
             action = .attachBot(username, vars["startattach"], splitPlusList(vars["attach"]) ?? splitPlusList(vars["choose"]))
         } else if emptyVars.contains("direct") {
             action = .direct

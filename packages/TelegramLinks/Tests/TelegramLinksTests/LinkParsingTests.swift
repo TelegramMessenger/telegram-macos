@@ -1107,6 +1107,8 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("tg://resolve?domain=alice&collection=4", username: "alice", action: .album(album: 4, mode: .gifts))
         assertPeer("tg://resolve?domain=alice&appname=my&startapp=cmd", username: "alice", action: .makeWebview(appname: "my", command: "cmd"))
         assertPeer("tg://resolve?domain=alice&startattach=p", username: "alice", action: .attachBot("alice", "p", nil))
+        assertPeer("tg://resolve?domain=alice&startattach", username: "alice", action: .attachBot("alice", nil, nil))
+        assertPeer("tg://resolve?domain=alice&startattach&choose=users+bots", username: "alice", action: .attachBot("alice", nil, ["users", "bots"]))
 
         let cases: [(String, InAppLinkParsingOptions?, (ParsedInAppLink) -> Bool)] = [
             ("tonsite://alice.ton/path", nil, { if case .tonsite("tonsite://alice.ton/path") = $0 { return true }; return false }),
