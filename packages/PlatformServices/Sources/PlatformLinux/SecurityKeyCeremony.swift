@@ -27,7 +27,7 @@ final class SecurityKeyCeremony {
     private static let sensorTries = 3
     private static let publicKeyES256: CBORValue = ["alg": -7, "type": "public-key"]
 
-    private let clientData: PlatformPasskeyClientData
+    let clientData: PlatformPasskeyClientData
     private let clientDataHash: [UInt8]
     private let devices: SecurityKeyDevices
     private let dialog: SecurityKeyDialog

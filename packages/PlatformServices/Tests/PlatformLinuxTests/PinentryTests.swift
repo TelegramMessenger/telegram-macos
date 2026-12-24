@@ -35,17 +35,17 @@ final class PinentryTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
     }
 
-    private func ask(_ question: SecurityKeyQuestion? = nil, limit: TimeInterval = 10) throws -> [UInt8]? {
-        let end = PlatformClock.now + limit
+    private func ask(_ question: SecurityKeyQuestion? = nil, until isOver: () -> Bool = { false }) throws -> [UInt8]? {
+        let end = PlatformClock.now + 10
         let reply = try Pinentry(folders: ["relative", folder.path]).ask(question ?? self.question) {
-            if PlatformClock.now >= end { throw SecurityKeyFailure.timedOut }
+            if isOver() || PlatformClock.now >= end { throw SecurityKeyFailure.timedOut }
         }
         guard case let .accepted(answer) = reply else { return nil }
         return answer.bytes
     }
 
-    private func assertFails(_ failure: SecurityKeyFailure, limit: TimeInterval = 10, line: UInt = #line) {
-        XCTAssertThrowsError(try ask(limit: limit), line: line) { XCTAssertEqual($0 as? SecurityKeyFailure, failure, line: line) }
+    private func assertFails(_ failure: SecurityKeyFailure, until isOver: () -> Bool = { false }, line: UInt = #line) {
+        XCTAssertThrowsError(try ask(until: isOver), line: line) { XCTAssertEqual($0 as? SecurityKeyFailure, failure, line: line) }
     }
 
     func testAsksForThePIN() throws {
@@ -87,12 +87,46 @@ final class PinentryTests: XCTestCase {
     }
 
     func testEndsTheProgramWhenTimeIsUp() throws {
+        try install(answering: "sleep 60 & echo $! > '\(folder.appendingPathComponent("child").path)'; wait")
+        wait(for: [failsOnAQueue(.timedOut) { self.identifier(in: "child") != nil }], timeout: 15)
+        let end = PlatformClock.now + 5
+        while try state(of: "log.pid") != nil || state(of: "child") == "S", PlatformClock.now < end { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertNil(try state(of: "log.pid"))
+        XCTAssertNotEqual(try state(of: "child"), "S")
+    }
+
+    func testTheSessionCanEndTheProgram() throws {
         try install(answering: "exec sleep 60")
-        assertFails(.timedOut, limit: 0.3)
-        let text = try String(contentsOf: folder.appendingPathComponent("log.pid"), encoding: .utf8)
-        let program = try XCTUnwrap(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))), end = PlatformClock.now + 5
-        while kill(program, 0) == 0, PlatformClock.now < end { Thread.sleep(forTimeInterval: 0.01) }
-        XCTAssertNotEqual(kill(program, 0), 0)
+        let ended = failsOnAQueue(.noPINProgram), end = PlatformClock.now + 5
+        while identifier(in: "log.pid") == nil, PlatformClock.now < end { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertEqual(kill(try XCTUnwrap(identifier(in: "log.pid")), SIGTERM), 0)
+        wait(for: [ended], timeout: 15)
+    }
+
+    private func failsOnAQueue(_ failure: SecurityKeyFailure, until isOver: @escaping () -> Bool = { false }, line: UInt = #line) -> XCTestExpectation {
+        let ended = expectation(description: "ended")
+        DispatchQueue.global().async {
+            let blocked = self.blockedSignals
+            self.assertFails(failure, until: isOver, line: line)
+            XCTAssertEqual(self.blockedSignals, blocked, line: line)
+            ended.fulfill()
+        }
+        return ended
+    }
+
+    private var blockedSignals: String? {
+        let status = try? String(contentsOfFile: "/proc/thread-self/status", encoding: .utf8)
+        return status?.components(separatedBy: "\n").first { $0.hasPrefix("SigBlk") }
+    }
+
+    private func identifier(in file: String) -> Int32? {
+        let text = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+        return text.flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    private func state(of file: String) throws -> Character? {
+        let program = try XCTUnwrap(identifier(in: file))
+        return try? String(contentsOfFile: "/proc/\(program)/stat", encoding: .utf8).components(separatedBy: ") ").last?.first
     }
 }
 #endif

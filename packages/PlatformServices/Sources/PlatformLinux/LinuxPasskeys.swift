@@ -40,6 +40,15 @@ public final class LinuxPasskeys: PlatformPasskeys {
         return PlatformBlockObservation { ceremony?.cancel() }
     }
 
+    public func cancel() {
+        guard let ceremony = lock.withLock({ last }) else { return }
+        ceremony.cancel()
+        let ended = DispatchSemaphore(value: 0)
+        queue.async { ended.signal() }
+        _ = ended.wait(timeout: .now() + 1)
+        show(nil, ceremony.clientData)
+    }
+
     private func clientData(_ ceremony: PlatformPasskeyClientData.Ceremony, _ relyingParty: String, _ challenge: Data) -> PlatformPasskeyClientData? {
         relyingParties.contains(relyingParty) ? PlatformPasskeyClientData(ceremony, relyingParty: relyingParty, challenge: challenge) : nil
     }
@@ -51,7 +60,9 @@ public final class LinuxPasskeys: PlatformPasskeys {
             deliver { completion(.failure(.malformed)) }
             return nil
         }
-        let ceremony = SecurityKeyCeremony(clientData, devices: devices, dialog: dialog, limits: limits, parentWindow: parentWindow(window), text: text, show: show)
+        let ceremony = SecurityKeyCeremony(clientData, devices: devices, dialog: dialog, limits: limits, parentWindow: parentWindow(window), text: text) { [show, deliver] notice, request in
+            deliver { show(notice, request) }
+        }
         let closing = (window as? PortalParentWindow)?.observeClose { ceremony.cancel() }
         let previous: SecurityKeyCeremony? = lock.withLock {
             defer { last = ceremony }
@@ -60,8 +71,8 @@ public final class LinuxPasskeys: PlatformPasskeys {
         previous?.cancel()
         queue.async { [show, deliver] in
             let result = Result { try work(ceremony) }.mapError { $0 as? SecurityKeyFailure ?? .malformed }
-            if case let .failure(failure) = result { show(failure.text, clientData) } else { show(nil, clientData) }
             deliver {
+                if case let .failure(failure) = result { show(failure.text, clientData) } else { show(nil, clientData) }
                 closing?.cancel()
                 completion(result)
             }
@@ -77,7 +88,7 @@ public extension LinuxPasskeys {
                      parentWindow: @escaping (PlatformWindow?) -> String? = { ($0 as? PortalParentWindow)?.portalIdentifier },
                      deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.init(relyingParties: relyingParties, devices: SecurityKeyDevices(), dialog: Pinentry(), text: text, show: { notice, request in
-            deliver { LinuxPasskeys.show(notice.map { text($0, request) }, title: text(.title, request), on: notifications()) }
+            LinuxPasskeys.show(notice.map { text($0, request) }, title: text(.title, request), on: notifications())
         }, parentWindow: parentWindow, deliver: deliver)
     }
 }

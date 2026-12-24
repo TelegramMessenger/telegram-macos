@@ -60,6 +60,7 @@ enum ClientServices {
         }
     }
 
+    static func prepareToQuit() { (Platform.current.passkeys as? LinuxPasskeys)?.cancel() }
     static func inputReceived() { LinuxPlatform.inputReceived() }
     static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) { (Platform.current.pasteboard as? DesktopPasteboard)?.onPaste(loom_host_on_paste, handler) }
     #elseif os(Windows)
@@ -73,6 +74,7 @@ enum ClientServices {
         ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, dialogs: HostFileDialogs(), idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
+    static func prepareToQuit() {}
     static func inputReceived() { idle.inputReceived() }
 
     private static var pasted: ((PlatformPasteboardReading) -> Void)?
@@ -96,6 +98,7 @@ enum ClientServices {
     static let secrets: PlatformSecrets? = nil
 
     static func install() {}
+    static func prepareToQuit() {}
     static func inputReceived() {}
     static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) {}
     #endif

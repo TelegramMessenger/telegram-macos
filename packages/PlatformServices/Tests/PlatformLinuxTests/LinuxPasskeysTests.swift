@@ -514,6 +514,37 @@ final class LinuxPasskeysTests: XCTestCase {
         XCTAssertNil(window.onClose)
     }
 
+    func testEndsWithTheApp() {
+        let key = self.key(), waiting = expectation(description: "touch"), stuck = expectation(description: "stuck dialog"), gate = DispatchSemaphore(value: 0)
+        key.isTouched = false
+        var shown: [LinuxPasskeyText?] = [], deliveries = 0
+        let passkeys = LinuxPasskeys(relyingParties: relyingParties, devices: SecurityKeyDevices(names: { ["hidraw0"] }, connect: { _ in key.connectBySocket() }), dialog: dialog,
+                                     text: { $0.english(for: $1) }, show: { notice, _ in shown.append(notice) }, parentWindow: { _ in nil }, deliver: { _ in
+            deliveries += 1
+            if deliveries == 1 { waiting.fulfill() }
+        })
+        passkeys.cancel()
+        XCTAssertEqual(shown, [])
+        passkeys.assert(relyingParty: "telegram.org", challenge: Data([1]), anchor: nil) { _ in }
+        wait(for: [waiting], timeout: 5)
+        passkeys.cancel()
+        XCTAssertEqual(deliveries, 2)
+        XCTAssertEqual(shown, [nil])
+        checkCancels(key, 1)
+
+        key.pin = "1234"
+        dialog.steps = [.run {
+            stuck.fulfill()
+            _ = gate.wait(timeout: .now() + 5)
+        }]
+        passkeys.assert(relyingParty: "telegram.org", challenge: Data([1]), anchor: nil) { _ in }
+        wait(for: [stuck], timeout: 5)
+        let start = PlatformClock.now
+        passkeys.cancel()
+        XCTAssertLessThan(PlatformClock.now - start, 4)
+        gate.signal()
+    }
+
     func testRefusesHostileAnswers() throws {
         let key = self.key()
         keys = ["hidraw0": key]

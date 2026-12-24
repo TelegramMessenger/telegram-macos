@@ -38,10 +38,15 @@ final class Pinentry: SecurityKeyDialog {
         process.standardInput = remote
         process.standardOutput = remote
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { throw SecurityKeyFailure.noPINProgram }
+        var unblocked = sigset_t(), blocked = sigset_t()
+        sigemptyset(&unblocked)
+        pthread_sigmask(SIG_SETMASK, &unblocked, &blocked)
+        let isStarted = (try? process.run()) != nil
+        pthread_sigmask(SIG_SETMASK, &blocked, nil)
+        guard isStarted else { throw SecurityKeyFailure.noPINProgram }
         try? remote.close()
         defer {
-            if process.isRunning { process.terminate() }
+            if process.isRunning { kill(-process.processIdentifier, SIGKILL) }
         }
         do {
             return try converse(question, over: socket, check)

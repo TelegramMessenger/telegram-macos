@@ -104,6 +104,17 @@ final class ClientPasskeyTests: XCTestCase {
         XCTAssertEqual(key.requests.last?.parameters[2], .bytes(SHA256Digest.hash([UInt8](clientData.utf8))))
     }
 
+    func testTheDialogClosesWithTheClient() throws {
+        install()
+        backend.receivePasskeyData(options)
+        let asked = expectation(description: "dialog")
+        dialog.steps = [.run { asked.fulfill() }, .wait]
+        try perform(.authPasskey)
+        wait(for: [asked], timeout: 15)
+        ClientServices.prepareToQuit()
+        try wait { self.ended == 1 }
+    }
+
     func testAnAnswerForAnotherDomainIsNotUsed() throws {
         install()
         for domain in ["example.org", "web.telegram.org", "telegram.org.example", "Telegram.org", "telegram.org.", "telegram.org\\u0000", "telegr\u{430}m.org", ""] {
