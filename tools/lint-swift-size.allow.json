@@ -164,6 +164,7 @@
  "packages/PeerModerationUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/PremiumUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LottiePlayer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/TelegramMediaResources:sources": "Cross-platform #1542: the download queue left the Mac-only target of TelegramMedia, so that it can build for Linux and Windows; the ceiling of TelegramMedia fell by 964 lines",
  "packages/TelegramMediaResources:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/SceneEffects:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/SceneEffects:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

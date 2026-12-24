@@ -2715,7 +2715,7 @@ Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, 
 | Worker sees `cancelled` | Running | returns without finalizing; no `index.html` or overview pages are written (fixed PAY-B4) | `ChatExportRun.run`, `FullExportRun` |
 
 #### PAY-M6. FetchManager download entry (queue, pause, resume, cancel)
-File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
+File: `packages/TelegramMediaResources/Sources/TelegramMediaResources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
 
 **State:**
 - Per entry: `references` (Bag), `userInitiated`, `userInitiatedPriorityIndices`, `isPaused` (`:31-73`)

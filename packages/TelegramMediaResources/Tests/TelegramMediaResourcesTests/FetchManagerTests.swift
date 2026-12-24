@@ -1,8 +1,9 @@
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramMedia
+@testable import TelegramMediaResources
 
 final class FetchManagerTests: XCTestCase {
     private func key(_ id: Int32, elevated: Bool = false, index: Int32? = nil, ref: FetchManagerPriority? = .userInitiated) -> FetchManagerPriorityKey {
@@ -193,6 +194,16 @@ final class FetchManagerTests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 15) { indexed })
         try body(Downloads(postbox: postbox))
     }
+}
+
+private func waitUntil(timeout: Double = 5, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !condition(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    return condition()
+}
+
+private func makeTestFile(id: Int64) -> TelegramMediaFile {
+    TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/octet-stream", size: 1024, attributes: [], alternativeRepresentations: [])
 }
 
 private final class Downloads {
