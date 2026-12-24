@@ -200,8 +200,6 @@ final class NewsRowImages: LoomImageSource {
         blurCache.removeObject(forKey: key as NSString)
     }
 
-    static let hiddenReleaseDelay: TimeInterval = 5
-
     func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         guard name.hasPrefix(Self.prefix) else {
             return fallback?.thumbnailImage(name, size: size, scale: scale)

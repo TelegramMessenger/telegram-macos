@@ -5,6 +5,7 @@ import Foundation
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 import WalletContext
+import WalletRules
 import LoomCore
 
 @available(macOS 10.15, *)

@@ -22,8 +22,9 @@ extension ChatControllerView {
             .double(height), .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
-        loomHistoryList.photos.setInset(bottom, animated: window != nil)
-        guard plan["changed"]?.isTruthy == true, let item = history.item(stableId: ChatHistoryEntryId.bottom),
+        guard plan["changed"]?.isTruthy == true else { return }
+        loomHistoryList.pins.move(animated: window != nil) { screenHost.flush() }
+        guard let item = history.item(stableId: ChatHistoryEntryId.bottom),
               let index = history.index(of: item) else { return }
         if item.view != nil || history.historyRowIsRealized(index) {
             history.noteHeightOfRowWithVerticalAnimation(index)
@@ -66,17 +67,6 @@ extension ChatControllerView {
         }
     }
 
-    private func updateEmptyObstruction(transition: ContainedViewLayoutTransition) {
-        guard let row = history.emptyItem, let item = row as? ChatHistoryEmptyPeerRow else { return }
-        let obstruction = screenLayout?.request("obstruction", [])?.number("height") ?? 0
-        guard item.bottomObstruction != obstruction else {
-            return
-        }
-        item.bottomObstruction = obstruction
-        if let key = loomHistoryList.list.drawnKey(for: row) { loomHistoryList.list.republishDrawn(keys: [key]) }
-        history.updateEmptyLayout(transition: transition)
-    }
-
     func mountComposer(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
         guard let inputRect = screen.rect("input") else { return }
         inputView.updateFrame(inputRect, transition: transition)
@@ -84,7 +74,7 @@ extension ChatControllerView {
         inputContextHelper.updateLayout(transition)
 
         history.scrollerInsets = NSEdgeInsets(bottom: screen.number("scrollInset"))
-        updateEmptyObstruction(transition: transition)
+        loomHistoryList.pins.empty.update()
         transcriptionLoom?.updateLayout()
     }
 }

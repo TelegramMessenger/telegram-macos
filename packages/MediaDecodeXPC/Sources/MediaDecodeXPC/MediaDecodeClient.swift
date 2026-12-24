@@ -6,7 +6,7 @@ public extension MediaDecodeAudioFrame {
     var endTimeSeconds: Double { (pts + MediaTime(value: Int64(sampleCount), timescale: Int32(clamping: sampleRate))).seconds }
 
     func presentationSampleIndex(rate: Int32) -> Int64? {
-        guard pts.isNumeric, pts.value != Int64.min, rate > 0 else { return nil }
+        guard pts.isNumeric, pts.value != .min, rate > 0 else { return nil }
         let (scaled, overflow) = pts.value.multipliedReportingOverflow(by: Int64(rate)), scale = Int64(pts.timescale)
         guard !overflow else { return Int64(exactly: (pts.seconds * Double(rate)).rounded(.awayFromZero)) }
         return scaled / scale + (scaled % scale == 0 ? 0 : scaled.signum())
@@ -70,6 +70,10 @@ public final class MediaDecodeStream {
             return
         }
         seek(to: MediaTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
+    }
+
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
+        seek(to: time?.mediaTime ?? .invalid, completion: completion)
     }
 
     public func seek(to time: MediaTime, completion: @escaping (Bool) -> Void) {

@@ -3,14 +3,6 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-int64_t MDSurfacePlaneOffset(IOSurfaceRef surface, size_t plane) {
-    uintptr_t base = (uintptr_t)IOSurfaceGetBaseAddress(surface);
-    uintptr_t address = (uintptr_t)IOSurfaceGetBaseAddressOfPlane(surface, plane);
-    size_t size = IOSurfaceGetAllocSize(surface);
-    if (!base || address < base || address - base >= size || size > INT64_MAX) return -1;
-    return (int64_t)(address - base);
-}
-
 CFDataRef MDFileCopyBytes(int descriptor, size_t count) {
     if (descriptor < 0 || count == 0 || count > LONG_MAX) return NULL;
     uint8_t *bytes = malloc(count);

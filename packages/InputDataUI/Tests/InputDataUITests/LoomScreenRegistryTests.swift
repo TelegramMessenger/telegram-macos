@@ -1,20 +1,16 @@
-import Cocoa
 import XCTest
 import LoomCore
 import LoomCompiler
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
+import TelegramTheme
 import TelegramContext
 @testable import InputDataUI
 
 final class LoomScreenRegistryTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
 
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
+    override func setUp() { UITestBootstrap.install() }
 
     private func makeBundle(id: String, document: Document) throws -> Bundle {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-registry-\(UUID().uuidString)")
@@ -140,8 +136,7 @@ final class LoomScreenRegistryTests: XCTestCase {
             libraries.implementAction("app.installUpdateWithNotes") { _, _ in installed += 1 }
             screen.libraries = libraries
         }
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(800, 600)
         defer { window.close() }
         let closed = expectation(description: "Document closed once")
         let modal = try XCTUnwrap(LoomScreens.present(id, environment: environment, for: window, state: ["peerId": .int(7)], native: ["label": "v1", "wide": true, "session": session], style: .sheet.animated(false), onClose: { closed.fulfill() }) as? LoomScreenModal)

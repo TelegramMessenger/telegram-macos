@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import LoomCore
 import LoomNavigation
 import LoomUI
@@ -43,10 +43,10 @@ public struct LoomSkinMenuStyle: Equatable {
     }
     public static func color(_ hex: String) -> LoomColor? {
         let digits = hex.dropFirst()
-        guard hex.hasPrefix("#"), digits.count == 6 || digits.count == 8, let value = UInt64(digits, radix: 16),
-              let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
+        guard hex.hasPrefix("#"), digits.count == 6 || digits.count == 8, let value = UInt64(digits, radix: 16) else { return nil }
         let rgba = digits.count == 6 ? value << 8 | 0xFF : value
-        return LoomColor(colorSpace: space, components: [24, 16, 8, 0].map { CGFloat((rgba >> UInt64($0)) & 0xFF) / 255 })
+        func channel(_ shift: UInt64) -> CGFloat { CGFloat((rgba >> shift) & 0xFF) / 255 }
+        return .loomSRGB(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
     }
     public func record(dark: Bool) -> Value {
         var fields = (dark ? night : day).mapValues(Value.string)
@@ -131,9 +131,9 @@ public enum LoomSkinHost {
     }
     public static func token(_ name: String, screen id: String) -> Int? { LoomPrelude.token(name, in: LoomSkinPolicy.isProtected(id) && !official ? [:] : tokens) }
     public static func applyWindowEffects(allowGlass: Bool, allowBlur: Bool) {
-        let glass = System.liquidGlassAvailable && allowGlass && windowMaterial != "classic"
-        if System.liquidGlass != glass { System.liquidGlass = glass }
-        if System.blurEnabled != allowBlur { System.blurEnabled = allowBlur }
+        let service = Platform.current.glass, glass = service.available && allowGlass && windowMaterial != "classic"
+        if service.enabled != glass { service.enabled = glass }
+        if service.blurEnabled != allowBlur { service.blurEnabled = allowBlur }
     }
     public static func cornerRadius(_ standard: CGFloat, screen id: String?) -> CGFloat {
         modalCornerRadius.flatMap { styles(screen: id) ? CGFloat($0) : nil } ?? standard
@@ -164,23 +164,23 @@ public enum LoomSkinHost {
         guard own?["kind"]?.asString != "default" else { return nil }
         return (id, own ?? pushes)
     }
-    private static func dismissBoxes(in window: Window) {
+    private static func dismissBoxes(in window: HandlerWindow) {
         for case let box as LoomNavigationHost in LoomModals.controllers(in: window) where box.chromePlacement != nil { box.modal?.dismiss() }
     }
-    public static func routePush(_ controller: LoomScreenHost, in window: Window) -> Bool {
+    public static func routePush(_ controller: LoomScreenHost, in window: HandlerWindow) -> Bool {
         guard case let .record(pushes)? = presentations[pushPresentationKey], boxKinds.contains(pushes["kind"]?.asString ?? "") else { return false }
         guard let routed = pushPresentation(for: controller) else { dismissBoxes(in: window); return false }
         if let box = LoomModals.controllers(in: window).last as? LoomNavigationHost, box.chromePlacement != nil { box.push(controller); return true }
         return present(routed.spec, stack: [controller], screen: routed.id, in: window)
     }
     @discardableResult
-    public static func present(_ id: String, controller: LoomScreenHost, in window: Window) -> Bool {
+    public static func present(_ id: String, controller: LoomScreenHost, in window: HandlerWindow) -> Bool {
         guard let route = ownPresentation(for: id) else { return false }
         return present(route.spec, stack: [controller], screen: (controller as? LoomScreenController)?.screenId ?? id, in: window)
     }
     public typealias SkinPresentationHost = (activeTab: String?, hasTab: (String) -> Bool, selectTab: (String) -> Void,
                                              selectDefaultTab: () -> Void, makeTabRoot: (String) -> LoomScreenHost?)
-    public static func rebuildPresentation(in window: Window, navigation: LoomNavigationHost, host: SkinPresentationHost) {
+    public static func rebuildPresentation(in window: HandlerWindow, navigation: LoomNavigationHost, host: SkinPresentationHost) {
         let hideTabs = split?["navigationTabHeight"]?.asInt == 0
         let boxes = LoomModals.controllers(in: window).compactMap { $0 as? LoomNavigationHost }.filter { $0.chromePlacement != nil }
         if !boxes.isEmpty {
@@ -222,8 +222,8 @@ public enum LoomSkinHost {
         guard presents(id), case let .record(spec)? = presentations[id] else { return nil }
         return (id, spec)
     }
-    private static func canPresentBox(in window: Window) -> Bool {
-        guard let bounds = window.contentView?.bounds else { return false }
+    private static func canPresentBox(in window: HandlerWindow) -> Bool {
+        guard let bounds = window.contentHost?.bounds else { return false }
         return bounds.width >= 340 && bounds.height >= 400
     }
     private static func replaceStack(of navigation: LoomNavigationHost, with pages: [LoomScreenHost]) {
@@ -240,14 +240,14 @@ public enum LoomSkinHost {
         let base = clearStack ? [navigation.empty] : navigation.stack
         replaceStack(of: navigation, with: base.filter { existing in !pages.contains { $0 === existing } } + pages)
     }
-    private static func present(_ presentation: LoomRecord, stack: [LoomScreenHost], screen id: String, in window: Window, animated: Bool? = nil) -> Bool {
-        guard let root = stack.first, canPresentBox(in: window), let bounds = window.contentView?.bounds else { return false }
+    private static func present(_ presentation: LoomRecord, stack: [LoomScreenHost], screen id: String, in window: HandlerWindow, animated: Bool? = nil) -> Bool {
+        guard let root = stack.first, canPresentBox(in: window), let bounds = window.contentHost?.bounds else { return false }
         root._frameRect = bounds
         let navigation = LoomNavigationHost(root, window)
         navigation._frameRect = bounds; navigation.containerView.frame = bounds
         navigation.doSomethingOnEmptyBack = { [weak navigation] in navigation?.modal?.close() }
         navigation.pushInterceptor = { [weak window] pushed in
-            guard let window, pushPresentation(for: pushed) == nil, (pushed as? LoomScreenController)?.screenId.flatMap(ownPresentation) == nil, let main = window.rootViewController as? LoomNavigationHost else { return false }
+            guard let window, pushPresentation(for: pushed) == nil, (pushed as? LoomScreenController)?.screenId.flatMap(ownPresentation) == nil, let main = window.mainNavigation else { return false }
             dismissBoxes(in: window); main.push(pushed); return true
         }
         let animate = animated ?? (motionDuration != 0 && !Platform.current.accessibility.reduceMotion)
@@ -356,7 +356,7 @@ public final class LoomSkinBoxChrome {
         let height = screen.meta["buttonHeight"]?.asDouble.flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? LoomScreens.defaultButtonHeight(screen: screen.meta["sensitive"]?.isTruthy == true ? nil : screen.screenId)
         let interactions = ModalInteractions(acceptTitle: title, accept: { [weak screen, weak box] in
             guard let screen, accept != nil else { box?.modal?.close(); return }
-            screen.handle("primary", directInput: Platform.current.input.nativeEvent?.type == .leftMouseUp)
+            screen.handle("primary", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
         }, cancelTitle: accept == nil ? nil : cancel, cancel: accept == nil || cancel == nil ? nil : { [weak screen, weak box] in
             guard let screen, !screen.handle("cancel") else { return }
             box?.modal?.close()

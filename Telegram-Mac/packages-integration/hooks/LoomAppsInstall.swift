@@ -12,7 +12,7 @@ import SettingsUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
+import PlatformServices
 
 enum TelegramLoomApps {
     private static var manager: LoomAppsManager?

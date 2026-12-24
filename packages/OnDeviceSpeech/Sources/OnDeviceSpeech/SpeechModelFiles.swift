@@ -63,10 +63,10 @@ public final class SpeechModelFiles: @unchecked Sendable {
 
     static func unpack(_ source: URL, to destination: URL, maximumSize: Int = 256 * 1024 * 1024) -> Bool {
         #if os(Windows)
-        guard let packed = try? Data(contentsOf: source, options: .mappedIfSafe),
+        guard let packed = try? Data(contentsOf: source, options: .mappedIfSafe), packed.count <= maximumSize,
               let model = packed.starts(with: [0x1f, 0x8b])
-                ? BoundedInflate.decompress(packed, format: .gzip, maximumInputSize: maximumSize, maximumOutputSize: maximumSize) : packed,
-              !model.isEmpty, model.count <= maximumSize else { return false }
+                ? BoundedInflate.decompress(Array(packed), in: 0 ..< packed.count, format: .gzip, maximumOutputSize: maximumSize).map({ Data($0) }) : packed,
+              !model.isEmpty else { return false }
         return (try? model.write(to: destination, options: .withoutOverwriting)) != nil
         #else
         return telegram_speech_unpack(source.path, destination.path, maximumSize)

@@ -269,13 +269,6 @@ def module_map_flags(build):
                 headers.add(match.group(1))
     for header in sorted(headers):
         flags += ["-Xcc", "-I" + header]
-    for include in ("packages/WidgetSandbox/Sources/CQuickJS/include", "third-party/widget-sandbox/packages/ios/Sources/CQuickJS/include",
-                    "third-party/widget-sandbox/packages/quickjs-box/include"):
-        if os.path.isdir(os.path.join(ROOT, include)):
-            flags += ["-Xcc", "-I" + os.path.join(ROOT, include)]
-    quickjs_map = os.path.join(ROOT, "third-party/widget-sandbox/packages/quickjs-box/include/module.modulemap")
-    if os.path.isfile(quickjs_map):
-        flags += ["-Xcc", "-fmodule-map-file=" + quickjs_map]
     wallet_map = os.path.join(ROOT, WALLET_MODULEMAP)
     if os.path.isfile(wallet_map):
         flags += ["-Xcc", "-I" + os.path.dirname(wallet_map), "-Xcc", "-fmodule-map-file=" + wallet_map]

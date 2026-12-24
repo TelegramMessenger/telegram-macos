@@ -134,3 +134,21 @@ let package = Package(
             linkerSettings: [windowsStack]),
     ]
 )
+
+#if os(Linux)
+let services = [("LoomAssetService", "LoomAssetHelperServer"), ("LoomCompileService", "LoomCompilerServer")]
+package.products += services.map { .executable(name: $0.0, targets: [$0.0]) }
+package.targets += services.map { .executableTarget(name: $0.0, dependencies: [.target(name: $0.1)]) }
+package.targets.append(.testTarget(name: "LoomCompilerProcessTests", dependencies: [
+    "LoomAssetHelper",
+    "LoomCompilerServer",
+    "LoomCompilerXPC",
+    .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+    .product(name: "LoomAssetClient", package: "Loom"),
+    .product(name: "LoomCompiler", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomTelegram", package: "LoomTelegram"),
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "PlatformServices", package: "PlatformServices"),
+] + services.map { .target(name: $0.0) }))
+#endif

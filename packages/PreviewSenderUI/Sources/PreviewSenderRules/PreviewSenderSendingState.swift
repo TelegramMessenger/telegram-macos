@@ -20,6 +20,11 @@ public struct PreviewSenderSendingState: Equatable {
 
     public func isSpoiler(_ url: URL) -> Bool { takesSpoilers && (hidden[url] ?? hidesAll) }
 
+    public func spoilers(_ urls: [URL], count: Int, hide: Bool?, canHide: (Int) -> Bool) -> [Bool] {
+        guard takesSpoilers, urls.count == count else { return [] }
+        return urls.indices.map { canHide($0) && (hide ?? isSpoiler(urls[$0])) }
+    }
+
     public mutating func setSpoiler(_ hide: Bool, for url: URL) { hidden[url] = hide }
 
     public mutating func setSpoilers(_ hide: Bool) { (hidesAll, hidden) = (hide, [:]) }

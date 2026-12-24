@@ -210,7 +210,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
                   self?.openInfo(peerId, action)
               })) ?? nil else { return false }
         openedChat = false
-        LinkHooks.shared.globalLinkExecutor().processURL(link)
+        LinkHooks.shared.openLink(link)
         return openedChat
     }
 

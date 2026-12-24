@@ -1,11 +1,11 @@
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 
 public extension LoomScreens {
     @discardableResult
-    static func notice(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, event: String, arguments: [Value] = [], state: [String: Value] = [:], libraries: LoomLibraries? = nil, for window: Window, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> Bool {
-        guard let content = window.contentView, let screen = try? LoomScreenController(source, environment: environment, state: state) else { return false }
+    static func notice(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, event: String, arguments: [Value] = [], state: [String: Value] = [:], libraries: LoomLibraries? = nil, for window: PlatformWindow, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> Bool {
+        guard let content = window.contentHost, let screen = try? LoomScreenController(source, environment: environment, state: state) else { return false }
         guard screen.document.handlers.contains(where: { $0.name == event }) else { return false }
         screen.account = account
         screen.libraries = libraries
@@ -28,7 +28,7 @@ public extension LoomScreens {
         screen.noticeLifetime = screen
         closing = Platform.current.application.observeWindow(window, [.close]) { [weak screen] _ in screen?.popFromStack?() }
         screen.view.setAccessibilityElement(false)
-        content.addSubview(screen.view)
+        content.attachSlot(screen.view, below: nil)
         screen.handle(event, arguments)
         return true
     }

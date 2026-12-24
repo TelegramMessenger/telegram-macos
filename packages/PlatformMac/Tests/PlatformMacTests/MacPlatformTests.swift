@@ -229,6 +229,14 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         toggle()
         XCTAssertEqual(events.count, 2)
     }
+    func testSessionStateDecidesTheScreenLock() {
+        XCTAssertTrue(MacWorkspace.isScreenLocked(session: nil))
+        XCTAssertTrue(MacWorkspace.isScreenLocked(session: ["CGSSessionScreenIsLocked": true, "kCGSSessionOnConsoleKey": true]))
+        XCTAssertFalse(MacWorkspace.isScreenLocked(session: ["kCGSSessionOnConsoleKey": false]))
+        XCTAssertFalse(MacWorkspace.isScreenLocked(session: ["kCGSSessionOnConsoleKey": true]))
+        XCTAssertFalse(MacWorkspace.isScreenLocked(session: ["CGSSessionScreenIsLocked": false, "kCGSSessionOnConsoleKey": true]))
+        XCTAssertNotNil(MacWorkspace().isScreenLocked)
+    }
     func testAppearanceObservationRefreshesOncePerChangeUntilCancelled() throws {
         guard #available(macOS 10.14, *) else { return MacApplication().observeAppearance { XCTFail() }.cancel() }
         let application = NSApplication.shared, previous = application.appearance

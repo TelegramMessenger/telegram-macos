@@ -22,9 +22,7 @@ public protocol SharedAccountContextProtocol: AnyObject {
     func beginNewAuth(testingEnvironment: Bool)
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?)
     var hasActiveCall: Bool { get }
-    #if os(macOS)
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get set }
-    #endif
     func endCurrentCall() -> Signal<Bool, NoError>
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError>
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool)

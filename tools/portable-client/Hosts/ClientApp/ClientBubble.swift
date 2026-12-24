@@ -159,8 +159,8 @@ struct ClientBubble {
     private static let plate = "#00000033"
 
     func joins(_ message: Message, _ other: Message?) -> Bool {
-        guard let other, !ClientTopics.separates(message, after: other), !ClientTopics.separates(other, after: message), ClientCallCard.handles(other) || labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
-        return Calendar.current.isDate(Date(timeIntervalSince1970: Double(other.timestamp)), inSameDayAs: Date(timeIntervalSince1970: Double(message.timestamp)))
+        guard let other, !ClientTopics.separates(message, after: other), !ClientTopics.separates(other, after: message), chatDateId(for: other.timestamp) == chatDateId(for: message.timestamp) else { return false }
+        return message.index < other.index ? shouldMergeBubbles(upper: message, lower: other, accountPeerId: account) : shouldMergeBubbles(upper: other, lower: message, accountPeerId: account)
     }
 
     func inAlbum(_ first: MessageHistoryEntry, _ other: MessageHistoryEntry) -> Bool {
@@ -170,8 +170,8 @@ struct ClientBubble {
         } else {
             guard b.groupInfo == nil, let key = a.groupingKey, b.groupingKey == key else { return false }
         }
-        return a.id.peerId == b.id.peerId && a.threadId == b.threadId && a.effectivelyIncoming(account) == b.effectivelyIncoming(account)
-            && !a.containsSecretMedia && !b.containsSecretMedia && joins(a, b)
+        return a.id.peerId == b.id.peerId && a.threadId == b.threadId && isSameListAuthor(upper: a, lower: b, accountPeerId: account)
+            && !a.containsSecretMedia && !b.containsSecretMedia
     }
 
     func row(_ entry: MessageHistoryEntry, previous: Message?, next: Message?, album: ClientAlbum? = nil) -> ClientRow {

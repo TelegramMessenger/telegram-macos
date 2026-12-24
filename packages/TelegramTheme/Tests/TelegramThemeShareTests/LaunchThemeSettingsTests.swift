@@ -29,7 +29,15 @@ final class LaunchThemeSettingsTests: XCTestCase {
         for second in [3599, 3600, 4500, 7200, 7201] {
             let time = Date(timeIntervalSince1970: TimeInterval(second))
             XCTAssertEqual(isSolarNight(at: time, sunrise: sunrise, sunset: sunset, timeZone: utc), (3600...7200).contains(second))
-            XCTAssertFalse(isSolarNight(at: time, sunrise: sunset, sunset: sunset, timeZone: utc))
+        }
+    }
+
+    func testSolarNightLastsAllDayInThePolarNightAndNeverComesInThePolarDay() {
+        let utc = TimeZone(secondsFromGMT: 0)!, noon = Date(timeIntervalSince1970: 43_200)
+        for hour in 0 ..< 24 {
+            let time = Date(timeIntervalSince1970: TimeInterval(hour) * 3600)
+            XCTAssertTrue(isSolarNight(at: time, sunrise: noon, sunset: noon, timeZone: utc), "\(hour)")
+            XCTAssertFalse(isSolarNight(at: time, sunrise: noon.addingTimeInterval(-43_200), sunset: noon.addingTimeInterval(43_200), timeZone: utc), "\(hour)")
         }
     }
 

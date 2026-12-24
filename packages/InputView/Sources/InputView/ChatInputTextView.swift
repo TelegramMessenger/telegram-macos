@@ -335,14 +335,11 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         if view.frame.size != frame.size {
             view.setFrameSize(frame.size)
         }
-        switch transition {
-        case let .animated(duration, curve):
-            view._change(pos: frame.origin, animated: true, duration: duration, timingFunction: curve)
-        default:
-            if view.frame.origin != frame.origin {
-                view.layer?.removeAnimation(forKey: "position")
-                view.setFrameOrigin(frame.origin)
-            }
+        if transition.isAnimated {
+            transition.updateFrame(view: view, frame: frame)
+        } else if view.frame.origin != frame.origin {
+            view.layer?.removeAnimation(forKey: "position")
+            view.setFrameOrigin(frame.origin)
         }
     }
 

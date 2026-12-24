@@ -32,12 +32,6 @@ final class MacCompositor: PlatformCompositor {
         return true
     }
 
-    func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool {
-        guard let overlay = overlay as? CALayer, let host = host as? MacSnapshotHost else { return false }
-        host.attachSnapshotLayer(overlay)
-        return true
-    }
-
     func setPaused(_ paused: Bool, for host: PlatformHost) {
         guard let layer = host.compositingSurface as? CALayer else { return }
         if paused {

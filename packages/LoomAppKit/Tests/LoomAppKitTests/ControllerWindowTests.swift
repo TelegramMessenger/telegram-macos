@@ -205,7 +205,7 @@ final class ControllerWindowTests: XCTestCase {
         _ = window.routeKeyDown(try key(.Return, in: window), isKeyWindow: { true })
         XCTAssertEqual(invoked, 2)
 
-        window.remove(object: owner, for: .Return, modifierFlags: .command, forceCheckFlags: true)
+        window.remove(.Return, .command, of: owner)
         _ = window.routeKeyDown(try key(.KeypadEnter, in: window, modifiers: .command), isKeyWindow: { true })
         XCTAssertEqual(invoked, 2)
 

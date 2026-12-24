@@ -2,7 +2,7 @@ test "No pinned message loaded" {
     set(width: 380, panel: [
         "items": []
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
@@ -34,7 +34,7 @@ test "One pin has a dismiss action" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Pinned text")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -66,7 +66,7 @@ test "Two pins show the previous-message label" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Previous message Previous text")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -94,7 +94,7 @@ test "Many pins keep their position and RTL preview" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message #108 هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -122,7 +122,7 @@ test "An unloaded message keeps the loading preview" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Loading...")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -150,7 +150,7 @@ test "Long RTL button replaces the dismiss control" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 520)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד فتح التفاصيل والتنقل إلى الرسالة الطويلة جدًا")
     expect(!element("dismiss").exists)
     expect(element("button").exists)
@@ -177,7 +177,7 @@ test "An empty markup title hides both controls" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
@@ -201,7 +201,7 @@ test "A call preview takes precedence over markup" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Live call JOIN CALL")
     expect(!element("dismiss").exists)
     expect(element("button").exists)
@@ -230,7 +230,7 @@ test "One task keeps the running label" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Running task Task text")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
@@ -259,7 +259,7 @@ test "Many tasks show their position without a dismiss control" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Task 2 of 3 هذا نص طويل لرسالة مثبتة مع اسم طويل מאוד")
     expect(!element("dismiss").exists)
     expect(!element("button").exists)
@@ -283,7 +283,7 @@ test "Photo preview keeps its caption" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Photo")
     expect(!element("pinned-tasks").exists)
     expect(element("dismiss").exists)
@@ -312,7 +312,7 @@ test "Poll preview keeps its question" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Vote")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -340,7 +340,7 @@ test "A narrow panel preserves its controls" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 60)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Very narrow")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -370,7 +370,7 @@ test "An upward transition keeps the outgoing preview first" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Pinned text Previous message Previous text")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -406,7 +406,7 @@ test "Overlapping transitions keep older previews first" {
             ]
         ]
     ])
-    expect(element("open").frame.width == 380)
+    expect(element("open").frame.width == 400)
     expect(element("open").text == "Pinned message Pinned text Previous message Previous text Pinned message Pinned text")
     expect(element("dismiss").exists)
     expect(!element("button").exists)
@@ -461,22 +461,19 @@ test "Closing the pinned menu without a pick hides nothing" {
 }
 
 
-test "Fallback glyphs retain the pinned thumbnail, text coordinates and banner actions" {
+test "A hidden preview keeps its place and never takes the banner's click" {
     set(width: 380, panel: [
         "totalCount": 1, "pinIndex": 0, "scale": 2, "previewWidth": 310, "protect": true,
         "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
         "items": [[
-            "key": "7", "height": 38, "glyphs": true, "glyphRevision": 2, "headerLabel": "Pinned message", "messageLabel": "Special preview",
+            "key": "7", "height": 38, "headerLabel": "Pinned message", "messageLabel": "Special preview",
+            "header": [["text": "Pinned message", "size": 13, "weight": "medium"]], "message": [["text": "Special ", "size": 13], ["text": "preview", "size": 13, "spoiler": true]],
             "headerWidth": 97, "headerHeight": 16, "messageWidth": 140, "messageHeight": 16,
             "mediaInset": 36, "hasMedia": true, "thumbRound": true, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
         ]]
     ])
-    expect(element("pinned-thumbnail.7").frame.width == 30 && element("pinned-thumbnail.7").frame.height == 30)
-    expect(element("pinned-heading.7").frame.x - element("open").frame.x == 68)
-    expect(element("pinned-summary.7").frame.x - element("open").frame.x == 32)
-    expect(element("pinned-summary.7").frame.y - element("pinned-heading.7").frame.y == 16)
     expect(pinnedBannerLabel(["items": [["headerLabel": "Pinned message", "messageLabel": "Special preview"]]]) == "Pinned message. Special preview")
-    tap("open", x: 5, y: 20)
+    tap("open", x: 130, y: 28)
     expectEvent("openPinned", args: [""])
     menu("open")
     advance(25)

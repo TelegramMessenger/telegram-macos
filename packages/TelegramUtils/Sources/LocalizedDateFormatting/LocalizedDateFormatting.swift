@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 
 public enum LocalizedDateFormatting {
     private static let preciseDateByMonth: [(String, String, String) -> String] = [
@@ -21,19 +22,12 @@ public enum LocalizedDateFormatting {
     }
 
     public static func stringForFullDate(timestamp: Int32) -> String {
-        let info = localTime(timestamp)
+        let info = DateUtils.localTime(timestamp)
         return stringForPreciseDate(info, year: "\(2000 + info.tm_year - 100)")
     }
 
     public static func stringForDate(timestamp: Int32) -> String {
-        stringForPreciseDate(localTime(timestamp), year: "")
-    }
-
-    private static func localTime(_ timestamp: Int32) -> tm {
-        var t = time_t(timestamp)
-        var info = tm()
-        localtime_r(&t, &info)
-        return info
+        stringForPreciseDate(DateUtils.localTime(timestamp), year: "")
     }
 
     private static func stringForPreciseDate(_ timeinfo: tm, year: String) -> String {

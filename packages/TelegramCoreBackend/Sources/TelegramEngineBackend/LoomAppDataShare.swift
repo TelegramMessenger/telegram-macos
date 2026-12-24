@@ -7,8 +7,8 @@ import Strings
 import SwiftSignalKit
 import TelegramCore
 
-func firstOnMainQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
-    signal |> take(1) |> deliverOnMainQueue
+func onMainQueue<T, E>(until isLast: @escaping (T) -> Bool) -> (Signal<T, E>) -> Signal<T, E> {
+    { $0 |> take(until: { SignalTakeAction(passthrough: true, complete: isLast($0)) }) |> deliverOnMainQueue }
 }
 
 final class LoomShareSession {
@@ -282,12 +282,12 @@ final class LoomShareSession {
         let predicateSig: Signal<ChatListFilterPredicate?, NoError> = (hooks.foldersHost()?.filterPredicates(call) ?? .single({ _ in nil })) |> take(1) |> map { $0(filter) }
         let fullSignal = combineLatest(predicateSig, hooks.visibility |> take(1))
             |> mapToSignal { [engine] predicate, visibility in
-                engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 50) |> take(1) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
+                engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 50) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
             }
             |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: Any], Peer, LoomTelegramReadVisibility), NoError> in
                 guard let self else { return .complete() }
                 return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId)) |> map { (list, $0.0, $0.1, visibility) }
-            } |> firstOnMainQueue
+            } |> onMainQueue(until: { list, _, _, _ in !list.isLoading || !list.items.isEmpty })
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             guard let host = session.host else { return ([], [], false, true, { _ in [] }) }
             let (list, presences, selfPeer, visibility) = values
@@ -307,7 +307,7 @@ final class LoomShareSession {
                 return (main, peer, Self.renderedPeer(item.renderedPeer), item.renderedPeer.chatOrMonoforumMainPeer?._asPeer(), item.autoremoveTimeout)
             }
             let visibleItems = session.collectEntries(from: candidates, presences: presences, seen: &seen, allPeers: &allPeers, checkPremiumIds: &checkPremiumIds)
-            return (allPeers, checkPremiumIds, selfPeer.isPremium, true, { premiumIds in prefixRows + visibleItems.map { session.renderEntry($0, premiumIds: premiumIds) } })
+            return (allPeers, checkPremiumIds, selfPeer.isPremium, !list.isLoading, { premiumIds in prefixRows + visibleItems.map { session.renderEntry($0, premiumIds: premiumIds) } })
         }
     }
 

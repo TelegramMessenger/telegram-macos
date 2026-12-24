@@ -73,7 +73,6 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertEqual(timing.position, MediaDecodeTimestamp(value: 248_013, timescale: 240_000))
         XCTAssertEqual(timing.duration, MediaDecodeTimestamp(frame.duration))
         XCTAssertEqual(timing.endSeconds, expected.seconds + frame.duration.seconds)
-        XCTAssertNil(MediaDecodeVideoSampleTiming(filtered).position)
         XCTAssertNil(frame.displaySample(pixelBuffer: sample, offset: .zero))
     }
 

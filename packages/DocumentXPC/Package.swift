@@ -8,6 +8,7 @@ let package = Package(
     name: "DocumentXPC",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "DocumentRecords", targets: ["DocumentRecords"]),
         .library(name: "DocumentXPC", targets: ["DocumentXPC"]),
         .library(name: "DocumentServer", targets: ["DocumentServer"]),
     ],
@@ -26,11 +27,12 @@ let package = Package(
         .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
         .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
+        .target(name: "DocumentClientCore", dependencies: ["DocumentRecords", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "DocumentXPC", dependencies: [
+            "DocumentClientCore",
             "DocumentMessages",
             .target(name: "DocumentNative", condition: mac),
             "DocumentRecords",
-            .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
@@ -40,10 +42,11 @@ let package = Package(
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
+        .testTarget(name: "DocumentClientCoreTests", dependencies: ["DocumentClientCore", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ],
     cxxLanguageStandard: .cxx20
 )
@@ -53,7 +56,7 @@ let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionSe
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
-package.dependencies.removeAll { ["PlatformMac", "Svg", "SwiftMath", "libphonenumber"].contains($0.name) }
+package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contains($0.name) }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
 package.targets.removeAll { macOnly.contains($0.name) }
@@ -68,7 +71,7 @@ for target in package.targets where target.name == "DocumentXPC" {
     }
 }
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
-    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentXPC", platform, .product(name: "LoomWireBytes", package: "Loom")
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom")
 ]))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
@@ -82,7 +85,7 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { $0.name != "LoomTelegramAPI" }
+    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices"].contains($0.name) }
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }

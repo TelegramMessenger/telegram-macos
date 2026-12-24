@@ -1,7 +1,7 @@
 import Foundation
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import ColorPalette; import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 
-public let premiumGradient = [PlatformColor(rgb: 0x6B93FF), PlatformColor(rgb: 0x976FFF), PlatformColor(rgb: 0xE46ACE)]
+public let premiumGradient = ColorPalette.premiumGradient
 
 public enum ThemeIconPlacement {
     case fill

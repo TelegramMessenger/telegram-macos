@@ -61,9 +61,15 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 if portableOnly {
-    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"]
+    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"] + (hasEngine ? ["TelegramUtils"] : [])
     package.products = portable.map { .library(name: $0, targets: [$0]) }
-    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")]
-    package.targets = portable.map { .target(name: $0, dependencies: common) }
+    package.targets.removeAll { !portable.contains($0.name) }
+    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")] + (hasEngine ? [
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramTheme", path: "../TelegramTheme"),
+    ] : [])
+    if hasEngine { package.targets.last?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore")) }
 }

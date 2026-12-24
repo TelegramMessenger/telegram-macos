@@ -7,6 +7,21 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let values: [Target.Dependency] = [
+    .product(name: "InstantPageCore", package: "InstantPageRendering"),
+    .product(name: "LockdownMode", package: "LockdownMode"),
+    .product(name: "LoomCore", package: "Loom"),
+] + (portableOnly ? [
+    .product(name: "Postbox", package: "TelegramEngine"),
+    .product(name: "TelegramCore", package: "TelegramEngine"),
+    .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
+] : [.product(name: "SharedCore", package: "SharedCore")])
+let document: [Target] = portableOnly && engine.isEmpty ? [] : [
+    .target(name: "InstantPageDocument", dependencies: values),
+    .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument"] + values),
+]
 
 let package = Package(
     name: "InstantPageUI",
@@ -14,7 +29,13 @@ let package = Package(
     products: portableOnly ? [] : [
         .library(name: "InstantPageUI", targets: ["InstantPageUI"]),
     ],
-    dependencies: portableOnly ? [] : [
+    dependencies: portableOnly ? (engine.isEmpty ? [] : [
+        .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
+        .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "TelegramEngine", path: engine),
+        .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
+    ]) : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -32,11 +53,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "InstantPageState"), .testTarget(name: "InstantPageStateTests", dependencies: ["InstantPageState"]),
-    ] + (portableOnly ? [] : [
+    ] + document + (portableOnly ? [] : [
         .target(
             name: "InstantPageUI",
             dependencies: [
-                "InstantPageState",
+                "InstantPageDocument", "InstantPageState",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -57,7 +78,7 @@ let package = Package(
         .testTarget(
             name: "InstantPageUITests",
             dependencies: [
-                "InstantPageUI",
+                "InstantPageDocument", "InstantPageUI",
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

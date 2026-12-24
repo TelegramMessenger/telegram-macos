@@ -56,7 +56,7 @@ final class StoryInputComposer {
             return self?.processPaste(pasteboard) ?? false
         }
         field.textInteractions.processAttriburedCopy = { attributedString in
-            return LinkHooks.shared.globalLinkExecutor().copyAttributedString(attributedString)
+            return LinkHooks.executor?.copyAttributedString(attributedString) ?? false
         }
         field.textView.interactions.inputDidUpdate = { [weak self] state in
             self?.inputDidUpdate(state)

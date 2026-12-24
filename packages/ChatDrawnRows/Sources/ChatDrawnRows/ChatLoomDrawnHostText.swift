@@ -38,13 +38,9 @@ extension ChatLoomDrawnTextFold {
         let th: Bool?
     }
 
-    public var clip: CGPath? {
+    public var clip: (bounds: CGRect, radius: CGFloat)? {
         guard isClipped else { return nil }
-        let bounds = CGRect(origin: .zero, size: size)
-        if canReveal {
-            return CGPath(roundedRect: bounds, cornerWidth: min(size.width / 2, 4), cornerHeight: min(size.height / 2, 4), transform: nil)
-        }
-        return CGPath(rect: bounds, transform: nil)
+        return (CGRect(origin: .zero, size: size), canReveal ? min(4, size.width / 2, size.height / 2) : 0)
     }
 }
 
@@ -202,21 +198,28 @@ enum ChatLoomDrawnTextPainter {
         let fade = fold.flatMap { fold in fold.collapsed && folding ? fold.fadeOrigin.flatMap { QuoteFadeInk(size: fold.fadeFrame.size, origin: $0) } : nil }
         var bounds = quotes.reduce(CGRect.null) { $0.union($1.frame) }
         let blocks = CaptionBlocksInk(quotes: quotes, size: CGSize(width: bounds.maxX, height: bounds.maxY), dimsCode: folding, headerColor: presentation.contentFilter.apply)
-        if let clip, !bounds.isNull { bounds = bounds.intersection(clip.boundingBox) }
+        if let clip, !bounds.isNull { bounds = bounds.intersection(clip.bounds) }
         return LoomHostTextDecoration(bounds: bounds.isNull ? .zero : bounds, cost: 512 + quotes.count * 256) { context, pass, glyphs in
             func drawBlocks() {
                 guard pass == .full else { return }
                 context.saveGState()
+                #if canImport(CoreGraphics)
                 context.setAllowsFontSmoothing(abs(context.ctm.a) <= 1)
+                #endif
                 blocks?.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
                 context.restoreGState()
             }
             context.saveGState()
+            #if canImport(CoreGraphics)
             if let clip {
-                context.addPath(clip)
+                context.addPath(CGPath(roundedRect: clip.bounds, cornerWidth: clip.radius, cornerHeight: clip.radius, transform: nil))
                 context.clip()
             }
+            #else
+            if let clip { context.clip(to: clip.bounds) }
+            #endif
             if !quotesOverGlyphs { drawBlocks() }
+            #if canImport(CoreGraphics)
             if let fade {
                 context.saveGState()
                 context.clip(to: fade.rect)
@@ -229,6 +232,9 @@ enum ChatLoomDrawnTextPainter {
             } else if !hidesGlyphs {
                 glyphs()
             }
+            #else
+            if fade != nil || !hidesGlyphs { glyphs() }
+            #endif
             if quotesOverGlyphs { drawBlocks() }
             context.restoreGState()
         }
@@ -313,6 +319,16 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     private static var bundleArtworks: [String: LoomPixelImage] = [:]
     private static let bundleArtworkLimit = 64
 
+    private static func picture(of image: LoomPixelImage, in frame: CGRect, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
+        #if canImport(CoreGraphics)
+        return LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { $0.draw(image, in: frame) }
+        #else
+        var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
+        drawing.draw(image, in: frame)
+        return drawing.image()
+        #endif
+    }
+
     public static func bundleArtwork(_ file: TelegramMediaFile, side: CGFloat, template: Bool) -> LoomPixelImage? {
         guard file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource else { return nil }
         let scale = System.backingScale
@@ -326,7 +342,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         let image = icon.precomposed(template ? nil : resource.color, scale: scale)
         let fitted = resource.resize ? icon.size.aspectFitted(size) : icon.size
         let frame = LoomImageTransform.drawRect(fitted, in: CGRect(origin: .zero, size: size), mode: "center")
-        guard let artwork = LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: frame) }) else { return nil }
+        guard let artwork = picture(of: image, in: frame, size: size, scale: scale) else { return nil }
         lock.lock()
         if bundleArtworks.count >= bundleArtworkLimit { bundleArtworks.removeAll() }
         bundleArtworks[key] = artwork
@@ -438,6 +454,16 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     }
 }
 
+private extension LoomImage {
+    var layerContents: Any {
+        #if canImport(AppKit)
+        return nsImage
+        #else
+        return precomposed(nil)
+        #endif
+    }
+}
+
 private final class ChatLoomBundleMedia: LoomHostedArtwork {
     private let artwork = SimpleLayer()
     private let natural: CGSize
@@ -452,11 +478,11 @@ private final class ChatLoomBundleMedia: LoomHostedArtwork {
         layer.addSublayer(artwork)
         if let tint {
             let mask = SimpleLayer()
-            mask.contents = icon.nsImage
+            mask.contents = icon.layerContents
             artwork.backgroundColor = tint.cgColor
             artwork.mask = mask
         } else {
-            artwork.contents = icon.nsImage
+            artwork.contents = icon.layerContents
         }
         layout(size, scale: System.backingScale)
     }

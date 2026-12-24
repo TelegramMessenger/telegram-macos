@@ -165,10 +165,6 @@ extension ChatLoomHistoryListHost {
         list.interaction.native?.historyDetached()
     }
 
-    public func surfaceUpdateStickInset(_ inset: CGFloat, animated: Bool) {
-        updateStickInset(inset, animated: animated)
-    }
-
     public func surfaceDrawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region? {
         list.drawnInteractionRegion(for: item, innerId: innerId)
     }

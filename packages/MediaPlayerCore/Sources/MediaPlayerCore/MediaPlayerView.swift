@@ -3,6 +3,14 @@ import LoomUI; import PlatformServices; import FoundationUtils; import Colors
 import SwiftSignalKit
 import LottiePlayer
 
+public func makeSampleVideoLayer(_ layer: LoomVideoLayer) -> PlatformSampleVideoLayer? {
+    #if canImport(AppKit)
+    Platform.current.sampleVideoLayer(layer)
+    #else
+    PortableSampleVideoLayer(layer)
+    #endif
+}
+
 public final class MediaPlayerSurface: VideoPlayerSurface {
     private enum PollStatus {
         case waitingForLayer
@@ -49,11 +57,7 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
     private func makeDisplay() -> (layer: LoomVideoLayer, video: PlatformSampleVideoLayer)? {
         if let display { return display }
         let videoLayer = LoomEffects.videoLayer()
-        #if canImport(AppKit)
-        guard let video = Platform.current.sampleVideoLayer(videoLayer) else { return nil }
-        #else
-        let video = PortableSampleVideoLayer(videoLayer)
-        #endif
+        guard let video = makeSampleVideoLayer(videoLayer) else { return nil }
         video.preventsCapture = self.preventsCapture
         video.gravity = self.videoGravity.sampleGravity
         self.updateVideoLayout(videoLayer)

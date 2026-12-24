@@ -186,7 +186,7 @@ extension ChatController {
             }
         }
         _ = window?.makeFirstResponder(value.selectionState != nil ? selectManager.focus : firstResponder())
-        genericView.loomHistoryList.photos.update()
+        genericView.loomHistoryList.pins.photos.update()
     }
 
     private func applySlowModeChange(_ slowMode: SlowMode?) {

@@ -78,7 +78,7 @@ public final class ChatListSearchField {
 
     public var isEmpty: Bool { loom.isEmpty }
 
-    public var input: LoomFocusTarget { loom.textInput }
+    public var input: LoomFocusTarget? { loom.textInput }
 
     public var searchValue: Signal<SearchState, NoError> {
         return _searchValue.get()

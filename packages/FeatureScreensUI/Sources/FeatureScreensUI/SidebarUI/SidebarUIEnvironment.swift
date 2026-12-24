@@ -79,7 +79,7 @@ public enum SidebarLoomScreens {
         pickIcon: (String, LoomCall, @escaping (String?) -> Void) -> Void,
         selectPeers: (Set<PeerId>, [Peer], Int, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Void,
         initialEditor: (LoomCall) -> (filter: ChatListFilter, isNew: Bool)?,
-        sidebarEntry: (LoomCall, Int32) -> (filter: ChatListFilter, selected: Bool)?,
+        sidebarEntry: (LoomCall, Int32) -> ChatListFilter?,
         sidebarSelect: (ChatListFilter, Bool, LoomCall) -> Void,
         sidebarEdit: (LoomCall) -> Void
     ) {
@@ -141,7 +141,7 @@ public enum SidebarLoomScreens {
                 env(call)?.selectPeers(defaultSelectedIds: selected, categories: categories, limit: limit, limitReachedText: text) { done($0); return .complete() }
             },
             initialEditor: { $0.host(FolderSettingsPage.self).flatMap { page in page.filter.map { ($0, page.isNew) } } },
-            sidebarEntry: { sidebar($0)?.entry(.string(String($1))) },
+            sidebarEntry: { sidebar($0)?.entry($1) },
             sidebarSelect: { filter, selected, call in
                 if !selected { Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .click)) }
                 env(call)?.navigateToFilter(filter.sidebarId)

@@ -1066,7 +1066,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
               source.layer.superlayer != nil,
               !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
-        let carried = source.layer.mountFilling(slot)
+        let carried = Hosts.current.mountFilling(source.layer, in: slot)
         let carry = ReactionCarry(layer: carried, start: start, end: carried.frame)
         sticker.isPlayable = false
         if let inline = source.layer as? InlineStickerItemLayer {

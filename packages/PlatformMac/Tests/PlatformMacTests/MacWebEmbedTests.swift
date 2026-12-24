@@ -23,7 +23,7 @@ final class MacWebEmbedTests: XCTestCase {
             log.navigations.append(navigation)
             answer(log.allows)
         }, receive: { log.messages.append([$0, $1]) })
-        return try XCTUnwrap(MacPlatform.makePlatformServices().webHost(embed) as? InstantPageWebView)
+        return try XCTUnwrap(MacPlatform.makePlatformServices().webEmbed(embed) as? InstantPageWebView)
     }
 
     private func settle(_ seconds: TimeInterval = 15, until done: () -> Bool) {

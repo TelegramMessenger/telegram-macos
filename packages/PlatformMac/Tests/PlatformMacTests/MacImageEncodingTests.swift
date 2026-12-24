@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PlatformServices
 import XCTest
 @testable import PlatformMac
@@ -43,6 +44,21 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
         XCTAssertEqual(asked, [75, 20])
+    }
+
+    func testAJPEGInFullSizeIsTheOneImageIOWritesForItsQuality() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0.4, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 5, height: 4))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        for quality in [0.8, 0.9] as [Double] {
+            let expected = NSMutableData()
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithData(expected, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            XCTAssertEqual(services.jpegData(image, quality: quality, maximumPixelSize: nil), expected as Data)
+        }
+        XCTAssertNil(services.jpegData(NSObject(), quality: 0.8, maximumPixelSize: nil))
     }
 
     func testPngDataEncodesCGImageAndRejectsOtherObjects() throws {

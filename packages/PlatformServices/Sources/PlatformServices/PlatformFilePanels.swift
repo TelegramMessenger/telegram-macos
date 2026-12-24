@@ -179,9 +179,8 @@ public extension PlatformFilePanels {
             let app = Platform.current.application
             var photos: [PlatformPhoto] = []
             for url in urls {
-                guard let type = app.typeIdentifier(forFileExtension: url.pathExtension),
-                      app.typeIdentifier(type, conformsTo: "public.image") || app.typeIdentifier(type, conformsTo: "public.movie") else { continue }
-                photos.append(PlatformFilePhoto(typeIdentifiers: [type]) { _, receive in
+                let type = app.typeIdentifier(forFileExtension: url.pathExtension)
+                photos.append(PlatformFilePhoto(typeIdentifiers: type.map { [$0] } ?? []) { _, receive in
                     DispatchQueue.global(qos: .userInitiated).async {
                         let source = url.followingLinks
                         let attributes = try? FileManager.default.attributesOfItem(atPath: source.path)

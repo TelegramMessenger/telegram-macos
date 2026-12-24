@@ -283,6 +283,14 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertEqual(bold.location, 3)
     }
 
+    func testLineBreakAddedByCopyingIsNotABlankLine() throws {
+        let added = "<br class=\"Apple-interchange-newline\">"
+        XCTAssertEqual(try text("<!--StartFragment--><p>one</p><p>two</p><!--EndFragment-->" + added), "one\ntwo\n")
+        XCTAssertEqual(try text("<div>one</div><div><br></div>" + added), "one\n\n")
+        XCTAssertEqual(try text("<span>one</span>" + added), "one\n")
+        XCTAssertEqual(try text("<p>one</p><br class=\"other\">"), "one\n\n")
+    }
+
     func testIndentedMarkupDoesNotIndentTheText() throws {
         for (html, expected) in [
             ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),
@@ -318,6 +326,15 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(wrap.text.contains("one"))
         XCTAssertTrue(wrap.text.contains("two"))
         XCTAssertFalse(wrap.runs.contains { !$0.bold })
+    }
+
+    func testHeadSkipsTheContentsOfItsScriptsStylesAndTitle() throws {
+        for hidden in ["<script>if (a<b) { /* don't */ }</script>", "<script>var s = \"<div>x</div>\";</script>", "<script>var s = \"</head>\";</script>", "<style>/* a<b don't */</style>",
+                       "<title>a<b don't</title>", "<template><p>x</p></template>", "<noscript><p>x</p></noscript>", "<SCRIPT>\"<body>\"</SCRIPT ><meta charset=utf-8><style>p > a {}</style>"] {
+            XCTAssertEqual(try text("<html><head>\(hidden)</head><body><p>Hello</p></body></html>"), "Hello\n", hidden)
+            XCTAssertEqual(try text("<html><head>\(hidden)<body>Hello"), "Hello", hidden)
+        }
+        XCTAssertEqual(try text("<head><script>a</head><body>Hello"), "")
     }
 
     func testHeadEndsAtBodyWithoutHeadClose() throws {

@@ -45,30 +45,8 @@ component HeaderActions(p, width, ns) {
         let data = headerActionsData(p, width)
         HStack(spacing: 0) {
             for b in data.buttons key b.id {
-                if data.fit {
-                    HStack(spacing: 0) {
-                        TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, loading: actionPending(p, b.id))
-                            .id(ns + b.id).onPress {}
-                            .accessibility(b.title, role: "button")
-                            .busy(actionPending(p, b.id))
-                            .onTap {
-                                if b.id == "add" {
-                                    emit("addContact", ns)
-                                } else if b.id == "block" || b.id == "blockBot" {
-                                    emit("blockContact", ns)
-                                } else if b.id == "unarchive" {
-                                    emit("unarchive", ns)
-                                } else if b.id == "share" {
-                                    emit("shareContact", ns)
-                                } else if b.id == "report" {
-                                    emit("reportSpam", ns)
-                                } else if b.id == "setPhoto" {
-                                    emit("setBotPhoto", ns)
-                                }
-                            }
-                    }.justify(.center).pixelCenter("round").frame(width: actionsButtonWidth(width, data), height: data.height)
-                } else {
-                    TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: actionsButtonWidth(width, data), height: data.height, loading: actionPending(p, b.id))
+                HStack(spacing: 0) {
+                    TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: data.fit ? 0 : actionsButtonWidth(width, data), height: data.height, padH: data.fit ? 48 : 0, loading: actionPending(p, b.id))
                         .id(ns + b.id).onPress {}
                         .accessibility(b.title, role: "button")
                         .busy(actionPending(p, b.id))
@@ -87,7 +65,7 @@ component HeaderActions(p, width, ns) {
                                 emit("setBotPhoto", ns)
                             }
                         }
-                }
+                }.justify(.center).pixelCenter("round").frame(width: actionsButtonWidth(width, data), height: data.height)
             }
         }
         if count(data.status) > 0 {
@@ -98,8 +76,10 @@ component HeaderActions(p, width, ns) {
             }.justify(.center).pixelCenter("round").frame(width: width).margin(top: data.statusY)
         }
         if data.dismiss {
-            Picture(name: "icon.chatHeaderDismiss")
-                .margin(leading: width - 10 - data.dismissWidth, top: data.dismissY)
+            ZStack(alignment: .topLeading) {
+                Picture(name: "icon.chatHeaderDismiss").margin(leading: 8, top: data.dismissY)
+            }.frame(width: data.dismissWidth + 18, height: data.height)
+                .margin(leading: width - 18 - data.dismissWidth)
                 .pressOpacity(1)
                 .id(ns + "dismiss").onPress {}
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button")

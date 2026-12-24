@@ -10,8 +10,6 @@ let headerTargets: [Target] = [
     .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
     .target(name: "CaptureExclusion", dependencies: ["CaptureRegions", .product(name: "LoomGeometry", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "CaptureExclusionTests", dependencies: ["CaptureExclusion", .product(name: "PlatformServices", package: "PlatformServices")]),
-    .target(name: "PinnedPreviewReuse"),
-    .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
 ]
 
 #if os(macOS)
@@ -55,7 +53,6 @@ package = Package(
             name: "ChatHeaderPanels",
             dependencies: [
                 "CaptureExclusion",
-                "PinnedPreviewReuse",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),

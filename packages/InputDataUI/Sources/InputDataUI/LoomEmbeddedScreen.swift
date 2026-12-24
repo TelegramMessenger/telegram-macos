@@ -2,7 +2,7 @@ import Foundation; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 
 public final class LoomEmbeddedScreen {
     public let view: LoomView
@@ -78,8 +78,8 @@ public final class LoomEmbeddedScreen {
         view.applyScreenDefaults(from: resolved.document)
         view.hostedViewsFollowScroll = true
         view.shouldScroll = { [weak self, weak view] event in
-            if (view?.window as? Window)?.inLiveSwiping == true { return false }
-            return self?.externalScroll?(event) != true
+            if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
+            return event.platformEvent.flatMap { self?.externalScroll?($0) } != true
         }
         view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
 
