@@ -110,11 +110,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 225 | Regular | 12 | 0 | 6 |
 | 72 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 73 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
-| 74 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 75 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
-| 76 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
-| 77 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 189 | Regular | 6 | 2 | – |
-| 78 | [@le-sanzhar](https://github.com/le-sanzhar) | 181 | Regular | 4 | 2 | 6 |
+| 74 | [@le-sanzhar](https://github.com/le-sanzhar) | 206 | Regular | 5 | 2 | 6 |
+| 75 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 76 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
+| 77 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
+| 78 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 189 | Regular | 6 | 2 | – |
 | 79 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 80 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 165 | Regular | 8 | 1 | – |
