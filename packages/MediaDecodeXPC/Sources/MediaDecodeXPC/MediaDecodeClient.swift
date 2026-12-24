@@ -72,6 +72,10 @@ public final class MediaDecodeStream {
         seek(to: MediaTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
     }
 
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
+        seek(to: time?.mediaTime ?? .invalid, completion: completion)
+    }
+
     public func seek(to time: MediaTime, completion: @escaping (Bool) -> Void) {
         let replyQueue = self.replyQueue
         audioBuffer?.reset()
