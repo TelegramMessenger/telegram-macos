@@ -17,37 +17,4 @@ public enum DocumentSVGPreflight {
         let encoding = quoted[quoted.index(after: quoted.startIndex) ..< endQuote].lowercased()
         return ["utf-8", "utf8", "us-ascii", "ascii"].contains(encoding)
     }
-
-    public static func validPreparedSVG(_ data: Data) -> Bool {
-        guard data.count <= 8 * 1024 * 1024 else { return false }
-        let bytes = [UInt8](data)
-        guard bytes.count >= 8 else { return false }
-        func word(_ offset: Int) -> UInt32 {
-            return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
-        }
-        guard (1...4096).contains(Int(word(0))) && (1...4096).contains(Int(word(4))) else { return false }
-        var offset = 8
-        while offset < bytes.count {
-            let command = bytes[offset]
-            offset += 1
-            let count: Int
-            let floats: [Int]
-            switch command {
-            case 1: count = 1; floats = []
-            case 2: count = 11; floats = [1, 5]
-            case 3, 7 ... 10: count = 0; floats = []
-            case 4, 5: count = 8; floats = [0, 4]
-            case 6: count = 24; floats = [0, 4, 8, 12, 16, 20]
-            default: return false
-            }
-            guard count <= bytes.count - offset else { return false }
-            for index in floats {
-                let value = Float(bitPattern: word(offset + index))
-                guard value.isFinite, abs(value) <= 1_000_000 else { return false }
-            }
-            if command == 2 && (bytes[offset + 9] > 2 || bytes[offset + 10] > 2) { return false }
-            offset += count
-        }
-        return true
-    }
 }

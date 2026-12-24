@@ -71,10 +71,10 @@ final class CanvasMediaSelectionSurface {
         }
     }
 
-    func update(focusedColor: CGColor, unfocusedColor: CGColor, _ change: (inout DocumentMediaSelection) -> Void) {
+    func update(focusedColor: PlatformColor, unfocusedColor: PlatformColor, _ change: (inout DocumentMediaSelection) -> Void) {
         var next = DocumentMediaSelection(regions: regions)
         change(&next)
-        let colors = ["clear": PlatformColor.clear.cgColor, "mediaSelectionFocused": focusedColor, "mediaSelectionUnfocused": unfocusedColor]
+        let colors = ["clear": PlatformColor.clear.cgColor, "mediaSelectionFocused": focusedColor.cgColor, "mediaSelectionUnfocused": unfocusedColor.cgColor]
         guard next != published || colors != view.theme.colors else { return }
         published = next
         view.performPresentationUpdate {

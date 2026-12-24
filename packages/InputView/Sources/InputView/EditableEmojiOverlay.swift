@@ -32,7 +32,7 @@ private final class EditableEmojiMediaMount: LoomLayerProvider {
         layer.addSublayer(viewport)
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 final class EditableEmojiOverlay {

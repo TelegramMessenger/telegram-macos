@@ -127,6 +127,32 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertEqual(emptyThenFormattedContact.familyName, "Example")
     }
 
+    func testMarksInsideOtherCharactersDoNotSplitFields() throws {
+        func contact(_ lines: String...) throws -> DocumentContact {
+            let text = (["BEGIN:VCARD", "VERSION:3.0"] + lines + ["TEL:1", "END:VCARD", ""]).joined(separator: "\r\n")
+            return try XCTUnwrap(DocumentVCardParser.contact(Data(text.utf8)) { $0 }, text.debugDescription)
+        }
+        let joined = try contact("N:Пет;\u{301}ров;А\u{600};нна\u{37e}J;;", "ORG:a\\\u{301};b", "TITLE:c\\n\u{301}\\\\n\\")
+        XCTAssertEqual([joined.familyName, joined.givenName, joined.middleName], ["Пет;\u{301}ров", "А\u{600};нна", "J"])
+        XCTAssertEqual(joined.organizationName, "a\\\u{301}")
+        XCTAssertEqual(joined.jobTitle, "cn\u{301}\\n")
+
+        let quoted = try contact("TITLE;X=\"a:b;c\":Lead: design", "item1.EMAIL;TYPE=\"home,work\":a@b.c", "item1.X-ABLabel:Дача", "TEL\u{37e}TYPE=CELL:2")
+        XCTAssertEqual(quoted.jobTitle, "Lead: design")
+        XCTAssertEqual(quoted.fields.map(\.label), ["_$!<Mobile>!$_", "", "Дача"])
+    }
+
+    func testPhotoDoesNotChangeTheContact() throws {
+        let fields = "N:Петрова;Анна;;;\r\nTEL;TYPE=CELL:+14155552671\r\n"
+        let photo = "PHOTO;ENCODING=b;TYPE=JPEG:" + Array(repeating: String(repeating: "Qk+/", count: 18), count: 1500).joined(separator: "\r\n ") + "==\r\n"
+        for lines in [fields + photo, photo + fields] {
+            let contact = try XCTUnwrap(DocumentVCardParser.contact(Data(("BEGIN:VCARD\r\nVERSION:3.0\r\n" + lines + "END:VCARD\r\n").utf8)) { $0 })
+            XCTAssertEqual(contact.familyName + contact.givenName, "ПетроваАнна")
+            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671"])
+        }
+        XCTAssertNotNil(DocumentVCardParser.sources(Data(("BEGIN:VCARD\r\n" + photo + "END:VCARD\r\n").utf8))?.first)
+    }
+
     func testInvalidEncodingIsRejected() {
         XCTAssertNil(DocumentVCardParser.sources(Data([0xff, 0x00, 0xff])))
         XCTAssertNil(DocumentVCardParser.contact(Data([0x80])) { $0 })

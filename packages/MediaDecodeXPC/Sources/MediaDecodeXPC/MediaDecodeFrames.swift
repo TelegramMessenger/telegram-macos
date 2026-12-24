@@ -1,10 +1,10 @@
-#if canImport(CoreVideo)
+#if canImport(MacVideoPixels)
 import Foundation
 import MacVideoPixels
 import MediaDecodeTransport
 import PlatformServices
 
-typealias MediaDecodeSurface = IOSurface
+public typealias MediaDecodeSurface = MacVideoPixels.Surface
 
 struct MediaDecodeFrames {
     let reply: MediaDecodeReply
@@ -12,7 +12,7 @@ struct MediaDecodeFrames {
 
     init?(_ message: IsolatedMessage) {
         guard let reply = MediaDecodeReply(message.data) else { return nil }
-        (self.reply, surface) = (reply, message.attachments.surfaces.first as? IOSurface)
+        (self.reply, surface) = (reply, message.attachments.surfaces.first as? MediaDecodeSurface)
     }
 
     static let maximumReplyBytes = MediaDecodeReply.maximumBytes
@@ -20,14 +20,14 @@ struct MediaDecodeFrames {
     static func count(in message: IsolatedMessage) -> Int { message.attachments.surfaces.count }
     static func prewarm() { MacVideoPixels.prewarm() }
 
-    static func pixels(_ surface: IOSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> PlatformVideoPixels? {
+    static func pixels(_ surface: MediaDecodeSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> PlatformVideoPixels? {
         guard let pixels = MediaDecodeLimits.pixels(surface),
               pixels.setColor(matrix: color.matrix, primaries: color.primaries, transfer: color.transfer, chromaLeft: chromaLeft) else { return nil }
         pixels.keepAlive(lease())
         return pixels
     }
 
-    static func still(_ surface: IOSurface, colorSpace: Int64, maximumSize: CGSize) -> PlatformImage? {
+    static func still(_ surface: MediaDecodeSurface, colorSpace: Int64, maximumSize: CGSize) -> PlatformImage? {
         guard surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.pixelFormat == MacVideoPixels.packedFormat else { return nil }
         return MediaDecodeLimits.pixels(surface)?.still(colorSpace: colorSpace)
     }
@@ -45,7 +45,7 @@ extension MediaDecodeInfo {
 }
 
 extension MediaDecodeLimits {
-    public static func validSurface(_ surface: IOSurface) -> Bool {
+    public static func validSurface(_ surface: MediaDecodeSurface) -> Bool {
         guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return false }
         switch surface.pixelFormat {
         case MacVideoPixels.packedFormat:
@@ -68,7 +68,7 @@ extension MediaDecodeLimits {
         return true
     }
 
-    public static func pixels(_ surface: IOSurface) -> MacVideoPixels? {
+    public static func pixels(_ surface: MediaDecodeSurface) -> MacVideoPixels? {
         validSurface(surface) ? MacVideoPixels(surface: surface) : nil
     }
 }

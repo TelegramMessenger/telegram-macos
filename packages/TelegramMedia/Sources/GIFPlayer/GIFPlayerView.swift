@@ -73,7 +73,13 @@ public final class GIFPlayerSurface {
         if index != old { onIndex?(index) }
     }
     
-    public func set(data: AVGifData?, timebase:CMTimebase? = nil) -> Void {
+    private static func nativeTimebase(_ timebase: AnyObject?) -> CMTimebase? {
+        guard let timebase, CFGetTypeID(timebase) == CMTimebaseGetTypeID() else { return nil }
+        return (timebase as! CMTimebase)
+    }
+
+    public func set(data: AVGifData?, timebase: AnyObject? = nil) -> Void {
+        let timebase = Self.nativeTimebase(timebase)
         assert(Thread.isMainThread)
       
         let changed = data != _data.swap(data)
@@ -119,7 +125,8 @@ public final class GIFPlayerSurface {
         }
     }
     
-    public func reset(with timebase:CMTimebase? = nil, _ resetImage: Bool = true) {
+    public func reset(with timebase: AnyObject? = nil, _ resetImage: Bool = true) {
+        let timebase = Self.nativeTimebase(timebase)
         let generation = _generation.with { $0 }
         sampleBufferQueue.async { [current = _generation, layer = sampleLayer, playback] in
             guard current.with({ $0 }) == generation else { return }
@@ -185,11 +192,11 @@ public final class GIFPlayer: LoomLayerProvider {
         thumbnailLayer.clear()
     }
     
-    public func set(data: AVGifData?, timebase: CMTimebase? = nil) -> Void {
+    public func set(data: AVGifData?, timebase: AnyObject? = nil) -> Void {
         surface.set(data: data, timebase: timebase)
     }
     
-    public func reset(with timebase: CMTimebase? = nil, _ resetImage: Bool = true) {
+    public func reset(with timebase: AnyObject? = nil, _ resetImage: Bool = true) {
         surface.reset(with: timebase, resetImage)
     }
     
@@ -269,11 +276,11 @@ protocol GIFPlaybackSource: AnyObject {
 }
 
 extension IsolatedVideoSource: GIFPlaybackSource {
-    var duration: CMTime { info.duration }
+    var duration: CMTime { info.duration.isNumeric ? CMTime(value: info.duration.value, timescale: info.duration.timescale) : .invalid }
     var displayTransform: CGAffineTransform { info.displayTransform }
 
     func seek(to time: CMTime) {
-        seek(toTimestamp: MediaDecodeTimestamp(time))
+        seek(toTimestamp: time.isNumeric ? MediaDecodeTimestamp(value: time.value, timescale: time.timescale, epoch: time.epoch) : nil)
     }
 
     func takeNextFrame() -> GIFFrameOutput {

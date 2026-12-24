@@ -1,4 +1,6 @@
 import BoundedMemory
+import MacPixels
+import PlatformServices
 import Vision
 
 @available(macOS 14.0, *)
@@ -13,6 +15,11 @@ public final class MacSubjectReader {
     public init(image: CGImage, byte: @escaping (CVPixelBuffer, Int, Int) -> Int32) {
         handler = VNImageRequestHandler(cgImage: image, options: [:])
         self.byte = byte
+    }
+
+    public convenience init?(image: PlatformImage, byte: @escaping (CVPixelBuffer, Int, Int) -> Int32) {
+        guard let cgImage = image.cgImage else { return nil }
+        self.init(image: cgImage, byte: byte)
     }
 
     public func cancel() { request.cancel() }

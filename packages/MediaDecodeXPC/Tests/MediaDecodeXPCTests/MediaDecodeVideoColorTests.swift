@@ -129,7 +129,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
             let played = renderPixels(CIImage(cvPixelBuffer: buffer))
             assertGrays(played, label + " playback")
             if primariesWire == 1 { assertColors(played, tolerance: 3, label + " playback") }
-            let scrub = try XCTUnwrap(MediaDecodeVideoFrame(pixels: MacVideoPixels(buffer), pts: .zero, duration: CMTime(value: 1, timescale: 30)).nativeImage(info: info, maximumSize: CGSize(width: width, height: height)))
+            let scrub = try XCTUnwrap(MediaDecodeVideoFrame(pixels: MacVideoPixels(buffer), pts: .zero, duration: MediaTime(value: 1, timescale: 30)).nativeImage(info: info, maximumSize: CGSize(width: width, height: height)))
             let scrubbed = renderPixels(CIImage(cgImage: scrub))
             assertGrays(scrubbed, label + " scrub")
             if primariesWire == 1 { assertColors(scrubbed, tolerance: 3, label + " scrub") }
@@ -181,7 +181,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         let buffer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_4444AYpCbCr8)
         appleDecoderAttachments(buffer)
         raw.render(patchImage(patchSize: patch, bottomAlpha: 0.5), to: buffer, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
-        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height)))
+        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
         XCTAssertEqual(image.colorSpace.flatMap { MacVideoImages.videoColorSpaceIndex($0)?.transfer }, MacVideoColor.displayTransferIndex)
         let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
         XCTAssertEqual(bytes[3], 255)
@@ -193,14 +193,14 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         for format in [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] {
             let buffer = try frame(format: format, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
             appleDecoderAttachments(buffer)
-            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height)))
+            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
             XCTAssertNotNil(still.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: still)), "first frame \(format)")
-            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2)))
+            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2))?.cgImage)
             XCTAssertEqual(downscaled.width, width / 2); XCTAssertEqual(downscaled.height, height / 2)
             XCTAssertNotNil(downscaled.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: downscaled).transformed(by: CGAffineTransform(scaleX: 2, y: 2))), tolerance: 2, "downscaled \(format)")
-            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width)))
+            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width))?.cgImage)
             XCTAssertEqual(rotated.width, height); XCTAssertEqual(rotated.height, width)
             XCTAssertNotNil(rotated.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
         }

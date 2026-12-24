@@ -13,11 +13,11 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         let color = try XCTUnwrap(CVImageBufferCreateColorSpaceFromAttachments(attachments as CFDictionary)?.takeRetainedValue())
         let id = try XCTUnwrap(MacVideoImages.thumbnailColorSpaceID(color))
         XCTAssertEqual(MacVideoImages.thumbnailColorSpace(id), color)
-        XCTAssertEqual(MediaDecodeThumbnail.outputColorSpace(color), color)
+        XCTAssertEqual(MacVideoImages.thumbnailOutputColorSpace(color), color)
 
         let calibrated = try XCTUnwrap(CGColorSpace(calibratedRGBWhitePoint: [0.95047, 1, 1.08883], blackPoint: [0, 0, 0], gamma: [2.2, 2.2, 2.2], matrix: [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505]))
         XCTAssertNotEqual(MacVideoImages.thumbnailColorSpaceID(calibrated), 0)
-        XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(MediaDecodeThumbnail.outputColorSpace(calibrated)))
+        XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(MacVideoImages.thumbnailOutputColorSpace(calibrated)))
 
         let iccDecoded = try XCTUnwrap(CGColorSpace(iccData: try XCTUnwrap(try XCTUnwrap(CGColorSpace(name: CGColorSpace.itur_709)).copyICCData())))
         XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(iccDecoded))

@@ -158,3 +158,21 @@ public struct IsolatedBulkMessage {
         }
     }
 }
+
+public extension SurfaceBytes {
+    static func alignedRow(_ bytes: Int) -> Int {
+        IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, bytes)
+    }
+
+    static func removeAllValues(_ surface: Buffer) {
+        IOSurfaceRemoveAllValues(surface)
+    }
+
+    static func readOnlyBytes(_ surface: Buffer, count: Int) -> Data? {
+        BMSurfaceCreateReadOnlyBytes(surface, count) as Data?
+    }
+
+    static func metrics(of surface: Buffer) -> (width: Int, height: Int, pixelFormat: UInt32, bytesPerElement: Int, planeCount: Int, bytesPerRow: Int, allocationSize: Int) {
+        (surface.width, surface.height, surface.pixelFormat, surface.bytesPerElement, surface.planeCount, surface.bytesPerRow, surface.allocationSize)
+    }
+}

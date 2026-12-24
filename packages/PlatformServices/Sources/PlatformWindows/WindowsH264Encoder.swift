@@ -96,7 +96,7 @@ public final class WindowsH264Encoder: PlatformH264Encoder {
     public func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformVideoBuffer? {
         guard let sample = sampleBuffer as? WindowsVideoSample, sample.frame.look.turn == .none,
               sample.frame.width == Int(format.width), sample.frame.height == Int(format.height),
-              let time = Self.ticks(sample.time, in: Self.clock), let ticks = Self.ticks(sample.time, in: timescale) else { return nil }
+              let time = sample.time.ticks(in: Self.clock), let ticks = sample.time.ticks(in: timescale) else { return nil }
         return WindowsVideoBuffer(sample: sample, time: time, ticks: ticks)
     }
 
@@ -162,12 +162,5 @@ public final class WindowsH264Encoder: PlatformH264Encoder {
         let frames = waiting.sorted { $0.key < $1.key }
         waiting = [:]
         for (_, frame) in frames { frame.completion(output) }
-    }
-
-    private static func ticks(_ time: PlatformVideoTime, in timescale: Int32) -> Int64? {
-        let from = Int64(time.timescale), to = Int64(timescale)
-        let whole = (time.ticks / from).multipliedReportingOverflow(by: to)
-        let sum = whole.partialValue.addingReportingOverflow((time.ticks % from * to + from / 2) / from)
-        return whole.overflow || sum.overflow ? nil : sum.partialValue
     }
 }

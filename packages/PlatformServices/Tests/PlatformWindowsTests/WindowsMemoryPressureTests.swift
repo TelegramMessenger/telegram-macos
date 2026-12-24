@@ -50,6 +50,7 @@ final class WindowsMemoryPressureTests: XCTestCase {
         for (status, expected) in [
             (memory(available: 1000), []), (memory(available: 100), []), (memory(available: 99), [.warning]), (memory(available: 50), [.warning]),
             (memory(available: 49), [.critical]), (memory(available: 0), [.critical]), (memory(low: true, available: 1000), [.warning]), (memory(low: true, available: 10), [.critical]),
+            (memory(available: 0, of: 0), []), (memory(available: 11, of: 10), []),
             (memory(available: .max / 11, of: .max), [.warning]), (memory(available: .max, of: .max), []),
         ] as [(WindowsMemoryStatus, [PlatformMemoryPressureLevel])] {
             observe()
@@ -58,11 +59,10 @@ final class WindowsMemoryPressureTests: XCTestCase {
     }
 
     func testAnImpossibleCommitLimitIsIgnored() {
-        for status in [memory(available: 0, of: 0), memory(available: 11, of: 10)] {
-            observe()
-            XCTAssertEqual(read(status), [], "\(status)")
-        }
-        XCTAssertEqual(read(memory(low: true, available: 0, of: 0)), [.warning])
+        let low = memory(low: true, available: 0, of: 0)
+        XCTAssertEqual(read(low), [.warning])
+        for _ in 0 ..< 7 { XCTAssertEqual(read(memory(available: 11, of: 10)), [.warning]) }
+        XCTAssertEqual(read(low), [.warning])
     }
 
     func testTheNotificationOfWindowsIsReadAtOnce() {

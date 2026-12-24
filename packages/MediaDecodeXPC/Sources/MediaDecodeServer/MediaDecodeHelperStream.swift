@@ -6,9 +6,9 @@ import MediaDecodeXPC
 
 struct MediaDecodeAnswer {
     var reply: MediaDecodeReply
-    var surface: IOSurface?
+    var surface: MediaDecodeSurface?
 
-    init(_ reply: MediaDecodeReply, surface: IOSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
+    init(_ reply: MediaDecodeReply, surface: MediaDecodeSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
     init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
 }
 
@@ -31,7 +31,7 @@ final class MediaDecodeHelperStream {
     private let owner = UUID()
     private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let framesLock = NSLock()
-    private var frames: [Int64: CVPixelBuffer] = [:]
+    private var frames: [Int64: MacVideoPixels.FrameBuffer] = [:]
     private var lastFrame: Int64 = 0
     private var token: UInt = 0
     private var decoder: OpaquePointer?
@@ -270,8 +270,8 @@ final class MediaDecodeHelperStream {
             MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.materializePicture(Int(bytes)) == true
         }) else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         var values: [Int64] = []
-        guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpace, sourceSize in
-            values = [MacVideoImages.thumbnailColorSpaceID(colorSpace) ?? -1, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
+        guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpaceID, sourceSize in
+            values = [colorSpaceID, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
         }), values.count == 3 else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         return MediaDecodeAnswer(MediaDecodeReply(.picture, values: values), surface: surface)
     }

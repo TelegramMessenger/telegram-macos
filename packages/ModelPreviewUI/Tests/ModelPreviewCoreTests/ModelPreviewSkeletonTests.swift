@@ -3,6 +3,10 @@ import simd
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
 
+func littleEndianBytes(_ value: UInt32) -> [UInt8] {
+    return (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+}
+
 final class ModelPreviewSkeletonTests: XCTestCase {
     private var fixturesDirectory: URL {
         URL(fileURLWithPath: #filePath)

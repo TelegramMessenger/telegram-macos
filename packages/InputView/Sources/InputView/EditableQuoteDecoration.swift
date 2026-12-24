@@ -86,7 +86,7 @@ final class EditableQuoteDecoration {
         let foreground = theme.foreground
         let icons = ["quote": theme.icon, "expand": theme.expand, "collapse": theme.collapse]
         let images = icons.compactMapValues { icon in
-            Platform.current.textStyles.native(icon).map { LoomImage($0 as! CGImage, size: icon.size).precomposed(foreground.main.cgColor, scale: scale) }
+            Platform.current.textStyles.native(icon).map { LoomImage($0 as! LoomPixelImage, size: icon.size).precomposed(foreground.main.cgColor, scale: scale) }
         }
         iconSizes = .record(LoomRecord(images.mapValues { image in
             let size = image.backingSize

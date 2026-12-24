@@ -52,9 +52,9 @@ struct ChatListFolderDragMotion {
 
     let frame: NSRect
     let alpha: CGFloat
-    let transform: CATransform3D
+    let transform: GlassTransform
 
-    init(frame: NSRect, alpha: CGFloat, transform: CATransform3D = .identity) {
+    init(frame: NSRect, alpha: CGFloat, transform: GlassTransform = .identity) {
         self.frame = frame
         self.alpha = alpha
         self.transform = transform
@@ -104,7 +104,7 @@ struct ChatListFolderDragMotion {
     private func decode(_ value: Value) -> ChatListFolderDragMotion {
         guard case let .record(sample) = value, let alpha = sample["alpha"]?.asDouble,
               let matrix = sample["transform"]?.asList, matrix.count == 4 else { return self }
-        var layerTransform = CATransform3D.identity
+        var layerTransform = GlassTransform.identity
         if sample["keepsNativeTransform"]?.isTruthy == true {
             layerTransform = transform
         } else {
