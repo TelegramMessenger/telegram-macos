@@ -1,5 +1,5 @@
 {
-  "total": 169,
+  "total": 170,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -82,6 +82,7 @@
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative"],
     "PeerInfoUI": ["PeerInfoLayout"],
+    "PeerModerationUI": ["ModerationRules"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],
     "QrStudioUI": ["QrStudioModel"],
