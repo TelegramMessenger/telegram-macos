@@ -2729,7 +2729,7 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 | Queued | Entry exists, not top, no active context |
 | Active | Entry is top and has an active context with a fetch disposable |
 | Paused | `isPaused`, no active context |
-| Done | Entry removed; status `.Local` (completed) or removed (cancelled) |
+| Done | Entry removed; status `.Local` (completed) or `.Remote` (cancelled or failed) |
 
 **Invariants:**
 - I1: `isPaused` implies no active context and no running fetch.
@@ -2745,6 +2745,7 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 | `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled) | `:513-560`, `:869-878` |
 | `toggleEntryPaused(false)` | Paused | Queued/Active | `:513-560` |
 | Fetch completed | Active | Done(`.Local`) | `:716-724`, `:457-511` |
+| Fetch failed | Active | Done(`.Remote`), the next queued entry becomes Active. The queue does not retry: a new `interactivelyFetched` does (`FetchManagerTests`) | `entryFinished`, `cancelEntry` |
 | Cancel | any | Done | `:839-867`, `:457-511` |
 | Fetch signal disposed (reference removed) | any | key recomputed in `withEntry`: **a paused entry can become top and get activated** (bug PAY-B6) | `:800-829`, `:183-196`, `:310-446` |
 

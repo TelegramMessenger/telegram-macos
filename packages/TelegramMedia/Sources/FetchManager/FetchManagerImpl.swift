@@ -147,7 +147,7 @@ private final class FetchManagerStatusContext {
 private final class FetchManagerCategoryContext {
     private let postbox: Postbox
     private let storeManager: DownloadedMediaStoreManager?
-    private let entryCompleted: (FetchManagerLocationEntryId) -> Void
+    private let entryFinished: (FetchManagerLocationEntryId, _ isCompleted: Bool) -> Void
     private let activeEntriesUpdated: () -> Void
     
     private var topEntryIdAndPriority: (FetchManagerLocationEntryId, FetchManagerPriorityKey)?
@@ -156,10 +156,10 @@ private final class FetchManagerCategoryContext {
     private var activeContexts: [FetchManagerLocationEntryId: FetchManagerActiveContext] = [:]
     private var statusContexts: [FetchManagerLocationEntryId: FetchManagerStatusContext] = [:]
     
-    init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?, entryCompleted: @escaping (FetchManagerLocationEntryId) -> Void, activeEntriesUpdated: @escaping () -> Void) {
+    init(postbox: Postbox, storeManager: DownloadedMediaStoreManager?, entryFinished: @escaping (FetchManagerLocationEntryId, _ isCompleted: Bool) -> Void, activeEntriesUpdated: @escaping () -> Void) {
         self.postbox = postbox
         self.storeManager = storeManager
-        self.entryCompleted = entryCompleted
+        self.entryFinished = entryFinished
         self.activeEntriesUpdated = activeEntriesUpdated
     }
     
@@ -237,7 +237,7 @@ private final class FetchManagerCategoryContext {
             if activeContext.disposable == nil || activeContext.ranges != ranges {
                 if let entry = self.entries[id] {
                     activeContext.ranges = ranges
-                    let entryCompleted = self.entryCompleted
+                    let entryFinished = self.entryFinished
                     let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]?
                     if ranges.count == 1 && ranges.min() == 0 && ranges.max() == Int(Int32.max) {
                         parsedRanges = nil
@@ -251,7 +251,9 @@ private final class FetchManagerCategoryContext {
                     activeContext.disposable?.dispose()
                     activeContext.disposable = (self.fetch(entry, ranges: parsedRanges)
                     |> deliverOnMainQueue).start(next: { _ in
-                        entryCompleted(id)
+                        entryFinished(id, true)
+                    }, error: { _ in
+                        entryFinished(id, false)
                     })
                 } else {
                     assertionFailure()
@@ -345,7 +347,7 @@ private final class FetchManagerCategoryContext {
                 if restart {
                     activeContext.ranges = ranges
                     
-                    let entryCompleted = self.entryCompleted
+                    let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
                     if isVideoPreload {
                         if let preloadVideoResource = FetchManagerImpl.preloadVideoResource {
@@ -355,16 +357,18 @@ private final class FetchManagerCategoryContext {
                             |> map { _ -> FetchResourceSourceType in }
                             |> then(.single(.local))
                             |> deliverOnMainQueue).start(next: { _ in
-                                entryCompleted(topEntryId)
+                                entryFinished(topEntryId, true)
                             })
                         } else {
-                            entryCompleted(topEntryId)
+                            entryFinished(topEntryId, true)
                         }
                     } else if ranges.isEmpty {
                     } else {
                         activeContext.disposable = (self.fetch(entry, ranges: parsedRanges)
                         |> deliverOnMainQueue).start(next: { _ in
-                            entryCompleted(topEntryId)
+                            entryFinished(topEntryId, true)
+                        }, error: { _ in
+                            entryFinished(topEntryId, false)
                         })
                     }
                 }
@@ -596,13 +600,13 @@ public final class FetchManagerImpl: FetchManager {
             context = current
         } else {
             let queue = self.queue
-            context = FetchManagerCategoryContext(postbox: self.postbox, storeManager: self.storeManager, entryCompleted: { [weak self] id in
+            context = FetchManagerCategoryContext(postbox: self.postbox, storeManager: self.storeManager, entryFinished: { [weak self] id, isCompleted in
                 queue.async {
                     guard let strongSelf = self else {
                         return
                     }
                     strongSelf.withCategoryContext(key, { context in
-                        context.cancelEntry(id, isCompleted: true)
+                        context.cancelEntry(id, isCompleted: isCompleted)
                     })
                 }
             }, activeEntriesUpdated: { [weak self] in
