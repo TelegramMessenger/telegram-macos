@@ -149,23 +149,3 @@ private final class LoomLiquidGlassGroup: LoomHostedGlassGroup {
         container.layout(size: size)
     }
 }
-
-public extension PlatformSurfacePalette {
-    var glassTintColor: NSColor? {
-        if usesPlainMaterial {
-            return nil
-        }
-        return background.nsColor.withAlphaComponent(0.4)
-    }
-    func backdropColor(nativeGlass: Bool, blur: Bool) -> NSColor {
-        if nativeGlass && usesPlainMaterial {
-            return .clear
-        }
-        if nativeGlass || (blur && isDark) {
-            return background.nsColor.withAlphaComponent(0.35)
-        }
-        return blur ? NSColor.white.withAlphaComponent(0.45) : background.nsColor
-    }
-}
-
-extension System: PlatformVisualSettings {}

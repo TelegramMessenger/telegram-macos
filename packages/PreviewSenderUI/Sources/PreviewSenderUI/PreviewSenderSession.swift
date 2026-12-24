@@ -736,7 +736,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             self?.processPaste(pasteboard) ?? false
         }
         textView.interactions.processAttriburedCopy = { attributedString in
-            LinkHooks.shared.globalLinkExecutor().copyAttributedString(attributedString)
+            LinkHooks.executor?.copyAttributedString(attributedString) ?? false
         }
 
         if let caption {
@@ -764,13 +764,13 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         guard let emojies else { return }
         emojies.update(chatSession.peerId, { [weak self] emoji, _ in
             self?.chatSession.appendContextText(Updated_ChatTextInputState(string: emoji))
-            if let window = self?.textView.scrollView.window ?? self?.hostModal?.window {
+            if let window = self?.textView.scrollView.window as? HandlerWindow ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
         }, { [weak self] sticker, _, _, _, _ in
             let text = (sticker.file._parse().customEmojiText ?? sticker.file._parse().stickerText ?? clown).fixed
             self?.chatSession.appendContextText(.animated(sticker.file._parse(), text: text))
-            if let window = self?.textView.scrollView.window ?? self?.hostModal?.window {
+            if let window = self?.textView.scrollView.window as? HandlerWindow ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
         }, chatSession.contextUnderlyingObject)
@@ -840,7 +840,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     }
 
-    private var previewWindowHeight: CGFloat? { (hostModal?.window ?? context.window).contentView?.frame.height }
+    private var previewWindowHeight: CGFloat? { (hostModal?.window ?? context.window).contentHost?.frame.height }
 
     fileprivate func setupMediaPipeline() {
         guard let preferences else { return }
@@ -2018,7 +2018,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             guard let self, !self.cleanedUp, let effect = self.chatSession.contextMessageEffect,
                   String(effect.effect.effectSticker.fileId.id) == id, let origin = effect.fromRect,
                   let view = self.loomView, let provider = self.context as? LoomUIContextProviding,
-                  let content = self.context.window.contentView else {
+                  let content = self.context.window.contentHost else {
                 call.send(event, [.string(id)])
                 return
             }
@@ -2057,7 +2057,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             }
             self.removeEffectOverlay()
             self.effectOverlay = overlay
-            content.addSubview(overlay.view)
+            content.attachSlot(overlay.view, below: nil)
             let start = overlay.view.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
             let target = view.convert(view.rect(of: anchor), to: overlay.view)
             if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height), .bool(animation != nil || file.premiumEffect != nil)]) {

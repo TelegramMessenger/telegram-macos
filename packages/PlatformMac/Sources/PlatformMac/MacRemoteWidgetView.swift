@@ -1,12 +1,15 @@
 import AppKit
 import PlatformServices
 
-final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
-    let content = MacStillLayer.make()
-    let surfaces = MacStillLayer.make()
-    var surfacesContainer: PlatformSurface { surfaces }
-    var handlers = PlatformRemoteWidgetHandlers()
-    private let windowThreshold: () -> Double
+extension MacPlatform {
+    public func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { MacRemoteWidgetView(width: width) }
+}
+
+final class MacRemoteWidgetView: NSView, PlatformRemoteWidgetHost {
+    weak var owner: PlatformRemoteWidgetOwner?
+    private let content = MacStillLayer.make()
+    private let hosted = MacStillLayer.make()
+    var surfaces: PlatformSurface { hosted }
     private var tracking: NSTrackingArea?
     private var occlusionObserver: NSObjectProtocol?
     private var scrollObservers: [NSObjectProtocol] = []
@@ -14,21 +17,24 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
     private var occlusionTrusted = false
     private(set) var windowVisible = false
 
-    init(width: CGFloat, windowThreshold: @escaping () -> Double) {
-        self.windowThreshold = windowThreshold
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: 300))
+    convenience init(width: CGFloat) {
+        self.init(frame: CGRect(x: 0, y: 0, width: width, height: 300))
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
         wantsLayer = true
         layer?.masksToBounds = true
         content.anchorPoint = .zero
         content.contentsGravity = .resize
         layer?.addSublayer(content)
-        surfaces.anchorPoint = .zero
-        surfaces.masksToBounds = true
-        surfaces.frame = bounds
-        layer?.addSublayer(surfaces)
+        hosted.anchorPoint = .zero
+        hosted.masksToBounds = true
+        hosted.frame = bounds
+        layer?.addSublayer(hosted)
     }
 
-    required init?(coder: NSCoder) {
+    required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -47,11 +53,11 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
         return true
     }
 
-    func show(surface: PlatformFrameSurface, top: CGFloat, size: CGSize, scale: CGFloat) {
+    func show(_ surface: PlatformFrameSurface, frame: CGRect, scale: CGFloat) {
         Platform.current.compositor.batch(animated: false) {
             content.contents = surface
             content.contentsScale = scale
-            content.frame = CGRect(origin: CGPoint(x: 0, y: top), size: size)
+            content.frame = frame
         }
     }
 
@@ -60,10 +66,12 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
     }
 
     var viewport: (top: Double, height: Double)? {
-        guard Double(bounds.height) > windowThreshold(),
+        guard isWindowed,
               let area = viewportArea, area.height > 0, area.intersects(bounds) else { return nil }
         return (Double(area.minY), Double(area.height))
     }
+
+    private var isWindowed: Bool { owner.map { Double(bounds.height) > $0.windowThreshold } ?? false }
 
     private var viewportArea: CGRect? {
         guard window != nil else {
@@ -77,7 +85,7 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
     }
 
     private func watchScrolling() {
-        let wanted = window != nil && Double(bounds.height) > windowThreshold() ? enclosingScrollView : nil
+        let wanted = window != nil && isWindowed ? enclosingScrollView : nil
         guard wanted !== watchedScroll || (wanted != nil && scrollObservers.isEmpty) else {
             return
         }
@@ -89,7 +97,7 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
         }
         let clip = scroll.contentView
         let changed: (Notification) -> Void = { [weak self] _ in
-            self?.handlers.onViewportChanged?()
+            self?.owner?.viewportChanged()
         }
         scrollObservers.append(NotificationCenter.default.addObserver(forName: Self.boundsDidChangeNotification, object: clip, queue: .main, using: changed))
         scrollObservers.append(NotificationCenter.default.addObserver(forName: Self.frameDidChangeNotification, object: clip, queue: .main, using: changed))
@@ -100,25 +108,25 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        Platform.current.compositor.batch(animated: false) { surfaces.frame = bounds }
+        Platform.current.compositor.batch(animated: false) { hosted.frame = bounds }
         watchScrolling()
-        handlers.onGeometryChanged?()
+        owner?.geometryChanged()
     }
 
     override func setFrameOrigin(_ newOrigin: NSPoint) {
         super.setFrameOrigin(newOrigin)
-        handlers.onViewportChanged?()
+        owner?.viewportChanged()
     }
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         watchScrolling()
-        handlers.onViewportChanged?()
+        owner?.viewportChanged()
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        handlers.onGeometryChanged?()
+        owner?.geometryChanged()
     }
 
     override func viewDidMoveToWindow() {
@@ -136,7 +144,7 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
         }
         watchScrolling()
         reportWindow()
-        handlers.onGeometryChanged?()
+        owner?.geometryChanged()
     }
 
     private func reportWindow() {
@@ -152,7 +160,7 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
         }
         if visible != windowVisible {
             windowVisible = visible
-            handlers.onVisibilityChanged?()
+            owner?.visibilityChanged()
         }
     }
 
@@ -183,7 +191,7 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
             input.phase = event.phase.rawValue
             input.momentumPhase = event.momentumPhase.rawValue
         }
-        handlers.onInput?(input)
+        owner?.input(input)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -195,12 +203,11 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let onContextMenuClick = handlers.onContextMenuClick else {
+        guard let owner = owner else {
             super.rightMouseDown(with: event)
             return
         }
-        let point = convert(event.locationInWindow, from: nil)
-        onContextMenuClick(point) { [weak self] in
+        owner.menuClick(at: convert(event.locationInWindow, from: nil)) { [weak self] in
             guard let self = self, self.window != nil else {
                 return
             }
@@ -230,16 +237,10 @@ final class RemoteWidgetView: NSView, PlatformRemoteWidgetHost {
 
     override func scrollWheel(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if handlers.shouldScroll?(point) == true {
+        if owner?.scrolls(at: point) == true {
             forward(.scroll, event)
         } else {
             super.scrollWheel(with: event)
         }
-    }
-}
-
-extension MacPlatform {
-    public func makeRemoteWidgetHost(width: CGFloat, windowThreshold: @escaping () -> Double) -> PlatformRemoteWidgetHost? {
-        RemoteWidgetView(width: width, windowThreshold: windowThreshold)
     }
 }

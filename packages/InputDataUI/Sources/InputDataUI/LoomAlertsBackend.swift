@@ -2,8 +2,8 @@ import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
-import LoomAppKit
 import LoomCore
+import LoomSignalBridge
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -31,7 +31,7 @@ enum LoomAlertsBackend {
     }
 
     static func presentAsk(window: PlatformWindow, spec: Value, appName: String, images: LoomImageSource?, header: ModalAlertData.Header?, host: LoomAskHost?, closed: (() -> Void)?, reply: @escaping (Value) -> Void) {
-        guard let window = window as? Window else { return }
+        guard let window = window as? HandlerWindow else { return }
         var typed: String?
         var request = LoomAsk.data(spec, appName: appName, images: images, host: host, typed: { typed = $0 })
         if let header { request.header = header }
@@ -95,25 +95,22 @@ enum LoomAlertsBackend {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            view.layer?.masksToBounds = false; screen.view.clipsToBounds = false; screen.view.layer?.masksToBounds = false
-            screen.loomView?.clipsToBounds = false; screen.loomView?.layer?.masksToBounds = false
+            for host in [view, screen.view, screen.loomView].compactMap({ $0 }) { host.layer?.masksToBounds = false }
         }
     }
 
-    private static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: Window, closable: Bool, appear: LoomModalView.Appear = .scaleCenter) -> LoomModalView? {
+    private static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: HandlerWindow, closable: Bool, fades: Bool = false) -> (() -> Void)? {
         controller.loadViewIfNeeded(CGRect(origin: .zero, size: size))
         controller.view.autoresizingMask = []; controller.view.layer?.masksToBounds = false; controller.loomView?.layer?.masksToBounds = false
-        guard let notice = LoomModalView.present(controller.view, size: size, for: window, style: .init(dim: nil, closable: closable, shadow: false), appear: appear, options: [.contentBelowBackground, .redirectMouseAfterClosing]) else { return nil }
         var held: LoomScreenController? = controller
-        notice.onDisappear = { let c = held; held = nil; c?.didRemovedFromStack() }
-        return notice
+        return Hosts.current.notice(controller, size: size, key: nil, closable: closable, fades: fades, in: window) { let c = held; held = nil; c?.didRemovedFromStack() }
     }
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
-        guard let window = window as? Window else { return nil }
-        let target = LoomModalView.windowRedirect?(window) as? Window ?? window
+        guard let window = window as? HandlerWindow else { return nil }
+        let target = LoomModalView.windowRedirect?(window.native()) as? HandlerWindow ?? window
         let sizeInWindow = LoomSkinHost.token("toastMeasureInWindow", screen: "alerts.toast") == 1
-        let maxSize = sizeInWindow ? target.frame.size : (LoomModalView.parentViewRedirect?(target)?.frame.size ?? target.frame.size)
+        let maxSize = sizeInWindow ? target.frame.size : (LoomModalView.parentViewRedirect?(target.native())?.frame.size ?? target.frame.size)
         var state: [String: Value] = [
             "timing": LoomSkinHost.toast(screen: "alerts.toast").record, "kind": .string("text"), "text": .string(request.text),
             "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
@@ -141,15 +138,15 @@ enum LoomAlertsBackend {
     }
 
     static func presentSuccessToast(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? {
-        guard let window = window as? Window else { return nil }
+        guard let window = window as? HandlerWindow else { return nil }
         let timing = LoomSkinHost.toast(screen: "alerts.toast")
         let state: [String: Value] = ["timing": timing.record, "kind": .string("success"), "seconds": .double(seconds), "icon": .record(LoomRecord(["name": .string("toast:icon"), "width": .double(Double(icon.backingSize.width)), "height": .double(Double(icon.backingSize.height))]))]
-        weak var shown: LoomModalView?
+        var close: (() -> Void)?
         guard let env = InputDataUIHooks.shared.loomEnvironment(theme),
-              let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": ToastIconSource(icon: icon)], onResult: { _ in shown?.close() }) as? LoomScreenController,
-              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, appear: timing.fadeIn > 0 ? .alpha : .scaleCenter) else { return nil }
-        shown = notice
-        return { [weak notice] in notice?.close() }
+              let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": ToastIconSource(icon: icon)], onResult: { _ in close?() }) as? LoomScreenController,
+              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
+        close = notice
+        return notice
     }
 
     private final class TableIcons: LoomImageSource {
@@ -174,7 +171,7 @@ enum LoomAlertsBackend {
         }, images: icons.isEmpty ? nil : TableIcons(icons), onEvent: onEvent)
     }
 
-    static func presentProgress(_ window: Window, cancellable: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {
+    static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {
         var disposed = false, closed = false
         func cancelOnce() { guard cancellable, !disposed else { return }; disposed = true; cancel() }
         var closeModal: () -> Void = {}
@@ -183,8 +180,8 @@ enum LoomAlertsBackend {
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if !closed { closed = true; cancelOnce() } }
         guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
-        closeModal = { [weak notice] in notice?.close() }
-        return { [weak controller, weak notice] in closed = true; if let controller, controller.handle("dismiss") { return }; notice?.close() }
+        closeModal = notice
+        return { [weak controller] in closed = true; if let controller, controller.handle("dismiss") { return }; notice() }
     }
 }
 
@@ -258,7 +255,10 @@ enum ModalAlertHostBackend {
             guard size.width > 0, let env = InputDataUIHooks.shared.loomEnvironment(session.currentPresentation),
                   let screen = LoomEmbeddedScreen(region.source, environment: env, account: region.account, frame: CGRect(origin: .zero, size: size), state: region.state, libraries: region.libraries, images: region.images, media: region.media, mediaMeasure: region.mediaMeasure, layers: region.layers, automaticallyUpdatesAppearance: session.fixedPresentation == nil, rendersInitially: false, hostTextRegistry: region.hostText) else { return nil }
             if let fixed = session.fixedPresentation { screen.presentationOverride = fixed }
-            screen.view.backgroundToken = "clear"; screen.view.acceptsFocus = false; screen.view.shapesOffMain = false; screen.onEvent = region.onEvent
+            screen.view.backgroundToken = "clear"; screen.view.acceptsFocus = false; screen.onEvent = region.onEvent
+            #if os(macOS)
+            screen.view.shapesOffMain = false
+            #endif
             self.screen = screen; self.control = LoomDocumentModalView.HostedControl(view: screen.view)
             appliedState = region.state; hadMedia = region.media != nil; hadMediaMeasure = region.mediaMeasure != nil; hadLayers = region.layers != nil
         }
@@ -317,7 +317,7 @@ enum ModalAlertHostBackend {
         deinit { close() }
         func bind(_ screen: inout LoomScreenConfiguration) {
             let libraries = LoomTelegramLibraries.requests { [weak self] name, args, call in
-                if name == "openLink", let t = args.first?.asString, let link = self?.resolveLink(t) { LinkHooks.shared.globalLinkExecutor().processURL(link) }
+                if name == "openLink", let t = args.first?.asString, let link = self?.resolveLink(t) { LinkHooks.shared.openLink(link) }
                 call.reply(.null)
             }
             libraries.linkValue = { [weak self] in self?.resolveLink($0) }

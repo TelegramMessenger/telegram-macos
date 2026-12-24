@@ -1,7 +1,5 @@
-import AppKit
 import ColorPalette
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
 import TelegramTheme
 import XCTest
@@ -9,20 +7,18 @@ import XCTest
 
 final class LoomTooltipLifetimeTests: XCTestCase {
     private var window: Window!
-    private var anchors: [NSView] = []
+    private var anchors: [LoomPlatformView] = []
     private var previousHooks: InputDataUIHooks?
 
     override func setUp() {
-        super.setUp()
         UITestBootstrap.install()
         previousHooks = InputDataUIHooks.current
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(400, 300, titled: true)
         self.window = window
         InputDataUIHooks.install(.init(mainWindow: { window },
                                        loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }))
         LoomTooltip.install()
-        anchors = [100, 200].map { NSView(frame: NSRect(x: $0, y: 100, width: 40, height: 20)) }
+        anchors = [100, 200].map { LoomPlatformView(frame: NSRect(x: $0, y: 100, width: 40, height: 20)) }
         anchors.forEach { window.contentView?.addSubview($0) }
     }
 
@@ -30,7 +26,6 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         if let previousHooks { InputDataUIHooks.install(previousHooks) }
         window.close()
         (window, anchors) = (nil, [])
-        super.tearDown()
     }
 
     private func waitForDismissal() {
@@ -39,7 +34,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         XCTAssertEqual(tooltips.count, 0)
     }
 
-    private var tooltips: [NSView] { window.contentView?.subviews.filter { view in !anchors.contains { $0 === view } } ?? [] }
+    private var tooltips: [LoomPlatformView] { window.contentView?.subviews.filter { view in !anchors.contains { $0 === view } } ?? [] }
 
     func testTooltipGoesAwayAfterItsTimeoutWhileTheAnchorStays() {
         let original = theme, savedStyle = LoomSkinHost.style
@@ -73,7 +68,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
     }
 
     func testTooltipIsReleasedAndOthersShowAfterItsAnchorLeaves() {
-        weak var first: NSView?
+        weak var first: LoomPlatformView?
         autoreleasepool {
             LoomTooltip.show(at: .init(view: anchors[0], rect: anchors[0].bounds), text: "First", timeout: 30)
             first = tooltips.first; XCTAssertNotNil(first); anchors.removeFirst().removeFromSuperview()

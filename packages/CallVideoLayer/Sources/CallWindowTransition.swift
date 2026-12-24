@@ -55,12 +55,12 @@ extension Window: PeerCallWindow {
     public func open(_ content: LoomHost, source: WindowSource?, attach: @escaping () -> Void, completion: @escaping () -> Void) -> CallWindowTransition? {
         guard let view = content.appKitView else { return nil }
         animationBehavior = .none
-        return LoomWindowTransitionHost.present(CallWindowTransition.self, window: self, content: view, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: attach, completion: completion)
+        return LoomWindowTransitionHost.present(CallWindowTransition.self, window: self, content: view, source: source as? LoomWindowSource, cornerRadius: CallWindowTransition.windowCornerRadius, attach: attach, completion: completion)
     }
 
     public func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void) {
         guard let view = content.appKitView else { return }
-        LoomWindowTransitionHost.dismiss(CallWindowTransition.self, window: self, content: view, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, completion: completion)
+        LoomWindowTransitionHost.dismiss(CallWindowTransition.self, window: self, content: view, source: source as? LoomWindowSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: completion)
     }
 }
 

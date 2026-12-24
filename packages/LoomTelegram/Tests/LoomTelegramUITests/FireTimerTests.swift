@@ -141,16 +141,13 @@ final class FireTimerTests: XCTestCase {
     }
 
     func testPaintStepsFollowTheHeadSpeed() throws {
-        let k = FireTimerLayer.Key(deadline: 1, timeout: 30, colors: [CGColor(gray: 1, alpha: 1)], lineWidth: 2, disc: 0, size: CGSize(width: 45, height: 45), scale: 2)
-        let g = FireTimerGeometry.make(k.size, lineWidth: 2)
-        let plan = FireTimerPainter.Plan(geometry: g, lineWidth: 2, scale: 2, space: LoomRasterSpace.sRGB, remaining: 15, begin: 0, wall: 0, key: k, palette: .init(k.colors))
-        let delay = try XCTUnwrap(plan.delay(at: 0))
-        XCTAssertEqual(delay, 0.5 / (2 * .pi * Double(g.radius) * 2 / 30), accuracy: 0.0001)
-        var week = plan
-        week.key.timeout = 86400 * 7
-        week.remaining = 86400
-        XCTAssertGreaterThan(try XCTUnwrap(week.delay(at: 0)), 60, "a week-long ring wakes up rarely")
-        XCTAssertNil(plan.delay(at: 15))
+        let g = FireTimerGeometry.make(CGSize(width: 45, height: 45), lineWidth: 2)
+        func schedule(remaining: Double, timeout: Double) -> FireTimerPaintSchedule {
+            FireTimerPaintSchedule(geometry: g, lineWidth: 2, scale: 2, remaining: remaining, timeout: timeout, wall: 0, colorCount: 1, perSecondStep: 0)
+        }
+        XCTAssertEqual(try XCTUnwrap(schedule(remaining: 15, timeout: 30).delay(at: 0)), 0.5 / (2 * .pi * Double(g.radius) * 2 / 30), accuracy: 0.0001)
+        XCTAssertGreaterThan(try XCTUnwrap(schedule(remaining: 86400, timeout: 86400 * 7).delay(at: 0)), 60, "a week-long ring wakes up rarely")
+        XCTAssertNil(schedule(remaining: 15, timeout: 30).delay(at: 15))
     }
 
     func testFreshTimerHoldsAtNinetyNinePercentLikeLegacy() throws {
@@ -466,10 +463,8 @@ final class FireTimerTests: XCTestCase {
         let k = try XCTUnwrap(l.key)
         let palette = FireTimerLayer.Palette(k.colors)
         XCTAssertTrue(l.disc.animationKeys()?.isEmpty ?? true, "no keyframe track: the painter steps the colour")
-        var slow = k
-        slow.timeout = 200
-        let plan = FireTimerPainter.Plan(geometry: FireTimerGeometry.make(k.size, lineWidth: 2), lineWidth: 2, scale: 1, space: LoomRasterSpace.sRGB, remaining: 150, begin: 0, wall: 100.4, key: slow, palette: palette)
-        XCTAssertEqual(try XCTUnwrap(plan.delay(at: 0)), 0.601, accuracy: 0.0001, "the ring repaints on the next whole second, when the colour steps")
+        let schedule = FireTimerPaintSchedule(geometry: FireTimerGeometry.make(k.size, lineWidth: 2), lineWidth: 2, scale: 1, remaining: 150, timeout: 200, wall: 100.4, colorCount: k.colors.count, perSecondStep: palette.mix.redrawStep)
+        XCTAssertEqual(try XCTUnwrap(schedule.delay(at: 0)), 0.601, accuracy: 0.0001, "the ring repaints on the next whole second, when the colour steps")
         let first = try XCTUnwrap(l.disc.backgroundColor)
         let wallBefore = Date().timeIntervalSince1970
         spin(5) { l.disc.backgroundColor != first }

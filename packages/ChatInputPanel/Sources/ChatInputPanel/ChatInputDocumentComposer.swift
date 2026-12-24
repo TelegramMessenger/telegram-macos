@@ -40,9 +40,14 @@ final class ChatInputDocumentComposer {
     var richDraftHeightChanged: (() -> Void)?
     var richDraftContentChanged: (() -> Void)?
     var stagedFilesChanged: (() -> Void)?
-    var overlay: (() -> Value)?
     var placeRecording: ((LoomRecord, ContainedViewLayoutTransition) -> Void)?
-    var keyboardHeight: CGFloat? { didSet { if keyboardHeight != oldValue { publish() } } }
+    var keyboardHeight: CGFloat? {
+        didSet {
+            guard keyboardHeight != oldValue, let document else { return }
+            document.planningRuntime.handle("composerStage", [["keyboardHeight": keyboardHeight.map(loomD) ?? .null]])
+            document.place()
+        }
+    }
 
     private(set) var richDraftPreview: (any ChatInputRichDraftPreview)?
     private var richDraftPreviewHeight: CGFloat = 0
@@ -56,8 +61,6 @@ final class ChatInputDocumentComposer {
     private weak var document: ChatInputDocumentHost?
 
     var hasChips: Bool { chipsProvider != nil }
-    var hidesChipControls = false { didSet { if hidesChipControls != oldValue { updateChipControls() } } }
-    private var chipControlsHidden: Bool { hidesChipControls && hasChips }
     var chatState: ChatState { chatInteraction.presentation.state }
     var hasStagedFiles: Bool { stagedFilesProvider != nil }
 
@@ -69,7 +72,6 @@ final class ChatInputDocumentComposer {
         self.chatInteraction = chatInteraction
         self.size = frameRect.size
         self.accessory = accessoryProvider
-        attach.isHidden = chatInteraction.mode.customChatLink != nil
         self.sendControl = ChatInputSendProvider(chatInteraction: chatInteraction)
         let editorSize = NSMakeSize(100, frameRect.height)
         self.textView = InputEditingSession(size: editorSize, interactions: textInteractions, view: ChatComposerTextViewPool.take(size: editorSize))
@@ -78,10 +80,7 @@ final class ChatInputDocumentComposer {
         self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction, press: { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) })
         sendControl.rootGlassPress = { [weak rootGlass] in rootGlass?.press(.voice, transform: $0, motion: $1) }
         attach.setGlassPress { [weak rootGlass] in rootGlass?.press(.attach, transform: $0, motion: $1) }
-        attach.onMorphHoldChange = { [weak self] held in
-            self?.rootGlass.apply("hold", .bool(held))
-            self?.publish()
-        }
+        attach.onMorphHoldChange = { [weak rootGlass] in rootGlass?.apply("hold", .bool($0)) }
         if let contents = chatInteraction.mode.customChatContents {
             chipsDisposable.set((contents.inputChips |> deliverOnMainQueue).start(next: { [weak self] in self?.setChips($0) }))
             if contents.acceptsStagedFiles {
@@ -97,7 +96,6 @@ final class ChatInputDocumentComposer {
 
     func bind(document: ChatInputDocumentHost, updatePlaceholder: @escaping () -> Void) {
         self.document = document
-        document.onStage = { [weak self] morphed in self?.place(transition: morphed ? .immediate : nil) }
         rootGlass.attach(to: document)
         attach.attach(to: document)
         actions.attach(to: document)
@@ -122,11 +120,6 @@ final class ChatInputDocumentComposer {
 
     func setSize(_ size: NSSize) { self.size = size }
 
-    private func updateChipControls() {
-        actions.isHidden = chipControlsHidden || richDraftPreview != nil
-        stage("chipControls", [.bool(hidesChipControls), .bool(true)])
-    }
-
     private func setChips(_ chips: [ChatCustomInputChip]) {
         let hadChips = hasChips
         let changed = self.chips != chips
@@ -141,7 +134,6 @@ final class ChatInputDocumentComposer {
                                    items: { [weak self] in self?.chips ?? [] }, attachMenu: attach.contextMenu)
             if let document { chipsProvider?.attach(to: document, role: "chips") }
         }
-        attach.isHidden = chipsProvider != nil || chatInteraction.mode.customChatLink != nil
         if hadChips != (chipsProvider != nil) { richDraftHeightChanged?() }
     }
 
@@ -163,10 +155,10 @@ final class ChatInputDocumentComposer {
         stagedFilesChanged?()
     }
 
-    func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
+    func updateLocalizationAndTheme() {
         accessory.updateLocalizationAndTheme()
         actions.updateLocalizationAndTheme()
-        sendControl.updateLocalizationAndTheme(theme: theme)
+        sendControl.prepare()
     }
 
     private func facts(width: CGFloat) -> LoomRecord {
@@ -174,7 +166,7 @@ final class ChatInputDocumentComposer {
         return [
             "w": loomD(width), "h": loomD(size.height), "bottomHeight": loomD(bottomHeight),
             "keyboardShown": .bool(ChatInputReplyKeyboardAppearance(presentation, document: document).shown),
-            "menu": botMenu.facts(hasInput: !textView.string().isEmpty), "attach": loomD(attach.width), "chips": .bool(hasChips),
+            "menu": botMenu.facts(hasInput: !textView.string().isEmpty), "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(hasChips),
             "kind": .string(ChatInputView.stateKind(presentation.state, reporting: presentation.reportMode != nil)),
             "loading": .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             "transcribing": .bool((chatInteraction.voiceTranscriptionStorage as? ChatVoiceTranscription)?.isActive == true), "dictating": .bool(isTranscribing),
@@ -183,13 +175,8 @@ final class ChatInputDocumentComposer {
             "draft": loomD(richDraftPreviewHeight), "inset": richDraftPreview.map { loomD($0.richDraftVInset) } ?? .null, "preview": .bool(richDraftPreview != nil),
             "minimum": loomD(textView.min_height), "maximum": loomD(textView.max_height), "floor": loomD(aiRewriteHeightFloor),
             "accessoryH": loomD(accessory.size.height), "accessoryShown": .bool(accessory.isVisibility()),
-            "staged": .bool(stagedFilesProvider != nil), "plugin": .bool(pluginAccessory != nil), "stage": .record(stageFacts)
+            "staged": .bool(stagedFilesProvider != nil), "plugin": .bool(pluginAccessory != nil)
         ]
-    }
-
-    private var stageFacts: LoomRecord {
-        ["attachHidden": .bool(attach.isHidden), "sendHidden": .bool(sendControl.isHidden), "preview": .bool(richDraftPreview != nil),
-         "keyboardHeight": keyboardHeight.map(loomD) ?? .null]
     }
 
     private func measure(_ facts: inout LoomRecord, lines: Bool = false) -> LoomRecord {
@@ -296,18 +283,7 @@ final class ChatInputDocumentComposer {
             document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), transition: transition)
         }
 
-        actions.isHidden = richDraftPreview != nil || chipControlsHidden
         if case let .record(bar)? = plan["recording"] { placeRecording?(bar, transition) }
-        place(transition: transition)
+        document.place(transition: transition)
     }
-
-    func publish() { stage("composerStage", [.record(stageFacts)]) }
-
-    private func stage(_ event: String, _ args: [Value]) {
-        guard let document else { return }
-        document.planningRuntime.handle(event, args)
-        place()
-    }
-
-    private func place(transition: ContainedViewLayoutTransition? = nil) { document?.place(overlays: overlay?(), transition: transition) }
 }

@@ -64,6 +64,22 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertEqual(level, 50)
     }
 
+    func testAnImmediatePictureNeedsNoClockAndMayComeFromAnotherQueue() throws {
+        let video = PortableSampleVideoLayer(layer) { _, _ in }, queue = DispatchQueue(label: "test.samples")
+        let waiting = try sample(60, at: 0), immediate = try sample(70, at: 1)
+        queue.sync {
+            video.mark(immediate, display: .immediate, resetsDecoder: false)
+            video.enqueue(immediate)
+            video.enqueue(waiting)
+        }
+        settle()
+        XCTAssertEqual(level, 70)
+        queue.sync { video.flushAndRemoveImage() }
+        settle()
+        XCTAssertNil(level)
+        XCTAssertTrue(video.isReadyForMoreMediaData)
+    }
+
     func testAFullQueueAsksForMoreOnceItHasRoom() throws {
         let video = PortableSampleVideoLayer(layer) { _, _ in }
         for index in 0 ..< PortableSampleVideoLayer.capacity { video.enqueue(try sample(1, at: Int64(index))) }

@@ -13,9 +13,7 @@ import TelegramTheme
 final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     let list: ChatLoomHistoryList
     let model: ChatLoomHistoryModel
-    private(set) lazy var headers = ChatHistoryHeaders(list: list)
-    private(set) lazy var photos = ChatHistoryPhotos(list: list)
-    private var pins: [ChatHistoryPins] { [photos, headers] }
+    private(set) lazy var pins = ChatHistoryPins(list: list)
     private var pendingDrawnResize = false
     private var drawnWidth: ChatLoomHistoryList.DrawnWidth
     private var completedDrawnMeasurement: ChatLoomHistoryList.DrawnWidth?
@@ -55,18 +53,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             self.model.surfaceDidApplyScroll(withinRows: self.list.loomView?.scrollAppliedWithinListWindow == true)
         }
         model.surface = self
-        headers.mount = { [weak self] view in
-            guard let self else { return }
-            self.model.addViewportAccessory(view, above: self.photos.screen?.view ?? self.list.view)
-        }
-        photos.mount = { [weak self] view in
-            guard let self else { return }
-            self.model.addViewportAccessory(view, above: self.list.view)
-        }
         metricsDisposable.set((ChatHistoryMetrics.changes |> deliverOnMainQueue).start(next: { [weak self] in
             guard let self else { return }
             self.model.reloadData()
-            self.photos.metricsChanged()
+            self.pins.photos.metricsChanged()
         }))
     }
 
@@ -145,7 +135,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         quiet -= 1
         scheduleDrawnRefresh()
         calibrateDocumentFrame()
-        pins.forEach { $0.update() }
+        pins.update()
     }
 
     func surfaceShow(distance: CGFloat) {
@@ -210,7 +200,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
-        pins.forEach { $0.hold() }
+        pins.hold(animated: range.length > 0)
         let list = self.list
         motion.begin(view: list.loomView, removing: removing, reshaping: reshaping, targets: { view, root in
             Self.rowMotionTargets(list: list, items: items, range: range, presented: true, view: view, root: root)
@@ -223,10 +213,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             Self.rowMotionTargets(list: list, items: items, range: range, presented: false, view: view, root: root)
         })
         calibrateDocumentFrame()
-        for pin in pins {
-            pin.layout()
-            pin.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
-        }
+        pins.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
     }
 
     private static func rowMotionTargets(list: ChatLoomHistoryList, items: [HostedRowItem], range: NSRange, presented: Bool, view: LoomView, root: LoomHostLayer) -> [AnyHashable: LoomRowMotion.Target] {
@@ -309,7 +296,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             scheduleDrawnRefresh()
         }
         if syncedRows {
-            pins.forEach { $0.update() }
+            pins.update()
         }
         guard changed else { return }
         surfaceDidChange()
@@ -325,7 +312,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     func surfaceDidChange() {
         calibrateDocumentFrame()
-        pins.forEach { $0.layout() }
     }
 
     var surfaceAppliesScrollUpdates: Bool { list.loomView?.isApplyingScroll == true }
@@ -408,7 +394,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             model.finishEngineRepublish(prepared.decision)
         }
         scheduleDrawnRefresh()
-        pins.forEach { $0.update() }
+        pins.update()
     }
 
     func republishMeasuredRows() {
@@ -428,10 +414,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         guard mountedScrollDocument != nil, let top = documentTopFromGeometry else { return }
         let size = model.documentSize
         documentFrame = NSMakeRect(0, top - size.height, size.width, size.height)
-    }
-
-    func updateStickInset(_ inset: CGFloat, animated _: Bool) {
-        headers.setLine(inset)
     }
 
     var historyRows: ChatLoomHistoryRows? {
@@ -479,7 +461,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
     func selectionOwns(_ hitView: PlatformHost?) -> Bool {
         var view = hitView
         while let current = view {
-            if current === model.container || model.isViewportAccessory(current) { return true }
+            if current === model.container || pins.owns(current) { return true }
             view = current.parentHost
         }
         return false

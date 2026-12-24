@@ -71,6 +71,20 @@ public extension URL {
     }
 }
 
+#if os(Windows)
+func nativePath(_ path: String) -> [WCHAR] {
+    let given = Array(path.utf16) + [0], longestFolder = 248
+    let capacity = Int(GetFullPathNameW(given, 0, nil, nil))
+    guard capacity > longestFolder else { return given }
+    var full = [WCHAR](repeating: 0, count: capacity)
+    let length = Int(GetFullPathNameW(given, DWORD(capacity), &full, nil))
+    guard length > 0, length < capacity else { return given }
+    let share = Array("\\\\".utf16), isShare = full.starts(with: share)
+    if isShare, [0x3f, 0x2e].contains(full[2]), full[3] == 0x5c { return full }
+    return Array((isShare ? "\\\\?\\UNC\\" : "\\\\?\\").utf16) + full.dropFirst(isShare ? share.count : 0)
+}
+#endif
+
 public struct PlatformRegularFiles {
     public func readFile(_ url: URL, member: String? = nil, maximumBytes: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
         guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0), maximumBytes > 0 else { return nil }
@@ -97,7 +111,7 @@ public struct PlatformRegularFiles {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)
         var info = WIN32_FIND_DATAW()
-        guard let search = FindFirstFileW(Array(path.utf16) + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
+        guard let search = FindFirstFileW(nativePath(path), &info), search != INVALID_HANDLE_VALUE else { return false }
         FindClose(search)
         let nameSurrogate: DWORD = 0x2000_0000
         return info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 && info.dwReserved0 & nameSurrogate != 0
@@ -110,7 +124,7 @@ public struct PlatformRegularFiles {
     public func removeFile(_ path: String) {
         guard !path.utf8.contains(0) else { return }
         #if os(Windows)
-        DeleteFileW(Array(path.utf16) + [0])
+        DeleteFileW(nativePath(path))
         #else
         unlink(path)
         #endif
@@ -159,7 +173,7 @@ public struct PlatformRegularFiles {
     public func createPrivateDirectory(_ path: String) -> Bool {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)
-        return CreateDirectoryW(Array(path.utf16) + [0], nil)
+        return CreateDirectoryW(nativePath(path), nil)
         #else
         return mkdir(path, 0o700) == 0
         #endif
@@ -168,7 +182,7 @@ public struct PlatformRegularFiles {
     public func isOwnedDirectory(_ path: String) -> Bool {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)
-        let attributes = GetFileAttributesW(Array(path.utf16) + [0])
+        let attributes = GetFileAttributesW(nativePath(path))
         return attributes != INVALID_FILE_ATTRIBUTES && attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 && attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0
         #else
         var info = stat()
@@ -179,7 +193,7 @@ public struct PlatformRegularFiles {
     public func withLockedDirectory<R>(_ path: String, _ body: () throws -> R) rethrows -> R? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard !isLink(path), let handle = CreateFileW(Array((path + "/.lock").utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
+        guard !isLink(path), let handle = CreateFileW(nativePath(path + "/.lock"), GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
                                                      nil, DWORD(OPEN_ALWAYS), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var range = OVERLAPPED()
@@ -195,6 +209,31 @@ public struct PlatformRegularFiles {
         defer { flock(descriptor, LOCK_UN) }
         #endif
         return try body()
+    }
+
+    public func replaceItem(at original: URL, with replacement: URL) throws {
+        let manager = FileManager.default
+        #if canImport(Darwin)
+        _ = try manager.replaceItemAt(original, withItemAt: replacement)
+        #else
+        #if !os(Windows)
+        let attributes = try manager.attributesOfItem(atPath: original.path)
+        if attributes[.type] as? FileAttributeType == .typeRegular, let permissions = attributes[.posixPermissions] {
+            try? manager.setAttributes([.posixPermissions: permissions], ofItemAtPath: replacement.path)
+        }
+        if rename(replacement.path, original.path) == 0 { return }
+        #endif
+        let previous = original.deletingLastPathComponent().appendingPathComponent(".replaced-\(UUID().uuidString)")
+        try manager.moveItem(at: original, to: previous)
+        do {
+            try manager.moveItem(at: replacement, to: original)
+        } catch {
+            try? manager.removeItem(at: original)
+            try manager.moveItem(at: previous, to: original)
+            throw error
+        }
+        try? manager.removeItem(at: previous)
+        #endif
     }
 
     public func isProcessRunning(_ identifier: Int32) -> Bool {
@@ -235,7 +274,7 @@ public struct PlatformRegularFiles {
 
     #if os(Windows)
     private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
-        guard let handle = CreateFileW(Array(path.utf16) + [0], access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
+        guard let handle = CreateFileW(nativePath(path), access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
@@ -248,7 +287,7 @@ public struct PlatformRegularFiles {
 
     private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {
         let options = DWORD(FILE_FLAG_BACKUP_SEMANTICS | (followLinks ? 0 : FILE_FLAG_OPEN_REPARSE_POINT))
-        guard let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
+        guard let handle = CreateFileW(nativePath(path), GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),
                                       nil, DWORD(OPEN_EXISTING), options, nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var info = BY_HANDLE_FILE_INFORMATION()

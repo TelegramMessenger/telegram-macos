@@ -1,5 +1,5 @@
-import PlatformMac
 import Foundation
+import PlatformServices
 import TelegramContext
 import TelegramUtils
 import SwiftSignalKit
@@ -17,10 +17,7 @@ final class WalletHomeGramTip {
         self.context = context
     }
 
-    deinit {
-        countRequest.dispose()
-        stopMonitoringInput()
-    }
+    deinit { invalidate() }
 
     func attach(_ view: LoomView) {
         guard self.view !== view else { return }
@@ -59,8 +56,8 @@ final class WalletHomeGramTip {
     private func startMonitoringInput() {
         stopMonitoringInput()
         let window = view?.window
-        inputMonitor = Platform.current.input.monitorLocal(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self, weak window] event in
-            if let window, event.window === window {
+        inputMonitor = Platform.current.input.monitorLocal([.mouseDown, .rightMouseDown, .otherMouseDown, .scroll]) { [weak self, weak window] event in
+            if let window, event.hostWindow === window {
                 self?.view?.handle("gramTipInput")
             }
             return event
@@ -68,9 +65,7 @@ final class WalletHomeGramTip {
     }
 
     private func stopMonitoringInput() {
-        if let inputMonitor {
-            inputMonitor.cancel()
-            self.inputMonitor = nil
-        }
+        inputMonitor?.cancel()
+        inputMonitor = nil
     }
 }

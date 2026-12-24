@@ -35,8 +35,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: starsRules + [
         .target(
@@ -66,10 +65,9 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/StarsUITests"),
     ]

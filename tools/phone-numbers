@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+import argparse
+import functools
+from pathlib import Path
+import re
+import sys
+
+METADATA = "submodules/telegram-ios/submodules/libphonenumber/Sources"
+TABLE = "packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift"
+FIELDS = ("nationalPrefixForParsing", "nationalPrefixTransformRule", "preferredExtnPrefix", "leadingDigits", "sameMobileAndFixedLinePattern")
+KINDS = ("premiumRate", "tollFree", "sharedCost", "voip", "personalNumber", "pager", "uan", "voicemail", "fixedLine", "mobile")
+
+TEXT = r'@"((?:[^"\\]|\\["\\])*)"'
+VALUE = rf"(nil|YES|NO|{TEXT})"
+REGION = re.compile(r"^@implementation NBPhoneMetadata(\w+)$(.*?)^@end$", re.M | re.S)
+FIELD = re.compile(rf"self\.(\w+) = {VALUE};")
+NUMBERS = re.compile(rf"self\.(\w+) = \[\[NBPhoneNumberDesc alloc\] initWithNationalNumberPattern:{VALUE} withPossibleNumberPattern:{VALUE} ")
+LEADING_DIGITS = re.compile(rf"^ *\[(\w+)_patternArray addObject:{TEXT}\];$", re.M)
+FORMAT = re.compile(rf"NBNumberFormat \*((\w+?)\d+) = \[\[NBNumberFormat alloc\] initWithPattern:{TEXT} withFormat:{TEXT} ")
+CALLING_CODE = re.compile(rf"^ *\[countryCode(\d+)Array addObject:{TEXT}\];$", re.M)
+CAPTURE = re.compile(r"\((?!\?)")
+TOKEN = re.compile(r"\\d|\[(?:\\d|\d(?:-\d)?)+\]|(?:[?*]|\{\d+(?:,\d*)?\})(?![?*{])|\(\?:|[()|\d]", re.A)
+
+
+class MetadataError(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise MetadataError(message)
+
+
+def value(spelling, text):
+    if spelling in ("nil", "NO"):
+        return None
+    return True if spelling == "YES" else unescaped(text)
+
+
+def unescaped(text):
+    return re.sub(r"\\(.)", r"\1", text)
+
+
+def read_region(name, source):
+    region = {field: value(*rest) for field, *rest in FIELD.findall(source)}
+    for kind, *rest in NUMBERS.findall(source):
+        region[kind] = value(*rest[:2]), value(*rest[2:])
+    for field in (*FIELDS, "generalDesc", *KINDS):
+        require(field in region and (field in FIELDS or all(region[field])), f"{name}: can't read {field}")
+    formats = FORMAT.findall(source)
+    leading = LEADING_DIGITS.findall(source)
+    require(len(formats) == source.count("_FormatArray addObject:") == source.count("_patternArray = [["), f"{name}: can't read the formats")
+    require(len(leading) == source.count("_patternArray addObject:"), f"{name}: can't read the leading digits")
+    last = {rule: unescaped(text) for rule, text in leading}
+    for kind in ("numberFormats", "intlNumberFormats"):
+        region[kind] = [(last.get(rule, ""), unescaped(pattern), unescaped(template))
+                        for rule, owner, pattern, template in formats if owner == kind]
+    return region
+
+
+def read_metadata(folder):
+    core = (folder / "NBMetadataCore.m").read_text(encoding="utf-8")
+    regions = {name: read_region(name, body) for name, body in REGION.findall(core)}
+    require(len(regions) == core.count("@implementation"), "can't read the regions")
+    codes = {}
+    unused = set(regions)
+    for code, name in CALLING_CODE.findall((folder / "NBMetadataCoreMapper.m").read_text(encoding="utf-8")):
+        key = code if name == "001" else name
+        require(key in regions, f"{code}: no metadata for {name}")
+        unused.discard(key)
+        codes.setdefault(int(code), []).append((name, regions[key]))
+    require(codes and not unused, f"no calling code for {', '.join(sorted(unused)) or 'any region'}")
+    return dict(sorted(codes.items()))
+
+
+def limits(quantifier):
+    if quantifier in "?*":
+        return 0, 1 if quantifier == "?" else None
+    low, comma, high = quantifier[1:-1].partition(",")
+    return int(low), None if comma and not high else int(high or low)
+
+
+def parse(pattern):
+    re.compile(pattern)
+    tokens = TOKEN.findall(pattern)
+    require("".join(tokens) == pattern, f"can't read {pattern}")
+    groups = [[()]]
+    for token in tokens:
+        if token in ("(", "(?:"):
+            groups.append([()])
+        elif token == "|":
+            groups[-1].append(())
+        elif token == ")":
+            group = tuple(groups.pop())
+            groups[-1][-1] += ((group, 1, 1),)
+        elif token[0] in "?*{":
+            *before, last = groups[-1][-1]
+            groups[-1][-1] = (*before, (((last,),), *limits(token)))
+        else:
+            groups[-1][-1] += (frozenset(digit for digit in range(10) if re.fullmatch(token, str(digit))),)
+    return groups[0]
+
+
+@functools.cache
+def openings(rest):
+    found = set()
+    seen = {rest}
+    waiting = [rest]
+    while waiting:
+        rest = waiting.pop()
+        if not rest or isinstance(rest[0], frozenset):
+            found.add(rest)
+            continue
+        (branches, low, high), *tail = rest
+        following = set() if low else {tuple(tail)}
+        if high != 0:
+            again = branches, max(low - 1, 0), high and high - 1
+            following.update((*branch, again, *tail) for branch in branches)
+        waiting += following - seen
+        seen |= following
+    return found
+
+
+@functools.cache
+def step(state, digit):
+    return frozenset(following for rest in state if rest and digit in rest[0] for following in openings(rest[1:]))
+
+
+def some_number(first, second, accepts):
+    start = tuple(frozenset().union(*map(openings, parse(pattern))) for pattern in (first, second))
+    seen = {start}
+    waiting = [start]
+    while waiting:
+        states = waiting.pop()
+        if accepts(*(() in state for state in states)):
+            return True
+        for digit in range(10):
+            following = tuple(step(state, digit) for state in states)
+            if any(following) and following not in seen:
+                seen.add(following)
+                waiting.append(following)
+    return False
+
+
+def within(inner, outer):
+    return not some_number(inner, outer, lambda first, second: first and not second)
+
+
+def overlaps(first, second):
+    return some_number(first, second, lambda first, second: first and second)
+
+
+def branches(pattern):
+    found = [""]
+    depth = 0
+    for token in re.findall(r"\[[^\]]*\]|.", pattern):
+        depth += (token == "(") - (token == ")")
+        if token == "|" and depth == 0:
+            found.append("")
+        else:
+            found[-1] += token
+    return found
+
+
+def grouped(pattern):
+    return pattern if len(branches(pattern)) == 1 else f"(?:{pattern})"
+
+
+def region_pattern(name, region):
+    number, possible = region["generalDesc"]
+    require(not region["sameMobileAndFixedLinePattern"] or region["fixedLine"] == region["mobile"], f"{name}: fixed lines and mobiles differ")
+    inside = []
+    outside = []
+    for kind in KINDS:
+        pattern, lengths = region[kind]
+        if (pattern, lengths) == ("NA", "NA"):
+            continue
+        require("NA" not in (pattern, lengths) and within(pattern, lengths), f"{name}: {kind} has numbers of an impossible length")
+        for branch in branches(pattern):
+            known = within(branch, number)
+            require(not known or within(branch, possible), f"{name}: {kind} has numbers of an impossible length")
+            (inside if known else outside).append(branch)
+    kept = []
+    for index, branch in enumerate(inside):
+        others = kept + inside[index + 1:]
+        if not others or not within(branch, "|".join(others)):
+            kept.append(branch)
+    if outside:
+        require(within(number, possible), f"{name}: the general pattern has numbers of an impossible length")
+        kept.append(f"(?=(?:{number})$)" + grouped("|".join(outside)))
+    return "|".join(kept)
+
+
+def regions_field(regions):
+    if len(regions) == 1:
+        return regions[0][0]
+    fields = []
+    for name, region in regions:
+        leading = region["leadingDigits"]
+        re.compile(leading or "")
+        fields += [name, grouped(leading) + r"\d*" if leading else region_pattern(name, region)]
+    require(not any("/" in field for field in fields), f"{regions[0][0]}: a pattern holds the separator")
+    return "/".join(fields)
+
+
+def prefix_fields(name, region):
+    prefix = region["nationalPrefixForParsing"]
+    if not prefix:
+        return ["", "", ""]
+    rule = region["nationalPrefixTransformRule"]
+    inserted = ""
+    if rule:
+        parts = re.fullmatch(r"(\d*)\$(\d)", rule)
+        groups = len(CAPTURE.findall(prefix))
+        require(parts and int(parts[2]) == groups <= 2, f"{name}: unknown prefix rule {rule}")
+        inserted = parts[1]
+        if groups == 2:
+            prefix = CAPTURE.sub("(?:", prefix, count=1)
+    else:
+        prefix = CAPTURE.sub("(?:", prefix)
+    number = region["generalDesc"][0]
+    return [prefix, inserted, number if overlaps(number, grouped(prefix) + r"\d*") else ""]
+
+
+def row(regions):
+    name, main = regions[0]
+    fields = [regions_field(regions), *prefix_fields(name, main), main["preferredExtnPrefix"] or ""]
+    for leading, pattern, template in main["intlNumberFormats"] or main["numberFormats"]:
+        re.compile(leading + pattern)
+        require(len(branches(pattern)) == 1, f"{name}: a format has alternatives")
+        fields += [leading, pattern, template]
+    require(not any(";" in field or '"#' in field for field in fields), f"{name}: a field holds the separator")
+    return ";".join(fields)
+
+
+def render(codes):
+    rows = "".join(f'    {code}: #"{row(regions)}"#,\n' for code, regions in codes.items())
+    return f"let phoneNumberTable: [Int: String] = [\n{rows}]\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=f"Write {TABLE} from the metadata of libphonenumber.")
+    parser.add_argument("--check", action="store_true", help="change nothing, fail when the table isn't up to date")
+    parser.add_argument("--metadata", type=Path, help=f"folder of NBMetadataCore.m, by default {METADATA}")
+    options = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    folder = options.metadata or root / METADATA
+    table = root / TABLE
+    if not folder.is_dir():
+        sys.exit(f"phone-numbers: {folder} is missing: git submodule update --init -- submodules/telegram-ios, or use --metadata")
+    try:
+        codes = read_metadata(folder)
+        text = render(codes).encode()
+    except (MetadataError, OSError, UnicodeError, re.error) as error:
+        sys.exit(f"phone-numbers: {error}")
+    if options.check:
+        if not table.is_file() or table.read_bytes() != text:
+            sys.exit(f"phone-numbers: {TABLE} is out of date, run the same command without --check")
+        print(f"{TABLE} is up to date: {len(codes)} calling codes")
+        return
+    table.write_bytes(text)
+    print(f"wrote {TABLE}: {len(codes)} calling codes")
+
+
+if __name__ == "__main__":
+    main()

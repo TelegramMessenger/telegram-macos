@@ -298,7 +298,7 @@ final class ChatListLoomBody {
             case let .activate(key, target):
                 switch target {
                 case .open: self.onOpen?(key)
-                case .menu: self.onMenu?(key, self.screen.loomView?.menuEvent ?? Platform.current.input.currentEvent)
+                case .menu: self.onMenu?(key, self.screen.loomView?.menuInput ?? Platform.current.input.currentEvent)
                 case .miniApp: row(key)?.openWebApp()
                 case .community: row(key)?.openCommunityPreview()
                 case .preview:
@@ -959,7 +959,7 @@ final class ChatListLoomBody {
         }
         loomView.shouldScroll = { [weak self] event in
             if self?.context.window.inLiveSwiping == true { return false }
-            return !(self?.scrollEvent(event) ?? false)
+            return !(event.platformEvent.flatMap { self?.scrollEvent($0) } ?? false)
         }
         refreshPluginBadges()
         screenResources.scrollObserver = loomView.addScrollObserver { [weak self] element in

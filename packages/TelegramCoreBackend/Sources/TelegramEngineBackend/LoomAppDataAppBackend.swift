@@ -354,7 +354,12 @@ package enum LoomAppSettingsCatalog {
                 emit(read())
                 let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { _ in emit(read()) }
                 return { NotificationCenter.default.removeObserver(observer) }
-            }, write: write)
+            }, write: { value in
+                write(value)
+                #if os(Linux) || os(Windows)
+                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+                #endif
+            })
         }
         func fast(_ key: String, _ read: @escaping () -> Bool, _ write: @escaping (Bool) -> Void) -> LoomAppSetting {
             stored(key, .bool, read: { .bool(read()) }, write: { write($0.isTruthy) })

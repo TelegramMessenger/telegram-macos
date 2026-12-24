@@ -1,3 +1,4 @@
+import InputView
 import FoundationUtils
 import Foundation
 import InputDataUI
@@ -98,7 +99,7 @@ public class GroupCallRoom {
         case "discardInvite": peer(arguments).map(session.kickPeer)
         case "sendMessage":
             let text = arguments.first?.asString ?? ""
-            session.sendMessage(text: text, entities: LoomInputRichText.messageEntities(text, arguments.count > 1 ? arguments[1] : .list([])), paidStars: nil)
+            session.sendMessage(text: text, entities: ChatTextRecords.messageEntities(text, arguments.count > 1 ? arguments[1] : .list([])), paidStars: nil)
         case "loadMore": session.loadMore()
         case "sendStripReaction":
             guard case let .record(reaction)? = arguments.first else { return }

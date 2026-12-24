@@ -402,7 +402,7 @@ enum StoryViewerLoomLibrary {
         guard let initialSignal = StoriesHooks.shared.resolveStory?(context, storyId) else { emptyCallback?(); return }
         let read = origin.preservingPresentation(origin.preservingPresentation(initialSignal) |> deliverOnMainQueue) |> beforeNext { storyId in
             guard let storyId else { emptyCallback?(); return }
-            let storyContent = SingleStoryContentContextImpl(context: context, storyId: storyId, readGlobally: readGlobally)
+            let storyContent = SingleStoryContentContextImpl(source: StoryContentSource(context), storyId: storyId, readGlobally: readGlobally)
             presentWhenReady(context, storyContent: storyContent, origin: origin, initial: { _ in initialId })
         } |> ignoreValues
         _ = (waiting?(read) ?? pendingToast(read, for: context.hostWindow)).start()
@@ -422,7 +422,7 @@ enum StoryViewerLoomLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let storyContent = PeerStoryListContentContextImpl(context: context, peerId: peerId, listContext: listContext, initialId: initialId?.id, initialPeerId: initialId?.peerId)
+        let storyContent = PeerStoryListContentContextImpl(source: StoryContentSource(context), peerId: peerId, listContext: listContext, initialId: initialId?.id, initialPeerId: initialId?.peerId)
         presentWhenReady(context, storyContent: storyContent, origin: origin, initial: { [weak storyContent] _ in
             listTransition(initialId, groupId: peerId) { storyContent?.stateValue?.slice?.item }
         })

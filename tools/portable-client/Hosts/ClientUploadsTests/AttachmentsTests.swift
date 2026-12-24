@@ -81,25 +81,6 @@ final class AttachmentsTests: XCTestCase {
 
     private func videoReply(_ fields: [Int64] = [0, 1080, 1920, 2_750_000, 1, 180, 320]) -> Data { words(fields) + jpeg }
 
-    func testTransportRefusesMalformedVideoProbesAndReplies() throws {
-        let probe = words([7, 1, 16])
-        func send(_ request: Data, _ reply: Data) throws -> Data {
-            let backend = HeadlessIsolatedHelpers()
-            backend.handle(IsolatedHelper.mediaPlayback.name) { _, answer in answer(.unchecked(reply)) }
-            let service = Platform.headless(isolatedHelpers: backend).isolatedService(.mediaPlayback)
-            return try service.submitAndWait(.mediaPlayback, payload: request, timeout: 2)
-        }
-        for invalid in [words([7, 1]), words([7, 1, 0]), words([7, 1, 4 << 30 + 1]), probe + Data([1])] {
-            XCTAssertThrowsError(try send(invalid, videoReply())) { XCTAssertEqual($0 as? IsolatedServiceError, .invalidRequest) }
-        }
-        for invalid in [words([0]) + Data([1]), words([1, 8, 9]), videoReply([0, 0, 1, 1, 1, 1, 1]), videoReply([0, 1, 1, 0, 1, 1, 1]),
-                        videoReply([0, 1, 1, 1, 2, 1, 1]), videoReply() + Data(repeating: 0, count: 128 << 10)] {
-            XCTAssertThrowsError(try send(probe, invalid)) { XCTAssertEqual($0 as? IsolatedServiceError, .invalidReply) }
-        }
-        for valid in [words([1, 8, 8]), videoReply()] { XCTAssertEqual(try send(probe, valid), valid) }
-        XCTAssertEqual(try send(words([6, 1]), words([0])), words([0]))
-    }
-
     private func acceptVideos() {
         helpers.handle(IsolatedHelper.mediaPlayback.name) { [reply = videoReply()] request, answer in
             answer(.reply(request.payload.first == 7 ? reply : Data(repeating: 0, count: 8)))

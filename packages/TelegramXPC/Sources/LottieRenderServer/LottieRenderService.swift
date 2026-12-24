@@ -1,7 +1,7 @@
 import BoundedInflateNative
 import Foundation
 import IsolatedXPC
-import LottieRenderBootstrap
+import HelperBootstrap
 import LottieRenderCore
 import LottieRenderHelper
 import PlatformServices
@@ -10,7 +10,7 @@ import TLottie
 public enum LottieRenderService {
     public static func run() -> Never {
         let core = LottieHelperCore.tlottie()
-        XPCIsolatedHelper.run(.lottieRender, prepare: warmUp, willServe: { _ = lottie_render_bootstrap_drop() }) { request, isCancelled in
+        XPCIsolatedHelper.run(.lottieRender, prepare: warmUp, willServe: { _ = helper_bootstrap_drop() }) { request, isCancelled in
             #if DEBUG
             if LottieOperation(request.operation) == .bootstrapStatus { return .success(bootstrapStatus()) }
             #endif
@@ -20,13 +20,13 @@ public enum LottieRenderService {
 
     private static func warmUp() {
         XPCFrameSurface.warmUpWrites()
-        lottie_render_bootstrap_prepare("LottieRenderService")
+        helper_bootstrap_prepare("LottieRenderService", true)
     }
 
     #if DEBUG
     private static func bootstrapStatus() -> Data {
         var buffer = [CChar](repeating: 0, count: 4096)
-        let length = lottie_render_bootstrap_report(&buffer, buffer.count)
+        let length = helper_bootstrap_report(&buffer, buffer.count)
         return Data(buffer.prefix(length).map { UInt8(bitPattern: $0) })
     }
     #endif

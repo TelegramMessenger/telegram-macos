@@ -353,7 +353,7 @@ final class PollMediaBindings: LoomScreenLibrary {
     }
 
     private func richTextInputState(_ text: String, _ entities: Value?) -> ChatTextInputState {
-        let state = LoomInputRichText.state(text, entities)
+        let state = ChatTextRecords.state(text, entities)
         guard !customEmojiFiles.isEmpty else { return state }
         let attributes = state.attributes.map { attribute -> ChatTextInputAttribute in
             if case let .animated(range, text, fileId, nil, info) = attribute, let file = customEmojiFiles[fileId] {

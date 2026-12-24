@@ -78,7 +78,7 @@ def chat_history():
 
 def settings():
     source = json.loads((ROOT / "packages/SettingsUI/Sources/SettingsUI/Loom/settings.root.mock.json").read_text())
-    return {"width": 380, "height": 700, "state": source["state"], "update": {"data": {"language": "Deutsch"}}}
+    return {"width": 380, "height": 700, "state": source["state"], "update": {"data": {**source["state"]["data"], "language": "Deutsch"}}}
 
 
 def profile():

@@ -121,12 +121,12 @@ final class ManagedAudioRecorder {
         return self.query(nil) { $0.takePreviewData().map(RecordedAudioData.init) }
     }
     
-    func takenRecordedData(notStored: @escaping (Double) -> Void) -> Signal<RecordedAudioData?, NoError> {
+    func takenRecordedData(notStored: @escaping (_ duration: Double, _ kept: Double) -> Void) -> Signal<RecordedAudioData?, NoError> {
         return Signal { subscriber in
             self.queue.async {
                 if let context = self.context {
                     let voice = context.takeData()
-                    if voice == nil, let duration = context.unstoredDuration { notStored(duration) }
+                    if let duration = context.unstoredDuration { notStored(duration, voice?.duration ?? 0) }
                     subscriber.putNext(voice.map(RecordedAudioData.init))
                     subscriber.putCompletion()
                 } else {

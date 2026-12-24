@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
+import PlatformServices
 
 final class WalletLottieLayer: LoomLayerProvider {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
@@ -14,7 +15,6 @@ final class WalletLottieLayer: LoomLayerProvider {
 
     init() {
         layer.contentsGravity = .resize
-        layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
@@ -50,12 +50,12 @@ final class WalletLottieLayer: LoomLayerProvider {
     func play(_ animation: LottieAnimation) {
         generation &+= 1
         let playing = generation
-        layer.contentsScale = CGFloat(animation.backingScale)
+        withoutLayerActions { layer.contentsScale = CGFloat(animation.backingScale) }
         player = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             guard let image = frame.image else { return }
             lottieDispatchMain { [weak self] in
                 guard let self, generation == playing else { return }
-                layer.contents = image
+                withoutLayerActions { self.layer.contents = image }
             }
         }, release: {}, updateState: { [weak self] state in
             guard state == .finished || state == .failed || state == .stoped else { return }

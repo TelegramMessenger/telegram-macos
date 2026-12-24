@@ -1,6 +1,7 @@
 import Foundation
 import FoundationUtils
 import TelegramCore
+import TelegramMediaResources
 import Postbox
 import SwiftSignalKit
 import TelegramTheme
@@ -86,7 +87,7 @@ public final class LoomMediaImages: LoomImageSource {
         }
     }
 
-    public static let prefix = "media:"
+    public static let prefix = loomMediaImagePrefix
     private let fallback: LoomImageSource?
     private let itemForKey: ((String) -> Item?)?
     private var items: [String: Item] = [:]

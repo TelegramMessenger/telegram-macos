@@ -10,42 +10,45 @@ let portableOnly = true
 
 let package: Package
 if portableOnly {
+let environment = ProcessInfo.processInfo.environment, playbackLibrary = environment["MEDIA_PLAYBACK_LIBRARY"]
 #if os(Windows)
-let posixSources = ["MediaDecodeClient.swift", "MediaDecodeInput.swift"]
+let posixSources = ["MediaDecodeClient.swift", "MediaDecodeEditingSource.swift", "MediaDecodeInput.swift"]
+let playbackLink: [LinkerSetting] = [.unsafeFlags(["-L" + (playbackLibrary ?? "")])] + ["media_playback", "ws2_32", "userenv", "ntdll", "bcrypt", "advapi32"].map { .linkedLibrary($0) }
 #else
-let posixSources: [String] = []
+let posixSources: [String] = [], playbackLink: [LinkerSetting] = [.unsafeFlags([(playbackLibrary ?? "") + "/libmedia_playback.a"]), .linkedLibrary("stdc++")]
 #endif
+let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
-let server = Target.target(name: "MediaDecodeServer", dependencies: [
-    "MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")
-], exclude: macSources + ["Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
+let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")],
+    exclude: macSources + ["Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
-    products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
-    dependencies: [
-        .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "PlatformServices", path: "../PlatformServices")
-    ],
+    products: ["MediaDecodeXPC", "MediaPlayback"].map { .library(name: $0, targets: [$0]) },
+    dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "MediaDecodeValidation"),
-        .target(name: "MediaDecodeXPC", dependencies: [
-            "MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")
-        ], exclude: posixSources),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform], exclude: posixSources),
         server,
+        .target(name: "MediaPlayback", dependencies: [platform]),
+        .testTarget(name: "MediaPlaybackTests", dependencies: ["MediaPlayback", platform]),
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", platform], exclude: [
             "MediaDecodeAdmissionTests.swift", "MediaDecodeAudioTests.swift", "MediaDecodeClientTests.swift", "MediaDecodeHelperTests.swift",
             "MediaDecodePixelTests.swift", "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift", "Support.swift", "PortableMediaTests.swift"
         ])
     ]
 )
+if playbackLibrary != nil || environment["MEDIA_DECODE_FFMPEG"] == "1" { package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation")) }
+if playbackLibrary != nil {
+    package.products.append(.executable(name: "MediaPlaybackHelper", targets: ["MediaPlaybackHelper"]))
+    package.targets += [.target(name: "MediaPlaybackNative", linkerSettings: playbackLink), .executableTarget(name: "MediaPlaybackHelper", dependencies: ["MediaPlayback", "MediaPlaybackNative", platform, process])]
+    package.targets.first { $0.name == "MediaPlaybackTests" }?.dependencies += ["MediaPlaybackHelper", process]
+}
 #if os(Linux)
-if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
+if environment["MEDIA_DECODE_FFMPEG"] == "1" {
     server.exclude = macSources
-    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(path: "../HLSPlayback")]
-    let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
-    let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
     server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
+    package.dependencies.append(.package(path: "../HLSPlayback"))
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"]
     package.targets += [
         .target(name: "MediaDecodeSession", linkerSettings: ["avformat", "avcodec", "swresample", "avutil"].map { .linkedLibrary($0) }),
@@ -86,11 +89,11 @@ package = Package(
     ],
     targets: [
         .target(name: "MediaDecodeValidation"),
-        .target(name: "MediaDecodeTransport", linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreFoundation"), .linkedFramework("Foundation")]),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .target(name: "MediaDecodeTransport", condition: mac), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("CoreVideo"), .linkedFramework("Accelerate"), .linkedFramework("CoreImage")]),
+        .target(name: "MediaDecodeTransport", linkerSettings: [.linkedFramework("CoreFoundation"), .linkedFramework("Foundation")]),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Portable"], linkerSettings: [.linkedFramework("CoreImage")]),
+        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Portable"]),
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")])

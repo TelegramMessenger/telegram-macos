@@ -49,8 +49,8 @@ func pinPlan(v, kind) = kind == "" ? nil : [
         "option": pinOption(kind, v.older, v.peerTitle),
         "checked": kind != "dialog"
     ] : nil,
-    "unchecked": ["silent": kind == "supergroup", "peerOnly": kind == "dialog"],
-    "checked": ["silent": kind == "group", "peerOnly": false]
+    "unchecked": ["silent": kind == "supergroup" || kind == "group", "peerOnly": kind == "dialog"],
+    "checked": ["silent": false, "peerOnly": false]
 ]
 
 func mediaEntry(action, title) = [["action": action, "title": title]]

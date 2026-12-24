@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import PlatformServices
 import TelegramCore
 import LocalizedDateFormatting
@@ -27,9 +28,7 @@ public func formatDateTimeEntity(format: MessageTextEntityType.DateTimeFormat, d
             return L.formattedDate.inDays(value.value)
         }
     case let .full(timeFormat, dateFormat, dayOfWeek):
-        var t: time_t = Int(date)
-        var timeinfo = tm()
-        localtime_r(&t, &timeinfo)
+        let timeinfo = DateUtils.localTime(date)
 
         var string = ""
         if dayOfWeek {

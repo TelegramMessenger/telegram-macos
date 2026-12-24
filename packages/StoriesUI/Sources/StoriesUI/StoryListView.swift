@@ -402,7 +402,7 @@ final class StoryListView {
     }
 
     private func selectMorphSource(_ slot: ObjectIdentifier?) {
-        guard let slot, let root = (container.window ?? context?.window)?.contentView else { pendingMorphSource = nil; return }
+        guard let slot, let root = (container.window ?? context?.window.native())?.contentView else { pendingMorphSource = nil; return }
         var stack = [root]
         while let candidate = stack.last, ObjectIdentifier(candidate) != slot {
             stack.removeLast()

@@ -2,9 +2,9 @@
 import Foundation
 import PlatformServices
 
-public typealias MediaDecodeSurface = MediaPlaneBuffer
+typealias MediaDecodeSurface = MediaPlaneBuffer
 
-public final class MediaDecodeSampleBuffer {
+public final class MediaDecodeSampleBuffer: PlatformMediaSample {
     public enum Content {
         case video(MediaPlaneBuffer)
         case audio(Data, sampleCount: Int)
@@ -13,22 +13,9 @@ public final class MediaDecodeSampleBuffer {
     public let content: Content
     public let position: MediaTime
     public let duration: MediaTime
+    public var sampleTimes: (position: PlatformSampleTime, duration: PlatformSampleTime) { (position.sampleTime, duration.sampleTime) }
 
     public init(_ content: Content, position: MediaTime, duration: MediaTime) { (self.content, self.position, self.duration) = (content, position, duration) }
-}
-
-public struct MediaDecodeVideoSampleTiming {
-    public let position: MediaDecodeTimestamp?
-    public let duration: MediaDecodeTimestamp?
-    public let endSeconds: Double
-
-    public static func times(of sample: MediaDecodeSampleBuffer) -> (position: MediaTime, duration: MediaTime)? { (sample.position, sample.duration) }
-
-    public init(_ sample: MediaDecodeSampleBuffer) {
-        position = MediaDecodeTimestamp(sample.position)
-        duration = MediaDecodeTimestamp(sample.duration)
-        endSeconds = sample.position.seconds + sample.duration.seconds
-    }
 }
 
 extension MediaDecodeVideoFrame {
@@ -110,7 +97,7 @@ public struct MediaDecodeFrames {
         let shown = info.displayMatrix.map { AffineTransform(m11: $0.a, m12: $0.b, m21: $0.c, m22: $0.d, tX: $0.tx, tY: $0.ty) } ?? AffineTransform(rotationByRadians: info.rotationRadians)
         var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: shown)
         let extent = image.extent
-        guard extent.origin.x.isFinite, extent.origin.y.isFinite, extent.size.width.isFinite, extent.size.height.isFinite, extent.size.width > 0, extent.size.height > 0 else { return nil }
+        guard [extent.size.width, extent.size.height].allSatisfy({ $0 > 0 && $0 < .greatestFiniteMagnitude }) else { return nil }
         image = image.transformed(by: AffineTransform(translationByX: -extent.origin.x, byY: -extent.origin.y))
         let scale = min(allowUpscaling ? CGFloat.greatestFiniteMagnitude : 1, maximumSize.width / extent.size.width, maximumSize.height / extent.size.height)
         guard scale.isFinite, scale > 0 else { return nil }

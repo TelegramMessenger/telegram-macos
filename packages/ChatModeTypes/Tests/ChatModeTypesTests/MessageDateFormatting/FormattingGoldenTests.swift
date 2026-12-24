@@ -49,10 +49,9 @@ final class FormattingGoldenTests: XCTestCase {
 
     override class func setUp() {
         super.setUp()
+        UserDefaults.standard.setVolatileDomain(["AppleLocale": "en_GB@rg=aezzzz"], forName: UserDefaults.argumentDomain)
         let pixel = LoomBitmap.image([0, 0, 0, 0], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB)!
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(pixel, size: CGSize(width: 1, height: 1)) }, icons: { palette, bubbled in
-            return generateIcons(from: palette, bubbled: bubbled)
-        }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(pixel, size: CGSize(width: 1, height: 1)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         updateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()))
     }
 
@@ -68,8 +67,9 @@ final class FormattingGoldenTests: XCTestCase {
 
     private func withTimeZone<T>(_ identifier: String, _ body: () -> T) -> T {
         let previous = NSTimeZone.default
-        NSTimeZone.default = TimeZone(identifier: identifier)!
-        defer { NSTimeZone.default = previous }
+        setenv("TZ", identifier, 1)
+        (NSTimeZone.default, _) = (TimeZone(identifier: identifier)!, tzset())
+        defer { (NSTimeZone.default, _, _) = (previous, unsetenv("TZ"), tzset()) }
         return body()
     }
 

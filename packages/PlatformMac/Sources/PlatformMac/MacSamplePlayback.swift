@@ -347,19 +347,6 @@ final class MacSampleBuffers: PlatformSampleBuffers {
     func makeAudioNormalizer() -> any PlatformAudioSampleNormalizer {
         MacAudioSampleNormalizer()
     }
-
-    func sampleTimescale(_ sample: AnyObject) -> Int32? {
-        guard let buffer = sampleBuffer(from: sample) else { return nil }
-        return CMSampleBufferGetPresentationTimeStamp(buffer).timescale
-    }
-
-    func enqueueSample(_ sample: AnyObject, on display: AnyObject) {
-        guard let buffer = sampleBuffer(from: sample),
-              let layer = display as? AVSampleBufferDisplayLayer else {
-            return
-        }
-        layer.enqueue(buffer)
-    }
 }
 
 private func shiftedSampleBuffer(_ sampleBuffer: CMSampleBuffer, by timeOffset: CMTime) -> CMSampleBuffer? {

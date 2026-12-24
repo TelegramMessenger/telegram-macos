@@ -7,10 +7,13 @@
     "ColorPalette",
     "CurrencyFormat",
     "FoundationUtils",
+    "HiddenChats",
     "HLSPlayback",
     "HotKey",
     "ImageDecodePortable",
     "LockdownMode",
+    "LoomApps",
+    "LoomWidgets",
     "MediaPlayerCore",
     "NumberPluralization",
     "PlatformIsolation",
@@ -23,15 +26,24 @@
     "UniqueGiftRenderer",
     "WidgetRenderXPC"
   ],
+  "engine": [
+    "InAppSettings",
+    "InputDataUI",
+    "Localization",
+    "SharedCore",
+    "TelegramContext",
+    "TelegramLinks",
+    "TelegramMediaResources",
+    "ThemeSettings"
+  ],
   "blocked": {
-    "CallsMediaIsolation": "its tests need the FFmpeg and libopus builds of core-xprojects; the rest is Objective-C++ over XPC and IOSurface",
+    "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
-    "InAppSettings": "needs the engine of tools/engine, which the CI job does not have",
-    "Localization": "needs the engine of tools/engine, which the CI job does not have",
+    "LiveCaptions": "its helper needs the library of core-xprojects/tinyasr/build.sh, which the CI job does not build; without it the manifest offers only the client",
     "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",
     "TelegramCallsCore": "needs the engine of tools/engine and the submodule tgcalls, which the CI job does not have",
-    "TelegramMediaResources": "needs the engine of tools/engine, which the CI job does not have",
+    "TelegramHelpers": "needs the engine of tools/engine, which the CI job does not have",
     "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",
-    "ThemeSettings": "needs the engine of tools/engine, which the CI job does not have"
+    "WalletEngine": "needs the Rust library of core-xprojects/wallet-engine, which the CI job does not build"
   }
 }

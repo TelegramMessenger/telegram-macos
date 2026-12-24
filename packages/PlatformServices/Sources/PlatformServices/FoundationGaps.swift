@@ -58,7 +58,6 @@ public final class PortableMapTable<Key: AnyObject, Value: AnyObject> {
     public static func weakToStrongObjects() -> PortableMapTable { PortableMapTable(keyOptions: .weakMemory) }
     public static func weakToWeakObjects() -> PortableMapTable { PortableMapTable(keyOptions: .weakMemory, valueOptions: .weakMemory) }
     public static func strongToWeakObjects() -> PortableMapTable { PortableMapTable(valueOptions: .weakMemory) }
-    public static func strongToStrongObjects() -> PortableMapTable { PortableMapTable() }
 
     private var live: [(key: Key, value: Value)] {
         entries.values.flatMap { $0 }.compactMap { entry in
@@ -113,7 +112,6 @@ public final class PortableHashTable<Object: AnyObject> {
     public static func weakObjects() -> PortableHashTable { PortableHashTable(options: .weakMemory) }
 
     public var allObjects: [Object] { table.allKeys }
-    public var anyObject: Object? { table.allKeys.first }
     public var count: Int { table.count }
 
     public func add(_ object: Object?) {

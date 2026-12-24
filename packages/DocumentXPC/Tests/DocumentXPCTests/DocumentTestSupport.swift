@@ -153,8 +153,8 @@ extension XCTestCase {
         try normalizeRGBA(XCTUnwrap(image.cgImage), space: space, bitmapInfo: bitmapInfo)
     }
 
-    func bitmap(_ surface: IOSurface) throws -> CGContext {
-        try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (surface.pixelFormat == 0x42475241 ? MacRasterLayout.bgra : .rgba).info))
+    func bitmap(_ surface: DocumentSurface) throws -> CGContext {
+        try XCTUnwrap(SurfaceBytes.context(XCTUnwrap(surface as? IOSurface), width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: (surface.pixelFormat == 0x42475241 ? MacRasterLayout.bgra : .rgba).info))
     }
 
     @discardableResult
@@ -220,19 +220,6 @@ extension DocumentImagePreview {
 
 extension DocumentPDFPage {
     var image: CGImage { raster.cgImage! }
-}
-
-extension DocumentSurfaceImage {
-    @available(macOS 10.15, *)
-    static func makePixelBuffer(_ surface: DocumentSurface) -> CVPixelBuffer? {
-        DocumentLimits.validSurface(surface) ? SurfaceBytes.recognitionPixelBuffer(surface) : nil
-    }
-}
-
-extension DocumentPixelBytes {
-    static func appendRows(of image: CGImage, rowBytes row: Int, to data: inout Data) -> Bool {
-        appendRows(of: PlatformImage(image), rowBytes: row, to: &data)
-    }
 }
 
 extension DocumentNaturalWire {

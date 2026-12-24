@@ -389,7 +389,6 @@ public enum TelegramAPICatalog {
         list.reserveCapacity(TelegramReadSource.allCases.count + TelegramWriteOperation.allCases.count)
         for source in TelegramReadSource.allCases {
             let isEvent = TelegramEventKind(source: source) != nil
-            let ret = returnType(for: source)
             let params = parameterMetadata(source.parameters)
             let errors: [String] = isEvent
                 ? [TelegramAPIErrorCode.permissionDenied, .invalidArguments, .hiddenPeer, .secretChatForbidden, .privateSpaceSuspended, .rateLimited, .budgetExceeded, .memoryCapExceeded].map(\.rawValue)
@@ -402,7 +401,7 @@ public enum TelegramAPICatalog {
                 requiresConfirmation: false,
                 summary: source.summary,
                 params: params,
-                returnType: ret,
+                returnType: source.resultType,
                 examples: [exampleSnippet(source)],
                 errorCodes: errors
             ))
@@ -440,20 +439,9 @@ public enum TelegramAPICatalog {
         records.first { $0.name == name }
     }
 
-    private static func returnType(for source: TelegramReadSource) -> String {
-        let parts = source.summary.split(separator: ".", omittingEmptySubsequences: true)
-        if parts.count >= 2 {
-            return parts[1].trimmingCharacters(in: .whitespaces)
-        }
-        return "Value"
-    }
-
     private static func parameterTypeName(_ kind: TelegramReadParameter.Kind) -> String {
         switch kind {
-        case .string: return "String"
-        case .bool: return "Bool"
         case .integer: return "Int"
-        case .int32: return "Int32"
         case .int64: return "Int64String"
         case .peerId: return "PeerID"
         case .messageId: return "MessageID"
@@ -461,24 +449,9 @@ public enum TelegramAPICatalog {
         case .chatFolder: return "ChatFolder(\"root\"|\"archive\")"
         case .stickerNamespace, .packNamespace: return "PackNamespace(\"stickers\"|\"masks\"|\"emoji\")"
         case .packName: return "PackShortName"
-        case .stickerScope: return "StickerScope"
         case .dayDate: return "DayDate(YYYY-MM-DD)"
-        case .cursor: return "Cursor"
-        case .messageCursor: return "MessageCursor"
-        case .chatCursor: return "ChatCursor"
-        case .mediaFilter: return "MediaFilter"
-        case .searchFilter: return "SearchFilter"
-        case .searchScope: return "SearchScope"
-        case .chatFilter: return "ChatFilter"
-        case .memberFilter: return "MemberFilter"
         case .callScope: return "CallScope(\"all\"|\"missed\")"
-        case .emojiCategoryKind: return "EmojiCategoryKind"
-        case .giftFilter: return "GiftFilter"
         case .giftSort: return "GiftSort(\"date\"|\"value\")"
-        case .reactionKey: return "ReactionKey"
-        case .messageLink: return "MessageLink"
-        case .eventFilter: return "EventFilter"
-        case .callEventScope: return "CallEventScope"
         case .translationTone: return "TranslationTone(\"neutral\"|\"formal\"|\"casual\")"
         case .windowDirection: return "WindowDirection(\"around\"|\"earlier\"|\"later\")"
         case .starsDirection: return "StarsDirection(\"all\"|\"incoming\"|\"outgoing\")"
@@ -495,6 +468,7 @@ public enum TelegramAPICatalog {
         case .nonemptyMessageIds: return "[MessageID](1...200)"
         case .count, .starsCount, .offset, .tzOffset, .analyticsMaxMessages, .topWordsLimit, .contextWindow, .threadDepth:
             return kind.intRange.map { "Int(\($0.lowerBound)...\($0.upperBound))" } ?? "Int"
+        default: return kind.rawValue.prefix(1).uppercased() + kind.rawValue.dropFirst()
         }
     }
 

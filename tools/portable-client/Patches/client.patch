@@ -1,6 +1,6 @@
 --- a/Sources/CLoomHost/include/loom_host.h
 +++ b/Sources/CLoomHost/include/loom_host.h
-@@ -201,6 +201,11 @@
+@@ -260,6 +260,11 @@
  uint32_t loom_image_height(uint32_t id);
  double loom_image_frame_start(uint32_t id, uint32_t index);
  double loom_image_duration(uint32_t id);
@@ -11,8 +11,8 @@
 +}
  uint32_t loom_image_frame_count(uint32_t id);
  bool loom_image_read(uint32_t id, LoomMaskBuffer bgra);
- static inline bool loom_image_copy(uint32_t id, uint8_t *_Nonnull data, size_t length) {
-@@ -560,5 +565,9 @@
+ bool loom_image_visible(uint32_t id);
+@@ -744,5 +749,9 @@
  void loom_host_open_url(const char *_Nonnull url);
  void loom_host_quit(void);
  bool loom_host_lifecycle(void);
@@ -22,6 +22,17 @@
 +#endif
  
  #endif
+--- a/Sources/ClientApp/Desktop/DesktopStage.swift
++++ b/Sources/ClientApp/Desktop/DesktopStage.swift
+@@ -39,7 +39,7 @@
+ extension Screen: LoomViewSurface {
+     convenience init(_ request: LoomViewSurfaceRequest) throws {
+         try self.init(document: request.document, title: request.document.title, size: .zero, state: request.state, rightToLeft: LoomNavigationStage.rightToLeft,
+-                      palette: Palette(request.context.theme), libraries: request.context.libraries, trust: request.trust, fallback: request.environment)
++                      palette: Palette(request.context.theme), images: Self.hostedImages(), libraries: request.context.libraries, trust: request.trust, fallback: request.environment)
+         maximumElements = request.context.maximumElements
+         paintsBackground = false
+         keepsTheme = true
 --- a/Sources/ClientApp/Desktop/EditMenu.swift
 +++ b/Sources/ClientApp/Desktop/EditMenu.swift
 @@ -3,7 +3,7 @@
@@ -52,8 +63,8 @@
      struct Misspelling {
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
-@@ -18,6 +18,20 @@
-     func text(_ e: Element) -> String { Self.key(e).flatMap { kept[$0] } ?? e.style.text }
+@@ -75,6 +75,20 @@
+     }
  }
  
 +struct FieldText: Equatable {
@@ -73,16 +84,16 @@
  final class Field {
      weak var element: Element?
      private let texts: FieldTexts
-@@ -66,7 +80,8 @@
-         let label = shown.isEmpty ? TokenList.hint(e) : shown
+@@ -145,7 +159,8 @@
+         let label = shown.isEmpty ? TokenList.hint(e) : shown, face = TokenList.face(e, type.palette)
          let wraps = wraps(e, empty: shown.isEmpty)
          let limit = !wraps ? 1 : !shown.isEmpty ? 0 : wrapsPlaceholder(e) ? s.placeholderLines : s.lineLimit
--        return type.block(Typesetter.Key(spans: [Span(text: label.isEmpty ? "\u{200b}" : label, face: TokenList.face(e, type.palette), ink: ink)],
+-        var spans = [Span(text: label.isEmpty ? "\u{200b}" : label, face: face, ink: ink, kern: s.secure && !shown.isEmpty ? SecretDots(face).kern : 0)]
 +        let styled = shown.isEmpty || s.secure ? nil : type.editors[s.id]?.spans(shown, e.effectiveFont, ink, type.palette)
-+        return type.block(Typesetter.Key(spans: styled ?? [Span(text: label.isEmpty ? "\u{200b}" : label, face: TokenList.face(e, type.palette), ink: ink)],
-                                          width: wraps ? Double(max(1, width)) : .infinity, limit: limit, truncation: wraps ? .end : .clip, editing: multiline(e) && !shown.isEmpty))
-     }
- 
++        var spans = styled ?? [Span(text: label.isEmpty ? "\u{200b}" : label, face: face, ink: ink, kern: s.secure && !shown.isEmpty ? SecretDots(face).kern : 0)]
+         if !suffix.isEmpty { spans.append(Span(text: suffix, face: face, ink: hint)) }
+         return type.block(Typesetter.Key(spans: spans, width: wraps ? Double(max(1, width)) : .infinity, limit: limit, truncation: wraps ? .end : .clip,
+                                          editing: multiline(e) && !shown.isEmpty, inField: e.kind == .textField))
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
 @@ -75,6 +75,16 @@
@@ -112,7 +123,7 @@
              if let base = icon.base { return CGSize(width: base.side, height: base.side) }
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -1082,7 +1082,7 @@
+@@ -1164,7 +1164,7 @@
              }
          }
          #endif
@@ -121,7 +132,7 @@
          let shimmer = shader == nil && look == nil ? Shimmer(s.gradient, palette, bounds.size) : nil
          let ink = gradient == nil && shader == nil && wallpaper == nil ? (shown?.fill ?? fill(e)).ink : nil
          let backdrop = e.kind == .segments ? e.glassBackdrop : s.desktopBackdrop, isFlat = look == nil && !(e.kind == .segments && glassSegments(e) != nil), baked = isFlat && GlassLook.isBaked(backdrop)
-@@ -1678,6 +1678,15 @@
+@@ -1765,6 +1765,15 @@
          }, ink)
      }
  
@@ -134,10 +145,10 @@
 +        c.vector(vector, CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height), current: Ink(1, 1, 1), tint: Ink(1, 1, 1))
 +    }
 +
-     private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
-         spoil()
+     private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii, stays: Bool = false) {
+         if !stays { spoil() }
          guard !isFixture else { return }
-@@ -1756,9 +1765,11 @@
+@@ -1839,12 +1848,14 @@
          return nil
      }
  
@@ -145,15 +156,18 @@
 +
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
--        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint)
-+        let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode, tint = palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))
+         let mode = e.style.contentMode.isEmpty ? "fill" : e.style.contentMode
          if embed != nil { spoil() }
          if embed?(name, e, c, rect, radii) == true { return }
+-        let tint = palette.ink(e.style.tint) ?? (mediaPlayers.source(name)?.flags.contains("tint") == true ? palette.ink(e.style.foreground) : nil)
++        let tint = palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil)) ?? (mediaPlayers.source(name)?.flags.contains("tint") == true ? palette.ink(e.style.foreground) : nil)
          guard let resolved = mediaPicture(name, c, rect, radii, mode: mode, tint: tint, useRegistry: true) else {
-@@ -1864,6 +1875,9 @@
+             return
+         }
+@@ -1943,6 +1954,9 @@
              c.t = Affine.translation(shift, 0).then(c.t)
          }
-         c.clipping(layout.area, Radii()) { inner in
+         c.clipping(layout.clip, Radii()) { inner in
 +            for shade in type.editors[e.style.id]?.shades(palette.ink(e.effectiveForeground, "text"), palette) ?? [] {
 +                for rect in layout.rects(shade.range) { inner.fill(rect, shade.ink) }
 +            }
@@ -162,39 +176,48 @@
              }
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
-@@ -3,30 +3,42 @@
- import LoomCore
+@@ -4,21 +4,17 @@
  
  struct Prelude {
--    let text: String
-+    private final class Source {
+     final class Source {
+-        static let none = Source("")
+-        let text: String
+-        private(set) lazy var prepared = Result { try LoomCompiler.PreparedPrelude(text) }
 +        let assemble: () throws -> String
 +        lazy var made = Result(catching: assemble)
-+
++        lazy var prepared = Result { try LoomCompiler.PreparedPrelude(made.get()) }
+ 
+-        init(_ text: String) { self.text = text }
 +        init(_ assemble: @escaping () throws -> String) { self.assemble = assemble }
-+    }
-+
-+    private let source: Source
+     }
+ 
+     let source: Source
+-    var text: String { source.text }
      let libraries: LoomLibraries
      let nativeControls: Set<NodeKind>
  
 -    private var inputs: [String] = []
 -    private var declarations: Data?
 -    private var contracts: Data?
+     private static let lock = NSLock()
      private static var known: [URL: Prelude] = [:]
+ 
+@@ -35,20 +31,27 @@
  
      static func cached(_ file: URL?, refresh: Bool = false) throws -> Prelude {
          guard let file else { return try Prelude(nil) }
-         if !refresh, let made = known[file] { return made }
--        let made = try Prelude(file, previous: known[file])
+-        let previous = lock.withLock { known[file] }
+-        if !refresh, let previous { return previous }
+-        let made = try Prelude(file, previous: previous)
++        if !refresh, let made = lock.withLock({ known[file] }) { return made }
 +        let made = try Prelude(file)
-         known[file] = made
+         lock.withLock { known[file] = made }
          return made
      }
  
 -    init(_ file: URL?, previous: Prelude? = nil) throws {
 -        guard let file else {
--            text = ""
+-            source = .none
 -            libraries = .standard
 -            nativeControls = []
 -            return
@@ -216,9 +239,9 @@
 +    private static func assemble(_ file: URL) throws -> String {
          let folder = file.deletingLastPathComponent()
          let core = try String(contentsOf: file, encoding: .utf8)
-         let sources = { (name: String) -> [URL] in
-@@ -39,23 +51,9 @@
-         let families = try sources("families").map {
+         for module in Self.sources(folder.appendingPathComponent("modules")) {
+@@ -57,23 +60,9 @@
+         let families = try Self.sources(folder.appendingPathComponent("families")).map {
              LoomPreludeBundle.Family(name: $0.deletingPathExtension().lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
          }
 -        func read(_ name: String) throws -> Data? {
@@ -235,7 +258,7 @@
 -        inputs = keys
          let whole = families.isEmpty || LoomPreludeBundle(core) != nil ? core
 -            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(contracts)), families: families).text
--        text = Self.expand(whole)
+-        source = Source(Self.expand(whole))
 -        libraries = try Self.registry(declarations)
 -        nativeControls = declarations != nil ? [.textField] : []
 +            : LoomPreludeBundle(core: core + "\n" + (try forwarding(read("contracts.json", beside: file))), families: families).text
@@ -243,7 +266,7 @@
      }
  
      private static func decode<T: Decodable>(_ data: Data, _ make: (Value) throws -> T) throws -> T {
-@@ -230,10 +228,13 @@
+@@ -256,10 +245,13 @@
      var sizes: (String) -> CGSize? = { _ in nil }
      var symbols: (String) -> Bool = { _ in false }
  
@@ -258,7 +281,7 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -277,7 +278,6 @@
+@@ -303,7 +295,6 @@
          return key
      }
  
@@ -266,7 +289,7 @@
      var loomTimeZone: TimeZone { fallback?.loomTimeZone ?? LoomEnvironmentDefaults.timeZone }
  
      func formatted(_ key: String, _ args: [Value]) -> String? {
-@@ -288,7 +288,7 @@
+@@ -314,7 +305,7 @@
              let base = String(key.dropLast("_other".count))
              template = strings[base + (count.magnitude == 1 ? "_one" : "_other")] ?? strings[key] ?? strings[base + "_countable"]
          } else {
@@ -277,18 +300,18 @@
      }
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -182,6 +182,7 @@
+@@ -203,6 +203,7 @@
              loom_host_redraw()
          }
      }
 +    var scrollsFirst: ((Screen, Element, Double) -> Bool)?
      var emitted: ((String, [Value]) -> Bool)?
      var needsFlush: (() -> Void)?
-     var onFieldSync: ((Field?, Bool) -> Void)?
-@@ -201,6 +202,20 @@
-     private(set) lazy var scenes = SceneDriver3D.applies(to: document) ? Scenes(self) : nil
+     var served: ((Screen) -> Void)?
+@@ -224,6 +225,20 @@
      #endif
      var resized: ((CGSize) -> Void)?
+     var arranged: ((CGSize, Double, Double) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
 +    var repainted: (() -> Void)?
@@ -306,41 +329,33 @@
      let title: String
      let initialSize: CGSize
      private(set) var fixtureSteps: [Options.Step] = []
-@@ -224,10 +239,11 @@
+@@ -263,11 +278,12 @@
          let file = url.standardizedFileURL.resolvingSymlinksInPath()
          let folder = file.deletingLastPathComponent()
          let libraries = registry ?? prelude.libraries
 +        let assembled = try prelude.text()
          let svg = LoomSVG.fileResolver(base: folder)
-         let files = LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder))
+         let root = LoomScreenBuild.moduleRoot(from: folder)
+         let files = LoomScreenBuild.moduleFiles(root: root)
          if let hit = cache?.last, hit.path.utf8.elementsEqual(file.path.utf8),
 -           hit.source.utf8.elementsEqual(source.utf8), hit.prelude.utf8.elementsEqual(prelude.text.utf8),
 +           hit.source.utf8.elementsEqual(source.utf8), hit.prelude.utf8.elementsEqual(assembled.utf8),
             hit.libraries === libraries, hit.host.utf8.elementsEqual(LoomHostModules.source.utf8),
             hit.modules.allSatisfy({ path, importer, old in
                 guard let now = try? files(path, importer) else { return false }
-@@ -241,7 +257,7 @@
-         }
-         var modules: [(String, String?, LoomModuleSource)] = []
-         var resources: [(String, String?)] = []
--        let document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: libraries,
-+        let document = try LoomCompiler.compile(source, prelude: assembled.isEmpty ? nil : assembled, libraries: libraries,
-                                                  resources: { name in
-             let value = svg(name)
-             resources.append((name, value))
-@@ -251,7 +267,7 @@
+@@ -296,7 +312,7 @@
              modules.append((path, importer, value))
              return value
          }, sourceID: file.path)
 -        cache?.last = Compiled(path: file.path, source: source, prelude: prelude.text, host: LoomHostModules.source,
 +        cache?.last = Compiled(path: file.path, source: source, prelude: assembled, host: LoomHostModules.source,
-                                libraries: libraries, modules: modules, resources: resources,
+                                libraries: libraries, modules: modules, resources: resources, files: read,
                                 document: document)
          return document
-@@ -264,16 +280,12 @@
-         let prelude = try Prelude.cached(options.prelude, refresh: cache != nil)
+@@ -312,12 +328,12 @@
          self.fixture = fixture
          let scenario = try fixture?.scenario ?? Scenario(options.mock, name: options.scenario)
+         self.scenario = options.watch ? scenario : nil
 -        chosenTheme = { try Self.palette(options, mockTheme: scenario.theme) }
 -        theme = try Self.palette(options, mockTheme: scenario.theme)
 -        images = try Images(icons: options.icons, media: options.media)
@@ -349,22 +364,20 @@
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
--        do {
--            document = try fixture?.document ?? Self.compile(screenURL, prelude: prelude, cache: cache)
--        } catch let error as CompileError {
--            throw Failure("\(error.file ?? screenURL.standardizedFileURL.resolvingSymlinksInPath().path):\(error.line):\(error.column): \(error.message)")
--        }
-+        document = try fixture?.document ?? Self.compiled(screenURL, prelude, cache)
-         clock = Clock()
-         tooltips = Tooltips(clock)
-         mock = Mock(scenario.libraries, clock: clock)
-@@ -301,6 +313,24 @@
+-        var document = try fixture?.document ?? Self.load(options, prelude: prelude, cache: cache), registry = fixture?.registry ?? prelude.libraries
++        var document = try fixture?.document ?? Self.compiled(screenURL, prelude, cache), registry = fixture?.registry ?? prelude.libraries
+         #if os(Linux) || os(Windows)
+         if fixture == nil, let folder = options.overrides {
+             let served = UserScreens.serve(screenURL.deletingPathExtension().lastPathComponent, bundled: document, from: screenURL, prelude: prelude, in: folder)
+@@ -352,6 +368,26 @@
          dress(nil)
      }
  
 +    private static var compiledDocuments: [URL: Document] = [:]
 +
-+    private static func compiled(_ screen: URL, _ prelude: Prelude, _ cache: Cache?) throws -> Document {
++    static var hostedImages: () -> Images? = { nil }
++
++    static func compiled(_ screen: URL, _ prelude: Prelude, _ cache: Cache? = nil) throws -> Document {
 +        if cache == nil, let known = compiledDocuments[screen] { return known }
 +        if screen.pathExtension == "loomb" {
 +            let document = try Document(data: Data(contentsOf: screen), limits: .bundled)
@@ -381,9 +394,9 @@
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false, palette: Palette? = nil, images shared: Images? = nil, libraries: LoomLibraries = .standard, trust: LoomTrust = .app, fallback: LoomEnvironment? = nil) throws {
-         options = nil
+         (options, cache, scenario) = (nil, nil, nil)
          self.trust = trust
-@@ -347,8 +377,20 @@
+@@ -398,8 +434,20 @@
          loom_host_redraw()
      }
  
@@ -404,16 +417,16 @@
      private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
          if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
          return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
-@@ -478,6 +520,8 @@
-         let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
+@@ -549,6 +597,8 @@
          frameRoot = rootScreen
          frameNumber = number
+         arranged?(size, scale, time)
 +        repaint()
 +        Self.scale = scale
          if size != self.size || !shown { resized?(size) }
          if size != self.size {
              painter.hostMenu?.fit(in: size)
-@@ -572,6 +616,7 @@
+@@ -650,6 +700,7 @@
              for (id, silent) in wanted { shake(id, silent: silent) }
              root = layout(in: size)
          }
@@ -421,7 +434,7 @@
          if startSlides(at: time) { root = layout(in: size) }
          checkReorder()
          if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
-@@ -657,7 +702,8 @@
+@@ -739,7 +790,8 @@
          }
          #endif
          awaitsFrame = false
@@ -431,7 +444,7 @@
          drawnPointer = pointerLook
          if parent == nil { closeStaleMenu() }
          if parent == nil, painter.hostMenu == nil, let tip = tooltip { painter.paint(tooltip: tip.text, at: tip.at, in: size, on: canvas) }
-@@ -1580,7 +1626,7 @@
+@@ -1670,7 +1722,7 @@
              press(at: p)
              if pressBody(at: p) { return loom_host_redraw() }
          }
@@ -440,15 +453,15 @@
          if control == nil, painter.tabs?.press(self, at: p) == true {
              press(at: p)
              return loom_host_redraw()
-@@ -1814,6 +1860,7 @@
+@@ -1911,6 +1963,7 @@
              if hit.clears, over.clears { return remove(hit.token, from: e) }
              return keepsFocus ? () : choose(hit.token.part, of: e)
          }
 +        if pressed == nil, hypot(p.x - pressStart.x, p.y - pressStart.y) < 4 { tapped?(p) }
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .segments {
-             let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
-@@ -1947,6 +1994,8 @@
+             let picked = painter.releaseTitles(e, at: self.local(p, in: e))
+@@ -2044,6 +2097,8 @@
          runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
      }
  
@@ -457,7 +470,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -2308,17 +2357,19 @@
+@@ -2406,17 +2461,19 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -481,7 +494,7 @@
          #endif
          publish()
          loom_host_redraw()
-@@ -2343,6 +2394,7 @@
+@@ -2441,6 +2498,7 @@
          case .paste: loom_host_paste()
          case .delete: key("delete", modifiers: 0)
          case .selectAll: key("a", modifiers: 0)
@@ -489,7 +502,7 @@
          case .guess, .noGuesses, .ignoreSpelling, .learnSpelling: break
          }
      }
-@@ -2894,11 +2946,43 @@
+@@ -2994,11 +3052,43 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -533,7 +546,7 @@
          save(field)
          refresh(field)
          tellHost(field)
-@@ -2933,7 +3017,7 @@
+@@ -3033,7 +3123,7 @@
              (e.textLayout as? TokenList)?.typed = text
          }
          if let action = e.style.onChange {
@@ -542,15 +555,15 @@
              takeBoundText(field)
          }
      }
-@@ -3281,6 +3365,7 @@
- 
+@@ -3382,6 +3472,7 @@
      private func publish() {
+         if parent == nil, painter.field == nil, painter.timeEntry == nil, Desktop.stage?.publishText(on: self) == true { return }
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
 +        if let field = painter.field { offer(field) }
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = painter.field?.ownsInput == false || (e.map { Field.secret($0) || Field.takesKeys($0) } ?? false)
          let marked = edit?.marked, none = UInt32.max
-@@ -3508,6 +3593,7 @@
+@@ -3609,6 +3700,7 @@
                                       "home": "home", "end": "end", "escape": "escape", "pageup": "pageUp", "pagedown": "pageDown", "space": "space"]
  
      var openMenu: EditMenu? { painter.menu }
@@ -558,7 +571,7 @@
      var closingMenu: EditMenu? { painter.closingMenu }
      var enclosing: Screen? { parent }
      var viewport: CGSize { size }
-@@ -3697,6 +3783,7 @@
+@@ -3800,6 +3892,7 @@
          if name == "tab", painter.field?.element?.kind != .codeField { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }
@@ -577,14 +590,14 @@
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
          for (key, text) in entry?.colors ?? [:] {
              guard text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { throw Failure("bad color \(text) for \(key)") }
-@@ -177,6 +179,7 @@
+@@ -183,6 +185,7 @@
      }
  
      static let system = ".SystemUIFont"
 +    static var typeface = system
  
-     #if os(macOS) || os(Linux)
-     private static let medium = 501.0
+     #if os(macOS)
+     static let monospaced = ".AppleSystemUIFontMonospaced"
 @@ -214,7 +217,7 @@
  
      func face(_ spec: FontSpec) -> Face {
@@ -593,10 +606,10 @@
 +        var face = Face(family: Self.typeface, size: Double(style.size), weight: Self.weight(style.weight))
          face.tabular = spec.digits == true
          face.features = spec.featureSet
-         if spec.monospaced == true || spec.designName == "monospaced" {
+         switch spec.designName {
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
-@@ -449,9 +449,11 @@
+@@ -460,10 +460,12 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
      let images: Images
@@ -604,11 +617,12 @@
      let shaper = HostTextShaper()
      var hostedText: ((Value) -> HostedText?)?
      let spoilers = Spoilers()
+     var textFieldInset: CGFloat = 8
 +    var sized: ((Element, CGFloat) -> CGSize?)?
      var measureChild: ((Element, CGSize) -> CGSize?)?
      var rects: (TextBlock, Mark, (Int) -> CGPoint) -> [CGRect] = { block, mark, origin in
          let region: TextBlock.Region = mark.spoiler && mark.shown == 0 ? .spoiler : .link
-@@ -869,7 +871,7 @@
+@@ -894,7 +896,7 @@
          return options.map { line($0.title, face, Ink(0, 0, 0)).size.width + $0.iconsWidth + 32 }
      }
  
@@ -617,6 +631,17 @@
  
      func measureControl(_ element: Element, maxWidth: CGFloat) -> CGSize? {
          let s = element.style
+--- a/Sources/ClientApp/Desktop/UserScreens.swift
++++ b/Sources/ClientApp/Desktop/UserScreens.swift
+@@ -20,7 +20,7 @@
+     static func serve(_ id: String, bundled: Document, from url: URL, prelude: Prelude, in folder: URL, with components: LoomUserPrelude = LoomUserPrelude(), patience: TimeInterval = 10) -> Served {
+         let file = url.standardizedFileURL.resolvingSymlinksInPath(), screens = file.deletingLastPathComponent()
+         let own = LoomSVG.fileResolver(base: screens), mine = LoomSVG.fileResolver(base: folder)
+-        var resolver = LoomScreenResolver(directory: folder, prelude: prelude.text.isEmpty ? nil : prelude.text)
++        var resolver = LoomScreenResolver(directory: folder, prelude: (try? prelude.text()).flatMap { $0.isEmpty ? nil : $0 })
+         resolver.libraries = prelude.libraries
+         resolver.grantsAppAccess = true
+         resolver.baselineSource = { $0 == id ? file : nil }
 --- a/Sources/ClientApp/Desktop/Wallpaper.swift
 +++ b/Sources/ClientApp/Desktop/Wallpaper.swift
 @@ -1,7 +1,7 @@
@@ -656,7 +681,7 @@
      private static let gameFrame = 1.0 / 60
      private static var shownAt = 0.0
      private static var nextFrame: Double?
-@@ -140,15 +141,19 @@
+@@ -142,15 +143,19 @@
              return
          }
          if Desktop.screen?.takesShortcut(name, modifiers: modifiers) == true { return }
@@ -680,13 +705,14 @@
          Desktop.screen?.key(name, modifiers: modifiers)
      }
  }
-@@ -197,12 +202,12 @@
+@@ -203,13 +208,13 @@
  }
  
  func saveTree() {
 -    guard let file = Desktop.tree, let screen = Desktop.layers.last?.document ?? Desktop.screen else { return }
 +    guard let file = Desktop.tree, let screen = Desktop.screen else { return }
-     do { try screen.elementTree().write(to: file) } catch { Desktop.problem = Desktop.problem ?? error }
+     let hosted = Desktop.stage?.screen === screen ? Desktop.stage?.embeddedScreens ?? [] : []
+     do { try screen.elementTree(with: hosted).write(to: file) } catch { Desktop.problem = Desktop.problem ?? error }
  }
  
  func cutPicture() {
@@ -695,7 +721,7 @@
      do {
          let cut = try screen.elementCut(id, scale: GlassHost.scale)
          loom_host_cut(UInt32(cut.x), UInt32(cut.y), UInt32(cut.width), UInt32(cut.height))
-@@ -220,7 +225,7 @@
+@@ -227,7 +232,7 @@
      case let .click(x, y): press(x, y, false)
      case let .tap(id):
          do {
@@ -713,18 +739,18 @@
 -    private static var idle: LinuxIdleTime?
 +    static var idle: LinuxIdleTime?
      private let base: PlatformServicing
+     private let fprintVerification: FprintUserVerification?
      private let host: HostApplication
-     private let linux: LinuxApplication
-@@ -52,7 +52,7 @@
+@@ -60,7 +60,7 @@
          filePreviews = previewer.map { [workspace] in LinuxFilePreviews(bus: $0, workspace: workspace, deliver: HostMainQueue.async) } ?? base.filePreviews
          filePanels = portal.map { PortalFilePanels(bus: $0) } ?? base.filePanels
          location = portal.map { PortalLocation(bus: $0) } ?? base.location
 -        network = portal.map { PortalNetwork(bus: $0) } ?? base.network
 +        network = base.network
          capturePermissions = portal.map { PortalCapturePermissions(bus: $0) } ?? base.capturePermissions
+         camera = HostCamera(portal: portal != nil)
          self.notifications = notifications.map { DesktopNotificationCenter(bus: $0) } ?? base.notifications
-         screens = monitors.map { LinuxScreens(source: $0) } ?? base.screens
-@@ -82,6 +82,8 @@
+@@ -98,6 +98,8 @@
          return { board.copy($0) }
      }
  
@@ -744,7 +770,7 @@
   "shlex 2.0.1",
  ]
  
-@@ -3049,6 +3051,16 @@
+@@ -3044,6 +3046,16 @@
   "syn 2.0.119",
  ]
  
@@ -761,7 +787,7 @@
  [[package]]
  name = "js-sys"
  version = "0.3.107"
-@@ -3153,6 +3165,16 @@
+@@ -3148,6 +3160,16 @@
   "system-deps",
  ]
  
@@ -778,10 +804,10 @@
  [[package]]
  name = "linebender_resource_handle"
  version = "0.1.1"
-@@ -3284,9 +3306,12 @@
-  "flate2",
+@@ -3281,9 +3303,12 @@
   "gif",
   "image",
+  "moxcms",
 + "mozjpeg",
   "safer-ffi",
   "tempfile",
@@ -791,7 +817,7 @@
  ]
  
  [[package]]
-@@ -3461,6 +3486,30 @@
+@@ -3444,6 +3469,30 @@
   "pxfm",
  ]
  
@@ -822,7 +848,7 @@
  [[package]]
  name = "multiversion_no_op"
  version = "1.0.0"
-@@ -6302,6 +6351,15 @@
+@@ -6229,6 +6278,15 @@
   "wasm-bindgen",
  ]
  
@@ -894,33 +920,18 @@
  use safer_ffi::{prelude::*, slice};
  
  pub const HANDLE: u64 = u64::MAX;
-@@ -29,14 +30,24 @@
-     if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != width as usize * height as usize * 4 {
-         return false;
-     }
-+    show(id, width, height, swap_red_blue(&rgba))
-+}
-+
+@@ -39,6 +40,11 @@
+     show(id, width, height, bgra)
+ }
+ 
 +#[ffi_export]
 +pub fn loom_image_push_video(id: u32, frame: LoomVideoFrame, planes: Option<slice::Ref<'_, u8>>) -> bool {
 +    planes.and_then(|planes| frame.bgra(&planes)).is_some_and(|(width, height, bgra)| show(id, width, height, bgra))
 +}
 +
-+fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
+ fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
      STORE.with_borrow_mut(|s| {
          let Some(media) = hosted(&mut s.items, id) else { return false };
-         let Some(ticket) = s.last_ticket.checked_add(1) else { return false };
--        let Some(pixels) = Pixmap::from_bgra(width, height, swap_red_blue(&rgba)) else { return false };
-+        let large = bgra.len() > SHARED_MIN_BYTES;
-+        let Some(pixels) = Pixmap::from_bgra(width, height, bgra) else { return false };
-         s.last_ticket = ticket;
-         media.host_ticket = ticket;
-         media.size = (width, height);
--        media.pixels = Some(if media.tick == 0 && rgba.len() > SHARED_MIN_BYTES { s.still_images.intern(pixels) } else { pixels });
-+        media.pixels = Some(if media.tick == 0 && large { s.still_images.intern(pixels) } else { pixels });
-         media.tick += 1;
-         media.stamp = super::next_stamp();
-         media.reduced = None;
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
 @@ -88,6 +88,8 @@
@@ -1285,10 +1296,10 @@
      static PASTE: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
 -    static PRESENCE: Cell<Option<extern "C" fn(bool, bool)>> = const { Cell::new(None) };
 +    static PRESENCE: RefCell<Vec<extern "C" fn(bool, bool)>> = const { RefCell::new(Vec::new()) };
+     static SCROLL_START: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
      static SCROLL_CANCEL: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
      static SCROLL_MODIFIERS: Cell<u32> = const { Cell::new(0) };
-     static LIFT: Cell<Option<extern "C" fn() -> bool>> = const { Cell::new(None) };
-@@ -733,7 +733,7 @@
+@@ -744,7 +744,7 @@
  
  fn report_presence(window: &Window) {
      let (active, visible) = panes::report(window);
@@ -1297,7 +1308,7 @@
          changed(active, visible);
      }
      #[cfg(target_os = "windows")]
-@@ -1219,7 +1219,7 @@
+@@ -1231,7 +1231,7 @@
  
  #[ffi_export]
  pub fn loom_host_presence(changed: extern "C" fn(bool, bool)) {
@@ -1306,7 +1317,7 @@
  }
  
  #[ffi_export]
-@@ -2225,6 +2225,7 @@
+@@ -2253,6 +2253,7 @@
              SEEN.with_borrow_mut(|s| s.push((active, visible)));
          }
          loom_host_presence(seen);
@@ -1314,7 +1325,7 @@
          let mut cx = TestAppContext::builder().with_text_system(gpui_platform::current_text_system()).build();
          let handle = cx.open_window(size(px(480.), px(320.)), screen_view);
          cx.run_until_parked();
-@@ -2240,10 +2241,10 @@
+@@ -2268,10 +2269,10 @@
          assert!(PENDING.with_borrow(|p| p.activate && p.attention && !p.hide && !p.redraw));
          cx.update_window(any, |_, window, cx| settle(window, cx)).unwrap();
          cx.run_until_parked();
@@ -1434,10 +1445,10 @@
  [[package]]
  name = "linux-raw-sys"
  version = "0.12.1"
-@@ -241,9 +297,12 @@
-  "ffmpeg-sidecar",
-  "flate2",
+@@ -243,9 +299,12 @@
+  "gif",
   "image",
+  "moxcms",
 + "mozjpeg",
   "safer-ffi",
   "tempfile",
@@ -1447,7 +1458,7 @@
  ]
  
  [[package]]
-@@ -298,6 +357,30 @@
+@@ -300,6 +359,30 @@
   "pxfm",
  ]
  
@@ -1478,7 +1489,7 @@
  [[package]]
  name = "num-traits"
  version = "0.2.19"
-@@ -426,6 +509,15 @@
+@@ -428,6 +511,15 @@
   "getrandom 0.2.17",
  ]
  
@@ -1494,7 +1505,7 @@
  [[package]]
  name = "rustc_version"
  version = "0.4.1"
-@@ -523,6 +615,12 @@
+@@ -525,6 +617,12 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
  
@@ -1507,7 +1518,7 @@
  [[package]]
  name = "simd-adler32"
  version = "0.3.10"
-@@ -672,6 +770,15 @@
+@@ -674,6 +772,15 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
  
@@ -1525,10 +1536,10 @@
  version = "0.1.12"
 --- a/host/media/Cargo.toml
 +++ b/host/media/Cargo.toml
-@@ -12,6 +12,9 @@
- ffmpeg-sidecar = { version = "2.7.1", default-features = false }
- flate2 = "1"
+@@ -14,6 +14,9 @@
+ gif = "0.14"
  image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+ moxcms = "0.8"
 +mozjpeg = { version = "0.10.13", default-features = false }
  safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
  tempfile = "3"
@@ -1537,24 +1548,24 @@
 +zune-jpeg = "0.5.17"
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
-@@ -1,6 +1,7 @@
- #![forbid(unsafe_code)]
+@@ -2,6 +2,7 @@
  
+ mod colors;
  mod frames;
 +mod photo;
  mod gif;
  mod process;
  mod sound;
-@@ -13,7 +14,7 @@
- 
+@@ -15,7 +16,7 @@
+ use colors::Colors;
  use flate2::read::GzDecoder;
  use frames::Frames;
 -use image::{ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
 +use image::{AnimationDecoder, ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
  use safer_ffi::{prelude::*, slice};
  use std::{
-     collections::HashMap,
-@@ -121,25 +122,158 @@
+     cell::RefCell,
+@@ -151,45 +152,38 @@
          let format = image::guess_format(data).ok()?;
          match format {
              ImageFormat::Gif => gif::decode(data),
@@ -1570,8 +1581,13 @@
 -                    ColorType::L8 => still::opaque::<1>,
 -                    _ => return Self::blended(decoder, orientation),
 -                };
--                let (size, pixels) = opaque(decoder, size, orientation)?;
--                Self::still(size, pixels)
+-                let (size, source) = opaque(decoder, size, orientation)?;
+-                Some(Self {
+-                    size,
+-                    starts: vec![0],
+-                    duration: 0,
+-                    source,
+-                })
 -            }
 +            ImageFormat::WebP => Self::webp(data, limits),
 +            ImageFormat::Jpeg => catch_unwind(|| Self::jpeg(data, limits)).ok()?,
@@ -1580,6 +1596,10 @@
          }
      }
  
+-    fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
+-        if premultiplied.len() != size.bytes {
+-            return None;
+-        }
 +    fn read_still(data: &[u8], format: ImageFormat, limits: Limits) -> Option<Self> {
 +        let mut reader = ImageReader::with_format(Cursor::new(data), format);
 +        reader.limits(limits);
@@ -1590,21 +1610,32 @@
 +        let opaque = match decoder.color_type() {
 +            ColorType::Rgb8 => still::opaque::<3>,
 +            ColorType::L8 => still::opaque::<1>,
-+            _ => return Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation),
++            _ => {
++                let colors = Colors::of::<4>(&mut decoder);
++                return Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation, colors);
++            }
 +        };
-+        let (size, pixels) = opaque(decoder, size, orientation)?;
-+        Self::still(size, pixels)
-+    }
-+
-+    fn picture(mut image: image::DynamicImage, orientation: Orientation) -> Option<Self> {
-+        image.apply_orientation(orientation);
-+        let pixels = image.into_rgba8();
-+        let size = Size::new(pixels.width(), pixels.height())?;
-+        let mut pixels = pixels.into_raw();
-+        premultiply(&mut pixels);
-+        Self::still(size, pixels)
-+    }
-+
++        let (size, source) = opaque(decoder, size, orientation)?;
+         Some(Self {
+             size,
+             starts: vec![0],
+             duration: 0,
+-            source: Source::Pixels(premultiplied),
++            source,
+         })
+     }
+ 
+-    fn blended(mut decoder: impl ImageDecoder, orientation: Orientation) -> Option<Self> {
+-        let colors = Colors::of::<4>(&mut decoder);
+-        let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
++    fn picture(mut image: image::DynamicImage, orientation: Orientation, colors: Option<Colors>) -> Option<Self> {
+         image.apply_orientation(orientation);
+         let pixels = image.into_rgba8();
+         let size = Size::new(pixels.width(), pixels.height())?;
+@@ -201,6 +195,136 @@
+         Self::still(size, pixels)
+     }
+ 
 +    fn jpeg(data: &[u8], limits: Limits) -> Option<Self> {
 +        use zune_jpeg::zune_core::{bytestream::ZCursor, options::DecoderOptions};
 +        let options = DecoderOptions::default()
@@ -1650,9 +1681,11 @@
 +                pixel[3] = 255;
 +            }
 +        }
++        let colors = Colors::of::<4>(&mut image::codecs::jpeg::JpegDecoder::new(Cursor::new(data)).ok()?);
 +        Self::picture(
 +            image::RgbaImage::from_raw(size.width, size.height, pixels)?.into(),
 +            orientation,
++            colors,
 +        )
 +    }
 +
@@ -1678,12 +1711,8 @@
 +        } else {
 +            image::RgbImage::from_raw(size.width, size.height, pixels.to_vec())?.into()
 +        };
-+        Self::picture(
-+            picture,
-+            decoder
-+                .orientation()
-+                .unwrap_or(Orientation::NoTransforms),
-+        )
++        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
++        Self::picture(picture, orientation, Colors::of::<4>(&mut decoder))
 +    }
 +
 +    fn moving<'a>(
@@ -1725,23 +1754,18 @@
 +        Self::animation(starts, duration, frames?)
 +    }
 +
-     fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
-         if premultiplied.len() != size.bytes {
-             return None;
-@@ -152,16 +286,6 @@
-         })
-     }
- 
--    fn blended(decoder: impl ImageDecoder, orientation: Orientation) -> Option<Self> {
--        let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
--        image.apply_orientation(orientation);
--        let pixels = image.into_rgba8();
--        let size = Size::new(pixels.width(), pixels.height())?;
--        let mut pixels = pixels.into_raw();
--        premultiply(&mut pixels);
--        Self::still(size, pixels)
--    }
--
++    fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
++        if premultiplied.len() != size.bytes {
++            return None;
++        }
++        Some(Self {
++            size,
++            starts: vec![0],
++            duration: 0,
++            source: Source::Pixels(premultiplied),
++        })
++    }
++
      fn animation(starts: Vec<u64>, duration: u64, frames: Frames) -> Option<Self> {
          if starts.is_empty()
              || starts.len() > MAX_FRAMES

@@ -89,7 +89,7 @@ func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContex
         return nil
     }.first
     var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
-                             "messageText": .string(initialText.string), "messageEntities": LoomInputRichText.records(initialText.attributes),
+                             "messageText": .string(initialText.string), "messageEntities": ChatTextRecords.records(initialText.attributes),
                              "sticker": .string(model.map(LoomStickerFiles.name) ?? ""), "backdrop": .string(backdrop ?? ""),
                              "ribbonGlass": .bool(System.liquidGlass), "scale": .double(Double(System.backingScale))]
     for case let .backdrop(_, _, _, outer, _, text, _) in gift.attributes {
@@ -98,7 +98,7 @@ func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContex
     }
     return LoomScreens.modal("stars.gift.add_message", context: context, state: ["gift": .record(draft), "isPublic": .bool(isPublic)], native: ["stickers": [model].compactMap { $0 }, "images": images], onResult: { value in
         guard case let .record(result) = value, let text = result["text"]?.asString, case let .bool(isPublic)? = result["isPublic"] else { return }
-        let state = Updated_ChatTextInputState(string: text, attributes: LoomInputRichText.attributes(result["entities"]))
+        let state = Updated_ChatTextInputState(string: text, attributes: ChatTextRecords.attributes(result["entities"]))
         DispatchQueue.main.async { send(state, isPublic) }
     })
 }
