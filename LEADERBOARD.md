@@ -72,9 +72,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@Jevga22](https://github.com/Jevga22) | 632 | Legend | 21 | 6 | 57 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 35 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 36 | [@egoritak](https://github.com/egoritak) | 598 | Core | 13 | 7 | – |
-| 37 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 38 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
+| 36 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
+| 37 | [@egoritak](https://github.com/egoritak) | 598 | Core | 13 | 7 | – |
+| 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 39 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 40 | [@fizicore](https://github.com/fizicore) | 535 | Core | 10 | 7 | 51 |
 | 41 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
