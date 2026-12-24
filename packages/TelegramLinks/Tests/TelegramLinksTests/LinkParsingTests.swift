@@ -108,6 +108,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/c/123/45/", username: "_private_123", post: 45)
     }
 
+    func testAnEmojiBeforeTheHostIsNotATelegramLink() {
+        for value in ["tg:🚀t.me/durov", "tg://🚀t.me/durov", "tg://🚀telegram.me/durov", "🚀t.me/durov", "https://🚀t.me/durov"] {
+            if case .followResolvedName = parse(value) { XCTFail("Opened a chat: \(value)") }
+        }
+        assertPeer("tg://t.me/durov", username: "durov")
+        assertPeer("https://t.me/durov", username: "durov")
+    }
+
     func testTelegramHostIgnoresCase() {
         for value in ["T.me/Alice", "T.ME/Alice", "https://T.me/Alice", "HTTPS://T.ME/Alice", "Telegram.me/Alice", "https://Telegram.Dog/Alice", "Alice.T.me", "https://Alice.T.Me"] {
             assertPeer(value, username: "Alice")
