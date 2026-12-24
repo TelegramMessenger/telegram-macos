@@ -38,7 +38,7 @@ package.targets += [
     .target(name: "AdminLogFacts", dependencies: engineModules),
     .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
     .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", signals]),
-    .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", signals]),
+    .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "CrashSignalMarkerChild", signals]),
     .target(name: "NotificationRules", dependencies: ["Localization", "PlatformServices", signals] + engineModules),
     .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", signals] + engineModules),
 ]

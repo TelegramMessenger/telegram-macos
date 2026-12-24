@@ -10,20 +10,24 @@ public struct CrashReport: Equatable {
 
 public final class CrashReportStore {
     private static let rescanDelays: [Double] = [0, 15, 45, 120, 300]
-    private static let maxReports = 5
+    static let maxReports = 5
+    public static var systemReports: URL {
+        #if os(Windows)
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Crash Reports", isDirectory: true)
+        #else
+        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports")
+        #endif
+    }
+
     private let directory: URL
     private let executablePath, anonymizedExecutablePath: String, processNames: [String], bundleIdentifier: String?
     private let handledKey: String, defaults: UserDefaults
     private let queue = Queue(name: "org.telegram.crashReports")
     private let reportsPromise = ValuePromise<[CrashReport]>([], ignoreRepeated: true)
     private var started = false
-    public init(handledKey: String, directory: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports"), executablePath: String = Bundle.main.executablePath ?? "", homeDirectory: String = NSHomeDirectory(), defaults: UserDefaults = .standard, now: Date = Date()) {
+    public init(handledKey: String, directory: URL = CrashReportStore.systemReports, executablePath: String = Bundle.main.executablePath ?? "", homeDirectory: String = NSHomeDirectory(), defaults: UserDefaults = .standard, now: Date = Date()) {
         (self.directory, self.executablePath) = (directory, executablePath)
-        if !homeDirectory.isEmpty, executablePath.hasPrefix(homeDirectory + "/") {
-            self.anonymizedExecutablePath = "/Users/USER" + executablePath.dropFirst(homeDirectory.count)
-        } else {
-            self.anonymizedExecutablePath = executablePath
-        }
+        self.anonymizedExecutablePath = Self.anonymized(executablePath, homeDirectory: homeDirectory)
         self.processNames = [URL(fileURLWithPath: executablePath).lastPathComponent]
         self.bundleIdentifier = nil
         self.handledKey = handledKey
@@ -31,13 +35,24 @@ public final class CrashReportStore {
         if defaults.object(forKey: handledKey) == nil { defaults.set(now.timeIntervalSince1970, forKey: handledKey) }
     }
 
-    public init(handledKey: String, processName: String, formerNames: [String] = [], bundleIdentifier: String, directory: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports"), defaults: UserDefaults = .standard, now: Date = Date()) {
+    public init(handledKey: String, processName: String, formerNames: [String] = [], bundleIdentifier: String, directory: URL = CrashReportStore.systemReports, defaults: UserDefaults = .standard, now: Date = Date()) {
         self.directory = directory
         self.executablePath = ""
         self.anonymizedExecutablePath = ""
         self.processNames = [processName] + formerNames
         (self.bundleIdentifier, self.handledKey, self.defaults) = (bundleIdentifier, handledKey, defaults)
         if defaults.object(forKey: handledKey) == nil { defaults.set(now.timeIntervalSince1970, forKey: handledKey) }
+    }
+
+    static func anonymized(_ executablePath: String, homeDirectory: String) -> String {
+        #if os(Windows)
+        let path = executablePath.replacingOccurrences(of: "\\", with: "/"), home = homeDirectory.replacingOccurrences(of: "\\", with: "/")
+        let isAtHome = path.lowercased().hasPrefix(home.lowercased() + "/")
+        #else
+        let path = executablePath, home = homeDirectory
+        let isAtHome = path.hasPrefix(home + "/")
+        #endif
+        return isAtHome && !home.isEmpty ? "/Users/USER" + path.dropFirst(home.count) : executablePath
     }
 
     public var reports: Signal<[CrashReport], NoError> {

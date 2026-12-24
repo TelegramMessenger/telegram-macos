@@ -130,6 +130,14 @@ static void runCrash(void *argument) {
 }
 
 #if defined(_WIN32)
+static void sayPlace(const char *name, const void *function) {
+    char text[128];
+    DWORD64 base = 0;
+    PRUNTIME_FUNCTION place = RtlLookupFunctionEntry((DWORD64)function, &base, NULL);
+    snprintf(text, sizeof(text), "%s %lu\n", name, place != NULL ? place->BeginAddress : 0);
+    say(text);
+}
+
 static DWORD WINAPI threadMain(void *argument) { runCrash(argument); return 0; }
 
 static void crashOnThreads(Crash *arguments, int count, size_t stack) {
@@ -150,8 +158,16 @@ static void crashOnThreads(Crash *arguments, int count, size_t stack) {
 }
 #endif
 
-void crashThisProcess(const char *markerPath, const char *kind, const char *thread, const char *queue, int threads, const char *mode) {
+void crashThisProcess(const char *markerPath, const char *kind, const char *thread, const char *queue, int threads, const char *mode, const char *report, const char *beginning) {
     prepare();
+#if defined(_WIN32)
+    if (report[0] != 0) {
+        sayPlace("crash", crash);
+        sayPlace("runCrash", runCrash);
+        sayPlace("overflow", overflow);
+        if (!armCrashReport(report, beginning)) { say("unarmed"); }
+    }
+#endif
     Crash arguments = { kind, thread, queue };
     if (strstr(mode, "previous") != NULL) { installPrevious(); }
     if (strstr(mode, "arm") != NULL) { armCrashSignalMarker(markerPath, "28\n3288"); }

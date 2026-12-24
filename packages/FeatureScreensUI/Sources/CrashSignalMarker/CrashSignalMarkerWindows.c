@@ -2,23 +2,21 @@
 #define WIN32_LEAN_AND_MEAN
 #include "CrashSignalMarker.h"
 #include "CrashMarkerText.h"
-#include <windows.h>
-#include <winternl.h>
+#include "CrashFileWindows.h"
+#include "CrashReportWindows.h"
 #include <signal.h>
 #include <string.h>
-#include <wchar.h>
 
 #pragma comment(lib, "ntdll")
 #pragma comment(lib, "dispatch")
 
 __declspec(dllimport) const char *dispatch_queue_get_label(void *queue);
 
-enum { breakpointSignal = 5, threadNameInformation = 38, pathCapacity = 2048 };
+enum { breakpointSignal = 5, threadNameInformation = 38 };
 
 typedef void (__cdecl *AbortHandler)(int);
 
-static wchar_t crashMarkerPath[pathCapacity];
-static UNICODE_STRING crashMarkerName;
+static CrashFile crashMarkerFile;
 static char crashMarkerBundleVersion[64];
 static LPTOP_LEVEL_EXCEPTION_FILTER previousCrashFilter;
 static AbortHandler previousAbortHandler;
@@ -29,6 +27,8 @@ static volatile LONG crashMarkerDone;
 static volatile DWORD crashMarkerWriter;
 static int crashFilterInstalled;
 static char crashText[512];
+static char crashQueue[128];
+static CONTEXT crashContext;
 static __declspec(align(8)) unsigned char crashThreadName[sizeof(UNICODE_STRING) + 1024];
 
 static int crashSignal(DWORD code) {
@@ -61,31 +61,19 @@ static int crashSignal(DWORD code) {
     }
 }
 
-static int prepareCrashMarkerPath(const char *path) {
-    static wchar_t wide[pathCapacity], full[pathCapacity];
-    DWORD length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, pathCapacity) == 0 ? 0 : GetFullPathNameW(wide, pathCapacity, full, NULL);
-    if (length == 0 || length >= pathCapacity) {
-        return 0;
+static const char *crashSignalName(int signalNumber) {
+    switch (signalNumber) {
+    case SIGILL:
+        return "SIGILL";
+    case breakpointSignal:
+        return "SIGTRAP";
+    case SIGFPE:
+        return "SIGFPE";
+    case SIGSEGV:
+        return "SIGSEGV";
+    default:
+        return "SIGABRT";
     }
-    int local = wcsncmp(full, L"\\\\", 2) != 0, verbatim = wcsncmp(full, L"\\\\?\\", 4) == 0;
-    const wchar_t *prefix = local || verbatim ? L"\\??\\" : L"\\??\\UNC\\";
-    const wchar_t *rest = full + (local ? 0 : verbatim ? 4 : 2);
-    if (wcslen(prefix) + wcslen(rest) >= pathCapacity) {
-        return 0;
-    }
-    wcscpy_s(crashMarkerPath, pathCapacity, prefix);
-    wcscat_s(crashMarkerPath, pathCapacity, rest);
-    RtlInitUnicodeString(&crashMarkerName, crashMarkerPath);
-    return 1;
-}
-
-static HANDLE openCrashMarker(void) {
-    HANDLE file = NULL;
-    IO_STATUS_BLOCK status;
-    OBJECT_ATTRIBUTES attributes;
-    InitializeObjectAttributes(&attributes, &crashMarkerName, OBJ_CASE_INSENSITIVE, NULL, NULL);
-    NTSTATUS result = NtCreateFile(&file, FILE_GENERIC_WRITE, &attributes, &status, NULL, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OVERWRITE_IF, FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE, NULL, 0);
-    return result >= 0 ? file : NULL;
 }
 
 static void writeCrashText(HANDLE file, size_t length) {
@@ -96,10 +84,11 @@ static void writeCrashText(HANDLE file, size_t length) {
 static size_t crashQueueLine(void) {
     __try {
         const char *label = dispatch_queue_get_label(NULL);
-        return appendCrashLine(crashText, 0, sizeof(crashText), "queue ", label != NULL ? label : "");
+        crashQueue[appendCrashText(crashQueue, 0, sizeof(crashQueue) - 1, label != NULL ? label : "")] = 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return appendCrashLine(crashText, 0, sizeof(crashText), "queue ", "");
+        crashQueue[0] = 0;
     }
+    return appendCrashLine(crashText, 0, sizeof(crashText), "queue ", crashQueue);
 }
 
 static size_t crashThreadLine(void) {
@@ -116,19 +105,19 @@ static size_t crashThreadLine(void) {
     return appendCrashLine(crashText, 0, sizeof(crashText), "thread ", name);
 }
 
-static void writeCrashMarker(int signalNumber) {
+static void writeCrashMarker(int signalNumber, const EXCEPTION_POINTERS *exception) {
     if (!crashMarkerArmed) {
         return;
     }
     DWORD thread = GetCurrentThreadId();
     if (InterlockedExchange(&crashMarkerWritten, 1) != 0) {
-        for (int waits = 0; crashMarkerWriter != thread && !crashMarkerDone && waits < 200; waits++) {
+        for (int waits = 0; crashMarkerWriter != thread && !crashMarkerDone && waits < 400; waits++) {
             Sleep(10);
         }
         return;
     }
     crashMarkerWriter = thread;
-    HANDLE file = openCrashMarker();
+    HANDLE file = openCrashFile(&crashMarkerFile);
     if (file != NULL) {
         size_t length = appendCrashNumber(crashText, 0, signalNumber);
         crashText[length++] = ' ';
@@ -140,18 +129,22 @@ static void writeCrashMarker(int signalNumber) {
         writeCrashText(file, crashThreadLine());
         CloseHandle(file);
     }
+    if (exception == NULL) {
+        RtlCaptureContext(&crashContext);
+    }
+    writeCrashReport(exception != NULL ? exception->ExceptionRecord : NULL, exception != NULL ? exception->ContextRecord : &crashContext, crashSignalName(signalNumber), crashQueue);
     crashMarkerDone = 1;
 }
 
 static LONG WINAPI handleCrashException(EXCEPTION_POINTERS *exception) {
-    writeCrashMarker(crashSignal(exception->ExceptionRecord->ExceptionCode));
+    writeCrashMarker(crashSignal(exception->ExceptionRecord->ExceptionCode), exception);
     return previousCrashFilter != NULL ? previousCrashFilter(exception) : EXCEPTION_CONTINUE_SEARCH;
 }
 
 static void __cdecl handleAbort(int signalNumber) {
     if (crashMarkerArmed) {
         signal(SIGABRT, handleAbort);
-        writeCrashMarker(signalNumber);
+        writeCrashMarker(signalNumber, NULL);
         signal(SIGABRT, SIG_DFL);
     }
     if (previousAbortHandler != SIG_DFL && previousAbortHandler != SIG_IGN && previousAbortHandler != SIG_ERR) {
@@ -165,7 +158,7 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     crashMarkerDone = 0;
     crashMarkerWriter = 0;
     crashMarkerArmed = 1;
-    if (crashFilterInstalled || !prepareCrashMarkerPath(markerPath)) {
+    if (crashFilterInstalled || !prepareCrashFile(&crashMarkerFile, markerPath)) {
         return;
     }
     strncpy_s(crashMarkerBundleVersion, sizeof(crashMarkerBundleVersion), bundleVersion, _TRUNCATE);

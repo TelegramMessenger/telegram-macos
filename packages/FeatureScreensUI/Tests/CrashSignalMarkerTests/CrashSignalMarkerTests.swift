@@ -2,9 +2,9 @@ import Foundation
 import XCTest
 
 final class CrashSignalMarkerTests: XCTestCase {
-    private struct Ending: Equatable { let reason: Process.TerminationReason, status: Int32, said: String }
+    struct Ending: Equatable { let reason: Process.TerminationReason, status: Int32, said: String }
 
-    private var folder: URL!
+    private(set) var folder: URL!
     private var marker: URL { folder.appendingPathComponent("crashhandler-signal") }
 
     override func setUpWithError() throws { try use(folder: "") }
@@ -15,12 +15,12 @@ final class CrashSignalMarkerTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    private func rename(folder name: String) throws {
+    func rename(folder name: String) throws {
         try FileManager.default.removeItem(at: folder)
         try use(folder: name)
     }
 
-    private func crash(_ kind: String, threads: Int = 0, _ mode: String = "arm") throws -> (ending: Ending, marker: String?) {
+    func crash(_ kind: String, threads: Int = 0, _ mode: String = "arm", report: String = "", beginning: String = "") throws -> (ending: Ending, marker: String?) {
         try? FileManager.default.removeItem(at: marker)
         let process = Process(), output = Pipe(), ended = DispatchSemaphore(value: 0)
         #if os(Windows)
@@ -34,7 +34,7 @@ final class CrashSignalMarkerTests: XCTestCase {
         let tests = URL(fileURLWithPath: CommandLine.arguments[0])
         #endif
         process.executableURL = tests.deletingLastPathComponent().appendingPathComponent(name)
-        process.arguments = [marker.path, kind, "mtproto-\n1", "org.telegram.\u{f8}", String(threads), mode]
+        process.arguments = [marker.path, kind, "mtproto-\n1", "org.telegram.\u{f8}", String(threads), mode, report, beginning]
         process.environment = ProcessInfo.processInfo.environment.merging(["SWIFT_BACKTRACE": "enable=no"]) { $1 }
         process.standardOutput = output
         process.terminationHandler = { _ in ended.signal() }
@@ -49,12 +49,12 @@ final class CrashSignalMarkerTests: XCTestCase {
         return (Ending(reason: process.terminationReason, status: process.terminationStatus, said: said), try? String(contentsOf: marker, encoding: .utf8))
     }
 
-    private func check(_ marker: String?, signal: Int32, _ rest: String = "bundle 28?3288\nqueue org.telegram.??\nthread mtproto-?1\n", message: String = "", line: UInt = #line) {
+    func check(_ marker: String?, signal: Int32, _ rest: String = "bundle 28?3288\nqueue org.telegram.??\nthread mtproto-?1\n", message: String = "", line: UInt = #line) {
         XCTAssertTrue((0...2).contains { marker == "\(signal) \($0)\n" + rest }, "\(message) \(marker ?? "no marker")", line: line)
     }
 
     #if os(Windows)
-    private let abortSignal: Int32 = 22, trapSignal: Int32 = 4, breakpointSignal: Int32 = 5
+    let abortSignal: Int32 = 22, trapSignal: Int32 = 4, breakpointSignal: Int32 = 5
     #elseif arch(arm64)
     private let abortSignal: Int32 = 6, trapSignal: Int32 = 5, breakpointSignal: Int32 = 5
     #else

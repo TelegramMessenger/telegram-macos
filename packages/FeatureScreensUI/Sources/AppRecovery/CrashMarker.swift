@@ -22,7 +22,12 @@ public struct CrashedRun: Equatable {
     public init(bundleVersion: String, timestamp: Int32) { (self.bundleVersion, self.timestamp) = (bundleVersion, timestamp) }
 }
 
-public func armCrashMarker(folder: String) { armCrashSignalMarker(crashMarkerPath(folder), Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") }
+public func armCrashMarker(folder: String) {
+    armCrashSignalMarker(crashMarkerPath(folder), Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+    #if os(Windows)
+    _ = isCrashReportArmed
+    #endif
+}
 
 public func disarmCrashMarker() { disarmCrashSignalMarker() }
 
