@@ -67,6 +67,28 @@ final class HighlightLanguagesTests: XCTestCase {
         }
     }
 
+    func testCommonLabelsUseTheirGrammar() throws {
+        for (label, grammar, code) in [
+            ("golang", "go", "func main() { return 1 }"), ("Objective-C", "objectivec", "@interface A : NSObject @end"), ("python3", "python", "def f(): return 1"),
+            ("jsonc", "json", "{\"a\": 1} // b"), ("PostgreSQL", "sql", "SELECT 1 FROM t"), ("console", "shell-session", "$ ls -la\nfile"),
+            ("terraform", "hcl", "resource \"a\" \"b\" { c = 1 }"), ("asm", "nasm", "mov eax, 1 ; b"), ("pwsh", "powershell", "Get-Item $a"), ("patch", "diff", "-a\n+b\n")
+        ] {
+            XCTAssertEqual(CodeHighlightLimits.normalizedLanguage(label), grammar)
+            let expected = try XCTUnwrap(spans(grammar, code), grammar)
+            XCTAssertFalse(expected.isEmpty, grammar)
+            XCTAssertEqual(try spans(label, code), expected, label)
+        }
+        XCTAssertEqual(CodeHighlightLimits.normalizedLanguage("diff-golang"), "diff-go")
+        for label in ["golan", "go lang", "python4", "text", "plaintext"] { XCTAssertNil(CodeHighlightLimits.normalizedLanguage(label), label) }
+    }
+
+    func testEveryLabelLeadsToASupportedGrammar() {
+        for (label, grammar) in CodeHighlightLanguages.grammarsByLabel {
+            XCTAssertTrue(CodeHighlightLanguages.supported.contains(grammar), grammar)
+            XCTAssertFalse(CodeHighlightLanguages.supported.contains(label), label)
+        }
+    }
+
     func testLongListsAreHighlighted() throws {
         let code = (0 ..< 1_400).map { "    \"src/*/file\($0)/*.swift\",\n" }.joined()
         for language in ["javascript", "python", "go", "bash"] {
