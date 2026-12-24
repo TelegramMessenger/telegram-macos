@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -39,7 +40,7 @@ final class LoomTranslateSession {
                     call.send("restore", [.string(kind), lang.map(Value.string) ?? .null, .bool(emoji), record])
                 }))
             }
-        case .translateRemember(let inputLanguage): if host.translateInputMode { UserDefaults.standard.set(inputLanguage, forKey: "translate_input_last_to_lang") }
+        case .translateRemember(let inputLanguage): if host.translateInputMode { UserDefaults.settings.set(inputLanguage, forKey: "translate_input_last_to_lang") }
         case .translateTone(let inputId): host.translateTone(inputId)
         case .translateSave(let inputMode, let inputLanguage, let inputStyle, let inputEmoji):
             guard let peerId = host.translateAlwaysUsePeerId.map(PeerId.init) else { return }

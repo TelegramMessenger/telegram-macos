@@ -354,19 +354,14 @@ package enum LoomAppSettingsCatalog {
                 emit(read())
                 let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { _ in emit(read()) }
                 return { NotificationCenter.default.removeObserver(observer) }
-            }, write: { value in
-                write(value)
-                #if os(Linux) || os(Windows)
-                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
-                #endif
-            })
+            }, write: write)
         }
         func fast(_ key: String, _ read: @escaping () -> Bool, _ write: @escaping (Bool) -> Void) -> LoomAppSetting {
             stored(key, .bool, read: { .bool(read()) }, write: { write($0.isTruthy) })
         }
         func spelling(_ key: String, _ defaultsKey: String) -> LoomAppSetting {
             let name = defaultsKey + "TGGrowingTextView"
-            return fast(key, { UserDefaults.standard.bool(forKey: name) }, { UserDefaults.standard.set($0, forKey: name) })
+            return fast(key, { UserDefaults.standard.bool(forKey: name) }, { UserDefaults.settings.set($0, forKey: name) })
         }
         return [lite("power.saving", .bool, read: { .bool($0.enabled) }, write: { $0.enabled = $1.isTruthy }),
             lite("power.low_battery", .int(10...100, step: 10), read: { .integer($0.lowBatteryPercent) }, write: { mode, value in
@@ -388,7 +383,7 @@ package enum LoomAppSettingsCatalog {
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
             fast("app.copy_formatting", { FastSettings.enableRTF }, { FastSettings.enableRTF = $0 }),
             fast("app.empty_tips", { FastSettings.emptyTips }, FastSettings.updateEmptyTips),
-            stored("app.folder_tabs", .choice(["default", "text", "both", "icons"]), read: { .string(UserDefaults.standard.string(forKey: "folderTabsAppearance") ?? "default") }, write: { UserDefaults.standard.set($0.text, forKey: "folderTabsAppearance") }),
+            stored("app.folder_tabs", .choice(["default", "text", "both", "icons"]), read: { .string(UserDefaults.standard.string(forKey: "folderTabsAppearance") ?? "default") }, write: { UserDefaults.settings.set($0.text, forKey: "folderTabsAppearance") }),
             fast("app.show_ids", { FastSettings.canViewPeerId }, { FastSettings.canViewPeerId = $0 }),
             fast("app.in_app_sounds", { FastSettings.inAppSounds }, { FastSettings.toggleInAppSouds($0) }),
             fast("emoji.replace", { FastSettings.isPossibleReplaceEmojies }, { FastSettings.toggleAutomaticReplaceEmojies($0) }),

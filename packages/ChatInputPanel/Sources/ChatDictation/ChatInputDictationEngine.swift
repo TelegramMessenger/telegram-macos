@@ -25,8 +25,8 @@ package enum ChatDictationPunctuation {
     private static let key = "kChatDictationAutomaticPunctuation"
 
     package static var automatic: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+        get { UserDefaults.settings.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.settings.set(newValue, forKey: key) }
     }
 }
 

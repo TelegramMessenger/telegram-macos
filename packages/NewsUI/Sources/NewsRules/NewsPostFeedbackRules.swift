@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 package enum NewsPostFeedbackChoice: String {
     case hideChannel
@@ -33,11 +34,11 @@ package enum NewsLikedPostsStore {
     private static let limit = 500
 
     package static func load() -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        Set(UserDefaults.settings.stringArray(forKey: key) ?? [])
     }
 
     package static func save(_ posts: Set<String>) {
-        UserDefaults.standard.set(Array(posts.sorted().suffix(limit)), forKey: key)
+        UserDefaults.settings.set(Array(posts.sorted().suffix(limit)), forKey: key)
     }
 }
 
