@@ -71,7 +71,7 @@ public extension PlatformColor {
     private static func hexByte(_ value: CGFloat) -> String { String(format: "%02X", UInt32((max(0, min(1, value)) * 255).rounded())) }
 
     var hexString: String {
-        let rgb = sRGB.channels.map(Self.hexByte).joined()
+        let rgb = sRGB.channels.map { Self.hexByte(max(0, min(1, $0))) }.joined()
         return alpha < 1 ? "#\(rgb):\(String(format: "%.2f", max(Double(alpha), 0)))" : "#" + rgb
     }
 
