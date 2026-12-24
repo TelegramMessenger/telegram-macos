@@ -1,11 +1,7 @@
 import Foundation
-import Strings
-import TelegramCore
-
+import IdentifiedEquatable
 import Postbox
-import LoomUI
-import TelegramMediaImages
-
+import TelegramCore
 
 let kBotInlineTypeSticker:String = "sticker";
 let kBotInlineTypeGif:String = "gif";
@@ -120,11 +116,11 @@ public struct InputMediaStickersRow : ValueEquatable {
     }
 }
 
-public func makeStickerEntries(_ stickers: [FoundStickerItem], initialSize: NSSize, maxSize: NSSize = NSMakeSize(80, 80)) -> [InputMediaStickersRow] {
+public func makeStickerEntries(_ stickers: [FoundStickerItem], initialSize: NSSize, maxSize: NSSize = NSSize(width: 80, height: 80), scale: CGFloat) -> [InputMediaStickersRow] {
     let width = initialSize.width
     guard !stickers.isEmpty, width.isFinite, width > 0, maxSize.width.isFinite, maxSize.width > 0 else { return [] }
     let columns = max(1, floor(width / maxSize.width))
-    let side = floorToScreenPixels(System.backingScale, width / columns)
+    let side = floor(width / columns * scale) / scale
     guard side > 0, side.isFinite, let perRow = Int(exactly: floor(width / side)), perRow > 0 else { return [] }
 
     var rows: [InputMediaStickersRow] = []

@@ -1,11 +1,11 @@
+import InlineResultRules
 import Postbox
 import TelegramCore
 import XCTest
-@testable import TelegramMedia
 
 final class InlineMediaRowsTests: XCTestCase {
     private let peer = PeerReference.user(id: 42, accessHash: 0)
-    private func file(_ id: Int64) -> TelegramMediaFile { makeTestFile(id: id, namespace: Namespaces.Media.LocalFile, mimeType: "image/webp", size: nil) }
+    private func file(_ id: Int64) -> TelegramMediaFile { testFile(id, "image/webp") }
     private func result(_ id: Int64, type: String = "gif", missing: Bool = false) -> ChatContextResult {
         .internalReference(.init(queryId: 0, id: String(id), type: type, title: nil, description: nil, image: nil, file: missing ? nil : file(id), message: .auto(caption: "", entities: nil, replyMarkup: nil)))
     }
@@ -45,19 +45,28 @@ final class InlineMediaRowsTests: XCTestCase {
         for width: CGFloat in [0, -1, .infinity, .nan] {
             let bad = NSSize(width: width, height: 90)
             XCTAssertTrue(makeMediaEnties([result(1)], peer: peer, isSavedGifs: true, initialSize: bad).isEmpty)
-            XCTAssertTrue(makeStickerEntries(one, initialSize: bad).isEmpty)
+            XCTAssertTrue(makeStickerEntries(one, initialSize: bad, scale: 2).isEmpty)
         }
         let three = (1 ... 3).map { FoundStickerItem(file: file(Int64($0)), stringRepresentations: []) }
-        let narrow = makeStickerEntries(three, initialSize: NSSize(width: 48, height: 100))
+        let narrow = makeStickerEntries(three, initialSize: NSSize(width: 48, height: 100), scale: 2)
         XCTAssertEqual(narrow.map(\.maxCount), [1, 1, 1]); XCTAssertEqual(narrow.map(\.sizes), Array(repeating: [NSSize(width: 48, height: 48)], count: 3))
         XCTAssertEqual(narrow.flatMap(\.results), three)
 
         let stickers = (1 ... 6001).map { FoundStickerItem(file: file(Int64($0)), stringRepresentations: []) }
-        let rows = makeStickerEntries(stickers, initialSize: NSSize(width: 400, height: 100))
+        let rows = makeStickerEntries(stickers, initialSize: NSSize(width: 400, height: 100), scale: 2)
         XCTAssertEqual(rows.count, 1201); XCTAssertEqual(rows.last?.entries.count, 1)
         XCTAssertTrue(rows.allSatisfy { $0.maxCount == 5 && $0.entries.count == $0.results.count && $0.sizes.count == $0.entries.count })
         XCTAssertTrue(rows.flatMap(\.sizes).allSatisfy { $0 == NSSize(width: 80, height: 80) })
         XCTAssertEqual(rows.flatMap(\.results), stickers)
         XCTAssertEqual(rows.flatMap(\.entries).compactMap { if case let .sticker(_, f) = $0 { return f.fileId.id }; return nil }, stickers.map(\.file.fileId.id))
+    }
+
+    func testStickersKeepTheirSizeOnTheScreensPixels() {
+        let stickers = (1 ... 3).map { FoundStickerItem(file: file(Int64($0)), stringRepresentations: []) }
+        let size = NSSize(width: 250, height: 100)
+        let side = { (scale: CGFloat) in makeStickerEntries(stickers, initialSize: size, scale: scale).first?.sizes.first?.width }
+        XCTAssertEqual(side(1), 83)
+        XCTAssertEqual(side(2), 83)
+        XCTAssertEqual(side(4), 83.25)
     }
 }

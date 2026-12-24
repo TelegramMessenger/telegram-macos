@@ -169,9 +169,9 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     func inlineAudio(_ key: String) -> APSingleWrapper? {
         guard let id = InputContextLoomMedia.key(key), let (_, entry, _) = entryAndCell(id),
-              case let .contextResult(_, result, _) = entry, case let .audio(wrapper) = InputContextLoomInlineItem(result),
-              wrapper.file != nil else { return nil }
-        return wrapper
+              case let .contextResult(_, result, _) = entry, case let .audio(audio) = InlineResultItem(result),
+              audio.file != nil else { return nil }
+        return APSingleWrapper(resource: audio.resource, name: audio.title, performer: audio.performer, duration: audio.duration, id: result.maybeId, file: audio.file)
     }
 
     func playAudio(_ key: String) {
@@ -290,7 +290,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
                     return InputContextLoomStickerLayer(context: context, file: file, animatesInLiteMode: false, shimmer: .init(circle: false))
                 }
             case let .contextResult(_, result, _) where session.widget(for: id, result: result) == nil:
-                switch InputContextLoomInlineItem(result) {
+                switch InlineResultItem(result) {
                 case let .gif(file?):
                     return GifPreviewPlaybackLayer(account: context.account, reference: .standalone(media: file), playbackVisibleAncestorID: key + ".thumbnail")
                 case let .image(representation):
@@ -319,38 +319,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         let reference = file.stickerReference.map { FileMediaReference.stickerPack(stickerPack: $0, media: file) } ?? FileMediaReference.standalone(media: file)
         if !inline, file.isVideoSticker, !file.isWebm { return .file(reference, .gif) }
         return .file(reference, file.isAnimatedSticker || file.isWebm ? .animatedSticker : .sticker)
-    }
-}
-
-enum InputContextLoomInlineItem {
-    case image(TelegramMediaImageRepresentation)
-    case fallback(String)
-    case gif(TelegramMediaFile?)
-    case audio(APSingleWrapper)
-    case none
-
-    init(_ result: ChatContextResult) {
-        let fallback: Self = result.title.flatMap { $0.isEmpty ? nil : .fallback($0) } ?? .none
-        switch result {
-        case let .externalReference(values):
-            if let content = values.content, content.mimeType.hasPrefix("audio") {
-                self = .audio(APSingleWrapper(resource: content.resource, name: values.title, performer: values.description, duration: content.duration, id: result.maybeId))
-            } else if values.content?.mimeType == "video/mp4" {
-                self = .gif(nil)
-            } else if let thumbnail = values.thumbnail {
-                self = .image(TelegramMediaImageRepresentation(dimensions: PixelDimensions(NSMakeSize(50, 50)), resource: thumbnail.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
-            } else if let url = values.url, let host = URL(string: url)?.host, !host.isEmpty {
-                self = .fallback(host)
-            } else { self = fallback }
-        case let .internalReference(values):
-            if let file = values.file, file.isMusic || file.isVoice {
-                self = .audio(APSingleWrapper(resource: file.resource, name: values.title, performer: values.description, duration: file.duration, id: result.maybeId, file: file))
-            } else if let file = values.file, file.isVideo && file.isAnimated {
-                self = .gif(file)
-            } else {
-                self = (values.image?.representations ?? values.file?.previewRepresentations)?.first.map(Self.image) ?? fallback
-            }
-        }
     }
 }
 

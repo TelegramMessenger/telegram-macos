@@ -46,6 +46,8 @@ package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: loopTargets + [
+        .target(name: "InlineResultRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")], path: "InlineResultRules"),
+        .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
         .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
         .target(
@@ -78,7 +80,7 @@ package = Package(
         .target(
             name: "TelegramMedia",
             dependencies: [
-                "GIFTiming", "VideoTrimCore", "WallpaperCacheCore",
+                "GIFTiming", "InlineResultRules", "VideoTrimCore", "WallpaperCacheCore",
                 "AudioFeatureExtraction",
                 "InAppVideoServices",
                 "TGGifConverter",
@@ -121,8 +123,17 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "TelegramMedia", products: [
-    .library(name: "GIFTiming", targets: ["GIFTiming"]),
-    .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
-], targets: loopTargets)
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package = Package(
+    name: "TelegramMedia",
+    products: [
+        .library(name: "GIFTiming", targets: ["GIFTiming"]),
+        .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
+    ],
+    dependencies: engine.isEmpty ? [] : [.package(name: "Strings", path: "../Strings"), .package(name: "TelegramEngine", path: engine)],
+    targets: loopTargets + (engine.isEmpty ? [] : [
+        .target(name: "InlineResultRules", dependencies: engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")], path: "InlineResultRules"),
+        .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
+    ]))
 }

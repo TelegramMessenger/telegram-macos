@@ -113,12 +113,6 @@ public extension MessageIndex {
     }
 }
 
-public extension ChatContextResultCollection {
-    func withAdditionalCollection(_ collection: ChatContextResultCollection) -> ChatContextResultCollection {
-        ChatContextResultCollection(botId: collection.botId, peerId: collection.peerId, query: collection.query, geoPoint: collection.geoPoint, queryId: collection.queryId, nextOffset: collection.nextOffset, presentation: collection.presentation, switchPeer: collection.switchPeer, webView: collection.webView, results: results + collection.results, cacheTimeout: collection.cacheTimeout)
-    }
-}
-
 public func removeFile(at path: String) {
     try? FileManager.default.removeItem(atPath: path)
 }

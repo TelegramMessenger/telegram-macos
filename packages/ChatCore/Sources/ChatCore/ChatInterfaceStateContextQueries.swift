@@ -9,6 +9,7 @@ import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
+import TelegramMedia
 import TelegramUtils
 import TextDetection
 import HTMLBubbles
@@ -274,12 +275,9 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             return emptyQueryResult
         }
         
-        var delayRequest = true
-        if case let .contextRequest(currentAddressName, currentContextQuery)? = currentQuery, currentAddressName == addressName {
-            delayRequest = currentContextQuery.isEmpty == query.isEmpty
-        } else if currentQuery != nil {
-            delayRequest = false
-        }
+        var previous: (bot: String, query: String)?
+        if case let .contextRequest(currentAddressName, currentContextQuery)? = currentQuery { previous = (currentAddressName, currentContextQuery) }
+        let requestDelay = inlineRequestDelay(bot: addressName, query: query, after: previous, isFirst: currentQuery == nil)
         let contextBot = context.engine.peers.resolvePeerByName(name: addressName, referrer: nil)
             |> mapToSignal { result -> Signal<Peer?, NoError> in
                 switch result {
@@ -301,7 +299,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                         return .contextRequestResult(user, nil)
                     })
                     
-                    return botResult |> then(delayRequest ? contextResults |> delay(0.4, queue: Queue.concurrentDefaultQueue()) : contextResults)
+                    return botResult |> then(requestDelay > 0 ? contextResults |> delay(requestDelay, queue: Queue.concurrentDefaultQueue()) : contextResults)
                 } else {
                     let inputQuery = inputContextQueryForChatPresentationIntefaceState(chatPresentationInterfaceState, includeContext: false)
                     
