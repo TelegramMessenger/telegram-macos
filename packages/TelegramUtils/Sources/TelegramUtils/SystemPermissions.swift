@@ -32,12 +32,16 @@ public enum SystemSettingsCategory : String {
 
 public func openSystemSettings(_ category: SystemSettingsCategory) {
     switch category {
+    case .microphone:
+        Platform.current.workspace.openCapturePrivacySettings(for: .audio)
+    case .camera:
+        Platform.current.workspace.openCapturePrivacySettings(for: .video)
     case .storage:
         Platform.current.workspace.launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
     case .inputMonitoring:
         guard #available(macOS 10.15, *) else { return openSystemSettings(.accessibility) }
         fallthrough
-    case .microphone, .camera, .sharing, .speechRecognition, .accessibility:
+    case .sharing, .speechRecognition, .accessibility:
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(category.rawValue)") {
             Platform.current.workspace.open(url)
         }
