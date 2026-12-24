@@ -5,8 +5,9 @@ struct DocumentRTFCodePage {
     private let upper: [UInt16]?
     private let encoding: String.Encoding?
 
-    init(_ number: Int) {
-        let number = number == 65001 || Self.wide[number] != nil || Self.tables[number] != nil ? number : 1252
+    init(_ requested: Int) {
+        let isKnown = Self.wide[requested] != nil || Self.tables[requested] != nil
+        let number = requested == 65001 || isKnown ? requested : 1252
         self.number = number
         upper = Self.tables[number]
         encoding = number == 65001 ? .utf8 : Self.wide[number].map(String.Encoding.init(rawValue:))

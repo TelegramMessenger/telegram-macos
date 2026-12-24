@@ -66,6 +66,10 @@ final class DocumentRTFParserTests: XCTestCase {
         XCTAssertEqual(pieces(value) { $0.bold }, ["x本", "a"])
     }
 
+    func testAByteOrderMarkAtTheStartIsLeftOut() {
+        XCTAssertEqual(text(#"\u65279?\u-257?a\u65279?b"#), "a\u{feff}b")
+    }
+
     func testObjectCharactersAreLeftOutOfPastedText() {
         XCTAssertEqual(text(#"a\u-4?b"#), "ab")
         XCTAssertEqual(parse(head + #"a\u-4?b}"#, sanitized: false)?.text, "a\u{fffc}b")

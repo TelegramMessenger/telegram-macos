@@ -269,7 +269,7 @@ private struct DocumentRTFReader {
         case .fonts:
             if unit == 0x3b { finishFont() } else if (font?.value.name.count ?? 256) < 128 { font?.value.name.append(unit) }
         case .text:
-            guard unit != 0, !sanitized || unit != 0xfffc else { return }
+            guard unit != 0, unit != 0xfeff || !text.isEmpty, !sanitized || unit != 0xfffc else { return }
             guard text.count < textLimit else {
                 failed = true
                 return
@@ -433,15 +433,18 @@ private struct DocumentRTFReader {
             let font = fonts[style.font]
             if names[style.font] == nil, let font { names[style.font] = String(decoding: font.name, as: UTF16.self) }
             let size = Double(style.halfPoints) / 2
+            let name = names[style.font].flatMap { $0.isEmpty || $0.utf8.count > 256 ? nil : $0 }
+            let isBold = style.bold || font?.isBold == true
+            let isItalic = style.italic || font?.isItalic == true
+            let underline = style.underline == 0 ? nil : style.underline
+            let strikethrough = style.strikethrough == 0 ? nil : style.strikethrough
+            let link = style.link < 0 ? nil : links[style.link]
+            let alignment = run.alignment < 0 ? nil : run.alignment
             result.append(DocumentTextRun(
-                location: run.start, length: end - run.start,
-                fontName: names[style.font].flatMap { $0.isEmpty || $0.utf8.count > 256 ? nil : $0 },
-                fontSize: (1 ... 512).contains(size) ? size : nil,
-                bold: style.bold || font?.isBold == true, italic: style.italic || font?.isItalic == true, monospaced: font?.isFixed == true,
-                underline: style.underline == 0 ? nil : style.underline,
-                strikethrough: style.strikethrough == 0 ? nil : style.strikethrough,
+                location: run.start, length: end - run.start, fontName: name, fontSize: (1 ... 512).contains(size) ? size : nil,
+                bold: isBold, italic: isItalic, monospaced: font?.isFixed == true, underline: underline, strikethrough: strikethrough,
                 foreground: color(style.foreground, unless: 0), background: color(style.background, unless: 1),
-                link: style.link < 0 ? nil : links[style.link], alignment: run.alignment < 0 ? nil : run.alignment
+                link: link, alignment: alignment
             ))
         }
         return DocumentAttributedText(text: String(decoding: text, as: UTF16.self), runs: result)
