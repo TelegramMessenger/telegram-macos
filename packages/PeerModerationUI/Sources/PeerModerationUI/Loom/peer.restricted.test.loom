@@ -19,6 +19,14 @@ test "media expansion, dependency toggles, disabled voice toast and normalize ma
     expectCall("ui.done", args: [["flags": 200802812, "until": 2147483647]])
 }
 
+test "Tab goes from one right to the next and never stops on the switch of the same row" {
+    focus("right_32768")
+    key("tab")
+    key("space")
+    expect(allowed(32768))
+    expect(!allowed(131072))
+}
+
 test "exception normalizes banReadMessages and gif flags with defaults and checks duration boundaries" {
     scenario("exception")
     set(durationChoices: false)

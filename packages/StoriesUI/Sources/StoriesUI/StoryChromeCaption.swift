@@ -1,4 +1,5 @@
-import LoomAppKit; import FoundationUtils
+import PlatformServices
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -276,7 +277,7 @@ extension StoryChromeView {
         captionState.links[target]?.value
     }
 
-    func captionEmoji(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func captionEmoji(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard let item = captionState.emojis[id] else { return nil }
         return LoomAnimatedEmoji.make(item, size: size, tint: tint, context: context)
     }
@@ -298,7 +299,7 @@ extension StoryChromeView {
         let target = request.linkValue is TextViewFormattedDateData ? nil : request.linkValue
         let resolved = target.flatMap { interactions.resolveLink($0) }
         let title = target.map { interactions.localizeLinkCopy(interactions.makeLinkType(($0, request.linkText ?? ""))) }
-        let translation = resolved == nil ? (view.window as? Window).flatMap { interactions.translate?(request.text, $0) } : nil
+        let translation = resolved == nil ? (view.window as? HandlerWindow).flatMap { interactions.translate?(request.text, $0) } : nil
         let value = captionState.value
         let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
             if let resolved {

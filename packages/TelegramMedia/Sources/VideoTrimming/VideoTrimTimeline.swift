@@ -252,7 +252,7 @@ public final class VideoTrimTimeline {
         return { [weak self] in self?.observers[index]?[token] = nil }
     }
 
-    func applyThumbnails(_ images: [PlatformImage], width: CGFloat?, replacing: Bool) {
+    public func applyThumbnails(_ images: [PlatformImage], width: CGFloat? = nil, replacing: Bool = true) {
         let previous = thumbnails
         thumbnails = images
         if replacing || images.count != previous.count {

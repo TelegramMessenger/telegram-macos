@@ -76,7 +76,14 @@ do {
     loom_host_attend { client_main_queue_drain() }
     client_main_queue_watch { loom_host_signal() }
     app.start()
-    if options.opensSystemLinks { Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg") }
+    let openLinks = { if options.opensSystemLinks { Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg") } }
+    openLinks()
+    ClientServices.onPaste(app.paste)
+    ClientServices.arrived = {
+        openLinks()
+        app.followSystem()
+        ClientServices.onPaste(app.paste)
+    }
     ClientInstance.received = { links in
         links.forEach(app.visit)
         loom_host_activate()
@@ -89,6 +96,7 @@ do {
         }
     }
     let finished = try app.run()
+    ClientCallEngines.prepareToQuit()
     exit(finished ? 0 : 1)
 } catch {
     Log.warn("\(error)")

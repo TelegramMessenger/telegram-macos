@@ -2,7 +2,7 @@ import Colors
 import Foundation
 import InlineStickerLayer
 import LoomCore; import LoomUI
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import XCTest
 @testable import ChatDrawnRows
 @testable import ChatUI

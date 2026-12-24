@@ -1,5 +1,4 @@
 import AIAssistantUI
-import AppKit
 import AssistantStudio
 import AudioDecodeXPC
 import ChatHistoryModel
@@ -30,7 +29,6 @@ import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
 import PlatformServices
 
 enum TelegramLoomPlugins {
@@ -281,8 +279,8 @@ enum TelegramLoomPlugins {
         ChatPluginHooks.hasSidePanel = points.contains(.sidePanel) ? { context, peer in
             existing(context)?.hasSidePanel(pluginPeer(peer)) ?? false
         } : nil
-        ChatPluginHooks.toggleSidePanel = { context, peer, screen, id in
-            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: screen.view.interactionView(id: id, capturesSnapshot: false) ?? screen.view)
+        ChatPluginHooks.toggleSidePanel = { context, peer, view, id in
+            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: view.interactionView(id: id, capturesSnapshot: false) ?? view)
         }
         ChatPluginHooks.inputAccessory = points.contains(.chatInputAccessory) ? { context, peer, prefix in
             existing(context)?.interface.inputAccessory(for: pluginPeer(peer), prefix: prefix).map { (LoomViewSlot($0.view), $0.updatePrefix, $0.isActive, $0.close) }
@@ -348,7 +346,7 @@ enum TelegramLoomPlugins {
                     AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
                 ]
             )
-            return AIAssistantEmbeddedChat.contents(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
+            return AIAssistantEmbeddedChat.contents(context: context, window: window as? AssistantWindow ?? context.window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
         }
         LoomDeveloperHooks.dictatorState = {
             let service = AIAssistantService.shared
@@ -461,7 +459,7 @@ enum TelegramLoomPlugins {
         }
     }
 
-    static func setCurrentScreen(_ context: AccountContext, peer: PeerId?, screen: String, view: NSView? = nil) {
+    static func setCurrentScreen(_ context: AccountContext, peer: PeerId?, screen: String, view: PlatformHost? = nil) {
         guard let service = existing(context) else { return }
         service.runtime.setCurrentScreen(peer.map(pluginPeer), screen: screen)
         service.showContextOverlay(screen: screen, peer: peer.map(pluginPeer), view: view)
@@ -494,7 +492,7 @@ enum TelegramLoomPlugins {
         return placements
     }
 
-    static func setChatListOverlay(_ context: AccountContext, view: NSView) {
+    static func setChatListOverlay(_ context: AccountContext, view: PlatformHost) {
         guard let overlays = existing(context)?.interface.overlays else { return }
         if overlays.wants(.chatList) {
             overlays.attach(.chatList, to: view)
@@ -519,16 +517,12 @@ enum TelegramLoomPlugins {
 
     static let arrowKeys: [KeyboardKey] = [.UpArrow, .DownArrow, .LeftArrow, .RightArrow]
 
-    static func routeArrows(_ owner: NSObject, window: Window?, route: @escaping (NSEvent) -> Bool) {
-        guard let window else { return }
-        for key in arrowKeys {
-            window.set(handler: { event in (event as? NSEvent).map(route) == true ? .invoked : .rejected }, with: owner, for: key, priority: .high)
-        }
+    static func routeArrows(_ owner: AnyObject, window: HandlerWindow?, route: @escaping (PlatformInputEvent) -> Bool) {
+        for key in arrowKeys { window?.set(key, nil, with: owner, priority: .high) { route($0) ? .invoked : .rejected } }
     }
 
-    static func stopRoutingArrows(_ owner: NSObject, window: Window?) {
-        guard let window else { return }
-        for key in arrowKeys { window.remove(object: owner, for: key) }
+    static func stopRoutingArrows(_ owner: AnyObject, window: HandlerWindow?) {
+        for key in arrowKeys { window?.remove(key, of: owner) }
     }
 
     static func keepsPluginPage(_ navigation: LoomNavigationHost) -> Bool {
@@ -1121,7 +1115,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     }
     #endif
 
-    func showContextOverlay(screen: String, peer: LoomPluginPeer?, view: NSView?) {
+    func showContextOverlay(screen: String, peer: LoomPluginPeer?, view: PlatformHost?) {
         let target: LoomPluginOverlayTarget? = screen == "chat" ? .chat : (screen == "profile" ? .profile : nil)
         interface.overlays.showContext(target, peer: peer, in: view)
     }
@@ -1130,7 +1124,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         !runtime.contributions(.sidePanel(peer)).isEmpty
     }
 
-    func toggleSidePanel(_ peer: LoomPluginPeer, anchor: NSView) {
+    func toggleSidePanel(_ peer: LoomPluginPeer, anchor: PlatformHost) {
         let context = LoomPluginContext.sidePanel(peer)
         let contributions = runtime.contributions(context)
         let rows = menuRows(contributions)
@@ -1145,7 +1139,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             interface.present(item, context: context)
             return
         }
-        guard let event = Platform.current.input.nativeEvent, !items.isEmpty else { return }
+        guard let event = Platform.current.input.currentEvent, !items.isEmpty else { return }
         LoomMenuHost.show("plugin.contributions.menu", bundle: LoomPluginInterface.settingsBundle, data: .list(contributions.map { .string($0.title) }), event: event, for: anchor) { [weak self] _, args in
             guard let index = args.first?.asInt, contributions.indices.contains(index) else { return }
             self?.interface.present(contributions[index], context: context)
@@ -1431,22 +1425,6 @@ final class PluginMount: LoomScreenLibrary {
         default: break
         }
     }
-}
-
-final class TelegramLoomPluginDockPane: LoomSplitPane {
-    let splitPaneSlot: LoomSplitSlot
-    private let dismiss: () -> Void
-
-    init(_ view: NSView, dismiss: @escaping () -> Void) {
-        let holder = NSView(frame: view.frame)
-        view.frame = holder.bounds
-        view.autoresizingMask = [.width, .height]
-        holder.addSubview(view)
-        splitPaneSlot = LoomSplitSlot(holder)
-        self.dismiss = dismiss
-    }
-
-    func splitPaneDismissOverlay() { dismiss() }
 }
 
 private final class TelegramStudioPresenter: AssistantStudioPresenter {

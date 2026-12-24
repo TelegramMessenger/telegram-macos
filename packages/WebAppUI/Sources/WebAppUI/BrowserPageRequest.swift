@@ -1,10 +1,10 @@
+import PlatformServices
 import SwiftSignalKit
-import LoomAppKit
 
-class BrowserPageRequest<Phase: Equatable>: BrowserRequestState<Phase, Window> {
+class BrowserPageRequest<Phase: Equatable>: BrowserRequestState<Phase, PlatformWindow> {
     private let disposable: MetaDisposable
 
-    init(window: Window, canPresent: @escaping () -> Bool,
+    init(window: PlatformWindow, canPresent: @escaping () -> Bool,
          phase: Phase, terminalPhase: Phase, recheckAfterPresentation: Bool = true) {
         let subscription = MetaDisposable()
         self.disposable = subscription

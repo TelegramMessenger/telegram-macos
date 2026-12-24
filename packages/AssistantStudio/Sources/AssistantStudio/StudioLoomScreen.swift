@@ -1,5 +1,5 @@
 import PlatformServices
-import Foundation
+import Foundation; import LoomCore
 @_spi(LoomTools) import LoomUI
 
 final class StudioFileImages: LoomImageSource {
@@ -12,7 +12,7 @@ final class StudioFileImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { StudioFileImagesPolicy.handles(name) }
 
-    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let file = StudioFileImagesPolicy.resolvedPNGURL(for: name, in: directory) else {
             update(nil, false)
             return nil
@@ -28,7 +28,7 @@ final class StudioFileImages: LoomImageSource {
         return nil
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         loadImage(name, size: size, scale: scale, update: update)
     }
 }

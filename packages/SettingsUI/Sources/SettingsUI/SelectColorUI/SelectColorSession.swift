@@ -4,7 +4,7 @@ import ColorPalette
 import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import SettingsState
 import LoomTelegramAPI
@@ -1044,7 +1044,7 @@ private final class SelectColorPreviewControl: LoomHostedControl {
 
     init(session: SelectColorSession) {
         self.session = session
-        super.init(View())
+        super.init(LoomHostView())
     }
 
     override func update(_ element: Element, theme loomTheme: LoomTheme, animated: Bool) {

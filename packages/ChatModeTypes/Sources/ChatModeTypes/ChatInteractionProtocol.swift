@@ -1,4 +1,4 @@
-import InputView
+import ChatInputText
 import SwiftSignalKit
 import TelegramCore
 import Postbox

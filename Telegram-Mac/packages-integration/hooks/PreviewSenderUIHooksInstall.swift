@@ -1,14 +1,13 @@
+import PlatformServices
 import ChatCore
-import Cocoa
+import Foundation
 import AppAnalytics
 import TelegramHelpers
 import ChatHistoryModel
 import InputDataUI
 import InputView
 import InputTextView
-import LoomAppKit
 import LoomUI
-import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -128,7 +127,7 @@ final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
                 })
             }
         }
-        let inset = NSMakePoint(floor((control.bounds.width - entertainment.frame.width) / 2) - 7, 0)
+        let inset = CGPoint(x: floor((control.bounds.width - entertainment.frame.width) / 2) - 7, y: 0)
         LoomPopovers.show(entertainment, for: control, inset: inset, isStatic: true)
     }
 
@@ -223,13 +222,13 @@ extension ChatDocumentPasteCoordinator: @retroactive PreviewSenderDocumentPasteC
 extension ChatMediaLayoutParameters: @retroactive PreviewSenderMediaParametersHost {}
 
 extension ChatLoomAttachmentPreview: @retroactive PreviewSenderMediaContentViewHost {
-    public func update(with media: Media, size: NSSize, parameters: (any PreviewSenderMediaParametersHost)?) {
+    public func update(with media: Media, size: CGSize, parameters: (any PreviewSenderMediaParametersHost)?) {
         update(media: media, size: size, parameters: parameters as? ChatMediaLayoutParameters)
     }
 }
 
 extension GroupedLayout: @retroactive PreviewSenderGroupedLayoutHost {
-    public func measure(_ size: NSSize, preview: Bool) {
+    public func measure(_ size: CGSize, preview: Bool) {
         measure(size, spacing: 4, preview: preview)
     }
 }
@@ -298,25 +297,18 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
     }
 
     func clearChatInputAndEffect() {
+        chatInteraction.setSendWindowText { [weak contextChatInteraction] in contextChatInteraction?.presentation.effectiveInput }
         chatInteraction.update {
-            $0.updatedInterfaceState {
-                $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil)
-            }
+            $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil) }
         }
     }
 
     func restoreChatInputAndEffect(_ input: ChatTextInputState?) {
         let effect = contextChatInteraction.presentation.interfaceState.messageEffect
         chatInteraction.update {
-            $0.updatedInterfaceState { state in
-                var state = state
-                if let input {
-                    state = state.withUpdatedInputState(input)
-                }
-                state = state.withUpdatedMessageEffect(effect)
-                return state
-            }
+            $0.updatedInterfaceState { (input.map($0.withUpdatedInputState) ?? $0).withUpdatedMessageEffect(effect) }
         }
+        chatInteraction.setSendWindowText { nil }
     }
 
     func setChatEffectiveInput(_ input: ChatTextInputState) {
@@ -416,7 +408,7 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
         contextQuery.cancel()
     }
 
-    func launchMediaSendFlight(view: LoomView, rect: NSRect) {
+    func launchMediaSendFlight(view: LoomView, rect: CGRect) {
         if let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: view.layer, isOwnLayer: true, capture: view.snapshotBitmap(in: rect)?.cgImage) {
             chatInteraction.mediaSendFlight?.launch(source)
         }
@@ -424,11 +416,13 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
 
     func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: PreviewSenderSchedule?) {
         let schedule = atDate.map { ChatInteraction.Schedule(date: $0.date, repeatPeriod: $0.repeatPeriod) }
+        chatInteraction.setSendWindowText { nil }
         chatInteraction.sendAppFile(file, silent, nil, false, nil, caption, schedule)
     }
 
     func sendMessageObserved(silent: Bool, atDate: PreviewSenderSchedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int) {
         let schedule = atDate.map { ChatInteraction.Schedule(date: $0.date, repeatPeriod: $0.repeatPeriod) }
+        chatInteraction.setSendWindowText { nil }
         chatInteraction.sendMessageObserved(silent, schedule, effect, submission: submission, part: part)
     }
 
@@ -475,8 +469,8 @@ func installPreviewSenderChatHooks() {
         let w_width = width + 20
         let aboveText = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, presentation: resolvedTheme, openPremium: openPremium)
 
-        let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveText.frame.height + 4)
-        let panel = MenuPanelWindow(popup: rect)
+        let rect = CGRect(x: 0, y: 0, width: w_width, height: 40 + 20 + aboveText.frame.height + 4)
+        let panel = popupPanel(rect)
 
         let reveal: (StickerFrameSource) -> Void = { view in
             ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map { .init(source: $0.source, style: $0.type) }, react: { sticker, fromRect in
@@ -493,8 +487,7 @@ func installPreviewSenderChatHooks() {
                 updateEffect(fileId, fromRect)
             }
         }, revealReactions: reveal, aboveText: aboveText)
-        panel.contentView?.addSubview(reactionsView)
-        panel.contentView?.wantsLayer = true
+        panel.contentHost?.attachSlot(reactionsView, below: nil)
         reactionsView.autoresizingMask = [.width, .height]
         return panel
     }

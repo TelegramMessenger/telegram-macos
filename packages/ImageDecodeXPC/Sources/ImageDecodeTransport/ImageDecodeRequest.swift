@@ -1,6 +1,7 @@
 import Foundation
-import BoundedMemory
+#if canImport(IOSurface)
 import IsolatedBulk
+#endif
 import PlatformServices
 
 public struct ImageDecodeRequest {
@@ -24,8 +25,8 @@ public struct ImageDecodeRequest {
     }
 
     public init?(_ message: IsolatedMessage) {
-        guard let parts = IsolatedBulkMessage(message), parts.surface == nil, (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
-              let source = parts.carrier.map({ BMSurfaceCreateReadOnlyBytes($0, parts.count) as Data? }) ?? parts.copyBytes() else { return nil }
+        guard let parts = IsolatedBulkMessage(message), Self.hasOnlyBytes(parts), (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
+              let source = Self.source(of: parts) else { return nil }
         self.init(parts, source: source)
     }
 
@@ -40,7 +41,7 @@ public struct ImageDecodeRequest {
     }
 
     static func accepts(_ message: IsolatedMessage) -> Bool {
-        guard let parts = IsolatedBulkMessage(message), parts.surface == nil else { return false }
+        guard let parts = IsolatedBulkMessage(message), hasOnlyBytes(parts) else { return false }
         return (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count)
     }
 

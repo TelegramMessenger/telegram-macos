@@ -1,12 +1,13 @@
 import Foundation
-import LoomAppKit
+import Colors
+import InputDataUI
 import SceneSimulation
 import Strings
 import PlatformServices; import FoundationUtils
 import LoomUI
 
 public final class InteractiveDiamondView {
-    public let mount: LoomLayerMount
+    public let mount: LayerMount
     public var slot: LoomLayerSlot { mount.slot }
     private var resignation: NSObjectProtocol?
     private var displayOptionsObservation: PlatformObservation?
@@ -61,7 +62,7 @@ public final class InteractiveDiamondView {
     private var metricsScale: CGFloat = 0.0
     private var expansionStyle: ExpansionStyle = .centered
     private var expandedCenter: CGPoint?
-    private var refractionSource: LoomTextureRegion?
+    private var refractionSource: TextureRegion?
     private var animationMode: AnimationMode = .continuous
     private var expansion: Expansion?
     private var grip: CGFloat = 0.0
@@ -119,7 +120,7 @@ public final class InteractiveDiamondView {
     }
 
     public init(frame frameRect: CGRect) {
-        mount = LoomLayerMount(layer: diamondLayer, frame: frameRect)
+        mount = layerMount(diamondLayer, frame: frameRect)
         slot.onMove = { [weak self] changed in
             if changed { self?.viewDidMoveToWindow() }
         }
@@ -449,7 +450,7 @@ public final class InteractiveDiamondView {
         self.diamondLayer.endReceivingTransfer()
     }
 
-    public func updateRefractionSource(_ source: LoomTextureRegion?) {
+    public func updateRefractionSource(_ source: TextureRegion?) {
         guard self.refractionSource != source else { return }
         self.refractionSource = source
         self.updateRefractionPosition()

@@ -42,7 +42,7 @@ private final class ParticipantPhotoLayer: LoomLayerProvider {
 
     deinit { fetch.dispose() }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         imageLayer.layer.frame = size.bounds
         videoSurface?.layer.frame = size.bounds
         videoSurface?.bounds = size.bounds

@@ -25,7 +25,6 @@ import "./wallet.details-table.loom"
 import "./wallet.amount.hero.loom"
 
 state mode = "intro"
-state appearance = ["dark": false] from app.theme()
 state platform = ["arch": "arm64"] from app.info()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state amount = nil
@@ -66,7 +65,7 @@ on amountDiamond() { walletAmount.replayDiamond() }
 
 ScrollPage(role: "card") {
     VStack(spacing: 18, alignment: .center) {
-        InfoDiamond(side: 110, square: platform?.arch == "x86_64", dark: appearance.dark, mediaId: "staking_diamond")
+        InfoDiamond(side: 110, square: platform?.arch == "x86_64", mediaId: "staking_diamond")
         if mode == "withdrawal" && amount != nil {
             let fiat = stakingFiat(amount)
             let hero = walletAmountHero(["amount": str(amount), "direction": "incoming", "fiat": fiat, "showsHero": false, "gramDigits": 2, "decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "scale": backingScale], 360, [l10n("Wallet.TransactionAmountRowItem.Gram")], nil)

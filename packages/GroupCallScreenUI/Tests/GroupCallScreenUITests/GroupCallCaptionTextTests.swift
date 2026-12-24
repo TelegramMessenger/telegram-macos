@@ -12,9 +12,9 @@ final class GroupCallCaptionTextTests: XCTestCase {
             .record(["speaker": .int(102), "text": .string("Let’s start")]),
         ])
         for status: CallCaptionsState.Status in [.off, .preparing, .downloading(0.49), .unavailable, .failed, .active] {
-            XCTAssertEqual(GroupCallFacts.captionRecords(CallCaptionsState(status: status, lines: [latest, other])), lines)
+            XCTAssertEqual(GroupCallLoomSession.captionRecords(CallCaptionsState(status: status, lines: [latest, other])), lines)
         }
-        XCTAssertEqual(GroupCallFacts.captionStatus(CallCaptionsState(status: .active, lines: [])), "active")
-        XCTAssertEqual(GroupCallFacts.captionStatus(CallCaptionsState(status: .off, lines: [latest])), "off")
+        XCTAssertEqual(GroupCallLoomSession.captionStatus(CallCaptionsState(status: .active, lines: [])), "active")
+        XCTAssertEqual(GroupCallLoomSession.captionStatus(CallCaptionsState(status: .off, lines: [latest])), "off")
     }
 }

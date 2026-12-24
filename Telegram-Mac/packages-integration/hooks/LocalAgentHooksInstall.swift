@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import ImageCanvasUI
 import Cocoa
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomAppKit; import Colors
 import TelegramCallsCore
 import GroupCallScreenUI
 import Postbox
@@ -317,7 +317,7 @@ private func localAgentLoomApplied(_ context: any AccountContextProtocol, _ chan
 
 private func localAgentQRCode(_ link: String) -> Signal<Data?, NoError> {
     let image = QRCode.image(link, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: theme.icons[.login_qr_cap], side: 768, scale: 1)
-    return .single(image.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) })
+    return .single(image.flatMap { Platform.current.pngData($0) })
 }
 
 private func localAgentActiveDownloads(_ context: any AccountContextProtocol) -> Signal<[LocalAgentActiveDownloadEntry], NoError> {
@@ -645,9 +645,9 @@ private func localAgentScreenshot(_ context: AccountContext, includeAssistant: B
                 return rep.cgImage
             }
             restore()
-            var data = image.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+            var data = image.flatMap { Platform.current.pngData($0) }
             if let png = data, png.count > 8 * 1024 * 1024, let image {
-                data = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.85])
+                data = Platform.current.jpegData(image, quality: 0.85, preservingColorProfile: true)
             }
             subscriber.putNext(data)
             subscriber.putCompletion()
@@ -783,7 +783,7 @@ private func localAgentRecognizeText(_ context: AccountContext, messageId: Messa
             return ActionDisposable { fetch.dispose(); data.dispose() }
         }
         return (loaded |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))) |> mapToSignal { path -> Signal<LocalAgentRecognition?, NoError> in
-            guard let imageData = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(imageData as CFData, nil), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else { return .single(nil) }
+            guard let imageData = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(imageData), let cgImage = remoteImageSourceCreateImageAtIndex(source, 0, nil) else { return .single(nil) }
             let recognized: Signal<TextRecognizing.Result?, NoError> = (TextRecognizing.recognize(cgImage, postbox: context.account.postbox, stableId: image.imageId, failsWhenUnavailable: true) |> map(Optional.init)) |> `catch` { _ in .single(nil) }
             return recognized |> mapToSignal { result -> Signal<LocalAgentRecognition?, NoError> in
                 guard let result else { return .single(nil) }
@@ -1461,7 +1461,7 @@ private func runAIAssistantSelfTest(context: AccountContext) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 func chatsButton(in view: NSView) -> (any NSAccessibilityProtocol)? {
                     guard !view.isHiddenOrHasHiddenAncestor else { return nil }
-                    if view is LoomView, view.identifier?.rawValue == "chat.header.stack" {
+                    if view is LoomView, view.identifier?.rawValue == "chat.screen" {
                         return view.accessibilityChildren()?.compactMap { $0 as? any NSAccessibilityProtocol }.first {
                             $0.accessibilityLabel() == "Chats"
                         }
@@ -1914,7 +1914,7 @@ func installAIAssistantHooks() {
             case let .message(message, chat): return AIFloatingPeerDropMatch(item: .message(message, chat: chat), rect: target.rect, cornerRadius: target.cornerRadius)
             }
         }
-        if let window = window as? Window, let target = NewsHomeFeeds.dropTarget(in: window, atWindowPoint: point) {
+        if let target = NewsHomeFeeds.dropTarget(in: window, atWindowPoint: point) {
             return AIFloatingPeerDropMatch(item: .message(target.message, chat: target.chat), rect: target.rect, cornerRadius: 10)
         }
         return nil

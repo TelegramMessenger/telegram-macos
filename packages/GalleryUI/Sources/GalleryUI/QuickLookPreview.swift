@@ -5,7 +5,7 @@ import LockdownMode
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import LoomUI; import LoomAppKit; import PlatformServices
+import LoomUI; import LoomCore; import LoomSignalBridge; import PlatformServices
 import Foundation
 import InAppSettings
 import TelegramTheme

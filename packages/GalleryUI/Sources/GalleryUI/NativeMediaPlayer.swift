@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
@@ -18,12 +17,12 @@ func galleryBufferingStatus(postbox: Postbox, reference: FileMediaReference) -> 
         |> deliverOnMainQueue
 }
 
-final class NativeMediaPlayer : View, UniversalVideoContentView {
+final class NativeMediaPlayer: UniversalVideoContentView {
     var duration: Double {
         return reference.media.duration ?? 0
     }
     
-    private let mediaPlayerView: MediaPlayerView = MediaPlayerView()
+    let view = MediaPlayerView()
     private let mediaPlayer: MediaPlayer
     private let postbox: Postbox
     private let reference: FileMediaReference
@@ -32,22 +31,9 @@ final class NativeMediaPlayer : View, UniversalVideoContentView {
         self.postbox = postbox
         self.reference = reference
         mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
-        super.init()
-        
-        mediaPlayer.attachPlayerView(mediaPlayerView)
-        
-        addSubview(mediaPlayerView)
+        mediaPlayer.attachPlayerView(view)
     }
 
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-    
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    
     var status: Signal<MediaPlayerStatus, NoError> {
         return mediaPlayer.status
     }
@@ -56,15 +42,6 @@ final class NativeMediaPlayer : View, UniversalVideoContentView {
         galleryBufferingStatus(postbox: postbox, reference: reference)
     }
 
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: mediaPlayerView, frame: size.bounds)
-    }
-    
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.bounds.size, transition: .immediate)
-    }
-    
     func play() {
         mediaPlayer.play()
     }
@@ -95,9 +72,5 @@ final class NativeMediaPlayer : View, UniversalVideoContentView {
     
     func setVolume(_ value: Float) {
         self.mediaPlayer.setVolume(value)
-    }
-    
-    func setVideoLayerGravity(_ gravity: VideoGravity) {
-        self.mediaPlayerView.setVideoGravity(gravity)
     }
 }

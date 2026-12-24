@@ -13,6 +13,13 @@ test "the avatar opens the profile" {
     expectCall("navigate.peer", args: ["3"], count: 1)
 }
 
+test "Tab skips the avatar that opens the same profile as its row" {
+    focus("1")
+    key("tab")
+    key("space")
+    expectCall("navigate.peer", args: ["1"], count: 0)
+}
+
 test "a search with no matches shows the search notice" {
     scenario("searchEmpty")
     expect(element("search-empty").exists)

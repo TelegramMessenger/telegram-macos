@@ -2,8 +2,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import LoomCore
-import LoomAppKit
-import TelegramVoip
+import Foundation; import LoomUI; import PlatformServices
 import TelegramCallsCore
 import TelegramUtils
 import TelegramContext
@@ -15,7 +14,7 @@ public func phoneCall(context: any AccountContextProtocol, peerId: PeerId, ignor
     phoneCall(account: context.account, sharedContext: context.sharedContext, window: context.window, peerId: peerId, ignoreSame: ignoreSame, isVideo: isVideo)
 }
 
-func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: Window?, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
     let alertWindow = window ?? CallsCoreHooks.shared.activeWindow()
     let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
     let isVideoPossible = account.postbox.transaction { transaction -> Bool in
@@ -70,7 +69,7 @@ public func makeNewCallConfirmation(accountContext: any AccountContextProtocol, 
     makeNewCallConfirmation(sharedContext: accountContext.sharedContext, account: accountContext.account, window: accountContext.window, newPeerId: newPeerId, newCallType: newCallType, ignoreSame: ignoreSame)
 }
 
-func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: Window?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
+func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: PlatformWindow?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
     guard sharedContext.hasActiveCall else { return .single(true) }
     let (currentPeerId, currentAccount, currentCallType): (PeerId?, Account, CallConfirmationType)
     if let session = PhoneCallUIHooks.shared.getCrossAccountCallSession(sharedContext) {

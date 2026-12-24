@@ -1,9 +1,8 @@
 import XCTest
 import AppKit
-import InputTextView
+@testable import InputTextView
 import LoomCore
 import LoomUI
-import TGModernGrowingTextView
 import LoomAppKit; import FoundationUtils; import Colors
 
 final class LoomSecretInputAgentScreenTests: XCTestCase {
@@ -25,10 +24,10 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         control.view.frame = NSRect(x: 10, y: 10, width: 300, height: 40)
         root.addSubview(control.view)
-        let growing = try XCTUnwrap(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first)
-        growing.frame = control.view.bounds
+        let growing = try XCTUnwrap(control.native as? LoomPlainInputField)
+        growing.editor.surface.frame = control.view.bounds
         control.setSecretText(secret)
-        growing.inputView.string = secret
+        growing.write(secret, movesCaretToEnd: false)
         return LoomScreenReport.visibleTexts(in: root)
     }
 
@@ -46,10 +45,10 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
         let frame = NSRect(x: 10, y: 10, width: 290, height: 34)
         control.view.frame = control.frame(for: frame)
         window.contentView?.addSubview(control.view)
-        let original = try XCTUnwrap(control.responder as? NSTextView)
+        let original = try XCTUnwrap(control.responder as? LoomView)
         control.setSecretText(secret)
         XCTAssertTrue(window.makeFirstResponder(original))
-        original.setSelectedRange(NSRange(location: 2, length: 3))
+        control.native?.selection = NSRange(location: 2, length: 3)
 
         let props = [Prop(.secretField, .constant("proxy.secret")), Prop(.secure, .constant(.bool(true)))]
         let runtime = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: props)]))
@@ -62,10 +61,10 @@ final class LoomSecretInputAgentScreenTests: XCTestCase {
         let revealed = LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: Array(props.prefix(1)))]))
         control.update(revealed.root, theme: .light, animated: false)
         control.view.frame = control.frame(for: frame)
-        let editor = try XCTUnwrap(control.responder as? NSTextView)
+        let editor = try XCTUnwrap(control.responder as? LoomView)
         XCTAssertIdentical(window.firstResponder, editor)
-        XCTAssertEqual(editor.string, secret)
-        XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 3))
+        XCTAssertEqual(control.native?.text, secret)
+        XCTAssertEqual(control.native?.selection, NSRange(location: 2, length: 3))
         XCTAssertFalse(LoomScreenReport.visibleTexts(in: try XCTUnwrap(window.contentView)).contains(secret))
     }
 

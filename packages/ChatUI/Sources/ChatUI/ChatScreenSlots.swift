@@ -16,6 +16,7 @@ enum ChatScreenSlot: String, CaseIterable {
 
 enum ChatScreenPlacement: String {
     case fill
+    case plugin
     case selector
 }
 
@@ -73,6 +74,11 @@ final class ChatScreenSlots {
         guard let rootView, control.view.superview !== rootView else { return }
         insert(control, slot: slot, placement: placement, below: below, relativeTo: other)
         control.view.nextResponder = rootView
+    }
+
+    func show(_ control: LoomNativeControl?, slot: ChatScreenSlot, as placement: ChatScreenPlacement) {
+        if let previous = members[slot]?.first(where: { $0.placement == placement }) { unmount(previous.control, animated: control == nil) }
+        if let control { mount(control, slot: slot, placement: placement) }
     }
 
     func unmount(_ control: LoomNativeControl, animated: Bool) {

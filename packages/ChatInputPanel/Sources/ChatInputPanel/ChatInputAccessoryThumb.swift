@@ -1,3 +1,4 @@
+import LoomCore
 import ChatHistoryModel
 import Foundation
 import LoomUI
@@ -39,7 +40,7 @@ final class ChatInputAccessoryThumbs {
         name = next
     }
 
-    func load(_ name: String, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func load(_ name: String, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard self.name == name, let model, Self.key(model) == name else { update(nil, true); return nil }
         let signal: Signal<ImageDataTransformation, NoError>
         let arguments: TransformImageArguments

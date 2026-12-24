@@ -2,6 +2,7 @@ import Foundation
 import Network
 import XCTest
 @testable import LoomPlugins
+@testable import LoomPluginsCore
 
 @available(macOS 10.15, *)
 final class LocalWebSocketServer {

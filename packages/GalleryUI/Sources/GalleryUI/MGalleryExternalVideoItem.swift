@@ -1,6 +1,5 @@
 import TelegramCore
 import TelegramMedia
-import ObjcUtils
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
@@ -19,15 +18,13 @@ class MGalleryExternalVideoItem: MGalleryItem {
     private var isPausedGlobalPlayer = false
 
     override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
-        var startTime: TimeInterval = 0
         guard case let .Loaded(content) = entry.webpage!.content else {
             fatalError("content for external video not found")
         }
         self.content = content
-        _ = ObjcUtils._youtubeVideoId(fromText: content.embedUrl, originalUrl: content.url, startTime: &startTime)
         self.mediaImage = content.image!
         super.init(context, entry, pagerSize)
-        self.startTime = startTime
+        startTime = youtubeStartTime(embedLink: content.embedUrl ?? "", originalLink: content.url)
 
         let loaded = path.get() |> distinctUntilChanged |> deliverOnMainQueue |> beforeNext { [weak self] path in
             guard let self, let player = self.player else { return }

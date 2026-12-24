@@ -138,11 +138,11 @@ component LanguageRow(row, picked, checked) {
                 HStack(spacing: 5) {
                     Label(text: model.rowTitle(row, picked), role: .row).lineLimit(1)
                     if model.hasVariants(row) { TranscriptionGlyph(kind: .variants) }
-                }.id("name." + row.language).onTap { emit("tapLanguage", row.language, "name") }
+                }.id("name." + row.language).onTap { emit("tapLanguage", row.language, "name") }.focusable(model.rowTap("name", row) != "toggle")
                 HStack(spacing: 4) {
                     StatusGlyph(glyph: model.statusGlyph(row))
                     Label(text: model.statusText(row), role: .secondary).lineLimit(1)
-                }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }
+                }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }.focusable(model.rowTap("status", row) != "toggle")
             }
         }
         if row.state == "downloading" {

@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 import Postbox
@@ -80,38 +80,15 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
             |> then(account.postbox.loadedPeerWithId(session.peerId) |> map(Optional.init) |> deliverOnMainQueue)
         let accountCount = session.sharedContext.activeAccounts |> map { $0.accounts.count } |> distinctUntilChanged
         let accountPeer = account.postbox.loadedPeerWithId(account.peerId) |> map(Optional.init)
-        let facts = combineLatest(queue: .mainQueue(), session.state, peer, accountPeer, accountCount) |> map { callFacts($0, peer: $1, account: $2, accountCount: $3) }
+        let facts = combineLatest(queue: .mainQueue(), session.state, peer, accountPeer, accountCount) |> map {
+            callBarFacts($0, title: $1?.displayTitle, accountName: $2?.compactDisplayTitle, accountUsername: $2?.addressName, accountCount: $3)
+        }
         return Binding(
             facts: facts, audioLevel: session.audioLevel, canBeRemoved: session.canBeRemoved, isFlat: session.sharedContext.isLite(.blur),
             open: { [weak session] in if let session { showCallWindow(session) } },
             mute: { [weak session] in session?.toggleMute() },
             leave: { [weak session] in session?.hangUpCurrentCall() }
         )
-    }
-
-    static func callFacts(_ state: CallState, peer: Peer?, account: Peer?, accountCount: Int) -> LoomRecord {
-        var facts: LoomRecord = [
-            "chatTitle": peer.map { .string($0.displayTitle) } ?? .null,
-            "accountCount": .int(accountCount),
-            "accountUsername": account?.addressName.map(Value.string) ?? .null,
-            "accountName": account.map { .string($0.compactDisplayTitle) } ?? .null,
-            "muted": .bool(state.isMuted),
-        ]
-        switch state.state {
-        case .waiting: facts["phase"] = "waiting"
-        case .ringing: facts["phase"] = "ringing"
-        case let .requesting(reached): (facts["phase"], facts["reached"]) = ("requesting", .bool(reached))
-        case .connecting: facts["phase"] = "connecting"
-        case let .active(start, _, _): (facts["phase"], facts["start"]) = ("active", .double(start + kCFAbsoluteTimeIntervalSince1970))
-        case .reconnecting: facts["phase"] = "reconnecting"
-        case .terminating: facts["phase"] = "terminating"
-        case let .terminated(_, reason, _):
-            facts["phase"] = "terminated"
-            facts["canRecall"] = .bool(reason?.recall == true)
-            if case .ended(.busy)? = reason { facts["reason"] = "busy" }
-            if case .error? = reason { facts["reason"] = "error" }
-        }
-        return facts
     }
 
     private func windowChanged(attached: Bool) {

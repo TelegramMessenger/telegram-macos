@@ -11,8 +11,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public protocol ShareSelectCallbackObject: ShareObject {}
-
 public protocol ShareAutoDeletionPicker: AnyObject { var autoDeletionTimeout: Int32 { get } }
 
 public protocol ShareObjectPrefill: AnyObject {

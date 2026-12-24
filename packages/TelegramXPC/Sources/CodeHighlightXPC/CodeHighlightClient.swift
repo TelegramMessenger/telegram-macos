@@ -26,7 +26,8 @@ public final class CodeHighlightClient {
     private let service: () -> IsolatedService
     private let cachesResults: Bool
     private let cacheLock = NSLock()
-    private var cache: [String: (spans: [CodeHighlightSpan], cost: Int, accessed: TimeInterval)] = [:]
+    private var cache: [String: (spans: [CodeHighlightSpan], cost: Int, accessed: TimeInterval, order: UInt64)] = [:]
+    private var cacheSequence: UInt64 = 0
     private var cacheBytes = 0
     private var cacheExpiryTimer: DispatchSourceTimer?
     private var failurePolicy = CodeHighlightFailurePolicy()
@@ -121,7 +122,8 @@ public final class CodeHighlightClient {
             cache.removeValue(forKey: key)
             return nil
         }
-        cache[key] = (value.spans, value.cost, now)
+        cacheSequence &+= 1
+        cache[key] = (value.spans, value.cost, now, cacheSequence)
         return value.spans
     }
 
@@ -131,10 +133,11 @@ public final class CodeHighlightClient {
         let now = ProcessInfo.processInfo.systemUptime
         let cost = spans.count * MemoryLayout<CodeHighlightSpan>.stride + key.utf8.count + 128
         cacheBytes -= cache[key]?.cost ?? 0
-        cache[key] = (spans, cost, now)
+        cacheSequence &+= 1
+        cache[key] = (spans, cost, now, cacheSequence)
         cacheBytes += cost
         while cacheBytes > cacheLimitBytes {
-            guard let oldest = cache.min(by: { $0.value.accessed < $1.value.accessed })?.key else { break }
+            guard let oldest = cache.min(by: { $0.value.order < $1.value.order })?.key else { break }
             cacheBytes -= cache.removeValue(forKey: oldest)!.cost
         }
         let needsTimer = !cache.isEmpty && cacheExpiryTimer == nil

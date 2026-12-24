@@ -1,12 +1,11 @@
-import Foundation
-import LoomAppKit
+import Foundation; import LoomCore; import PlatformServices
 
 public enum EditedImageExportResult: Equatable {
     case success(URL)
     case failure
 }
 
-func editImageExportToTemp(_ image: CGImage, directory: URL = URL(fileURLWithPath: NSTemporaryDirectory())) -> URL? {
+func editImageExportToTemp(_ image: LoomPixelImage, directory: URL = URL(fileURLWithPath: NSTemporaryDirectory())) -> URL? {
     let isFloat = image.bitmapInfo.contains(.floatComponents)
     let url = directory.appendingPathComponent("tg_image_\(UUID().uuidString).\(isFloat ? "tiff" : "jpeg")")
     guard let data = isFloat ? Platform.current.tiffData(image) : Platform.current.jpegData(image, quality: 0.83),

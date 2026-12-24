@@ -1,9 +1,8 @@
-import Cocoa
+import Foundation; import LoomCore; import PlatformServices
 import TelegramMedia
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
 import TelegramCore
 import TelegramCoreBackend
 import TelegramContext
@@ -111,7 +110,7 @@ final class AppEmojiPicker {
         analyticsScreen: AnalyticsScreen? = nil,
         analyticsContext: AnalyticsContext? = nil,
         sendEmoji: ((String, CGRect?) -> Void)? = nil,
-        sendAnimatedEmoji: ((StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void)? = nil
+        sendAnimatedEmoji: ((StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, CGRect?) -> Void)? = nil
     ) {
         panel = EmojiesPanel()
         guard let controller = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(mode.rawValue), "ignorePremium": .bool(ignorePremium), "glass": .bool(glass), "glassSurface": .bool(glassSurface)], native: ["panel": panel, "presentation": presentation as Any, "staticEmojiFilter": staticEmojiFilter as Any]) as? LoomScreenController else {
@@ -188,7 +187,7 @@ func installLoomScreens() {
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
             AIAssistantWidgetHooks.install(aiWidgetHooks)
         },
-        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, LoomAlertsBackend.install, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
+        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }
@@ -201,7 +200,7 @@ private enum AppActionHandlers {
         openChatWithLockdown(context, peerId: input.0, analyticsContext: origin, additional: true)
     }
 
-    static func shareLinkInWindow(_ context: any AccountContextProtocol, _ input: (String, Window)) {
+    static func shareLinkInWindow(_ context: any AccountContextProtocol, _ input: (String, PlatformWindow)) {
         LoomScreens.present("share.modal", context: context, state: ["link": .string(input.0)], window: input.1)
     }
 
@@ -229,7 +228,7 @@ private enum AppActionHandlers {
         Telegram.downloadAndApplyCloudTheme(context: context as! AccountContext, theme: input.0, palette: input.1, install: input.2)
     }
 
-    static func showTranslateModal(_ context: AccountContext, _ input: (String?, String, String, Window)) {
+    static func showTranslateModal(_ context: AccountContext, _ input: (String?, String, String, PlatformWindow)) {
         LoomScreens.present("translate.modal", context: context, state: ["from": .string(input.0 ?? ""), "toLang": .string(input.1), "text": .string(input.2), "standalone": true], window: input.3)
     }
 
@@ -444,7 +443,7 @@ private func installStarsAppActions() {
 private func installEntertainmentAppActions() {
     AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
     AppActions.register(.entertainmentCurrentChatInteraction) { context, _ in ChatController.binding(context.bindings.rootNavigation().controller)?.chatInteraction }
-    AppActions.register(.entertainmentMakeStickerImage) { presentStickerImageEditor(context: $0, window: $1.0, analyticsContext: $1.1, journey: $1.2, doneMenu: $1.3, completion: $1.4) }
+    AppActions.register(.entertainmentMakeStickerImage) { presentStickerImageEditor(context: $0, window: $1.0 as? HandlerWindow ?? $0.window, analyticsContext: $1.1, journey: $1.2, doneMenu: $1.3, completion: $1.4) }
     AppActions.register(.entertainmentDiceEmojies) { context, source in
         switch source {
         case .statusSmall: return context.diceCache.emojies_status_small
@@ -580,7 +579,7 @@ private func installBrowserAppActions() {
 
 }
 
-private func presentBrowserInvoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice, slug: String, window: Window, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
+private func presentBrowserInvoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice, slug: String, window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
     let lifetime = origin.beginPresentation()
     let deliverResult: (String) -> Void = { status in
@@ -665,8 +664,8 @@ private func installGalleryAppActions() {
 
 private func installCallsCoreAppActions() {
     AppActions.register(.callsCorePresentUpgradedConferenceCall) { accountContext, input in
-        guard let sharedContext = input.0 as? SharedAccountContext, let accountContext = accountContext as? AccountContext else { return }
-        let callContext = GroupCallContext(call: input.1, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: input.2)
+        guard let sharedContext = input.0 as? SharedAccountContext, let accountContext = accountContext as? AccountContext, let window = input.2 as? CallWindow else { return }
+        let callContext = GroupCallContext(call: input.1, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: window)
         sharedContext.dropCrossCall()
         sharedContext.peerCall?.contextObject = nil
         sharedContext.peerCall?.onCompletion?()
@@ -880,7 +879,7 @@ private func installNewsAppActions() {
     AppActions.register(.newsReactionsPanel) { context, input in
         let (list, react) = input
         guard !list.isEmpty else { return nil }
-        let rect = NSMakeRect(0, 0, ContextAddReactionsListView.width(for: list.count, maxCount: 7, allowToAll: false) + 40, 60)
+        let rect = CGRect(x: 0, y: 0, width: ContextAddReactionsListView.width(for: list.count, maxCount: 7, allowToAll: false) + 40, height: 60)
         let view = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { value, _, fromRect in react(value, fromRect) })
         let appearance = ContextAddReactionsListView.owner(of: view)
         let cursor = appearance?.canAppearFromCursor == true
@@ -957,7 +956,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.settingsHasWallet, AppActionHandlers.hasWallet)
     registerForAccount(.settingsShowWallet) { context, input in
-        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
+        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0 ?? context.window, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
     }
     AppActions.register(.settingsWalletBalance) { context, _ in
         guard #available(macOS 10.15, *), let walletContext = (context as! AccountContext).walletContext else { return .single(nil) }
@@ -1063,7 +1062,6 @@ private func installPeerInfoAppActions() {
             }
         })
     }
-    AppActions.register(.peerInfoShowChannelParticipant) { LoomScreens.present("channel.participant", context: $0, state: ["peerId": .string(String($1.0.toInt64()))], native: ["participant": $1.1, "analyticsContext": $1.2 as Any]) }
     AppActions.register(.peerInfoPeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
     registerForConcreteAccount(.peerInfoFormatPhoneNumber) { formatPhoneNumber(context: $0, number: $1) }
     AppActions.register(.peerInfoShowDisableSharingModal) { showDisableSharingModal(context: $0 as! AccountContext, peerId: $1.0, toggle: $1.1) }
@@ -1075,7 +1073,7 @@ private func installGroupCallScreenAppActions() {
     AppActions.register(.groupCallPushPeerInfo, AppActionHandlers.pushPeerInfo)
     AppActions.register(.groupCallIsExternalChatOpen) { context, _ in isExternalChatOpen(context.concrete) }
     AppActions.register(.groupCallShowReactionsWindow) { context, input in
-        ReactionsWindowController(context.concrete, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5).show(input.6)
+        ReactionsWindowController(context.concrete, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)
     }
     AppActions.register(.groupCallMessageLink) { context, input in
         entityLinkValue(input.1, input.0, at: input.2, context: context, openInfo: { _, _, _, _ in })
@@ -1210,8 +1208,7 @@ private func installQrStudioAppActions() {
     AppActions.register(.shareTarget) { LoomShareArtwork.target($0.engine, $1, $0.privacy) }
     AppActions.register(.stickerResourcePath) { LoomStickerBrowser.resourcePath($0.engine, $1) }
     registerForAccount(.qrStudioShareImage) { context, input in
-        guard let window = input.2 as? Window else { return }
-        LoomScreens.present("share.modal", context: context, native: ["share": LoomShareObject(context, path: input.0, link: input.1)], window: window)
+        LoomScreens.present("share.modal", context: context, native: ["share": LoomShareObject(context, path: input.0, link: input.1)], window: input.2)
     }
     AppActions.register(.qrStudioCachedPatternGlyph) { _, file in UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: UniqueGiftBackgroundContent.Pattern.file(file).fileId)?.template }
     AppActions.register(.qrStudioLoadPatternGlyph) { UniqueGiftPatternGlyphs.shared.glyph(context: $0, pattern: .file($1)) |> map(\.template) }

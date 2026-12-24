@@ -8,7 +8,6 @@ public final class CallVideoWindow: CallVideo {
     private var visible = false
     private var lastImage: PlatformImage?
     private var pendingImage: PlatformImage?
-    private var viewport: CallVideoViewport?
     private var watch: PlatformWindowWatch?
 
     public override var isPaused: Bool {
@@ -26,13 +25,12 @@ public final class CallVideoWindow: CallVideo {
         observe(window)
     }
 
-    public func move(to window: AnyObject, viewport: CallVideoViewport? = nil, present: @escaping (PlatformImage?) -> Void) {
+    public func move(to window: AnyObject, present: @escaping (PlatformImage?) -> Void) {
         guard let clear = self.present else { return }
         watch?.watch(nil)
         watch = nil
         visible = false
         self.present = present
-        self.viewport = viewport
         clear(nil)
         guard self.present != nil, watch == nil else { return }
         observe(window)
@@ -50,27 +48,14 @@ public final class CallVideoWindow: CallVideo {
         update(observer.state)
     }
 
-    public func resize(to viewport: CallVideoViewport?) {
-        guard self.viewport != viewport else { return }
-        self.viewport = viewport
-        if visible { show() }
-    }
-
     private func show() {
         let next = wantsFrames ? pendingImage : nil
         guard let image = next ?? lastImage else { return }
-        let result: PlatformImage
-        if let viewport {
-            guard let scaled = viewport.render(image) else { return }
-            result = scaled
-        } else {
-            result = image
-        }
         if next != nil {
             lastImage = image
             pendingImage = nil
         }
-        present?(result)
+        present?(image)
         if next != nil { notifyFirstFrameIfReady() }
     }
 

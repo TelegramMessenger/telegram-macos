@@ -1,7 +1,7 @@
+import PlatformServices
 import Foundation
 import FoundationUtils
 import FeatureNavigation
-import LoomAppKit
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -62,7 +62,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let isEmbeddedInProfile: Bool
     private weak var screen: LoomScreenController?
-    private var window: Window? { screen?.window }
+    private var window: HandlerWindow? { screen?.window }
     private var panel: LoomScreenController?
 
     private let actionsDisposable = DisposableSet()
@@ -220,7 +220,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
             guard let folder = stateValue.with({ $0.selectedFolder }) else { return }
             handleAddToCollection(folder, story: nil, origin: "addStories")
         case "addStory" where peerId == context.peerId && !isArchived:
-            AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
+            AppActions.perform(.featureShowStoryCreator, context, (context.hostWindow, nil, nil))
         case "openArchive": openArchive()
         case "toggleSelection": toggleSelection()
         case "selectAlbum":

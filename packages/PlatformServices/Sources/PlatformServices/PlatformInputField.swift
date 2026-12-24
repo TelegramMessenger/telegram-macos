@@ -3,12 +3,11 @@ import Foundation
 public struct PlatformInputFieldStyle {
     public var font: AnyObject
     public var alignment: PlatformTextAlignment
-    public var background, text, caret, link: PlatformColor
+    public var background, text, caret: PlatformColor
     public var isOpaque: Bool
 
-    public init(font: AnyObject, alignment: PlatformTextAlignment, background: PlatformColor, isOpaque: Bool, text: PlatformColor, caret: PlatformColor, link: PlatformColor) {
-        (self.font, self.alignment, self.background, self.isOpaque) = (font, alignment, background, isOpaque)
-        (self.text, self.caret, self.link) = (text, caret, link)
+    public init(font: AnyObject, alignment: PlatformTextAlignment, background: PlatformColor, isOpaque: Bool, text: PlatformColor, caret: PlatformColor) {
+        (self.font, self.alignment, self.background, self.isOpaque, self.text, self.caret) = (font, alignment, background, isOpaque, text, caret)
     }
 }
 
@@ -44,7 +43,7 @@ public protocol PlatformInputField: AnyObject {
 
 public protocol PlatformInputFields: AnyObject {
     init()
-    func makeField(isSecure: Bool, size: CGSize, maximumHeight: CGFloat?) -> PlatformInputField
+    func makeSecureField(size: CGSize) -> PlatformInputField
     func drawSecureField(_ text: String, placeholder: NSAttributedString, style: PlatformInputFieldStyle, size: CGSize, in context: AnyObject)
     func drawPlaceholder(_ text: NSAttributedString, frame: CGRect, in context: AnyObject)
     func drawLines(_ lines: [(line: AnyObject, position: CGPoint)], at origin: CGPoint, smoothsFonts: Bool, in context: AnyObject)

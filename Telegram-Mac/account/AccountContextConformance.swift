@@ -5,4 +5,4 @@ import TelegramContextShare
 import TelegramContext
 #endif
 
-extension AccountContext: AccountContextProtocol { var hostWindow: PlatformWindow { window } }
+extension AccountContext: AccountContextProtocol {}

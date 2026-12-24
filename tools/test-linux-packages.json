@@ -12,6 +12,7 @@
     "HotKey",
     "ImageDecodePortable",
     "LockdownMode",
+    "MediaPlayerCore",
     "NumberPluralization",
     "PlatformIsolation",
     "PlatformServices",
@@ -33,6 +34,7 @@
     "ThemeSettings"
   ],
   "blocked": {
-    "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt"
+    "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt",
+    "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have"
   }
 }

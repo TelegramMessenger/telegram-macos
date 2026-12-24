@@ -18,14 +18,13 @@ public enum ChatOpenWarmup {
     private static var pending: [() -> Void] = []
     private static var retained: AnyObject?
 
-    private static let inputParts = ["chat.input", ChatInputDocumentKinds.recordingPanelID, "chat.input.iconbutton", "chat.input.accessory"]
+    private static let inputParts = [ChatInputDocumentKinds.recordingPanelID, "chat.input.iconbutton", "chat.input.accessory"]
     private static let iconGroups = 9
 
     private static var documents: [LoomScreenSource] {
         let input = ChatInputPanelBundle.bundle
         let core = ChatCoreBundle.bundle
         return inputParts.map { .bundled(id: $0, bundle: input) } + [
-            .bundled(id: "chat.header.stack", bundle: core),
             .bundled(id: "chat.history.metrics", bundle: core),
             .bundled(id: "chat.history.list.drawn", bundle: .module),
             .bundled(id: "chat.history.separator.layout", bundle: .module),

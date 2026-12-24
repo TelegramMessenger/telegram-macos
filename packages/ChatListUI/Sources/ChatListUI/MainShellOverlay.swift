@@ -3,18 +3,18 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramContext
-import LoomAppKit
+import PlatformServices
 
 public final class MainShellOverlay {
     private let screen: LoomScreenController
     private var skinObserver: NSObjectProtocol?
-    public let view: View
+    public let view: LoomHostView
     public private(set) var metrics: Value = .null
     public var changed: (() -> Void)?
 
     public init?(context: any AccountContextProtocol, id: String, hitTarget: String) {
         guard let screen = LoomScreens.controller(id, context: context) as? LoomScreenController,
-              let view = screen.view as? View, let loom = screen.loomView else { return nil }
+              let view = screen.view as? LoomHostView, let loom = screen.loomView else { return nil }
         self.screen = screen
         self.view = view
         screen.isEmbeddedPage = true

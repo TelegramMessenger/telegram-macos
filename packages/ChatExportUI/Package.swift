@@ -52,7 +52,7 @@ let chatExportUI: Target = .target(
         "ChatExport",
         "ExportArchive",
         .product(name: "LoomCore", package: "Loom"),
-        .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")
+        .product(name: "LoomUI", package: "Loom")
     ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
     path: "Sources/ChatExportUI",
     exclude: ["Loom"],
@@ -66,7 +66,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [

@@ -53,10 +53,23 @@ final class ClientThemeTests: XCTestCase {
         try sample.settle("day colors") { sample.app.window?.hex("background") == day }
     }
 
+    func testTheWindowFollowsASystemThatComesLate() throws {
+        Platform.install(Platform.headless())
+        let sample = try SampleApp(self), day = sample.app.window?.hex("background")
+        appearance.effectiveAppearance = .dark
+        Platform.install(Platform.headless(appearance: appearance))
+        sample.app.followSystem()
+        XCTAssertTrue(ClientPresence.followed === sample.app.presence)
+        try sample.settle("night colors") { sample.app.window?.hex("background") != day }
+        appearance.effectiveAppearance = .light
+        try sample.settle("day colors") { sample.app.window?.hex("background") == day }
+    }
+
     func testTheWindowKeepsTheChosenTheme() throws {
         let sample = try SampleApp(self, ["--theme", "Night"]), night = sample.app.window?.hex("background")
         appearance.effectiveAppearance = .dark
         appearance.effectiveAppearance = .light
+        sample.app.followSystem()
         try sample.settle("window") { true }
         XCTAssertEqual(sample.app.window?.hex("background"), night)
         XCTAssertEqual(Screen.theme, "Night")
@@ -64,10 +77,11 @@ final class ClientThemeTests: XCTestCase {
 
     #if os(Linux) || os(Windows)
     func testTheSystemSettingsReachTheTheme() {
-        let settings = Settings()
         #if os(Linux)
-        Platform.install(ClientServices.linux(portal: nil, notifications: nil, settings: settings))
+        let portal = Portal(), darken = { portal.settings = PortalAppearanceSnapshot(colorScheme: 1) }
+        Platform.install(linux(portal: portal))
         #else
+        let settings = Settings(), darken = settings.darken
         Platform.install(ClientServices.windows(shell: Shell(), displays: Displays(), settings: settings))
         #endif
         let changed = expectation(description: "the theme changed")
@@ -76,14 +90,14 @@ final class ClientThemeTests: XCTestCase {
             changed.fulfill()
         }
         XCTAssertEqual(theme.name, "Day")
-        settings.darken()
+        darken()
         wait(for: [changed], timeout: 5)
         withExtendedLifetime(theme) {}
     }
     #endif
 }
 
-private final class Appearance: PlatformAppearanceSource {
+final class Appearance: PlatformAppearanceSource {
     private var changed: (() -> Void)?
     var effectiveAppearance = PlatformAppearance.light { didSet { changed?() } }
 
@@ -93,24 +107,7 @@ private final class Appearance: PlatformAppearanceSource {
     }
 }
 
-#if os(Linux)
-private final class Settings: PortalAppearanceBus {
-    private var scheme = 0
-    private var changed: ((PortalAppearanceSignal) -> Void)?
-
-    func read(_ reply: @escaping (PortalAppearanceSnapshot?) -> Void) { reply(PortalAppearanceSnapshot(colorScheme: scheme)) }
-
-    func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation {
-        changed = handler
-        return PlatformBlockObservation({})
-    }
-
-    func darken() {
-        scheme = 1
-        changed?(.changed)
-    }
-}
-#elseif os(Windows)
+#if os(Windows)
 private final class Settings: WindowsSettingsSource {
     private var light: UInt32 = 1
     private var changed: (() -> Void)?

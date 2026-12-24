@@ -52,24 +52,10 @@ public struct LoomPluginRecord: Codable, Equatable {
     public var autoUpdate: Bool? = nil
     public var availableUpdate: LoomPluginAvailableUpdate? = nil
 
-    public static var allowsAppTrust: Bool {
-        #if DEBUG
-        return true
-        #else
-        return false
-        #endif
-    }
+    public static var allowsAppTrust: Bool { LoomPluginPackage.allowsAppTrust }
 
     public var trust: LoomTrust {
         Self.allowsAppTrust && appTrust == true && developmentFolder != nil ? .app : .user
-    }
-}
-
-extension LoomPluginLibraries {
-    private static let appLibrarySet = declarations().merged(with: LoomTelegramLibraries.registry()).refusingSensitive()
-
-    public static func appDeclarations() -> LoomLibraries {
-        appLibrarySet
     }
 }
 
@@ -827,7 +813,6 @@ public struct LoomPluginEditableSource {
 }
 
 extension LoomPluginRegistry {
-    static let unsignedMembers: Set<String> = ["signature.json", "integrity.sha256"]
     private static let maxOriginGrants = 128
 
     static func validOrigin(_ origin: LoomPluginOrigin, of record: LoomPluginRecord) -> Bool {
@@ -864,7 +849,7 @@ extension LoomPluginRegistry {
                 guard let current = self.record(id), current.sameIdentity(as: record) else {
                     return .failure(LoomPluginError.denied("The plugin changed while it was being copied"))
                 }
-                return .success(LoomPluginEditableSource(record: current, files: package.files.filter { !Self.unsignedMembers.contains($0.key) }))
+                return .success(LoomPluginEditableSource(record: current, files: package.files.filter { !LoomPluginPackage.unsignedMembers.contains($0.key) }))
             })
         }
     }
@@ -936,7 +921,7 @@ extension LoomPluginRegistry {
         guard let copy = record(id), let origin = copy.origin, let update = origin.update else {
             completion(.failure(LoomPluginError.unavailable("No update is waiting for this plugin"))); return
         }
-        let strip: (LoomPluginPackage) -> [String: Data] = { $0.files.filter { !Self.unsignedMembers.contains($0.key) } }
+        let strip: (LoomPluginPackage) -> [String: Data] = { $0.files.filter { !LoomPluginPackage.unsignedMembers.contains($0.key) } }
         let original = LoomPluginExpectedPackage(id: id, digest: origin.digest, signer: origin.signer, version: origin.version)
         let next = LoomPluginExpectedPackage(id: id, digest: update.digest, signer: origin.signer, version: update.version)
         readVerified(packageURL(id: id, digest: origin.digest), expected: original) { [weak self] first in

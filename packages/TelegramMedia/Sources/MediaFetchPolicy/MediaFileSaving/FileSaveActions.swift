@@ -3,7 +3,9 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomCore
+import LoomUI
+import PlatformServices
 import TelegramTheme
 import TelegramUtils
 import TelegramContext
@@ -22,11 +24,12 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
         }
     } |> deliverOnMainQueue
 
-    confirmLockdownFileExport(file, for: mainWindow) { confirmed in
+    guard let window = MediaFileSavingHooks.shared.activeWindow() else { return }
+    confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
             _ = name.start(next: { path, ext in
                 guard lockdownFileRule(file, scope: .extended) != .never else { return }
-                MediaFileSavingHooks.shared.savePanel(path, ext, mainWindow, file.fileName)
+                MediaFileSavingHooks.shared.savePanel(path, ext, window, file.fileName)
             })
         }
     }
@@ -183,24 +186,19 @@ public struct SaveMediaDestination {
         if self.attributes != nil {
             _ = try manager.replaceItemAt(self.url, withItemAt: temporary)
         } else {
-            try manager.moveItem(at: temporary, to: self.url)
+            try Platform.current.regularFiles.moveFile(temporary.path, toUnused: self.url.path)
         }
         Platform.current.workspace.markDownloaded(self.url)
     }
 }
 
 private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, context: any AccountContextProtocol, message: Message, ext: String, defaultName: String? = nil, contentType: MediaResourceUserContentType, statsCategory: MediaResourceStatsCategory) {
-    let dateFormatter = DateFormatter()
-    dateFormatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
     let isVideo = (reference.media as? TelegramMediaFile)?.mimeType.hasPrefix("video/") == true
-    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(dateFormatter.string(from: Date())).\(ext)",
+    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(savedFileDate()).\(ext)",
                                           fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
-    let window = context.hostWindow as! Window
-    let level = window.level
-    window.level = .normal
+    let window = context.hostWindow
 
-    Platform.current.filePanels.save(request, host: .floating) { result in
-        window.level = level
+    Platform.current.filePanels.save(request, host: .above(window: window)) { result in
         guard let url = result.value else {
             return
         }
@@ -254,7 +252,8 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
 }
 
 public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
-    confirmLockdownFileExport(file, for: mainWindow) { confirmed in
+    guard let window = MediaFileSavingHooks.shared.activeWindow() else { return }
+    confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
             _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in
                 if let path, lockdownFileRule(file, scope: .extended) != .never {

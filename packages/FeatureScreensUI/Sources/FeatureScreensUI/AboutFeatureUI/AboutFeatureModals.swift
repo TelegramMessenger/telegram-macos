@@ -1,6 +1,6 @@
 import AppAnalytics
 import InputDataUI
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import Postbox
 import TelegramContext
 
@@ -13,7 +13,7 @@ func aboutFeature(_ kind: String, environment: LoomUIEnvironment?, context: any 
     return modal
 }
 
-private func presentFeature(_ kind: String, context: any AccountContextProtocol, window: Window, analytics: AnalyticsContext? = nil, confirmed: @escaping () -> Void = {}) {
+private func presentFeature(_ kind: String, context: any AccountContextProtocol, window: PlatformWindow, analytics: AnalyticsContext? = nil, confirmed: @escaping () -> Void = {}) {
     let origin = TranslateAnalytics.capture(context, inherited: analytics)
     origin.withPresentation {
         aboutFeature(kind, environment: (context as? LoomUIContextProviding)?.loomUI, context: context, analytics: origin) { if $0 == .bool(true) { confirmed() } }.map { LoomScreens.present($0, for: window) }
@@ -24,4 +24,4 @@ public func showAboutCocoonModal(context: any AccountContextProtocol, analyticsC
 
 public func showDisableSharingModal(context: any AccountContextProtocol, peerId _: PeerId, toggle: @escaping (Bool) -> Void) { presentFeature("sharing", context: context, window: context.window) { toggle(true) } }
 
-public func showFirstGramsModal(context: any AccountContextProtocol, window: Window) { presentFeature("grams", context: context, window: window) }
+public func showFirstGramsModal(context: any AccountContextProtocol, window: PlatformWindow) { presentFeature("grams", context: context, window: window) }

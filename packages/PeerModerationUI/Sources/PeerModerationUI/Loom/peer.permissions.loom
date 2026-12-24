@@ -242,10 +242,10 @@ component PermissionRow(bit, kind) {
         Spacer()
         if deferChanges {
             PermissionSettingSwitch(on: selected, enabled: enabled).id(id + ".switch")
-                .onTap { emit("requestPermission", bit, enabled) }
+                .onTap { emit("requestPermission", bit, enabled) }.focusable(reveal)
         } else {
             RequestedPermissionSwitch(selected: selected, enabled: enabled, id: id + ".switch")
-                .offset(y: -1).onChange { emit("requestPermission", bit, enabled) }
+                .offset(y: -1).onChange { emit("requestPermission", bit, enabled) }.focusable(reveal)
         }
     }.padding(h: rowInset).frame(height: listRowHeight).fillWidth()
     }.fillWidth().id(id)

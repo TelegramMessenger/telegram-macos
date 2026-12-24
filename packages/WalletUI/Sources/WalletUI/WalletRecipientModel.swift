@@ -2,7 +2,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import Postbox
 import TelegramCore
 import WalletContext
@@ -20,7 +20,7 @@ enum WalletRecipientMode: Equatable {
 }
 
 @available(macOS 10.15, *)
-public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: Window, deposited: (() -> Void)? = nil) {
+public func walletMoveCollectibleToGifts(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible?, slug: String, name: String, window: PlatformWindow, deposited: (() -> Void)? = nil) {
     let deposit = WalletGiftDeposit(wallet: walletContext, collectible: collectible, slug: slug, name: name) { prepared in
         submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: nil, submitted: {
             if let deposited { return deposited() }
@@ -44,7 +44,7 @@ extension WalletContext.CollectiblesState {
 }
 
 @available(macOS 10.15, *)
-public func buyCraftGift(context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks, ready: @escaping (StarGift.UniqueGift) -> Void) {
+public func buyCraftGift(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks, ready: @escaping (StarGift.UniqueGift) -> Void) {
     guard let price = gift.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value, price > 0, let ui = WalletUIHooks.shared, let wallet = ui.walletContext(context), let address = wallet.stateValue.walletAddress else {
         return showGiftNotice("transferFailed", context: context, for: window)
     }
@@ -74,7 +74,7 @@ public func buyCraftGift(context: any AccountContextProtocol, window: Window, gi
 }
 
 @available(macOS 10.15, *)
-func moveCraftGift(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, collectible: WalletContext.Collectible, gift: StarGift.UniqueGift, window: Window, ready: @escaping (StarGift.UniqueGift) -> Void) {
+func moveCraftGift(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, collectible: WalletContext.Collectible, gift: StarGift.UniqueGift, window: PlatformWindow, ready: @escaping (StarGift.UniqueGift) -> Void) {
     walletMoveCollectibleToGifts(context: context, environment: environment, walletContext: wallet, collectible: collectible, slug: gift.slug, name: gift.title, window: window, deposited: {
         let lookup = context.engine.payments.getUniqueStarGift(slug: gift.slug)
         |> map(Optional.init)

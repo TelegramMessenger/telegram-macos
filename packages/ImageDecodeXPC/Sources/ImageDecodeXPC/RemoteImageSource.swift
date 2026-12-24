@@ -1,7 +1,10 @@
 import Foundation
 import PlatformServices
-import BoundedMemory
-import ImageDecodeTransportNative
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 public enum RemoteImageOption {
     public static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
@@ -63,7 +66,7 @@ public final class RemoteImageSource {
         lock.unlock()
     }
 
-    fileprivate func probeMetadata(index: Int, options: CFDictionary?) -> ProbeMetadata? {
+    fileprivate func probeMetadata(index: Int, options: [String: Any]?) -> ProbeMetadata? {
         guard index >= 0, !hasTerminalFailure else { return nil }
         lock.lock()
         if let frameCount = frameCount, index >= frameCount { lock.unlock(); return nil }
@@ -76,7 +79,7 @@ public final class RemoteImageSource {
         return ProbeMetadata(properties: decoded.properties, frameCount: decoded.frameCount, typeIdentifier: decoded.typeIdentifier)
     }
 
-    fileprivate func result(index: Int, options: CFDictionary?, thumbnail: Bool, probe: Bool) -> ImageDecodeResult? {
+    fileprivate func result(index: Int, options: [String: Any]?, thumbnail: Bool, probe: Bool) -> ImageDecodeResult? {
         guard index >= 0, !hasTerminalFailure else { return nil }
         lock.lock()
         if let frameCount = frameCount, index >= frameCount { lock.unlock(); return nil }
@@ -86,7 +89,7 @@ public final class RemoteImageSource {
         let generation = self.generation
         var payloadKey = self.payloadKey
         lock.unlock()
-        let dictionary = options as? [String: Any] ?? [:]
+        let dictionary = options ?? [:]
         var request = ImageDecodeOptions()
         if let value = dictionary[RemoteImageOption.maxPixelSize] as? NSNumber {
             guard value.doubleValue.isFinite, value.doubleValue >= 1, value.doubleValue <= Double(ImageDecodeLimits.maximumSide) else { return nil }
@@ -120,57 +123,50 @@ public final class RemoteImageSource {
     }
 }
 
-public func remoteImageSourceCreateWithData(_ data: CFData, _ _: CFDictionary?, sourceIdentity: String? = nil, client: ImageDecodeClient = .shared) -> RemoteImageSource? {
-    let data = data as Data
+public func remoteImageSourceCreateWithData(_ data: Data, sourceIdentity: String? = nil, client: ImageDecodeClient = .shared) -> RemoteImageSource? {
     guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes else { return nil }
     return RemoteImageSource(data: data, sourceIdentity: sourceIdentity, client: client)
 }
 
 public func isolatedImageData(contentsOf url: URL) -> Data? {
     guard url.isFileURL else { return nil }
-    let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-    guard descriptor >= 0 else { return nil }
-    defer { close(descriptor) }
-    var status = stat()
-    guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
-          status.st_size > 0, status.st_size <= ImageDecodeLimits.maximumInputBytes else { return nil }
-    let size = Int(status.st_size)
-    guard let data = HeapBytes.read(descriptor: descriptor, count: size, positional: false), data.count == size else { return nil }
-    var extra: UInt8 = 0
-    while true {
-        let count = read(descriptor, &extra, 1)
-        if count < 0, errno == EINTR { continue }
-        return count == 0 ? data : nil
-    }
+    return Platform.current.regularFiles.readFile(url, maximumBytes: ImageDecodeLimits.maximumInputBytes, followLinks: true).map { Data($0.bytes) }
 }
 
-public func remoteImageSourceCreateWithURL(_ url: CFURL, _ options: CFDictionary?) -> RemoteImageSource? {
-    let fileURL = url as URL
-    guard let data = isolatedImageData(contentsOf: fileURL) else { return nil }
-    return remoteImageSourceCreateWithData(data as CFData, options, sourceIdentity: isolatedFileIdentity(fileURL, count: data.count))
+public func remoteImageSourceCreateWithURL(_ url: URL) -> RemoteImageSource? {
+    guard let data = isolatedImageData(contentsOf: url) else { return nil }
+    return remoteImageSourceCreateWithData(data, sourceIdentity: isolatedFileIdentity(url, count: data.count))
 }
 
-public func remoteImageSourceCreateImageAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: CFDictionary?) -> CGImage? {
+public func remoteImageSourceCreateImageAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: [String: Any]? = nil) -> ImageDecodeImage? {
     return source.result(index: index, options: options, thumbnail: false, probe: false)?.image
 }
 
-public func remoteImageSourceCreateThumbnailAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: CFDictionary?) -> CGImage? {
+public func remoteImageSourceCreateThumbnailAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: [String: Any]? = nil) -> ImageDecodeImage? {
     return source.result(index: index, options: options, thumbnail: true, probe: false)?.image
 }
 
-public func remoteImageSourceCopyPropertiesAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: CFDictionary?) -> CFDictionary? {
-    return source.probeMetadata(index: index, options: options)?.properties as CFDictionary?
+public func remoteImageSourceCopyPropertiesAtIndex(_ source: RemoteImageSource, _ index: Int) -> [String: Any]? {
+    return source.probeMetadata(index: index, options: nil)?.properties
 }
+
+#if canImport(CoreGraphics)
+public func remoteImageSourceCreateWithData(_ data: CFData, _ _: CFDictionary?) -> RemoteImageSource? { remoteImageSourceCreateWithData(data as Data) }
+
+public func remoteImageSourceCopyPropertiesAtIndex(_ source: RemoteImageSource, _ index: Int, _ _: CFDictionary?) -> CFDictionary? {
+    remoteImageSourceCopyPropertiesAtIndex(source, index) as CFDictionary?
+}
+#endif
 
 public func remoteImageSourceGetCount(_ source: RemoteImageSource) -> Int {
     return source.probeMetadata(index: 0, options: nil)?.frameCount ?? 0
 }
 
-public func remoteImageSourceGetType(_ source: RemoteImageSource) -> CFString? {
-    return source.probeMetadata(index: 0, options: nil)?.typeIdentifier as CFString?
+public func remoteImageSourceGetType(_ source: RemoteImageSource) -> String? {
+    return source.probeMetadata(index: 0, options: nil)?.typeIdentifier
 }
 
-public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false, sourceIdentity: String? = nil) -> CGImage? {
+public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false, sourceIdentity: String? = nil) -> ImageDecodeImage? {
     var options = ImageDecodeOptions()
     options.sourceIdentity = sourceIdentity
     options.maxPixelSize = maxPixelSize
@@ -185,14 +181,14 @@ public func isolatedPlatformImage(data: Data, preservingSourceColorSpace: Bool) 
 }
 
 public func isolatedImageChannelDepth(data: Data) -> Int? {
-    remoteImageSourceCreateWithData(data as CFData, nil)?.probeMetadata(index: 0, options: nil)?.properties["Depth"] as? Int
+    remoteImageSourceCreateWithData(data)?.probeMetadata(index: 0, options: nil)?.properties["Depth"] as? Int
 }
 
-public func isolatedCGImage(contentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil) -> CGImage? {
+public func isolatedCGImage(contentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil) -> ImageDecodeImage? {
     isolatedImageData(contentsOf: url).flatMap { isolatedCGImage(data: $0, displayColorSpace: displayColorSpace, sourceIdentity: isolatedFileIdentity(url, count: $0.count)) }
 }
 
-public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int) -> CGImage? {
+public func isolatedIcnsImage(_ data: Data, identity: String?, pixels: Int) -> ImageDecodeImage? {
     ImageDecodeIcns.representation(in: data, pixels: pixels).flatMap { isolatedCGImage(data: $0, sourceIdentity: identity.map { "\($0):\(pixels)" }) } ?? isolatedCGImage(data: data, sourceIdentity: identity)
 }
 
@@ -209,7 +205,7 @@ public func isolatedFileIdentity(_ url: URL, count: Int) -> String? {
 }
 
 public struct RemoteWebPImageFrame {
-    public let image: CGImage?
+    public let image: ImageDecodeImage?
     public let duration: TimeInterval
 }
 
@@ -290,18 +286,18 @@ public final class RemoteWebPImageDecoder {
     }
 }
 
-public func isolatedWebPImage(_ data: Data) -> CGImage? {
+public func isolatedWebPImage(_ data: Data) -> ImageDecodeImage? {
     ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(format: .webP))?.image
 }
 
-public func isolatedDrawSvgImageNano(_ data: Data, _ size: CGSize) -> CGImage? {
+public func isolatedDrawSvgImageNano(_ data: Data, _ size: CGSize) -> ImageDecodeImage? {
     var options = ImageDecodeOptions(format: .svgNano)
     options.size = size
     return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
 public extension ImageDecodeClient {
-    func stickerThumbnail(_ data: Data, size: CGSize, scale: CGFloat, side: CGFloat = 512, colorRGBA: [Double] = [0, 0, 0, 1], completion: @escaping (CGImage?) -> Void) -> ImageDecodeTask {
+    func stickerThumbnail(_ data: Data, size: CGSize, scale: CGFloat, side: CGFloat = 512, colorRGBA: [Double] = [0, 0, 0, 1], completion: @escaping (ImageDecodeImage?) -> Void) -> ImageDecodeTask {
         var options = ImageDecodeOptions(format: .stickerThumbnail)
         options.size = size
         options.scale = Double(scale)

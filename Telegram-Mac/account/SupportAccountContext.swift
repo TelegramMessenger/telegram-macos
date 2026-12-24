@@ -1,4 +1,4 @@
-import TelegramCore; import InputDataUI
+import TelegramCore; import ChatCore; import InputDataUI
 import Postbox
 import SwiftSignalKit
 import LoomAppKit; import FoundationUtils
@@ -164,7 +164,8 @@ final class SupportAccountContext {
         }, switchSplitLayout: { _ in }, needFullsize: {})
 
         telegramUpdateTheme(theme, window: window, animated: false)
-        let windowControls = DetachedWindowControls.install(on: window)
+        ChatComponentsHooks.detachedWindowReservedWidth = DetachedWindowControls.reservedWidth(in:)
+        let windowControls = DetachedWindowControls.install(on: window, palette: theme.colors)
         let navigationBarEdgeInset: CGFloat = 12
         windowControls.reservedWidthChanged = { [weak navigation] width in
             navigation?.navigationBarLeftPosition = max(0, width - navigationBarEdgeInset)
@@ -177,7 +178,7 @@ final class SupportAccountContext {
         windowControls.bringToFront()
         splitView.layoutSubtreeIfNeeded()
         external.subscriptions.add((themeSignal |> deliverOnMainQueue).start(next: { [weak windowControls] theme in
-            windowControls?.updateTheme(theme)
+            windowControls?.apply(theme.colors)
         }))
         external.subscriptions.add(chatController.ready.get().start(next: { [weak self, weak window] _ in
             window?.makeKeyAndOrderFront(self)

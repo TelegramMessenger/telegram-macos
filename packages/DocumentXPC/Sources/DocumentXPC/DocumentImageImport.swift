@@ -2,28 +2,15 @@ import DocumentRecords
 import Foundation
 
 public final class DocumentImageImport<Image> {
-    public enum Source {
-        case data(Data)
-        case file(URL)
-        case read(() -> Data?)
-
-        fileprivate var cost: Int {
-            switch self {
-            case let .data(data): return data.count
-            case .file, .read: return DocumentLimits.maximumInputBytes
-            }
-        }
-    }
-
     private final class Work {
-        let source: Source
+        let data: Data
         let lifetime: DocumentCancellation
         let completion: (Image?) -> Void
         var request: DocumentCancellation?
         var released = false
 
-        init(source: Source, lifetime: DocumentCancellation, completion: @escaping (Image?) -> Void) {
-            self.source = source
+        init(data: Data, lifetime: DocumentCancellation, completion: @escaping (Image?) -> Void) {
+            self.data = data
             self.lifetime = lifetime
             self.completion = completion
         }
@@ -36,12 +23,10 @@ public final class DocumentImageImport<Image> {
     private var admittedBytes = 0
     private var pending: [Work] = []
     private var active: Work?
-    private let bitmap: (Data) -> Image?
-    private let isBitmapFile: (URL) -> Bool
     private let render: (Data, @escaping (Image?) -> Void) -> DocumentCancellation
 
-    public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared, bitmap: @escaping (Data) -> Image?, preview: @escaping (DocumentImagePreview) -> Image?) {
-        self.init(bitmap: bitmap) { data, completion in
+    public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared, preview: @escaping (DocumentImagePreview) -> Image?) {
+        self.init { data, completion in
             let input = DocumentFaviconInput(data: data, size: faviconSize, scale: scale, allowSVG: allowSVG)
             return client.parseNative(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, decode: { bytes -> DocumentImagePreview? in
                 guard let value = DocumentWire.decode(DocumentImagePreview.self, data: bytes), value.isValid else { return nil }
@@ -50,9 +35,7 @@ public final class DocumentImageImport<Image> {
         }
     }
 
-    init(bitmap: @escaping (Data) -> Image?, isBitmapFile: @escaping (URL) -> Bool = { _ in false }, render: @escaping (Data, @escaping (Image?) -> Void) -> DocumentCancellation) {
-        self.bitmap = bitmap
-        self.isBitmapFile = isBitmapFile
+    init(render: @escaping (Data, @escaping (Image?) -> Void) -> DocumentCancellation) {
         self.render = render
     }
 
@@ -61,17 +44,17 @@ public final class DocumentImageImport<Image> {
         active?.request?.cancel()
     }
 
-    public func load(_ source: Source, completion: @escaping (Image?) -> Void) {
+    public func load(_ data: Data, completion: @escaping (Image?) -> Void) {
         lock.lock()
         let lifetime = self.lifetime
-        let accepted = source.cost <= DocumentLimits.maximumInputBytes && admittedCount < DocumentLimits.maximumQueued && source.cost <= DocumentLimits.maximumPendingBytes - admittedBytes
-        if accepted { admittedCount += 1; admittedBytes += source.cost }
+        let accepted = data.count <= DocumentLimits.maximumInputBytes && admittedCount < DocumentLimits.maximumQueued && data.count <= DocumentLimits.maximumPendingBytes - admittedBytes
+        if accepted { admittedCount += 1; admittedBytes += data.count }
         lock.unlock()
         guard accepted else {
             DispatchQueue.main.async { if !lifetime.isCancelled { completion(nil) } }
             return
         }
-        let work = Work(source: source, lifetime: lifetime, completion: completion)
+        let work = Work(data: data, lifetime: lifetime, completion: completion)
         queue.async { [weak self] in
             guard let self else { return }
             guard !lifetime.isCancelled else { self.release(work); return }
@@ -85,7 +68,7 @@ public final class DocumentImageImport<Image> {
         if !work.released {
             work.released = true
             admittedCount -= 1
-            admittedBytes -= work.source.cost
+            admittedBytes -= work.data.count
         }
         lock.unlock()
     }
@@ -119,29 +102,11 @@ public final class DocumentImageImport<Image> {
         guard !pending.isEmpty else { return }
         let work = pending.removeFirst()
         active = work
-        let data: Data?
-        switch work.source {
-        case let .data(bytes): data = bytes
-        case let .read(read): data = read()
-        case let .file(url):
-            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= DocumentLimits.maximumInputBytes {
-                data = try? Data(contentsOf: url)
-            } else { data = nil }
-        }
-        guard let data, !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes else { finish(work, image: nil); return }
-        if let image = bitmap(data) {
-            finish(work, image: image)
-        } else {
-            if case let .file(url) = work.source, isBitmapFile(url) {
-                finish(work, image: nil)
-                return
-            }
-            guard !work.lifetime.isCancelled else { finish(work, image: nil); return }
-            work.request = render(data) { [weak self, weak work] image in
-                self?.queue.async { [weak self, weak work] in
-                    guard let self, let work else { return }
-                    self.finish(work, image: image)
-                }
+        guard !work.data.isEmpty else { finish(work, image: nil); return }
+        work.request = render(work.data) { [weak self, weak work] image in
+            self?.queue.async { [weak self, weak work] in
+                guard let self, let work else { return }
+                self.finish(work, image: image)
             }
         }
     }

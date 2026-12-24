@@ -6,10 +6,10 @@ import TgVoipWebrtc
 import SwiftSignalKit
 import MetalEngine
 import Metal
-import TelegramVoip
+import CallEngine
 import YuvConversion
 
-private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
+private func copyI420BufferToNV12Buffer(buffer: CallPicture.Planes, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
     guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
           CVPixelBufferGetPlaneCount(pixelBuffer) == 2,
           CVPixelBufferGetWidthOfPlane(pixelBuffer, 0) == buffer.width,
@@ -39,21 +39,6 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
     return true
 }
 
-extension CallVideoFrame {
-    init?(pixelLayout: PixelLayout, orientation: OngoingCallVideoOrientation, deviceRelativeOrientation: OngoingCallVideoOrientation?, mirrorHorizontally: Bool, mirrorVertically: Bool) {
-        func turns(_ value: OngoingCallVideoOrientation) -> Int {
-            switch value {
-            case .rotation0: return 0
-            case .rotation90: return 1
-            case .rotation180: return 2
-            case .rotation270: return 3
-            }
-        }
-        self.init(pixelLayout: pixelLayout, turns: turns(orientation), deviceTurns: deviceRelativeOrientation.map(turns),
-                  horizontal: mirrorHorizontally, vertical: mirrorVertically)
-    }
-}
-
 private func biPlanarLayout(_ pixelBuffer: CVPixelBuffer) -> CallVideoFrame.PixelLayout? {
     guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2 else { return nil }
     return .biPlanar(
@@ -64,9 +49,9 @@ private func biPlanarLayout(_ pixelBuffer: CVPixelBuffer) -> CallVideoFrame.Pixe
 
 public final class VideoSourceOutput: CallVideoOutput<MTLTexture, CVMetalTexture> {
     public final class NativeDataBuffer: DataBuffer {
-        private let pixelBufferValue: CVPixelBuffer
+        private let pixelBuffer: AnyObject
 
-        public init(pixelBuffer: CVPixelBuffer) { self.pixelBufferValue = pixelBuffer }
+        public init(pixelBuffer: AnyObject) { self.pixelBuffer = pixelBuffer }
     }
 
     private let textureCache: CVMetalTextureCache?
@@ -131,7 +116,7 @@ final class CallVideoPixelPool {
         case drop
     }
 
-    private func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer, layout: CallVideoFrame.I420Layout) -> Conversion {
+    private func copy(of buffer: CallPicture.Planes, layout: CallVideoFrame.I420Layout) -> Conversion {
         if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
             self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
         }
@@ -144,19 +129,19 @@ final class CallVideoPixelPool {
         return .converted(pixelBuffer)
     }
 
-    func pixels(of data: OngoingGroupCallContext.VideoFrameData, copies: Bool = true) -> CallVideoPixels? {
+    func pixels(of picture: CallPicture, copies: Bool = true) -> CallVideoPixels? {
         let buffer: CVPixelBuffer?
         let layout: CallVideoFrame.PixelLayout
         var colorFormat = MTLPixelFormat.bgra8Unorm
-        switch data.buffer {
-        case let .argb(native), let .bgra(native):
-            buffer = native.pixelBuffer
-            layout = .bgra(.init(width: CVPixelBufferGetWidth(native.pixelBuffer), height: CVPixelBufferGetHeight(native.pixelBuffer)))
-            if case .argb = data.buffer { colorFormat = .rgba8Unorm }
-        case let .native(native):
-            guard let planes = biPlanarLayout(native.pixelBuffer) else { return nil }
-            (buffer, layout) = (native.pixelBuffer, planes)
-        case let .i420(source):
+        switch picture.pixels {
+        case let .native(handle):
+            let native = handle as! CVPixelBuffer
+            let format = CVPixelBufferGetPixelFormatType(native)
+            if format == kCVPixelFormatType_32ARGB { colorFormat = .rgba8Unorm }
+            let isColor = format == kCVPixelFormatType_32ARGB || format == kCVPixelFormatType_32BGRA
+            guard let planes = isColor ? .bgra(.init(width: CVPixelBufferGetWidth(native), height: CVPixelBufferGetHeight(native))) : biPlanarLayout(native) else { return nil }
+            (buffer, layout) = (native, planes)
+        case let .planes(source):
             guard let planes = CallVideoFrame.I420Layout(width: source.width, height: source.height),
                   planes.acceptsI420(y: (source.y.count, source.strideY), u: (source.u.count, source.strideU), v: (source.v.count, source.strideV)) else { return nil }
             switch copies ? copy(of: source, layout: planes) : .software {
@@ -166,11 +151,10 @@ final class CallVideoPixelPool {
             case .software: (buffer, layout) = (nil, .biPlanar(y: planes.luma, uv: planes.chroma))
             case .drop: return nil
             }
-        default: return nil
         }
-        return CallVideoFrame(pixelLayout: layout, orientation: data.orientation, deviceRelativeOrientation: data.deviceRelativeOrientation,
-                              mirrorHorizontally: data.mirrorHorizontally, mirrorVertically: data.mirrorVertically)
-            .map { CallVideoPixels(frame: $0, buffer: buffer, colorFormat: colorFormat, source: data) }
+        return CallVideoFrame(pixelLayout: layout, turns: picture.turns, deviceTurns: picture.deviceTurns,
+                              horizontal: picture.isMirroredHorizontally, vertical: picture.isMirroredVertically)
+            .map { CallVideoPixels(frame: $0, buffer: buffer, colorFormat: colorFormat, source: picture) }
     }
 
     func clear() { pool = nil }
@@ -180,10 +164,10 @@ struct CallVideoPixels {
     let frame: CallVideoFrame
     let buffer: CVPixelBuffer?
     let colorFormat: MTLPixelFormat
-    let source: OngoingGroupCallContext.VideoFrameData
+    let source: CallPicture
 
     var software: CallVideoFrame.Pixels? {
-        guard case let .i420(buffer) = source.buffer else { return nil }
+        guard case let .planes(buffer) = source.pixels else { return nil }
         return .i420(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
     }
 }
@@ -199,7 +183,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     private var videoFrameDisposable: Disposable?
     private let listenerCount = Atomic<Int>(value: 0)
     
-    init(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) {
+    init(videoStreamSignal: Signal<CallPicture, NoError>) {
         let queue = Queue(name: "AdaptedCallVideoSource")
         self.queue = queue
         let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: { CallVideoPixelPool() })
@@ -207,14 +191,14 @@ private final class AdaptedCallVideoSource: VideoSource {
         
         CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
         
-        self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] videoFrameData in
+        self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] picture in
             guard let self else { return }
             let textureCache = self.textureCache
             if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 { return }
             
             queue.async { [weak self] in
                 if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 { return }
-                guard let pixels = pixelBufferPoolState.unsafeGet()?.pixels(of: videoFrameData, copies: textureCache != nil),
+                guard let pixels = pixelBufferPoolState.unsafeGet()?.pixels(of: picture, copies: textureCache != nil),
                       let result = VideoSourceOutput.presentation(for: pixels.frame, hardware: {
                     guard let textureCache, let buffer = pixels.buffer else { return nil }
                     return makeTextures(frame: pixels.frame, pixelBuffer: buffer, colorFormat: pixels.colorFormat, textureCache: textureCache)
@@ -272,7 +256,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     }
 }
 
-public func MetalVideoMakeSource(videoStreamSignal: Signal<OngoingGroupCallContext.VideoFrameData, NoError>) -> VideoSource {
+public func MetalVideoMakeSource(videoStreamSignal: Signal<CallPicture, NoError>) -> VideoSource {
     return AdaptedCallVideoSource(videoStreamSignal: videoStreamSignal)
 }
 
@@ -283,7 +267,7 @@ private let callVideoDocument: Document = {
     return document
 }()
 
-public func MetalVideoMakeView(_ video: MetalCallVideo) -> LoomView {
+public func MetalVideoMakeView(_ video: LoomHostedLayer) -> LoomView {
     let view = LoomView(document: callVideoDocument, frame: NSMakeRect(0, 0, 300, 300), layers: { _ in video }, trust: .app, rendersInitially: false)
     view.passesThroughNonInteractive = true
     return view

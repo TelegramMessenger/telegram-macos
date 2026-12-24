@@ -231,29 +231,23 @@ public enum HistoryChangeClassifier {
                 let older = cursor < next.count ? nextPrevious[cursor] : previous.count
                 swapPlaceholders(start: start, end: end, newer: newer, older: older, consumedNext: &consumedNext, into: &replaced)
                 let hasConsumed = !consumedNext.isEmpty
+                let atLiveEdge = start < newestContent && viewport.containsNewest
                 var ids: [ID] = []
                 for index in start ... end where !hasConsumed || !consumedNext[index] {
-                    if next[index].kind == .dateHeader {
-                        result.headers.append(next[index].id)
-                        continue
-                    }
-                    let id = next[index].id
-                    ids.append(id)
-                    guard start < newestContent, viewport.containsNewest else { continue }
-                    let direction = next[index].direction
-                    if direction == .outgoing, next[index].delivery == .sending {
-                        sending.append(id)
-                    } else if direction == .outgoing {
-                        outgoing.append(id)
+                    let row = next[index]
+                    if row.kind == .dateHeader {
+                        result.headers.append(row.id)
+                    } else if !atLiveEdge || row.kind == .separator {
+                        ids.append(row.id)
+                    } else if row.direction == .outgoing {
+                        if row.delivery == .sending { sending.append(row.id) } else { outgoing.append(row.id) }
                     } else {
-                        incoming.append(id)
+                        incoming.append(row.id)
                     }
                 }
                 guard !ids.isEmpty else { continue }
-                if start < newestContent {
-                    if !viewport.containsNewest {
-                        below.append(contentsOf: ids)
-                    }
+                if start < newestContent && !atLiveEdge {
+                    below.append(contentsOf: ids)
                 } else if end > oldestContent {
                     above.append(contentsOf: ids)
                 } else {

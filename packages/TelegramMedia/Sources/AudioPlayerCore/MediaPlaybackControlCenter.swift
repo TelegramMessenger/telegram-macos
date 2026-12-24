@@ -2,7 +2,8 @@ import Foundation
 import PlatformServices
 #if !LOOM_PORTABLE
 import ImageDecodeXPC
-import LoomAppKit
+import LoomCore
+import LoomUI
 import MediaPlayerCore
 import Postbox
 import SwiftSignalKit
@@ -78,7 +79,7 @@ public final class MediaPlaybackControlCenter {
         |> filter { $0.complete }
         |> take(1)
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-        |> map { data in data.read().flatMap { isolatedCGImage(data: $0) }.map { PlatformImage($0) } }
+        |> map { data in data.read().flatMap { isolatedCGImage(data: $0) }.flatMap { Platform.current.image($0) } }
         |> deliverOnMainQueue).start(next: { [weak self, weak request] image in
             guard let self, let request, self.artworkRequest === request, Self.owner == self.id,
                   self.artworkId == resource.id, let image, let last = self.published else { return }

@@ -105,7 +105,7 @@ struct InstantPageSource {
     private(set) var drawn: [String: InstantPageDrawnMedia] = [:]
     private(set) var gallery: [InstantPageMedia] = []
     private(set) var audio: [String: InstantPageMedia] = [:]
-    private(set) var codeHighlights: [InstantPageCodeHighlight] = []
+    private(set) var codeHighlights: [InstantPageCodeHighlight<Never>] = []
     private let page: InstantPage
     private let media: [MediaId: Media]
     private let webPage: TelegramMediaWebpage

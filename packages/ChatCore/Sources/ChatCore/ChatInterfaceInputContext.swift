@@ -1,5 +1,5 @@
 import Foundation
-import InputView
+import ChatInputText
 import Strings
 
 public struct PossibleContextQueryTypes: OptionSet {

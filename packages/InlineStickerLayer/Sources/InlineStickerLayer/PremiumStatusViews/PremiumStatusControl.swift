@@ -56,7 +56,7 @@ public final class StarsEffectLayer {
         }
     }
 
-    public convenience init(color: CGColor, size: CGSize, frame: CGRect) {
+    public convenience init(color: LoomColor, size: CGSize, frame: CGRect) {
         self.init()
         layer.frame = frame
         update(color: PlatformColor(color), size: size)
@@ -83,7 +83,7 @@ private final class StatusEmojiLayer: LoomLayerProvider {
 
     var playsMedia: Bool { true }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 
     func setPlayable(_ playable: Bool) {
         sticker.isPlayable = playable

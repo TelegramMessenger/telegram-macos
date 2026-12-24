@@ -428,10 +428,10 @@ public enum ChatLoomDrawnRichMediaStatus {
     public struct Radial {
         public let state: String
         public let progress: CGFloat
-        public let icon: CGImage?
+        public let icon: LoomPixelImage?
         public let iconOffset: CGFloat
 
-        public init(state: String, progress: CGFloat, icon: CGImage? = nil, iconOffset: CGFloat = 0) {
+        public init(state: String, progress: CGFloat, icon: LoomPixelImage? = nil, iconOffset: CGFloat = 0) {
             self.state = state
             self.progress = progress
             self.icon = icon

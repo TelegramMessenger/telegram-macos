@@ -1,7 +1,6 @@
 import XCTest
 import AppKit
 import LoomAppKit; import FoundationUtils; import Colors
-import TGModernGrowingTextView
 import LoomCore
 import LoomUI
 @testable import InputTextView
@@ -33,13 +32,15 @@ final class LoomInputControlLinesTests: XCTestCase {
         let limited = try element("a\nb\nc\nd\ne\nf", lines: 4)
         let control = LoomInputControl(limited, changed: { _ in })
         control.update(limited, theme: .light, animated: false)
-        let growing = try XCTUnwrap(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first)
+        let growing = try XCTUnwrap(control.native as? LoomPlainInputField)
         let cap = try XCTUnwrap(LoomInputControl.lineCap(limited.style, font: .normal(.text)))
-        XCTAssertEqual(growing.max_height, Int32(max(34, cap + 2)))
-        XCTAssertEqual(control.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.count, 1)
+        XCTAssertEqual(growing.maximumHeight, max(34, cap + 2))
+        XCTAssertFalse(growing.surface === growing.editor.surface)
         let plain = try element("a", lines: nil)
         let other = LoomInputControl(plain, changed: { _ in })
         other.update(plain, theme: .light, animated: false)
-        XCTAssertEqual(other.view.subviews.compactMap { $0 as? TGModernGrowingTextView }.first?.max_height, 10000)
+        let unlimited = try XCTUnwrap(other.native as? LoomPlainInputField)
+        XCTAssertEqual(unlimited.maximumHeight, 10000)
+        XCTAssertTrue(unlimited.surface === unlimited.editor.surface)
     }
 }

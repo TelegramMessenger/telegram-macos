@@ -1,6 +1,5 @@
 import Foundation
-import AVFoundation
-import LoomAppKit
+import AVFoundation; import LoomCore; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaImages
 

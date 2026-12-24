@@ -2,7 +2,6 @@
 #define _GNU_SOURCE
 #endif
 #include "CrashSignalMarker.h"
-#include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -12,6 +11,12 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#if __has_include(<dispatch/dispatch.h>)
+#include <dispatch/dispatch.h>
+#else
+const char *dispatch_queue_get_label(void *queue);
+#define DISPATCH_CURRENT_QUEUE_LABEL NULL
+#endif
 
 static const int crashSignals[] = { SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV, SIGSYS, SIGTRAP };
 #define CRASH_SIGNAL_COUNT (sizeof(crashSignals) / sizeof(crashSignals[0]))
@@ -24,7 +29,7 @@ static volatile sig_atomic_t crashMarkerArmed = 0;
 static volatile sig_atomic_t crashMarkerWritten = 0;
 static volatile sig_atomic_t crashMarkerDone = 0;
 static volatile sig_atomic_t crashMarkerReadsThreadName = 0;
-static pthread_t volatile crashMarkerWriter = NULL;
+static pthread_t volatile crashMarkerWriter = 0;
 static int crashSignalHandlerInstalled = 0;
 
 static size_t appendCrashNumber(char *buffer, size_t offset, long long value) {
@@ -121,7 +126,7 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     crashClockStart = now.tv_sec;
     crashMarkerWritten = 0;
     crashMarkerDone = 0;
-    crashMarkerWriter = NULL;
+    crashMarkerWriter = 0;
     crashMarkerArmed = 1;
     if (crashSignalHandlerInstalled || strlcpy(crashMarkerPath, markerPath, sizeof(crashMarkerPath)) >= sizeof(crashMarkerPath)) {
         return;

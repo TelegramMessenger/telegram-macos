@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import Foundation
 import BoundedMemory
 import DocumentRecords
@@ -11,3 +12,4 @@ public enum DocumentPixelBytes {
         return true
     }
 }
+#endif

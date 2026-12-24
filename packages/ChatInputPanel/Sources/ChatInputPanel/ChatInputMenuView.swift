@@ -3,21 +3,15 @@ import ChatCore
 import LoomCore
 import LoomUI
 import InputDataUI
-import TelegramMedia
-import TelegramTheme
-import LocalAnimations
 import Localization
 
 enum ChatInputBotMenuShared {
     static let height: CGFloat = 40
-    static let lottieSize = NSMakeSize(30, 30)
-    static let artworkSource = "botmenu:lottie"
 }
 
 final class ChatInputBotMenuModel {
     let screen: ChatInputPartScreen
     private let chatInteraction: ChatInteraction
-    private let artwork: ChatInputLottieArtworkLayer
     private let glassDrag = ChatInputGlassDrag()
     private var botMenu: ChatPresentationInterfaceState.BotMenu?
     private var hasInput = false
@@ -25,8 +19,7 @@ final class ChatInputBotMenuModel {
     private var compact = false
     private var accessibilityLabel = ""
     private var title: LoomRecord?
-    private var chatTheme: TelegramPresentationTheme?
-    private var theme: TelegramPresentationTheme { chatInputResolvedTheme(chatTheme) }
+    private var artwork: LoomRecord = [:]
     private(set) var isVisible = false
     private(set) var glassFrame: NSRect = .zero
     private var size: NSSize = .zero
@@ -40,15 +33,10 @@ final class ChatInputBotMenuModel {
 
     init?(chatInteraction: ChatInteraction) {
         guard let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let artwork = ChatInputLottieArtworkLayer()
-        let layers: LoomHostedLayerFactory = { [weak artwork] element in
-            element.style.image == ChatInputBotMenuShared.artworkSource ? artwork : nil
-        }
         let frame = NSMakeRect(0, 0, 40, ChatInputBotMenuShared.height)
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.botmenu", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame, layers: layers) else { return nil }
+        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.botmenu", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame) else { return nil }
         self.screen = screen
         self.chatInteraction = chatInteraction
-        self.artwork = artwork
         screen.onEvent = { [weak self] name, args in
             guard let self, acceptsInput else { return }
             if name == "partTap" {
@@ -121,10 +109,7 @@ final class ChatInputBotMenuModel {
         compact = plan["compact"]?.isTruthy == true
         if case let .record(measured)? = plan["title"] { title = measured } else { title = nil }
         accessibilityLabel = plan["label"]?.asString ?? ""
-        if let name = plan["sticker"]?.asString, let sticker = LocalAnimatedSticker(rawValue: name), let data = sticker.data {
-            let playPolicy: LottiePlayPolicy = plan["play"]?.isTruthy == true ? .toEnd(from: 0) : .toEnd(from: .max)
-            artwork.set(.init(compressed: data, key: .init(key: .bundle(sticker.rawValue + theme.colors.name), size: ChatInputBotMenuShared.lottieSize), cachePurpose: .none, playPolicy: playPolicy, colors: [.init(keyPath: "", color: theme.colors.underSelectedColor)], runOnQueue: .mainQueue()))
-        }
+        artwork = ["sticker": plan["sticker"] ?? .null, "play": plan["play"] ?? .null]
     }
 
     private func geometry(size: NSSize?, animated: Bool) -> LoomRecord {
@@ -151,7 +136,7 @@ final class ChatInputBotMenuModel {
             "title": title?["text"] ?? .string(""),
             "titleHeight": title?["h"] ?? .null,
             "lottie": .bool(true), "label": .string(accessibilityLabel),
-        ]), transition: transition)
+        ]).merging(artwork), transition: transition)
     }
 
     private func push(_ base: LoomRecord, transition: ContainedViewLayoutTransition) {
@@ -167,8 +152,7 @@ final class ChatInputBotMenuModel {
         isVisible ? ["w": loomD(size.width), "h": loomD(size.height), "pill": ChatInputRootPlanner.rectValue(glassFrame)] : nil
     }
 
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        chatTheme = theme as? TelegramPresentationTheme
+    func updateLocalizationAndTheme() {
         if let botMenu {
             update(botMenu, hasInput: hasInput, transcribing: transcribing, animated: false)
             updateLayout(size: size, transition: .immediate)

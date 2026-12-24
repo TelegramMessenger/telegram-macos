@@ -133,7 +133,7 @@ class WalletCollectibleModelHost: LoomLayerProvider {
 
     func replay() { sticker?.playAgain() }
 
-    func shown(_ frame: CGImage) {
+    func shown(_ frame: LoomPixelImage) {
         guard !reported else { return }
         reported = true
         contentShown?(self)
@@ -141,7 +141,7 @@ class WalletCollectibleModelHost: LoomLayerProvider {
 
     func fitted(_ size: CGSize, _ file: TelegramMediaFile) -> CGSize { size }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
         if preservesPlaybackOnResize, let sticker {

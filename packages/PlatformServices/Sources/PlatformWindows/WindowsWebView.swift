@@ -414,7 +414,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         resourceCount += 1
         let id = resourceCount
         resources[id] = .some(nil)
-        let observation = loader(url, PlatformReply(fallback: .failure(CancellationError())) { [weak self] result in
+        let observation = loader(url, PlatformReply(fallback: .failure(PlatformWebLoadError.cancelled)) { [weak self] result in
             self?.resources.removeValue(forKey: id)
             answer(try? result.get())
         })

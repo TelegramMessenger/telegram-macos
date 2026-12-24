@@ -1,12 +1,11 @@
 import ImageDecodeXPC
 import Foundation
-import LoomAppKit
-import LoomCore
+import LoomCore; import PlatformServices
 
 public struct EditImageCanvasLinkPreview: Codable, Equatable {
     private struct Thumbnail: Codable, Equatable {
         let data: Data
-        let image: CGImage
+        let image: LoomPixelImage
 
         init?(data: Data) {
             guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
@@ -15,7 +14,7 @@ public struct EditImageCanvasLinkPreview: Codable, Equatable {
             self.image = image
         }
 
-        init(data: Data, image: CGImage) {
+        init(data: Data, image: LoomPixelImage) {
             self.data = data
             self.image = image
         }
@@ -61,7 +60,7 @@ public struct EditImageCanvasLinkPreview: Codable, Equatable {
         self.thumbnail = Thumbnail(data: encoded, image: thumbnail.image)
     }
 
-    var image: CGImage? { thumbnail?.image }
+    var image: LoomPixelImage? { thumbnail?.image }
 
     var pictureSize: Value {
         image.map { [.int($0.width), .int($0.height)] } ?? .null

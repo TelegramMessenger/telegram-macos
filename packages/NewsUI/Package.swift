@@ -41,7 +41,18 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
 
-let package = Package(
+let rules: [Target] = [
+    .target(name: "NewsRules"),
+    .testTarget(name: "NewsRulesTests", dependencies: ["NewsRules"]),
+]
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -49,18 +60,17 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: rules + [
         .target(
             name: "NewsUI",
-            dependencies: [
+            dependencies: ["NewsRules", .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/NewsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -68,7 +78,7 @@ let package = Package(
             name: "NewsUITests",
             dependencies: [
                 "NewsUI",
-                .product(name: "PlatformMac", package: "PlatformMac"),
+                "NewsRules",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCompiler", package: "Loom"),

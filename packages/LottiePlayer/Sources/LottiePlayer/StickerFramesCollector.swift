@@ -1,3 +1,4 @@
+#if canImport(QuartzCore)
 import Foundation
 import LoomUI
 import Postbox
@@ -33,3 +34,4 @@ public struct StickerFrameSource {
         self.revealDidStart = revealDidStart
     }
 }
+#endif

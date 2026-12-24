@@ -12,9 +12,9 @@ let package: Package
 if portableOnly {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
 package = Package(
     name: "FeatureScreensUI",
-    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
         .target(
             name: "FeatureScreensUI",
@@ -23,11 +23,20 @@ package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
-    ] + (engine.isEmpty ? [] : [
-        .target(name: "AdminLogFacts", dependencies: engineModules),
-        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
-    ])
+    ]
 )
+if !engine.isEmpty {
+package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(path: "../Localization"), .package(path: "../PlatformServices")]
+package.targets += [
+    .target(name: "AdminLogFacts", dependencies: engineModules),
+    .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
+    .target(name: "CrashSignalMarker"),
+    .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", signals]),
+    .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", signals]),
+    .target(name: "NotificationRules", dependencies: ["Localization", "PlatformServices", signals] + engineModules),
+    .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", signals] + engineModules),
+]
+}
 } else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
@@ -58,7 +67,8 @@ package = Package(
         .library(name: "FeatureScreensUI", targets: ["FeatureScreensUI"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
@@ -70,16 +80,21 @@ package = Package(
             path: "Sources/CrashSignalMarker"),
         .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
         .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
+        .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", "SharedCore"]),
+        .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "SharedCore"]),
+        .target(name: "NotificationRules", dependencies: ["PlatformServices", "SharedCore"]),
+        .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", "SharedCore"]),
         .target(
             name: "FeatureScreensUI",
             dependencies: [
-                .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AdminLogFacts",
-                "CrashSignalMarker",
+                "AppRecovery",
+                "NotificationRules",
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/FeatureScreensUI",
             exclude: ["Loom"],
@@ -91,7 +106,7 @@ package = Package(
         .testTarget(
             name: "FeatureScreensUITests",
             dependencies: [
-                "FeatureScreensUI", .product(name: "InputView", package: "InputView"),
+                .product(name: "PlatformMac", package: "PlatformMac"), "FeatureScreensUI", "NotificationRules", .product(name: "InputView", package: "InputView"),
                 "CrashSignalMarkerTestSupport",
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),

@@ -9,7 +9,7 @@ import ChatHistoryModel
 import TelegramTheme
 
 public final class LoomChatRows {
-    var eventLog: ChatEventLogHistoryHandle {
+    var eventLog: ChatEventLogHistoryHandle<LoomScreenConfiguration> {
         ChatEventLogHistoryHandle(configuration: configuration, bind: { [self] open, reveal, focus, audio in
             setActive(true)
             _ = drawnList?.bindAttached()

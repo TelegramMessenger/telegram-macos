@@ -9,16 +9,18 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let rules: [Target] = [
+    .target(name: "StoryViewerPolicy"),
+    .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
+    .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices"]),
+    .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+                linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+]
+let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")]
+
 let package: Package
 if portableOnly {
-package = Package(
-    name: "StoriesUI",
-    products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
-    targets: [
-        .target(name: "StoriesUI", path: "Sources/StoriesUI/VideoNote"),
-        .testTarget(name: "StoriesUITests", dependencies: ["StoriesUI"], path: "Tests/StoriesUITests/VideoNote"),
-    ]
-)
+package = Package(name: "StoriesUI", dependencies: shared, targets: rules)
 } else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -44,22 +46,19 @@ let deps: [(String, String)] = [
 package = Package(
     name: "StoriesUI",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "StoriesUI", targets: ["StoriesUI"]),
-    ],
-    dependencies: [
-        .package(name: "Loom", path: "../Loom"),
+    products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
+    dependencies: shared + [
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: rules + [
         .target(
             name: "StoriesUI",
             dependencies: [
-                .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StoriesUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

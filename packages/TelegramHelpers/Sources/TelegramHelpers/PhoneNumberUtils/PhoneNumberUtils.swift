@@ -1,6 +1,5 @@
 import Foundation
 import Strings
-import libphonenumber
 import TelegramCore
 
 public class CountriesConfiguration {

@@ -23,11 +23,6 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
         XCTAssertEqual(ChatHeaderDocumentLayout.route("cluster|menu")?.id, "menu")
         XCTAssertNil(ChatHeaderDocumentLayout.route("dismiss"))
 
-        let size = NSSize(width: 576, height: 36), anim = ChatHeaderLoomMotion(duration: 0.2, curve: "easeOut")
-        XCTAssertEqual(ChatTranslateLoomView.resizeMotion(previous: (size, anim), size: size, layout: .none), anim)
-        XCTAssertEqual(ChatTranslateLoomView.resizeMotion(previous: (size, anim), size: NSSize(width: 500, height: 36), layout: .none), .none)
-        XCTAssertEqual(ChatTranslateLoomView.resizeMotion(previous: nil, size: size, layout: anim), anim)
-
         XCTAssertTrue(ChatHeaderLoomPanels.loomClass(.restartTopic) == ChatRestartTopicLoomView.self)
         XCTAssertNil(ChatHeaderLoomPanels.loomClass(.none))
         XCTAssertEqual(ChatHeaderDocumentView.menuSlot("p3"), "menu.p3")
@@ -57,6 +52,14 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
     }
 }
 
+private extension ChatHeaderDocumentView {
+    func show(bar: LoomRecord, height: Int, pill: LoomRecord) {
+        guard case let .record(look) = look(theme) else { return }
+        view.runtime.set("doc", .record(bar.merging(look).merging(["on": .bool(true), "height": .int(height), "duration": .int(0), "curve": .string("easeOut")])))
+        placed(pill: pill)
+    }
+}
+
 private final class PanelImageProbe: LoomImageSource {
     var requests: [String] = []
     func handles(_ name: String) -> Bool { true }
@@ -74,50 +77,32 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(peerId ?? context.peerId), context: context, mode: .history)
-        let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let header = try XCTUnwrap(ChatHeaderDocumentView(interaction, environment: env, size: NSMakeSize(480, 60)))
-        let title = try XCTUnwrap(ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, interaction, environment: env, document: header, key: "title"))
+        let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 480, 60), chatTheme: theme, page: nil))
+        let header = ChatHeaderDocumentView(interaction, scene: host.header)
+        let title = ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, interaction, document: header, key: "title")
         return (header, title)
     }
 
-    func testHeaderDocumentMountsDirectlyAndRetainsNativeHitRegions() throws {
+    func testHeaderIsDrawnInTheChatSceneAndClaimsItsBubbles() throws {
         UITestBootstrap.install()
-        let interaction = ChatInteraction(chatLocation: .peer(PeerId(1)), context: try sharedCardAccount(), mode: .history)
-        let host = View(frame: NSMakeRect(0, 0, 420, 170))
-        let bar = ChatHeaderBubblesView(frame: NSMakeRect(8, 17, 400, 62), chatInteraction: interaction, loomEnvironment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
-        let document = try XCTUnwrap(bar.headerDocument)
-        host.addSubview(bar.view)
-        XCTAssertTrue(bar.view === document.view && host.subviews == [document.view] && bar.view.identifier?.rawValue == "chat.header.stack")
+        let context = try sharedCardAccount()
+        let interaction = ChatInteraction(chatLocation: .peer(PeerId(1)), context: context, mode: .history)
+        let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 420, 170), chatTheme: theme, page: nil))
+        let bar = ChatHeaderBubblesView(frame: NSMakeRect(8, 17, 400, 62), chatInteraction: interaction, scene: host.header)
+        host.partClaims = { bar.claims($0) }
+        let document = bar.headerDocument
+        XCTAssertTrue(bar.view === host.view && document.view === host.view && !host.view.subviews.contains { $0 is LoomView })
 
-        bar.extendedContentHeight = 58
-        host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(bar.barBounds, NSRect(x: 0, y: 0, width: 400, height: 62))
-        XCTAssertEqual(bar.view.frame, NSRect(x: 8, y: 17, width: 400, height: 120))
-
-        let pill = headerPill(w: 120), frame = NSMakeRect(8, 17, 400, 120)
+        host.view.runtime.set("headerArea", [8, 17, 400, 62])
         document.batch {
-            document.updateFrame(frame, transition: .immediate)
-            XCTAssertEqual(document.frame, frame)
-            document.update(bar: ["pill": pill], height: frame.height, pill: [:], presentation: theme, transition: .immediate)
+            document.show(bar: ["pill": headerPill(w: 120)], height: 120, pill: [:])
         }
-        let native = NSButton(frame: NSMakeRect(100, 18, 90, 24))
-        document.view.addSubview(native, positioned: .above, relativeTo: nil)
-        let hit: (CGFloat, CGFloat) -> NSView? = { document.view.hitTest(document.view.convert(NSPoint(x: $0, y: $1), to: host)) }
-        XCTAssertTrue(hit(110, 30) === native && hit(160, 30) == nil && hit(40, 80) == nil && hit(45, 22) === document.view)
+        let claimed: (CGFloat, CGFloat) -> Bool = { host.claims(NSPoint(x: $0, y: $1)) }
+        XCTAssertTrue(claimed(30, 40) && !claimed(200, 40) && !claimed(45, 90))
 
         let anchor = try XCTUnwrap(document.anchor(for: "glass.pill"))
-        XCTAssertTrue(anchor.superview === document.view && document.anchor(for: "glass.pill") === anchor)
-        XCTAssertEqual(anchor.frame, document.view.absoluteFrame(try XCTUnwrap(document.view.element(id: "glass.pill"))))
-
-        var viewport = NSRect(x: 0, y: 0, width: 420, height: 44)
-        bar.popupPlacement = ChatHeaderPopupPlacement(viewport: { viewport }, mount: { _ in })
-        document.update(bar: ["pill": pill], height: frame.height, pill: [:], presentation: theme, transition: .immediate)
-        XCTAssertTrue(hit(45, 22) === document.view && hit(45, 41) == nil)
-        viewport.size.height = 100
-        document.update(bar: ["pill": pill], height: frame.height, pill: [:], presentation: theme, transition: .immediate)
-        XCTAssertTrue(hit(45, 41) === document.view)
-        bar.view.removeFromSuperview()
-        XCTAssertNil(document.view.superview)
+        XCTAssertTrue(anchor.superview === host.view && document.anchor(for: "glass.pill") === anchor)
+        XCTAssertEqual(anchor.frame, host.view.absoluteFrame(try XCTUnwrap(host.view.element(id: "glass.pill"))))
     }
 
     func testWorkingDotsKeepMovingAfterTheChatLeavesAndReturnsToItsWindow() throws {
@@ -125,7 +110,7 @@ extension ChatHistoryMediaModeTests {
         let window = NSWindow(contentRect: NSRect(x: -12000, y: -12000, width: 480, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        func dots() -> Int? { header.screen.view.runtime.value(of: "dots")?.asInt }
+        func dots() -> Int? { header.view.runtime.value(of: "dots")?.asInt }
         func advances() -> Bool {
             let start = dots(), limit = Date(timeIntervalSinceNow: 3)
             while dots() == start, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
@@ -140,7 +125,7 @@ extension ChatHistoryMediaModeTests {
 
     func testHeaderTitleAvatarAnchorAndBadgeLayers() throws {
         let (header, title) = try makeHeaderTitle()
-        let surface = header.screen.view
+        let surface = header.view
         let container = View(frame: NSRect(x: 0, y: 0, width: 480, height: 60))
         container.addSubview(surface)
         let window = NSWindow(contentRect: container.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -148,7 +133,7 @@ extension ChatHistoryMediaModeTests {
         defer { window.close() }
         var state = ChatHeaderTitleParts.empty.merging(["title": .string("Mock peer")])
         title.update(state)
-        header.update(bar: ["pill": headerPill(w: 300, ax: 4, ay: 4, aw: 32, ah: 32)], height: 60, pill: ["label": .string("Mock peer"), "action": .string("Open photo")], presentation: theme, transition: .immediate)
+        header.show(bar: ["pill": headerPill(w: 300, ax: 4, ay: 4, aw: 32, ah: 32)], height: 60, pill: ["label": .string("Mock peer"), "action": .string("Open photo")])
         surface.updateNow()
         let avatarEl = try XCTUnwrap(surface.element(withId: "title|avatar"))
         XCTAssertTrue(surface.nativeView(for: avatarEl) == nil && !surface.subviews.contains { $0 is LoomInteractionView })
@@ -166,8 +151,8 @@ extension ChatHistoryMediaModeTests {
         let rightSize = try XCTUnwrap(badgeTitle.rightStatusSize)
         var badgeState = ChatHeaderTitleParts.empty.merging(["title": .string("Status"), "av": .record(["mode": .string("none")]), "rightW": .double(rightSize.width), "rightH": .double(rightSize.height)])
         badgeTitle.update(badgeState)
-        badgeHeader.update(bar: ["pill": headerPill(w: 300)], height: 60, pill: [:], presentation: theme, transition: .immediate)
-        let view = badgeHeader.screen.view, el = try XCTUnwrap(view.element(withId: "title|right"))
+        badgeHeader.show(bar: ["pill": headerPill(w: 300)], height: 60, pill: [:])
+        let view = badgeHeader.view, el = try XCTUnwrap(view.element(withId: "title|right"))
         let hosted = try XCTUnwrap(badgeTitle.hostedLayer(el) as? HeaderMediaSlot), first = try XCTUnwrap(hosted.content)
         XCTAssertTrue(hosted.layer.superlayer === (el.renderObject as? CALayer) && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
         badgeTitle.updateStatus(nil, animated: false)

@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import LoomUI; import PlatformServices
 import WalletContext
 
 private func saleErrorFields(_ error: StarGiftOnchainSaleError) -> [String: Value] {
@@ -33,7 +33,7 @@ private func saleErrorFields(_ error: StarGiftOnchainSaleError) -> [String: Valu
     }
 }
 
-func showNotice(_ id: String, _ kind: String, _ fields: LoomRecord, context: any AccountContextProtocol, for window: Window, answered: @escaping (Value) -> Void) {
+func showNotice(_ id: String, _ kind: String, _ fields: LoomRecord, context: any AccountContextProtocol, for window: PlatformWindow, answered: @escaping (Value) -> Void) {
     var answer = Value.null
     guard let base = (context as? LoomUIContextProviding)?.loomUI,
           LoomScreens.notice(.bundled(id: id, bundle: .module), environment: base, account: context, event: "show", arguments: [.string(kind), .record(fields)], for: window,
@@ -43,12 +43,12 @@ func showNotice(_ id: String, _ kind: String, _ fields: LoomRecord, context: any
     }
 }
 
-func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: Window, answered: @escaping (Value) -> Void) {
+func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: PlatformWindow, answered: @escaping (Value) -> Void) {
     let input = fields.merging(["decimal": .string(walletDecimalSeparator), "grouping": .string(walletGroupingSeparator)]) { $1 }
     showNotice("wallet.giftNotice", kind, LoomRecord(input), context: context, for: window, answered: answered)
 }
 
-func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: Window, accepted: (() -> Void)? = nil) {
+func showGiftNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: PlatformWindow, accepted: (() -> Void)? = nil) {
     showGiftNotice(kind, fields, context: context, for: window, answered: { if $0.isTruthy { accepted?() } })
 }
 
@@ -81,7 +81,7 @@ private extension StarGiftOnchainSaleAction {
 @available(macOS 10.15, *)
 public func performOnchainGiftWalletAction(
     context: any AccountContextProtocol,
-    window: Window,
+    window: PlatformWindow,
     gift: StarGift.UniqueGift,
     action: StarGiftOnchainSaleAction,
     hooks: WalletOnchainGiftHooks,
@@ -227,7 +227,7 @@ public func performOnchainGiftWalletAction(
 }
 
 @available(macOS 10.15, *)
-public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: Window, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)? = nil) {
+public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)? = nil) {
     fundOnchainGiftPurchase(context: context, window: window, required: required, hooks: hooks, retry: retry)
 }
 
@@ -247,7 +247,7 @@ private func availableGramEarnings(context: any AccountContextProtocol) -> Signa
 }
 
 @available(macOS 10.15, *)
-private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window: Window, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)?,
+private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)?,
                                     form: WalletGiftOfferFundingForm? = nil) {
     guard form?.isCurrent() != false else {
         form?.finishPreparation()
@@ -371,7 +371,7 @@ public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gif
 }
 
 @available(macOS 10.15, *)
-public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, amount grossAmount: Int64, duration: Int32, fundingForm: WalletGiftOfferFundingForm?, hooks: WalletOnchainGiftHooks, checkEarnings: Bool = true) {
+public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, amount grossAmount: Int64, duration: Int32, fundingForm: WalletGiftOfferFundingForm?, hooks: WalletOnchainGiftHooks, checkEarnings: Bool = true) {
     guard fundingForm?.isCurrent() != false else {
         fundingForm?.finishPreparation()
         return
@@ -480,7 +480,7 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
 }
 
 @available(macOS 10.15, *)
-private func showGiftOfferRequestError(_ error: TonApiRequestError, context: any AccountContextProtocol, window: Window, hooks: WalletOnchainGiftHooks) {
+private func showGiftOfferRequestError(_ error: TonApiRequestError, context: any AccountContextProtocol, window: PlatformWindow, hooks: WalletOnchainGiftHooks) {
     if let text = hooks.offerRequestErrorMessage(error) {
         showGiftNotice("text", ["text": .string(text)], context: context, for: window)
     } else {
@@ -498,7 +498,7 @@ private enum GiftOfferPreparationError: Error {
 @available(macOS 10.15, *)
 private func performGiftOfferTransfer(
     context: any AccountContextProtocol,
-    window: Window,
+    window: PlatformWindow,
     hooks: WalletOnchainGiftHooks,
     scope: String,
     gift: StarGift.UniqueGift,
@@ -642,7 +642,7 @@ private func performGiftOfferTransfer(
     })
 }
 
-private func observeFundedGiftOffer(context: any AccountContextProtocol, window: Window, offerId: Int64, hooks: WalletOnchainGiftHooks) {
+private func observeFundedGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, offerId: Int64, hooks: WalletOnchainGiftHooks) {
     let funded = context.engine.recentWalletGiftOfferHistory(account: context.account)
     |> map { view in
         view.entries.lazy.compactMap { hooks.offerCard($0.message) }.first {
@@ -660,7 +660,7 @@ private func observeFundedGiftOffer(context: any AccountContextProtocol, window:
 }
 
 @available(macOS 10.15, *)
-private func showGiftOfferWalletError(_ error: WalletContext.WalletError, context: any AccountContextProtocol, window: Window) {
+private func showGiftOfferWalletError(_ error: WalletContext.WalletError, context: any AccountContextProtocol, window: PlatformWindow) {
     switch error {
     case .authorizationCancelled:
         break
@@ -688,7 +688,7 @@ private extension TelegramEngine {
 }
 
 @available(macOS 10.15, *)
-private func showWalletForGift(context: any AccountContextProtocol, window: Window) {
+private func showWalletForGift(context: any AccountContextProtocol, window: PlatformWindow) {
     guard let hooks = WalletUIHooks.shared else { return }
     showWallet(context: context, environment: hooks.makeEnvironment(context), walletContext: hooks.walletContext(context), for: window)
 }

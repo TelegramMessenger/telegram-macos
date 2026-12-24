@@ -36,7 +36,7 @@ final class ClientPlayer {
             if info.duration > 0 { self.duration = Double(info.duration) / 1_000_000 }
             (self.isAudible, self.isDrained) = (info.hasAudio, !info.hasAudio)
             if self.state == .fetching { self.state = .playing }
-            self.timer = ClientTimer(0.05, repeats: true) { [weak self] in self?.tick() }
+            self.run()
             self.tick()
         }
     }
@@ -56,6 +56,7 @@ final class ClientPlayer {
         if !isAudible { (base, since) = (position, paused ? nil : ClientPictures.now) }
         client_sound_pause(paused)
         state = paused ? .paused : .playing
+        run()
         changed()
         loom_host_redraw()
     }
@@ -70,6 +71,10 @@ final class ClientPlayer {
         client_sound_clear()
         film.rewind(to: next)
         tick()
+    }
+
+    private func run() {
+        timer = state == .playing ? ClientTimer(0.05, repeats: true) { [weak self] in self?.tick() } : nil
     }
 
     private func finish() {

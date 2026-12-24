@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import InstantPageState
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 import Postbox
@@ -26,7 +26,7 @@ final class InstantPageStack {
     let find = InstantPageFind(projection: ArticleIdentifiers.findProjection)
     var onStackChanged: ((_ back: Bool, _ title: String) -> Void)?
     var pageSizeProvider: (() -> CGSize)?
-    weak var window: Window?
+    weak var window: PlatformWindow?
     private weak var screen: LoomScreenController?
     private var history = InstantPageHistory<Page>()
     private var hostDidAppear = false
@@ -151,8 +151,7 @@ final class InstantPageStack {
         case "stack":
             guard command.count == 5, let keys = argument.asList else { return }
             history.show(keys.compactMap(\.asString))
-            window?.title = command[4].text
-            window?.setAccessibilityTitle(command[4].text)
+            window?.setTitle(command[4].text)
             onStackChanged?(command[2].isTruthy, command[3].text)
         case "leave":
             awaitsInitialAppearance = false

@@ -2,7 +2,7 @@ import InputDataUI; import PlatformServices
 import LoomUI
 import Strings
 import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -17,7 +17,7 @@ import TelegramMediaImages
 import InAppSettings
 
 
-private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> (UniversalVideoContentView & View) {
+private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> UniversalVideoContentView {
     let account = engine.account
     if isHLSVideo(file: reference.media), let hlsPlayer = HLSVideoNativeContentView(engine: engine, userLocation: reference.userLocation, fileReference: reference, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, initialQuality: FastSettings.videoQuality) {
         return hlsPlayer
@@ -28,22 +28,18 @@ private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, i
     return NativeMediaPlayer(postbox: account.postbox, reference: reference)
 }
 
-private final class ReleasedVideoContentView: View, UniversalVideoContentView {
+private final class ReleasedVideoContentView: UniversalVideoContentView {
+    let view = MediaPlayerView()
     let duration: Double
     private let placeholderStatus: MediaPlayerStatus
 
     init(timestamp: Double, duration: Double) {
         self.duration = duration
         self.placeholderStatus = MediaPlayerStatus(generationTimestamp: 0, duration: duration, dimensions: CGSize(), timestamp: timestamp, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, seekId: 0, status: .paused)
-        super.init(frame: NSZeroRect)
     }
-
-    required init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     var status: Signal<MediaPlayerStatus, NoError> { .single(placeholderStatus) }
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> { .single(nil) }
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {}
     func play() {}
     func pause() {}
     func togglePlayPause() {}
@@ -52,12 +48,11 @@ private final class ReleasedVideoContentView: View, UniversalVideoContentView {
     func seek(_ timestamp: Double, play: Bool) {}
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {}
     func setBaseRate(_ baseRate: Double) {}
-    func setVideoLayerGravity(_ gravity: VideoGravity) {}
 }
 
 public final class SVideoController {
     private var loadedView: SVideoView?
-    private var window: Window? { loadedView?.window as? Window }
+    private var window: HandlerWindow? { loadedView?.hostWindow as? HandlerWindow }
     var isLoaded: Bool { loadedView != nil }
 
     public var view: SVideoView {
@@ -74,9 +69,10 @@ public final class SVideoController {
         return SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
     }
 
-    private var fullScreenWindow: Window?
+    private var fullScreenWindow: StageWindow?
+    var floating: (panel: PlatformWindow, events: HandlerWindow)?
     private var fullScreenRestoreState: (rect: CGRect, restore: (SVideoView) -> Void)?
-    public private(set) var mediaPlayer: (UniversalVideoContentView & View)!
+    public private(set) var mediaPlayer: UniversalVideoContentView!
     private let playerStatus = Promise<MediaPlayerStatus>()
     private let playerBufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
     public private(set) var isPlayerReleased = false
@@ -164,7 +160,7 @@ public final class SVideoController {
         return (status.timestamp, status.duration)
     }
 
-    private func bind(player: (UniversalVideoContentView & View)) {
+    private func bind(player: UniversalVideoContentView) {
         playerStatus.set(player.status |> deliverOnMainQueue)
         playerBufferingStatus.set(player.bufferingStatus |> deliverOnMainQueue)
         guard !(player is ReleasedVideoContentView) else { return }
@@ -187,7 +183,7 @@ public final class SVideoController {
         }
     }
 
-    private func swapPlayer(_ player: (UniversalVideoContentView & View)) {
+    private func swapPlayer(_ player: UniversalVideoContentView) {
         let previous = mediaPlayer
         previous?.pause()
         if isLoaded {
@@ -275,9 +271,8 @@ public final class SVideoController {
 
     private func hideCursorIfAllowed() {
         guard !isCursorHidden, !pictureInPicture, Platform.current.application.isActive,
-              let window = view.window, window.isKeyWindow, let contentView = window.contentView else { return }
-        let point = contentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        guard contentView.bounds.contains(point) else { return }
+              let window = view.hostWindow, window.isKeyWindow, let content = window.contentHost else { return }
+        guard content.bounds.contains(content.point(window.pointerLocation, fromHost: nil)) else { return }
         Platform.current.cursor.hide()
         isCursorHidden = true
     }
@@ -289,7 +284,7 @@ public final class SVideoController {
         }
     }
 
-    private func observeCursorFocus(on window: Window) {
+    private func observeCursorFocus(on window: HandlerWindow) {
         stopObservingCursorFocus()
         let restore: (Notification) -> Void = { [weak self] _ in
             self?.sendControls("controlsSuspended")
@@ -312,13 +307,12 @@ public final class SVideoController {
          "leftDown": .bool((Platform.current.input.pressedMouseButtons & (1 << 0)) != 0), "click": .bool(click), "menu": .bool(LoomMenuPresenter.isShown)]
     }
 
-    private func setHandlersOn(window: Window) {
+    private func setHandlersOn(window: HandlerWindow) {
         observeCursorFocus(on: window)
-        sendControls("controlsAttached", .bool(view.mediaPlayer._mouseInside()))
+        sendControls("controlsAttached", .bool(view.mediaPlayer.view._mouseInside()))
 
         func pointerOverWindowContent(_ controller: SVideoController) -> Bool {
-            guard let window = controller.view.window, let contentView = window.contentView else { return false }
-            return contentView.hitTest(contentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)) != nil
+            controller.view.hostWindow.flatMap { $0.host(at: $0.pointerLocation) } != nil
         }
         let updateHover: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             guard let self else { return .rejected }
@@ -327,16 +321,16 @@ public final class SVideoController {
         }
         let trackPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self else { return .rejected }
-            let click = (event.kind == .mouseDown && self.view.mediaPlayer._mouseInside())
+            let click = (event.kind == .mouseDown && self.view.mediaPlayer.view._mouseInside())
                 || (event.kind == .mouseUp && pointerOverWindowContent(self))
             self.sendControls("controlsPointer", click ? self.pointerFacts(click: true) : .null)
             return self.view.trackControlsMouse(event) ? .invoked : .rejected
         }
         for event: PlatformEventKind in [.mouseMoved, .mouseExited, .mouseEntered] {
-            window.set(mouseHandler: updateHover, with: self, for: event, priority: .modal)
+            window.set(event, with: self, priority: .modal, updateHover)
         }
         for event: PlatformEventKind in [.mouseDragged, .mouseDown, .mouseUp] {
-            window.set(mouseHandler: trackPointer, with: self, for: event, priority: .modal)
+            window.set(event, with: self, priority: .modal, trackPointer)
         }
 
         #if DEBUG
@@ -354,7 +348,7 @@ public final class SVideoController {
         }
     }
 
-    static func setPlaybackKeyHandlers(on window: Window, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
+    static func setPlaybackKeyHandlers(on window: HandlerWindow, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
             window.setGalleryKeyHandler({ _ in
                 stepFrame(forward)
@@ -551,7 +545,9 @@ public final class SVideoController {
         pictureInPicture.toggle()
         window?.removeAllHandlers(for: self)
         function(pictureInPicture, self)
-        if let window = (view.window as? FloatingMediaPanel)?.eventWindow ?? view.window as? Window { setHandlersOn(window: window) }
+        let host = view.hostWindow
+        if let window = floating.flatMap({ $0.panel === host ? $0.events : nil }) ?? host as? HandlerWindow { setHandlersOn(window: window) }
+        if !pictureInPicture { floating = nil }
         view.set(isInPictureInPicture: pictureInPicture)
     }
 
@@ -581,7 +577,7 @@ public final class SVideoController {
             view.frame = state.rect
             state.restore(view)
             view.set(isInFullScreen: false)
-            mediaPlayer.setVideoLayerGravity(layout.gravity)
+            mediaPlayer.view.setVideoGravity(layout.gravity)
             window.removeAllHandlers(for: self)
             if let window = self.window {
                 setHandlersOn(window: window)
@@ -592,24 +588,18 @@ public final class SVideoController {
         } else {
             guard let parent = view.superview else { return }
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
-            mediaPlayer.setVideoLayerGravity(layout.gravity)
+            mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
-            let fsWindow = Window(contentRect: layout.frame.cgRect, styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
+            let fsWindow = playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
-            fsWindow.set(escape: { [weak self] _ in
+            fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
                 self?.toggleFullScreen()
                 return .invoked
-            }, with: self, priority: .modal)
-            fsWindow.keyRoutingParent = window
+            }
             window?.removeAllHandlers(for: self)
-            fsWindow.colorSpace = nil
-            fsWindow.isReleasedWhenClosed = false
-            fsWindow.isOpaque = true
-            fsWindow.hasShadow = false
-            fsWindow.level = .screenSaver
             view.frame = view.bounds
-            fsWindow.contentView?.addSubview(view)
+            fsWindow.contentHost?.attachSlot(view, below: nil)
             view.autoresizingMask = [.width, .height]
             view.set(isInFullScreen: true)
             fsWindow.makeKeyAndOrderFront(nil)
@@ -626,8 +616,8 @@ public final class SVideoController {
     }
 }
 
-func firstFrameStepImage(from frames: Signal<MediaPlayerFramePreviewResult, NoError>) -> Signal<CGImage, NoError> {
-    frames |> mapToSignal { result -> Signal<CGImage, NoError> in
+func firstFrameStepImage(from frames: Signal<MediaPlayerFramePreviewResult, NoError>) -> Signal<LoomPixelImage, NoError> {
+    frames |> mapToSignal { result -> Signal<LoomPixelImage, NoError> in
         if case let .image(image) = result { return .single(image) }
         return .complete()
     } |> take(1)

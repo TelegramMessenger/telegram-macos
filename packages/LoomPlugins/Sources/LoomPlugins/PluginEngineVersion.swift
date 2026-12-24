@@ -8,19 +8,7 @@ struct LoomPluginEngineNeed: Equatable {
     let feature: String
 }
 
-package enum LoomPluginEngine {
-    static let pageExtras = try! LoomPluginVersion("1.1.0")
-    static let effects = try! LoomPluginVersion("1.2.0")
-    static let composerLine = try! LoomPluginVersion("1.3.0")
-    static let bot = try! LoomPluginVersion("1.4.0")
-    static let games = try! LoomPluginVersion("1.5.0")
-    static let haptics = try! LoomPluginVersion("1.6.0")
-    static let asciiScenes = try! LoomPluginVersion("1.7.0")
-    static let characters = try! LoomPluginVersion("1.8.0")
-    static let payments = try! LoomPluginVersion("1.9.0")
-    static let realtime = payments
-    static let renderLimits = payments
-
+extension LoomPluginEngine {
     static func needs(_ package: LoomPluginPackage) -> [LoomPluginEngineNeed] {
         let manifest = package.manifest
         let grants = manifest.requestedGrants
@@ -59,7 +47,7 @@ package enum LoomPluginEngine {
             add(characters, characterFeature(document))
             add(payments, "plugin.pay", when: functions.contains("plugin.pay"))
             add(realtime, "socket", when: functions.contains { $0.hasPrefix("socket.") })
-            if let feature = LoomScenePlugin.pluginEngine190Feature(document), !feature.hasSuffix("Particles3D systems in one document") {
+            if let feature = LoomSceneDocument.pluginEngine190Feature(document), !feature.hasSuffix("Particles3D systems in one document") {
                 add(renderLimits, feature)
             }
         }
@@ -94,7 +82,7 @@ package enum LoomPluginEngine {
     static let readableAsciiKeys: Set<String> = ["quiet", "outline", "focus", "groundDim", "aerial", "aerialRange", "crisp", "levels"]
 
     static func characterFeature(_ document: Document) -> String? {
-        if LoomScenePlugin.hostsSeveralScenes(document) { return "several Scene3D views" }
+        if LoomSceneDocument.hostsSeveralScenes(document) { return "several Scene3D views" }
         if document.functions.contains("g3d.time") { return "g3d.time" }
         if let query = navigationQueries.first(where: { document.functions.contains($0) }) { return query }
         if document.handlers.contains(where: { $0.name == "hover3d" }) { return "on hover3d" }

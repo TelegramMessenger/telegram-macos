@@ -29,3 +29,15 @@ test "hides suffix for a secure field or when no shaped suffix is supplied" {
     set(suffixSize: [0, 0])
     expect(!element("input-suffix").exists)
 }
+
+test "shows the placeholder only over a plain field" {
+    expect(!element("input-placeholder").exists)
+    set(placeholderShown: true)
+    expect(element("input-placeholder").exists)
+    handle("configure", args: [true, false])
+    expect(!element("input-placeholder").exists)
+    handle("configure", args: [false, true])
+    expect(element("input-placeholder").exists)
+    set(placeholderShown: false)
+    expect(!element("input-placeholder").exists)
+}

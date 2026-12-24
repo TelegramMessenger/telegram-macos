@@ -1,6 +1,6 @@
 @_exported import ChatExport
 import Foundation
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -74,7 +74,7 @@ final class ExportSession {
             runningExport.release(self)
         case let .showPassword(url):
             if let box = passwordBox, let ready = encryptedExportReady(context: context, box: box, folderURL: url) {
-                LoomScreens.present(ready, for: context.window)
+                LoomScreens.present(ready, for: context.hostWindow)
             }
         case .hideBanner:
             navigation?.hideHeader(.additional)
@@ -197,7 +197,7 @@ private func startFullExport(context: any AccountContextProtocol, settings: Full
 
 private func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
     if let session = session as? ExportSession, let modal = exportProgressScreen(session) {
-        LoomScreens.present(modal, for: session.context.window)
+        LoomScreens.present(modal, for: session.context.hostWindow)
     }
     return session != nil
 }
@@ -221,7 +221,7 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
     let preparation = RunningExport.Preparation()
     guard runningExport.claim(preparation) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
-    _ = pendingToast(signal, for: context.window, cancellable: false).startStandalone(next: { result in
+    _ = pendingToast(signal, for: context.hostWindow, cancellable: false).startStandalone(next: { result in
         runningExport.release(preparation)
         switch result {
         case let .ready(takeoutId):

@@ -1,8 +1,6 @@
 import Foundation
 import TelegramCore
-import ObjcUtils
 import SwiftSignalKit
-import TelegramVoip
 import PrivateCallScreen
 import TelegramCallsCore
 import TelegramTheme
@@ -12,55 +10,7 @@ import CallVideoLayer
 import AppAnalytics
 import OnDeviceSpeech
 import InputDataUI
-
-private func mapTerminationReason(_ reason: CallSessionTerminationReason?) -> PeerCallSessionTerminationReason? {
-    guard let reason else { return nil }
-    switch reason {
-    case .ended(.hungUp): return .ended(.hungUp)
-    case .ended(.busy): return .ended(.busy)
-    case .ended(.missed): return .ended(.missed)
-    case .ended(.switchedToConference): return .ended(.switchedToConference)
-    case .error(.generic): return .error(.generic)
-    case .error(.privacyRestricted): return .error(.privacyRestricted)
-    case let .error(.notSupportedByPeer(isVideo)): return .error(.notSupportedByPeer(isVideo: isVideo))
-    case let .error(.serverProvided(text)): return .error(.serverProvided(text: text))
-    case .error(.disconnected): return .error(.disconnected)
-    }
-}
-
-func mapCallState(_ state: CallState, canBeRemoved: Bool, supportsConference: Bool) -> ExternalPeerCallState {
-    let externalState: ExternalPeerCallState.State = switch state.state {
-    case .waiting: .waiting
-    case .ringing: .ringing
-    case let .requesting(ringing): .requesting(ringing: ringing)
-    case .connecting: .connecting
-    case let .active(startTime, reception, data): .active(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
-    case let .reconnecting(startTime, reception, data): .reconnecting(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
-    case let .terminating(reason): .terminating(mapTerminationReason(reason))
-    case let .terminated(_, reason, _): .terminated(mapTerminationReason(reason))
-    }
-    let videoState: ExternalPeerCallState.VideoState = switch state.videoState {
-    case .notAvailable: .notAvailable
-    case let .inactive(available): .inactive(available)
-    case let .active(available): .active(available)
-    case let .paused(available): .paused(available)
-    }
-    let remoteVideoState: ExternalPeerCallState.RemoteVideoState = switch state.remoteVideoState {
-    case .active: .active
-    case .inactive: .inactive
-    case .paused: .paused
-    }
-    return .init(
-        state: externalState, videoState: videoState, remoteVideoState: remoteVideoState,
-        isMuted: state.isMuted, isOutgoingVideoPaused: state.isOutgoingVideoPaused,
-        remoteAspectRatio: state.remoteAspectRatio,
-        remoteAudioState: state.remoteAudioState == .active ? .active : .muted,
-        remoteBatteryLevel: state.remoteBatteryLevel == .normal ? .normal : .low,
-        isScreenCapture: state.isScreenCapture, canBeRemoved: canBeRemoved,
-        participants: state.participants, conferenceReference: state.conferenceReference,
-        supportsConferenceCalls: state.supportsConferenceCalls && supportsConference
-    )
-}
+import LoomCore; import LoomUI; import PlatformServices
 
 enum CallAsk {
     static let palette = "call"
@@ -70,14 +20,14 @@ enum CallAsk {
     }
 }
 
-func callScreen(_ result: PCallResult, source: CallWindowSource? = nil) {
+func callScreen(_ result: PCallResult, source: WindowSource? = nil) {
     switch result {
     case let .samePeer(session), let .success(session): presentCallScreen(session, source: source)
     case .fail: break
     }
 }
 
-private func presentCallScreen(_ session: PCallSession, source: CallWindowSource?) {
+private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
     CallAsk.register()
     let account = session.account
     guard let sharedContext = session.sharedContext as? any PhoneCallScreenHost else { return }
@@ -170,7 +120,7 @@ private func observeCallTermination(_ session: PCallSession) {
         guard let accountContext = CallsCoreHooks.shared.accountContext(accountId) else { return }
         if let error = outcome.error {
             _ = (accountContext.account.postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue).startStandalone(next: { peer in
-                let (kind, message) = CallNotices.facts(error)
+                let (kind, message) = callErrorFacts(error)
                 CallNotices.show("callFailed", [kind, .string(peer.compactDisplayTitle), message], for: accountContext.window)
             })
         }
@@ -196,7 +146,7 @@ public func showCallWindow(_ session: PCallSession) { callScreen(.success(sessio
 
 public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallResult) {
     assert(Thread.isMainThread)
-    callScreen(result, source: CallWindowSource.underCursor())
+    callScreen(result, source: WindowSource.underCursor(fits: CallWindowTransition.fits))
 }
 
 public extension PCallSession {

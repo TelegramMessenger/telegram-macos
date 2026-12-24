@@ -22,7 +22,13 @@ final class ClientImage {
         if loom_image_show_video(id, shape, frame.planes, frame.planes.count) { (bytes, size) = (frame.width * frame.height * 4, frame.displaySize) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil, tint: Ink? = nil) {
+        _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: tint)
+    }
+
+    func fill(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) {
+        if let whole = ClientShared.cover(rect, size) { draw(canvas, rect, radii, picture: whole) }
+    }
 }
 
 struct ClientResource {
@@ -48,17 +54,25 @@ final class ClientPictures {
     static let limit = 96 << 20
 
     let account: Account
-    private let decoder = ImageDecodeIsolatedClient()
+    private let decoder: ImageDecodeIsolatedClient
+    private let redraw: () -> Void
     private let disposables = DisposableSet()
     private var states: [String: State] = [:]
     private var used: [String: Double] = [:]
     private var files: [String: String] = [:]
     private var fetching = Set<String>()
     private var tries: [String: Int] = [:]
+    private var shortages: PlatformObservation?
 
-    init(_ account: Account) { self.account = account }
+    init(_ account: Account, decoder: ImageDecodeIsolatedClient = ImageDecodeIsolatedClient(), memory: PlatformMemoryPressure = Platform.current.memoryPressure, redraw: @escaping () -> Void = loom_host_redraw) {
+        (self.account, self.decoder, self.redraw) = (account, decoder, redraw)
+        shortages = memory.observe(on: .main) { [weak self] _ in self?.release() }
+    }
 
-    deinit { disposables.dispose() }
+    deinit {
+        shortages?.cancel()
+        disposables.dispose()
+    }
 
     static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
 
@@ -72,9 +86,24 @@ final class ClientPictures {
         disposables.add(source.fetch(account.postbox.mediaBox).start())
         disposables.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
             self?.files[key] = data.path
-            loom_host_redraw()
+            self?.redraw()
         }))
         return nil
+    }
+
+    static func copy(_ path: String, _ done: @escaping (Bool) -> Void) {
+        let change = Platform.current.pasteboard.changeCount
+        DispatchQueue.global(qos: .userInitiated).async {
+            let file = MediaBoxContent.temporaryCopy(path: path, fileName: "photo.jpg").map { URL(fileURLWithPath: $0) }
+            guard let file, let data = try? Data(contentsOf: file) else { return DispatchQueue.main.async { done(false) } }
+            ImageDecodeIsolatedClient().decode(data, maximumEdge: ImageDecodeRequest.maximumEdge) { result in
+                let image = (try? result.get()).flatMap { PlatformImage(width: $0.width, height: $0.height, pixels: PlatformPixels(premultipliedRGBA: Data($0.pixels))) }
+                DispatchQueue.main.async {
+                    let pasteboard = Platform.current.pasteboard
+                    done(pasteboard.changeCount != change || pasteboard.write(fileURLs: [file], images: image.map { [$0] } ?? []) || pasteboard.writeFileURLs([file]))
+                }
+            }
+        }
     }
 
     func image(_ source: ClientResource, edge: Double) -> ClientImage? { image(source.key, edge) { file(source).map { URL(fileURLWithPath: $0) } } }
@@ -114,7 +143,7 @@ final class ClientPictures {
             image.show(picture.width, picture.height, picture.pixels)
             states[key] = .ready(image)
             (used[key], tries[key]) = (Self.now, nil)
-            trim()
+            trim(to: Self.limit, before: Self.now - 1)
         case let .failure(error):
             Log.warn("picture \(key): \(error)")
             let count = tries[key, default: 0] + 1
@@ -125,19 +154,24 @@ final class ClientPictures {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(count)) { [weak self] in
                 self?.states[key] = nil
-                loom_host_redraw()
+                self?.redraw()
             }
         }
-        loom_host_redraw()
+        redraw()
     }
 
-    private func trim() {
+    private func release() {
+        let start = Self.now
+        redraw()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.trim(to: 0, before: start) }
+    }
+
+    private func trim(to limit: Int, before start: Double) {
         var kept = states.values.reduce(0) { total, state in
             if case let .ready(image) = state { return total + image.bytes }
             return total
         }
-        let fresh = Self.now - 1
-        for (key, time) in used.sorted(by: { $0.value < $1.value }) where kept > Self.limit && time < fresh {
+        for (key, time) in used.sorted(by: { $0.value < $1.value }) where kept > limit && time < start {
             if case let .ready(image)? = states[key] { kept -= image.bytes }
             states[key] = nil
             used[key] = nil

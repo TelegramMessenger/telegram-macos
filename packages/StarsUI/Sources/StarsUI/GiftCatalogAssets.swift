@@ -48,7 +48,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary {
         collectible: (String, ProfileGiftsContext.State.StarGift) -> Value,
         locked: (String, String, [MessageTextEntity]) -> Void, transfer: (Signal<Never, TransferStarGiftError>) -> Void) {
         (peerId, appearanceSignal |> map { _ in () }, prepare, { self.card($0, .initialize($1)) }, collectible,
-         { self.lockedGiftInfo = ($0, $1, $2) }, { [window = context.window] signal in startStarGiftTransfer(signal, window: { window }) })
+         { self.lockedGiftInfo = ($0, $1, $2) }, { [window = context.hostWindow] signal in startStarGiftTransfer(signal, window: { window }) })
     }
 
     private func prepare(_ peer: EnginePeer, _ denied: TelegramDisallowedGifts) -> (String, [Value]) {

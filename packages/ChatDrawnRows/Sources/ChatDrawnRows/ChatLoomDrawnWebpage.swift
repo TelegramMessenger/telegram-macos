@@ -21,7 +21,7 @@ public enum ChatLoomDrawnWebpage {
 
     public enum Entry {
         case transform(signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments)
-        case custom((CGSize, CGFloat, @escaping (CGImage?, Bool) -> Void) -> (() -> Void)?)
+        case custom((CGSize, CGFloat, @escaping (LoomPixelImage?, Bool) -> Void) -> (() -> Void)?)
     }
 
     public enum LabelSource {
@@ -64,7 +64,7 @@ public enum ChatLoomDrawnWebpage {
     private static let lock = NSLock()
     private static var entries: [String: Entry] = [:]
     private static let actionLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 64)
-    private static let ivIcons = ChatLoomDrawnCache<String, CGImage>(limit: 16)
+    private static let ivIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
     private static let queue = Queue(name: "org.telegram.loom.webpage", qos: .userInitiated)
 
     public static func register(_ pipeline: LoomImagePipeline) {
@@ -129,7 +129,7 @@ public enum ChatLoomDrawnWebpage {
         }
     }
 
-    public static func ivIcon(_ color: PlatformColor) -> CGImage? {
+    public static func ivIcon(_ color: PlatformColor) -> LoomPixelImage? {
         ivIcons.value("\(color.argb)|\(System.backingScale)") { TelegramVectorIcons.named("Icon_ChatIV")?.precomposed(color) }
     }
 

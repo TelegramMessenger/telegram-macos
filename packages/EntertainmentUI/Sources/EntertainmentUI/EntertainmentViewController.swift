@@ -1,7 +1,7 @@
 import InputView
 import Foundation
 import ChatPermissions
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 
@@ -46,7 +46,7 @@ public final class EntertainmentInteractions {
     var sendLargeReaction: ((StickerPackItem, CGRect?) -> Void)?
     public var sendSticker: (TelegramMediaFile, Bool, Bool, ItemCollectionId?) -> Void = { _, _, _, _ in }
     public var sendGIF: (TelegramMediaFile, Bool, Bool) -> Void = { _, _, _ in }
-    public var dragItem: ((EntertainmentDragItem, CGImage?, EntertainmentStickerDrag) -> Void)?
+    public var dragItem: ((EntertainmentDragItem, LoomPixelImage?, EntertainmentStickerDrag) -> Void)?
     var close: () -> Void = {}
     public var showStickerPremium: (TelegramMediaFile, LoomHost) -> Void = { _, _ in }
 
@@ -64,7 +64,7 @@ public enum EntertainmentViewControllerMode: String {
 
 public final class EntertainmentPanel: LoomScreenLibrary {
     private let context: any AccountContextProtocol
-    private var window: Window? { panelScreen?.window }
+    private var window: HandlerWindow? { panelScreen?.window }
     private let pageReady = MetaDisposable()
 
     public static func binding(_ host: AnyObject) -> EntertainmentPanel? {
@@ -389,15 +389,15 @@ public final class EntertainmentPanel: LoomScreenLibrary {
     }
 
     private func installPagingHandlers() {
-        window?.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window?.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
             guard let self, self.sections.count > 1 else {
                 return .rejected
             }
             return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
-        }, with: self, for: .Tab, priority: .high)
-        window?.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        }
+        window?.set(.scroll, with: self, priority: .modal) { [weak self] event -> KeyHandlerResult in
             return self?.handlePagerWheel(event) ?? .rejected
-        }, with: self, for: .scroll, priority: .modal)
+        }
     }
 
     private func handlePagerWheel(_ event: PlatformInputEvent) -> KeyHandlerResult {

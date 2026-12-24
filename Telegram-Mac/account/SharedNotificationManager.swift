@@ -1,10 +1,10 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
 import BuildConfig
-import LoomAppKit; import FoundationUtils
+import PlatformServices
 import LoomUI
 import FeatureScreensUI
 import PasscodeCore
@@ -378,11 +378,7 @@ final class SharedNotificationManager : NSObject {
     private var workspaceObservations: [PlatformObservation] = []
 }
 
-func setRootSplitHidden(_ hidden: Bool, in window: NSWindow) {
-    for subview in window.contentView?.subviews ?? [] {
-        if let split = LoomSplit.hosting(subview) {
-            split.isHidden = hidden
-            break
-        }
-    }
+func setRootSplitHidden(_ hidden: Bool, in window: PlatformWindow) {
+    let hosts = window.contentHost?.subhosts.lazy.compactMap { ($0 as? LoomHost)?.appKitView }
+    hosts?.compactMap(LoomSplit.hosting).first?.isHidden = hidden
 }

@@ -1,5 +1,6 @@
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class InputTextTokensTests: XCTestCase {
     private let token = NSRange(location: 5, length: 22)

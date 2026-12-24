@@ -34,12 +34,12 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
         run(helper, prepare: prepare, willServe: willServe, channels: channels, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
     }
 
-    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {}, channels: IsolatedChannelHost? = nil,
+    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, holdsTransaction: Bool = false, willServe: @escaping () -> Void = {}, channels: IsolatedChannelHost? = nil,
                            messageWork work: @escaping IsolatedHelperHost.MessageWork) -> Never {
         guard ServiceSandbox.isActive else { _exit(EXIT_FAILURE) }
         prepare()
         if helper.blamesCrashes { BoardCrashMarker.install(culprit: CrashBoard.crashed) }
-        let service = XPCIsolatedHelper(helper, willServe: willServe, exit: { _exit(EXIT_SUCCESS) }, channels: channels, messageWork: { request, isCancelled in
+        let service = XPCIsolatedHelper(helper, willServe: holdsTransaction ? { xpc_transaction_begin(); willServe() } : willServe, exit: { _exit(EXIT_SUCCESS) }, channels: channels, messageWork: { request, isCancelled in
             xpc_transaction_begin()
             defer { xpc_transaction_end() }
             return work(request, isCancelled)

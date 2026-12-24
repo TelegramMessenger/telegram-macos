@@ -15,6 +15,14 @@ test "a declined card gives the button back and shows the provider's message" {
     expectCall("ui.info", args: ["Your card was declined."], count: 1)
 }
 
+test "a Stripe error key is shown as text" {
+    expect(tokenError(["message": "Your_card_was_declined"], "4242424242424242", "123") == "Your card was declined.")
+    expect(tokenError(["message": "Your_card_has_expired"], "4242424242424242", "123") == "Your card has expired.")
+    expect(tokenError(["message": "Your_cards_number_is_invalid"], "4242424242424242", "123") == "You've entered an invalid card number.")
+    expect(tokenError(["message": "Error.Generic"], "4242424242424242", "123") != "Error.Generic")
+    expect(tokenError(["message": "Error.Generic"], "4242424242424242", "123") == tokenError("failed", "", ""))
+}
+
 test "token titles and provider errors are decided in the document" {
     expect(tokenTitle(["brand": "Visa", "last4": "4242"]) == "Visa*4242")
     expect(tokenTitle(["brand": "MasterCard", "maskedNumber": "5555 55** **** 4444"]) == "MasterCard *4444")

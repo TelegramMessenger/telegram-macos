@@ -24,18 +24,16 @@ public protocol InputContextInteraction: ChatInteraction {
 public struct ChatInputSendAnchor {
     public let screen: ChatInputPartScreen
     public let rect: () -> NSRect?
-    public let icon: CGImage
+    public let icon: LoomPixelImage
     public let setIconHidden: (Bool) -> Void
 }
 
 public protocol ChatInputActionChipsHost: AnyObject {
     var isShown: Bool { get }
     var groupedGlass: Bool { get set }
-    var fitsWithoutScrolling: Bool { get }
     var actionChipsPartPrefix: String? { get }
-    var actionChipsOverhangHeight: CGFloat { get }
+    var actionChipsSize: NSSize { get }
     var actionChipsFadeDuration: Double { get }
-    func actionChipsFrame(field: NSRect) -> NSRect
     func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)]
 }
 
@@ -101,6 +99,7 @@ public struct ChatInputPanelHooks {
     public var processPasteboard: (PlatformPasteboard, ChatInteraction, HandlerWindow) -> Bool = { _, _, _ in false }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
     public var launchVoiceSendFlight: (ChatInteraction, LoomView) -> Bool = { _, _ in false }
+    public var makeWidgetCell: (TelegramMediaWidget, CGFloat?, @escaping () -> CGSize?, @escaping (CGFloat) -> Void) -> LoomHostedControl? = { _, _, _, _ in nil }
     public var isRecordingNavigationHit: (PlatformWindow, NSPoint) -> Bool = { _, _ in false }
 
     public init() {}

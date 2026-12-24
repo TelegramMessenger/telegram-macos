@@ -1,10 +1,9 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import Colors
+import Colors
 import SwiftSignalKit
 import TelegramCore
 import Postbox
 import FoundationUtils
-import ObjcUtils
 import LoomTelegram
 import ChatHistoryModel
 import InlineStickerLayer
@@ -34,7 +33,7 @@ extension MediaArea {
     }
 }
 
-final class StoryViewerPageControl: StoryHostedView<View>, LoomHostFramedControl {
+final class StoryViewerPageControl: LoomHostedControl, LoomHostFramedControl {
     static let prefix = "storyViewer:page:"
     let key: String
     let list: StoryListView
@@ -45,7 +44,7 @@ final class StoryViewerPageControl: StoryHostedView<View>, LoomHostFramedControl
     init(key: String, list: StoryListView) {
         self.key = key
         self.list = list
-        super.init(view: list.container)
+        super.init(list.container)
     }
 
     func slotChanged(_ frame: CGRect) {
@@ -55,14 +54,8 @@ final class StoryViewerPageControl: StoryHostedView<View>, LoomHostFramedControl
     }
 }
 
-enum StoryStagePlacement {
+extension StoryStagePlacement {
     static let document = try? LoomScreenSource.bundled(id: "stories.viewer.stage", bundle: .module).bundledDocument()
-
-    static func rect(_ value: Value?) -> CGRect? {
-        guard case let .record(rect)? = value, let x = rect["x"]?.asDouble, let y = rect["y"]?.asDouble,
-              let w = rect["w"]?.asDouble, let h = rect["h"]?.asDouble else { return nil }
-        return CGRect(x: x, y: y, width: w, height: h)
-    }
 }
 
 final class StoryListView {
@@ -104,9 +97,9 @@ final class StoryListView {
         chrome?.commit()
     }
     private var musicFile: TelegramMediaFile?
-    private var interactiveMedias = View(frame: .zero)
+    private var interactiveMedias = LoomHostView(frame: .zero)
     private(set) var inputView: StoryInputBar?
-    let container = View()
+    let container = LoomHostView()
     private let presentationDisposable = MetaDisposable()
     private(set) var frame: NSRect
     private(set) var containerBox: CGRect = .zero
@@ -153,7 +146,7 @@ final class StoryListView {
         return screen.view
     }
 
-    func addOverlay(_ overlay: View) {
+    func addOverlay(_ overlay: LoomHostView) {
         overlaySurface()?.addSubview(overlay)
     }
 
@@ -179,18 +172,10 @@ final class StoryListView {
     }
 
     private func stagePlacement(_ size: CGSize, input: StoryInputKind?, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
-        let media = StoryLayoutView.size
-        let measurements: Value = .record([
-            "frameWidth": .double(frame.width), "frameHeight": .double(frame.height), "pixelScale": .double(container.backingScaleFactor),
-            "layoutWidth": .double(size.width), "layoutHeight": .double(size.height), "input": .string(input?.rawValue ?? ""), "windowWidth": .double(Double(container.window?.frame.width ?? frame.width)),
-            "mediaWidth": .double(media.width), "mediaHeight": .double(media.height), "wide": .bool(wide), "recording": .bool(recording),
-        ])
-        guard let stageLayout, stageLayout.handle("placeContent", [measurements]),
-              case let .record(placement)? = stageLayout.value(of: "contentPlacement"),
-              let container = StoryStagePlacement.rect(placement["container"]),
-              let media = StoryStagePlacement.rect(placement["media"]),
-              let bar = StoryStagePlacement.rect(placement["input"]) else { return nil }
-        return (container, media, bar)
+        stageLayout.flatMap {
+            StoryStagePlacement.content($0, in: size, frame: frame.size, windowWidth: container.window?.frame.width ?? frame.width, scale: container.backingScaleFactor,
+                                        input: input?.rawValue ?? "", wide: wide, recording: recording)
+        }
     }
 
     private func aspectSize() -> NSSize {
@@ -208,7 +193,7 @@ final class StoryListView {
             if let plan = arguments.actions?.storyContextMenu(story) { StoryViewerLoomMenus.show(plan, event: event, for: control) }
             return
         }
-        let window: Signal<Window?, NoError> = story.peerId == arguments.context.peerId ? .single(nil) : (storyReactionsWindow(
+        let window: Signal<PlatformWindow?, NoError> = story.peerId == arguments.context.peerId ? .single(nil) : (storyReactionsWindow(
             context: arguments.context, peerId: peer.id, react: arguments.actions?.makeLikeAction() ?? { _ in },
             onClose: {}, selectedItems: selectedStoryReactions(story.storyItem.myReaction)
         ) |> deliverOnMainQueue)
@@ -273,21 +258,13 @@ final class StoryListView {
         if let author = item.author { chrome.avatars.update([author._asPeer()]) }
         let repost = item.forwardInfo.map(StoryChromeRepostContent.init)
         let ring = theme.colors.parent.isMonochrome ? PlatformColor.white : PlatformColor(rgb: 0xFF3777)
-        let facts: LoomRecord = [
-            "peerId": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle), "isSelf": .bool(context.peerId == entry.peer.id),
-            "hasItemPeer": .bool(story.itemPeer != nil), "hasDay": .bool(story.dayCounters != nil),
-            "position": story.position.map { .int(Int($0)) } ?? .null, "total": .int(Int(entry.totalCount)),
-            "date": .string(item.expirationTimestamp < context.timestamp ? stringForFullDate(timestamp: item.timestamp) : DateUtils.string(forRelativeLastSeen: item.timestamp)),
-            "edited": .bool(item.isEdited), "broadcasting": .bool(p.mediaCall != nil),
-            "watchers": p.mediaCall?.members.map { .int(Int($0.totalCount)) } ?? .null,
-            "isBot": .bool(entry.peer._asPeer().isBot), "isLive": .bool(item.isLiveStream),
-            "ringColor": .string(LoomColorHex.clampedSRGB(ring, omittingOpaqueAlpha: true)),
-            "repostName": repost.map { .string($0.name) } ?? .null, "repostId": repost?.storyId.map { .string(String($0.peerId.toInt64())) } ?? .null,
-            "authorName": item.author.map { .string($0._asPeer().compactDisplayTitle) } ?? .null,
-            "authorId": item.author.map { .string(String($0.id.toInt64())) } ?? .null,
-            "canMute": .bool(arguments.interaction.canBeMuted(item)), "closeFriends": .bool(item.isCloseFriends),
-            "selectedContacts": .bool(item.isSelectedContacts), "contacts": .bool(item.isContacts)
-        ]
+        let facts = StoryHeaderFacts(
+            title: peer.displayTitle,
+            date: item.expirationTimestamp < context.timestamp ? stringForFullDate(timestamp: item.timestamp) : DateUtils.string(forRelativeLastSeen: item.timestamp),
+            ringColor: LoomColorHex.clampedSRGB(ring, omittingOpaqueAlpha: true),
+            repostName: repost?.name, repostPeerId: repost?.storyId?.peerId, authorName: item.author.map { $0._asPeer().compactDisplayTitle },
+            isBroadcasting: p.mediaCall != nil, watchers: p.mediaCall?.members.map { Int($0.totalCount) }
+        ).record(entry, account: context.peerId)
         chrome.setHeader(facts, animated: animated)
         syncChromeMute(isMuted: p.isMuted, volume: p.volume)
     }
@@ -739,7 +716,7 @@ final class StoryListView {
     }
 }
 
-private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: NSView, below anchor: LoomView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
+private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: LoomHostView, below anchor: LoomView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
     let size = NSMakeSize(areaRect.width * 3.0, areaRect.height * 3.0)
     var effectFileId: Int64?
     var effectFile: TelegramMediaFile?

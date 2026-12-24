@@ -1,5 +1,7 @@
+import CallEngine
 import XCTest
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 @testable import TelegramCallsCore
 
@@ -51,6 +53,22 @@ final class GroupCallSessionStateMachineTests: XCTestCase {
         XCTAssertNil(groupCallJoinErrorCode(.generic))
     }
 
+    func testLeavingWhileReconnectingStillNamesTheCall() {
+        let known = EngineGroupCallDescription(id: 5, accessHash: 6, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false)
+        XCTAssertEqual(groupCallToLeave(active: nil, known: known)?.id, 5)
+        XCTAssertEqual(groupCallToLeave(active: nil, known: known)?.accessHash, 6)
+        XCTAssertNil(groupCallToLeave(active: nil, known: nil))
+    }
+
+    func testAFailedRequestIsStillAnswered() {
+        let answered = expectation(description: "answered")
+        _ = answeredEvenIfItFails(Signal<Int, Bool>.fail(true), with: 7, after: 0.01).start(next: {
+            XCTAssertEqual($0, 7)
+            answered.fulfill()
+        })
+        wait(for: [answered], timeout: 2)
+    }
+
     func testNetworkTransitionMatrix() {
         let cases: [(Bool, Bool?, PresentationGroupCallState.NetworkState, Bool, GroupCallNetworkTransition.CheckCallAction)] = [
             (true, nil, .connected, false, .stop),
@@ -76,12 +94,11 @@ final class GroupCallSessionStateMachineTests: XCTestCase {
             10: GroupCallSsrcMapping(peerId: alice, isPresentation: false),
             20: GroupCallSsrcMapping(peerId: bob, isPresentation: true),
         ]
-        let input: [(GroupCallAudioLevelKey, Float, Bool)] = [
-            (.local, 0.4, true),
-            (.source(10), 0.7, true),
-            (.source(20), 0.9, true),
-            (.source(30), 0.5, false),
-            (.source(0), 0.2, false),
+        let input: [GroupCallInstance.Voice] = [
+            .init(source: 0, level: 0.4, isSpeaking: true),
+            .init(source: 10, level: 0.7, isSpeaking: true),
+            .init(source: 20, level: 0.9, isSpeaking: true),
+            .init(source: 30, level: 0.5, isSpeaking: false),
         ]
 
         let unmuted = mapGroupCallAudioLevels(levels: input, joinAsPeerId: me, ssrcMapping: mapping, isMuted: false, isStream: false)

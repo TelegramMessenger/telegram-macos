@@ -14,7 +14,6 @@ import SwiftSignalKit
 import TelegramCore
 import SettingsUI
 import InputDataUI
-import Localization
 
 enum LoomDebugPreview {
     private static let disposable = MetaDisposable()

@@ -10,7 +10,7 @@ test "a mode change applies once and gives the pill back" {
     expectCall("themes.pickTheme", args: ["dark", true], count: 1)
     advance(10)
     expect(state("pending") == "")
-    expectCall("account.setNightMode", args: ["disabled"], count: 1)
+    expectCall("account.setNightMode", count: 0)
     tap("system")
     expectCall("account.setNightMode", args: ["system"], count: 1)
 }

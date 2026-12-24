@@ -122,7 +122,11 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     deinit { session?.release() }
 
     public static func isEmbedded(in bundle: Bundle = .main) -> Bool {
-        Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.liveCaptions.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+        #if os(macOS)
+        return Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.liveCaptions.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+        #else
+        return IsolatedHelper.liveCaptions.program(in: bundle === Bundle.main ? IsolatedHelper.programs : bundle.bundleURL) != nil
+        #endif
     }
 
     public static func embedded(bundle: Bundle = .main) -> LiveCaptionsClient? {

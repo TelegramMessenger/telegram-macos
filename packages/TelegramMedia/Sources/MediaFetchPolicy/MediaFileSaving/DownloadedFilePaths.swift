@@ -31,6 +31,38 @@ func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: MediaId) -> String
     return nil
 }
 
+private struct StagedDownload {
+    let path: String
+    private let temporary: TempBoxFile
+    private let directory: String?
+
+    init?(_ boxPath: String, name: String, for folder: String?, automatic: Bool) {
+        let manager = FileManager.default
+        func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
+        let temporary = TempBox.shared.tempFile(fileName: name)
+        let hidden = "." + (Bundle.main.bundleIdentifier ?? "Telegram") + (automatic ? ".automatic-download" : ".download")
+        directory = folder.flatMap { volume($0) == volume(temporary.path.nsstring.deletingLastPathComponent) ? nil : $0.nsstring.appendingPathComponent(hidden) }
+        path = directory?.nsstring.appendingPathComponent(name) ?? temporary.path
+        self.temporary = temporary
+        do {
+            if let directory {
+                try? manager.removeItem(atPath: directory)
+                try manager.createDirectory(atPath: directory, withIntermediateDirectories: false)
+            }
+            try MediaBoxContent.copyItem(atPath: boxPath, toPath: path)
+        } catch {
+            remove()
+            return nil
+        }
+        Platform.current.workspace.markDownloaded(URL(fileURLWithPath: path))
+    }
+
+    func remove() {
+        TempBox.shared.dispose(temporary)
+        if let directory { try? FileManager.default.removeItem(atPath: directory) }
+    }
+}
+
 public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let path = downloadFilePath(file, postbox)
@@ -40,26 +72,22 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             return nil
         }
         let id = file.fileId
-        if !saveAnyway, let path = validDownloadedPath(paths, id) {
+        let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
+        let risky = lockdown && needsPreviewWarning(file)
+        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(paths, id) {
             return path
         }
-        if LockdownMode.effectiveRule(for: .riskyFiles) != .allow, !saveAnyway || needsPreviewWarning(file) {
-            let temporary = TempBox.shared.tempFile(fileName: name.fileName)
-            do {
-                try MediaBoxContent.copyItem(atPath: boxPath, toPath: temporary.path)
-                Platform.current.workspace.markDownloaded(URL(fileURLWithPath: temporary.path))
-                return temporary.path
-            } catch {
-                TempBox.shared.dispose(temporary)
-                return nil
-            }
-        }
-        guard let adopted = name.copy(in: folder, using: { destination in
-            try MediaBoxContent.copyItem(atPath: boxPath, toPath: destination)
-        }) else {
+        let staysTemporary = risky || lockdown && !saveAnyway
+        guard let staged = StagedDownload(boxPath, name: name.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
             return nil
         }
-        Platform.current.workspace.markDownloaded(URL(fileURLWithPath: adopted))
+        if staysTemporary {
+            return staged.path
+        }
+        defer { staged.remove() }
+        guard let adopted = name.copy(in: folder, using: { try Platform.current.regularFiles.moveFile(staged.path, toUnused: $0) }) else {
+            return nil
+        }
         
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         
@@ -77,7 +105,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
 
 private func downloadFilePath(_ file: TelegramMediaFile, _ postbox: Postbox) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
     return combineLatest(postbox.mediaBox.resourceData(file.resource), automaticDownloadSettings(postbox: postbox)) |> take(1) |> map { data, settings in
-        guard data.complete, let name = PlatformDownloadName(file.fileName ?? data.storagePath.nsstring.lastPathComponent, fallbackExtension: fileExt(file.mimeType)) else { return nil }
+        guard data.complete, let name = downloadName(file, nameless: data.storagePath.nsstring.lastPathComponent) else { return nil }
         return (data.storagePath, settings.downloadFolder, name)
     }
 }

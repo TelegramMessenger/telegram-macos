@@ -1,6 +1,6 @@
 import PlatformServices
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import InputDataUI
 import LoomUI
 import LoomCore
@@ -10,7 +10,7 @@ private let storyMorphMotion = LoomHostMotion("stories.morph.motion", bundle: .m
 struct StoryMorphEndpoint {
     let shape: StoryMorphShape
     let view: PlatformHost
-    let snapshot: CGImage?
+    let snapshot: LoomPixelImage?
 
     static func resolve(_ view: PlatformHost, in host: PlatformHost) -> StoryMorphEndpoint? {
         guard let window = host.hostWindow, view.hostWindow === window, !view.isConcealed else {
@@ -137,10 +137,10 @@ final class StoryMorphTransition {
 
     private(set) var phase: Phase
     let host: LoomPresentationHost
-    let bubble: View
+    let bubble: LoomHostView
     let snapshotLayer = SimpleLayer()
     let snapshotHost: LoomPresentationHost
-    let content: View
+    let content: LoomHostView
     private let contentSize: CGSize
     private let chrome: (PlatformHost) -> Bool
     private let targetRadius: CGFloat
@@ -156,7 +156,7 @@ final class StoryMorphTransition {
 
     var onPhaseCompleted: ((Phase) -> Void)?
 
-    private init(content: View, host: LoomPresentationHost, phase: Phase, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: (() -> Void)?) {
+    private init(content: LoomHostView, host: LoomPresentationHost, phase: Phase, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: (() -> Void)?) {
         self.content = content
         self.contentSize = content.frame.size
         self.host = host
@@ -164,7 +164,7 @@ final class StoryMorphTransition {
         self.chrome = chrome
         self.restore = restore
         self.targetRadius = targetRadius
-        self.bubble = View(frame: .zero)
+        self.bubble = LoomHostView(frame: .zero)
         self.bubble.layer?.masksToBounds = true
         self.bubble.backgroundColor = .clear
         self.snapshotHost = LoomPresentationHost(frame: .zero)
@@ -176,7 +176,7 @@ final class StoryMorphTransition {
         self.fades = .opening(hasSnapshot: false)
     }
 
-    private static func makeHost(over content: View) -> LoomPresentationHost? {
+    private static func makeHost(over content: LoomHostView) -> LoomPresentationHost? {
         guard let contentView = content.window?.contentView else {
             return nil
         }
@@ -189,7 +189,7 @@ final class StoryMorphTransition {
         return host
     }
 
-    static func open(content: View, from control: PlatformHost, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
+    static func open(content: LoomHostView, from control: PlatformHost, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, restore: @escaping () -> Void) -> StoryMorphTransition? {
         guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
             return nil
         }
@@ -227,7 +227,7 @@ final class StoryMorphTransition {
         return transition
     }
 
-    static func close(content: View, to control: PlatformHost?, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, completion: @escaping () -> Void) -> StoryMorphTransition? {
+    static func close(content: LoomHostView, to control: PlatformHost?, targetRadius: CGFloat, chrome: @escaping (PlatformHost) -> Bool, completion: @escaping () -> Void) -> StoryMorphTransition? {
         guard let home = content.superview, content.frame.width >= 1, content.frame.height >= 1 else {
             return nil
         }

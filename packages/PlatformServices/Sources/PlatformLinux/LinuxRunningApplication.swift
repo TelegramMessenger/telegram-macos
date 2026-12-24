@@ -51,9 +51,9 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         startTime = process.startTime
         let command = shell.readFile("/proc/\(pid)/cmdline").map { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let executable = command?.split(separator: "/").last.map(String.init)
-        let id = Self.desktopID(pid, executable, shell)
-        bundleIdentifier = id
-        localizedName = id.flatMap { Self.desktopName($0, shell) } ?? executable ?? process.name
+        let entry = Self.desktopEntry(pid, executable, shell)
+        bundleIdentifier = entry?.id
+        localizedName = entry?.name ?? executable ?? process.name
     }
 
     var isCurrent: Bool { pid == shell.currentPID }
@@ -86,23 +86,23 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         return (String(stat[..<end].dropFirst(prefix.count)), start)
     }
 
-    private static func desktopID(_ pid: Int32, _ executable: String?, _ shell: LinuxProcessShell) -> String? {
+    private static func desktopEntry(_ pid: Int32, _ executable: String?, _ shell: LinuxProcessShell) -> (id: String, name: String?)? {
         let root = "/proc/\(pid)"
         if let data = shell.readFile(root + "/root/.flatpak-info"),
            let name = value(["name"], in: "Application", data: data), let id = identifier(name) {
-            return id
+            return (id, desktopName(id, shell))
         }
         if let data = shell.readFile(root + "/cgroup") {
             for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
                 for unit in line.split(separator: "/").reversed() {
-                    if let id = unitID(unit) { return id }
+                    if let entry = unitEntry(unit, shell) { return entry }
                 }
             }
         }
-        return executable.flatMap(identifier)
+        return executable.flatMap(identifier).map { ($0, desktopName($0, shell)) }
     }
 
-    private static func unitID(_ unit: Substring) -> String? {
+    private static func unitEntry(_ unit: Substring, _ shell: LinuxProcessShell) -> (id: String, name: String?)? {
         guard unit.hasPrefix("app-") || unit.hasPrefix("snap."), let dot = unit.lastIndex(of: ".") else { return nil }
         let isScope = unit[dot...] == ".scope"
         guard isScope || unit[dot...] == ".service" else { return nil }
@@ -115,13 +115,17 @@ final class LinuxRunningApplication: PlatformRunningApplication {
             }
             let fields = tag.split(separator: ".", omittingEmptySubsequences: false)
             guard fields.count == 2, fields.allSatisfy(isIDPart) else { return nil }
-            return fields[0].replacingOccurrences(of: "_", with: "+") + "_" + String(fields[1])
+            let id = fields[0].replacingOccurrences(of: "_", with: "+") + "_" + String(fields[1])
+            return (id, desktopName(id, shell))
         }
         let name = unit[..<dot].dropFirst(4)
         let parts = (isScope ? name : name.prefix { $0 != "@" }).split(separator: "-", omittingEmptySubsequences: false)
         let fields = isScope ? parts.dropLast() : parts[...]
         guard (1...2).contains(fields.count), parts.allSatisfy({ !$0.isEmpty }), let rawID = fields.last else { return nil }
-        return identifier(rawID.replacingOccurrences(of: "\\x2d", with: "-"))
+        let id = rawID.replacingOccurrences(of: "\\x2d", with: "-")
+        if identifier(id) != nil { return (id, desktopName(id, shell)) }
+        guard isIDPart(id[...]), let name = desktopName(id, shell) else { return nil }
+        return (id, name)
     }
 
     private static func isIDPart(_ part: Substring) -> Bool {

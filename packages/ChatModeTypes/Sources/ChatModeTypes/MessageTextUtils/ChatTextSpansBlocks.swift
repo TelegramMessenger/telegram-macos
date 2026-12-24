@@ -126,9 +126,9 @@ extension ChatTextSpans {
 
     static func quoting(_ text: String, entities original: [MessageTextEntity], blocks: Blocks?)
         -> (string: String, entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])? {
-        let entities = separatingBlocks(original)
         let source = text as NSString
         let length = source.length
+        let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 })
         var quotes: [(range: NSRange, language: String?, isPre: Bool)] = []
         for entity in concatMessageAttributes(entities) where isBlock(entity.type) {
             let lower = min(max(0, entity.range.lowerBound), length)

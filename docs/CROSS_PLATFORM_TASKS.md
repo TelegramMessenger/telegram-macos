@@ -239,7 +239,7 @@ A merge does not imply that the issue is closed or that every acceptance check w
 | 140 | [Test widget diagnostic limits with multibyte text](#task-140) | Parser tests | S | open | [#781](https://github.com/TelegramMessenger/telegram-macos/issues/781) |
 | 141 | [Build and test isolated parsers on Linux CI](#task-141) | Parser CI | M | open | [#782](https://github.com/TelegramMessenger/telegram-macos/issues/782) |
 | 142 | [Build and test isolated parsers on Windows CI](#task-142) | Parser CI | M | open | [#783](https://github.com/TelegramMessenger/telegram-macos/issues/783) |
-| 143 | [Delete the unused broadcast testbench playhead](#task-143) | Broadcast playback | S | open | [#802](https://github.com/TelegramMessenger/telegram-macos/issues/802) |
+| 143 | [Delete the unused broadcast testbench playhead](#task-143) | Broadcast playback | S | done | [#802](https://github.com/TelegramMessenger/telegram-macos/issues/802) |
 | 144 | [Use the input panel parser for rich mentions](#task-144) | Chat links | S | open | [#803](https://github.com/TelegramMessenger/telegram-macos/issues/803) |
 | 145 | [Use one private reply rule in rows and menus](#task-145) | Chat actions | S | [folded into #846](#task-176) | [#804](https://github.com/TelegramMessenger/telegram-macos/issues/804) |
 | 146 | [Shorten history entry identity comparisons](#task-146) | Chat history | M | open | [#805](https://github.com/TelegramMessenger/telegram-macos/issues/805) |
@@ -346,7 +346,7 @@ ChatTextSpans combines LoomParsedSpans, links and emoji with NSFont and NSColor.
 
 The Instant Page style stack combines nested bold, italic, fixed-width and serif choices with NSFont lookup. A second renderer needs the same trait precedence.
 
-**Files** [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift), [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTheme.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTheme.swift)
+**Files** [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift), [`packages/InstantPageRendering/Sources/InstantPageCore/Article/InstantPageTheme.swift`](../packages/InstantPageRendering/Sources/InstantPageCore/Article/InstantPageTheme.swift)
 
 **Acceptance criteria**
 
@@ -416,7 +416,7 @@ The floating assistant computes overlay placement and translates coordinates whi
 
 The capture exclusion manager tracks weak view references, observes frame changes and combines rectangles per window. Combining regions should be independent of AppKit observation.
 
-**Files** [`packages/ChatHeaderPanels/Sources/ChatHeaderPanels/CaptureExclusion/CaptureExclusionManager.swift`](../packages/ChatHeaderPanels/Sources/ChatHeaderPanels/CaptureExclusion/CaptureExclusionManager.swift)
+**Files** [`packages/ChatHeaderPanels/Sources/CaptureExclusion/CaptureExclusionManager.swift`](../packages/ChatHeaderPanels/Sources/CaptureExclusion/CaptureExclusionManager.swift)
 
 **Acceptance criteria**
 
@@ -2358,7 +2358,7 @@ This contributor task covers the Windows parser job only. The general Swift buil
 
 A focused Periphery scan flagged `BroadcastPlayhead`. Its comment refers to a testbench, and `git grep -w BroadcastPlayhead -- "*.swift"` finds only the declaration in Swift. Group calls use `BroadcastPlaybackController`. This is a good first issue.
 
-**Files** [`packages/BroadcastPlayback/Sources/BroadcastPlayhead.swift`](../packages/BroadcastPlayback/Sources/BroadcastPlayhead.swift), [`packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift`](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift)
+**Files** `BroadcastPlayhead.swift` (deleted: the call engine follows the playhead itself), [`packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift`](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift)
 
 **Expected reduction** About 48 Swift lines.
 
@@ -2408,7 +2408,7 @@ A focused Periphery scan flagged `BroadcastPlayhead`. Its comment refers to a te
 
 `ChatHistoryEntryId.isValueEqual` repeats a separate success and failure branch for each of 15 cases. The hash and ordering logic rely on different parts of the payload.
 
-**Files** [`packages/ChatModeTypes/Sources/ChatModeTypes/ChatHistoryEntryId.swift`](../packages/ChatModeTypes/Sources/ChatModeTypes/ChatHistoryEntryId.swift), [`packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift)
+**Files** [`packages/ChatModeTypes/Sources/MessageTypes/ChatHistoryEntryId.swift`](../packages/ChatModeTypes/Sources/MessageTypes/ChatHistoryEntryId.swift), [`packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift)
 
 **Expected reduction** About 65 Swift lines.
 
@@ -2556,7 +2556,7 @@ In `makeAccent`, the wide and stretchy-arrow paths repeat 30 nonblank lines from
 
 Two `peerDisplayName` methods and storage’s `displayName` have identical bodies, including the phone fallback and community case. This is a good first issue.
 
-**Files** [`packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataChannelAdmin.swift`](../packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataChannelAdmin.swift), [`packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataFolders.swift`](../packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataFolders.swift), [`packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStorage.swift`](../packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStorage.swift)
+**Files** [`packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataChannelAdmin.swift`](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataChannelAdmin.swift), [`packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataFolders.swift`](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataFolders.swift), [`packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataStorage.swift`](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataStorage.swift)
 
 **Expected reduction** About 22 Swift lines.
 
@@ -2620,7 +2620,7 @@ Swift maintains a `NewsPostDates` formatter cache and sends `dateText`. The row�
 
 The downloads source constructs a NumberFormatter for `sizeDecimalSeparator`. Only `fileMetadata` reads it. `app.locale()` already publishes the decimal separator. This is a good first issue.
 
-**Files** [`packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAccountBackend.swift`](../packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAccountBackend.swift), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.loom), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.mock.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.mock.loom), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.test.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.test.loom), [`packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`](../packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json)
+**Files** [`packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAccountBackend.swift`](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAccountBackend.swift), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.loom), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.mock.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.mock.loom), [`packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.test.loom`](../packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.downloads.test.loom), [`packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`](../packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json)
 
 **Expected reduction** About 3 Swift lines.
 
@@ -2684,7 +2684,7 @@ Initial play and seek completion repeat 19 nonblank lines of renderer setup, que
 
 The two writers repeat the same partial-write loop, including interrupted calls and the zero-byte failure path.
 
-**Files** [`packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift`](../packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift), [`packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift`](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift)
+**Files** [`packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift`](../packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift), [`packages/ChatExportUI/Sources/ChatExport/ChatExportHtmlWriter.swift`](../packages/ChatExportUI/Sources/ChatExport/ChatExportHtmlWriter.swift), [`packages/ChatExportUI/Tests/ChatExportTests/ExportJsonWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportTests/ExportJsonWriterTests.swift), [`packages/ChatExportUI/Tests/ChatExportTests/ChatExportHtmlWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportTests/ChatExportHtmlWriterTests.swift)
 
 **Expected reduction** About 9 Swift lines.
 
@@ -3544,7 +3544,7 @@ Includes the regression cases from [#710](https://github.com/TelegramMessenger/t
 
 **Source files and line counts**
 
-- Under `packages/AIAssistantUI/Sources/` — `AIAssistantUI/AIFloatingAssistant.swift` (2,698), `AIAssistantUI/AIFloatingPanelView.swift` (120), `AIAssistantUI/AIFloatingSheetHost.swift` (57), `AIAssistantUI/AIFloatingBubbleView.swift` (558), `AIAssistantUI/AIFloatingMessageHighlight.swift` (117), `AIAssistantUI/AIFloatingPanelResize.swift` (116), `AIAssistantUI/AIFloatingViewport.swift` (38), `AIAssistantUI/AIDuckChatBubbleLayer.swift` (646), `AIAssistantUI/Loom/ai.floating.panel.loom` (9), `AIAssistantUI/Loom/ai.floating.bubble.loom` (142), `AIAssistantUI/Loom/ai.floating.highlight.loom` (91), `AIAssistantUI/Loom/ai.floating.swap.loom` (39), `AIAssistantUI/Loom/ai.panel.motion.loom` (45)
+- Under `packages/AIAssistantUI/Sources/` — `AIAssistantUI/AIFloatingAssistant.swift` (2,698), `AIAssistantUI/AIFloatingPanelView.swift` (120), `AIAssistantUI/AIFloatingSheetHost.swift` (57), `AIAssistantUI/AIFloatingBubbleView.swift` (558), `AIAssistantUI/AIFloatingMessageHighlight.swift` (117), `AIAssistantUI/AIFloatingPanelResize.swift` (116), `AssistantMotion/AIFloatingViewport.swift` (49), `AIAssistantUI/AIDuckChatBubbleLayer.swift` (646), `AIAssistantUI/Loom/ai.floating.panel.loom` (9), `AIAssistantUI/Loom/ai.floating.bubble.loom` (142), `AIAssistantUI/Loom/ai.floating.highlight.loom` (91), `AIAssistantUI/Loom/ai.floating.swap.loom` (39), `AIAssistantUI/Loom/ai.panel.motion.loom` (45)
 
 **Independently mergeable PRs**
 

@@ -579,7 +579,7 @@ component SearchContent(row, active, lit) {
             if (row.status ?? "") != "" { Label(text: row.status, role: .secondary).textAlign(.center) }
         }.padding(h: pageInset).frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
     } else if row.kind == "disclaimer" {
-        Label(text: row.title, role: .note, tone: .secondary).textAlign(.center).padding(h: 10)
+        Label(text: row.title, role: .note, tone: .secondary).textAlign(.center).markdown("medium").padding(h: 10)
             .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")
     } else if row.kind == "stories" {
         let title = l10nPlural("HashtagSearch.StoriesFound", row.total ?? 0)

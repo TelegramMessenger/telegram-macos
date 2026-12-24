@@ -1,5 +1,8 @@
 #if os(macOS)
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 
 public extension AnalyticsScreenTracker {
     static func screen(for controller: LoomController) -> AnalyticsScreen? {

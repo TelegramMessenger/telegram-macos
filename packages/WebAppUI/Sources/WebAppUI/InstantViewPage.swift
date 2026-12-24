@@ -1,7 +1,7 @@
+import LoomUI
 import InputDataUI
 import Foundation
 import LoomCore
-import LoomAppKit
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -13,7 +13,7 @@ final class InstantViewPage: BrowserPage {
     private let session: any BrowserInstantViewSession
     private let browser: BrowserLinkManager
     let screen: LoomScreenController
-    private var window: Window? { screen.window }
+    private var window: HandlerWindow? { screen.window }
 
     init?(webPage: TelegramMediaWebpage, context: any AccountContextProtocol, url: String, anchor: String?, browser: BrowserLinkManager) {
         guard let session = BrowserHooks.shared.makeInstantViewSession(context, webPage, url, anchor),
@@ -78,10 +78,10 @@ final class InstantViewPage: BrowserPage {
             (.Return, nil, .modal, { $0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn" }),
         ]
         for (key, modifiers, priority, name) in keys {
-            window?.set(handler: { [weak self] event in
+            window?.set(key, modifiers, with: self, priority: priority) { [weak self] event in
                 if key == .Escape, self?.window?.isComposingText == true { return .invokeNext }
                 return self?.screen.loomView?.handleTaking("key", [.string(name(event))]) == true ? .invoked : .rejected
-            }, with: self, for: key, priority: priority, modifierFlags: modifiers)
+            }
         }
     }
 }

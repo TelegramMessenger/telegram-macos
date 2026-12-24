@@ -9,6 +9,7 @@ meta analytics = "chat.suggested_post.editor"
 
 import account
 import chats
+import format
 import navigate
 import text
 import ui
@@ -67,7 +68,7 @@ func starsLabel(whole, nanos, withUnit) = whole == nil || nanos == nil || nanos 
     ? nil
     : (withUnit ? starsWithUnit(whole) : starsDecimal(whole, nanos))
 func usdEstimate(value) {
-    let decimal = value == 0 ? fixed(value, 0) : str(value)
+    let decimal = value == 0 ? fixed(value, 0) : format.double(value)
     let point = indexOf(decimal, ".")
     let fraction = substring(decimal, point + 1, point + 3)
     let digits = endsWith(fraction, "0") ? substring(fraction, 0, 1) : fraction

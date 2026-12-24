@@ -1,20 +1,20 @@
 import Foundation
-import LoomAppKit
 import InputDataUI
 import LoomCore
 import Postbox
 import TelegramCore
 import TelegramUtils
 import LoomUI
+import NewsRules
 import SwiftSignalKit
 import TelegramContext
 import PlatformServices; import FoundationUtils
 
 public final class NewsHomeFeeds {
     private static var live: [() -> NewsHomeFeeds?] = []
-    public static func dropTarget(in window: Window, atWindowPoint point: NSPoint) -> (message: Message, chat: Peer, rect: NSRect)? {
-        guard let content = window.contentView, let frame = content.superview, let hit = content.hitTest(frame.convert(point, from: nil)) else { return nil }
-        return sequence(first: hit, next: \.superview).compactMap { view in
+    public static func dropTarget(in window: PlatformWindow, atWindowPoint point: NSPoint) -> (message: Message, chat: Peer, rect: NSRect)? {
+        guard let hit = window.host(at: point) else { return nil }
+        return sequence(first: hit, next: \.parentHost).compactMap { view in
             (view as? LoomView).flatMap { loom in live.compactMap({ $0() }).first { $0.surface.view === loom }.flatMap { NewsFeedRows.peerDropTarget(in: loom, atWindowPoint: point, rows: $0.rows(forKey:)) } }
         }.first
     }
@@ -206,7 +206,7 @@ public final class NewsHomeFeeds {
         switch name {
         case "newsList.openNewPosts":
             guard let tab = args.first?.asInt else { return true }
-            NewsFeedTrace.log("open new posts tab \(tab) by \(Self.describeTrigger(Platform.current.input.nativeEvent))")
+            NewsFeedTrace.log("open new posts tab \(tab) by \(Self.describeTrigger(Platform.current.input.currentEvent))")
             onNewPosts(tab)
         case "newsList.rowAction": if let key = args[0].asInt { rows(forKey: key)?.activate(key) }
         case "newsList.feedback": if let key = args[0].asInt, let act = args[1].asString { rows(forKey: key)?.feedback(key, act) }
@@ -273,7 +273,7 @@ final class NewsFeedHost: LoomScreenLibrary {
         case "newsHome.state": return state.map { ($0 |> deliverOnMainQueue).start(next: update).dispose }
         case "newsHome.reading": return reading?.observeReading(call: call, update: update)
         case "newsHome.readingEdge": return reading?.observeReadingEdge(call: call, update: update)
-        case "newsHome.viewedVersion": return viewed.map { ($0.changes |> map { Value.int($0) } |> deliverOnMainQueue).start(next: update).dispose }
+        case "newsHome.viewedVersion": return viewed?.observe { update(.int($0)) }
         case "newsHome.readerMatches": return readerMatches?(args[0].text, update)
         default: return feeds.observe(name, args: args, call: call, update: update)
         }

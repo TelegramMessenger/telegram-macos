@@ -2,10 +2,21 @@ import Foundation
 import LoomCore
 import PlatformServices
 import Postbox
+import Strings
 import TelegramCore
 
 final class ClientComposer: FieldEditing {
     static let field = "draft"
+    static let dateToggle = "toggleAutomaticDateDetection:"
+    private static let dateSetting = "AutomaticDateDetectionEnabled1TGGrowingTextView"
+
+    static var findsDates: Bool {
+        get { UserDefaults.standard.bool(forKey: dateSetting) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: dateSetting)
+            UserDefaults.standard.synchronize()
+        }
+    }
 
     private static let spanning: Set<NSAttributedString.Key> = [TextInputAttributes.textUrl, TextInputAttributes.textMention, TextInputAttributes.formattedDate, TextInputAttributes.quote, TextInputAttributes.code]
     private static let typed: [NSAttributedString.Key: ChatTextInputStyle] = [TextInputAttributes.bold: .bold, TextInputAttributes.italic: .italic, TextInputAttributes.underline: .underline,
@@ -14,6 +25,8 @@ final class ClientComposer: FieldEditing {
     private let editor = DesktopTextEditor()
     private let write: (FieldText) -> Void
     private let changed: () -> Void
+    var edited: (() -> Void)?
+    var taken: ((String) -> Bool)?
 
     init(write: @escaping (FieldText) -> Void, changed: @escaping () -> Void = {}) {
         (self.write, self.changed) = (write, changed)
@@ -35,16 +48,20 @@ final class ClientComposer: FieldEditing {
     private func push() {
         write(kept)
         changed()
+        edited?()
     }
 
     var canUndo: Bool { editor.canUndo }
     var canRedo: Bool { editor.canRedo }
 
     func take(_ edit: LoomTextEdit) -> FieldText? {
-        editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) })) ? nil : kept
+        let isTaken = editor.take(DesktopTextState(text: edit.text, selection: NSRange(edit.selection), marked: edit.marked.map { NSRange($0) }))
+        edited?()
+        return isTaken ? nil : kept
     }
 
     func key(_ name: String, modifiers: UInt32) -> Bool {
+        if modifiers & 31 == 0, taken?(name) == true { return true }
         let shift = modifiers & 1 != 0, command = modifiers & 16 != 0
         switch (name, shift) {
         case ("z", false): editor.undo()
@@ -60,6 +77,8 @@ final class ClientComposer: FieldEditing {
         }
         return true
     }
+
+    func replace(_ wanted: Updated_ChatTextInputState) { apply(wanted) }
 
     func toggle(_ style: ChatTextInputStyle) {
         guard !editor.hasMarkedText() else { return }
@@ -107,20 +126,38 @@ final class ClientComposer: FieldEditing {
     }
 }
 
-extension String {
-    var nsstring: NSString { self as NSString }
-    var length: Int { utf16.count }
-}
-
 extension Updated_ChatTextInputState {
     init(_ message: Message) {
         self.init(string: message.text, attributes: message.textEntitiesAttribute.map { chatTextAttributes(from: $0) } ?? [])
     }
 
-    var formatted: ClientFormattedText {
+    var formatted: ClientFormattedText { formatted(dates: false) }
+
+    func formatted(dates: Bool) -> ClientFormattedText {
         let sent = textInputState().subInputState(from: NSRange(location: 0, length: length))
-        return ClientFormattedText(text: sent.inputText, entities: sent.messageTextEntities([]).sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
+        let set = sent.messageTextEntities([]), kept = set.filter { if case .FormattedDate = $0.type { true } else { false } }
+        let found = dates ? sent.messageTextEntities([], extractDates: true).dropFirst(set.count).filter { date in !kept.contains { $0.range.overlaps(date.range) } } : []
+        return ClientFormattedText(text: sent.inputText, entities: (set + found).sorted { $0.range.lowerBound == $1.range.lowerBound ? $0.range.upperBound < $1.range.upperBound : $0.range.lowerBound < $1.range.lowerBound })
     }
 }
 
-func appDateLexicon() -> DateLexicon { DateLexicon(languages: [Locale.current.identifier, "en"]) }
+struct ClientDateWords {
+    static let system = ClientDateWords(language: SystemLanguage.current.identifier)
+
+    private let lexicon: DateLexicon
+    private let words: DateWords?
+
+    init(language: String) {
+        lexicon = DateLexicon(languages: [language, "en"])
+        if #available(macOS 15, *) { words = try? DateWords(language: language, lexicon: lexicon) } else { words = nil }
+    }
+
+    func dates(in text: String) -> [ExtractedDate] {
+        if let words { return extractDates(from: text, words: words) }
+        return extractDates(from: text, words: lexicon)
+    }
+}
+
+func extractDates(from text: String, words: ClientDateWords) -> [ExtractedDate] { words.dates(in: text) }
+
+func appDateLexicon() -> ClientDateWords { .system }

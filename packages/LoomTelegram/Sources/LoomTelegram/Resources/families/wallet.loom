@@ -1401,3 +1401,7 @@ component WalletCardSheen() {
         Rect().gradient(colors: ["#0F83FF", "#0F83FF00"], type: "radial").frame(width: 150, height: 150).cornerRadius(75)
     }.frame(width: 380, height: 295).accessibility(role: "none")
 }
+
+component WalletDiamond(height, id = "") {
+    Media("scene:diamond").tint("background").playback(["interactive": true]).frame(height: height).fillWidth().accessibility(role: "none").id(id)
+}

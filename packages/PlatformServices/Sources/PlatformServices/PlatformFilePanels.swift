@@ -183,7 +183,7 @@ public extension PlatformFilePanels {
                       app.typeIdentifier(type, conformsTo: "public.image") || app.typeIdentifier(type, conformsTo: "public.movie") else { continue }
                 photos.append(PlatformFilePhoto(typeIdentifiers: [type]) { _, receive in
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let source = url.resolvingSymlinksInPath()
+                        let source = url.followingLinks
                         let attributes = try? FileManager.default.attributesOfItem(atPath: source.path)
                         receive(attributes?[.type] as? FileAttributeType == .typeRegular ? source : nil)
                     }

@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import FoundationUtils
 
@@ -73,7 +74,27 @@ final class UpdateDownloadsSweepTests: XCTestCase {
         let outside = scratch.appendingPathComponent("outside", isDirectory: true)
         try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
         try Data(count: 8).write(to: outside.appendingPathComponent("keep.txt"))
+        #if os(Windows)
+        var linkPath = root.appendingPathComponent("link").path
+        if linkPath.hasPrefix("/"), linkPath.count >= 3, linkPath[linkPath.index(linkPath.startIndex, offsetBy: 2)] == ":" {
+            linkPath.removeFirst()
+        }
+        var outsidePath = outside.path
+        if outsidePath.hasPrefix("/"), outsidePath.count >= 3, outsidePath[outsidePath.index(outsidePath.startIndex, offsetBy: 2)] == ":" {
+            outsidePath.removeFirst()
+        }
+        let mklink = Process()
+        mklink.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        mklink.arguments = ["/c", "mklink", "/J", linkPath.replacingOccurrences(of: "/", with: "\\"), outsidePath.replacingOccurrences(of: "/", with: "\\")]
+        mklink.standardOutput = Pipe()
+        mklink.standardError = Pipe()
+        try mklink.run()
+        mklink.waitUntilExit()
+        XCTAssertEqual(mklink.terminationStatus, 0)
+        _ = try? fileManager.createSymbolicLink(at: root.appendingPathComponent("symlink"), withDestinationURL: outside)
+        #else
         try fileManager.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: outside)
+        #endif
         try download("OLD", createdAgo: 7200)
 
         UpdateDownloadsSweep.sweep(root, createdBefore: Date(timeIntervalSinceNow: 60), keepingNewest: false)

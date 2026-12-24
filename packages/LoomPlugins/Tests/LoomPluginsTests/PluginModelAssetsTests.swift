@@ -9,6 +9,7 @@ import LoomTelegramAPI
 import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
+@_spi(LoomPluginTools) @testable import LoomPluginsCore
 
 final class PluginModelAssetsTests: PluginArchiveTestCase {
     private typealias JSON = [String: Any]

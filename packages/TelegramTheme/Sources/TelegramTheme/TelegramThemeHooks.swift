@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(ObjcUtils)
+import ObjcUtils
+#endif
 import LoomCore; import LoomUI; import PlatformServices; import Colors
 import ColorPalette
 import TelegramIconsTheme
@@ -853,9 +856,8 @@ enum TelegramThemeContentImages {
         let height = Int(ceil(size.height * scale))
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         guard width > 0, height > 0, let source = image.cgImage(scale: scale, size: bounds.size) else { return nil }
-        return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: LoomRasterSpace.sRGB) { context in
-            context.draw(source, in: bounds)
-            filter.apply(toNative: context)
-        }.map { LoomImage($0, size: size) }
+        var drawing = LoomPictureDrawing(size: bounds.size, space: LoomRasterSpace.sRGB)
+        drawing.draw(source, in: bounds)
+        return drawing.image(adjusting: filter.applyBGRA).map { LoomImage($0, size: size) }
     }
 }

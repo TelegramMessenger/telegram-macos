@@ -37,8 +37,8 @@ final class MediaRecorderUITests: XCTestCase {
         }
         XCTAssertTrue(VideoRecorderSession.parseTrimRange(.list([.double(1.5), .double(4.5)])) == 1.5 ..< 4.5 && VideoRecorderSession.parseTrimRange(.list([.double(2), .double(2)])) == 2.0 ..< 2.0)
         for bad: Value in [.null, .list([.double(5), .double(2)]), .list([.double(1)]), .list([.double(.nan), .double(3)]), .list([.double(0), .double(.infinity)])] { XCTAssertNil(VideoRecorderSession.parseTrimRange(bad)) }
-        for (sec, dur, range, exp) in [(3, 10, nil, 3), (10, 10, nil, 9.95), (-1, 10, nil, 0), (4, .nan, nil, 4), (0.5, 10, 1.0 ..< 5.0, 1.0), (8.0, 10, 1.0 ..< 5.0, 4.95)] as [(Double, Double, Range<Double>?, Double)] {
-            XCTAssertEqual(VideoRecorderLoomPreview.clampedSeekTime(sec, duration: dur, itemRange: range).seconds, exp, accuracy: 0.001)
+        for (sec, dur, exp) in [(3, 10, 3), (10, 10, 9.95), (-1, 10, 0), (4, .nan, 4)] as [(Double, Double, Double)] {
+            XCTAssertEqual(VideoRecorderLoomPreview.clampedSeekTime(sec, duration: dur), exp, accuracy: 0.001)
         }
     }
 }

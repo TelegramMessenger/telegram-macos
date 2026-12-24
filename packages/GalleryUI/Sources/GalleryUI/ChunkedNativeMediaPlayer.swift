@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit; import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
@@ -9,13 +8,12 @@ import RangeSet
 import TelegramCore
 import InAppSettings
 
-final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
-
+final class ChunkedNativeMediaPlayer: UniversalVideoContentView {
     var duration: Double {
         return reference.media.duration ?? 0
     }
 
-    private let mediaPlayerView: MediaPlayerView
+    let view = MediaPlayerView()
     private let mediaPlayer: ChunkMediaPlayerV2
     private let postbox: Postbox
     private let reference: FileMediaReference
@@ -23,9 +21,7 @@ final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
     init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         self.postbox = postbox
         self.reference = reference
-        let mediaPlayerView = MediaPlayerView()
-        mediaPlayerView.preventsCapture = preventsCapture
-        self.mediaPlayerView = mediaPlayerView
+        view.preventsCapture = preventsCapture
         self.mediaPlayer = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
@@ -41,19 +37,8 @@ final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
             enableSound: true,
             baseRate: FastSettings.playingVideoRate,
             volume: FastSettings.volumeRate,
-            playerNode: mediaPlayerView
+            playerNode: view
         )
-        super.init()
-
-        addSubview(mediaPlayerView)
-    }
-
-    required init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     var status: Signal<MediaPlayerStatus, NoError> {
@@ -62,15 +47,6 @@ final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
 
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
         galleryBufferingStatus(postbox: postbox, reference: reference)
-    }
-
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: mediaPlayerView, frame: size.bounds)
-    }
-
-    override func layout() {
-        super.layout()
-        self.updateLayout(size: self.bounds.size, transition: .immediate)
     }
 
     func play() {
@@ -103,9 +79,5 @@ final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
 
     func setVolume(_ value: Float) {
         self.mediaPlayer.setVolume(volume: value)
-    }
-
-    func setVideoLayerGravity(_ gravity: VideoGravity) {
-        self.mediaPlayerView.setVideoGravity(gravity)
     }
 }

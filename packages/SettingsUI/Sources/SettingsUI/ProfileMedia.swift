@@ -7,7 +7,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import Foundation; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -80,7 +80,7 @@ public final class ProfileMedia: LoomBoundLibrary {
             let anchored = fallbackUpload == nil
             let source: LoomModalSource = anchored ? call.ownerScreen?.loomView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
             LoomScreens.open("calendar.picker", context: context, state: ["initialDate": .int(Int(current.timeIntervalSince1970)),
-                "lowYear": 1900, "canBeNoYear": true, "height": 310], window: window, source: source, onClose: { [weak window] in
+                "lowYear": 1900, "canBeNoYear": true, "height": 310], window: context.window, source: source, onClose: { [weak window] in
                 guard anchored, canPresent(), let window else { return }
                 call.send("birthdayClosed", [.bool(LoomModals.blocksContent(in: window))])
             }) { result in
@@ -92,7 +92,7 @@ public final class ProfileMedia: LoomBoundLibrary {
 
     struct Upload {
         var progress: CGFloat
-        var image: CGImage? = nil
+        var image: LoomPixelImage? = nil
         var stage = "photo"
     }
 
@@ -105,7 +105,7 @@ public final class ProfileMedia: LoomBoundLibrary {
     var fallbackUpload: ((Bool) -> Void)?
     private var currentUpload: Upload?
     private var uploadName: String?
-    private var uploadImage: CGImage?
+    private var uploadImage: LoomPixelImage?
     private var nameColors: Value?
     private(set) var peer: TelegramUser?
     private(set) var birthdayPrivacy: SelectivePrivacySettings?
@@ -117,8 +117,8 @@ public final class ProfileMedia: LoomBoundLibrary {
         self.picked = LoomPickedImages(limit: 1, fallback: avatars)
     }
 
-    func presentation(_ call: LoomCall) -> (Window, () -> Bool)? {
-        guard let screen = call.ownerScreen, let window = screen.loomView?.window as? Window, context.window === window else { return nil }
+    func presentation(_ call: LoomCall) -> (PlatformWindow, () -> Bool)? {
+        guard let screen = call.ownerScreen, let window = screen.loomView?.hostWindow, context.window === window else { return nil }
         return (window, { [weak screen, weak window, weak context] in
             guard let screen, let window, let context, let navigation = screen.navigationController else { return false }
             return navigation.controller === screen && screen.view.window === window && context.window === window
@@ -193,12 +193,12 @@ public final class ProfileMedia: LoomBoundLibrary {
         ]
     }
 
-    func pickPhoto(kind: String, videoTitle: String, window: Window, canPresent: @escaping () -> Bool) {
+    func pickPhoto(kind: String, videoTitle: String, window: PlatformWindow, canPresent: @escaping () -> Bool) {
         let canPresent = acquisition.presentationCheck(canPresent)
         if kind == "file" {
             guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (paths: [String]?) in
                 guard let self, let path = paths?.first,
-                      let decoded = self.acquisition.start(canPresent: canPresent, selected: { [weak self] (image: CGImage?) in
+                      let decoded = self.acquisition.start(canPresent: canPresent, selected: { [weak self] (image: LoomPixelImage?) in
                     guard let self else { return }
                     if let image {
                         self.updatePhoto(.single(image), window: window, canPresent: canPresent)
@@ -237,7 +237,7 @@ public final class ProfileMedia: LoomBoundLibrary {
         upload.set(.single(value))
     }
 
-    private func updatePhoto(_ image: Signal<LoomPixelImage, NoError>, window: Window, canPresent: @escaping () -> Bool) {
+    private func updatePhoto(_ image: Signal<LoomPixelImage, NoError>, window: PlatformWindow, canPresent: @escaping () -> Bool) {
         startUpload { [context, weak self] isCurrent in
             image |> take(1) |> mapToSignal { image in
                 putToTemp(image: image, compress: true) |> take(1)
@@ -248,7 +248,7 @@ public final class ProfileMedia: LoomBoundLibrary {
                 return Signal { subscriber in
                     let active = Atomic(value: true)
                     let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true],
-                        native: ["url": URL(fileURLWithPath: path), "image": image], window: window, style: .alert, onClose: {
+                        native: ["url": URL(fileURLWithPath: path), "image": image], window: context.window, style: .alert, onClose: {
                             if active.swap(false) { subscriber.putCompletion() }
                         }) { result in
                             guard let url = result.fileURL, active.swap(false) else { return }

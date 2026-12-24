@@ -31,7 +31,7 @@ public final class ChatReactionsLayout {
 
         public let overlay: Bool
 
-        func tagImage(_ template: LoomImage) -> CGImage? {
+        func tagImage(_ template: LoomImage) -> LoomPixelImage? {
             template.precomposed(selectedColor.cgColor, flipVertical: true)
         }
 

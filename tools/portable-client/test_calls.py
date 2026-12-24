@@ -29,7 +29,7 @@ class CallsTests(unittest.TestCase):
 
     def known(self, arch, machine="x86_64"):
         with patch.object(calls.platform, "machine", return_value=machine), patch.object(calls.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"):
-            return calls.values(arch, 8)
+            return calls.values(arch, 8, self.folder)
 
     def archive(self):
         path = self.folder / "lib-1.2.tar.gz"

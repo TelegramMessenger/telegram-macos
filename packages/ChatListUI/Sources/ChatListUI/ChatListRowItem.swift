@@ -1,9 +1,9 @@
 import ChatModeTypes
-import LoomAppKit
+import Foundation; import PlatformServices
 import FoundationUtils
 import Postbox
 import TelegramCore
-import ObjcUtils
+import Foundation
 import SwiftSignalKit
 import InAppSettings
 import TelegramContext

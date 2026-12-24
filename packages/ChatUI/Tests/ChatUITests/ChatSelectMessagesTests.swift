@@ -47,7 +47,7 @@ final class ChatSelectMessagesTests: XCTestCase {
     }
 
     func testCopyTranscriptFormattingScheduledAndProtectionRecheck() {
-        LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
+        LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         let manager = SelectManager()
         manager.add(range: NSRange(location: 0, length: 5), layout: TelegramTextLayout(NSAttributedString(string: "newer"), width: 200), header: "Newer:", stableId: 1, index: 0)
         manager.add(range: NSRange(location: 6, length: 5), layout: TelegramTextLayout(NSAttributedString(string: "prefixolder tail", attributes: [.underlineStyle: 1, TextInputAttributes.underline: true as NSNumber]), width: 200), header: "Older:", stableId: 2, index: 0)

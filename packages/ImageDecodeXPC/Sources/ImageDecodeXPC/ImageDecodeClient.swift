@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
 import ImageDecodeTransportNative
+#endif
 import PlatformServices
 
 public enum ImageDecodeOutcome {
@@ -126,7 +128,7 @@ public final class ImageDecodeClient {
         let options: OptionsKey
 
         init(data: Data, options: OptionsKey) {
-            self.address = ImageDecodeDataStorageIdentity(data)
+            self.address = Self.storage(of: data)
             self.count = data.count
             self.digest = IdentityKey.digest(data)
             self.options = options
@@ -134,6 +136,14 @@ public final class ImageDecodeClient {
 
         init(data: Data, options: ImageDecodeOptions, formatsRestricted: Bool = ImageDecodeImageIOPolicy.formatsRestricted) {
             self.init(data: data, options: OptionsKey(options, formatsRestricted: formatsRestricted))
+        }
+
+        private static func storage(of data: Data) -> UInt {
+            #if canImport(CoreGraphics)
+            return ImageDecodeDataStorageIdentity(data)
+            #else
+            return UInt(truncatingIfNeeded: ImageDecodeSessionState.key(data))
+            #endif
         }
 
         private static let seed: (UInt64, UInt64) = {

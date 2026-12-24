@@ -7,9 +7,9 @@ public enum MediaDecodeAudioBatch {
 
     public struct Packet: Equatable {
         public let data: Data
-        let sampleCount: Int
-        let ptsValue: Int64
-        let ptsTimescale: Int32
+        public let sampleCount: Int
+        public let ptsValue: Int64
+        public let ptsTimescale: Int32
 
         public init(data: Data, sampleCount: Int, ptsValue: Int64, ptsTimescale: Int32) {
             self.data = data; self.sampleCount = sampleCount

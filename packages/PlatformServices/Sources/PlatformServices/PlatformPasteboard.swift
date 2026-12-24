@@ -36,6 +36,14 @@ public protocol PlatformPasteboardReading {
     func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType?
 }
 
+public extension PlatformPasteboardReading {
+    var pictureWithoutText: (() -> Data?)? {
+        guard (string(forType: .string) ?? "").allSatisfy(\.isWhitespace),
+              let type = availableType(from: [.png, PlatformPasteboardType("public.jpeg"), PlatformPasteboardType("org.webmproject.webp")]) else { return nil }
+        return { data(forType: type) }
+    }
+}
+
 public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
     var pasteboardItems: [PlatformPasteboardItem] { get }
     var canReadImage: Bool { get }

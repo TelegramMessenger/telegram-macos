@@ -1,5 +1,5 @@
 import Foundation
-import InlineStickerLayer
+import InlineText
 import LoomCore
 import PlatformServices
 import LoomUI
@@ -18,7 +18,7 @@ public final class ChatTextComposer {
         }
     }
 
-    private let storage = NSMutableString()
+    private let storage = NSMutableString(string: "")
     private var cells: [Cell] = []
     private var linkValues: [Any] = []
     private var stickers: [InlineStickerItem] = []

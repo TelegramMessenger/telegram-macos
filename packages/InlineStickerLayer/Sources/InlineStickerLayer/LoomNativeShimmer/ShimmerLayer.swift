@@ -1,6 +1,6 @@
 import Foundation
 import ImageDecodeXPC
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 import Colors

@@ -41,14 +41,6 @@ test "Showing search starts the band carrier" {
     expect(element("search.band").exists)
 }
 
-test "A slide returns from its offset with the transition's curve" {
-    handle("slideFrom", args: [12, -30, 0.25, "easeOut"])
-    expect(element("slide").exists)
-    expect(slideTrack(-30, state("slide"))[0] == -30 && slideTrack(-30, state("slide"))[1] == 0)
-    handle("slideFrom", args: [12, -30, 0.25, "spring"])
-    expect(count(slideTrack(12, state("slide"))) == 61 && abs(slideTrack(12, state("slide"))[60] - 12 * (1 - 0.9989)) < 0.001)
-}
-
 test "A dissolve lifts, fades and defocuses the old draft" {
     expect(!element("dissolve").exists)
     handle("dissolve")

@@ -70,7 +70,7 @@ public struct SelectColorHooks {
 
     public static let placeholder = SelectColorHooks(
         makeChatPreviewItem: { initialSize, _, _, _ in
-            HostedRowItem(initialSize, stableId: arc4random())
+            HostedRowItem(initialSize, stableId: UInt32.random(in: .min ... .max))
         },
         makeSelectColorPreviewContext: { _, _, _, _, _ in
             SelectColorPlaceholderChatPreviewContext()

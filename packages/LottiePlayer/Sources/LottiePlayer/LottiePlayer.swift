@@ -5,7 +5,7 @@ import Strings
 import ImageDecodeXPC
 import SwiftSignalKit
 import Postbox
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import MediaDecodeXPC
 
@@ -90,7 +90,7 @@ public protocol RenderedFrame {
     var duration: TimeInterval { get }
     var pixels: [UInt8]? { get }
     func releaseData()
-    var image: CGImage? { get }
+    var image: LoomPixelImage? { get }
     var frame: Int32 { get }
 }
 
@@ -99,7 +99,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
     let frame: Int32
     let key: LottieAnimationEntryKey
     private let webpData: RemoteWebPImageFrame
-    let _image: CGImage?
+    let _image: LoomPixelImage?
     init(key: LottieAnimationEntryKey, frame: Int32, webpData: RemoteWebPImageFrame) {
         self.key = key
         self.frame = frame
@@ -110,7 +110,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
     func releaseData() {
     }
     
-    var image: CGImage? {
+    var image: LoomPixelImage? {
         return _image
     }
     var duration: TimeInterval {
@@ -196,14 +196,20 @@ private func frameLayoutFits(_ count: Int, width: Int, height: Int, bytesPerRow:
     return !overflow && count >= length
 }
 
-private func filterFrameIfNeeded(_ image: CGImage) -> CGImage {
-    let filter = ContentFilter.current, bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+private func frameSpace(_ image: LoomPixelImage) -> LoomColorSpace {
+    #if canImport(CoreGraphics)
+    return image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+    #else
+    return LoomRasterSpace.sRGB
+    #endif
+}
+
+private func filterFrameIfNeeded(_ image: LoomPixelImage) -> LoomPixelImage {
+    let filter = ContentFilter.current
     guard !filter.isIdentity else { return image }
-    let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
-    return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: space) { context in
-        context.draw(image, in: bounds)
-        filter.apply(toNative: context)
-    } ?? image
+    var drawing = LoomPictureDrawing(size: image.pixelSize, space: frameSpace(image))
+    drawing.draw(image, in: drawing.bounds)
+    return drawing.image(adjusting: filter.applyBGRA) ?? image
 }
 
 func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
@@ -224,7 +230,7 @@ func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerR
     }
 }
 
-func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
+func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow: Int) -> LoomPixelImage? {
     guard frameLayoutFits(source.count, width: width, height: height, bytesPerRow: bytesPerRow) else {
         return nil
     }
@@ -238,7 +244,7 @@ func makeDirectFrameImage(source: [UInt8], width: Int, height: Int, bytesPerRow:
     return LoomBitmap.image(source, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
-private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, bufferSize: Int) -> CGImage? {
+private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, bufferSize: Int) -> LoomPixelImage? {
     let scale = CGFloat(backingScale)
     let contextWidth = Int(max(size.width, 1) * scale)
     let contextHeight = Int(max(size.height, 1) * scale)
@@ -255,7 +261,7 @@ private func makeContextFrameImage(_ pixels: [UInt8], size: NSSize, backingScale
     return LoomBitmap.image(canvas, width: contextWidth, height: contextHeight, bytesPerRow: contextBytesPerRow, space: deviceColorSpace).map(filterFrameIfNeeded)
 }
 
-func makeFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bytesPerRow: Int) -> CGImage? {
+func makeFrameImage(_ pixels: [UInt8], size: NSSize, backingScale: Int, width: Int, height: Int, bytesPerRow: Int) -> LoomPixelImage? {
     if canMakeDirectFrameImage(size: size, backingScale: backingScale, width: width, height: height) {
         return makeDirectFrameImage(source: pixels, width: width, height: height, bytesPerRow: bytesPerRow)
     }
@@ -397,7 +403,7 @@ private final class RenderFpsLoop {
 
 final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
     
-    let _image: CGImage?
+    let _image: LoomPixelImage?
     let frame: Int32
     let size: NSSize
     let backingScale: Int
@@ -429,7 +435,7 @@ final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
         _image = makeFrameImage(framePixels, size: size, backingScale: backingScale, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
     }
     
-    var image: CGImage? {
+    var image: LoomPixelImage? {
         return _image
     }
     var duration: TimeInterval {
@@ -469,7 +475,7 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
     let fps: Int
     let fromCache: Bool
     
-    let _image: CGImage?
+    let _image: LoomPixelImage?
     init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool = false) {
         self.key = key
         self.frame = frame
@@ -524,7 +530,7 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
     var duration: TimeInterval {
         return 1.0 / Double(self.fps)
     }
-    var image: CGImage? {
+    var image: LoomPixelImage? {
         return _image
     }
     
@@ -1176,7 +1182,7 @@ public final class AnimationPlayerContext {
         self.animation = animation
         self.rendererRef = QueueLocalObject(queue: animation.runOnQueue, generate: {
             return PlayerRenderer(animation: animation, displayFrame: displayFrame, release: release, updateState: { state in
-                delay(0.032, closure: {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.032, execute: {
                     updateState(state)
                 })
             })
@@ -1339,7 +1345,7 @@ public struct LottieColor : Equatable {
         self.keyPath = keyPath
         self.color = color
     }
-    public init(keyPath: String, cgColor: CGColor) {
+    public init(keyPath: String, cgColor: LoomColor) {
         self.keyPath = keyPath
         self.color = PlatformColor(cgColor)
     }
@@ -1473,7 +1479,7 @@ private final class WebmEndFrame {
     }
 }
 
-private let webmUnpremultiplyAlpha = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
+private let webmUnpremultiplyAlpha = false
 
 final class WebmExportRenderer: RenderContainer {
     private let animation: LottieAnimation
@@ -1919,7 +1925,7 @@ public final class LottieAnimation : ValueEquatable {
                     return "animation-\(id.namespace)-\(id.id)-\(key.mirror)\(fpsSuffix)" + self.colors.map { $0.keyPath + $0.color.hexString }.joined(separator: " ")
                 }
             } else {
-                return "\(arc4random())"
+                return "\(UInt32.random(in: .min ... .max))"
             }
         case let .bundle(string):
             return "\(string)-\(key.mirror)\(fpsSuffix)" + self.colors.map { $0.keyPath + $0.color.hexString }.joined(separator: " ")
@@ -2018,186 +2024,3 @@ public struct LottieRunLoop : Hashable {
         hasher.combine(fps)
     }
 }
-
-private final class ReleasableReference<Value: AnyObject> {
-    private let lock = NSLock()
-    private var stored: Value?
-
-    init(_ value: Value) {
-        self.stored = value
-    }
-
-    var value: Value? {
-        lock.lock()
-        defer { lock.unlock() }
-        return stored
-    }
-
-    func release() -> Value? {
-        lock.lock()
-        defer { lock.unlock() }
-        let value = stored
-        stored = nil
-        return value
-    }
-}
-
-private final class LottieFallbackLayerState {
-    var silenced: Bool = false
-}
-
-open class LottiePlayerView : View {
-    private var context: AnimationPlayerContext?
-    private var currentFallback: (layer: SimpleLayer, state: LottieFallbackLayerState)?
-    private let _currentState: Atomic<LottiePlayerState> = Atomic(value: .initializing)
-    public var currentState: LottiePlayerState { _currentState.with { $0 } }
-    
-    private let stateValue: ValuePromise<LottiePlayerState> = ValuePromise(.initializing, ignoreRepeated: true)
-    public var state: Signal<LottiePlayerState, NoError> {
-        return stateValue.get()
-    }
-    public static func registerAnimationSlot() {
-        LoomNativeSlots.register("lottie.once") { (input: (String, Data, NSSize, Bool)) in
-            let (name, data, size, still) = input
-            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
-            player.userInteractionEnabled = false
-            player.setAccessibilityElement(false)
-            player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size), cachePurpose: .none, playPolicy: still ? .framesCount(1) : .onceEnd))
-            return LoomViewSlot(player)
-        }
-    }
-
-    public var contextAnimation: LottieAnimation? { context?.animation }
-    
-    public override var isFlipped: Bool {
-        return true
-    }
-    
-    public override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        update(size: newSize, transition: .immediate)
-    }
-    
-    public func update(size: NSSize, transition: ContainedViewLayoutTransition) {
-        for subview in subviews {
-            transition.updateFrame(view: subview, frame: size.bounds)
-        }
-        if let sublayers = layer?.sublayers {
-            for sublayer in sublayers {
-                transition.updateFrame(layer: sublayer, frame: size.bounds)
-            }
-        }
-    }
-    
-    public required convenience init?(coder decoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    public override func viewDidChangeBackingProperties() {
-        let scale = Int(backingScaleFactor)
-        if let context = context, context.animation.backingScale != scale {
-            let animation = context.animation.withUpdatedBackingScale(scale)
-            if self.currentState == .finished {
-                animation.onFinish = nil
-                animation.triggerOn = nil
-            }
-            self.set(animation, saveContext: true)
-        }
-    }
-    
-    public func setColors(_ colors: [LottieColor]) {
-        context?.setColors(colors)
-    }
-    
-    public func set(_ animation: LottieAnimation?, reset: Bool = false, saveContext: Bool = false, animated: Bool = false) {
-        assert(Thread.isMainThread)
-        
-        var accept: Bool = true
-        switch animation?.playPolicy {
-        case let.framesCount(count):
-            accept = count != 0
-        default:
-            break
-        }
-        
-        if let animation = animation, accept {
-            if self.contextAnimation != animation || reset {
-                let previousFallback = self.currentFallback
-                self.currentFallback = nil
-                self.stateValue.set(self._currentState.modify { _ in .initializing })
-                let fallback = SimpleLayer()
-                fallback.frame = CGRect(origin: CGPoint(), size: self.frame.size)
-                fallback.contentsGravity = .resize
-                self.layer?.addSublayer(fallback)
-                if animated {
-                    fallback.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-                let layer = ReleasableReference(fallback)
-                let fallbackState = LottieFallbackLayerState()
-                self.currentFallback = (fallback, fallbackState)
-
-                var cachedContext: AnimationPlayerContext?
-                var savedFallback: (layer: SimpleLayer, state: LottieFallbackLayerState)?
-                if let context = self.context, saveContext {
-                    cachedContext = context
-                    savedFallback = previousFallback
-                } else {
-                    previousFallback?.state.silenced = true
-                    cachedContext = nil
-                    savedFallback = nil
-                }
-                let handOff: () -> Void = {
-                    if let saved = savedFallback {
-                        savedFallback = nil
-                        saved.state.silenced = true
-                        saved.layer.removeFromSuperlayer()
-                    }
-                    cachedContext = nil
-                }
-
-                self.context = AnimationPlayerContext(animation, displayFrame: { frame, _ in
-                    let image = frame.image
-                    lottieDispatchMain {
-                        layer.value?.contents = image
-                        handOff()
-                    }
-                }, release: {
-                    delay(0.032, closure: {
-                        handOff()
-                        guard let view = layer.release() else {
-                            return
-                        }
-                        if animated {
-                            view.animateAlpha(from: 1, to: 0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
-                                view?.removeFromSuperlayer()
-                            })
-                        } else {
-                            view.removeFromSuperlayer()
-                        }
-                    })
-                }, updateState: { [weak self] state in
-                    switch state {
-                    case .playing, .stoped, .finished, .failed:
-                        handOff()
-                    default:
-                        break
-                    }
-                    if fallbackState.silenced {
-                        return
-                    }
-                    guard let `self` = self else {
-                        return
-                    }
-                    if let currentFallback = self.currentFallback, currentFallback.state !== fallbackState {
-                        return
-                    }
-                    self.stateValue.set(self._currentState.modify { _ in state } )
-                })
-            }
-        } else {
-            self.currentFallback = nil
-            self.context = nil
-        }
-    }
-}
-

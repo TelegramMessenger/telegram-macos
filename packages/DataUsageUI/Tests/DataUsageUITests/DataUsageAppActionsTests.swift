@@ -3,7 +3,7 @@ import ChatModeTypes
 import InputDataUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Foundation; import LoomCore; import LoomUI; import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
 @testable import DataUsageUI

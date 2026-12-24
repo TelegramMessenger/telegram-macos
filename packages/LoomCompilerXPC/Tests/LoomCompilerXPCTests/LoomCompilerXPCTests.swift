@@ -9,10 +9,12 @@ import LoomUI
 import PlatformServices
 
 final class LoomCompilerXPCTests: XCTestCase {
-    let client: LoomCompilerClient = {
+    static func makeClient() -> LoomCompilerClient {
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         return LoomCompilerClient { service }
-    }()
+    }
+
+    let client: LoomCompilerClient = LoomCompilerXPCTests.makeClient()
 
     #if !APP_STORE
     func testDeveloperRequestCrossesTheServiceWithValidatedFields() {

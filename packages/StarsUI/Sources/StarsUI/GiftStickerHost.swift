@@ -1,5 +1,4 @@
 import InputDataUI
-import LoomAppKit
 import Foundation
 import PlatformServices; import FoundationUtils
 import TelegramCore
@@ -75,7 +74,7 @@ public final class GiftCardsLoom {
         record(.initialize(unique, showNumber: showNumber), key: key)
     }
 
-    public func record(_ option: GiftCardAsset, key: String, surface: CGColor? = nil) -> Value {
+    public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
         cards[key] = Card(file: option.file, peer: option.peer)
         var fields = CardFields(asset: key, key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
                                 decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: System.liquidGlass,
@@ -170,7 +169,7 @@ public final class GiftCardsLoom {
         return LoomAnimatedEmoji(sticker)
     }
 
-    fileprivate func image(_ name: String, size: CGSize, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    fileprivate func image(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let prefix = "emoji:" + Self.starPrefix
         guard name.hasPrefix(prefix), let context, let tint = Self.hexColor(name.dropFirst(prefix.count)) else { return nil }
         let file = starsBundleStickerFile("star_currency_mono")
@@ -186,9 +185,8 @@ public final class GiftCardsLoom {
 
     private static let starPrefix = "giftStar."
 
-    static func hexColor(_ hex: Substring) -> CGColor? {
-        guard let rgba = UInt32(hex, radix: 16) else { return nil }
-        let channel: (UInt32) -> CGFloat = { CGFloat((rgba >> $0) & 0xff) / 255 }; return CGColorSpace(name: CGColorSpace.sRGB).flatMap { CGColor(colorSpace: $0, components: [channel(24), channel(16), channel(8), channel(0)]) }
+    static func hexColor(_ hex: Substring) -> LoomColor? {
+        LoomSkinMenuStyle.color("#" + hex)
     }
 }
 
@@ -196,10 +194,10 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
     private(set) weak var owner: Owner?
     private let fallback: LoomImageSource?
     private let handlesImage: (Owner, String) -> Bool
-    private let loadImage: (Owner, String, CGSize, @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest?
+    private let loadImage: (Owner, String, CGSize, @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest?
     private let makeInlineMedia: (Owner, String, CGSize) -> LoomInlineMedia?
 
-    init(owner: Owner, fallback: LoomImageSource?, handles: @escaping (Owner, String) -> Bool, load: @escaping (Owner, String, CGSize, @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest?,
+    init(owner: Owner, fallback: LoomImageSource?, handles: @escaping (Owner, String) -> Bool, load: @escaping (Owner, String, CGSize, @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest?,
          inlineMedia: @escaping (Owner, String, CGSize) -> LoomInlineMedia? = { _, _, _ in nil }) {
         self.owner = owner
         self.fallback = fallback
@@ -217,7 +215,7 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
         handlesLocalImage(name) || fallback?.handles(name) == true
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         if let owner, let media = makeInlineMedia(owner, id, size) { return media }
         return fallback?.inlineMedia(id, size: size, tint: tint)
     }
@@ -230,12 +228,12 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
         handlesLocalImage(name) ? nil : fallback?.imageSize(name, scale: scale)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let owner, handlesImage(owner, name) { return loadImage(owner, name, size, update) }
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let owner, handlesImage(owner, name) { return loadImage(owner, name, size, update) }
         guard let fallback else { return nil }
         return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
@@ -280,7 +278,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomLayerProvider {
         self.reportsLoaded = reportsLoaded
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let file = model == nil ? self.file : model?()
         let sameFile = self.file?.fileId == file?.fileId
         self.file = file

@@ -238,7 +238,7 @@ class LintPortableTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(FEATURE + ": Metal", output)
 
-    def test_an_entry_hides_only_the_frameworks_it_names_and_every_one_without_them(self):
+    def test_an_entry_hides_only_the_frameworks_it_names(self):
         self.write(FEATURE, "import Metal\nimport Vision\nimport Cocoa\n")
         self.write_allowlist([{"path": FEATURE, "frameworks": ["Metal"], "reason": "the diamond effect needs Metal textures"}])
         entries = lint.load_allowlist(self.root)
@@ -246,10 +246,6 @@ class LintPortableTests(unittest.TestCase):
         self.assertEqual(remaining, {FEATURE: ["Cocoa", "Vision"]})
         self.assertEqual(allowed, [{"path": FEATURE, "framework": "Metal", "reason": "the diamond effect needs Metal textures"}])
         self.assertEqual([entry.hits for entry in entries], [1])
-        self.write_allowlist([{"path": FEATURE, "reason": "this file is the platform binding itself"}])
-        remaining, allowed = lint.apply_allowlist(lint.scan(self.root), lint.load_allowlist(self.root))
-        self.assertEqual(remaining, {})
-        self.assertEqual([item["framework"] for item in allowed], ["Cocoa", "Metal", "Vision"])
 
     def test_a_folder_and_a_star_hide_whole_paths(self):
         os.remove(os.path.join(self.root, FEATURE))
@@ -257,13 +253,15 @@ class LintPortableTests(unittest.TestCase):
         self.write("packages/Feature/Sources/Feature/Deep/Two.swift", "import Vision\n")
         self.write_allowlist([{"path": "packages/Feature/", "frameworks": ["Metal", "Vision"], "reason": "device-bound helpers of one package"}])
         self.assertEqual(lint.apply_allowlist(lint.scan(self.root), lint.load_allowlist(self.root))[0], {})
-        self.write_allowlist([{"path": "packages/*/Sources/Feature/One.swift", "reason": "the star matches one path segment only"}])
+        self.write_allowlist([{"path": "packages/*/Sources/Feature/One.swift", "frameworks": ["Metal"], "reason": "the star matches one path segment only"}])
         remaining = lint.apply_allowlist(lint.scan(self.root), lint.load_allowlist(self.root))[0]
         self.assertEqual(remaining, {"packages/Feature/Sources/Feature/Deep/Two.swift": ["Vision"]})
 
     def test_the_allowlist_is_validated(self):
         cases = [({"path": FEATURE, "frameworks": ["Metal"], "reason": "r", "note": "x"}, "unknown keys note"),
                  ({"path": "Telegram-Mac/app/AppDelegate.swift", "reason": "r"}, "path must start with packages/"),
+                 ({"path": FEATURE, "reason": "r"}, "frameworks must be a non-empty list"),
+                 ({"path": FEATURE, "frameworks": ["AppKit"], "reason": "r"}, "frameworks must be a non-empty list"),
                  ({"path": FEATURE, "frameworks": ["OpenGL"], "reason": "r"}, "frameworks must be a non-empty list"),
                  ({"path": FEATURE, "frameworks": [], "reason": "r"}, "frameworks must be a non-empty list"),
                  ({"path": FEATURE, "frameworks": ["Metal", "Metal"], "reason": "r"}, "without repeats"),

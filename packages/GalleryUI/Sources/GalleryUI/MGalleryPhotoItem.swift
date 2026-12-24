@@ -2,7 +2,7 @@ import Foundation; import TelegramCore
 
 import Postbox
 import SwiftSignalKit
-import LoomUI; import PlatformServices
+import LoomUI; import LoomCore; import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -149,7 +149,7 @@ class MGalleryPhotoItem: MGalleryItem {
     var isLivePlaying: Bool { isLivePlaybackActive || isLiveAutoplaying }
     var livePlayingValue: Signal<Bool, NoError> { livePlaying.get() }
     override var status: Signal<MediaResourceStatus, NoError> { chatMessagePhotoStatus(account: context.account, photo: media) }
-    override var backgroundColor: CGColor { entry.isProtected ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
+    override var backgroundColor: LoomColor { entry.isProtected ? PlatformColor.clear.cgColor : theme.colors.transparentBackground }
 
     func toggleLivePlayback() {
         if isLivePlaying { stopLivePhoto(animated: true) } else { setLivePlayback(true) }
@@ -246,7 +246,7 @@ class MGalleryPhotoItem: MGalleryItem {
             NSMakeSize(floorToScreenPixels(System.backingScale, $0.width), floorToScreenPixels(System.backingScale, $0.height))
         } |> distinctUntilChanged(isEqual: ==)
 
-        let signal = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<(NSSize, CGImagePropertyOrientation?), NoError> in
+        let signal = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<(NSSize, GalleryTurn?), NoError> in
             guard let self else { return .complete() }
             var size = size
             if (self.sizeValue.width > self.sizeValue.height && size.width < size.height)

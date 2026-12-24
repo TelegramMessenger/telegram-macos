@@ -348,7 +348,6 @@
 		27A35BDB2F03C73E0001B63D /* TelegramShare.appex in CopyFiles */ = {isa = PBXBuildFile; fileRef = C232EA911E1D07E700C4D38C /* TelegramShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		27A69790273D1DE900B33415 /* FFMpegBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27A6978F273D1DE900B33415 /* FFMpegBinding */; };
 		27A69793273D210400B33415 /* OpusBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27A69792273D210400B33415 /* OpusBinding */; };
-		27A697A3273D313000B33415 /* Stripe in Frameworks */ = {isa = PBXBuildFile; productRef = 27A697A2273D313000B33415 /* Stripe */; };
 		27A710B728B8C8F100E65838 /* custom_reaction.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27A710B628B8C8F100E65838 /* custom_reaction.tgs */; };
 		27A7D37D2600F58A00A67737 /* voip_group_unmuted.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27A7D37B2600F58900A67737 /* voip_group_unmuted.mp3 */; };
 		27A7D37E2600F58A00A67737 /* voip_group_recording_started.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27A7D37C2600F58A00A67737 /* voip_group_recording_started.mp3 */; };
@@ -370,7 +369,6 @@
 		C102CCB7107CB4C46FD9C482 /* tab_settings.tgs in Resources */ = {isa = PBXBuildFile; fileRef = A85B93196FEBE99CB4506DA9 /* tab_settings.tgs */; };
 		10510A2AC0874F9481C2A2A9 /* tab_news.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 21D1CFC49FDF46C486CB803F /* tab_news.tgs */; };
 		B58EBD6DA965A53FF7BBD8F0 /* news_drop.tgs in Resources */ = {isa = PBXBuildFile; fileRef = CAC142BA20FDC59AA84E3C3B /* news_drop.tgs */; };
-		27BE52422D9AC72600F40837 /* TdBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27BE52412D9AC72600F40837 /* TdBinding */; };
 		27BE52442D9B05D600F40837 /* libtde2e.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 278751582D91A8A50005D9F9 /* libtde2e.a */; };
 		27BE52462D9B0A8600F40837 /* libtdutils.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 27BE52452D9B0A8600F40837 /* libtdutils.a */; };
 		27C1FF512B74CD2A00B086E3 /* PrivateCallScreen in Frameworks */ = {isa = PBXBuildFile; productRef = 27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */; };
@@ -380,7 +378,6 @@
 		27CCE8382B839C0000F7C687 /* darkerTexture.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 27CCE8362B839C0000F7C687 /* darkerTexture.jpg */; };
 		27CCE83A2B839C1200F7C687 /* lighterTexture.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 27CCE8392B839C1200F7C687 /* lighterTexture.jpg */; };
 		27CE1561297966D8001F8CE8 /* emoji_category_search_to_arrow.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27CE1548297966C1001F8CE8 /* emoji_category_search_to_arrow.tgs */; };
-		27CEA34B27AD9CFA00472CB1 /* TelegramVoip in Frameworks */ = {isa = PBXBuildFile; productRef = 27CEA34A27AD9CFA00472CB1 /* TelegramVoip */; };
 		27CEA34D27B2A31B00472CB1 /* SupportAccountContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */; };
 		27CFB0232B3FFD0A00221DE7 /* single_voice_fire.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27CFB0222B3FFD0A00221DE7 /* single_voice_fire.tgs */; };
 		27D43D9A27917641006968A6 /* libvpx.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2754D29827909668000DDAD3 /* libvpx.a */; };
@@ -509,9 +506,6 @@
 		C2057FA71EBBCEA7000423DC /* voip_fail.caf in Resources */ = {isa = PBXBuildFile; fileRef = C2CFCABB1EBB4A2200843F6A /* voip_fail.caf */; };
 		C2057FA81EBBCEA7000423DC /* voip_ringback.caf in Resources */ = {isa = PBXBuildFile; fileRef = C2CFCABC1EBB4A2200843F6A /* voip_ringback.caf */; };
 		C21074241E77F5DF006EE5EF /* dsa_pub_prod.pem in Resources */ = {isa = PBXBuildFile; fileRef = C21074231E77F5DF006EE5EF /* dsa_pub_prod.pem */; };
-		C21A48AE1F7CFBBE0095ADB1 /* OpenGL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C21A48AD1F7CFBBE0095ADB1 /* OpenGL.framework */; };
-		C21A48B21F7D0D3F0095ADB1 /* VideoMessage.fsh in Resources */ = {isa = PBXBuildFile; fileRef = C21A48B11F7D0D3F0095ADB1 /* VideoMessage.fsh */; };
-		C21A48B41F7D0D6B0095ADB1 /* VideoMessage.vsh in Resources */ = {isa = PBXBuildFile; fileRef = C21A48B31F7D0D6B0095ADB1 /* VideoMessage.vsh */; };
 		C2303E8A1D9A76D800098E12 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2303E891D9A76D800098E12 /* MainViewController.swift */; };
 		C232EA3D1E1C06EF00C4D38C /* dsa_pub.pem in Resources */ = {isa = PBXBuildFile; fileRef = C232EA3C1E1C06EF00C4D38C /* dsa_pub.pem */; };
 		C232EA981E1D07E700C4D38C /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C232EA971E1D07E700C4D38C /* ShareViewController.swift */; };
@@ -525,7 +519,6 @@
 		C24949141E5B763F00D7ED5D /* ApplicationContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24949131E5B763F00D7ED5D /* ApplicationContext.swift */; };
 		FA0FFF123456789A00000102 /* AccountTonConnect.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0FFF123456789A00000101 /* AccountTonConnect.swift */; };
 		FA0FFF123456789A00000002 /* ApplicationServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0FFF123456789A00000001 /* ApplicationServices.swift */; };
-		C24DAB931E0828B6005EE404 /* JavaScriptCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C24DAB921E0828B6005EE404 /* JavaScriptCore.framework */; };
 		C250B01A1DB66B44004E9FBE /* InAppLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C250B0191DB66B44004E9FBE /* InAppLinks.swift */; };
 		CD11E00A4065B94C38A20F4C /* InAppLinks+Bots.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD11E0094065B94C38A20F4C /* InAppLinks+Bots.swift */; };
 		CD11E01A4065B94C38A20F4C /* InAppLinks+Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD11E0194065B94C38A20F4C /* InAppLinks+Settings.swift */; };
@@ -619,6 +612,7 @@
 		E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */; };
 		55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */; };
 		A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65065DACC903E5991FF2771 /* LoomUIInstall.swift */; };
+		F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */; };
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
 		D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */; };
 		D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */; };
@@ -627,7 +621,7 @@
 		B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */; };
 		5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */; };
 		60EC1573674723565258146E /* AppActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */; };
-		6DCB4879C6F331129C3908BC /* LoomAlertsBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */; };
+		6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */; };
 		C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */; };
 		AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */; };
 		1A5020AA2A29D601CE328725 /* HostedRows in Frameworks */ = {isa = PBXBuildFile; productRef = 203CEE96C94DA8D9DB43739E /* HostedRows */; };
@@ -1324,7 +1318,6 @@
 		276E76422B373E1B00440A4F /* libswiftAppKit.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libswiftAppKit.tbd; path = usr/lib/swift/libswiftAppKit.tbd; sourceTree = SDKROOT; };
 		276F9B872931155D00E35997 /* menu_bio.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_bio.tgs; sourceTree = "<group>"; };
 		276F9B892935FD7800E35997 /* pirate_flag.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = pirate_flag.tgs; sourceTree = "<group>"; };
-		2771AC77273C2B1F00245A48 /* TelegramVoip */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramVoip; path = "submodules/telegram-ios/submodules/TelegramVoip"; sourceTree = "<group>"; };
 		277335612ED48C0800E4BF4B /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
 		2773A53425F91E1500AB45E9 /* voice_chat_raise_hand_1.tgs */ = {isa = PBXFileReference; lastKnownFileType = text; path = voice_chat_raise_hand_1.tgs; sourceTree = "<group>"; };
 		2773A54025FA324900AB45E9 /* voice_chat_unmute.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = voice_chat_unmute.tgs; sourceTree = "<group>"; };
@@ -1423,7 +1416,6 @@
 		27A6978B273D191C00B33415 /* libphonenumber */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libphonenumber; path = "submodules/telegram-ios/submodules/libphonenumber"; sourceTree = "<group>"; };
 		27A6978E273D1DDE00B33415 /* FFMpegBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FFMpegBinding; path = "submodules/telegram-ios/submodules/FFMpegBinding"; sourceTree = "<group>"; };
 		27A69791273D20E800B33415 /* OpusBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpusBinding; path = "submodules/telegram-ios/submodules/OpusBinding"; sourceTree = "<group>"; };
-		27A697A1273D311700B33415 /* Stripe */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Stripe; path = submodules/Stripe; sourceTree = "<group>"; };
 		27A697A7273D36A200B33415 /* Localization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Localization; path = packages/Localization; sourceTree = "<group>"; };
 		27A697AA273D3B3D00B33415 /* NumberPluralization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NumberPluralization; path = packages/NumberPluralization; sourceTree = "<group>"; };
 		27A710B628B8C8F100E65838 /* custom_reaction.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = custom_reaction.tgs; sourceTree = "<group>"; };
@@ -1459,7 +1451,6 @@
 		CAC142BA20FDC59AA84E3C3B /* news_drop.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = news_drop.tgs; sourceTree = "<group>"; };
 		27BC34532DEB3C0100598C60 /* direct_messages.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = direct_messages.tgs; sourceTree = "<group>"; };
 		27BCE4102A41C1090015E5EE /* menu_save_to_profile.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_save_to_profile.tgs; sourceTree = "<group>"; };
-		27BE52402D9AC71600F40837 /* TdBinding */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = TdBinding; path = "submodules/telegram-ios/third-party/td/TdBinding"; sourceTree = "<group>"; };
 		27BE52452D9B0A8600F40837 /* libtdutils.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libtdutils.a; path = "core-xprojects/tde2e/build/tde2e/lib/libtdutils.a"; sourceTree = "<group>"; };
 		27C1FF4F2B74C7B500B086E3 /* PrivateCallScreen */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = PrivateCallScreen; path = packages/PrivateCallScreen; sourceTree = "<group>"; };
 		27C50ADA2AC6F86D00FED2E4 /* premium_gift_3.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_gift_3.tgs; sourceTree = "<group>"; };
@@ -1701,6 +1692,7 @@
 		4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomDemoInstall.swift; sourceTree = "<group>"; };
 		4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomEditorConsentInstall.swift; sourceTree = "<group>"; };
 		D65065DACC903E5991FF2771 /* LoomUIInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIInstall.swift; sourceTree = "<group>"; };
+		C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIActionsInstall.swift; sourceTree = "<group>"; };
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
 		C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomStorePostbox.swift; sourceTree = "<group>"; };
 		089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUpdatesInstall.swift; sourceTree = "<group>"; };
@@ -1709,7 +1701,7 @@
 		554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatInterfaceHooksInstall.swift; sourceTree = "<group>"; };
 		75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SelectPeersHooksInstall.swift; sourceTree = "<group>"; };
 		E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppActionsInstall.swift; sourceTree = "<group>"; };
-		9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomAlertsBackend.swift; sourceTree = "<group>"; };
+		9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StartupAlert.swift; sourceTree = "<group>"; };
 		4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationListenerHooksInstall.swift; sourceTree = "<group>"; };
 		041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HiddenChatsHooksInstall.swift; sourceTree = "<group>"; };
 		C209C37C1F2628D7009231FE /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
@@ -1720,9 +1712,6 @@
 		C21656CC1EE1CC760041A6BA /* it */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C21656CD1EE1CC7C0041A6BA /* de */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C21656CE1EE1CC830041A6BA /* es */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
-		C21A48AD1F7CFBBE0095ADB1 /* OpenGL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGL.framework; path = System/Library/Frameworks/OpenGL.framework; sourceTree = SDKROOT; };
-		C21A48B11F7D0D3F0095ADB1 /* VideoMessage.fsh */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.glsl; path = VideoMessage.fsh; sourceTree = "<group>"; };
-		C21A48B31F7D0D6B0095ADB1 /* VideoMessage.vsh */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.glsl; path = VideoMessage.vsh; sourceTree = "<group>"; };
 		C2203E9F1DDE040F001E6AB6 /* libcommonCrypto.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libcommonCrypto.tbd; path = usr/lib/system/libcommonCrypto.tbd; sourceTree = SDKROOT; };
 		C2303E891D9A76D800098E12 /* MainViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		C232EA3C1E1C06EF00C4D38C /* dsa_pub.pem */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = dsa_pub.pem; sourceTree = "<group>"; };
@@ -1756,7 +1745,6 @@
 		C24949131E5B763F00D7ED5D /* ApplicationContext.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplicationContext.swift; sourceTree = "<group>"; };
 		FA0FFF123456789A00000101 /* AccountTonConnect.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountTonConnect.swift; sourceTree = "<group>"; };
 		FA0FFF123456789A00000001 /* ApplicationServices.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplicationServices.swift; sourceTree = "<group>"; };
-		C24DAB921E0828B6005EE404 /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		845CFCF457831DA800FBA7CF /* Spotlight.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Spotlight.swift; sourceTree = "<group>"; };
 		A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SkinWindowTitlebar.swift; sourceTree = "<group>"; };
 		DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeclareEncodables.swift; sourceTree = "<group>"; };
@@ -2149,7 +2137,6 @@
 				275E851F2B20C79E007A72CA /* MetalEngine in Frameworks */,
 				D0076EEB25685BB5007EF588 /* libbz2.1.0.tbd in Frameworks */,
 				27D43DB22791774C006968A6 /* libcrypto.a in Frameworks */,
-				27A697A3273D313000B33415 /* Stripe in Frameworks */,
 				27D43DA0279176DE006968A6 /* libavformat.a in Frameworks */,
 				279737C52FA0E651006E25B4 /* SwiftMath in Frameworks */,
 				27D43DA627917717006968A6 /* libwebp.a in Frameworks */,
@@ -2171,13 +2158,11 @@
 				9F18908F2237E95400665EF5 /* VideoToolbox.framework in Frameworks */,
 				9F4EEF8421D4F59C002C3B33 /* Accelerate.framework in Frameworks */,
 				27B6D05527393A3D00C785C7 /* GraphCore in Frameworks */,
-				27CEA34B27AD9CFA00472CB1 /* TelegramVoip in Frameworks */,
 				9FFAE514205AB50C000C028E /* libz.tbd in Frameworks */,
 				9FFAE50F205AB4A3000C028E /* libiconv.tbd in Frameworks */,
 				27D43DB027917748006968A6 /* libssl.a in Frameworks */,
 				27A7FBDD2CF73EE000AE9432 /* libdav1d.a in Frameworks */,
 				9F0E6F78203ED1380086699C /* AppKit.framework in Frameworks */,
-				27BE52422D9AC72600F40837 /* TdBinding in Frameworks */,
 				271891F82B08A7DB0008B238 /* LokiRng in Frameworks */,
 				27D858152F36056500E09EF7 /* EventKit.framework in Frameworks */,
 				C256A9141FB9CBF10043D497 /* LocalAuthentication.framework in Frameworks */,
@@ -2189,10 +2174,8 @@
 				27F3BB772B48375800BC37C2 /* TelegramMedia in Frameworks */,
 				27D43D9F279176DC006968A6 /* libavcodec.a in Frameworks */,
 				27D43D9A27917641006968A6 /* libvpx.a in Frameworks */,
-				C21A48AE1F7CFBBE0095ADB1 /* OpenGL.framework in Frameworks */,
 				C2C9B92C1E80165D00380D79 /* IOKit.framework in Frameworks */,
 				C2FD33F01E697EC2008D13D4 /* QuickLook.framework in Frameworks */,
-				C24DAB931E0828B6005EE404 /* JavaScriptCore.framework in Frameworks */,
 				27A69793273D210400B33415 /* OpusBinding in Frameworks */,
 				9F21F65D20B5A9C900332C85 /* MapKit.framework in Frameworks */,
 				C250B0351DB78A0A004E9FBE /* Quartz.framework in Frameworks */,
@@ -2790,7 +2773,6 @@
 				C3F6EE5CA42EDA016F439B01 /* SceneEffects */,
 				27B10ED42FDA93A500788352 /* RichTextEditor */,
 				279737C32FA0E643006E25B4 /* SwiftMath */,
-				27BE52402D9AC71600F40837 /* TdBinding */,
 				271A195A2CF7485C00FAE5FB /* TelegramAudio */,
 				27C1FF4F2B74C7B500B086E3 /* PrivateCallScreen */,
 				27B6AFB22B555C03001D0983 /* CallVideoLayer */,
@@ -2819,11 +2801,9 @@
 				276651DA273D569400671FB4 /* ApiCredentials */,
 				27A697AA273D3B3D00B33415 /* NumberPluralization */,
 				27A697A7273D36A200B33415 /* Localization */,
-				27A697A1273D311700B33415 /* Stripe */,
 				27A69791273D20E800B33415 /* OpusBinding */,
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,
 				27A6978B273D191C00B33415 /* libphonenumber */,
-				2771AC77273C2B1F00245A48 /* TelegramVoip */,
 				279FD2AB273C1287004F08A1 /* tgcalls */,
 				279FD2A5273C124B004F08A1 /* Zip */,
 				279FD29E273C10AD004F08A1 /* BuildConfig */,
@@ -3053,8 +3033,6 @@
 				7A8B9C0D1E2F3A4B5C6D7E01 /* ProfileClubLight.metal */,
 				7A8B9C0D1E2F3A4B5C6D7E03 /* ProfileGiftDrop.metal */,
 				B7C60499C94EB15189815017 /* LockdownParticles.metal */,
-				C21A48B11F7D0D3F0095ADB1 /* VideoMessage.fsh */,
-				C21A48B31F7D0D6B0095ADB1 /* VideoMessage.vsh */,
 			);
 			path = shaders;
 			sourceTree = "<group>";
@@ -3367,6 +3345,7 @@
 				4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */,
 				4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */,
 				D65065DACC903E5991FF2771 /* LoomUIInstall.swift */,
+				C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */,
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
 				C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */,
 				089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */,
@@ -3407,7 +3386,7 @@
 				F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */,
 				B7331CC3BDF80D053699D742 /* WallpaperHooksInstall.swift */,
 				E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */,
-				9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */,
+				9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */,
 				4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */,
 				041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */,
 			);
@@ -3506,7 +3485,6 @@
 				9F0BCD9C2087BA81001D8D8A /* Sparkle.framework */,
 				C2EBBEA01FB5CA94009AD8ED /* CoreServices.framework */,
 				C2A8E14A1F7D2690000FD5E3 /* CoreVideo.framework */,
-				C21A48AD1F7CFBBE0095ADB1 /* OpenGL.framework */,
 				C209C37C1F2628D7009231FE /* libc++.tbd */,
 				C209C37D1F2628D7009231FE /* libc++abi.tbd */,
 				C2C9B92A1E8011CD00380D79 /* Carbon.framework */,
@@ -3514,7 +3492,6 @@
 				C250BA931E6E84880057CD96 /* VideoToolbox.framework */,
 				C2FD33FA1E6C169C008D13D4 /* Security.framework */,
 				C2FD33EF1E697EC2008D13D4 /* QuickLook.framework */,
-				C24DAB921E0828B6005EE404 /* JavaScriptCore.framework */,
 				C2DF47D41DE82524003AA6C0 /* libc++.1.tbd */,
 				C2203E9F1DDE040F001E6AB6 /* libcommonCrypto.tbd */,
 				C2C738F01DD898DA00CE9D8A /* AVKit.framework */,
@@ -3882,10 +3859,8 @@
 				279FD2AC273C1291004F08A1 /* TgVoipWebrtc */,
 				27A6978F273D1DE900B33415 /* FFMpegBinding */,
 				27A69792273D210400B33415 /* OpusBinding */,
-				27A697A2273D313000B33415 /* Stripe */,
 				2796FF0C274249B000DA653C /* RingBuffer */,
 				277C209727A2F6160070B3BF /* YuvConversion */,
-				27CEA34A27AD9CFA00472CB1 /* TelegramVoip */,
 				D1E52F3E99EF4E92A331E829 /* RichTextEditorViews */,
 				271891F72B08A7DB0008B238 /* LokiRng */,
 				275E851E2B20C79E007A72CA /* MetalEngine */,
@@ -3893,7 +3868,6 @@
 				27B6AFB32B557BEE001D0983 /* CallVideoLayer */,
 				27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */,
 				273C04022C2B75E400AF2751 /* TelegramMediaPlayer */,
-				27BE52412D9AC72600F40837 /* TdBinding */,
 				279737C42FA0E651006E25B4 /* SwiftMath */,
 				C3D85E7A1B9F42608D7E5343 /* LoomAppKit */,
 				50A9F4F6C4D604961D7B4B92 /* SharedCore */,
@@ -4704,7 +4678,6 @@
 				27ABFD242858C221006C3301 /* random.jpg in Resources */,
 				9FC8ADA8206A77E00094F7B4 /* countries in Resources */,
 				27A01AEA2BA07ACF00C59661 /* fragment.tgs in Resources */,
-				C21A48B21F7D0D3F0095ADB1 /* VideoMessage.fsh in Resources */,
 				9F03681A22771A9700456348 /* anim_unmute.json in Resources */,
 				274BB570264013B900620D03 /* cameraoff.tgs in Resources */,
 				2763A16E261DF68100C12762 /* voice_chat_set_reminder_to_mute.tgs in Resources */,
@@ -4722,7 +4695,6 @@
 				27F0A1012F20000000A10002 /* premium_coin.glb in Resources */,
 				27F0A1012F20000000A10003 /* premium_gold.png in Resources */,
 				27ABFD312858C838006C3301 /* badgestar.png in Resources */,
-				C21A48B41F7D0D6B0095ADB1 /* VideoMessage.vsh in Resources */,
 				27A7D37E2600F58A00A67737 /* voip_group_recording_started.mp3 in Resources */,
 				276AEAA52D36502B00AF9290 /* particle.png in Resources */,
 				27E969E6258B417200CB9F64 /* reconnecting.mp3 in Resources */,
@@ -5085,6 +5057,7 @@
 				E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */,
 				55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */,
 				A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */,
+				F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */,
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
 				D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */,
 				D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */,
@@ -5093,7 +5066,7 @@
 				B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */,
 				5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */,
 				60EC1573674723565258146E /* AppActionsInstall.swift in Sources */,
-				6DCB4879C6F331129C3908BC /* LoomAlertsBackend.swift in Sources */,
+				6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */,
 				C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */,
 				AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */,
 				4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */,
@@ -5643,7 +5616,6 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = (
-					"$(PROJECT_DIR)/core-xprojects/speech-native/build",
 					"$(inherited)",
 					"$(PROJECT_DIR)/core-xprojects/libvpx/build/libvpx/lib",
 					"$(PROJECT_DIR)/core-xprojects/ffmpeg/build/ffmpeg/lib",
@@ -5661,7 +5633,6 @@
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = (
-					"-ltelegram_speech",
 					"-framework",
 					SharedCore,
 					"-ObjC",
@@ -5886,7 +5857,6 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = (
-					"$(PROJECT_DIR)/core-xprojects/speech-native/build",
 					"$(inherited)",
 					"$(PROJECT_DIR)/core-xprojects/libvpx/build/libvpx/lib",
 					"$(PROJECT_DIR)/core-xprojects/ffmpeg/build/ffmpeg/lib",
@@ -5904,7 +5874,6 @@
 				ONLY_ACTIVE_ARCH = YES;
 				OTHER_CODE_SIGN_FLAGS = "";
 				OTHER_LDFLAGS = (
-					"-ltelegram_speech",
 					"-framework",
 					SharedCore,
 					"-ObjC",
@@ -7358,10 +7327,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = OpusBinding;
 		};
-		27A697A2273D313000B33415 /* Stripe */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = Stripe;
-		};
 		27B6AFB32B557BEE001D0983 /* CallVideoLayer */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CallVideoLayer;
@@ -7370,17 +7335,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = GraphCore;
 		};
-		27BE52412D9AC72600F40837 /* TdBinding */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = TdBinding;
-		};
 		27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PrivateCallScreen;
-		};
-		27CEA34A27AD9CFA00472CB1 /* TelegramVoip */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = TelegramVoip;
 		};
 		27F3BB762B48375800BC37C2 /* TelegramMedia */ = {
 			isa = XCSwiftPackageProductDependency;

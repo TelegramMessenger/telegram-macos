@@ -1,3 +1,4 @@
+import LoomAppKit
 import AppAnalytics
 import InputDataUI
 @testable import LoomAppKit
@@ -80,7 +81,7 @@ final class WebappBrowserTests: WebPageTestCase {
         let account = WebappBrowserAccount(stateContext: { [unowned self] in state }, origin: { BrowserAnalyticsOrigin($1 ?? Analytics.shared.unresolvedContext(), data: $0) },
                                            store: { [unowned self] in stores.append($0); return .ephemeral }, avatars: { _ in NoAvatars() })
         browser = try XCTUnwrap(WebappBrowserController(context: context, account: account, initialTab: site(name)))
-        browser.window?.alphaValue = 0
+        (browser.window as? Window)?.alphaValue = 0
         updates.set(browser.publicState.start(next: { [unowned self] in tabs = $0 }))
         state.show(browser)
         wait { !tabs.isEmpty }
@@ -98,7 +99,7 @@ final class WebappBrowserTests: WebPageTestCase {
     }
 
     private func press(_ key: String) throws {
-        let content = try XCTUnwrap(browser.window?.contentView)
+        let content = try XCTUnwrap((browser.window as? Window)?.contentView)
         let screen = try XCTUnwrap(([content] + content.subviews).lazy.compactMap { LoomScreenController.owner(of: $0) }.first)
         _ = screen.handle("key", [.string(key)])
     }

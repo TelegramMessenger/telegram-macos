@@ -37,7 +37,6 @@ package = Package(
     dependencies: [
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
-        .package(path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
@@ -46,7 +45,7 @@ package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "BrowserFind", path: "BrowserFind"),
@@ -68,7 +67,7 @@ package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/WebAppUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

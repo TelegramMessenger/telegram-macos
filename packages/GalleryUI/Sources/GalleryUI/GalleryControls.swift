@@ -1,5 +1,4 @@
-import PlatformMac
-import TelegramCore
+import PlatformServices; import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramMedia

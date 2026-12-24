@@ -123,7 +123,7 @@ public final class ArticlePreview {
     private var forwards = false
     private var isSection = false
     private var replaysPress = false
-    private var highlights: [InstantPageCodeHighlight] = [] {
+    private var highlights: [InstantPageCodeHighlight<LoomShapedLine>] = [] {
         didSet {
             let kept = Set(highlights.map(ObjectIdentifier.init))
             for highlight in oldValue where !kept.contains(ObjectIdentifier(highlight)) { highlight.removeObserver(owner: self) }

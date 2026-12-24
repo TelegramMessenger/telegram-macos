@@ -1,6 +1,7 @@
+import PlatformServices
 import Foundation
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import ChatModeTypes
 import TelegramContext
@@ -181,7 +182,7 @@ final class AIAssistantShortcuts {
         }
     }
 
-    func confirmDelete(_ shortcut: AIShortcut, window: Window, done: (() -> Void)? = nil) {
+    func confirmDelete(_ shortcut: AIShortcut, window: PlatformWindow, done: (() -> Void)? = nil) {
         LoomAppUI.ask(AIShortcutChipMenu.deleteInformation(shortcut, store: store), title: L.aiAssistant.shortcutsDeleteShortcut(shortcut.title), ok: L.aiAssistant.shortcutsDelete, plain: true, for: window) { [weak self] answer in
             guard answer.ok else { return }
             self?.store.delete(shortcut.id)
@@ -298,7 +299,7 @@ final class AIAssistantShortcuts {
         }
     }
 
-    func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: LoomModalSource = .automatic) {
+    func edit(_ shortcut: AIShortcut?, window: PlatformWindow? = nil, from source: LoomModalSource = .automatic) {
         guard let chats else {
             return
         }

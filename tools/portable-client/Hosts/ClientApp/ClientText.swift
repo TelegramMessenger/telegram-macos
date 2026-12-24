@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import Postbox
 import TelegramCore
+import TextDetection
 
 struct ClientRun {
     static let object = "\u{fffc}"
@@ -179,7 +180,7 @@ extension ClientRun {
         case .Strikethrough: strike = true
         case .Spoiler: spoiler = true
         case .Code: mono = true
-        case .Url: link = whole.contains("://") ? whole : "https://" + whole
+        case .Url: link = ClientLink.address(whole)
         case let .TextUrl(url): link = ClientLink.masked + url
         case .Email: link = "mailto:" + whole
         case .Mention: link = ClientLink.name + whole.dropFirst()
@@ -201,4 +202,14 @@ enum ClientLink {
     static let peer = "peer:"
     static let search = "search:"
     static let command = "command:"
+    static let person = "person:"
+    static let address = TextDetector.webAddress
+
+    static func message(_ id: MessageId) -> String { "message:\(id.peerId.toInt64()):\(id.namespace):\(id.id)" }
+
+    static func message(_ link: String) -> MessageId? {
+        let parts = link.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0] == "message", let peer = Int64(parts[1]), let space = Int32(parts[2]), let id = Int32(parts[3]) else { return nil }
+        return MessageId(peerId: PeerId(peer), namespace: space, id: id)
+    }
 }

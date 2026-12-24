@@ -1,16 +1,14 @@
 import DocumentImportCore
 import DocumentXPC
 import Foundation
-import IOSurface
 import IsolatedXPC
 import PlatformServices
-import XPC
 
 public enum DocumentService {
     public static func run() -> Never {
         let name = Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
         guard let helper = IsolatedHelper.documentHelpers.first(where: { $0.name == name }) else { _exit(EXIT_FAILURE) }
-        XPCIsolatedHelper.run(helper, willServe: { xpc_transaction_begin() }, messageWork: DocumentHelperCore().answer)
+        XPCIsolatedHelper.run(helper, holdsTransaction: true, messageWork: DocumentHelperCore().answer)
     }
 
     public static func headless(_ helper: IsolatedHelper = .document) -> IsolatedService {

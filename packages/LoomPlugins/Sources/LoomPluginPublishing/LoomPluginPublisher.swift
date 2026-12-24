@@ -1,7 +1,13 @@
+#if canImport(AudioDecodeServer)
 import AudioDecodeServer
+#else
+import AudioDecodeHelperCore
+
+private typealias AudioDecoder = PortableAudioDecoder
+#endif
 import ContentDigest
 import Foundation
-import LoomAssetServer
+import LoomAssetCore
 import LoomGLTF
 import LoomModelPayload
 @_spi(LoomPluginTools) import LoomPlugins

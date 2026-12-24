@@ -3,7 +3,7 @@ import CurrencyFormat
 import LoomCore
 import TelegramContext
 import TelegramCore
-import LoomAppKit
+import LoomUI; import PlatformServices
 import WalletContext
 import InputDataUI
 
@@ -24,7 +24,7 @@ private func onchainGiftReviewInput(_ gift: StarGift.UniqueGift, prepared: Walle
 
 @available(macOS 10.15, *)
 func presentOnchainGiftConfirmation(
-    context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction,
+    context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction,
     prepared: WalletContext.PreparedTransfer, saleAddress: String?, gaslessAvailable: Bool,
     hooks: WalletOnchainGiftHooks, approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
@@ -63,7 +63,7 @@ func presentOnchainGiftConfirmation(
 
 @available(macOS 10.15, *)
 func presentGiftOfferWalletReview(
-    context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, amount: Int64,
+    context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, amount: Int64,
     decision: WalletGiftOfferDecision?, feeBasisPoints: Int32?, transaction: StarGiftOnchainOfferTransaction,
     prepared: WalletContext.PreparedTransfer, hooks: WalletOnchainGiftHooks, approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
@@ -118,7 +118,7 @@ private func giftWalletReviewAttributes(_ gift: StarGift.UniqueGift) -> [Value] 
 
 @available(macOS 10.15, *)
 private func presentGiftWalletReview(
-    context: any AccountContextProtocol, window: Window, gift: StarGift.UniqueGift, input: Value,
+    context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, input: Value,
     hooks: WalletOnchainGiftHooks,
     approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {

@@ -11,7 +11,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
+import TelegramUtils; import PlatformServices
 
 private final class PeerMediaGiftsChipImages {
     private weak var context: (any AccountContextProtocol)?
@@ -164,7 +164,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary {
 
     private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
         presentedGiftModal = controller
-        LoomScreens.present(controller, for: context.window, source: source)
+        LoomScreens.present(controller, for: context.hostWindow, source: source)
     }
 
     public func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {

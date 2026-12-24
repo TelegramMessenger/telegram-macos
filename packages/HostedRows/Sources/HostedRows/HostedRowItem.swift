@@ -1,6 +1,6 @@
 import PlatformServices; import ColorPalette
 import Foundation
-import LoomAppKit
+import LoomUI
 import TelegramTheme
 import SwiftSignalKit
 public protocol HostedRowOwner: AnyObject {

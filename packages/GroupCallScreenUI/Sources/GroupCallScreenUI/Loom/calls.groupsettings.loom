@@ -312,7 +312,7 @@ component CredentialRow(id, title, value, canHide = false) {
         }.padding(v: 10).grow()
         Spacer().frame(width: 6)
         ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
-            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }
+            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }.focusable(false)
     }.accessibility(title, value: value).onTap { emit("copyCredential", id) }
         .accessibilityAction(canHide ? visibilityLabel : "") { hideKey = !hideKey }
 }

@@ -1,10 +1,8 @@
-import Foundation
+import Foundation; import LoomCore
 import FoundationUtils
 import TelegramCore
-import ObjcUtils
 import Postbox
 import SwiftSignalKit
-import AVFoundation
 import PlatformServices
 import ImageDecodeXPC
 import InAppSettings
@@ -14,13 +12,16 @@ import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
 import TelegramMediaImages
-import InputView
+import ChatInputText
+#if canImport(PlatformMac)
+import PlatformMac
+#endif
 
 public enum Sender {
     private static func previewForFile(_ path: String, isSecretRelated: Bool, account: Account, colorQuality: Float? = nil) -> [TelegramMediaImageRepresentation] {
         let mimeType = MIMEType(path)
         let isVideo = mimeType.hasPrefix("video")
-        let image: CGImage?
+        let image: LoomPixelImage?
         let destinationQuality: Float
         let destinationSize: Int
         if isVideo {
@@ -29,26 +30,12 @@ public enum Sender {
             if let frame = PendingVideoRenders.shared.info(for: path)?.frame {
                 image = ImageDecodeClient.shared.decodeSynchronously(frame, options: ImageDecodeOptions(maxPixelSize: 320, transform: false))?.image
             } else {
-                let asset = AVAsset(url: URL(fileURLWithPath: path))
-                let imageGenerator = AVAssetImageGenerator(asset: asset)
-                imageGenerator.maximumSize = CGSize(width: 320, height: 320)
-                imageGenerator.appliesPreferredTrackTransform = true
-                image = try? imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
+                image = Platform.current.mediaFiles.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320))?.cgImage
             }
         } else if mimeType.hasPrefix("audio/") {
             destinationQuality = colorQuality ?? 0.7
             destinationSize = 320
-            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            var artworkData = AVMetadataItem.metadataItems(from: asset.commonMetadata, filteredByIdentifier: .commonIdentifierArtwork).first?.dataValue
-            if artworkData == nil {
-                for format in asset.availableMetadataFormats {
-                    if let data = asset.metadata(forFormat: format).first(where: { $0.commonKey == .commonKeyArtwork })?.dataValue {
-                        artworkData = data
-                        break
-                    }
-                }
-            }
-            image = artworkData.flatMap(filePreviewThumbnail)
+            image = Platform.current.mediaFiles.artwork(path: path).flatMap(filePreviewThumbnail)
         } else if (mimeType.hasPrefix("image") || mimeType.hasSuffix("pdf") && !mimeType.hasPrefix("image/webp")),
                   let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
             destinationQuality = colorQuality ?? 0.7
@@ -66,7 +53,7 @@ public enum Sender {
         let dimensions = isVideo ? PixelDimensions(image.size) : image.size.pixel
         return [TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
     }
-    private static func filePreviewThumbnail(_ data: Data) -> CGImage? {
+    private static func filePreviewThumbnail(_ data: Data) -> LoomPixelImage? {
         return ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(maxPixelSize: 320))?.image
     }
 
@@ -248,7 +235,7 @@ public enum Sender {
                 let size = image.size
                 guard size.width / 10 <= size.height, size.height >= 40 else { return nil }
                 let data = compressImageToJPEG(image, quality: 0.75)
-                let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).jpeg"
+                let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).jpeg"
                 FileManager.default.createFile(atPath: path, contents: data)
                 let scaledSize = size.fitted(CGSize(width: dimension, height: dimension))
                 let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
@@ -315,22 +302,8 @@ public enum Sender {
         var attrs:[TelegramMediaFileAttribute] = []
         
         if mime.hasPrefix("audio/") {
-            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            let tags = audioTags(asset)
-            let parts = path.nsstring.lastPathComponent.components(separatedBy: "-")
-            let defaultTitle:String
-            let defaultPerformer:String
-            if let title = tags["title"], let performer = tags["performer"] {
-                defaultTitle = title
-                defaultPerformer = performer
-            } else if parts.count == 2 {
-                defaultTitle = parts[0]
-                defaultPerformer = parts[1]
-            } else {
-                defaultTitle = "Untitled"
-                defaultPerformer = "Unknown Artist"
-            }
-            attrs.append(.Audio(isVoice: false, duration: Int(CMTimeGetSeconds(asset.duration)), title: defaultTitle, performer: defaultPerformer, waveform: nil))
+            let audio = Platform.current.mediaFiles.audio(path: path)
+            attrs.append(.Audio(isVoice: false, duration: Int(audio.duration), title: audio.title, performer: audio.performer, waveform: nil))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
             return .FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4"))
@@ -345,19 +318,14 @@ public enum Sender {
                 }
                 return attrs
             }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-            let video = asset.tracks(withMediaType: .video).first
-            let hasAudio = asset.tracks(withMediaType: .audio).first != nil
             let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
-            if let video {
-                let size = video.naturalSize.applying(video.preferredTransform)
-                let dimensions = PixelDimensions(NSMakeSize(floor(abs(size.width)), floor(abs(size.height))))
-                attrs.append(.Video(duration: Double(CMTimeGetSeconds(asset.duration)), size: dimensions, flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
+            if let video = Platform.current.mediaFiles.video(path: path) {
+                attrs.append(.Video(duration: video.duration, size: PixelDimensions(video.size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
                 attrs.append(videoFileName())
                 if !mime.hasSuffix("mp4") {
                     attrs.append(.hintFileIsLarge)
                 }
-                if !inCollage, !hasAudio, !isEditedPhoto {
+                if !inCollage, !video.hasAudio, !isEditedPhoto {
                     attrs.append(.Animated)
                 }
                 return attrs

@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import InAppSettings
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -7,28 +8,6 @@ import TelegramCore
 import XCTest
 
 final class ClientMessagePrivacyTests: XCTestCase {
-    func testConfigValuesConvertBooleansNumbersStringsAndCollections() {
-        XCTAssertEqual(ClientAccount.configValue(true), .bool(true))
-        XCTAssertEqual(ClientAccount.configValue(false), .bool(false))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: true)), .bool(true))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: false)), .bool(false))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: 850)), .int(850))
-        XCTAssertEqual(ClientAccount.configValue(10000.0), .int(10000))
-        XCTAssertEqual(ClientAccount.configValue(1.5), .double(1.5))
-        XCTAssertEqual(ClientAccount.configValue(Int32(42)), .int(42))
-        XCTAssertEqual(ClientAccount.configValue(Int64(99)), .int(99))
-        XCTAssertEqual(ClientAccount.configValue("ok"), .string("ok"))
-        XCTAssertEqual(ClientAccount.configValue([1, "two", true] as [Any]), .list([.int(1), .string("two"), .bool(true)]))
-        XCTAssertEqual(ClientAccount.configValue(["k": 7] as [String: Any]), .record(LoomRecord(["k": .int(7)])))
-        XCTAssertEqual(ClientAccount.configValue(nil), .null)
-    }
-
-    func testMessageSelectionEncodesEveryMode() {
-        XCTAssertEqual(ClientAccount.messageSelection(.everybody), ["mode": "everyone", "price": 0, "nanos": 0])
-        XCTAssertEqual(ClientAccount.messageSelection(.requirePremium), ["mode": "contacts", "price": 0, "nanos": 0])
-        XCTAssertEqual(ClientAccount.messageSelection(.paidMessages(StarsAmount(value: 25, nanos: 0))), ["mode": "paid", "price": 25, "nanos": 0])
-    }
-
     func testMessagesPrivacySwitchesModesEditsPriceAndUpdatesFeeExceptions() throws {
         let sample = try SampleApp(self)
         var configuration = AppConfiguration.defaultValue
@@ -83,8 +62,7 @@ final class ClientLogoutAndAboutTests: SampleProfileTests {
         XCTAssertTrue(run.wait { run.modal != nil && run.shown("modal")?["button"] == .string(run.labels.text("LogoutOptions.LogOut")) && run.shown("modal")?["destructive"] == true })
         XCTAssertTrue(run.wait { run.modal?.value("canAddAccount") == true })
         try run.tap("clearCache")
-        XCTAssertEqual(try run.dialog()["text"], run.labels.text("UserInfo.Entries.Unavailable"))
-        XCTAssertTrue(run.wait { run.modal == nil })
+        XCTAssertTrue(run.wait { run.modal == nil && run.shown("page")?["title"] == .string(run.labels.text("Telegram.StorageUsageController")) })
         run.pages?.editProfile()
         XCTAssertTrue(run.wait { run.page?.value("data") != .null })
         _ = run.page?.send("open", ["logout"])

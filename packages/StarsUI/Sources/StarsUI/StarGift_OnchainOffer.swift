@@ -1,7 +1,7 @@
+import PlatformServices
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import CurrencyFormat
 import Postbox
 import TelegramCore
@@ -147,7 +147,7 @@ public struct StarGiftOnchainOfferFundingForm {
     public let isCurrent: () -> Bool
     public let finishPreparation: () -> Void
 
-    static func present(_ context: any AccountContextProtocol, _ window: Window, _ gift: StarGift.UniqueGift, text: String = "", duration: Int32 = 172800) {
+    static func present(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ gift: StarGift.UniqueGift, text: String = "", duration: Int32 = 172800) {
         guard let modal = LoomScreens.modal("stars.onchain_offer", context: context, state: [
             "giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
             "giftMinimum": gift.minOfferNanotons.map { .int(Int($0)) } ?? .null,
@@ -158,7 +158,7 @@ public struct StarGiftOnchainOfferFundingForm {
         screen.onPublish = { [weak screen, weak window] value in
             guard let screen, let window else { return }
             if value == "deposit" {
-                AppActions.perform(.starsDepositForOnchainGiftOffer, context, (context.window, 0))
+                AppActions.perform(.starsDepositForOnchainGiftOffer, context, (context.hostWindow, 0))
                 return
             }
             guard let fields = value.asList, fields.count == 3, let amount = fields[0].asInt, amount > 0,
@@ -173,7 +173,7 @@ public struct StarGiftOnchainOfferFundingForm {
                     else { screen.finish(.null) }
                 },
                 reopen: { [weak window] in
-                    guard handedOff, let window, window.isVisible else { return }
+                    guard handedOff, let window, Platform.current.application.windowState(window).isOrderedIn else { return }
                     handedOff = false
                     present(context, window, gift, text: text, duration: duration)
                 },

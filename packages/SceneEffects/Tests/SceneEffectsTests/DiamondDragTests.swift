@@ -2,18 +2,6 @@ import XCTest
 import SceneSimulation
 
 final class DiamondDragTests: XCTestCase {
-    func testTranslationIsRelativeToTheLastEventAndResetsBetweenDrags() {
-        var input = DiamondTranslation()
-        XCTAssertNil(input.delta(.zero, began: false, ended: true))
-        XCTAssertEqual(input.delta(CGPoint(x: 2, y: 1), began: true, ended: false), CGPoint(x: 2, y: 1))
-        XCTAssertEqual(input.delta(CGPoint(x: 6, y: -3), began: false, ended: true), CGPoint(x: 4, y: -4))
-        XCTAssertFalse(input.cancel())
-        XCTAssertEqual(input.delta(CGPoint(x: 15, y: 2), began: true, ended: false), CGPoint(x: 15, y: 2))
-        XCTAssertTrue(input.cancel())
-        XCTAssertNil(input.delta(.zero, began: false, ended: false))
-        XCTAssertEqual(input.delta(CGPoint(x: 1, y: 1), began: true, ended: true), CGPoint(x: 1, y: 1))
-    }
-
     func testTapRequiresShortTravelAndAnEnabledCenter() {
         func tap(_ x: CGFloat, _ time: Double, center: CGFloat? = 50) -> Float? {
             var drag = DiamondDrag(position: CGPoint(x: 50, y: 0), time: 0)

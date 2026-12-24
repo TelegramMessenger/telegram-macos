@@ -1,0 +1,39 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+let rise = 270
+let reach = 130
+let fall = 40
+let lasting = 2.65
+let crossing = 0.444
+let headStart = 0.35
+
+state width = 0
+state height = 0
+state items = []
+
+on add(key, x, y, w, h, at) {
+    items = items + [["key": key, "x": x, "y": y, "width": w, "height": h, "since": at]]
+    after(lasting) {
+        items = filter(items, item => item.key != key)
+        emit("gone", key)
+        if first(items) == nil { emit("empty") }
+    }
+}
+
+func sweep(item) = crossing * (item.width + 2 * reach) / item.width
+func start(item) = headStart + crossing * reach / item.width
+
+ZStack(alignment: .topLeading) {
+    for item in slice(items, 0, 32) key item.key {
+        ZStack(alignment: .topLeading) {
+            Image(item.key).frame(width: item.width, height: item.height).offset(x: reach, y: rise)
+        }
+        .frame(width: item.width + 2 * reach, height: item.height + rise + fall)
+        .layerEffect("scatter", [1], [sweep(item)], [1, 0], [168, 0.5], [0, -480], [0.35, 0.75, 0.7, 0.356],
+                     animated: true, clock: ["since": item.since, "from": start(item)])
+        .offset(x: item.x - reach, y: item.y - rise)
+        .id(item.key)
+    }
+}.frame(width: width, height: height)

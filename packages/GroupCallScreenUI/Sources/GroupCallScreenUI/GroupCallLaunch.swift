@@ -3,7 +3,7 @@ import InputDataUI
 import LoomCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
@@ -85,20 +85,20 @@ public func requestOrJoinConferenceCall(context: any AccountContextProtocol, ini
 }
 
 private func startGroupCall(context: any AccountContextProtocol, peerId: PeerId?, joinAs: PeerId, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo?, internalId: CallSessionInternalId = CallSessionInternalId(), joinHash: String? = nil, isConference: Bool, isChannel: Bool, reference: InternalGroupCallReference?) -> GroupCallContext {
-    let keyPair: TelegramKeyPair? = isConference ? TelegramE2EEncryptionProviderImpl.shared.generateKeyPair() : nil
+    let keyPair: TelegramKeyPair? = isConference ? makeCallKeyPair() : nil
     let initial: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)? = initialCall.map { call in
         let ref = reference ?? .id(id: call.id, accessHash: call.accessHash)
         return (EngineGroupCallDescription(id: call.id, accessHash: call.accessHash, title: call.title, scheduleTimestamp: call.scheduleTimestamp, subscribedToScheduled: call.subscribedToScheduled, isStream: call.isStream), ref)
     }
     return GroupCallContext(
-        call: PresentationGroupCallImpl(accountContext: context, initialCall: initial, internalId: internalId, peerId: peerId, isChannel: isChannel, invite: joinHash, joinAsPeerId: joinAs, initialInfo: initialInfo, isStream: initialInfo?.isStream ?? initialCall?.isStream ?? false, streamPeerId: peerId, keyPair: keyPair, conferenceSourceId: nil, isConference: isConference, initialOutput: .init(isMuted: true), isLiveStream: false),
+        call: PresentationGroupCall(accountContext: context, initialCall: initial, internalId: internalId, peerId: peerId, isChannel: isChannel, invite: joinHash, joinAsPeerId: joinAs, initialInfo: initialInfo, isStream: initialInfo?.isStream ?? initialCall?.isStream ?? false, streamPeerId: peerId, keyPair: keyPair, conferenceSourceId: nil, isConference: isConference, initialOutput: .init(isMuted: true), isLiveStream: false),
         peerMemberContextsManager: context.peerChannelMemberCategoriesContextsManager,
         window: makeGroupWindow(isStream: false)
     )
 }
 
 enum GroupCallNotices {
-    static func show(_ event: String, _ arguments: [Value] = [], for window: Window, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) {
+    static func show(_ event: String, _ arguments: [Value] = [], for window: PlatformWindow, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) {
         CallAsk.register()
         guard let environment = InputDataUIHooks.shared.loomEnvironment(theme), LoomScreens.notice(.bundled(id: "calls.groupcall.notices", bundle: .module), environment: environment, account: nil, event: event, arguments: arguments, for: window, onResult: onResult, onClose: onClose) else {
             onClose?()

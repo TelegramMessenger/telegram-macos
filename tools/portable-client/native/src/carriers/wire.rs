@@ -253,15 +253,20 @@ impl Link {
         let mut taken = 0;
         let result = loop {
             let pending = self.output.as_slice();
-            let step = match &mut self.tls {
-                Some(tls) if tls.wants_write() => tls.write_tls(socket).map(|_| 0),
+            let (step, advancing_tls) = match &mut self.tls {
+                Some(tls) if tls.wants_write() => (tls.write_tls(socket), true),
                 Some(tls) if tls.is_handshaking() => break Ok(()),
                 _ if taken == pending.len() => break Ok(()),
-                Some(tls) => tls.writer().write(&pending[taken..]),
-                None => socket.write(&pending[taken..]),
+                Some(tls) => (tls.writer().write(&pending[taken..]), false),
+                None => (socket.write(&pending[taken..]), false),
             };
             match step {
-                Ok(count) => taken += count,
+                Ok(0) => break Err(Failure::Lost),
+                Ok(count) => {
+                    if !advancing_tls {
+                        taken += count;
+                    }
+                }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => break Ok(()),
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Err(_) => break Err(Failure::Lost),
@@ -367,7 +372,10 @@ impl<O: Send + 'static> Wire<O> {
 
     pub fn pause(&mut self, id: usize, paused: bool) {
         if let Some(link) = self.links.get_mut(&id) {
-            (link.paused, link.unread) = (paused, true);
+            if !paused && link.paused {
+                link.unread = true;
+            }
+            link.paused = paused;
         }
     }
 

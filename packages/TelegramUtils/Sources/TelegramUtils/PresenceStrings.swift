@@ -1,4 +1,5 @@
-import ObjcUtils
+import Foundation
+import FoundationUtils
 import LocalizedDateFormatting
 import Strings
 import TelegramCore
@@ -120,6 +121,10 @@ public func stringForMediumDate(timestamp: Int32) -> String {
 
 public func stringForDistance(distance: Double) -> String {
     Platform.current.distanceString(meters: distance)
+}
+
+public extension TelegramBirthday {
+    var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
 }
 
 func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {

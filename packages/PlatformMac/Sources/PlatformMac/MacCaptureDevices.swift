@@ -80,18 +80,24 @@ final class MacCaptureDevices: PlatformCaptureDevices {
         let notifications = NotificationCenter.default.observe([
             .AVCaptureDeviceWasConnected, .AVCaptureDeviceWasDisconnected, .audioDevicesChanged, .audioInputChanged,
         ], handler)
-        let listeners = [(kAudioHardwarePropertyDefaultInputDevice, audioInputListener), (kAudioHardwarePropertyDevices, audioDevicesListener)]
-        queue.async {
-            for (selector, listener) in listeners {
-                var address = MacAudioObject.address(selector)
-                AudioObjectAddPropertyListener(Self.system, &address, listener, nil)
-            }
-        }
+        Self.listen(+1)
         return PlatformBlockObservation {
             notifications.cancel()
-            for (selector, listener) in listeners {
+            Self.listen(-1)
+        }
+    }
+
+    private static let listening = DispatchQueue(label: "MacCaptureDevices.listening", qos: .utility)
+    private static var observers = 0
+
+    private static func listen(_ change: Int) {
+        listening.async {
+            let previous = observers
+            observers += change
+            guard min(previous, observers) == 0 else { return }
+            for (selector, listener) in [(kAudioHardwarePropertyDefaultInputDevice, audioInputListener), (kAudioHardwarePropertyDevices, audioDevicesListener)] {
                 var address = MacAudioObject.address(selector)
-                AudioObjectRemovePropertyListener(Self.system, &address, listener, nil)
+                if change > 0 { AudioObjectAddPropertyListener(system, &address, listener, nil) } else { AudioObjectRemovePropertyListener(system, &address, listener, nil) }
             }
         }
     }

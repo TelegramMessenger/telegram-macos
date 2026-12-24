@@ -174,7 +174,7 @@ FormPage(ready: available(), sections: [
                             }
                             Spacer()
                             PermissionSettingSwitch(on: allowed(right.bit), enabled: enabled).offset(y: -1).id("toggle_" + id)
-                                .onTap { if enabled { emit("toggleRight", right.bit, !allowed(right.bit)) } else { emit("disabled", id) } }
+                                .onTap { if enabled { emit("toggleRight", right.bit, !allowed(right.bit)) } else { emit("disabled", id) } }.focusable(isMedia || !enabled)
                         }.onTap {
                             if !enabled {
                                 emit("disabled", id)

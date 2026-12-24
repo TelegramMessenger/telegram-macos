@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -18,7 +18,7 @@ public protocol WalletUIEnvironment: AnyObject {
     func openGiftListing(_ gift: StarGift.UniqueGift)
     func openExternalURL(_ url: String)
     func prepareOnrampNavigation(_ url: String) -> (() -> Void)?
-    func presentDismissableAlert(window: Window, header: String?, text: String?, ok: String) -> () -> Void
+    func presentDismissableAlert(window: PlatformWindow, header: String?, text: String?, ok: String) -> () -> Void
     func webFilePhoto(photo: TelegramMediaWebFile, scale: CGFloat, useActualDimensions: Bool) -> Signal<ImageDataTransformation, NoError>
     func ownerAvatar(_ peer: Peer, size: NSSize, font: LoomFont) -> Signal<LoomPixelImage?, NoError>
 }

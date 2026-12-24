@@ -4,17 +4,17 @@ import AVFoundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
-final class EditVideoEditorSurfaceView: View {
+final class EditVideoEditorSurfaceView: LoomHostView {
     let playerLayer = AVPlayerLayer()
-    var onWindowChange: ((Window?) -> Void)?
+    var onWindowChange: ((HandlerWindow?) -> Void)?
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -34,7 +34,7 @@ final class EditVideoEditorSurfaceView: View {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        onWindowChange?(window as? Window)
+        onWindowChange?(window as? HandlerWindow)
     }
 }
 
@@ -404,18 +404,18 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         }
     }
 
-    private func attach(_ window: Window?) {
+    private func attach(_ window: HandlerWindow?) {
         if windowAttachment.window === window { return }
         detach()
         guard let window else { return }
         presentationActive = true
         windowAttachment.attach(window, modal: { [weak self] in self?.modal },
             onResize: { [weak self] in self?.updateThumbnailsIfNeeded() })
-        window.set(handler: { [weak self, weak window] _ -> KeyHandlerResult in
+        window.set(.Space, nil, with: windowAttachment, priority: .modal) { [weak self, weak window] _ in
             if window?.hasEditableTextResponder == true { return .invokeNext }
             self?.togglePlay()
             return .invoked
-        }, with: windowAttachment, for: .Space, priority: .modal)
+        }
         updateThumbnailsIfNeeded()
         if isGif {
             play()

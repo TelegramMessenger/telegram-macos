@@ -450,15 +450,15 @@ public enum ImageDecodeEngine {
             guard validSVGText(data) else { return nil }
         }
         if options.format == .svgSlots {
-            guard let values = svgSlotsDataFromSVG(data, options.size) as? [String: Any], let filtered = ImageDecodeLimits.filteredProperties(values) else { return nil }
+            guard let values = svgSlotsDataFromSVG(data, options.size), let filtered = ImageDecodeLimits.filteredProperties(values) else { return nil }
             return metadata(width: width, height: height, type: "public.svg-image", properties: filtered)
         }
         let image: CGImage?
         switch options.format {
         case .svgNano:
-            let slots: [[AnyHashable: Any]] = options.slots.compactMap { slot in
+            let slots: [SvgSlotImage] = options.slots.compactMap { slot in
                 guard let provider = CGDataProvider(data: slot.pixels as CFData), let image = CGImage(width: slot.width, height: slot.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slot.width * 4, space: ImageDecodeLimits.colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.bitmapInfo), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-                return ["cgImage": image, "pattern": slot.pattern]
+                return SvgSlotImage(image, isPattern: slot.pattern)
             }
             image = createSvgImageNano(data, CGSize(width: width, height: height), slots)
         case .svgPrepared:

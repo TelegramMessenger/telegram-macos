@@ -2,7 +2,7 @@ import AppAnalytics
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -167,7 +167,7 @@ private final class StorageUsageInstantVideo: LoomLayerProvider {
             self?.data = data; self?.player.set(data: self?.playable == true ? data : nil)
         }))
     }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size; player.resize(size)
         player.thumbnailLayer.display(thumbnail, arguments: TransformImageArguments(corners: LoomImageOptions(radius: 20), imageSize: size, boundingSize: size))
@@ -178,11 +178,11 @@ private final class StorageUsageInstantVideo: LoomLayerProvider {
 
 private final class LowDiskWarningOwner {}
 
-public func showOutOfMemoryWarning<Context: AccountContextProtocol>(_ window: Window, freeSpace: UInt64, context: Context) {
+public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
     let owner = LowDiskWarningOwner()
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
     let info = L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace)))
-    showModalAlert(for: window, data: ModalAlertData(title: L.system.memoryWarningHeader, info: info, ok: L.system.memoryWarningOK, mode: .confirm(text: L.system.memoryWarningDataAndStorage, isThird: true)), completion: { result in
+    showModalAlert(for: context.window, data: ModalAlertData(title: L.system.memoryWarningHeader, info: info, ok: L.system.memoryWarningOK, mode: .confirm(text: L.system.memoryWarningDataAndStorage, isThird: true)), completion: { result in
         if result.selected[0] == true { LoomScreens.open("storage.usage", context: context, presentation: .push) }
     }, onDeinit: { Analytics.shared.screens.hideStandalone(owner: owner) })
 }
@@ -192,8 +192,8 @@ public enum StorageUsageLoomImages {
         (.photos, "photos"), (.videos, "videos"), (.files, "files"), (.music, "music"),
         (.other, "other"), (.stickers, "stickers"), (.avatars, "avatars"), (.misc, "misc"), (.stories, "stories"),
     ]
-    public static func named(flipRows: @escaping (CGImage) -> CGImage?) -> [String: () -> CGImage?] {
-        var images: [String: () -> CGImage?] = [:]
+    public static func named(flipRows: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+        var images: [String: () -> LoomPixelImage?] = [:]
         for (category, id) in loomIds {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
             images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
@@ -202,6 +202,6 @@ public enum StorageUsageLoomImages {
         images["icon.storageUsage.groups"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }
         images["icon.storageUsage.channels"] = { flipRows(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true))) }
         images["icon.storageUsage.stories"] = { StorageUsageResources.storiesIcon }
-        return images.mapValues { make in var image: CGImage?; return { if image == nil { image = make() }; return image } }
+        return images.mapValues { make in var image: LoomPixelImage?; return { if image == nil { image = make() }; return image } }
     }
 }

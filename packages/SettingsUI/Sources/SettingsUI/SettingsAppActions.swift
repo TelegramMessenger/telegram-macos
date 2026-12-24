@@ -2,7 +2,7 @@ import Foundation
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -13,20 +13,20 @@ import InputDataUI
 public extension AppAction {
     static var settingsWithWalletAvailability: AppAction<(Bool) -> Void, Void> { .init("settings.withWalletAvailability") }
     static var settingsHasWallet: AppAction<Void, Bool> { .init("settings.hasWallet") }
-    static var settingsShowWallet: AppAction<(Window, (() -> LoomHost?)?), Void> { .init("settings.showWallet") }
+    static var settingsShowWallet: AppAction<(PlatformWindow, (() -> LoomHost?)?), Void> { .init("settings.showWallet") }
     static var settingsWalletBalance: AppAction<Void, Signal<Int64?, NoError>> { .init("settings.walletBalance") }
     static var settingsDictatorStatus: AppAction<Void, Signal<Value?, NoError>> { .init("settings.dictatorStatus") }
     static var settingsDictatorOpen: AppAction<Void, Void> { .init("settings.dictatorOpen") }
     static var settingsPrefetchQrStudio: AppAction<Void, Void> { .init("settings.prefetchQrStudio") }
     static var settingsOpenQrStudio: AppAction<((() -> LoomHost?)?, AnalyticsContext), Void> { .init("settings.openQrStudio") }
     static var settingsShowStarsList: AppAction<(SettingsStarsCurrency, (() -> LoomHost?)?), Void> { .init("settings.showStarsList") }
-    static var settingsShowPremiumBoarding: AppAction<(SettingsPremiumSource, Bool, Window, (() -> LoomHost?)?), Void> { .init("settings.showPremiumBoarding") }
+    static var settingsShowPremiumBoarding: AppAction<(SettingsPremiumSource, Bool, PlatformWindow, (() -> LoomHost?)?), Void> { .init("settings.showPremiumBoarding") }
     static var settingsShowPhotosGallery: AppAction<(PeerId, AnyHashable, InteractionContentViewProtocol?), Void> { .init("settings.showPhotosGallery") }
     static var settingsOpenWebBot: AppAction<(AttachMenuBot, AnalyticsContext), Void> { .init("settings.openWebBot") }
     static var settingsOpenInstantView: AppAction<(String, TelegramMediaWebpage, String?), Void> { .init("settings.openInstantView") }
     static var settingsCachedInstantPage: AppAction<String, Signal<SettingsCachedInstantPage?, NoError>> { .init("settings.cachedInstantPage") }
     static var settingsUpdateCachedInstantPage: AppAction<(String, TelegramMediaWebpage?), Signal<Void, NoError>> { .init("settings.updateCachedInstantPage") }
-    static var settingsSelectPrivacyPeers: AppAction<(Window, String, Bool, Bool, Set<PeerId>), Signal<[PeerId], NoError>> { .init("settings.selectPrivacyPeers") }
+    static var settingsSelectPrivacyPeers: AppAction<(PlatformWindow, String, Bool, Bool, Set<PeerId>), Signal<[PeerId], NoError>> { .init("settings.selectPrivacyPeers") }
     static var settingsDownloadAndApplyCloudTheme: AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>> { .init("settings.downloadAndApplyCloudTheme") }
     static var settingsInAppLink: AppAction<NSString, AppearanceInAppLink> { .init("settings.inAppLink") }
     static var settingsCloudThemes: AppAction<Void, Signal<CloudThemesCachedData, NoError>> { .init("settings.cloudThemes") }
@@ -36,7 +36,7 @@ public extension AppAction {
     static var settingsAccountUnreadCount: AppAction<Account, Signal<Int32, NoError>> { .init("settings.accountUnreadCount") }
     static var settingsShowStories: AppAction<(Bool, StoryInitialIndex?, Bool, AnalyticsContext), Void> { .init("settings.showStories") }
     static var settingsSelectVideoAvatar: AppAction<(String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Void> { .init("settings.selectVideoAvatar") }
-    static var settingsShowAvatarConstructor: AppAction<(Window, (SettingsAvatarConstructorSelection) -> Void), Void> { .init("settings.showAvatarConstructor") }
+    static var settingsShowAvatarConstructor: AppAction<(PlatformWindow, (SettingsAvatarConstructorSelection) -> Void), Void> { .init("settings.showAvatarConstructor") }
 }
 
 public enum SettingsAvatarVideoState: Equatable {

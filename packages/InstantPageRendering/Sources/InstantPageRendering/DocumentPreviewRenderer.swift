@@ -3,6 +3,9 @@ import DocumentXPC
 import Foundation
 import LoomCore; import LoomUI
 import PlatformServices
+#if !canImport(CoreGraphics)
+import ThemeInk
+#endif
 
 public enum DocumentPreviewRenderer {
     public static func label(_ content: DocumentFilePreview.Text) -> LoomCoreTextBackend.Label? {
@@ -57,11 +60,22 @@ public enum DocumentPreviewRenderer {
     public static func raster(_ content: DocumentFilePreview.Text, size: CGSize) -> LoomPixelImage? {
         guard let text = label(content), size.width >= 1, size.height >= 1, size.width <= DocumentFilePreview.maximumImageSide, size.height <= DocumentFilePreview.maximumImageSide else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: size.width.rounded(.down), height: size.height.rounded(.down))
+        let page = CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32))
+        #if canImport(CoreGraphics)
         return LoomRaster.image(in: bounds, scale: 1, flipped: false) { context in
             context.setFillColor(PlatformColor.white.cgColor)
             context.fill(bounds)
-            text.draw(in: CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32)), context: context, truncates: true)
+            text.draw(in: page, context: context, truncates: true)
         }
+        #else
+        var drawing = LoomPictureDrawing(size: bounds.size, isOpaque: true)
+        drawing.fill(bounds, PlatformColor.white.cgColor)
+        let state = ["width": Value.double(Double(page.width)), "height": .double(Double(page.height))]
+        if let ink = ThemeInk.textPage.renderIfPossible(state: state, theme: .light, labels: ["page.text": text], size: page.size, { $0.renderedImage(scale: 1) }) {
+            drawing.draw(ink, in: page)
+        }
+        return drawing.image()
+        #endif
     }
 }
 

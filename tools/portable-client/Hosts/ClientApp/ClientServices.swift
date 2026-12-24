@@ -2,15 +2,21 @@ import CLoomHost
 import ClientNative
 import ClientPlatform
 import Foundation
+import HostInput
 import IsolatedProcess
+import LoomCore
 import PlatformServices
 #if os(Linux)
+import LinuxPortal
 import PlatformLinux
 #elseif os(Windows)
 import PlatformWindows
+import WinSDK
 #endif
 
 enum ClientServices {
+    static var arrived: () -> Void = {}
+
     static func program(_ file: URL? = Bundle.main.executableURL) -> String? {
         guard let file = file?.resolvingSymlinksInPath() else { return nil }
         let launcher = file.deletingLastPathComponent().appendingPathComponent("Telegram").path
@@ -18,9 +24,10 @@ enum ClientServices {
     }
 
     #if os(Linux)
+    static let microphone = LinuxNativeMicrophone(open: client_microphone_open, take: { client_microphone_take($0, &$1, $1.count) }, close: client_microphone_close)
+    private static let displayOptions = PlatformObservers()
+    private static var observation: PlatformObservation?
     static var secrets: PlatformSecrets? { HostSecretBus.connect().map { SecretServiceSecrets(bus: $0) } ?? UnavailableSecrets() }
-    static let idle = LinuxIdleTime(isWaylandSession: isWaylandSession(ProcessInfo.processInfo.environment), mutter: { UInt64(exactly: loom_idle_mutter()) },
-                                    screenSaver: { UInt32(exactly: loom_idle_screen_saver()) })
 
     static func links(_ program: String) -> DesktopLinkHandler {
         let icon = URL(fileURLWithPath: program).deletingLastPathComponent().appendingPathComponent("app/icon.png").path
@@ -28,25 +35,33 @@ enum ClientServices {
     }
 
     static func install() {
-        let links = program().map(links)
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
+        LinuxCaptureDevices.hostMicrophone = microphone
+        install(answers: { HostPortalBus.connect() != nil }) { LinuxPlatform.install() }
     }
 
-    static func inputReceived() { idle.inputReceived() }
-
-    static func isWaylandSession(_ environment: [String: String]) -> Bool {
-        environment["XDG_SESSION_TYPE"] == "wayland" || environment["WAYLAND_DISPLAY"]?.isEmpty == false
+    static func install(answers: @escaping () -> Bool, platform: @escaping () -> Void) {
+        ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, network: PortalNetwork(bus: HostConnectivity(), address: localAddress), captureDevices: LinuxCaptureDevices(), fonts: LinuxFonts()) }
+        LoomStandardLibrary.reduceMotionSource = (current: { Platform.current.accessibility.reduceMotion }, observe: { displayOptions.add($0).cancel })
+        SystemDisplay.follow(reduceTransparency: { Platform.current.accessibility.reduceTransparency }, observe: { displayOptions.add($0).cancel })
+        func connect() {
+            platform()
+            (Platform.current.workspace as? PortalWorkspace)?.linkHandler = program().map(links)
+            Screen.copy = LinuxPlatform.copyThroughPasteboard() ?? Screen.copy
+            observation = Platform.current.accessibility.observeDisplayOptions(displayOptions.notify)
+        }
+        let bus = DispatchGroup()
+        var isThere = false
+        DispatchQueue.global().async(group: bus) { isThere = answers() }
+        guard bus.wait(timeout: .now() + .milliseconds(500)) == .timedOut else { return connect() }
+        bus.notify(queue: .main) {
+            if isThere { connect() }
+            displayOptions.notify()
+            arrived()
+        }
     }
 
-    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
-                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil, microphone: LinuxMicrophoneBus? = nil) -> PlatformServicing {
-        let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
-        workspace?.linkHandler = links
-        return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
-                                 notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
-                                 appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) }, captureDevices: LinuxCaptureDevices(microphone: microphone))
-    }
+    static func inputReceived() { LinuxPlatform.inputReceived() }
+    static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) { (Platform.current.pasteboard as? DesktopPasteboard)?.onPaste(loom_host_on_paste, handler) }
     #elseif os(Windows)
     static let secrets: PlatformSecrets? = nil
     static let idle = WindowsIdleTime(lastInput: { UInt32(exactly: loom_idle_last_input()) }, ticks: { loom_idle_ticks() })
@@ -55,18 +70,26 @@ enum ClientServices {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, dialogs: HostFileDialogs(), idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
 
+    private static var pasted: ((PlatformPasteboardReading) -> Void)?
+
+    static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) {
+        pasted = handler
+        loom_host_on_paste { ClientServices.pasted?(HostPasteboard()) }
+    }
+
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
-                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil,
+                        settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, dialogs: WindowsFileDialogDriver? = nil, idle: WindowsIdleTime? = nil,
                         network: WindowsNetworkSource? = nil, microphone: WindowsMicrophoneHost? = nil) -> PlatformServicing {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
-                                 appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
+                                 filePanels: dialogs.map { WindowsFilePanels(driver: $0, owner: HostWindow()) }, appearance: settings.map { WindowsAppearanceCenter(source: $0) },
+                                 input: idle.map { idle in HostInput(base: Platform.headless().input, idle: { idle.current }) },
                                  network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone))
     }
     #else
@@ -74,6 +97,7 @@ enum ClientServices {
 
     static func install() {}
     static func inputReceived() {}
+    static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) {}
     #endif
 
     static func localAddress() -> Data? {
@@ -82,104 +106,11 @@ enum ClientServices {
     }
 }
 
-#if os(Linux) || os(Windows)
-private final class HostInput: DesktopInputHost {
-    let currentEvent: DesktopInputEvent? = nil, mouseLocation = CGPoint.zero, pressedMouseButtons = 0
-    let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
-    private let idle: () -> TimeInterval
-    var idleTime: TimeInterval { idle() }
-
-    init(_ idle: @escaping () -> TimeInterval) { self.idle = idle }
-
-    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-}
-
-private final class HostObservers {
-    private let lock = NSLock()
-    private var handlers: [UUID: () -> Void] = [:]
-
-    func add(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        lock.withLock { handlers[id] = handler }
-        return PlatformBlockObservation { [self] in lock.withLock { handlers[id] = nil } }
-    }
-
-    func notify() { lock.withLock { Array(handlers.values) }.forEach { $0() } }
-}
-#endif
-
 #if os(Linux)
-private final class HostPortal: PortalBus, PortalWorkspaceBus {
-    private let lock = NSLock()
-    private var connected: HostPortalBus?
-    private var bus: HostPortalBus? { lock.withLock { connected } }
-
-    init() {
-        DispatchQueue.global().async { [self] in
-            let bus = HostPortalBus.connect()
-            lock.withLock { connected = bus }
-        }
-    }
-
-    var uniqueName: String { bus?.uniqueName ?? "" }
-    func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation { bus?.onResponse(handle: handle, handler) ?? PlatformBlockObservation({}) }
-    func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation { bus?.onServiceLoss(handler) ?? PlatformBlockObservation({}) }
-    func send(_ request: PortalFileChooserRequest, reply: @escaping (String?) -> Void) { bus.map { $0.send(request, reply: reply) } ?? reply(nil) }
-    func close(handle: String) { bus?.close(handle: handle) }
-
-    func openURI(_ uri: String) -> Bool { bus?.openURI(uri) == true }
-    func openFile(_ path: String) -> Bool { bus?.openFile(path) == true }
-    func openDirectory(containing path: String) { bus?.openDirectory(containing: path) }
-    func showItems(_ uris: [String]) -> Bool { bus?.showItems(uris) == true }
-}
-
-private final class HostNotifications: DesktopNotificationBus {
-    private var bus: HostNotificationBus? { .connect() }
-    private var handler: ((DesktopNotificationSignal) -> Void)?
-    private var observation: PlatformObservation?
-
-    func observe(_ handler: @escaping (DesktopNotificationSignal) -> Void) -> PlatformObservation {
-        self.handler = handler
-        return PlatformBlockObservation { [self] in observation?.cancel() }
-    }
-
-    func capabilities(_ reply: @escaping ([String]?) -> Void) {
-        guard let bus else { return reply(nil) }
-        observation = observation ?? handler.map(bus.observe)
-        bus.capabilities(reply)
-    }
-
-    func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void) { bus.map { $0.notify(call, replaces: replaces, reply: reply) } ?? reply(nil) }
-    func close(id: UInt32) { bus?.close(id: id) }
-}
-
-private final class HostSettings: PortalAppearanceBus {
-    private static let lock = NSLock()
-    private static var snapshot: PortalAppearanceSnapshot?
-    private static var changed: ((PortalAppearanceSignal) -> Void)?
-
-    init() {
-        loom_settings_follow { scheme in
-            let changed: ((PortalAppearanceSignal) -> Void)? = HostSettings.lock.withLock {
-                HostSettings.snapshot = PortalAppearanceSnapshot(colorScheme: Int(scheme))
-                return HostSettings.changed
-            }
-            changed?(.changed)
-        }
-    }
-
-    func read(_ reply: @escaping (PortalAppearanceSnapshot?) -> Void) { reply(Self.lock.withLock { Self.snapshot }) }
-
-    func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation {
-        Self.lock.withLock { Self.changed = handler }
-        return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
-    }
-}
-
 private final class HostConnectivity: PortalNetworkBus {
     private static let lock = NSLock()
     private static var status: PortalNetworkStatus?
-    private static let observers = HostObservers()
+    private static let observers = PlatformObservers()
 
     init() {
         loom_network_follow { network in
@@ -209,7 +140,7 @@ private final class HostSettings: WindowsSettingsSource {
 }
 
 final class HostConnectivity: WindowsNetworkSource {
-    private static let observers = HostObservers()
+    private static let observers = PlatformObservers()
 
     init() { client_network_watch_once { HostConnectivity.observers.notify() } }
 
@@ -223,13 +154,58 @@ final class HostConnectivity: WindowsNetworkSource {
     func observeNetworkChanges(_ handler: @escaping () -> Void) -> PlatformObservation { Self.observers.add(handler) }
 }
 
+final class HostPasteboard: PlatformPasteboardReading {
+    private static let png = RegisterClipboardFormatW(Array("PNG".utf16) + [0]), maximumPixels = 4 << 20
+    private let clipboard: Clipboard
+    private let board: WindowsPasteboard
+
+    init(_ clipboard: Clipboard = Clipboard(NativeOwner())) { (self.clipboard, board) = (clipboard, WindowsPasteboard(clipboard)) }
+
+    var filePaths: [String]? { board.filePaths }
+    func string(forType type: PlatformPasteboardType) -> String? { board.string(forType: type) }
+
+    func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
+        types.first { $0 == .png ? IsClipboardFormatAvailable(Self.png) || IsClipboardFormatAvailable(UINT(CF_DIB)) : board.availableType(from: [$0]) != nil }
+    }
+
+    func data(forType type: PlatformPasteboardType) -> Data? {
+        if let data = board.data(forType: type) { return data }
+        return type == .png ? bitmap().flatMap { WindowsClipboardCodec.decodeDIBToPNG($0, maximumPixels: Self.maximumPixels) } : nil
+    }
+
+    private func bitmap() -> Data? {
+        clipboard.snapshot { _ in
+            let size = client_clipboard_bitmap(nil, 0)
+            guard size > 0, size <= WindowsClipboardCodec.maxPayloadBytes else { return nil }
+            var bytes = [UInt8](repeating: 0, count: Int(size))
+            return client_clipboard_bitmap(&bytes, size) == size ? Data(bytes) : nil
+        }
+    }
+}
+
+private final class HostWindow: WindowsParentWindow {
+    var windowHandle: UInt64 { UInt64(UInt(bitPattern: GetActiveWindow())) }
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+}
+
 private final class HostShell: WindowsShellBus {
+    private let explorer = DispatchQueue(label: "org.telegram.client.explorer")
+
     private func open(_ target: String) -> Bool { client_shell_open(Array(target.utf16) + [0]) }
 
     func openURI(_ uri: String) -> Bool { open(uri) }
     func openFile(_ path: String) -> Bool { open(path) }
     func openFolder(_ folder: String) { _ = open(folder) }
-    func revealItems(_ paths: [String], inFolder folder: String) -> Bool { false }
+    func revealItems(_ paths: [String], inFolder folder: String) -> Bool {
+        explorer.async { [self] in
+            let isReady = CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue)) >= 0
+            defer { if isReady { CoUninitialize() } }
+            let found = paths.filter(FileManager.default.fileExists(atPath:))
+            if found.isEmpty || !loom_workspace_reveal(folder, found.joined(separator: "\n")) { DispatchQueue.main.async { self.openFolder(folder) } }
+        }
+        return true
+    }
+
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) { completion(.failure(WindowsWorkspaceError.recycleFailed)) }
 }
 

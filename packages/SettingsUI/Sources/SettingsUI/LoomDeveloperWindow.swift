@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import LoomAppKit; import FoundationUtils
+import LoomCore; import LoomUI; import FoundationUtils
 import TelegramContext
 import InputDataUI
 import AssistantStudio
@@ -9,7 +9,7 @@ import Strings
 public final class LoomDeveloperWindow {
     private static var current: LoomDeveloperWindow?
 
-    private let window: Window
+    private let window: DocumentWindow
     private let screen: LoomScreenController
     private let workspace: LoomDeveloperWorkspace
     private var closing: PlatformObservation?
@@ -54,7 +54,7 @@ public final class LoomDeveloperWindow {
         DispatchQueue.main.async { current?.workspace.screenApplied(id) }
     }
 
-    static var keyWindow: Window? {
+    static var keyWindow: PlatformWindow? {
         guard let window = current?.window, window.isKeyWindow, Platform.current.application.windowState(window).isOrderedIn else { return nil }
         return window
     }
@@ -82,8 +82,8 @@ public final class LoomDeveloperWindow {
             return current
         }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let window = Window.makeDocumentWindow(name: "Telegram.LoomDeveloper", title: L.loomDeveloper.title,
-                                               size: CGSize(width: 1280, height: 800), minimum: CGSize(width: 900, height: 520))
+        let window = documentWindow(name: "Telegram.LoomDeveloper", title: L.loomDeveloper.title,
+                                    size: CGSize(width: 1280, height: 800), minimum: CGSize(width: 900, height: 520))
         let workspace = Self.workspace(for: context)
         guard let screen = LoomScreens.make(.bundled(id: "developer.workspace", bundle: .module), environment: environment, account: context, media: workspace.controls) as? LoomScreenController else { return nil }
         _ = screen.hostObject("developer.workspace") { workspace }
@@ -138,7 +138,7 @@ public final class LoomDeveloperWindow {
         _ = current?.screen.handle("externalRun", [.string(projectFolder.standardizedFileURL.path)])
     }
 
-    private init(window: Window, screen: LoomScreenController, workspace: LoomDeveloperWorkspace) {
+    private init(window: DocumentWindow, screen: LoomScreenController, workspace: LoomDeveloperWorkspace) {
         self.window = window
         self.screen = screen
         self.workspace = workspace
@@ -159,9 +159,9 @@ public final class LoomDeveloperWindow {
             (.Return, [.command, .option], .high, "preview"),
         ]
         shortcuts.forEach { key, modifiers, priority, name in
-            window.set(handler: { [weak screen] _ in
+            window.set(key, modifiers, with: self, priority: priority) { [weak screen] _ in
                 screen?.handle("shortcut", [.string(name)]) == true ? .invoked : .rejected
-            }, with: self, for: key, priority: priority, modifierFlags: modifiers)
+            }
         }
     }
 

@@ -10,14 +10,10 @@ final class DustEffectsTests: XCTestCase {
         let cases = [(0, 0), (2, -2), (-2, 2), (3, 0), (-3, 0), (0, 3), (0, -3)].map { ($0, $1, true) } + [(0, 0, false)]
         for (dw, dh, sized) in cases {
             if !sized { contentView.setFrameSize(.zero) }
-            let snapshot = try dissolveImage(side + dw, side + dh)
-            let running = ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, style: ThemeDissolveStyle(), intoDark: false, bubbled: nil)
-            running.attach(to: contentView, in: window)
-            let started = ThemeDissolve.start(in: window, snapshot: snapshot, intoDark: true)
+            let started = ThemeDissolve.start(in: window, snapshot: try dissolveImage(side + dw, side + dh), intoDark: true)
             let accepted = ThemeDissolve.isAvailable && sized && abs(dw) <= 2 && abs(dh) <= 2
-            XCTAssertEqual(running.view.surface.superlayer == nil, accepted, "\(dw) \(dh) \(sized)")
-            XCTAssertTrue(accepted || !started)
-            XCTAssertEqual(contentView.layer?.sublayers?.count ?? 0, started || !accepted ? 1 : 0)
+            XCTAssertEqual(started, accepted, "\(dw) \(dh) \(sized)")
+            XCTAssertEqual(contentView.layer?.sublayers?.count ?? 0, started ? 1 : 0)
             ThemeDissolve.cancel(in: window)
         }
     }
@@ -30,15 +26,17 @@ final class DustEffectsTests: XCTestCase {
         XCTAssertNil(ApplyDustAnimations(for: []))
         XCTAssertTrue(contentView.subviews.isEmpty)
         let dust = try XCTUnwrap(ApplyDustAnimation(in: window, frame: CGRect(x: 2, y: 2, width: 8, height: 8), image: picture))
-        XCTAssertTrue(dust.superlayer === contentView.layer)
-        XCTAssertEqual(dust.frame, contentView.bounds)
-        XCTAssertEqual(dust.autoresizingMask, [.layerWidthSizable, .layerHeightSizable])
+        XCTAssertTrue(dust.layer.superlayer === contentView.layer)
+        XCTAssertEqual(dust.layer.frame, contentView.bounds)
+        XCTAssertEqual(dust.layer.autoresizingMask, [.layerWidthSizable, .layerHeightSizable])
+        XCTAssertNotNil(dust.host.element(id: "dust.1"))
         XCTAssertTrue(ApplyDustAnimation(in: window, frame: CGRect(x: 4, y: 4, width: 4, height: 4), image: picture, superview: dust) === dust)
         XCTAssertNil(ApplyDustAnimation(in: window, frame: .zero, image: picture, superview: dust))
-        XCTAssertTrue(dust.superlayer === contentView.layer)
+        XCTAssertTrue(dust.layer.superlayer === contentView.layer)
+        XCTAssertNotNil(dust.host.element(id: "dust.2"))
         let deadline = Date(timeIntervalSinceNow: 10)
-        while dust.superlayer != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        XCTAssertNil(dust.superlayer)
+        while dust.layer.superlayer != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        XCTAssertNil(dust.layer.superlayer)
     }
 
     static func appleChipGeneration() throws -> Int {

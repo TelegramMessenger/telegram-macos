@@ -13,7 +13,6 @@ final class ChatHistoryProjectionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatHistoryModelHooks.install(.placeholder)
         TelegramUtilsHooks.install(.init(isLite: { _ in true }))
     }
 

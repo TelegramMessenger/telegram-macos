@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "LoomAppKit",
     platforms: [.macOS(.v10_13)],
-    products: [.library(name: "LoomAppKit", targets: ["LoomAppKit", "TGModernGrowingTextView"])],
+    products: [.library(name: "LoomAppKit", targets: ["LoomAppKit"])],
     dependencies: [
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
@@ -13,10 +13,8 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore")
     ],
     targets: [
-        .target(name: "TGModernGrowingTextView", publicHeadersPath: "."),
         .target(name: "LoomAppKit", dependencies: [
-            "TGModernGrowingTextView",
-            .product(name: "PlatformMac", package: "PlatformMac"),
+            .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformTextMac", package: "PlatformMac"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "SharedCore", package: "SharedCore")

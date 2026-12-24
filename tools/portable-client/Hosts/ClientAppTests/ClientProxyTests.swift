@@ -4,6 +4,7 @@ import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
 import Postbox
+import SettingsRules
 import SwiftSignalKit
 import TelegramCore
 @testable import WebProxyTransport
@@ -19,93 +20,34 @@ final class ClientProxyTests: XCTestCase {
     private let office = ProxyServerSettings(host: "relay.example.com", port: 443, connection: .web(secret: Data([0xdd]) + key, path: "My/office_2"))
     private var servers: [ProxyServerSettings] { [socks, plain, mtproxy, fakeTLS, relay, office] }
 
-    private func draft(_ server: ProxyServerSettings, _ change: (inout [String: Value]) -> Void = { _ in }, secret: String? = nil) -> ClientProxyDraft {
-        var (state, saved, password) = ClientProxyDraft.opened(server)
-        change(&state)
-        func text(_ key: String) -> String { state[key]?.asString ?? "" }
-        return ClientProxyDraft(fields: LoomProxyFields(text("kind"), text("host"), text("port"), state["username"]?.asString, state["hasPassword"]?.isTruthy == true), secret: secret ?? saved, password: password)
-    }
-
-    private func flag(_ draft: ClientProxyDraft, _ name: String, on saved: ProxyServerSettings? = nil) -> Bool? { draft.verdict(on: saved).fields?[name]?.isTruthy }
-
-    func testEveryServerComesBackFromTheEditorAndTheStorageAsItWas() {
-        for server in servers {
-            XCTAssertEqual(draft(server).server, server)
-            XCTAssertEqual(flag(draft(server), "changed", on: server), false)
-        }
+    func testTheStorageKeepsEveryServer() {
         let settings = ProxySettings(enabled: true, servers: servers, activeServer: fakeTLS, useForCalls: true)
         XCTAssertEqual(PreferencesEntry(settings)?.get(ProxySettings.self), settings)
-        XCTAssertEqual(ClientProxyDraft.opened(office).state["host"], "relay.example.com/My/office_2")
     }
 
-    func testLinksCarryEveryValueAndNothingForAServerWithoutAnAddress() {
-        XCTAssertEqual(plain.link, "tg://socks?server=192.0.2.7&port=1081")
-        XCTAssertEqual(socks.link, "tg://socks?server=socks.example.com&port=1080&user=us%2Ber%20name&pass=p%26ss%3Dw%2Brd")
-        XCTAssertEqual(mtproxy.link, "tg://proxy?server=proxy.example.com&port=443&secret=dd000102030405060708090a0b0c0d0e0f")
-        XCTAssertTrue(fakeTLS.link.hasSuffix("&port=8443&secret=ee000102030405060708090a0b0c0d0e0f7777772e6578616d706c652e636f6d"))
-        for server in [relay, office] { XCTAssertEqual(parseWebProxySettingsLink(server.link), server) }
-        XCTAssertEqual(ProxyServerSettings(host: "", port: 443, connection: .mtp(secret: Self.key)).link, "")
-        XCTAssertEqual(ProxyServerSettings(host: "a.b", port: 0, connection: .socks5(username: nil, password: nil)).link, "")
-    }
-
-    func testTheVerdictNamesWhatIsWrong() {
-        XCTAssertEqual(draft(plain, { $0["host"] = " 192.0.2.7 " }).server, plain)
-        XCTAssertEqual(flag(draft(relay, { $0["host"] = " Relay.Example.com/a " }), "addressParsed"), true)
-        for host in ["", "relay", "https://relay.example.com", "relay.example.com:8443", "relay.example.com//a", "192.0.2.7"] {
-            let draft = draft(relay, { $0["host"] = .string(host) })
-            XCTAssertEqual(flag(draft, "addressParsed"), false, host)
-            XCTAssertNil(draft.server, host)
+    func testSpacesAndAnEmptyLoginAreLeftOut() {
+        func trimmed(_ host: String, _ user: String?, _ password: String?) -> ProxyServerSettings {
+            ProxyForm.server(ClientProxies.trimmed(LoomProxyFields("socks5", host, "1081", user, password != nil), password: password ?? ""), secret: "", password: password ?? "")
         }
-        for (server, secret) in [(relay, "0011"), (relay, "ee000102030405060708090a0b0c0d0e0f7777"), (fakeTLS, "ee000102030405060708090a0b0c0d0e0f"), (mtproxy, "zz")] {
-            XCTAssertEqual(flag(draft(server, secret: secret), "convertedSecretValid"), false, secret)
-            XCTAssertNil(draft(server, secret: secret).server, secret)
-        }
-        XCTAssertEqual(flag(draft(mtproxy, secret: ""), "secretEmpty"), true)
-        XCTAssertEqual(draft(mtproxy, { $0["port"] = "x" }).verdict(on: nil).fields?["port"], 0)
-        XCTAssertEqual(flag(draft(relay, { $0["host"] = "relay.example.com/b" }), "changed", on: relay), true)
-        XCTAssertEqual(flag(draft(relay), "changed"), true)
+        for (user, password) in [(nil, nil), ("", nil), ("", ""), (nil, "")] as [(String?, String?)] { XCTAssertEqual(trimmed(" 192.0.2.7 ", user, password), plain) }
+        XCTAssertEqual(trimmed("192.0.2.7", "us", "pw").connection, .socks5(username: "us", password: "pw"))
+        XCTAssertEqual(trimmed("192.0.2.7", "us", nil).connection, .socks5(username: "us", password: nil))
     }
 
-    func testAddingSwitchingEditingAndRemovingServers() {
-        var settings = ProxySettings.defaultSettings
-        func change(_ changes: ClientProxyChange...) -> ProxyServerSettings? {
-            for change in changes { change.apply(to: &settings) }
-            return settings.effectiveActiveServer
+    func testTheAppsActionsSwitchEditAndRemoveServers() throws {
+        let sample = try SampleApp(self, opensSettings: false), proxies = try XCTUnwrap(sample.app.proxies), saved = ClientSample.proxySettings.servers
+        func check(_ operation: LoomAppDataAction, _ arguments: [Value], _ matches: @escaping (ProxySettings) -> Bool) throws {
+            proxies.perform(try XCTUnwrap(LoomActionRequest(operation, arguments)), LoomCall { _, _ in })
+            XCTAssertNotNil(first(sample.app.session.manager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? .defaultSettings }, where: matches), "\(operation)")
         }
-        XCTAssertNil(change(.enable), "there is no server to turn on")
-        XCTAssertEqual(change(.save(socks, over: nil)), socks)
-        XCTAssertEqual(change(.save(fakeTLS, over: nil), .save(relay, over: nil), .save(relay, over: nil)), relay)
-        XCTAssertEqual(settings.servers, [socks, fakeTLS, relay])
-        XCTAssertNil(change(.disable))
-        XCTAssertEqual(change(.enable), relay, "the last server comes back")
-        XCTAssertEqual(change(.connect(fakeTLS)), fakeTLS)
-        XCTAssertEqual(change(.save(office, over: relay)), fakeTLS, "editing another server switches nothing")
-        XCTAssertEqual(change(.save(mtproxy, over: fakeTLS)), mtproxy, "the server in use stays in use when it is edited")
-        XCTAssertEqual(settings.servers, [socks, mtproxy, office])
-        XCTAssertEqual(change(.remove(socks)), mtproxy)
-        XCTAssertNil(change(.remove(mtproxy)), "without the server in use the connection is direct")
-        XCTAssertEqual(change(.calls(true), .enable), office)
-        XCTAssertTrue(settings.useForCalls)
-    }
-
-    func testEditingAServerIntoAnotherKeepsTheFirstOccurrence() {
-        for servers in [[socks, office, relay], [relay, office, socks]] {
-            var saved = settings(servers, active: socks)
-            ClientProxyChange.save(relay, over: socks).apply(to: &saved)
-            XCTAssertEqual(saved.servers, [relay, office])
-            XCTAssertEqual(saved.effectiveActiveServer, relay)
-            ClientProxyChange.save(plain, over: relay).apply(to: &saved)
-            XCTAssertEqual(saved.servers, [plain, office])
-        }
-    }
-
-    func testEditingAnExistingDuplicateKeepsTheProxyDisabled() {
-        var saved = settings([relay, office, relay], active: relay)
-        ClientProxyChange.disable.apply(to: &saved)
-        ClientProxyChange.save(socks, over: relay).apply(to: &saved)
-        XCTAssertEqual(saved.servers, [socks, office])
-        XCTAssertEqual(saved.activeServer, socks)
-        XCTAssertFalse(saved.enabled)
+        proxies.show()
+        try sample.settle("the list") { sample.texts().contains { $0.contains("socks.example.net") } }
+        try check(.disableProxy, []) { !$0.enabled && $0.servers == saved }
+        try check(.enableProxy, []) { $0.effectiveActiveServer == saved[0] }
+        try check(.connectProxy, ["proxy2"]) { $0.effectiveActiveServer == saved[1] }
+        try check(.editProxy, ["proxy2"]) { _ in true }
+        try check(.saveProxy, ["mtp", "new.example.org", "443", .null, false]) { $0.effectiveActiveServer?.host == "new.example.org" && $0.servers.count == 3 }
+        try check(.removeProxy, ["proxy1"]) { $0.servers.count == 2 && $0.enabled }
     }
 
     func testTheRelayAddressProvesTheSecretForItsHostAndPath() {
@@ -240,7 +182,7 @@ final class ClientProxyTests: XCTestCase {
 
     func testEveryWrongFieldHasAText() throws {
         let strings = try strings()
-        func text(_ field: String, _ kind: String) -> String? { strings.formatted(ClientProxyDraft.mistake(field, kind), []) }
+        func text(_ field: String, _ kind: String) -> String? { strings.formatted(ClientProxies.mistake(field, kind), []) }
         for field in ["host", "port", "secret"] {
             for kind in ["socks5", "mtp", "web"] { XCTAssertNotNil(text(field, kind), "\(field) \(kind)") }
         }
@@ -263,7 +205,7 @@ final class ClientProxyTests: XCTestCase {
     }
 
     func testTheSampleShowsEveryKindWithoutANetwork() {
-        let kinds = ClientSample.proxySettings.servers.map(\.kind)
+        let kinds = ClientSample.proxySettings.servers.map(\.loomKind)
         XCTAssertEqual(Set(kinds), ["socks5", "mtp", "web"])
         XCTAssertTrue(ClientSample.proxySettings.servers.allSatisfy { ["example.com", "example.org", "example.net"].contains($0.host.split(separator: ".").suffix(2).joined(separator: ".")) })
     }

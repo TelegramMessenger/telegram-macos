@@ -66,7 +66,7 @@ final class DocumentClientTests: XCTestCase {
         let laterPage: Attempt = { self.naturalPDF($0, "fatal bytes", page: 1, includeText: false) != nil }
         let favicon: (CGFloat) -> Attempt = { side in { client in
             let loader = DocumentImageImport(faviconSize: CGSize(width: side, height: side), scale: 1, allowSVG: side > 20, client: client)
-            return self.awaitCallback { loader.load(.data(source), completion: $0) } != nil
+            return self.awaitCallback { loader.load(source, completion: $0) } != nil
         } }
         let wallpaper: Attempt = { client in self.awaitCallback { client.wallpaperSVG(data: source, size: CGSize(width: 64, height: 64), render: false, completion: $0) } != nil }
         let vision: (DocumentRecognitionMode) -> Attempt = { mode in { self.recognize($0, image, mode) != nil } }

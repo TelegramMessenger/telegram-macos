@@ -5,6 +5,7 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import XCTest
 
 final class ClientInviteLinksTests: SampleProfileTests {

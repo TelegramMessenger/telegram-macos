@@ -1,9 +1,10 @@
 import CoreMedia
+import LottiePlayer
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 import XCTest
+@testable import MediaPlayerAudio
 @testable import MediaPlayerCore
 
 final class MediaPlayerAudioRendererTests: XCTestCase {
@@ -22,7 +23,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     }
 
     private final class EndedAudio: MediaPlayerTrackFrameBuffer {
-        let duration = CMTime(value: 60, timescale: 1)
+        let duration = 60.0
         let rotationAngle = 0.0
         let aspect = 1.0
         let hasFrames = false
@@ -30,7 +31,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         var statusUpdated: () -> Void = {}
         var onStatus: () -> Void = {}
 
-        func takeFrame() -> MediaTrackFrameResult { .finished }
+        func takeFrame() -> DecodedMediaFrameResult { .finished }
         func status(at timestamp: Double) -> MediaTrackFrameBufferStatus {
             onStatus()
             return .finished(at: 60)
@@ -71,13 +72,13 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let postbox = try XCTUnwrap(storage)
         var player: MediaPlayerContext!
         queue.sync {
-            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, isSeekable: true, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
+            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
         }
         return player
     }
 
-    private func finishSeek(_ player: MediaPlayerContext, with audio: EndedAudio, at time: CMTime = .zero) {
-        player.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: audio, videoBuffer: nil), extraDecodedVideoFrames: [], timestamp: time))
+    private func finishSeek(_ player: MediaPlayerContext, with audio: EndedAudio, at time: Double = 0) {
+        player.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: audio, videoBuffer: nil), timestamp: time))
     }
 
     private func settledRate(_ renderer: MediaPlayerAudioRenderer) -> Double {
@@ -125,7 +126,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let resumed = tick(sought, renderer, at: 2)
         queue.sync {
             player.seek(timestamp: 5)
-            finishSeek(player, with: sought, at: CMTime(value: 5, timescale: 1))
+            finishSeek(player, with: sought, at: 5)
         }
         wait(for: [resumed], timeout: 4)
         XCTAssertGreaterThanOrEqual(CMTimebaseGetTime(renderer.audioTimebase).seconds, 5)
@@ -173,9 +174,9 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, audioFeatureTap: tap, updatedRate: {}, audioPaused: {})
     }
 
-    private func packet(at time: CMTime) throws -> MediaTrackFrame {
+    private func packet(at time: CMTime) throws -> PCMAudioChunk {
         let data = Data(repeating: 0, count: 441 * 4)
-        return try XCTUnwrap(isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: 441, sampleRate: 44100, channels: 2, pts: time, duration: CMTime(value: 1, timescale: 100)), reset: true))
+        return try XCTUnwrap(isolatedMediaAudioChunk(.init(data: data, sampleCount: 441, sampleRate: 44100, channels: 2, pts: time, duration: CMTime(value: 1, timescale: 100))))
     }
 
     private func prefill(_ renderer: MediaPlayerAudioRenderer) throws {
@@ -299,7 +300,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let next = try packet(at: CMTime(value: 1, timescale: 100))
         let finished = expectation(description: "Refilled audio")
         var index = 0
-        let read: () -> MediaTrackFrameResult = {
+        let read: () -> PCMAudioResult = {
             defer { index += 1 }
             switch index {
             case 0:

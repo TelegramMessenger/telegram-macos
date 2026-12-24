@@ -2,6 +2,7 @@ import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
+import NewsRules
 import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import TelegramContext

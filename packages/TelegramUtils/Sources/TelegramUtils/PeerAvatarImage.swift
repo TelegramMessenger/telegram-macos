@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import LoomCore; import LoomUI
 import ImageDecodeXPC
 import Postbox
@@ -100,11 +101,28 @@ private func avatarResourceReference(peer: Peer, message: Message?, resource: Me
 private func clippedAvatarImage(_ photo: LoomPixelImage?, fill: LoomColor = .clear, size: CGSize, scale: CGFloat, bubble: Bool, cornerRadius: CGFloat) -> LoomPixelImage? {
     let scale = scale.isZero ? System.backingScale : scale
     let bounds = CGRect(x: 0, y: 0, width: floor(max(1, size.width) * scale) / scale, height: floor(max(1, size.height) * scale) / scale)
+    #if canImport(CoreGraphics)
     return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
         if bubble { context.withFlippedContext(vertical: true) { addAvatarBubblePath(context: $0, rect: bounds) } }
         else { context.addPath(LoomImageOptions(radius: min(cornerRadius, min(bounds.width, bounds.height) / 2)).cornerPath(in: bounds)) }
         context.clip()
         if let photo { context.draw(photo, in: bounds) } else { context.setFillColor(fill); context.fill(bounds) }
+    }
+    #else
+    var drawing = LoomPictureDrawing(size: bounds.size, scale: scale, space: deviceColorSpace)
+    if let mask = avatarShapeMask(size: bounds.size, scale: scale, bubble: bubble, cornerRadius: cornerRadius) { drawing.clip(to: bounds, mask: mask) }
+    if let photo { drawing.draw(photo, in: bounds) } else { drawing.fill(bounds, fill) }
+    return drawing.image()
+    #endif
+}
+
+private extension LoomPixelImage {
+    var drawingSpace: LoomColorSpace {
+        #if canImport(CoreGraphics)
+        return colorSpace ?? LoomRasterSpace.sRGB
+        #else
+        return LoomRasterSpace.sRGB
+        #endif
     }
 }
 
@@ -197,10 +215,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                     let filter = theme.contentFilter
                     if !filter.isIdentity, let source = image {
                         let bounds = CGRect(x: 0, y: 0, width: source.width, height: source.height)
-                        image = LoomRaster.image(in: bounds, scale: 1, flipped: false, space: source.colorSpace ?? LoomRasterSpace.sRGB) { context in
-                            context.draw(source, in: bounds)
-                            filter.apply(toNative: context)
-                        } ?? source
+                        var drawing = LoomPictureDrawing(size: bounds.size, space: source.drawingSpace)
+                        drawing.draw(source, in: bounds)
+                        image = drawing.image(adjusting: filter.applyBGRA) ?? source
                     }
                     guard let image, !tiny else { return .single((image, animated)) }
                     return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }

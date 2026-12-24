@@ -157,8 +157,8 @@ widget-sandbox's tests and tools link to compare the engines. twidget's in-proce
 ## 4. Build the app
 
 Open `Telegram-Mac.xcworkspace` in Xcode, not `Telegram.xcodeproj`. The workspace also
-contains the `CodeSyntax` and `Sparkle` projects that the app links,
-and a bare `Telegram.xcodeproj` build cannot find them.
+contains the `Sparkle` project that the app links, and a bare `Telegram.xcodeproj`
+build cannot find it.
 
 Schemes:
 
@@ -390,7 +390,7 @@ cd packages/LoomNative && swift build
 - **`duplicate symbol '_rust_eh_personality'`**: tlottie was built with a different Rust
   toolchain than the engines. Delete `core-xprojects/tlottie/build` and rerun
   `sh core-xprojects/tlottie/build.sh`.
-- **CodeSyntax or Sparkle not found**: you opened `Telegram.xcodeproj`. Open the
+- **Sparkle not found**: you opened `Telegram.xcodeproj`. Open the
   workspace instead.
 - **"The macOS deployment target 'MACOSX_DEPLOYMENT_TARGET' is set to 10.13, but the range
   of supported deployment target versions is 12.0 to 27.0.x"**: you are building with

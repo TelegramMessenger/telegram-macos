@@ -3,7 +3,7 @@ import Strings
 import Foundation
 import FoundationUtils
 import HostedRows
-import LoomAppKit; import Colors
+import Colors
 import FeatureNavigation
 import InputDataUI
 import PlatformServices
@@ -262,7 +262,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         let signal = context.engine.profilePeerView(peerId) |> take(1) |> mapToSignal { view -> Signal<Bool, NoError> in
             let mainPeer = peerViewMainPeer(view)
             let isCreatorDelete = isEditing && mainPeer?.groupAccess.isCreator == true
-            return PeerInfoUIHooks.shared.removeChatInteractively(context, peerId, mainPeer?.id, isCreatorDelete, isCreatorDelete)
+            return removeChatInteractively(context: context, peerId: peerId, deleteGroup: isCreatorDelete, forceRemoveGlobally: isCreatorDelete)
         } |> deliverOnMainQueue
         deleteDisposable.set(signal.start(next: { [weak self] result in
             guard result else { return }
@@ -377,7 +377,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private let initialFrame: NSRect
     private var frame: NSRect { page?.bounds ?? initialFrame }
     private var bounds: NSRect { frame.size.bounds }
-    var window: Window? { page?.window }
+    var window: PlatformWindow? { page?.window }
     private var barSlots = NavigationBarSlots()
 
     static var navigationHeight: CGFloat { ContainerLayout.metric("bar") }
@@ -629,7 +629,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
     let context: Context
     public private(set) weak var page: LoomScreenController?
     let surface: PeerInfoView<Context>
-    private var window: Window? { page?.window }
+    private var window: HandlerWindow? { page?.window }
     private var bounds: NSRect { page?.bounds ?? .zero }
     var navigationController: LoomNavigationHost? { sidebarClose == nil ? page?.navigationController : page?.navigationController?.navigationController }
     private var analyticsContext: AnalyticsContext?
@@ -988,8 +988,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         mediaController?.library.setProfileActive(true)
         isAnalyticsVisible = true
         let submit: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in self?.returnKeyAction() ?? .rejected }
-        window?.set(handler: submit, with: self, for: .Return, priority: .high)
-        window?.set(handler: submit, with: self, for: .Return, priority: .high, modifierFlags: [.command])
+        window?.set(.Return, nil, with: self, priority: .high, submit)
+        window?.set(.Return, [.command], with: self, priority: .high, submit)
 
         if isBirthdayPlayable {
             let birthday = peerView.with { ($0?.cachedData as? CachedUserData)?.birthday }

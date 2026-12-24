@@ -2,6 +2,7 @@ import PlatformServices
 import XCTest
 import AppKit
 @testable import InputView
+@testable import ChatInputText
 
 class InputMarkedPredictionReplaceTests: XCTestCase {
     private let typed = "Hello, how are you doing today? I wanted to ask you about the wor"

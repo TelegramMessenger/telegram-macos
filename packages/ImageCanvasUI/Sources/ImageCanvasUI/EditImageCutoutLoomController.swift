@@ -4,18 +4,18 @@ import LoomCore
 import TelegramContext
 import LoomUI
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import OnDeviceSpeech
 
 @available(macOS 14.0, *)
 public final class ImageCutout: LoomScreenLibrary {
     private struct Previews {
-        let plain: CGImage
-        let outlined: CGImage
+        let plain: LoomPixelImage
+        let outlined: LoomPixelImage
         let rect: CGRect
         let id = UUID().uuidString
 
-        func image(named name: String) -> CGImage? {
+        func image(named name: String) -> LoomPixelImage? {
             switch name {
             case "cutout:plain:\(id)": return plain
             case "cutout:outlined:\(id)": return outlined
@@ -23,7 +23,7 @@ public final class ImageCutout: LoomScreenLibrary {
             }
         }
 
-        private func dimensions(_ image: CGImage) -> Value {
+        private func dimensions(_ image: LoomPixelImage) -> Value {
             .record(["width": .int(image.width), "height": .int(image.height)])
         }
 
@@ -41,17 +41,17 @@ public final class ImageCutout: LoomScreenLibrary {
     public var doneMenu: ((URL, CGSize, @escaping () -> Void) -> [ContextMenuItem])?
     public var presented, cancelled, failed: (() -> Void)?
     public var prepared: ((Bool) -> Void)?
-    private let photo: CGImage
+    private let photo: LoomPixelImage
     private let completion: (URL, CGSize) -> Void
     private var previews: Previews?
     private let recognition = MetaDisposable()
     private var subject: TextRecognizing.Subject?
     private var export: UUID?
     private weak var screen: LoomScreenController?
-    private weak var window: Window?
-    private weak var keyWindow: Window?
+    private weak var window: HandlerWindow?
+    private weak var keyWindow: HandlerWindow?
 
-    public init(_ photo: CGImage, window: Window, completion: @escaping (URL, CGSize) -> Void) {
+    public init(_ photo: LoomPixelImage, window: HandlerWindow, completion: @escaping (URL, CGSize) -> Void) {
         (self.photo, self.window, self.completion) = (photo, window, completion)
     }
 
@@ -108,13 +108,13 @@ public final class ImageCutout: LoomScreenLibrary {
         LoomMenuHost.present(items, event: event, for: anchor)
     }
 
-    private func installUndoKey(in window: Window?) {
+    private func installUndoKey(in window: HandlerWindow?) {
         guard let window, keyWindow == nil else { return }
         keyWindow = window
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(.Z, [.command], with: self, priority: .modal) { [weak self] _ in
             _ = self?.screen?.handle("undo")
             return .invoked
-        }, with: self, for: .Z, priority: .modal, modifierFlags: [.command])
+        }
     }
 
     private func stop() {

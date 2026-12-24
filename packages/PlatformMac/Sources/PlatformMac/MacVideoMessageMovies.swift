@@ -2,22 +2,16 @@ import AVFoundation
 import PlatformServices
 
 final class MacVideoMessageMovies: PlatformVideoMessageMovies {
-    func audioSettings(bitrate: Int32) -> [String: Any] {
-        var layout = AudioChannelLayout()
-        layout.mChannelLayoutTag = kAudioChannelLayoutTag_Mono
-        return [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100,
-            AVEncoderBitRateKey: Int(bitrate) * 1000, AVNumberOfChannelsKey: 1,
-            AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
-        ]
+    static func audioSettings(kilobits: Int) -> [String: Any] {
+        [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVEncoderBitRateKey: kilobits * 1000, AVNumberOfChannelsKey: 1]
     }
 
-    func videoSettings(bitrate: Int32) -> [String: Any] {
+    static func videoSettings(kilobits: Int) -> [String: Any] {
         let side = (UserDefaults.standard.object(forKey: "videoMessageSide") as? NSNumber)?.intValue ?? 300
         return [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: Int(bitrate) * 1000,
+                AVVideoAverageBitRateKey: kilobits * 1000,
                 AVVideoCleanApertureKey: [
                     AVVideoCleanApertureWidthKey: side, AVVideoCleanApertureHeightKey: side,
                     AVVideoCleanApertureHorizontalOffsetKey: 10, AVVideoCleanApertureVerticalOffsetKey: 10
@@ -29,14 +23,60 @@ final class MacVideoMessageMovies: PlatformVideoMessageMovies {
         ]
     }
 
-    func writer(url: URL, callbackQueue: DispatchQueue, notify: @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageWriter {
-        MacVideoMessageWriter(url: url) { event in callbackQueue.async { notify(event) } }
+    func capture(videoKilobits: Int, audioKilobits: Int, on queue: DispatchQueue, decoration: @escaping () -> PlatformVideoMessageDecoration?, notify: @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageCapture {
+        MacVideoMessageCapture(source: MacVideoMessageCamera(queue: queue), settings: (Self.videoSettings(kilobits: videoKilobits), Self.audioSettings(kilobits: audioKilobits)), queue: queue, decoration: decoration, notify: notify)
+    }
+
+    static func duration(of asset: AVAsset) -> Double? {
+        guard let range = asset.tracks(withMediaType: .video).first?.timeRange, range.isValid, range.start.isNumeric, range.duration.isNumeric, range.duration > .zero else { return nil }
+        let seconds = asset.duration.seconds
+        return seconds.isFinite && seconds > 0 ? seconds : nil
+    }
+
+    func join(_ paths: [String], range: Range<Double>?, to path: String, completion: @escaping (Double?) -> Void) -> PlatformObservation {
+        let output = URL(fileURLWithPath: path)
+        guard let movie = Self.movie(paths), let session = AVAssetExportSession(asset: movie, presetName: AVAssetExportPresetPassthrough), session.supportedFileTypes.contains(.mp4) else {
+            completion(nil)
+            return PlatformBlockObservation {}
+        }
+        if let range {
+            let scale = max(60000, movie.duration.timescale)
+            let start = CMTime(seconds: range.lowerBound, preferredTimescale: scale), end = min(CMTime(seconds: range.upperBound, preferredTimescale: scale), movie.duration)
+            guard start.isNumeric, end.isNumeric, start >= .zero, end > start else {
+                completion(nil)
+                return PlatformBlockObservation {}
+            }
+            session.timeRange = CMTimeRange(start: start, end: end)
+        }
+        (session.outputURL, session.outputFileType, session.shouldOptimizeForNetworkUse) = (output, .mp4, true)
+        session.exportAsynchronously {
+            let seconds = session.status == .completed ? Self.duration(of: AVURLAsset(url: output)) : nil
+            if seconds == nil { try? FileManager.default.removeItem(at: output) }
+            completion(seconds)
+        }
+        return PlatformBlockObservation(session.cancelExport)
+    }
+
+    private static func movie(_ paths: [String]) -> AVAsset? {
+        let assets = paths.map { AVURLAsset(url: URL(fileURLWithPath: $0)) }
+        guard assets.count != 1 else { return duration(of: assets[0]).map { _ in assets[0] } }
+        let movie = AVMutableComposition()
+        for asset in assets {
+            guard duration(of: asset) != nil, let video = asset.tracks(withMediaType: .video).first,
+                  (try? movie.insertTimeRange(video.timeRange, of: asset, at: movie.duration)) != nil else { return nil }
+        }
+        return duration(of: movie).map { _ in movie }
     }
 }
 
-final class MacVideoMessageWriter: PlatformVideoMessageWriter {
+final class MacVideoMessageWriter {
+    enum Event {
+        case prepared, finished
+        case failed(Error?)
+    }
+
     private let url: URL
-    private let notify: (PlatformVideoMessageEvent) -> Void
+    private let notify: (Event) -> Void
     let queue = DispatchQueue(label: "org.telegram.movierecorder.writing", autoreleaseFrequency: .workItem)
     private let lock = NSLock()
     private var recording = false
@@ -46,35 +86,29 @@ final class MacVideoMessageWriter: PlatformVideoMessageWriter {
     private var audio: AVAssetWriterInput?
     private var start: CMTime?
 
-    init(url: URL, notify: @escaping (PlatformVideoMessageEvent) -> Void) {
+    init(url: URL, notify: @escaping (Event) -> Void) {
         self.url = url
         self.notify = notify
     }
 
     var duration: TimeInterval { lock.withLock { elapsed } }
 
-    func prepare(videoFormat: AnyObject?, transform: Any, videoSettings: [String: Any]?, audioFormat: AnyObject?, audioSettings: [String: Any]?) {
+    func prepare(videoFormat: CMFormatDescription, videoSettings: [String: Any], audioFormat: CMFormatDescription, audioSettings: [String: Any]) {
         queue.async {
             try? FileManager.default.removeItem(at: self.url)
             do {
                 let writer = try AVAssetWriter(outputURL: self.url, fileType: .mp4)
                 self.writer = writer
-                func add(_ type: AVMediaType, _ format: AnyObject, _ settings: [String: Any]?) -> AVAssetWriterInput? {
+                func add(_ type: AVMediaType, _ format: CMFormatDescription, _ settings: [String: Any]) -> AVAssetWriterInput? {
                     guard writer.canApply(outputSettings: settings, forMediaType: type) else { return nil }
-                    let input = AVAssetWriterInput(mediaType: type, outputSettings: settings, sourceFormatHint: (format as! CMFormatDescription))
+                    let input = AVAssetWriterInput(mediaType: type, outputSettings: settings, sourceFormatHint: format)
                     input.expectsMediaDataInRealTime = true
-                    if type == .video { input.transform = transform as! CGAffineTransform }
                     guard writer.canAdd(input) else { return nil }
                     writer.add(input)
                     return input
                 }
-                guard let videoFormat, let video = add(.video, videoFormat, videoSettings) else { return self.fail(writer.error) }
-                self.video = video
-                if let audioFormat {
-                    guard let audio = add(.audio, audioFormat, audioSettings) else { return self.fail(writer.error) }
-                    self.audio = audio
-                }
-                guard writer.startWriting() else { return self.fail(writer.error) }
+                guard let video = add(.video, videoFormat, videoSettings), let audio = add(.audio, audioFormat, audioSettings), writer.startWriting() else { return self.fail(writer.error) }
+                (self.video, self.audio) = (video, audio)
                 self.lock.withLock { self.recording = true }
                 self.notify(.prepared)
             } catch {
@@ -83,14 +117,13 @@ final class MacVideoMessageWriter: PlatformVideoMessageWriter {
         }
     }
 
-    func append(pixelBuffer: AnyObject, presentationTime: Any) {
+    func append(_ picture: CVPixelBuffer, at time: CMTime) {
         guard lock.withLock({ recording }) else { return }
         queue.async {
             guard let writer = self.writer, let video = self.video, let format = video.sourceFormatHint else { return }
-            let time = presentationTime as! CMTime
             var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: time, decodeTimeStamp: .invalid)
             var sample: CMSampleBuffer?
-            CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer as! CVPixelBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample)
+            CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: picture, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample)
             guard let sample else { return }
             if self.start == nil {
                 writer.startSession(atSourceTime: time)
@@ -100,11 +133,10 @@ final class MacVideoMessageWriter: PlatformVideoMessageWriter {
         }
     }
 
-    func append(audio: AnyObject) {
+    func append(audio sample: CMSampleBuffer) {
         guard let start = lock.withLock({ recording ? self.start : nil }) else { return }
         queue.async {
             guard let writer = self.writer, let input = self.audio else { return }
-            let sample = audio as! CMSampleBuffer
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             let duration = CMSampleBufferGetDuration(sample)
             let end = duration.value > 0 ? time + duration : time
@@ -129,6 +161,14 @@ final class MacVideoMessageWriter: PlatformVideoMessageWriter {
                     }
                 }
             }
+        }
+    }
+
+    func cancel() {
+        queue.async {
+            guard let writer = self.writer else { return }
+            self.clear()
+            if writer.status == .writing { writer.cancelWriting() }
         }
     }
 

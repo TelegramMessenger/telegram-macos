@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
+@_exported import PeerMediaPaging
 import Foundation
 import InputDataUI
 import LoomCore
@@ -8,7 +9,7 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -215,7 +216,7 @@ final class PeerMediaChatRowsDriver {
     private let config: Config
     private let location = Promise<ChatHistoryLocation>()
     private let locationContext = Atomic<ChatLocationContextHolder?>(value: nil)
-    private let directorySubscription = LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1 ? MetaDisposable() : nil
+    private let subscription = MetaDisposable()
     private var pollRequests: [MessageId: MetaDisposable] = [:]
     private var untrackedCloseRequests: [MessageId: Disposable] = [:]
 
@@ -257,7 +258,7 @@ final class PeerMediaChatRowsDriver {
     }
 
     deinit {
-        directorySubscription?.dispose()
+        subscription.dispose()
         for request in pollRequests.values { request.dispose() }
         for request in untrackedCloseRequests.values { request.dispose() }
         rows.clean()
@@ -308,7 +309,7 @@ final class PeerMediaChatRowsDriver {
             if !self.restoringScroll, y < previousY, y <= height { send(config.scrollTopEvent, []) }
         }
 
-        let window = (historyView?.window as? Window) ?? context.window
+        let window = (historyView?.window as? PlatformWindow) ?? context.hostWindow
         rows.attach(
             window: window,
             vote: { [weak self] id, options, submit in
@@ -326,7 +327,7 @@ final class PeerMediaChatRowsDriver {
         )
 
         let disposables = DisposableSet()
-        directorySubscription?.set(disposables)
+        subscription.set(disposables)
         if let subscribeExtra {
             subscribeExtra(disposables)
         } else {

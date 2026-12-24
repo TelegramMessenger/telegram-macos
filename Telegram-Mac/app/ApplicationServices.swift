@@ -1,12 +1,10 @@
-import AppKit
 import ApiCredentials
 import ChatListUI
 import ColorPalette
-import InAppSettings
 import InputDataUI
 import NetworkPrimitives
 import LoomUI
-import ObjcUtils
+import Foundation
 import Postbox
 import SettingsUI
 import SwiftSignalKit
@@ -14,7 +12,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils; import PlatformServices
 import ThemeSettings
 
 final class ApplicationServices {
@@ -23,9 +21,9 @@ final class ApplicationServices {
     private let appearance = ValuePromise(true)
     private weak var app: AppDelegate?
 
-    init(_ app: AppDelegate) {
+    init(_ app: AppDelegate, setInterfaceScale: @escaping (Int) -> Void) {
         self.app = app
-        subscriptions.add((FastSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: LoomWindowScale.shared.setPercent))
+        subscriptions.add((FastSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: setInterfaceScale))
     }
 
     func stop() {
@@ -48,7 +46,7 @@ final class ApplicationServices {
     }
 
     func observeAppearance(accountManager: AccountManager<TelegramAccountManagerTypes>, launchTheme: LaunchThemeSettings,
-                           localization: LaunchLocalization, rootPath: String, window: Window) {
+                           localization: LaunchLocalization, rootPath: String, window: PlatformWindow & PlatformAppearanceWindow) {
         let themeSettings = launchTheme.settings, launch = TelegramSkins.shared.resolve(launchTheme.settings)
         LoomSkinHost.unskinned = launch.skinned ? skinBaseColors(themeSettings.palette) : nil
         let backingProperties = ValuePromise<CGFloat>(System.backingScale, ignoreRepeated: true)
@@ -78,7 +76,7 @@ final class ApplicationServices {
             let assets = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
             if switching, applied == assets, theme.isEqual(next) { return }
             applied = assets
-            func apply(_ target: Window) { telegramUpdateTheme(next, window: target, animated: animated, chatStyleChanged: !switching && chat) }
+            func apply(_ target: PlatformAppearanceWindow) { telegramUpdateTheme(next, window: target, animated: animated, chatStyleChanged: !switching && chat) }
             let commit = {
                 if app.currentApplicationContext == nil { return apply(window) }
                 app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
@@ -116,7 +114,7 @@ final class ApplicationServices {
                 }
             }
         }
-        observe(.default, NSWindow.didChangeBackingPropertiesNotification, object: window) {
+        observe(.default, Platform.current.application.notification(.windowDidChangeBacking), object: window) {
             System.updateScaleFactor(window.backingScaleFactor)
             backingProperties.set(System.backingScale)
         }
@@ -131,7 +129,7 @@ final class ApplicationServices {
                 case let .sunrise(latitude, longitude, _):
                     let now = Date()
                     let timeZone = TimeZone.current
-                    if let sun = EDSunriseSet(date: now, timezone: timeZone, latitude: latitude, longitude: longitude) {
+                    if let sun = SunTimes(date: now, timeZone: timeZone, latitude: latitude, longitude: longitude) {
                         isDark = isSolarNight(at: now, sunrise: sun.sunrise, sunset: sun.sunset, timeZone: timeZone)
                     } else {
                         isDark = false
@@ -240,7 +238,9 @@ final class ApplicationServices {
         }))
     }
 
-    func observeSystemAppearance(_ sharedContext: SharedAccountContext, window: Window) {
+    func appearanceChanged() { appearance.set(true) }
+
+    func observeSystemAppearance(_ sharedContext: SharedAccountContext) {
         let appearance = self.appearance
         let observation = Platform.current.application.observeAppearance {
             delay(0.1, closure: {
@@ -249,7 +249,6 @@ final class ApplicationServices {
             })
         }
         subscriptions.add(ActionDisposable { observation.cancel() })
-        (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { appearance.set(true) }
     }
 
     func observePresence(_ application: SharedApplicationContext, update: @escaping () -> Void) {

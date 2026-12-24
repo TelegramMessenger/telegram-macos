@@ -1,5 +1,6 @@
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class ComposerCodeBlockTests: XCTestCase {
     private struct Entity: Equatable {

@@ -13,7 +13,7 @@ import LottiePlayer
 import TelegramTheme
 import OnDeviceSpeech
 import PhotoEditing
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 
 private protocol EditImageCanvasLoomNamed: RawRepresentable where RawValue == Int {
     static var loomNames: [String] { get }
@@ -79,10 +79,10 @@ private func parseCanvasHexColor(_ hex: String) -> EditImageCanvasColor? {
 private final class EditImageCanvasImageCache {
     static let shared = EditImageCanvasImageCache()
 
-    private var snapshots: [String: CGImage] = [:]
+    private var snapshots: [String: LoomPixelImage] = [:]
     private var snapshotGeneration = 0
 
-    func register(snapshot: CGImage) -> String {
+    func register(snapshot: LoomPixelImage) -> String {
         snapshotGeneration += 1
         let name = "canvas:snapshot:\(snapshotGeneration)"
         snapshots[name] = snapshot
@@ -93,13 +93,13 @@ private final class EditImageCanvasImageCache {
         snapshots.removeValue(forKey: name)
     }
 
-    func image(named name: String) -> CGImage? {
+    func image(named name: String) -> LoomPixelImage? {
         snapshots[name]
     }
 }
 
 final class EditImageCanvasSession: LoomScreenLibrary {
-    let image: CGImage
+    let image: LoomPixelImage
     let canvas: EditImageCanvasArea
     let options: EditImageCanvasOptions
     private let context: (any AccountContextProtocol)?
@@ -143,7 +143,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private var isStickerDragCancelled = false
 
     private weak var loomView: LoomView?
-    private weak var attachedWindow: Window?
+    private weak var attachedWindow: HandlerWindow?
 
     var stateUpdater: ((Value) -> Void)?
     private var viewportSize: CGSize
@@ -165,7 +165,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }()
 
     init(
-        image: CGImage,
+        image: LoomPixelImage,
         actions: [EditImageDrawTouch],
         entities: [EditImageCanvasEntity],
         context: (any AccountContextProtocol)?,
@@ -377,7 +377,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         return false
     }
 
-    func attachWindow(_ window: Window?) {
+    func attachWindow(_ window: HandlerWindow?) {
         if attachedWindow === window { return }
         detachWindowHandlers()
         attachedWindow = window
@@ -385,11 +385,11 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
         func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
-                window.set(handler: { [weak self] _ in
+                window.set(key, modifiers, with: self, priority: .modal) { [weak self] _ in
                     guard let self, self.currentWindow?.hasTextResponder != true, canHandle() else { return .invokeNext }
                     guard let loomView = self.loomView else { return .invoked }
                     return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
-                }, with: self, for: key, priority: .modal, modifierFlags: modifiers)
+                }
             }
         }
         bind([.Z], modifiers: [.command], shortcut: "undo")
@@ -406,8 +406,8 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         attachedWindow = nil
     }
 
-    private var currentWindow: Window? {
-        attachedWindow ?? (canvas.window as? Window) ?? (loomView?.window as? Window) ?? context?.window
+    private var currentWindow: HandlerWindow? {
+        attachedWindow ?? (canvas.window as? HandlerWindow) ?? (loomView?.window as? HandlerWindow) ?? context?.window
     }
 
     private var hasChanges: Bool {
@@ -849,7 +849,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         })
     }
 
-    func addSticker(_ image: CGImage, fileId: Int64? = nil, animation: EditImageCanvasStickerAnimation? = nil, position: CGPoint? = nil) {
+    func addSticker(_ image: LoomPixelImage, fileId: Int64? = nil, animation: EditImageCanvasStickerAnimation? = nil, position: CGPoint? = nil) {
         let reference = self.image.size
         let baseSize = image.size.aspectFitted(EditImageCanvasReaction.size(in: reference))
         let sticker = EditImageCanvasEntity.Sticker(image: image, baseSize: baseSize, fileId: fileId, animation: animation)
@@ -871,14 +871,14 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private func updateStickerDrag(_ drag: EditImageCanvasStickerDrag) {
         switch drag {
         case let .moved(image, point):
-            guard !isStickerDragCancelled, let contentView = currentWindow?.contentView else { return }
+            guard !isStickerDragCancelled, let content = currentWindow?.contentHost else { return }
             let view: LoomPresentationHost
             if let current = stickerDragView {
                 view = current
             } else {
                 view = LoomPresentationHost(frame: .zero)
                 view.layer?.masksToBounds = true
-                contentView.addSubview(view)
+                content.attachSlot(view, below: nil)
                 stickerDragView = view
             }
             if let image = image, stickerDragPlayer == nil, stickerDragAnimator == nil {
@@ -887,7 +887,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             }
             let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
             let size = (stickerDragImageSize ?? CGSize(width: side, height: side)).aspectFitted(CGSize(width: side, height: side))
-            let location = contentView.convert(point, from: nil)
+            let location = content.point(point, fromHost: nil)
             view.frame = CGRect(x: location.x - size.width / 2.0, y: location.y - size.height / 2.0, width: size.width, height: size.height)
             view.layer?.opacity = stickerDropPosition(point) != nil ? 1.0 : 0.5
         case let .preview(pick):
@@ -1205,7 +1205,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private func cutOutEntity(_ id: Int64) {
         guard let entity = state.entity(id), case let .sticker(sticker) = entity.content else { return }
         let signal = TextRecognizing.liftSubject(sticker.image, at: nil)
-            |> map { subject -> CGImage? in
+            |> map { subject -> LoomPixelImage? in
                 subject.flatMap { editImageCanvasCutoutImage(PlatformImage($0.image), in: $0.rect)?.cgImage }
             }
             |> deliverOnMainQueue
@@ -1274,7 +1274,7 @@ enum EditImageCanvasLoomLibrary {
         base.derived {
             var context = base.refresh()
             context.theme.colors["accent"] = nightAccentPalette.accent.cgColor
-            context.theme.colors["background"] = CGColor.clear
+            context.theme.colors["background"] = LoomColor.clear
             let fallback = context.theme.images
             context.theme.images = { name in
                 if let image = EditImageCanvasImageCache.shared.image(named: name) {
@@ -1287,7 +1287,7 @@ enum EditImageCanvasLoomLibrary {
     }
 }
 
-public func makeImageCanvas(_ image: CGImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
+public func makeImageCanvas(_ image: LoomPixelImage, context: (any AccountContextProtocol)?, actions: [EditImageDrawTouch], entities: [EditImageCanvasEntity], options: EditImageCanvasOptions, closed: @escaping () -> Void = {}, onResult: ((Value) -> Void)? = nil, updated: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void) -> LoomPresentable? {
     makeMediaEditor("media.image_canvas", context: context, state: ["alone": .bool(options.alone), "embedded": .bool(options.embeddedInStory)],
         host: EditImageCanvasSession(image: image, actions: actions, entities: entities, context: context, updatedImage: updated, closeHandler: closed, options: options),
         analytics: options.analyticsContext, onResult: onResult)

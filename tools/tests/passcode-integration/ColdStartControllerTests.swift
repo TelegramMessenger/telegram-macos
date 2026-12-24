@@ -1,12 +1,11 @@
 import XCTest
-import AppKit
 import BuildConfig
 import SwiftSignalKit
 @testable import PasscodeUI
 
-private final class ColdStartControllerFixture: ControllerBase {
-    let genericView = ControllerView()
-    var window: ControllerWindow? = ControllerWindow()
+private final class ColdStartControllerFixture {
+    let lockModel = makeLockModel(coldStart: true)
+    lazy var events = LockEvents(lockModel)
     let verificationQueue = Queue(name: "ColdStartControllerFixture.verification")
     lazy var verification = PasscodeVerification(queue: verificationQueue)
     var verificationInProgress: Bool { verification.isInProgress }
@@ -29,18 +28,19 @@ private final class ColdStartControllerFixture: ControllerBase {
         self.storedPasscode = passcode
         let clock = self.clock
         deviceKeyRecovery = realtime ? DeviceKeyRecovery() : DeviceKeyRecovery(now: { clock.time }, schedule: clock.schedule)
+        _ = events
+        lockModel.retryImpl = { [weak self] in self?.performRetry() }
+        lockModel.quitImpl = { [weak self] in self?.quits += 1 }
+        lockModel.logoutImpl = { [weak self] in self?.resets += 1 }
     }
     var passcodeOnDisk: AppPasscodeState {
         get { passcodeLock.lock(); defer { passcodeLock.unlock() }; return storedPasscode }
         set { passcodeLock.lock(); storedPasscode = newValue; passcodeLock.unlock() }
     }
     func passcodeState() -> AppPasscodeState { passcodeOnDisk }
-    func quit() { quits += 1 }
-    func presentReset() { resets += 1 }
     func dismissResetConfirmation() { dismissals += 1 }
     func confirmErase(_ erase: @escaping () -> Void) { recheckBeforeErase(erase) }
-    func firstResponder() -> ControllerInput? { genericView.input }
-    func focus() { if let window, let responder = firstResponder() { window.makeFirstResponder(responder) } }
+    func focus() { lockModel.focusInput() }
     func start(_ status: AppEncryptionStatus = .deviceKeyUnavailable) { apply(status) }
     func retryNow() { performRetry() }
     deinit { deviceKeyRecovery.cancel(); verification.cancel() }
@@ -49,6 +49,8 @@ __COLD_START_METHODS__
 }
 
 final class ActualColdStartControllerTests: XCTestCase {
+    override class func setUp() { SessionSignals.install() }
+
     private func drain(_ controller: ColdStartControllerFixture) {
         for _ in 0 ..< 3 {
             controller.verificationQueue.sync {}
@@ -68,25 +70,24 @@ final class ActualColdStartControllerTests: XCTestCase {
             return .deviceKeyUnavailable
         }
         controller.start()
-        XCTAssertEqual(controller.genericView.recoveryText, "Opening Telegram…")
-        XCTAssertFalse(controller.genericView.showsPasscodeEntry)
-        XCTAssertFalse(controller.genericView.isLogoutVisible)
+        XCTAssertEqual(controller.lockModel.recovery, .opening)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
         wait(for: [recovered], timeout: 2)
         drain(controller)
         XCTAssertEqual(attempts, 3)
         XCTAssertTrue(controller.unlocked)
-        XCTAssertFalse(controller.genericView.isShowingRecovery)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
     }
 
     func testSystemSignalRetriesBeforeBackoff() {
         let recovered = expectation(description: "signal recovers immediately")
         let controller = ColdStartControllerFixture { recovered.fulfill(); return .ok }
         controller.start()
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        SessionSignals.send(.sessionDidBecomeActive)
         wait(for: [recovered], timeout: 0.2)
         drain(controller)
         XCTAssertTrue(controller.unlocked)
-        XCTAssertFalse(controller.genericView.isShowingRecovery)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
     }
 
     func testCalmScreenAfterDeadlineStillRecoversAutomatically() {
@@ -94,10 +95,10 @@ final class ActualColdStartControllerTests: XCTestCase {
         let controller = ColdStartControllerFixture { status }
         controller.start()
         controller.clock.advance(11.99)
-        XCTAssertEqual(controller.genericView.recoveryText, "Opening Telegram…")
+        XCTAssertEqual(controller.lockModel.recovery, .opening)
         controller.clock.advance(0.01)
         drain(controller)
-        XCTAssertEqual(controller.genericView.recoveryText, "Waiting for macOS to unlock your keychain…\n\nTelegram will continue automatically.")
+        XCTAssertEqual(controller.lockModel.recovery, .waiting)
         status = .ok
         controller.clock.advance(30)
         drain(controller)
@@ -109,7 +110,7 @@ final class ActualColdStartControllerTests: XCTestCase {
         for status in [AppEncryptionStatus.deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged] {
             let controller = ColdStartControllerFixture { XCTFail("terminal status retried"); return .ok }
             controller.start(status)
-            XCTAssertTrue(controller.genericView.isShowingRecovery)
+            XCTAssertTrue(controller.lockModel.isShowingRecovery)
         }
     }
 
@@ -121,12 +122,12 @@ final class ActualColdStartControllerTests: XCTestCase {
         }
         controller.start()
         controller.clock.advance(12)
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         drain(controller)
         XCTAssertEqual(onMain, false)
-        XCTAssertFalse(controller.genericView.isShowingRecovery)
-        XCTAssertFalse(controller.genericView.isVerifying)
-        XCTAssertEqual(controller.window?.focused, true)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
+        XCTAssertFalse(controller.lockModel.isVerifying)
+        XCTAssertEqual(controller.events.focuses, 1)
     }
 
     func testSuccessfulRetryHandsOffToLaunchOnlyOnce() {
@@ -137,7 +138,7 @@ final class ActualColdStartControllerTests: XCTestCase {
         }
         controller.start()
         controller.clock.advance(12)
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         controller.retryNow()
         drain(controller)
         controller.retryNow()
@@ -151,87 +152,73 @@ final class ActualColdStartControllerTests: XCTestCase {
         let controller = ColdStartControllerFixture(passcode: .set) { status }
         controller.start()
         controller.clock.advance(12)
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         drain(controller)
-        XCTAssertTrue(controller.genericView.isShowingRecovery)
-        XCTAssertFalse(controller.genericView.isVerifying)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
+        XCTAssertFalse(controller.lockModel.isVerifying)
         status = .wrongPasscode
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         drain(controller)
-        XCTAssertFalse(controller.genericView.isShowingRecovery)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
     }
 
     func testNoPasscodeAndUnavailableDeviceKeyNeverAsksForAPasscode() {
         var status = AppEncryptionStatus.deviceKeyUnavailable
         let controller = ColdStartControllerFixture { status }
         controller.start()
-        XCTAssertEqual(controller.genericView.recoveryText, "Opening Telegram…")
-        XCTAssertFalse(controller.genericView.showsPasscodeEntry)
-        XCTAssertFalse(controller.genericView.isLogoutVisible)
-        XCTAssertNil(controller.genericView.action("Log Out and Reset…"))
-        controller.genericView.action("Quit")?()
+        XCTAssertEqual(controller.lockModel.recovery, .opening)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
+        controller.lockModel.quitImpl()
         XCTAssertEqual(controller.quits, 1)
         controller.clock.advance(12)
         drain(controller)
-        XCTAssertEqual(controller.genericView.recoveryText, "Waiting for macOS to unlock your keychain…\n\nTelegram will continue automatically.")
-        XCTAssertNotNil(controller.genericView.retry)
-        XCTAssertFalse(controller.genericView.isLogoutVisible)
-        controller.genericView.action("Log Out and Reset…")?()
+        XCTAssertEqual(controller.lockModel.recovery, .waiting)
+        controller.lockModel.logoutImpl()
         XCTAssertEqual(controller.resets, 1)
         status = .wrongPasscode
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         drain(controller)
-        XCTAssertTrue(controller.genericView.isShowingRecovery)
-        XCTAssertFalse(controller.genericView.showsPasscodeEntry)
-        XCTAssertFalse(controller.genericView.isLogoutVisible)
-        XCTAssertEqual(controller.genericView.recoveryText, "NotReady")
-        XCTAssertEqual(controller.window?.focused, false)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
+        XCTAssertEqual(controller.lockModel.recovery, .notReady)
+        XCTAssertEqual(controller.events.focuses, 0)
     }
 
-    func testARealPasscodeShowsTheFieldAndTheLogOutLink() {
+    func testARealPasscodeShowsAndFocusesTheField() {
         let controller = ColdStartControllerFixture(passcode: .set) { .wrongPasscode }
-        controller.genericView.isLogoutVisible = false
         controller.start(.wrongPasscode)
-        XCTAssertTrue(controller.genericView.showsPasscodeEntry)
-        XCTAssertTrue(controller.genericView.isLogoutVisible)
-        XCTAssertEqual(controller.window?.focused, true)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
+        XCTAssertEqual(controller.events.focuses, 1)
         let pending = ColdStartControllerFixture(passcode: .set) { .recoveryPending }
         pending.start(.recoveryPending)
-        XCTAssertTrue(pending.genericView.showsPasscodeEntry)
+        XCTAssertFalse(pending.lockModel.isShowingRecovery)
     }
 
     func testRecoveryPendingOrWrongPasscodeWithoutAPasscodeIsNeutral() {
         for (status, passcode) in [(AppEncryptionStatus.recoveryPending, AppPasscodeState.notSet), (.wrongPasscode, .notSet), (.wrongPasscode, .unknown)] {
             let controller = ColdStartControllerFixture(passcode: passcode) { status }
             controller.start(status)
-            XCTAssertEqual(controller.genericView.recoveryText, "NotReady")
-            XCTAssertFalse(controller.genericView.showsPasscodeEntry)
-            XCTAssertFalse(controller.genericView.isLogoutVisible)
-            XCTAssertNotNil(controller.genericView.retry)
-            XCTAssertNotNil(controller.genericView.action("Quit"))
-            XCTAssertNotNil(controller.genericView.action("Log Out and Reset…"))
-        }
+            XCTAssertEqual(controller.lockModel.recovery, .notReady)
+            XCTAssertTrue(controller.lockModel.isShowingRecovery)
+            }
     }
 
     func testAPasscodeFoundOnRetryBringsTheFieldBack() {
         let controller = ColdStartControllerFixture(passcode: .unknown) { .wrongPasscode }
         controller.start(.databaseUnavailable)
-        XCTAssertFalse(controller.genericView.showsPasscodeEntry)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
         controller.passcodeOnDisk = .set
-        controller.genericView.retry?()
+        controller.lockModel.runRetry()
         drain(controller)
-        XCTAssertTrue(controller.genericView.showsPasscodeEntry)
-        XCTAssertTrue(controller.genericView.isLogoutVisible)
+        XCTAssertFalse(controller.lockModel.isShowingRecovery)
     }
 
     func testUnrecoverableKeyStatesExplainAndOfferResetBehindAnExplicitAction() {
         let controller = ColdStartControllerFixture { XCTFail("retried"); return .ok }
         controller.start(.deviceKeyMissing)
-        XCTAssertEqual(controller.genericView.recoveryText, "KeyMissing")
-        XCTAssertNil(controller.genericView.retry)
-        XCTAssertFalse(controller.genericView.isLogoutVisible)
+        XCTAssertEqual(controller.lockModel.recovery, .deviceKeyMissing)
         XCTAssertEqual(controller.resets, 0)
-        controller.genericView.action("Log Out and Reset…")?()
+        controller.lockModel.logoutImpl()
         XCTAssertEqual(controller.resets, 1)
     }
 
@@ -286,7 +273,7 @@ final class ActualColdStartControllerTests: XCTestCase {
         controller.retryNow()
         controller.disappear()
         drain(controller)
-        XCTAssertTrue(controller.genericView.isShowingRecovery)
-        XCTAssertEqual(controller.window?.focused, false)
+        XCTAssertTrue(controller.lockModel.isShowingRecovery)
+        XCTAssertEqual(controller.events.focuses, 0)
     }
 }

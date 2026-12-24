@@ -9,11 +9,14 @@ import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
 import "./chat.header.part.groupcall.loom"
 
-func panelHeights(m) = mergeRecord([
-    "search": 40, "searchTags": 75, "report": 36, "reportStatus": 66, "paid": 40, "compact": 36, "manager": 40,
-    "pinned": m.pinnedPanelHeight ?? 40, "call": m.callPanelHeight ?? 40,
-    "requests": m.requestsPanelHeight ?? 36, "translate": m.translatePanelHeight ?? 36
-], m.panelInset == 0 ? ["stackedPin": m.pinnedPanelHeight ?? 40] : [:])
+func panelHeights(m) = [
+    "monoforum": 40, "search": 40, "removepaid": 40, "botmanager": 40,
+    "pinned": m.pinnedPanelHeight ?? 40, "groupcall": m.callPanelHeight ?? 40,
+    "pendingrequests": m.requestsPanelHeight ?? 36, "translate": m.translatePanelHeight ?? 36
+]
+func panelHeight(slot, part, width, m) = slot.kind == "botad" ? botAdLayout([...part, "width": width]).height :
+    slot.kind == "search" && (slot.tags ?? "") != "" ? 75 :
+    slot.kind == "actions" && part.kind == "report" && part.statusFileId != nil ? 66 : panelHeights(m)[slot.kind] ?? 36
 func panelContentHeight(kind) = kind == "pinned" || kind == "groupcall" || kind == "botmanager" || kind == "removepaid" ? 40 :
     kind == "translate" || kind == "pendingrequests" || kind == "promo" || kind == "requestchat" || kind == "restarttopic" ? 36 : nil
 func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((height - panelContentHeight(kind)) / 2)

@@ -1,5 +1,4 @@
-import TelegramContext; import Foundation; import LoomAppKit
-import TelegramCore
+import TelegramContext; import Foundation; import TelegramCore
 import TelegramUtils
 import SwiftSignalKit
 import Postbox
@@ -67,14 +66,7 @@ final class ChatListFolderDragSource {
     private(set) var revision = 0
     var verifiedSequence: Int?
     var presentation: ChatListFolderDragPresentation?
-    private(set) lazy var session = DragSession(owner: self, leavesApp: false, moved: { [weak self] point in
-        self?.presentation?.move(to: point)
-    }, ended: { [weak self] point, frame in
-        self?.isActive = false
-        self?.stopObserving()
-        if let frame { self?.presentation?.dragFrame = frame }
-        self?.presentation?.ended(at: point)
-    })
+    private var session: AnyObject?
 
     init(context: any AccountContextProtocol, peer: Peer, validSurface: @escaping () -> Bool) {
         self.context = context
@@ -85,6 +77,17 @@ final class ChatListFolderDragSource {
             self.membership = state
             self.revision += 1
         }))
+    }
+
+    func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect, presentation: ChatListFolderDragPresentation) {
+        session = view.dragToken(token, ChatListFolderDrop.pasteboardType, owner: self, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
+            self?.presentation?.move(to: point)
+        }, ended: { [weak self] point, frame in
+            self?.isActive = false
+            self?.stopObserving()
+            if let frame { self?.presentation?.dragFrame = frame }
+            self?.presentation?.ended(at: point)
+        })
     }
 
     func isEligible(for filter: ChatListFilter) -> Bool {
@@ -269,7 +272,7 @@ enum ChatListFolderDrag {
                 source.presentation = presentation
                 let pickup = ChatListFolderDragMotion.pickupFrame(anchor: frame, reduced: Platform.current.accessibility.reduceMotion)
                 presentation.lift()
-                source.session.begin(.token(source.token, ChatListFolderDrop.pasteboardType), from: loomView, event: event, frame: pickup, image: presentation.image, size: presentation.imageSize)
+                source.begin(from: loomView, event: event, frame: pickup, presentation: presentation)
                 return ChatListFolderLoomPointer.Session(cancel: { source.consume() }, isPresenting: { presentation.isPresenting })
             })
         }

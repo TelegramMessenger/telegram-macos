@@ -180,6 +180,15 @@ final class WindowsPasteboardTests: XCTestCase {
         }
     }
 
+    func testDisplayP3ImagesAreCopiedAsSRGBInBothFormats() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([70, 130, 196, 255, 36, 72, 108, 144]), colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: pixels))
+        XCTAssertTrue(pasteboard.copyImage(image))
+        let expected = PlatformPixels(premultipliedRGBA: Data([44, 132, 202, 255, 18, 73, 111, 144]))
+        XCTAssertEqual(transport.read(.png), PlatformPNG.encode(width: 2, height: 1, pixels: expected))
+        XCTAssertEqual(transport.read(.dib), WindowsClipboardCodec.encodeDIB(width: 2, height: 1, premultipliedRGBA: expected.premultipliedRGBA))
+    }
+
     func testCopyImageAndWriteFileURLsWithImage() throws {
         let pixels = PlatformPixels(premultipliedRGBA: Data([
             255, 0, 0, 255,
@@ -308,6 +317,14 @@ final class WindowsPasteboardTests: XCTestCase {
         writeUInt32LE(0x0000_00FF, at: 48, in: &badMasks)
         badMasks.append(contentsOf: [0, 0, 0, 255])
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(badMasks))
+    }
+
+    func testABitmapOverTheLimitIsHalved() {
+        var dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0)
+        dib.append(contentsOf: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 6), WindowsClipboardCodec.decodeDIBToPNG(dib))
+        XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 5),
+                       PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [45, 35, 25, 255]))
     }
 
     func testMalformedDIBHeadersAndPixels() {

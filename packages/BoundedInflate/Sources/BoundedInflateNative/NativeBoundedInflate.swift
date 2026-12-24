@@ -1,6 +1,8 @@
 import Foundation
 #if os(macOS)
 import zlib
+#elseif os(Windows)
+import BoundedInflate
 #else
 import Zlib
 #endif
@@ -51,6 +53,15 @@ public enum NativeBoundedInflate {
                 capacity = min(maximumOutputSize + 1, capacity * 2)
             }
         }
+        #elseif os(Windows)
+        let boundedFormat: BoundedInflate.Format
+        switch format {
+        case .automatic: boundedFormat = .automatic
+        case .gzip: boundedFormat = .gzip
+        case .zlib: boundedFormat = .zlib
+        case .raw: boundedFormat = .raw
+        }
+        return BoundedInflate.decompress(data, format: boundedFormat, maximumOutputSize: maximumOutputSize)
         #else
         let input = [UInt8](data)
         var output = [UInt8](repeating: 0, count: maximumOutputSize + 1)

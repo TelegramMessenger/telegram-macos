@@ -10,7 +10,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 
 extension ChatListFolderDropTarget: SidebarFolderDropTarget {}
 

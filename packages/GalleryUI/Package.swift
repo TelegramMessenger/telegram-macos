@@ -45,10 +45,10 @@ package = Package(
         .library(name: "GalleryUI", targets: ["GalleryUI"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"),
+        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: recognition + [
         .target(
@@ -60,7 +60,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
                 "FilePreviewRules",
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GalleryUI",
@@ -86,10 +86,14 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "GalleryUI", targets: recognition + [
-    .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
-            exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
-    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
+package = Package(name: "GalleryUI", dependencies: [
+    .package(name: "HLSPlayback", path: "../HLSPlayback"), .package(name: "RangeSet", path: "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
+], targets: recognition + [
+    .target(name: "GalleryUI", dependencies: ["HLSPlayback", "RangeSet"], path: "Sources/GalleryUI", exclude: ["Loom"],
+            sources: ["GalleryPlaybackRetention.swift", "GallerySponsorMenuClock.swift", "HLSNative/HLSBufferingStatus.swift", "HLSNative/HLSNativePartFile.swift",
+                      "VideoCaptions/CaptionTypes.swift", "VideoCaptions/CaptionsLinePhrasing.swift", "VideoCaptions/VideoCaptionPCM.swift", "VideoCaptions/VideoCaptionsChunks.swift"]),
+    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests",
+                sources: ["GallerySponsorMenuClockTests.swift", "HLSNativePartFileTests.swift", "PlaybackStoredPositionTests.swift", "VideoCaptions"]),
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])

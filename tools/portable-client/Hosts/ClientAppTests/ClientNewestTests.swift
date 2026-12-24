@@ -54,6 +54,16 @@ final class ClientNewestTests: XCTestCase {
         try sample.settle("no button at the end") { !sample.shows(Self.button) }
     }
 
+    func testAChatOpensAtItsEndWithoutASlide() throws {
+        let sample = try SampleApp(self), chats = try XCTUnwrap(sample.app.screens["chats"])
+        chats.send("open", [.string("chat-\(PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7)).toInt64())")])
+        let history = try XCTUnwrap(sample.app.screens["history"])
+        XCTAssertEqual(history.structuralAnimation, 0)
+        try sample.settle("history") { (history.scroller?.maxScrollOffset ?? 0) > 0 }
+        sample.draw(1)
+        XCTAssertGreaterThan(history.structuralAnimation, 0)
+    }
+
     func testButtonAsksForItsOwnFrame() throws {
         let sample = try SampleApp(self)
         _ = try open(sample)

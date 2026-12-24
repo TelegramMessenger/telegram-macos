@@ -192,7 +192,7 @@ public struct ChatLoomVisualBubble {
         public var live: Player? = nil
         public var countdown: Countdown? = nil
         public var countdownOuter: CGFloat = 0
-        public var progressIcon: CGImage? = nil
+        public var progressIcon: LoomPixelImage? = nil
         public var usesAuthenticInteractionStatus = false
         public var visibleMediaFrame: CGRect? = nil
 
@@ -572,7 +572,7 @@ public struct ChatLoomVisualBubble {
         let sentGrouped = grouped && (parent.flags.contains(.Sending) || parent.flags.contains(.Unsent))
         let diameter = grouped ? groupedProgressDiameter : singleProgressDiameter
         var shown = removeProgress ? nil : progress(status, isVideo: file != nil, grouped: grouped, sentGrouped: sentGrouped)
-        var icon: CGImage?
+        var icon: LoomPixelImage?
         if secret, case .Local? = status?.display, shown != nil || image != nil {
             shown = Progress(state: "icon", value: 0)
             icon = grouped ? theme.icons[.chatSecretThumbSmall] : theme.icons[.chatSecretThumb]
@@ -835,7 +835,7 @@ public struct ChatLoomVisualBubble {
                                                         links: &links) else { return .unsupported }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
-            var pictures: [CGImage] = []
+            var pictures: [LoomPixelImage] = []
             if let backdrop {
                 guard let pair = backdrop.images else { return .unsupported }
                 pictures += [pair.fill, pair.mask]
@@ -986,11 +986,11 @@ public final class ChatLoomVisualStore: LoomImageSource {
 
     private final class Flight {
         let disposable = MetaDisposable()
-        private var waiters: [Int: (CGImage) -> Void] = [:]
+        private var waiters: [Int: (LoomPixelImage) -> Void] = [:]
         private var next = 0
-        private(set) var latest: CGImage?
+        private(set) var latest: LoomPixelImage?
 
-        func add(_ waiter: @escaping (CGImage) -> Void) -> Int {
+        func add(_ waiter: @escaping (LoomPixelImage) -> Void) -> Int {
             next += 1
             waiters[next] = waiter
             return next
@@ -1001,7 +1001,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
             return waiters.isEmpty
         }
 
-        func deliver(_ image: CGImage) {
+        func deliver(_ image: LoomPixelImage) {
             latest = image
             for waiter in waiters.values { waiter(image) }
         }
@@ -1050,7 +1050,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
         self.refresh = refresh
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
@@ -1294,7 +1294,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     }
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions,
-                   update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+                   update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else {
             guard let fallback else { return nil }
             return fallback.appliesTransforms(name)
@@ -1304,7 +1304,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
         return loadImage(name, size: size, scale: scale, update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         guard let spec = specs[name] else {
             update(nil, false)
@@ -1375,7 +1375,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
         }
     }
 
-    private func noteDisplayed(_ image: CGImage) {
+    private func noteDisplayed(_ image: LoomPixelImage) {
         guard let view = displayView, view.window != nil else { return }
         LoomScopedImageCache.noteDisplayed(image, in: view)
     }

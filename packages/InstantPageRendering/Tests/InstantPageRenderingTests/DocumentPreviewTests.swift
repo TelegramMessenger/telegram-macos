@@ -2,6 +2,7 @@ import Colors
 import AppKit
 import DocumentXPC
 import PDFKit
+import PlatformMac
 import XCTest
 @testable import InstantPageRendering
 

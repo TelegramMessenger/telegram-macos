@@ -1,5 +1,6 @@
 import Foundation
-import LoomAppKit
+import LoomCore
+import LoomUI
 import PlatformServices
 import TelegramCore
 import Postbox
@@ -152,7 +153,7 @@ public enum FeaturePremiumBoardingPrompt: Equatable {
     case richFormatting
 }
 
-public extension AppAction where Input == (Window, PremiumBoardingSource?, Bool, TelegramPresentationTheme?, AnalyticsContext?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, PremiumBoardingSource?, Bool, TelegramPresentationTheme?, AnalyticsContext?), Output == Void {
     static var featureShowPremiumBoarding: Self { .init("feature.showPremiumBoarding") }
 }
 
@@ -169,11 +170,11 @@ public extension AppAction where Input == (PremiumLimitKind, AnalyticsContext?),
     static var featureShowPremiumLimit: Self { .init("feature.showPremiumLimit") }
 }
 
-public extension AppAction where Input == (Window, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext?), Output == Void {
     static var featureShowStarsPurchase: Self { .init("feature.showStarsPurchase") }
 }
 
-public extension AppAction where Input == (Window, Int64, AnalyticsContext, (Bool) -> Void), Output == Void {
+public extension AppAction where Input == (PlatformWindow, Int64, AnalyticsContext, (Bool) -> Void), Output == Void {
     static var featureShowStarsPurchaseForStoryReply: Self { .init("feature.showStarsPurchaseForStoryReply") }
 }
 
@@ -189,11 +190,11 @@ public extension AppAction where Input == (ReportContentSubject, String), Output
     static var featureReportContent: Self { .init("feature.reportContent") }
 }
 
-public extension AppAction where Input == (Window, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Output == Void {
+public extension AppAction where Input == (PlatformWindow, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Output == Void {
     static var featureShowSponsoredReport: Self { .init("feature.showSponsoredReport") }
 }
 
-public extension AppAction where Input == (Window, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {
     static var featureShowBoostInfo: Self { .init("feature.showBoostInfo") }
 }
 
@@ -251,15 +252,15 @@ public extension AppAction where Input == ([PeerId], (() -> PlatformHost?)?), Ou
     static var featureShowMultigift: Self { .init("feature.showMultigift") }
 }
 
-public extension AppAction where Input == (Window, EnginePeer, Int64), Output == Void {
+public extension AppAction where Input == (PlatformWindow, EnginePeer, Int64), Output == Void {
     static var featureShowStarsProlongSubscriptionTopup: Self { .init("feature.showStarsProlongSubscriptionTopup") }
 }
 
-public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> PlatformHost?)?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> PlatformHost?)?), Output == Void {
     static var featureShowPremiumBoardingPrompt: Self { .init("feature.showPremiumBoardingPrompt") }
 }
 
-public extension AppAction where Input == (Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> ModalMorphRegion?)?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> ModalMorphRegion?)?), Output == Void {
     static var featureShowPremiumBoardingPromptFromRegion: Self { .init("feature.showPremiumBoardingPromptFromRegion") }
 }
 
@@ -268,7 +269,7 @@ public extension AppAction where Input == StoryPreloadInfo, Output == Signal<Nev
     static var featurePreloadStoryMedia: Self { .init("feature.preloadStoryMedia") }
 }
 
-public extension AppAction where Input == (Window, PlatformHost?, PeerId?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, PlatformHost?, PeerId?), Output == Void {
     static var featureShowStoryCreator: Self { .init("feature.showStoryCreator") }
 }
 
@@ -282,14 +283,14 @@ public enum FeatureNavigationAppActions {
     public static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ source: PremiumBoardingSource?, _ openFeatures: Bool, _ theme: TelegramPresentationTheme?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        if let window = window as? Window { AppActions.perform(.featureShowPremiumBoarding, context, (window, source, openFeatures, theme, analyticsContext)) }
+        if let window = window as? PlatformWindow { AppActions.perform(.featureShowPremiumBoarding, context, (window, source, openFeatures, theme, analyticsContext)) }
     }
 
     public static func showPremiumLimitObserved(_ context: any AccountContextProtocol, _ kind: PremiumLimitKind, analyticsContext: AnalyticsContext) {
         AppActions.perform(.featureShowPremiumLimit, context, (kind, analyticsContext))
     }
 
-    public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: Window, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) {
+    public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) {
         if AppActions.perform(.featureSelectDate, context, (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed)) == nil {
             dismissed()
         }

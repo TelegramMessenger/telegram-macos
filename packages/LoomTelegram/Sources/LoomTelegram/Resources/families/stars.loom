@@ -429,6 +429,8 @@ component StarsScene(role, shown = false, id = "") {
                 .tint(premium ? "#00000000" : "background").playback(["canvasScale": 2])
                 .frame(width: 340, height: 180).accessibility(role: "none").id(id)
         }.frame(height: premium ? 80 : 70).fillWidth().alignsOverflow()
+    } else if role == "tonBalance" {
+        Media("scene:diamond").tint("background").playback(["interactive": true]).frame(height: 150).fillWidth().accessibility(role: "none").id(id)
     } else if role == "balance" {
         ZStack(alignment: .topLeading) {
             Media("scene:goldenStar").value(shown ? 1 : 0).tint("background").playback(["interactive": true])

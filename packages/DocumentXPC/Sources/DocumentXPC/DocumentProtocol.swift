@@ -1,6 +1,4 @@
 import Foundation
-import BoundedMemory
-import PlatformRasterMac
 import DocumentMessages
 @_exported import DocumentRecords
 
@@ -11,26 +9,12 @@ extension DocumentLimits {
     public static let maximumPendingMessageBytes = 32 * 1024 * 1024
     public static let watchdog: TimeInterval = 120
 
-    static func alignedRow(width: Int) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4) }
+    public static func surfaceLayout(_ surface: DocumentSurface) -> DocumentSurfaceLayout {
+        DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat)
+    }
 
-    public static func validSurface(_ surface: IOSurface) -> Bool {
+    public static func validSurface(_ surface: DocumentSurface) -> Bool {
         surfaceLayout(surface).isBitmap
-    }
-
-    public static func makeSurface(width: Int, height: Int, clear: Bool = true, bgra: Bool = false) -> IOSurface? {
-        guard width > 0, width <= 8192 else { return nil }
-        let row = alignedRow(width: width)
-        guard validPixels(width: width, height: height, bytesPerRow: row), let result = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: row, .pixelFormat: bgra ? 0x42475241 : 0x52474241]), validSurface(result) else { return nil }
-        if clear, !SurfaceBytes.zero(result) { return nil }
-        return result
-    }
-
-    static func layout(of surface: IOSurface) -> MacRasterLayout { surface.pixelFormat == 0x42475241 ? .bgra : .rgba }
-
-    public static func image(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGImage? {
-        guard validSurface(surface) else { return nil }
-        guard let data = SurfaceBytes.copy(surface, offset: 0, count: surface.bytesPerRow * surface.height), let provider = CGDataProvider(data: data as CFData) else { return nil }
-        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: layout(of: surface).info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
 
@@ -67,6 +51,6 @@ public enum DocumentWire {
 
 public struct DocumentPDFPage {
     public let imageSize: CGSize
-    public let image: CGImage
+    public let image: DocumentPixelImage
     public let pageCount: Int
 }

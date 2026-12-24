@@ -11,7 +11,7 @@ import UniqueGiftBackground
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
 
 public final class GiftCraftMedia: LoomAudioAssetSource {
     public typealias OwnedGift = ProfileGiftsContext.State.StarGift
@@ -260,7 +260,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
         })
     }
 
-    private func symbol(_ name: String, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    private func symbol(_ name: String, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let id = Int64(name.dropFirst("giftCraft:symbol:".count)) else { return nil }
         if let glyph = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: id) {
             update(glyph.template, false)

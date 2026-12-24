@@ -1,16 +1,16 @@
 import Foundation
-import LoomAppKit
 import TelegramCore
 import SwiftSignalKit
 import TelegramUtils
 import BuildConfig
 import InputDataUI
+import LoomUI
 import TelegramTheme
 import PlatformServices
 
 protocol PasscodeLockSession: LoomScreenLibrary {
     var lockModel: ColdStartLockModel { get }
-    var windowProvider: () -> Window? { get set }
+    var screen: LoomScreenController? { get set }
     var closeImpl: () -> Void { get set }
     func start()
     func disappear()
@@ -20,7 +20,8 @@ extension ColdStartLock: PasscodeLockSession {}
 
 public final class ColdStartLock {
     let lockModel = ColdStartLockModel(coldStart: true)
-    var windowProvider: () -> Window? = { nil }, closeImpl: () -> Void = {}
+    weak var screen: LoomScreenController?
+    var closeImpl: () -> Void = {}
     private let verification = PasscodeVerification()
     private let deviceKeyRecovery = DeviceKeyRecovery(log: { Logger.shared.log("DeviceKeyRecovery", $0) })
     private var verificationInProgress: Bool { verification.isInProgress }
@@ -39,7 +40,6 @@ public final class ColdStartLock {
         self.quit = quit
         self.logoutImpl = logoutImpl
     }
-    private var window: Window? { windowProvider() }
     func start() {
         guard !started else { return }
         started = true
@@ -138,7 +138,7 @@ public final class ColdStartLock {
     }
     private func focus() { lockModel.focusInput() }
     private func presentReset() {
-        guard !unlocked, let window = self.window else { return }
+        guard !unlocked, let window = self.screen?.window else { return }
         let information: String
         if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {
             information = L.coldStart.recoveryResetConfirmation + (passcode == .notSet ? "\n\n" + L.coldStart.recoveryResetNoPasscode : "")
@@ -162,12 +162,12 @@ public final class ColdStartLock {
         dismiss?()
     }
     private func erase() {
-        guard !unlocked, self.window != nil else { return }
+        guard !unlocked, self.screen?.window != nil else { return }
         Logger.shared.log("ColdStartLock", "erasing, passcode \(passcode.rawValue)")
         deviceKeyRecovery.cancel()
         lockModel.setVerifying(true)
         _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
-            if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.window {
+            if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.screen?.window {
                 self.lockModel.setVerifying(false)
                 LoomAppUI.info(L.coldStart.passlockControllerEraseFailed, for: window)
             }

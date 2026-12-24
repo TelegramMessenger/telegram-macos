@@ -5,6 +5,8 @@ import PackageDescription
 let albumTargets: [Target] = [
     .target(name: "AlbumGeometry"),
     .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
+    .target(name: "DraftSaves"),
+    .testTarget(name: "DraftSavesTests", dependencies: ["DraftSaves"]),
 ]
 
 #if os(macOS)
@@ -21,13 +23,13 @@ package = Package(
     dependencies: [
         .package(path: "../Loom"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
-        .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"), .package(path: "../SharedCore"),
-        .package(path: "../AppAnalytics"), .package(path: "../TelegramMedia"), .package(path: "../ChatHistoryModel"),
+        .package(path: "../SharedCore"),
+        .package(path: "../AppAnalytics"), .package(path: "../TelegramMedia"), .package(path: "../OnDeviceSpeech"), .package(path: "../ChatHistoryModel"),
         .package(path: "../ChatHistoryPosition"), .package(path: "../ChatModeTypes"), .package(path: "../FeatureNavigation"),
-        .package(path: "../HTMLBubbles"), .package(path: "../HiddenChats"), .package(path: "../HostedRows"),
+        .package(path: "../HiddenChats"), .package(path: "../HostedRows"),
         .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"), .package(path: "../InputTextView"),
-        .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"), .package(path: "../MediaRecorder"),
-        .package(path: "../TelegramHelpers"), .package(path: "../TelegramCallsCore"), .package(path: "../TelegramContext"),
+        .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"),
+        .package(path: "../TelegramHelpers"), .package(path: "../TelegramContext"),
         .package(path: "../LoomTelegramAPI"), .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
         .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
@@ -36,14 +38,15 @@ package = Package(
         .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
         .target(name: "ChatCore", dependencies: [
             "AlbumGeometry",
-            "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
-            "FeatureNavigation", "HTMLBubbles", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
-            "InstantPageRendering", "LocalAnimations", "MediaRecorder", "TelegramHelpers", "TelegramCallsCore", "TelegramContext",
+            "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
+            "FeatureNavigation", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
+            "InstantPageRendering", "LocalAnimations", "TelegramHelpers", "TelegramContext",
             "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
+            "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-            .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "InputView", package: "InputView"),
+            .product(name: "ChatInputText", package: "InputView"),
         ]),
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]

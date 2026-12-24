@@ -1,17 +1,14 @@
-import AppKit
+@_exported import AppKit
 import CoreText
 import LoomUI
 import PlatformMac
-@_exported import TGModernGrowingTextView
 
 @objc(TGPlatformInputFields)
 final class MacInputFields: NSObject, PlatformInputFields {
     private let secureField = NSSecureTextField.slot()
     private let placeholderField = NSTextField.placeholder()
 
-    func makeField(isSecure: Bool, size: CGSize, maximumHeight: CGFloat?) -> PlatformInputField {
-        isSecure ? MacSecureInputField(size: size) : MacPlainInputField(size: size, maximumHeight: maximumHeight)
-    }
+    func makeSecureField(size: CGSize) -> PlatformInputField { MacSecureInputField(size: size) }
 
     func drawSecureField(_ text: String, placeholder: NSAttributedString, style: PlatformInputFieldStyle, size: CGSize, in context: AnyObject) {
         let field = secureField, bounds = CGRect(origin: .zero, size: size)
@@ -167,90 +164,6 @@ private final class MacSecureInputField: NSObject, PlatformInputField, NSTextFie
         _ = host?.submitField(nil)
         return true
     }
-}
-
-private final class MacPlainInputField: NSObject, PlatformInputField, TGModernGrowingDelegate {
-    private let field: TGModernGrowingTextView
-    weak var host: PlatformInputFieldHost?
-
-    init(size: CGSize, maximumHeight: CGFloat?) {
-        field = TGModernGrowingTextView(frame: CGRect(origin: .zero, size: size), unscrollable: maximumHeight == nil)
-        super.init()
-        self.maximumHeight = maximumHeight ?? 10000
-        field.delegate = self
-    }
-
-    private var editor: NSTextView { field.inputView }
-    var surface: AnyObject { field }
-    var focusTarget: AnyObject { editor }
-    var text: String { field.string() }
-    var selection: NSRange {
-        get { field.selectedRange() }
-        set { field.setSelectedRange(newValue) }
-    }
-    var focusedSelection: NSRange? { editor.window.flatMap { $0.firstResponder === editor ? editor.selectedRange() : nil } }
-    var isComposing: Bool { editor.hasMarkedText() }
-    var isEditable: Bool {
-        get { editor.isEditable }
-        set { editor.isEditable = newValue }
-    }
-    var maximumHeight: CGFloat {
-        get { CGFloat(field.max_height) }
-        set { field.max_height = Int32(newValue) }
-    }
-
-    func inkBounds(in container: AnyObject) -> CGRect? {
-        guard let manager = editor.layoutManager, let textContainer = editor.textContainer, let container = container as? LoomView else { return nil }
-        let bounds = manager.boundingRect(forGlyphRange: manager.glyphRange(for: textContainer), in: textContainer)
-        return editor.convert(bounds.offsetBy(dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y), to: container)
-    }
-
-    func write(_ text: String, movesCaretToEnd: Bool) {
-        field.animates = false
-        field.setString(text, animated: false)
-        field.update(false)
-        field.animates = true
-        if movesCaretToEnd { selection = NSRange(location: text.utf16.count, length: 0) }
-    }
-
-    func apply(_ style: PlatformInputFieldStyle) {
-        if let font = style.font as? NSFont { field.textFont = font }
-        applyInk(style)
-        field.linkColor = style.link.nsColor
-        field.setBackgroundColor(style.background.nsColor)
-        editor.alignment = style.alignment.native
-    }
-
-    func applyInk(_ style: PlatformInputFieldStyle) { (field.textColor, field.cursorColor) = (style.text.nsColor, style.caret.nsColor) }
-
-    func setPlaceholder(_ text: NSAttributedString) {
-        field.setPlaceholderAttributedString(text, update: false)
-        editor.setAccessibilityLabel(text.length == 0 ? nil : text.string)
-        field.needsDisplay = true
-    }
-
-    func focus(selecting range: NSRange) {
-        guard editor.window?.makeFirstResponder(editor) == true else { return }
-        editor.setSelectedRange(range.clamped(to: editor.string.utf16.count))
-    }
-
-    func shake(selectsText: Bool, beeps: Bool) {
-        field.shake(beep: beeps)
-        if selectsText { selection = NSRange(location: 0, length: text.utf16.count) }
-    }
-
-    func remove() { field.removeFromSuperview() }
-
-    func textViewAllowsReplacementText(_ text: String) -> Bool { host?.allowsFieldReplacement(text) ?? true }
-    func textViewHeightChanged(_: CGFloat, animated _: Bool) {}
-    func textViewEnterPressed(_ event: NSEvent) -> Bool { host?.submitField(event) ?? false }
-    func textViewTextDidChange(_ text: String) { host?.fieldTextChanged(text) }
-    func textViewTextDidChangeSelectedRange(_ range: NSRange) { host?.fieldSelectionChanged(range) }
-    func textViewDidPaste(_: NSPasteboard) -> Bool { false }
-    func maxCharactersLimit(_: TGModernGrowingTextView!) -> Int32 { host?.fieldCharacterLimit ?? .max }
-    func textViewDidReachedLimit(_: Any) { host?.fieldReachedLimit() }
-    func textViewSize(_ view: TGModernGrowingTextView!) -> NSSize { view.frame.size }
-    func textViewIsTypingEnabled() -> Bool { host?.allowsFieldEditing ?? true }
 }
 
 private extension NSRange {

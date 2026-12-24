@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import WalletContext
 
-public protocol LoomWalletAccount: AnyObject {
+public protocol LoomWalletAccount: LoomBackendContext {
     @available(macOS 10.15, *)
     var walletContext: WalletContext? { get }
 }

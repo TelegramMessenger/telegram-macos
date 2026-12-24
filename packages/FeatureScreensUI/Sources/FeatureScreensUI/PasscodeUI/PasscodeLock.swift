@@ -1,16 +1,17 @@
 import Foundation
-import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import BuildConfig
 import InputDataUI
+import LoomUI
 import TelegramTheme
 import PlatformServices
 
 public final class PasscodeLock: PasscodeLockSession {
     let lockModel = ColdStartLockModel()
-    var windowProvider: () -> Window? = { nil }, closeImpl: () -> Void = {}
+    weak var screen: LoomScreenController?
+    var closeImpl: () -> Void = {}
     var touchIdCalled = false
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let useTouchId: Bool
@@ -26,7 +27,6 @@ public final class PasscodeLock: PasscodeLockSession {
         (self.accountManager, self.useTouchId, self.logoutImpl) = (accountManager, useTouchId, logoutImpl)
         lockModel.isTouchIdVisible = useTouchId
     }
-    private var window: Window? { windowProvider() }
     private func unlock() { lockModel.unlock() }
     private func checkDeviceKey(retrying: Bool = false, _ completion: @escaping (AppEncryptionStatus) -> Void) {
         passcodeCheckGeneration &+= 1
@@ -168,11 +168,11 @@ public final class PasscodeLock: PasscodeLockSession {
         guard !started else { return }
         started = true
         keyObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: .main, using: { [weak self] notification in
-            guard let self, let window = self.window, notification.object as? PlatformWindow === window else { return }
+            guard let self, let window = self.screen?.window, notification.object as? PlatformWindow === window else { return }
             self.windowDidBecomeKey()
         })
         lockModel.logoutImpl = { [weak self] in
-            guard let window = self?.window else { return }
+            guard let window = self?.screen?.window else { return }
             LoomAppUI.ask(L.passcode.lockControllerEraseConfirmation, ok: L.passcode.lockControllerLogOutAndErase, destructive: true, for: window) { [weak self] answer in
                 guard answer.ok, let self else { return }
                 self.deviceKeyRecovery.cancel()
@@ -182,7 +182,7 @@ public final class PasscodeLock: PasscodeLockSession {
                 self.lockModel.setVerifying(false)
                 self.lockModel.setVerifying(true)
                 _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
-                    if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.window {
+                    if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.screen?.window {
                         self.lockModel.setVerifying(false)
                         LoomAppUI.info(L.passcode.lockControllerEraseFailed, for: window)
                     }

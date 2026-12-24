@@ -40,12 +40,14 @@ public protocol PlatformCompositor: AnyObject {
     func beforeCommit(_ body: @escaping () -> Void)
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool
     func setPaused(_ paused: Bool, for host: PlatformHost)
+    func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool
 }
 
 public extension PlatformCompositor {
     var layerTargets: PlatformLayerTargets? { nil }
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool { rects.isEmpty }
     func setPaused(_ paused: Bool, for host: PlatformHost) {}
+    func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool { false }
 
     @discardableResult func batch<T>(animated: Bool? = nil, _ body: () throws -> T) rethrows -> T {
         begin(animated: animated)

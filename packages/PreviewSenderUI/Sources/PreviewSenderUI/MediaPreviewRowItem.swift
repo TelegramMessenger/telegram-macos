@@ -1,17 +1,10 @@
 import LoomCore
 import Foundation
 import Postbox
+import PreviewSenderRules
 import TelegramContext
 import TelegramCore
 import TelegramMediaResources
-struct PreviewAttachmentRow: Encodable {
-    let id: String
-    let key: String
-    let height: CGFloat?
-    let album: Bool
-    let canHaveCaption: Bool
-    let attachment: MediaPreviewRowItem.Facts?
-}
 protocol PreviewSenderItem: AnyObject {}
 final class MediaPreviewRowItem: PreviewSenderItem {
     let media: Media
@@ -36,30 +29,19 @@ final class MediaPreviewRowItem: PreviewSenderItem {
         self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, isSpoiler, payAmount)
         self.initialSize = initialSize
     }
-    struct Facts: Encodable {
-        let kind: String
-        let width: CGFloat, pixelWidth: Int32?, pixelHeight: Int32?
-        let maxHeight: CGFloat?
-        let interactive: Bool
-        let probablySticker: Bool
-        let sticker: Bool
-        let image: Bool
-        let video: Bool
-        let videoFile: Bool
-        let voice: Bool
-        let music: Bool
-        let fileName: String?, documentBytes: Int64?
-        let preview: String?
-        let deletable: Bool
-    }
-
-    var facts: Facts {
+    var facts: PreviewSenderFacts {
         let file = media as? TelegramMediaFile
         let dimensions = (media as? TelegramMediaImage).flatMap { largestImageRepresentation($0.representations)?.dimensions } ?? file?.dimensions
-        return Facts(kind: PreviewSenderChatHooks.shared.mediaContentIdentifier(media), width: initialSize.width, pixelWidth: dimensions?.width, pixelHeight: dimensions?.height, maxHeight: maxSingleHeight, interactive: media.isInteractiveMedia,
-                     probablySticker: media.probablySticker, sticker: file?.isSticker == true || file?.isAnimatedSticker == true,
-                     image: media is TelegramMediaImage, video: canEditPreviewVideo(media), videoFile: file?.isVideo == true,
-                     voice: file?.isVoice == true, music: file?.isMusic == true, fileName: file?.fileName, documentBytes: file.flatMap { $0.previewRepresentations.isEmpty ? nil : $0.size ?? $0.resource.size ?? 0 }, preview: previewName, deletable: delete != nil)
+        var facts = PreviewSenderFacts()
+        facts.kind = PreviewSenderChatHooks.shared.mediaContentIdentifier(media)
+        (facts.width, facts.pixelWidth, facts.pixelHeight, facts.maxHeight) = (initialSize.width, dimensions?.width, dimensions?.height, maxSingleHeight)
+        (facts.interactive, facts.probablySticker, facts.image, facts.video) = (media.isInteractiveMedia, media.probablySticker, media is TelegramMediaImage, canEditPreviewVideo(media))
+        (facts.preview, facts.deletable) = (previewName, delete != nil)
+        if let file {
+            (facts.sticker, facts.videoFile, facts.voice, facts.music) = (file.isSticker || file.isAnimatedSticker, file.isVideo, file.isVoice, file.isMusic)
+            (facts.fileName, facts.documentBytes) = (file.fileName, file.previewRepresentations.isEmpty ? nil : file.size ?? file.resource.size ?? 0)
+        }
+        return facts
     }
 
     func makeContent() -> (any PreviewSenderMediaContentViewHost)? {

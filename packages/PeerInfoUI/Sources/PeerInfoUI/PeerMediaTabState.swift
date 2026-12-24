@@ -4,6 +4,7 @@ import SwiftSignalKit
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PeerInfoRules
 import TelegramCore
 
 struct PeerMediaTabsGift: Equatable {
@@ -12,37 +13,6 @@ struct PeerMediaTabsGift: Equatable {
 
     static func == (lhs: PeerMediaTabsGift, rhs: PeerMediaTabsGift) -> Bool {
         lhs.id == rhs.id && lhs.file.fileId == rhs.file.fileId
-    }
-}
-
-struct PeerMediaTabsFacts: Equatable {
-    var titles: [String] = []
-    var selected = 0
-    var label = ""
-    var gifts: [PeerMediaTabsGift] = []
-    var giftTab: Int?
-    var tint: String?
-    var inContent = true
-    var maxWidth: CGFloat = 0
-    var main: [Bool] = []
-    var own = false
-    var canEdit = false
-    var edge: Value = .null
-    var accountCounts: Value = .null
-
-    var value: Value {
-        .record([
-            "titles": .list(titles.map { .string($0) }),
-            "selected": .int(selected),
-            "label": .string(label),
-            "gifts": .list(gifts.map { .record(["id": .string($0.id), "file": .string(String($0.file.fileId.id))]) }),
-            "giftTab": .int(giftTab ?? -1),
-            "tint": tint.map(Value.string) ?? .null,
-            "inContent": .bool(inContent),
-            "maxWidth": .double(Double(maxWidth)),
-            "main": .list(main.map { .bool($0) }),
-            "own": .bool(own), "canEdit": .bool(canEdit), "edge": edge, "accountCounts": accountCounts,
-        ])
     }
 }
 
@@ -65,10 +35,7 @@ final class PeerMediaTabState {
         setMain: { [weak self] in self?.setMain?($0) }
     )
 
-    func publish(_ facts: PeerMediaTabsFacts) {
-        images.files = Dictionary(facts.gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
-        tabs.set(facts.value)
-    }
+    func publish(_ facts: PeerMediaTabsFacts) { tabs.set(facts.value) }
 
     func publish(position: CGFloat?, animated: Bool) {
         position.map { self.position.set(.record(["value": .double(Double($0)), "animated": .bool(animated)])) } ?? self.position.set(.null)

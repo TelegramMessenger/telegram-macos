@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomUI; import LoomCore
 
 private func qrStudioMeshWeights(_ t: Double) -> (Double, Double, Double) {
     let scaled = min(max(t, 0.0), 1.0) * 2.0
@@ -47,7 +47,7 @@ private func qrStudioMeshInverse(_ points: [Double], _ x: Double, _ y: Double) -
     return (s, t)
 }
 
-private func qrStudioMeshBackdropImage(colors: [QrStudioColor], points: [SIMD2<Float>], width: Int, height: Int, overscan: Double) -> CGImage? {
+private func qrStudioMeshBackdropImage(colors: [QrStudioColor], points: [SIMD2<Float>], width: Int, height: Int, overscan: Double) -> LoomPixelImage? {
     guard colors.count == 9, points.count == 9, width > 1, height > 1 else { return nil }
     let lab = colors.flatMap { let (l, a, b) = $0.oklab; return [Double(l), Double(a), Double(b)] }
     let mesh = points.flatMap { [Double($0.x), Double($0.y)] }

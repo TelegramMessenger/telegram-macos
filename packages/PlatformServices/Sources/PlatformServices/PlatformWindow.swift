@@ -17,8 +17,10 @@ public struct PlatformWindowState: Equatable {
     public var isVisible: Bool
     public var isMinimized: Bool
     public var isOrderedIn: Bool
+    public var canBecomeMain: Bool
 
-    public init(isKey: Bool = false, isVisible: Bool = false, isMinimized: Bool = false, isOrderedIn: Bool = false) {
+    public init(isKey: Bool = false, isVisible: Bool = false, isMinimized: Bool = false, isOrderedIn: Bool = false, canBecomeMain: Bool = false) {
+        self.canBecomeMain = canBecomeMain
         self.isKey = isKey
         self.isVisible = isVisible
         self.isMinimized = isMinimized

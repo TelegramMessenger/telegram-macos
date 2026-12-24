@@ -1,16 +1,16 @@
-import Foundation
+import Foundation; import LoomCore
 import LoomUI
 
 public struct LockdownDialogsHooks {
     public var startRadialDust: (LoomHost, LoomHost, LoomHost, CGPoint, LoomHost, @escaping () -> Void, @escaping () -> Void) -> (() -> Void)
-    public var renderLockFrames: (Int) -> [CGImage?]
+    public var renderLockFrames: (Int) -> [LoomPixelImage?]
 
     public init(
         startRadialDust: @escaping (LoomHost, LoomHost, LoomHost, CGPoint, LoomHost, @escaping () -> Void, @escaping () -> Void) -> (() -> Void) = { _, _, _, _, _, _, done in
             done()
             return {}
         },
-        renderLockFrames: @escaping (Int) -> [CGImage?] = { _ in [] }
+        renderLockFrames: @escaping (Int) -> [LoomPixelImage?] = { _ in [] }
     ) {
         self.startRadialDust = startRadialDust
         self.renderLockFrames = renderLockFrames

@@ -9,8 +9,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+PLATFORM = "windows" if sys.platform == "win32" else "linux"
+ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "--disable-index-store"] if PLATFORM == "windows" else []
 LIST = "tools/test-linux-packages.json"
-RULE = "Packages on the list keep building whole on Linux: fix the package instead of removing it. A deleted package leaves the list."
+RULE = "Packages on the list keep building whole on Linux and Windows: fix the package instead of removing it. A deleted package leaves the list."
 
 
 def recorded(base):
@@ -29,8 +31,8 @@ def removed(before, now):
 
 
 def build(name, prefix):
-    scratch = ROOT / ".build" / "linux-packages" / name
-    command = [*prefix, "swift", "build", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch)]
+    scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
+    command = [*prefix, "swift", "build", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), *ALLOW_NEWER_VISUAL_STUDIO]
     code = subprocess.run(command).returncode
     if code < 0 or code > 128:
         print(f"SwiftPM crashed with exit code {code}; building {name} once more", flush=True)
@@ -39,7 +41,7 @@ def build(name, prefix):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=f"Build whole packages on Linux, with every target of the manifest. The packages are listed in {LIST}; those under engine are built when TELEGRAM_ENGINE is set.")
+    parser = argparse.ArgumentParser(description=f"Build whole packages on Linux or Windows, with every target of the manifest. The packages are listed in {LIST}; those under engine are built when TELEGRAM_ENGINE is set.")
     parser.add_argument("packages", nargs="*", help="only these packages; a package that isn't listed yet is allowed")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--base", metavar="REF", help="also fail when the list at this commit has a package that the list here has lost")
@@ -54,7 +56,7 @@ def main(argv=None):
         return 1
     version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
     print(version, flush=True)
-    lines, failed = ["## Whole packages on Linux", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
+    lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
     for name in names:
         print(f"Building {name}", flush=True)
         started = time.time()

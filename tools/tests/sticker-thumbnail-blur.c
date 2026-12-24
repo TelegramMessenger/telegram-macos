@@ -1,4 +1,4 @@
-#include "../../packages/FoundationUtils/Sources/ObjcUtils/FastBlur.h"
+#include "../../packages/FoundationUtils/Sources/FastBlur/include/FastBlur.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>

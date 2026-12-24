@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import InAppSettings
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -89,7 +90,7 @@ final class ClientFolderSettingsTests: XCTestCase {
 
         try sample.tap("\(made.id)", button: 1)
         try sample.tap("Delete")
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("three folders") { self.rows(sample).count == 3 && !self.tabs(sample).contains("\(made.id)") }
         XCTAssertNil(folder(sample, "Drafts"))
     }
@@ -102,10 +103,10 @@ final class ClientFolderSettingsTests: XCTestCase {
         try rename(sample, "Other")
         try sample.tap("page-close")
         try sample.settle("the question") { sample.dialog == "Are you sure you want to discard all changes?" }
-        try sample.tap("dialog-cancel")
+        try sample.tap("secondary")
         XCTAssertEqual(sample.title, "Folder")
         try sample.tap("page-close")
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("the list") { sample.title == self.list }
         XCTAssertNotNil(folder(sample, "Work"))
         XCTAssertNil(folder(sample, "Other"))
@@ -158,7 +159,7 @@ final class ClientFolderSettingsTests: XCTestCase {
         try sample.settle("the limits") { sample.page?.value("limits").fields?["premium"] == false && sample.page?.value("limits").fields?["max"]?.fields?["folders"] == 4 }
         try sample.tap("add")
         try sample.settle("the limit") { sample.dialog.hasPrefix("You have reached the limit of 3 folders.") }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         XCTAssertEqual(sample.title, list)
         let _ = sample.app.main!.engine.peers.updateChatListFiltersInteractively { filters in filters + filters.suffix(1).map { filter in
             guard case let .filter(_, title, emoticon, data) = filter else { return filter }
@@ -179,7 +180,7 @@ final class ClientFolderSettingsTests: XCTestCase {
         try sample.leave()
         try sample.tap("folder.2", button: 1)
         try sample.tap("Delete")
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("two folders") { !sample.shows("folder.2") }
         try sample.tap("folder.0", button: 1)
         try sample.tap("Edit Folders")
@@ -224,14 +225,14 @@ final class ClientFolderSettingsTests: XCTestCase {
         try sample.settle("the link") { sample.sheet == "Team" && self.modal(sample, "data").fields?["ready"] == true }
         try sample.tap("\(club.toInt64())")
         try sample.settle("no chats") { self.primary(sample) == "Delete" }
-        try sample.tap("modal-close")
+        try sample.tap("modal.left")
         try sample.settle("the question") { !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("the editor") { sample.sheet.isEmpty }
         XCTAssertEqual(links(sample).count, 1)
         try sample.tap("link.sample-1", button: 1)
         try sample.pick("Delete")
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("no links") { self.links(sample).isEmpty }
     }
 
@@ -245,7 +246,7 @@ final class ClientFolderSettingsTests: XCTestCase {
         try sample.tap("\(harbour.id.toInt64())")
         try sample.tap("modal-primary")
         try sample.settle("the added folder") { sample.sheet.isEmpty && !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         XCTAssertEqual(folder(sample, "Weekend")?.data.includePeers.peers.contains(trail.id), true)
         XCTAssertEqual([trail, harbour].map { isMember(sample, $0) }, [true, false])
         try sample.settle("its chats") { sample.chats.contains(trail.id) && !sample.chats.contains(self.mira) }
@@ -253,7 +254,7 @@ final class ClientFolderSettingsTests: XCTestCase {
         try visit("sample-weekend", "Join Chats")
         try sample.tap("modal-primary")
         try sample.settle("the other chat") { sample.sheet.isEmpty && !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         XCTAssertTrue(isMember(sample, harbour))
         try visit("sample-weekend", "OK")
         try sample.tap("modal-primary")
@@ -272,15 +273,15 @@ final class ClientFolderSettingsTests: XCTestCase {
     func testAFolderThatCannotBeAddedTellsWhy() throws {
         let sample = try SampleApp(self, ["tg://addlist?slug=expired"], opensSettings: false)
         try sample.settle("the notice") { sample.dialog == "The folder link has expired" }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         sample.app.visit("tg://addlist?slug=sample-crowded")
         try sample.settle("the folder") { sample.sheet == "Add Folder" && self.primary(sample) == "Add Folder" }
         try sample.tap("modal-primary")
         try sample.settle("the limit") { sample.dialog.hasPrefix("You can only add ") }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         XCTAssertEqual(sample.sheet, "Add Folder")
         XCTAssertNil(folder(sample, "Weekend"))
-        try sample.tap("modal-close")
+        try sample.tap("modal.left")
         try sample.settle("the chats") { sample.sheet.isEmpty }
     }
 

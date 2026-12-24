@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import PlatformServices; import LoomSignalBridge
 import InlineStickerLayer
 import InputTextView
 import LoomUI
@@ -20,7 +20,7 @@ struct GalleryCaptionSectionLayout {
         "d\(serial).\(index)"
     }
 
-    init(_ section: GalleryMessageCaption.Section, serial: Int, tint: CGColor, spoilerColor: CGColor,
+    init(_ section: GalleryMessageCaption.Section, serial: Int, tint: LoomColor, spoilerColor: LoomColor,
          emojis: inout [String: InlineStickerItem], onReveal: @escaping () -> Void) {
         let content = section.content
         let shape = section.shape
@@ -97,11 +97,11 @@ final class GalleryCaptionImages: LoomImageSource {
         fallback?.handles(name) == true
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let fallback else { return nil }
         return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
     }
@@ -114,7 +114,7 @@ final class GalleryCaptionImages: LoomImageSource {
         return fallback?.imageSize(name, scale: scale)
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard let source = emojis[id] else { return fallback?.inlineMedia(id, size: size, tint: tint) }
         guard let context else { return nil }
         return LoomAnimatedEmoji.make(source, size: size, tint: tint, context: context)

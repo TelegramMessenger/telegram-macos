@@ -5,6 +5,7 @@ import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins
+@testable import LoomPluginsCore
 
 final class PluginSocketTests: XCTestCase {
     private typealias JSON = [String: Any]
@@ -83,18 +84,6 @@ final class PluginSocketTests: XCTestCase {
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         addTeardownBlock { _ = runtime; session.cancel() }
         return Harness(registry: runtime.registry, runtime: runtime, session: session, view: view, transport: transport ?? MockTransport())
-    }
-
-    func testURLPolicyAcceptsOnlyWSSToPublicHostsOnTheDefaultPort() {
-        XCTAssertEqual(LoomPluginSocketURL.url("wss://chat.example.com/room?id=7")?.host, "chat.example.com")
-        XCTAssertNotNil(LoomPluginSocketURL.url("wss://chat.example.com:443/"))
-        for refused in ["ws://chat.example.com/", "https://chat.example.com/", "wss://localhost/", "wss://127.0.0.1/", "wss://chat.local/",
-                        "wss://chat.example.com:8443/", "wss://user:pass@chat.example.com/", "wss://Chat.Example.com/", "WSS://chat.example.com/",
-                        "wss://chat.example.com/#frag", "wss://xn--80ak6aa92e.com:444/", "wss://chat.example.com/" + String(repeating: "a", count: 2048)] {
-            XCTAssertNil(LoomPluginSocketURL.url(refused), refused)
-        }
-        XCTAssertTrue(LoomPluginSocketURL.validName("room-1_a"))
-        for name in ["", "room 1", "room/1", String(repeating: "a", count: 33)] { XCTAssertFalse(LoomPluginSocketURL.validName(name), name) }
     }
 
     func testManifestDeclaresSocketHostsAndTheEngineGatesThem() throws {

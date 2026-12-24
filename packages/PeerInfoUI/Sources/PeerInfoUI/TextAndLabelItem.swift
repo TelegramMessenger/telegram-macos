@@ -1,7 +1,7 @@
 import ChatCore
 import OnDeviceSpeech
 import Foundation
-import LoomAppKit
+import PlatformServices
 import InputView
 import TelegramCore
 import Postbox
@@ -99,7 +99,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         linkInteractions.processURL(value)
     }
 
-    func copyCode(_ index: Int, in window: Window) {
+    func copyCode(_ index: Int, in window: PlatformWindow) {
         let blocks = PeerInfoLoomRowsItem.codeBlocks(rowText.segments)
         guard blocks.indices.contains(index) else { return }
         let code = (rowText.string as NSString).substring(with: blocks[index].range)
@@ -122,7 +122,7 @@ class TextAndLabelItem: PeerInfoRowItem {
 
     func openSelectionMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
         guard request.link == nil, let range = view.selectedTextRange, view.selectedText == request.text else { return false }
-        let translation = (view.window as? Window).flatMap { linkInteractions.translate?(request.text, $0) }
+        let translation = view.hostWindow.flatMap { linkInteractions.translate?(request.text, $0) }
         view.showMenu(LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
             if !self.copySelection(range, matching: request.text) { Platform.current.pasteboard.copy(request.text) }
         })
@@ -183,7 +183,7 @@ class TextAndLabelItem: PeerInfoRowItem {
                     } else {
                         Platform.current.pasteboard.copy(text)
                     }
-                    if let window = self.scrollHost?.window as? Window {
+                    if let window = self.scrollHost?.window {
                         LoomAppUI.toast(L.share.linkCopied, for: window)
                     }
                 }

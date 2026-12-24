@@ -1,4 +1,4 @@
-import LoomUI
+import LoomUI; import LoomCore
 import Postbox
 import TelegramCore
 
@@ -16,9 +16,9 @@ import Foundation; import InputTextView
 
 public struct GPreviewValue {
     public let image: LoomImage?
-    public let rotation: CGImagePropertyOrientation?
+    public let rotation: GalleryTurn?
 
-    public static func image(_ image: LoomImage?, _ rotation: CGImagePropertyOrientation?) -> Self {
+    public static func image(_ image: LoomImage?, _ rotation: GalleryTurn?) -> Self {
         Self(image: image, rotation: rotation)
     }
 
@@ -214,7 +214,7 @@ public class MGalleryItem {
     public let view = Promise<LoomHost>()
     public let size = Promise<NSSize>()
     public let magnify = Promise<CGFloat>(1)
-    public let rotate = ValuePromise<CGImagePropertyOrientation?>(nil, ignoreRepeated: true)
+    public let rotate = ValuePromise<GalleryTurn?>(nil, ignoreRepeated: true)
     private let appearSignal = ValuePromise(false, ignoreRepeated: true)
     public var appearValue: Signal<Bool, NoError> { appearSignal.get() }
     public let disposable = MetaDisposable()
@@ -270,7 +270,7 @@ public class MGalleryItem {
     public var sizeValue: NSSize { pagerSize }
     public var minMagnify: CGFloat { 0.25 }
     public var maxMagnify: CGFloat { 8.0 }
-    public var backgroundColor: CGColor { PlatformColor.black.cgColor }
+    public var backgroundColor: LoomColor { PlatformColor.black.cgColor }
     public var notFittedSize: NSSize { sizeValue }
     public var status: Signal<MediaResourceStatus, NoError> { .single(.Local) }
     public var realStatus: Signal<MediaResourceStatus, NoError> { status }
@@ -289,7 +289,7 @@ public class MGalleryItem {
         return fillsContainer ? swapped.aspectFitted(pagerSize) : swapped.fitted(pagerSize)
     }
 
-    func rotatedContentSize(for orientation: CGImagePropertyOrientation?) -> NSSize {
+    func rotatedContentSize(for orientation: GalleryTurn?) -> NSSize {
         orientation?.isQuarterTurn == true ? rotatedSize(sizeValue) : sizeValue
     }
 
@@ -336,7 +336,7 @@ public class MGalleryItem {
             guard let view = view.appKitView else { return }
             Platform.current.compositor.begin(animated: self.disableAnimations ? false : nil)
             defer { Platform.current.compositor.commit() }
-            view.layer?.contents = value.image?.nsImage
+            view.layer?.contents = value.image?.identity
             if !first && !self.disableAnimations { view.layer?.animateContents() }
             self.disableAnimations = false
             view.layer?.backgroundColor = self.backgroundColor
@@ -363,8 +363,8 @@ public class MGalleryItem {
         entry.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true
     }
 
-    final func orientedPreview(_ image: CGImage?, orientation: CGImagePropertyOrientation?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
-        if let orientation, let source = image, let transformed = LoomImageTransform.undoOrientation(orientation, of: source) {
+    final func orientedPreview(_ image: LoomPixelImage?, orientation: GalleryTurn?, size: NSSize?, preserveNilOrientation: Bool) -> GPreviewValue {
+        if let orientation, let source = image, let transformed = LoomImageTransform.undoOrientation(rawValue: orientation.rawValue, of: source) {
             return .image(LoomImage(transformed, size: size ?? transformed.size), orientation)
         }
         if let image {
@@ -391,7 +391,7 @@ public class MGalleryItem {
         return context.account.postbox.mediaBox.resourceStatus(file.resource)
     }
 
-    final func renderVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) -> Signal<CGImage?, NoError> {
+    final func renderVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) -> Signal<LoomPixelImage?, NoError> {
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
         return signal |> deliverOn(graphicsThreadPool) |> mapToThrottled { data in
             .single(data.execute(arguments, data.data)?.makeImage())
@@ -404,7 +404,7 @@ public class MGalleryItem {
             |> map { $0.storagePath })
     }
 
-    func publishBackingPreview(_ result: Signal<CGImage?, NoError>) {
+    func publishBackingPreview(_ result: Signal<LoomPixelImage?, NoError>) {
         let preview = result |> map { cgImage in
             GPreviewValue.image(cgImage.map { LoomImage($0, size: $0.backingSize) }, nil)
         }
@@ -427,7 +427,9 @@ public class MGalleryItem {
     }
 }
 
-extension CGImagePropertyOrientation {
+public enum GalleryTurn: UInt32 {
+    case down = 3, right = 6, left = 8
+
     var isQuarterTurn: Bool { self == .right || self == .left }
 
     var viewRotationDegrees: CGFloat {
@@ -435,7 +437,6 @@ extension CGImagePropertyOrientation {
         case .right: return -90
         case .down: return 180
         case .left: return 90
-        default: return 0
         }
     }
 }

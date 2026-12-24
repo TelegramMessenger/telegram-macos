@@ -1,6 +1,6 @@
 import AppAnalytics
 import Foundation
-import LoomAppKit
+import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramUtils
@@ -53,7 +53,7 @@ public final class WalletDestination: LoomBoundLibrary {
         avatars = FeaturePeerAvatars.make(account: context.account)
     }
 
-    var window: Window {
+    var window: PlatformWindow {
         return walletUIWindow(context, modal)
     }
 

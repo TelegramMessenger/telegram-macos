@@ -141,6 +141,7 @@ final class HTMLBubblePolicyTests: XCTestCase {
 
     func testEscapeHTML() {
         XCTAssertEqual(HTMLBubbleMarkup.escape("<b>a & c</b>\nd"), "&lt;b&gt;a &amp; c&lt;/b&gt;<br>d")
+        XCTAssertEqual(Array(HTMLBubbleMarkup.escape("<\u{338}img>&\u{301}\n\u{301}").unicodeScalars), Array("&lt;\u{338}img&gt;&amp;\u{301}<br>\u{301}".unicodeScalars))
     }
 
     func testUserActionGate() {

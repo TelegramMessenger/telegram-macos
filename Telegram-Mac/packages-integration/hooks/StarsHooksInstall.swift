@@ -1,4 +1,5 @@
-import LoomAppKit; import FoundationUtils
+import LoomUI
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import StarsUI
@@ -36,7 +37,7 @@ func giftWalletAddress(_ context: any AccountContextProtocol) -> String? {
     return info.address
 }
 
-private func requestGiftPassword(context: AccountContext, window: Window, title: String, analyticsContext: AnalyticsContext, checker: @escaping (String) -> Signal<Never, String>) {
+private func requestGiftPassword(context: AccountContext, window: PlatformWindow, title: String, analyticsContext: AnalyticsContext, checker: @escaping (String) -> Signal<Never, String>) {
     let modal = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(L.monetization.withdrawEnterPasswordText)], native: ["check": { analyticsContext.preservingPresentation(checker($0)) } as (String) -> Signal<Never, String>])
     modal?.screen.analyticsContext = analyticsContext
     trackNavigationChild(modal, analyticsContext: analyticsContext)
@@ -44,7 +45,7 @@ private func requestGiftPassword(context: AccountContext, window: Window, title:
 }
 
 @available(macOS 10.15, *)
-private func confirmMoveGiftToWallet(context: AccountContext, window: Window, reference: StarGiftReference, giftsContext: ProfileGiftsContext, address: String, analyticsContext: AnalyticsContext) {
+private func confirmMoveGiftToWallet(context: AccountContext, window: PlatformWindow, reference: StarGiftReference, giftsContext: ProfileGiftsContext, address: String, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
     guard giftWalletAddress(context) == address else {
         LoomAppUI.info(L.wallet.settingsControllerWalletChangedInfo, title: L.wallet.settingsControllerWalletChanged, for: window) { _ in presentation.end() }
@@ -113,7 +114,7 @@ private func confirmMoveGiftToWallet(context: AccountContext, window: Window, re
     }
 }
 
-func makeGiftTransferBlockchainOption(context: AccountContext, window: Window, gift: StarGift.UniqueGift, reference: StarGiftReference, profileGiftsContext: ProfileGiftsContext, analyticsContext: AnalyticsContext) -> (title: String, icon: String, action: () -> Void)? {
+func makeGiftTransferBlockchainOption(context: AccountContext, window: PlatformWindow, gift: StarGift.UniqueGift, reference: StarGiftReference, profileGiftsContext: ProfileGiftsContext, analyticsContext: AnalyticsContext) -> (title: String, icon: String, action: () -> Void)? {
     if #available(macOS 10.15, *), let walletAddress = giftWalletAddress(context) {
         return (title: L.gift.transferMoveToWallet, icon: "wallet", action: {
             confirmMoveGiftToWallet(context: context, window: window, reference: reference, giftsContext: profileGiftsContext, address: walletAddress, analyticsContext: analyticsContext)
@@ -156,12 +157,12 @@ func makeGiftTransferBlockchainOption(context: AccountContext, window: Window, g
     })
 }
 
-private func showGiftTransferError(window: Window, info: String, analyticsContext: AnalyticsContext) {
+private func showGiftTransferError(window: PlatformWindow, info: String, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
     LoomAppUI.info(info, for: window) { _ in presentation.end() }
 }
 
-private func presentGiftWithdrawalError(context: AccountContext, window: Window, error: RequestStarGiftWithdrawalError, requestPassword: @escaping () -> Void, analyticsContext: AnalyticsContext) {
+private func presentGiftWithdrawalError(context: AccountContext, window: PlatformWindow, error: RequestStarGiftWithdrawalError, requestPassword: @escaping () -> Void, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
     switch error {
     case .requestPassword:

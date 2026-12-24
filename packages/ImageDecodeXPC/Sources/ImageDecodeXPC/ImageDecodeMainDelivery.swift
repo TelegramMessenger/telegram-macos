@@ -1,6 +1,7 @@
 import Foundation
 import BoundedMemory
 
+#if canImport(CoreGraphics)
 private final class ImageDecodeMainRunLoopSource {
     private final class PendingTurn {
         let lock = NSLock()
@@ -43,6 +44,11 @@ private final class ImageDecodeMainRunLoopSource {
         Self.turns.remove(token)
     }
 }
+#else
+private struct ImageDecodeMainRunLoopSource {
+    func schedule(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
+}
+#endif
 
 public final class ImageDecodeMainDelivery {
     public static let shared = ImageDecodeMainDelivery()

@@ -120,9 +120,9 @@ public final class WalletApproval {
         rearm()
         guard inputDelay > 0 else { return }
         for type: PlatformEventKind in [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp] {
-            context.window.set(mouseHandler: { [weak self] _ in
+            context.window.set(type, with: completion, priority: .supreme) { [weak self] _ in
                 self?.inputOpen == false ? .invoked : .invokeNext
-            }, with: completion, for: type, priority: .supreme)
+            }
         }
     }
 

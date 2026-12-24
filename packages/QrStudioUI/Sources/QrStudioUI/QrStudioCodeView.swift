@@ -17,7 +17,7 @@ private final class QrStudioCodeInk {
 
     init() { self.layer.addSublayer(self.ink) }
 
-    func update(code: QrStudioCode?, isChanged: Bool, color: CGColor) {
+    func update(code: QrStudioCode?, isChanged: Bool, color: LoomColor) {
         let frame = CGRect(origin: .zero, size: QrStudioCodeView.size)
         self.layer.frame = frame
         self.ink.frame = frame
@@ -111,7 +111,7 @@ final class QrStudioCodeView {
     private var sweep: QrStudioCodeSweep?
     var playsLogoDip: (([SimpleLayer]) -> Void)?
 
-    var planeImage: CGImage? { self.planeLayer.sticker?.frames.first }
+    var planeImage: LoomPixelImage? { self.planeLayer.sticker?.frames.first }
 
     init() {
         self.fillLogo.backgroundColor = PlatformColor.black.cgColor

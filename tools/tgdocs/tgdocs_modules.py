@@ -1,6 +1,11 @@
 import json
 import os
 import re
+import sys
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+
+from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
 SKIP_DIRS = {".build", ".swiftpm", "node_modules", "Fixtures", "fixtures", ".git", "__pycache__", "DerivedData"}
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI")
@@ -10,6 +15,7 @@ CARD_BUDGET = 9000
 
 TUPLE_DEP = re.compile(r'\(\s*"([A-Za-z0-9_]+)"\s*,\s*"(\.\.?/[^"]+)"\s*\)')
 PACKAGE_DEP = re.compile(r'\.package\(\s*(?:name:\s*"([^"]+)"\s*,\s*)?(?:path|url):\s*"([^"]+)"')
+TARGET_KINDS = ("target", "executableTarget", "testTarget", "binaryTarget", "systemLibrary", "macro")
 TARGET_DEF = re.compile(r'\.(target|executableTarget|testTarget|binaryTarget|systemLibrary|macro)\(\s*name:\s*"([^"]+)"(?!\s*,\s*condition:)')
 PACKAGE_NAME = re.compile(r'Package\(\s*name:\s*"([^"]+)"')
 PRODUCT_DEF = re.compile(r'\.(library|executable)\(\s*name:\s*"([^"]+)"')
@@ -96,6 +102,29 @@ def repo_path(root, path):
     return os.path.relpath(path, root).replace(os.sep, "/")
 
 
+def values(call, label):
+    listed = call.arg(label)
+    return listed.values() if isinstance(listed, SList) else []
+
+
+def evaluated_targets(text):
+    try:
+        package = evaluate(text).get("package")
+    except ManifestError:
+        return []
+    targets = []
+    for target in values(package, "targets") if isinstance(package, Call) else []:
+        if not isinstance(target, Call) or target.name not in TARGET_KINDS or not isinstance(target.arg("name"), str):
+            continue
+        names = [entry.arg("name") if isinstance(entry, Call) else entry for entry in values(target, "dependencies")]
+        plugins = [entry.arg("name") for entry in values(target, "plugins") if isinstance(entry, Call)]
+        path = target.arg("path")
+        targets.append({"name": target.arg("name"), "type": target.name, "path": path if isinstance(path, str) else None,
+                        "deps": list(dict.fromkeys(name for name in names if isinstance(name, str))),
+                        "plugin": "LoomScreensPlugin" in plugins})
+    return targets
+
+
 def parse_manifest(root, manifest_path, text=None):
     if text is None:
         text = read(manifest_path) or ""
@@ -137,6 +166,18 @@ def parse_manifest(root, manifest_path, text=None):
         if dep not in seen:
             seen.add(dep)
             deps.append(dep)
+    targets = evaluated_targets(text)
+    known = {target["name"] for target in targets}
+    targets += [target for target in matched_targets(text) if target["name"] not in known]
+    for target in targets:
+        path = target["path"] or ("Tests/" if target["type"] == "testTarget" else "Sources/") + target["name"]
+        target["path"] = repo_path(root, os.path.join(package_dir, path))
+    products = [m.group(2) for m in PRODUCT_DEF.finditer(text)]
+    return {"package": name_match.group(1) if name_match else os.path.basename(package_dir), "deps": deps, "external": external,
+            "core": core, "targets": targets, "products": products, "labs": labs}
+
+
+def matched_targets(text):
     targets = []
     matches = list(TARGET_DEF.finditer(text))
     for number, match in enumerate(matches):
@@ -144,10 +185,6 @@ def parse_manifest(root, manifest_path, text=None):
         chunk = text[match.start():end]
         kind, target = match.group(1), match.group(2)
         path_match = re.search(r'\bpath:\s*"([^"]+)"', chunk)
-        if path_match:
-            target_path = path_match.group(1)
-        else:
-            target_path = ("Tests/" if kind == "testTarget" else "Sources/") + target
         target_deps = [m.group(1) for m in PRODUCT_REF.finditer(chunk)]
         dep_block = re.search(r"dependencies:\s*\[(.*?)\]", chunk, re.S)
         if dep_block:
@@ -158,11 +195,9 @@ def parse_manifest(root, manifest_path, text=None):
             for tuple_match in TUPLE_DEP.finditer(text):
                 if tuple_match.group(1) not in target_deps:
                     target_deps.append(tuple_match.group(1))
-        targets.append({"name": target, "type": kind, "path": repo_path(root, os.path.join(package_dir, target_path)),
+        targets.append({"name": target, "type": kind, "path": path_match.group(1) if path_match else None,
                         "deps": target_deps, "plugin": "LoomScreensPlugin" in chunk})
-    products = [m.group(2) for m in PRODUCT_DEF.finditer(text)]
-    return {"package": name_match.group(1) if name_match else os.path.basename(package_dir), "deps": deps, "external": external,
-            "core": core, "targets": targets, "products": products, "labs": labs}
+    return targets
 
 
 def scan_sources(root, top):
@@ -304,7 +339,8 @@ def library_declarations(root):
     for entry, (line, function_lines) in zip(json.loads(text), catalog_name_lines(text)):
         name = entry["name"]
         functions = [[function["name"], ",".join(function.get("parameters", [])),
-                      function["kind"], function["access"], function["summary"], function_line]
+                      function["kind"], function["access"], function["summary"], function_line,
+                      function.get("appData", ""), function.get("host", "")]
                      for function, function_line in zip(entry["functions"], function_lines)]
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
         if entry.get("binding"):
@@ -405,7 +441,7 @@ def scan_all(root):
     modules["Telegram-Mac"] = app
     watch_files.append(LIBRARIES_PATH)
     watch_files.append("AGENTS.md")
-    for tool_file in ("tgdocs_core.py", "tgdocs_modules.py"):
+    for tool_file in ("tgdocs_core.py", "tgdocs_modules.py", "../lint_deps_manifest.py"):
         watch_files.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), tool_file))
     hooks_dir = os.path.join(root, "Telegram-Mac/packages-integration/hooks")
     for name in sorted(os.listdir(hooks_dir)):

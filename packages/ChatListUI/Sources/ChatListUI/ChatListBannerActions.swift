@@ -1,4 +1,4 @@
-import TelegramCore; import Foundation; import LoomAppKit
+import TelegramCore; import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -16,13 +16,13 @@ public protocol UIChatListTextAction {
 
     var canDismiss: Bool { get }
 
-    var icon: CGImage? { get }
+    var icon: LoomPixelImage? { get }
 
     func isEqual(_ rhs: any UIChatListTextAction) -> Bool
 }
 
 public extension UIChatListTextAction {
-    var icon: CGImage? {
+    var icon: LoomPixelImage? {
         return nil
     }
 }
@@ -37,7 +37,7 @@ struct ChatListBannerAction: UIChatListTextAction {
     let info: String
     var titleEntities: [MessageTextEntity] = []
     var infoEntities: [MessageTextEntity] = []
-    var icon: CGImage? = nil
+    var icon: LoomPixelImage? = nil
     let open: () -> Void
     var close: () -> Void = {}
 

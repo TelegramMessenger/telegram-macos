@@ -1,4 +1,3 @@
-import PlatformRasterMac
 import ContentDigest
 import DocumentRecords
 import Foundation
@@ -41,7 +40,7 @@ final class DocumentPoison {
 extension DocumentRequest.Kind {
     private static let sharedSourceKinds: Set<DocumentNativeKind> = [.sizedImage, .favicon, .wallpaper, .preparedSVG, .boundedImage]
 
-    func identity(_ data: Data, image: CGImage?) -> DocumentIdentity? {
+    func identity(_ data: Data, image: DocumentPixelImage?) -> DocumentIdentity? {
         switch self {
         case .warmUp: return nil
         case .receivedPDF:
@@ -75,22 +74,21 @@ extension DocumentNativeKind {
 }
 
 enum DocumentDigest {
-    private static func tagged(_ prefix: String) -> SHA256Digest {
+    private static func start(_ prefix: String) -> SHA256Digest {
         var digest = SHA256Digest()
         digest.update(Array(prefix.utf8) + [0])
         return digest
     }
 
     static func bytes(_ data: Data, prefix: String) -> Data {
-        var digest = tagged(prefix)
+        var digest = start(prefix)
         digest.update(data)
         return Data(digest.finalize())
     }
 
-    static func pixels(_ image: CGImage, prefix: String) -> Data? {
+    static func pixels(_ image: DocumentPixelImage, prefix: String) -> Data? {
         guard let layout = DocumentPixelLayout(image) else { return nil }
-        var digest = tagged(prefix)
-        let complete = image.visitStrips(of: layout.stripRows, in: CGColorSpaceCreateDeviceRGB()) { digest.update($0 as Data); return true }
-        return complete ? Data(digest.finalize()) : nil
+        var digest = start(prefix)
+        return strips(of: image, rows: layout.stripRows) { digest.update($0) } ? Data(digest.finalize()) : nil
     }
 }

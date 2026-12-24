@@ -2,8 +2,8 @@ import AppAnalytics
 import Dispatch
 import InAppSettings
 import InputDataUI
-import InputView
-import ObjcUtils
+import ChatInputText
+import FoundationUtils
 import Foundation; import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramContext
 import TelegramCore

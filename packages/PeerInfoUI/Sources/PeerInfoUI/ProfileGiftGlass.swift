@@ -1,6 +1,6 @@
 import FoundationUtils
 import Colors
-import LoomAppKit
+import Foundation
 import LoomCore
 import LoomUI
 import PeerInfoLayout
@@ -107,7 +107,7 @@ final class ProfileGiftGlass {
         if let layer = front.layer.appKitLayer { foreground.addSublayer(layer) }
     }
 
-    func setSymbol(_ image: CGImage) -> Bool {
+    func setSymbol(_ image: LoomPixelImage) -> Bool {
         guard symbol == nil, let atlas = PeerInfoUIHooks.shared.makeProfileGiftSymbolAtlas(image) else { return false }
         symbol = atlas
         return true

@@ -1,0 +1,3 @@
+import CodeHighlightServer
+
+CodeHighlightService.run()

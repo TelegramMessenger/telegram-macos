@@ -1,3 +1,4 @@
+import PlatformMac
 import XCTest
 import ContentDigest
 @testable import TelegramHelpers

@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import IsolatedProcess
 import MediaPlayback
 import PlatformServices
 import XCTest
@@ -26,6 +27,37 @@ final class ClientVideoTests: XCTestCase {
         let end = Date().addingTimeInterval(5)
         while !film.draw(Canvas(), CGRect(x: 0, y: 0, width: 8, height: 8), Radii(), at: 0), !film.hasFailed, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         return film
+    }
+
+    #if os(Linux)
+    func testTheHelperDecodesTheSampleVideoStickers() throws {
+        let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(.mediaPlayback)
+        let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/sample").standardized
+        for name in ["sticker.webm", "emoji.webm"] {
+            let file = samples.appendingPathComponent(name)
+            let session = PlaybackSession(size: Int64(try Data(contentsOf: file).count), edge: 160, rate: 30, service: service, source: PlaybackSession.file(file.path))
+            let decoded = expectation(description: name)
+            var frames: [PlaybackFrame] = []
+            session.open { info in
+                XCTAssertEqual(info?.hasPicture, true, name)
+                session.frames(from: 0, count: 8) { batch in
+                    frames = batch?.frames ?? []
+                    decoded.fulfill()
+                }
+            }
+            wait(for: [decoded], timeout: 20)
+            XCTAssertEqual(frames.count, 8, name)
+            for frame in frames { XCTAssertTrue(stride(from: 0, to: frame.pixels.count, by: 4).contains { frame.pixels[$0 + 3] > 0 && frame.pixels[$0 ..< $0 + 3].contains { $0 > 0 } }, name) }
+        }
+    }
+    #endif
+
+    func testALongWaitIsDrawnOnTheWay() {
+        let waits = ClientApp.redrawing(.wait(1.1)).map { step -> Double in if case let .wait(seconds) = step { return seconds } else { return .infinity } }
+        XCTAssertEqual(waits.count, 5)
+        XCTAssertEqual(waits.reduce(0, +), 1.1, accuracy: 0.0001)
+        XCTAssertEqual(ClientApp.redrawing(.hover(1, 2)).count, 1)
     }
 
     func testAVideoTravelsAsPlanesAndAStickerAsPixels() {

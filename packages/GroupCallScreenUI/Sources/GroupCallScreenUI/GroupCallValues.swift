@@ -16,13 +16,6 @@ public enum GroupCallUIController {
     }
 }
 
-final class GroupCallsConfig {
-    let videoLimit: Int
-    init(_ config: AppConfiguration) {
-        self.videoLimit = (config.data?["groupcall_video_participants_max"] as? Double).map(Int.init) ?? 30
-    }
-}
-
 struct GroupCallVideoRequest: Equatable {
     let peerId: PeerId
     let endpointId: String

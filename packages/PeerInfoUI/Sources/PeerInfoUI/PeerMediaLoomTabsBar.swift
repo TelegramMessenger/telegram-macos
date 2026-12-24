@@ -6,6 +6,7 @@ import TelegramTheme
 import InputDataUI
 import LoomCore
 import LoomUI
+import PeerInfoRules
 
 final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     static let source = LoomScreenSource.bundled(id: "peerinfo.media.tabs", bundle: .module)
@@ -98,7 +99,8 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     }
 
     func set(gifts: [PeerMediaTabsGift], at index: Int?) {
-        facts.gifts = gifts
+        library.images.files = Dictionary(gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
+        facts.gifts = gifts.map { .init(id: $0.id, file: $0.file.fileId.id) }
         facts.giftTab = index
         publish()
     }

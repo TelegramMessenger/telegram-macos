@@ -13,9 +13,18 @@ public func isRiskyFileExtension(_ ext: String) -> Bool {
     return previewWarningExtensions.contains(ext)
 }
 
+func downloadName(_ file: TelegramMediaFile, nameless: String = "") -> PlatformDownloadName? {
+    return PlatformDownloadName(file.fileName ?? nameless, fallbackExtension: fileExt(file.mimeType.lowercased()))
+}
+
+func savedFileExtension(_ file: TelegramMediaFile) -> String {
+    let name = downloadName(file)?.fileName ?? ""
+    return ("_" + name).trimmingCharacters(in: .whitespacesAndNewlines).pathWithSingleSlashes.pathExtension.lowercased()
+}
+
 public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
     let fileName = (file.fileName ?? "").lowercased()
-    if previewWarningExtensions.contains(where: { fileName.hasSuffix("." + $0) }) {
+    if isRiskyFileExtension(savedFileExtension(file)) || previewWarningExtensions.contains(where: { fileName.hasSuffix("." + $0) }) {
         return true
     }
     guard (fileName.pathWithSingleSlashes.pathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow), let ext = fileExt(file.mimeType.lowercased()) else {
@@ -25,9 +34,7 @@ public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
 }
 
 public func canOpenRiskyFileInLockdown(_ file: TelegramMediaFile) -> Bool {
-    let htmlExtensions = ["html", "htm", "xhtml", "shtml", "xhtm"]
-    let ext = (file.fileName ?? "").pathWithSingleSlashes.pathExtension.lowercased()
-    return htmlExtensions.contains(ext) || (ext.isEmpty && htmlExtensions.contains(fileExt(file.mimeType.lowercased()) ?? ""))
+    return ["html", "htm", "xhtml", "shtml", "xhtm"].contains(savedFileExtension(file))
 }
 
 public func lockdownFileRule(_ file: TelegramMediaFile, scope: LockdownMode.Scope = .baseline) -> LockdownMode.Rule {
@@ -52,8 +59,10 @@ public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Pla
 }
 
 public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, fileName: String) -> String? {
-    guard lockdownFileRule(file, scope: .extended) != .never else { return nil }
-    return MediaBoxContent.temporaryCopy(path: path, fileName: fileName)
+    let name = PlatformDownloadName(fileName, fallbackExtension: nil)?.fileName ?? fileName
+    guard lockdownFileRule(file, scope: .extended) != .never, let copy = MediaBoxContent.temporaryCopy(path: path, fileName: name) else { return nil }
+    let unannounced = isRiskyFileExtension(copy.pathWithSingleSlashes.pathExtension.lowercased()) && !needsPreviewWarning(file)
+    return unannounced && LockdownMode.effectiveRule(for: .riskyFiles, scope: .extended) != .allow ? nil : copy
 }
 
 func confirmLockdownFileDownload(_ file: TelegramMediaFile, for window: PlatformWindow, userInitiated: Bool = true, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {

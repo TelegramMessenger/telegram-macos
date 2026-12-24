@@ -70,6 +70,24 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
     }
 
+    func testShortUnitIDsNeedAnInstalledDesktopName() {
+        shell.messagesLocale = "fr_FR.UTF-8"
+        shell.files["/proc/42/cmdline"] = "/usr/lib/firefox/firefox-bin\0"
+        shell.files["/system/applications/firefox.desktop"] = "[Desktop Entry]\nName=Firefox\nName[fr]=Navigateur Firefox"
+        for unit in ["app-gnome-firefox-92450.scope", "app-firefox@123.service"] {
+            shell.files["/proc/42/cgroup"] = "0::/app.slice/\(unit)"
+            let app = workspace.frontmostApplication
+            XCTAssertEqual(app?.bundleIdentifier, "firefox", unit)
+            XCTAssertEqual(app?.localizedName, "Navigateur Firefox", unit)
+        }
+        shell.files["/proc/42/cgroup"] = "0::/app.slice/app-google\\x2dchrome-42.scope"
+        XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
+        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "firefox-bin")
+        shell.files["/user/applications/google-chrome.desktop"] = "[Desktop Entry]\nName=Google Chrome"
+        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "google-chrome")
+        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "Google Chrome")
+    }
+
     func testSnapApplicationsUseInstalledDesktopNames() {
         let uuid = "4706fe54-7802-4808-aa7e-ae8b567239e0"
         shell.messagesLocale = "fr_FR.UTF-8"

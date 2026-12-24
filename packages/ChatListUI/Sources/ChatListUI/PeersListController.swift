@@ -1,5 +1,5 @@
 import PlatformServices; import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -13,7 +13,7 @@ import FeatureNavigation
 import InputDataUI
 import ChatHistoryModel
 import ChatModeTypes
-import AppAnalytics
+import AppAnalytics; import Strings
 import LoomCore
 import LoomUI
 
@@ -35,7 +35,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public let pane = PeerListPane()
     public private(set) weak var page: LoomScreenController?
     public var navigationController: LoomNavigationHost? { page?.navigationController }
-    var window: Window? { page?.window }
+    var window: PlatformWindow? { page?.window }
     var frame: NSRect { pane.frame }
     private var containerContentInsets: NSEdgeInsets { page?.containerContentInsets ?? NSEdgeInsets() }
     private func isLoaded() -> Bool { page?.isLoaded() == true }
@@ -353,7 +353,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 guard let self else { return }
                 self.changeSelection(location, globalForumId: forumId)
                 if location == nil, !self.pane.searchView.isEmpty {
-                    _ = self.window?.makeFirstResponder(self.pane.searchView.input)
+                    _ = self.context.window.makeFirstResponder(self.pane.searchView.input)
                 }
             }))
         }
@@ -931,7 +931,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(handler: { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
+                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
                     let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
                     if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.shared.emptyChatTakesTyping(navigation.controller) {
                         return .invokeNext

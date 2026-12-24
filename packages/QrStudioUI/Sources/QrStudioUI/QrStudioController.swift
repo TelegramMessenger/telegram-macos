@@ -10,7 +10,8 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import Foundation
+import PlatformServices; import Colors; import FoundationUtils
 import ThemeSettings
 import LoomTelegramAPI
 
@@ -43,7 +44,7 @@ public extension AppAction where Input == TelegramMediaFile, Output == Signal<St
 }
 
 public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext? = nil) {
-    let window = context.window
+    let window = context.hostWindow
     guard !QrCard.isPresented(in: window) else { return }
     let restricted = (analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
     let presentation = restricted.beginPresentation()
@@ -108,7 +109,7 @@ private final class QrStudioEmojiPickerSlot {
 }
 
 public enum QrCard {
-    static func isPresented(in window: Window) -> Bool {
+    static func isPresented(in window: PlatformWindow) -> Bool {
         LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "qr.studio" }
     }
 
@@ -618,7 +619,7 @@ public enum QrCard {
         }
 
         private func resolvedWindow(_ window: PlatformWindow?) -> PlatformWindow {
-            window ?? self.screen?.loomView?.hostWindow ?? self.context.window
+            window ?? self.screen?.loomView?.hostWindow ?? self.context.hostWindow
         }
 
         private func shareImage(window: PlatformWindow?) {
