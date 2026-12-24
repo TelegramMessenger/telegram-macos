@@ -185,9 +185,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 146 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 147 | [@voropaevv](https://github.com/voropaevv) | 25 | Newcomer | 1 | 0 | – |
 | 148 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 149 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
-| 150 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
-| 151 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
+| 149 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 22 | Newcomer | 5 | 0 | – |
+| 150 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
+| 151 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 152 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 153 | [@cardanobuybot](https://github.com/cardanobuybot) | 16 | Newcomer | 2 | 0 | 3 |
 | 154 | [@Ratiug-99](https://github.com/Ratiug-99) | 15 | Newcomer | 1 | 0 | – |
