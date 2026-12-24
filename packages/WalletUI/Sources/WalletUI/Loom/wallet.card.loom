@@ -1143,6 +1143,127 @@ component WaveMask() {
     WalletCardWaveMask(soft: soft(), outer: outer(), origin: origin)
 }
 
+shader walletCardTexture """
+static float walletHash(float2 location) {
+    uint2 wrapped = uint2(location) % uint2(289u);
+    uint2 hundredths = (wrapped * uint2(12334u, 45621u)) % uint2(100u);
+    uint offset = hundredths.x * (hundredths.x + 4532u) + hundredths.y * (hundredths.y + 4532u);
+    uint2 numerator = hundredths * uint2(100u) + uint2(offset);
+    uint xHigh = numerator.x / 10000u;
+    uint yHigh = numerator.y / 10000u;
+    uint xLow = numerator.x % 10000u;
+    uint yLow = numerator.y % 10000u;
+    uint fraction = ((xHigh * yLow + yHigh * xLow) % 10000u) * 10000u + xLow * yLow;
+    return float(fraction % 100000000u) / 100000000.0f;
+}
+
+static float walletValueNoise(float2 location) {
+    float2 cell = floor(location);
+    float2 phase = fract(location);
+    float2 smoothed = phase * phase * (3.0f - 2.0f * phase);
+    float lower = mix(walletHash(cell), walletHash(cell + float2(1.0f, 0.0f)), smoothed.x);
+    float upper = mix(walletHash(cell + float2(0.0f, 1.0f)), walletHash(cell + 1.0f), smoothed.x);
+    return mix(lower, upper, smoothed.y);
+}
+
+static float walletSrgbToLinear(float value) {
+    float c = clamp(value, 0.0f, 1.0f);
+    return c <= 0.04045f ? c / 12.92f : pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+static float walletLinearToSrgb(float value) {
+    float y = clamp(value, 0.0f, 1.0f);
+    return y <= 0.0031308f ? 12.92f * y : 1.055f * pow(y, 1.0f / 2.4f) - 0.055f;
+}
+
+static float walletOverlay(float base, float value) {
+    return base < 0.5f ? 2.0f * base * value : 1.0f - 2.0f * (1.0f - base) * (1.0f - value);
+}
+
+static float3 walletOklab(float3 rgb) {
+    float3 linear = float3(walletSrgbToLinear(rgb.r), walletSrgbToLinear(rgb.g), walletSrgbToLinear(rgb.b));
+    float3 lms = float3(
+        0.4122214708f * linear.r + 0.5363325363f * linear.g + 0.0514459929f * linear.b,
+        0.2119034982f * linear.r + 0.6806995451f * linear.g + 0.1073969566f * linear.b,
+        0.0883024619f * linear.r + 0.2817188376f * linear.g + 0.6299787005f * linear.b);
+    float3 root = sign(lms) * pow(abs(lms), 1.0f / 3.0f);
+    float lightness = 0.2104542553f * root.x + 0.7936177850f * root.y - 0.0040720468f * root.z;
+    float a = 1.9779984951f * root.x - 2.4285922050f * root.y + 0.4505937099f * root.z;
+    float b = 0.0259040371f * root.x + 0.7827717662f * root.y - 0.8086757660f * root.z;
+    return float3(lightness, sqrt(a * a + b * b), atan2(b, a));
+}
+
+static float3 walletOklchLinear(float lightness, float chroma, float hue) {
+    float a = chroma * cos(hue);
+    float b = chroma * sin(hue);
+    float l = lightness + 0.3963377774f * a + 0.2158037573f * b;
+    float m = lightness - 0.1055613458f * a - 0.0638541728f * b;
+    float s = lightness - 0.0894841775f * a - 1.2914855480f * b;
+    float3 cube = float3(l * l * l, m * m * m, s * s * s);
+    return float3(
+        4.0767416621f * cube.x - 3.3077115913f * cube.y + 0.2309699292f * cube.z,
+        -1.2684380046f * cube.x + 2.6097574011f * cube.y - 0.3413193965f * cube.z,
+        -0.0041960863f * cube.x - 0.7034186147f * cube.y + 1.7076147010f * cube.z);
+}
+
+static float3 walletGiftSurface(float3 rgb, float4 tint, float4 levels, float4 reference) {
+    float3 input = clamp(rgb * float3(1.05933f, 0.912212f, 0.968627f), 0.0f, 1.0f);
+    float3 source = walletOklab(input);
+    float position = clamp((source.x - reference.y) / (reference.z - reference.y), -2.0f, 3.0f);
+    float own = levels.x - 0.02f + position * (levels.y - levels.x);
+    float lightness = clamp(source.x + (own - source.x) * tint.w + levels.w, 0.05f, 0.97f);
+    float chroma = min(source.y * tint.y, tint.z * source.y / 0.173f) * (1.0f - tint.w) + levels.z * tint.w;
+    float3 linear = walletOklchLinear(lightness, chroma, tint.x);
+    for (int attempt = 0; attempt < 12; attempt++) {
+        if (min(linear.x, min(linear.y, linear.z)) >= -0.001f && max(linear.x, max(linear.y, linear.z)) <= 1.001f) { break; }
+        chroma *= 0.85f;
+        linear = walletOklchLinear(lightness, chroma, tint.x);
+    }
+    return float3(walletLinearToSrgb(linear.x), walletLinearToSrgb(linear.y), walletLinearToSrgb(linear.z));
+}
+
+LOOM_FILL(walletCardTexture) {
+    float pixelHeight = ceil(u.size.y * u.scale);
+    float2 pixel = floor(position * u.scale);
+    pixel.y = pixelHeight - 1.0f - pixel.y;
+    float2 location = pixel / pixelHeight * float2(244.5f, 129.0f);
+    float mottle = 0.5f * walletValueNoise(location) + 0.25f * walletValueNoise(2.0f * location) +
+        0.125f * walletValueNoise(4.0f * location) + 0.0625f * walletValueNoise(8.0f * location);
+    float grain = walletValueNoise(pixel * 1.7f);
+    float value = round(clamp(0.5f + (mottle - 0.5f) * 0.06f + (grain - 0.5f) * 0.03f, 0.0f, 1.0f) * 1024.0f) / 1024.0f;
+    float3 base = u.args[0].rgb;
+    float3 overlay = clamp(float3(walletOverlay(base.r, value), walletOverlay(base.g, value), walletOverlay(base.b, value)), 0.0f, 1.0f);
+    if (u.args[3].x > 0.5f) {
+        overlay = clamp(walletGiftSurface(overlay, u.args[1], u.args[2], u.args[3]), 0.0f, 1.0f);
+    }
+    return half4(half3(floor(overlay * 255.0f) / 255.0f), 1.0h);
+}
+"""
+
+shader walletCardRim """
+static float walletNormalCdf(float x) {
+    float t = 1.0f / (1.0f + 0.2316419f * abs(x));
+    float poly = t * (0.319381530f + t * (-0.356563782f + t * (1.781477937f + t * (-1.821255978f + t * 1.330274429f))));
+    float tail = 0.3989422804f * exp(-0.5f * x * x) * poly;
+    return x >= 0.0f ? 1.0f - tail : tail;
+}
+
+static float walletRoundRectDistance(float2 point, float2 size, float radius) {
+    float2 q = abs(point - size * 0.5f) - (size * 0.5f - radius);
+    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - radius;
+}
+
+LOOM_FILL(walletCardRim) {
+    float pad = u.args[0].x * u.scale;
+    float2 size = u.size * u.scale - 2.0f * pad;
+    float unit = size.x / 336.0f;
+    float2 point = position * u.scale - pad;
+    float radius = 20.0f * unit;
+    float2 offset = float2(0.5299192642f, 0.8480480962f) * unit;
+    return half4(0.0h, 0.0h, 0.0h, half(0.16f * walletNormalCdf(walletRoundRectDistance(point - offset, size, radius) / unit)));
+}
+"""
+
 component Texture(palette) {
     MetalView("walletCardTexture", [0, 0.5333333333, 1], palette[0], palette[1], palette[2], still: true).fillWidth().fillHeight()
 }

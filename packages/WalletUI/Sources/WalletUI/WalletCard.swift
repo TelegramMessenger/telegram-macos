@@ -23,7 +23,7 @@ enum WalletCardAssets {
 
     static let shadersRegistered: Bool = {
         guard LoomShaders.isAvailable,
-              Platform.current.shaderLibraryContains("walletCardTexture", in: .module) else { return false }
+              Platform.current.shaderLibraryContains("walletCardBevel", in: .module) else { return false }
         LoomShaders.register(bundle: .module)
         return true
     }()

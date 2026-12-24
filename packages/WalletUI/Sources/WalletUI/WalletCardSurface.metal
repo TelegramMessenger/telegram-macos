@@ -1,27 +1,5 @@
 #include "../../../Loom/Sources/LoomUI/Shaders/LoomShaderHeader.metal"
 
-static float walletHash(float2 location) {
-    uint2 wrapped = uint2(location) % 289u;
-    uint2 hundredths = (wrapped * uint2(12334u, 45621u)) % 100u;
-    uint offset = hundredths.x * (hundredths.x + 4532u) + hundredths.y * (hundredths.y + 4532u);
-    uint2 numerator = hundredths * 100u + offset;
-    uint xHigh = numerator.x / 10000u;
-    uint yHigh = numerator.y / 10000u;
-    uint xLow = numerator.x % 10000u;
-    uint yLow = numerator.y % 10000u;
-    uint fraction = ((xHigh * yLow + yHigh * xLow) % 10000u) * 10000u + xLow * yLow;
-    return float(fraction % 100000000u) / 100000000.0f;
-}
-
-static float walletValueNoise(float2 location) {
-    float2 cell = floor(location);
-    float2 phase = fract(location);
-    float2 smoothed = phase * phase * (3.0f - 2.0f * phase);
-    float lower = mix(walletHash(cell), walletHash(cell + float2(1.0f, 0.0f)), smoothed.x);
-    float upper = mix(walletHash(cell + float2(0.0f, 1.0f)), walletHash(cell + 1.0f), smoothed.x);
-    return mix(lower, upper, smoothed.y);
-}
-
 static float3 walletSrgbToLinear(float3 value) {
     float3 c = clamp(value, 0.0f, 1.0f);
     return select(pow((c + 0.055f) / 1.055f, 2.4f), c / 12.92f, c <= 0.04045f);
@@ -71,23 +49,6 @@ static float3 walletGiftSurface(float3 rgb, float4 tint, float4 levels, float4 r
         linear = walletOklchLinear(lightness, chroma, tint.x);
     }
     return walletLinearToSrgb(linear);
-}
-
-LOOM_FILL(walletCardTexture) {
-    float pixelHeight = ceil(u.size.y * u.scale);
-    float2 pixel = floor(position * u.scale);
-    pixel.y = pixelHeight - 1.0f - pixel.y;
-    float2 location = pixel / pixelHeight * float2(244.5f, 129.0f);
-    float mottle = 0.5f * walletValueNoise(location) + 0.25f * walletValueNoise(2.0f * location) +
-        0.125f * walletValueNoise(4.0f * location) + 0.0625f * walletValueNoise(8.0f * location);
-    float grain = walletValueNoise(pixel * 1.7f);
-    float value = round(clamp(0.5f + (mottle - 0.5f) * 0.06f + (grain - 0.5f) * 0.03f, 0.0f, 1.0f) * 1024.0f) / 1024.0f;
-    float3 base = u.args[0].rgb;
-    float3 overlay = clamp(select(1.0f - 2.0f * (1.0f - base) * (1.0f - value), 2.0f * base * value, base < 0.5f), 0.0f, 1.0f);
-    if (u.args[3].x > 0.5f) {
-        overlay = clamp(walletGiftSurface(overlay, u.args[1], u.args[2], u.args[3]), 0.0f, 1.0f);
-    }
-    return half4(half3(floor(overlay * 255.0f) / 255.0f), 1.0h);
 }
 
 static float2 walletPointerSurface(float4 pointer) {
@@ -207,26 +168,4 @@ LOOM_FILL(walletCardSpokes) {
     float distance = abs(abs(atan2(delta.y, delta.x)) / (2.0f * M_PI_F) - 0.25f);
     float level = floor(clamp(255.5f - 255.0f * distance / u.args[0].x, 0.0f, 255.5f));
     return half4(half(level / 255.0f));
-}
-
-static float walletNormalCdf(float x) {
-    float t = 1.0f / (1.0f + 0.2316419f * abs(x));
-    float poly = t * (0.319381530f + t * (-0.356563782f + t * (1.781477937f + t * (-1.821255978f + t * 1.330274429f))));
-    float tail = 0.3989422804f * exp(-0.5f * x * x) * poly;
-    return x >= 0.0f ? 1.0f - tail : tail;
-}
-
-static float walletRoundRectDistance(float2 point, float2 size, float radius) {
-    float2 q = abs(point - size * 0.5f) - (size * 0.5f - radius);
-    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - radius;
-}
-
-LOOM_FILL(walletCardRim) {
-    float pad = u.args[0].x * u.scale;
-    float2 size = u.size * u.scale - 2.0f * pad;
-    float unit = size.x / 336.0f;
-    float2 point = position * u.scale - pad;
-    float radius = 20.0f * unit;
-    float2 offset = float2(0.5299192642f, 0.8480480962f) * unit;
-    return half4(0.0h, 0.0h, 0.0h, half(0.16f * walletNormalCdf(walletRoundRectDistance(point - offset, size, radius) / unit)));
 }

@@ -46,7 +46,6 @@ final class ChatListStoriesStrip {
 
     init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        LoomShaders.register(bundle: .module)
         self.context = context
         self.images = StoryStripImages(context: context)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame.size.bounds, images: images) else { return nil }
