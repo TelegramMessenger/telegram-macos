@@ -74,7 +74,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 36 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 37 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 38 | [@shttrkk](https://github.com/shttrkk) | 777 | Legend | 27 | 8 | 21 |
+| 38 | [@shttrkk](https://github.com/shttrkk) | 787 | Legend | 28 | 8 | 21 |
 | 39 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 40 | [@Pilot767](https://github.com/Pilot767) | 734 | Legend | 14 | 8 | – |
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
