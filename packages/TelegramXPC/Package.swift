@@ -9,7 +9,6 @@ let root = URL(fileURLWithPath: #filePath)
 
 let tlottieLibrary = root.appendingPathComponent("core-xprojects/tlottie/build").path
 let tlottieHeaders = root.appendingPathComponent("submodules/tlottie/include").path
-let regexInclude = root.appendingPathComponent("submodules/regex/include").path
 
 let package = Package(
     name: "TelegramXPC",
@@ -117,12 +116,8 @@ let package = Package(
             ],
             path: "Sources/CodeHighlightXPC"),
         .target(
-            name: "CodeHighlightNative",
-            path: "Sources/CodeHighlightNative",
-            cxxSettings: [.unsafeFlags(["-I" + regexInclude])]),
-        .target(
             name: "CodeHighlightTokenizerCore",
-            dependencies: ["CodeHighlightCore", "CodeHighlightNative"],
+            dependencies: ["CodeHighlightCore"],
             path: "Sources/CodeHighlightTokenizerCore"),
         .target(
             name: "CodeHighlightBootstrap",
