@@ -99,11 +99,11 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
     ]
-let portablePackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
+let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
     + (portableModules + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
 if portableOnly {
     package.products = [.library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"])]
-    package.dependencies = portablePackages
+    package.dependencies = linuxPackages
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + portableDependencies),
