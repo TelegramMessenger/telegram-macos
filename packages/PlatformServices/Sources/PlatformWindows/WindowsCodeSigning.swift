@@ -64,8 +64,8 @@ public final class WindowsCodeSigning: PlatformCodeSigning {
         case .rsaSHA256:
             return host.verifyRSASHA256(signature: signature, message: message, certificate: certificate)
         case .ecdsaSHA256:
-            guard Self.parseECDSADERSignature(signature) != nil else { return false }
-            return host.verifyECDSASHA256(signature: signature, message: message, certificate: certificate)
+            guard let padded = Self.ecdsaP1363(fromDER: signature, componentLength: 66) else { return false }
+            return host.verifyECDSASHA256(signature: padded, message: message, certificate: certificate)
         }
     }
 

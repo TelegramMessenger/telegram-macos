@@ -77,112 +77,6 @@ cleanup:
     return ok;
 }
 
-static int read_der_length(const uint8_t *data, size_t size, size_t *offset, size_t *length_out) {
-    if (*offset >= size) {
-        return 0;
-    }
-    uint8_t first = data[*offset];
-    (*offset)++;
-    if (first < 0x80u) {
-        *length_out = (size_t)first;
-        return 1;
-    }
-    if (first == 0x80u) {
-        return 0;
-    }
-    size_t octets = (size_t)(first & 0x7fu);
-    if (octets > 2u || *offset + octets > size) {
-        return 0;
-    }
-    size_t value = 0;
-    for (size_t i = 0; i < octets; i++) {
-        value = (value << 8) | (size_t)data[*offset + i];
-    }
-    *offset += octets;
-    if (octets == 1u && value < 0x80u) {
-        return 0;
-    }
-    if (octets == 2u && value < 0x100u) {
-        return 0;
-    }
-    *length_out = value;
-    return 1;
-}
-
-static int read_der_positive_integer(
-    const uint8_t *data,
-    size_t end,
-    size_t *offset,
-    uint8_t *out,
-    size_t coord_length
-) {
-    if (*offset >= end || data[*offset] != 0x02u) {
-        return 0;
-    }
-    (*offset)++;
-    size_t length = 0;
-    if (!read_der_length(data, end, offset, &length)) {
-        return 0;
-    }
-    if (length == 0 || *offset + length > end) {
-        return 0;
-    }
-    const uint8_t *bytes = data + *offset;
-    *offset += length;
-    if ((bytes[0] & 0x80u) != 0) {
-        return 0;
-    }
-    if (length > 1u && bytes[0] == 0x00u) {
-        if ((bytes[1] & 0x80u) == 0) {
-            return 0;
-        }
-        bytes++;
-        length--;
-    }
-    int non_zero = 0;
-    for (size_t i = 0; i < length; i++) {
-        if (bytes[i] != 0) {
-            non_zero = 1;
-            break;
-        }
-    }
-    if (!non_zero || length > coord_length) {
-        return 0;
-    }
-    memset(out, 0, coord_length - length);
-    memcpy(out + (coord_length - length), bytes, length);
-    return 1;
-}
-
-static int parse_ecdsa_der_to_p1363(
-    const uint8_t *der,
-    size_t der_length,
-    uint8_t *p1363,
-    size_t coord_length
-) {
-    if (!der || !p1363 || coord_length == 0 || coord_length > 66u || der_length < 8u || der_length > 256u) {
-        return 0;
-    }
-    size_t offset = 0;
-    if (der[offset++] != 0x30u) {
-        return 0;
-    }
-    size_t seq_length = 0;
-    if (!read_der_length(der, der_length, &offset, &seq_length)) {
-        return 0;
-    }
-    if (offset + seq_length != der_length) {
-        return 0;
-    }
-    if (!read_der_positive_integer(der, der_length, &offset, p1363, coord_length)) {
-        return 0;
-    }
-    if (!read_der_positive_integer(der, der_length, &offset, p1363 + coord_length, coord_length)) {
-        return 0;
-    }
-    return offset == der_length;
-}
-
 static int key_algorithm_matches(BCRYPT_KEY_HANDLE key, int is_ecdsa) {
     wchar_t name[64];
     ULONG result_length = 0;
@@ -268,14 +162,14 @@ int32_t platform_windows_code_signing_verify_rsa_sha256(
 }
 
 int32_t platform_windows_code_signing_verify_ecdsa_sha256(
-    const uint8_t *signature_der,
-    size_t signature_der_length,
+    const uint8_t *signature_p1363_padded,
+    size_t signature_length,
     const uint8_t *message,
     size_t message_length,
     const uint8_t *certificate,
     size_t certificate_length
 ) {
-    if (!signature_der || signature_der_length < 8u || signature_der_length > 256u) {
+    if (!signature_p1363_padded || signature_length != 132u) {
         return 0;
     }
     uint8_t digest[32];
@@ -291,18 +185,28 @@ int32_t platform_windows_code_signing_verify_ecdsa_sha256(
     int32_t verified = 0;
     if (BCryptGetProperty(key, BCRYPT_KEY_LENGTH, (PUCHAR)&key_bits, sizeof(key_bits), &result_length, 0) == 0 && key_bits > 0) {
         size_t coord_length = ((size_t)key_bits + 7u) / 8u;
-        uint8_t p1363[132];
-        if (coord_length <= 66u && parse_ecdsa_der_to_p1363(signature_der, signature_der_length, p1363, coord_length)) {
-            NTSTATUS status = BCryptVerifySignature(
-                key,
-                NULL,
-                digest,
-                32u,
-                p1363,
-                (ULONG)(coord_length * 2u),
-                0
-            );
-            verified = status == 0 ? 1 : 0;
+        if (coord_length > 0 && coord_length <= 66u) {
+            size_t pad = 66u - coord_length;
+            uint8_t overflow = 0;
+            for (size_t i = 0; i < pad; i++) {
+                overflow |= signature_p1363_padded[i];
+                overflow |= signature_p1363_padded[66u + i];
+            }
+            if (overflow == 0) {
+                uint8_t p1363[132];
+                memcpy(p1363, signature_p1363_padded + pad, coord_length);
+                memcpy(p1363 + coord_length, signature_p1363_padded + 66u + pad, coord_length);
+                NTSTATUS status = BCryptVerifySignature(
+                    key,
+                    NULL,
+                    digest,
+                    32u,
+                    p1363,
+                    (ULONG)(coord_length * 2u),
+                    0
+                );
+                verified = status == 0 ? 1 : 0;
+            }
         }
     }
     BCryptDestroyKey(key);
@@ -689,15 +593,15 @@ int32_t platform_windows_code_signing_verify_rsa_sha256(
 }
 
 int32_t platform_windows_code_signing_verify_ecdsa_sha256(
-    const uint8_t *signature_der,
-    size_t signature_der_length,
+    const uint8_t *signature_p1363_padded,
+    size_t signature_length,
     const uint8_t *message,
     size_t message_length,
     const uint8_t *certificate,
     size_t certificate_length
 ) {
-    (void)signature_der;
-    (void)signature_der_length;
+    (void)signature_p1363_padded;
+    (void)signature_length;
     (void)message;
     (void)message_length;
     (void)certificate;

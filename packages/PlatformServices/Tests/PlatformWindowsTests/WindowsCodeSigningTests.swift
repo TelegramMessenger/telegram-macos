@@ -122,8 +122,14 @@ final class WindowsCodeSigningTests: XCTestCase {
 
         XCTAssertTrue(signing.verify(sampleECDSASignature, of: Data(), algorithm: .ecdsaSHA256, certificate: sampleCertificate))
         XCTAssertEqual(host.ecdsaCalls.count, 1)
-        XCTAssertEqual(host.ecdsaCalls[0].signature, sampleECDSASignature)
+        XCTAssertEqual(host.ecdsaCalls[0].signature.count, 132)
+        XCTAssertEqual(host.ecdsaCalls[0].signature[65], 0x01)
+        XCTAssertEqual(host.ecdsaCalls[0].signature[131], 0x02)
         XCTAssertEqual(host.ecdsaCalls[0].message, Data())
+
+        let oversizedR = Data([0x30, 72, 0x02, 67] + [UInt8](repeating: 0x01, count: 67) + [0x02, 0x01, 0x02])
+        XCTAssertFalse(signing.verify(oversizedR, of: Data(), algorithm: .ecdsaSHA256, certificate: sampleCertificate))
+        XCTAssertEqual(host.ecdsaCalls.count, 1)
     }
 
     func testIdentityValidationRejectsMalformedIdentitiesAndNonFileURLs() throws {
@@ -221,6 +227,27 @@ final class WindowsCodeSigningTests: XCTestCase {
         XCTAssertFalse(signing.verify(p384Sig, of: tamperedMessage, algorithm: .ecdsaSHA256, certificate: p384Cert))
         XCTAssertFalse(signing.verify(p384Sig, of: message, algorithm: .ecdsaSHA256, certificate: p256Cert))
         XCTAssertFalse(signing.verify(p384Sig, of: message, algorithm: .rsaSHA256, certificate: p384Cert))
+
+        let p256Components = try XCTUnwrap(WindowsCodeSigning.parseECDSADERSignature(p256Sig))
+        func derSignature(r: [UInt8], s: [UInt8]) -> Data {
+            func encodeInt(_ v: [UInt8]) -> [UInt8] {
+                let bytes = (v[0] & 0x80) != 0 ? [0x00] + v : v
+                return [0x02, UInt8(bytes.count)] + bytes
+            }
+            let body = encodeInt(r) + encodeInt(s)
+            let header: [UInt8] = body.count < 0x80 ? [0x30, UInt8(body.count)] : [0x30, 0x81, UInt8(body.count)]
+            return Data(header + body)
+        }
+        let rTooLongForP256 = derSignature(r: [0x01] + p256Components.r, s: p256Components.s)
+        let sTooLongForP256 = derSignature(r: p256Components.r, s: [0x01] + p256Components.s)
+        XCTAssertFalse(signing.verify(rTooLongForP256, of: message, algorithm: .ecdsaSHA256, certificate: p256Cert))
+        XCTAssertFalse(signing.verify(sTooLongForP256, of: message, algorithm: .ecdsaSHA256, certificate: p256Cert))
+
+        let p384Components = try XCTUnwrap(WindowsCodeSigning.parseECDSADERSignature(p384Sig))
+        let rTooLongForP384 = derSignature(r: [0x01] + p384Components.r, s: p384Components.s)
+        let sTooLongForP384 = derSignature(r: p384Components.r, s: [0x01] + p384Components.s)
+        XCTAssertFalse(signing.verify(rTooLongForP384, of: message, algorithm: .ecdsaSHA256, certificate: p384Cert))
+        XCTAssertFalse(signing.verify(sTooLongForP384, of: message, algorithm: .ecdsaSHA256, certificate: p384Cert))
 
         let rsaCert = try XCTUnwrap(Data(base64Encoded: Self.rsa2048CertificateBase64))
         let rsaSig = try XCTUnwrap(Data(base64Encoded: Self.rsa2048SignatureBase64))

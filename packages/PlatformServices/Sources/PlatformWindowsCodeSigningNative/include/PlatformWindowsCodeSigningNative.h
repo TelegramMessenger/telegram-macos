@@ -20,8 +20,8 @@ int32_t platform_windows_code_signing_verify_rsa_sha256(
 );
 
 int32_t platform_windows_code_signing_verify_ecdsa_sha256(
-    const uint8_t *signature_der,
-    size_t signature_der_length,
+    const uint8_t *signature_p1363_padded,
+    size_t signature_length,
     const uint8_t *message,
     size_t message_length,
     const uint8_t *certificate,
