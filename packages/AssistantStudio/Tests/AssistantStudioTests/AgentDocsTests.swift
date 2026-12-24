@@ -124,44 +124,7 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertNotNil(LoomAgentDocs.api("zzqx nothing here")["note"])
     }
 
-    func testDesignReviewRulesOfflineRenderAndMockScenario() throws {
-        let bad = """
-        state items = nil from demo.items()
-        Screen {
-            VStack(spacing: 7) {
-                for item in items key item.id {
-                    Row(id: item.id) { RowTitle(text: item.title) }.animation(duration: 0.3)
-                }
-            }
-            Card {
-                Card { Text("Hello there friend") }
-            }
-            Text("\\(count)").keyframes(scale: [1, 1.18, 1], restart: count)
-            Rect().fillWidth().fillHeight().mask(image: "icon.back")
-            Text("x").color("#3478F6").padding(h: 20)
-            HStack { }.animation(duration: 0.6)
-        }
-        """
-        let found = LoomDesignReview.findings(bad)
-        XCTAssertEqual(Set(found.map(\.rule)), Set(LoomDesignReview.rules.map(\.id)))
-        let ids = Set(LoomDocs.searchIndex.sections.map(\.id))
-        XCTAssertTrue(found.allSatisfy { ids.contains($0.guide) && JSONSerialization.isValidJSONObject($0.json) })
-        let clean = """
-        state items = nil from demo.items()
-        Screen {
-            if items == nil { LoadingState() } else {
-                SectionGap()
-                Card {
-                    for item in items key item.id {
-                        Row(id: item.id) { RowTitle(text: item.title) }.transition("|fade/0.1/easeOut")
-                    }
-                }
-            }
-            Text("\\(count)").counter().animation(duration: 0.25)
-        }
-        """
-        XCTAssertEqual(LoomDesignReview.findings(clean).map(\.rule), [])
-
+    func testDesignReviewRenderAndMockScenario() throws {
         LoomCompilation.useInProcessCompiler()
         let context = LoomUIContext(theme: .light, localize: { $0 })
         let themes: [(name: String, theme: LoomTheme)] = [("Day", .light), ("Night", .dark)]
@@ -174,6 +137,8 @@ final class AgentDocsTests: XCTestCase {
             Card { Row(id: "a") { RowTitle(text: "Title") } }
         }
         """
+        let ids = Set(LoomDocs.searchIndex.sections.map(\.id))
+        XCTAssertTrue(LoomDesignReview.findings(DesignReviewRulesTests.allRulesViolationSource).allSatisfy { ids.contains($0.guide) })
         let rendered = LoomDesignReview.render(source: okSource, prelude: LoomPrelude.telegram, context: context, themes: themes, height: 300)
         XCTAssertEqual(rendered.errors, [])
         XCTAssertEqual(rendered.renders.count, 4)
@@ -182,6 +147,7 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertEqual(empty.renders.count, 4)
         XCTAssertTrue(empty.renders.allSatisfy { LoomDesignReview.isBlank($0.png) })
         XCTAssertFalse(LoomDesignReview.isBlank(Data("not an image".utf8)))
+
         XCTAssertFalse(LoomDesignReview.render(source: "Screen { Nope( }", prelude: LoomPrelude.telegram, context: context, themes: themes).errors.isEmpty)
 
         func first(_ json: Any) -> Value? { LoomDesignReview.firstValue(Value(json: json)) }
