@@ -8,9 +8,15 @@ import XCTest
 final class AvatarVideoExportTests: XCTestCase {
     func testFractionalMillisecondTrimAgreesWithCoreMedia() throws {
         let duration = 97.0 * 1001 / 30000
-        let left = 0.0685 / duration
-        let right = 0.9545 / duration
-        let keyFrame = 0.1335 / duration
+        try assertNativeTrim(duration: duration, left: 0.0685 / duration, right: 0.9545 / duration, keyFrame: 0.1335 / duration)
+    }
+
+    func testFractionalDurationTrimAgreesWithCoreMedia() throws {
+        let duration = 97.0 * 1001 / 30000
+        try assertNativeTrim(duration: duration, left: 0.0685, right: 0.9545, keyFrame: 0.1335)
+    }
+
+    private func assertNativeTrim(duration: Double, left: Double, right: Double, keyFrame: Double) throws {
         let start = CMTime(seconds: left * duration, preferredTimescale: 1000)
         let end = CMTime(seconds: right * duration, preferredTimescale: 1000)
         let thumbnail = CMTime(seconds: min(max(start.seconds, keyFrame * duration), max(start.seconds, end.seconds - 0.05)), preferredTimescale: 1000)
