@@ -92,9 +92,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 54 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 498 | Core | 27 | 1 | – |
-| 56 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 57 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
-| 58 | [@vezmenov](https://github.com/vezmenov) | 423 | Core | 7 | 5 | – |
+| 56 | [@vezmenov](https://github.com/vezmenov) | 448 | Core | 8 | 5 | – |
+| 57 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
 | 59 | [@korolevpavel](https://github.com/korolevpavel) | 415 | Core | 18 | 0 | 6 |
 | 60 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 61 | [@govbss-spec](https://github.com/govbss-spec) | 407 | Core | 9 | 5 | 6 |
