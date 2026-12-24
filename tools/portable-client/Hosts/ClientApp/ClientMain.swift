@@ -13,12 +13,17 @@ final class ClientMain {
         private var composed = Updated_ChatTextInputState()
         var reply: (id: MessageId, author: String, preview: String)?
         var forward: [MessageId] = []
-        var edit: (id: MessageId, preview: String, input: Updated_ChatTextInputState)?
+        private var editing: (id: MessageId, preview: String, input: Updated_ChatTextInputState)?
+        private(set) var editSession = UUID()
+        var edit: (id: MessageId, preview: String, input: Updated_ChatTextInputState)? {
+            get { editing }
+            set { editing = newValue; editSession = UUID() }
+        }
 
         var input: Updated_ChatTextInputState {
             get { edit?.input ?? composed }
             set {
-                if edit != nil { edit?.input = newValue } else { composed = newValue }
+                if editing != nil { editing?.input = newValue } else { composed = newValue }
             }
         }
 
@@ -32,6 +37,32 @@ final class ClientMain {
         mutating func closeQuote() {
             if edit != nil { edit = nil } else { reply = nil; forward = [] }
         }
+
+        @discardableResult
+        mutating func finishEdit(session: UUID, input: Updated_ChatTextInputState) -> Bool {
+            guard edit != nil, editSession == session, self.input == input else { return false }
+            edit = nil
+            return true
+        }
+    }
+
+    struct PendingEdits {
+        private var requests: [MessageId: UUID] = [:]
+
+        mutating func begin(_ id: MessageId) -> UUID? {
+            guard requests[id] == nil else { return nil }
+            let request = UUID()
+            requests[id] = request
+            return request
+        }
+
+        mutating func resolve(_ id: MessageId, _ request: UUID, _ result: RequestEditMessageResult) -> Bool? {
+            guard requests[id] == request, case let .done(applied) = result else { return nil }
+            requests.removeValue(forKey: id)
+            return applied
+        }
+
+        mutating func removeAll() { requests.removeAll() }
     }
 
     let account: Account
@@ -48,6 +79,7 @@ final class ClientMain {
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var later: [PeerAndThreadId: Draft] = [:]
+    private var pendingEdits = PendingEdits()
     private var forwarding: [MessageId] = []
     private var sharing: (text: String, replaces: Bool)?
     private var arriving: [String] = []
@@ -127,6 +159,7 @@ final class ClientMain {
     }
 
     func shutdown() {
+        pendingEdits.removeAll()
         draftStore.flush()
         draftWatch.dispose()
         draftReplyLookup.dispose()
@@ -579,10 +612,25 @@ final class ClientMain {
         let waits = header.isSlow && time.time == nil
         let draft = drafts[place] ?? Draft(), formatted = draft.input.formatted
         if let id = draft.edit?.id {
-            guard !formatted.text.isEmpty, history.message(id) != nil else { return showDraft() }
-            let _ = (engine.messages.requestEditMessage(messageId: id, text: formatted.text, media: .keep, entities: formatted.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: formatted.entities), richText: nil, inlineStickers: [:])
-                |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
-            drafts[place]?.edit = nil
+            guard !formatted.text.isEmpty, let message = history.message(id) else { return showDraft() }
+            guard let request = pendingEdits.begin(id) else { return }
+            let session = draft.editSession, input = draft.input
+            let finish: (RequestEditMessageResult) -> Void = { [weak self] result in
+                guard let self, let applied = self.pendingEdits.resolve(id, request, result) else { return }
+                guard applied else { self.failed(); return }
+                if self.drafts[place]?.finishEdit(session: session, input: input) == true {
+                    if self.place == place { self.showDraft() }
+                } else {
+                    self.later[place]?.finishEdit(session: session, input: input)
+                }
+            }
+            let original = Updated_ChatTextInputState(message).formatted
+            if formatted.text.utf8.elementsEqual(original.text.utf8), formatted.entities == original.entities {
+                finish(.done(true))
+            } else {
+                let _ = (engine.messages.requestEditMessage(messageId: id, text: formatted.text, media: .keep, entities: formatted.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: formatted.entities), richText: nil, inlineStickers: [:])
+                    |> deliverOnMainQueue).start(next: finish, error: { _ in finish(.done(false)) }, completed: { finish(.done(false)) })
+            }
         } else {
             if let obstacle = obstacle(formatted.text, place, waits: waits) {
                 showDraft()
