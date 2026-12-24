@@ -555,12 +555,69 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), first)
     }
 
+    private func svg(_ body: String, _ frame: String = "width=\"40\" height=\"20\"") -> Data {
+        Data("<?xml version=\"1.0\"?><!DOCTYPE svg><svg xmlns=\"http://www.w3.org/2000/svg\" \(frame)>\(body)</svg>".utf8)
+    }
+
+    private func colors(_ image: PlatformImage, _ points: [(x: Int, y: Int)]) throws -> [[UInt8]] {
+        let pixels = try XCTUnwrap(image.pixels).premultipliedRGBA
+        return points.map { point in pixels.dropFirst((point.y * image.width + point.x) * 4).prefix(4).map { $0 } }
+    }
+
+    func testAnSVGFileHasAColorPreviewFromBothPrograms() throws {
+        let file = scratch.appendingPathComponent("picture.svg"), outside = scratch.appendingPathComponent("outside.svg")
+        try svg("<rect width=\"40\" height=\"20\"/>").write(to: outside)
+        let data = svg("""
+        <style>.a { fill: #ff8000 }</style>
+        <linearGradient id="g"><stop offset=".5" stop-color="#fff"/><stop offset=".5" stop-color="#00f"/></linearGradient>
+        <rect class="a" width="10" height="20"/><circle cx="15" cy="10" r="5" fill="none" stroke="lime" stroke-width="2"/><rect x="20" width="10" height="20" fill="url(#g)"/>
+        <g opacity=".5"><rect x="30" width="10" height="20" fill="blue"/><rect x="30" width="10" height="10" fill="red"/></g><image href="\(outside.absoluteString)" width="40" height="20"/>
+        """)
+        try data.write(to: file)
+        let points: [(x: Int, y: Int)] = [(5, 10), (15, 10), (10, 10), (21, 5), (28, 5), (35, 5), (35, 15)]
+        let expected: [[UInt8]] = [[255, 128, 0, 255], [0, 0, 0, 0], [0, 255, 0, 255], [255, 255, 255, 255], [0, 0, 255, 255], [128, 0, 0, 128], [0, 0, 128, 128]]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper), client = client(service)
+            for (side, factor) in [(60, 1.5), (40, 1), (900, 2)] {
+                let preview = try XCTUnwrap(answer { DocumentFilePreview.prepare(at: file, size: CGSize(width: side, height: side), client: client, raster: { _, _ in nil }, completion: $0) } as PlatformImage?)
+                XCTAssertEqual([preview.width, preview.height], [Int(40 * factor), Int(20 * factor)])
+                XCTAssertEqual(try colors(preview, points.map { (Int(Double($0.x) * factor), Int(Double($0.y) * factor)) }), expected, "\(helper.name) \(side)")
+            }
+            let page = try XCTUnwrap(answer { client.renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
+            XCTAssertEqual(page.imageSize, CGSize(width: 40, height: 20))
+            XCTAssertEqual([page.raster.width, page.raster.height, page.pageCount], [80, 40, 1])
+            XCTAssertEqual(try colors(page.raster, points.map { ($0.x * 2, $0.y * 2) }), expected)
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testDamagedAndLargeSVGFilesLeaveTheHelperRunning() throws {
+        let service = service(), client = client(service), size = CGSize(width: 64, height: 64), good = svg("<rect width=\"40\" height=\"20\"/>")
+        let first = try outcome(service, iconRequest(good, kind: .boundedImage, size: size)).get(), process = running()
+        let damaged = [Data(good.dropLast(3)), Data(good.map { $0 == 0x22 ? 0 : $0 }), Data("<svg/>".utf8), Data("<html/>".utf8), svg("<g></b>"), svg("", "width=\"9000\" height=\"9\""),
+                       Data("<!DOCTYPE svg [<!ENTITY a \"b\">]>".utf8) + Data("<svg width=\"4\" height=\"4\"/>".utf8), svg(String(repeating: "<g>", count: 100) + "<path d=\"M0 0h9v9\"/>" + String(repeating: "</g>", count: 100)), svg(String(repeating: "<g/>", count: 1 << 17))]
+        for data in damaged {
+            XCTAssertEqual(try outcome(service, iconRequest(data, kind: .boundedImage, size: size)), .failure(.rejected(.malformedInput)), String(decoding: data.prefix(160), as: UTF8.self))
+        }
+        for data in [Data("%PDF-1.4".utf8), Data([0x89, 0x50, 0x4e, 0x47]), Data(" text".utf8)] {
+            XCTAssertEqual(try outcome(service, iconRequest(data, kind: .boundedImage, size: size)), .failure(.rejected(.unsupportedInput)))
+        }
+        XCTAssertNil(poison)
+        XCTAssertNil(answer { client.renderPDFNatural(data: damaged[0], includeText: false, completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(try outcome(service, iconRequest(good, kind: .boundedImage, size: size)).get(), first)
+        let large = try XCTUnwrap(answer { client.renderPDFNatural(data: svg("<rect width=\"8\" height=\"8\" fill=\"red\"/>", "width=\"8192\" height=\"8192\""), includeText: false, completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(large.imageSize, CGSize(width: 8192, height: 8192))
+        XCTAssertGreaterThan(large.raster.width, 4000)
+        XCTAssertEqual(try colors(large.raster, [(1, 1), (9, 9)]), [[255, 0, 0, 255], [0, 0, 0, 0]])
+        XCTAssertEqual(running(), process)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
-        requests += [DocumentNativeKind.preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        requests.append(DocumentRequest(.native(.preparedSVG), data: bytes))
         #if os(Windows)
         requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
         #endif

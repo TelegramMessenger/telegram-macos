@@ -57,12 +57,11 @@ let process = Target.Dependency.product(name: "IsolatedProcess", package: "Platf
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
 #if os(Linux)
-let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "Svg", package: "Svg")]
-package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
+let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate")]
 #else
 let wallpaperDependencies: [Target.Dependency] = []
-package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contains($0.name) }
 #endif
+package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
 package.dependencies.append(.package(name: "Strings", path: "../Strings"))
@@ -78,7 +77,7 @@ for target in package.targets where target.name == "DocumentXPC" {
     }
 }
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
-    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
 ] + wallpaperDependencies))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }

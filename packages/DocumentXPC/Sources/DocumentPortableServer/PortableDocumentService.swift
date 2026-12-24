@@ -26,6 +26,7 @@ public enum PortableDocumentService {
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
+        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data)
         case .recognize(.qr, _):
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let surface = document.surface, let image = DocumentLimits.image(surface) else { return .failure(.malformedInput) }
@@ -33,7 +34,7 @@ public enum PortableDocumentService {
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let reply = DocumentRecordWire.encodeRecognitions(codes) else { return .failure(.malformedInput) }
             return .success(reply)
-        case .text, .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject: return .failure(.unsupportedInput)
+        case .text, .native, .receivedPDF, .recognize, .liftSubject: return .failure(.unsupportedInput)
         }
     }
 
