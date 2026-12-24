@@ -29,7 +29,7 @@ public enum BoundedInflate {
         let symbols: [Int]
         let maximumLength: Int
         private let tableBits: Int
-        private var readsBeforeTable: Int
+        private var readsBeforeTable = 64
         private(set) var table = Self.noTable
 
         init(_ lengths: [Int], complete: Bool = false) throws {
@@ -57,7 +57,6 @@ public enum BoundedInflate {
             self.symbols = symbols
             self.maximumLength = maximumLength
             tableBits = min(maximumLength, 9, Int.bitWidth - symbols.count.leadingZeroBitCount + 1)
-            readsBeforeTable = max(1, (1 << tableBits) / 16)
         }
 
         static func fixed(_ lengths: [Int]) -> Huffman {
@@ -155,15 +154,19 @@ public enum BoundedInflate {
         @inline(never)
         private mutating func longSymbol(_ tree: inout Huffman) throws -> Int {
             tree.countRead()
+            var bits = buffered
             var code = 0
             var first = 0
             var index = 0
             for length in 1 ..< tree.maximumLength + 1 {
-                guard available > 0 else { throw Failure.invalid }
-                code |= Int(buffered & 1)
-                drop(1)
+                code |= Int(truncatingIfNeeded: bits & 1)
+                bits = bits &>> 1
                 let count = tree.counts[length]
-                if code >= first, code < first + count { return tree.symbols[index + code - first] }
+                if code < first + count {
+                    guard length <= available else { throw Failure.invalid }
+                    drop(length)
+                    return tree.symbols[index + code - first]
+                }
                 index += count
                 first = (first + count) << 1
                 code <<= 1
@@ -270,7 +273,9 @@ public enum BoundedInflate {
             }
         }
 
-        private mutating func compressed(literals: Huffman, distances: Huffman) throws {
+        private mutating func compressed(literals: inout Huffman, distances: inout Huffman) throws {
+            var value = try reader.symbol(&literals)
+            guard value != 256 else { return }
             var literals = literals, distances = distances
             let lengthBases = Self.lengthBases, lengthExtras = Self.lengthExtras
             let distanceBases = Self.distanceBases, distanceExtras = Self.distanceExtras
@@ -278,8 +283,7 @@ public enum BoundedInflate {
             var output = self.output
             self.output = []
             var written = count
-            while true {
-                let value = try input.symbol(&literals)
+            while value != 256 {
                 if value < 256 {
                     if written == output.count {
                         guard written < limit else { throw Failure.invalid }
@@ -287,11 +291,6 @@ public enum BoundedInflate {
                     }
                     output[written] = UInt8(truncatingIfNeeded: value)
                     written += 1
-                } else if value == 256 {
-                    reader = input
-                    self.output = output
-                    count = written
-                    return
                 } else {
                     let index = value - 257
                     guard index < lengthBases.count else { throw Failure.invalid }
@@ -305,7 +304,11 @@ public enum BoundedInflate {
                     Self.copy(&output, from: written - distance, to: written, count: length)
                     written = end
                 }
+                value = try input.symbol(&literals)
             }
+            reader = input
+            self.output = output
+            count = written
         }
 
         private static func crc<S: Sequence>(_ bytes: S) -> UInt32 where S.Element == UInt8 {
@@ -356,13 +359,16 @@ public enum BoundedInflate {
             case .automatic:
                 throw Failure.invalid
             }
+            var fixedLiterals: Huffman?
+            var fixedDistances: Huffman?
             var blocks = 0
             var final = false
             while !final {
                 blocks += 1
                 guard blocks <= 65536 else { throw Failure.invalid }
-                final = try reader.bits(1) == 1
-                switch try reader.bits(2) {
+                let header = try reader.bits(3)
+                final = header & 1 == 1
+                switch header >> 1 {
                 case 0:
                     reader.align()
                     let length = Int(try word(2))
@@ -373,10 +379,11 @@ public enum BoundedInflate {
                     count = end
                     reader.offset += length
                 case 1:
-                    try compressed(literals: Self.fixedLiterals, distances: Self.fixedDistances)
+                    if fixedLiterals == nil { (fixedLiterals, fixedDistances) = (Self.fixedLiterals, Self.fixedDistances) }
+                    try compressed(literals: &fixedLiterals!, distances: &fixedDistances!)
                 case 2:
-                    let (literals, distances) = try dynamicTrees()
-                    try compressed(literals: literals, distances: distances)
+                    var (literals, distances) = try dynamicTrees()
+                    try compressed(literals: &literals, distances: &distances)
                 default:
                     throw Failure.invalid
                 }
