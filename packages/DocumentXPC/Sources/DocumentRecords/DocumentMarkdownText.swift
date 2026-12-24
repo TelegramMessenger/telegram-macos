@@ -1,7 +1,5 @@
 import Foundation
-import DocumentRecords
 
-@available(macOS 12.0, *)
 public struct DocumentMarkdownText: Codable {
     public struct Component: Codable, Equatable {
         public let identity: Int

@@ -988,6 +988,24 @@ final class LoomAppDataTests: XCTestCase {
         }
     }
 
+    func testALinkThatNeedsMoreThanATransferOfGramsHasNoDestinationAmountOrComment() {
+        for detail in ["jetton=token", "bin=AA%3D%3D", "init=AA%3D%3D", "Jetton=token", "jetton=&jetton=token"] {
+            for link in ["ton://transfer/alice.ton?amount=5000000000&text=invoice&\(detail)", "ton://alice.ton?\(detail)&amount=5000000000&text=invoice"] {
+                let parsed = LoomTransferLink(link)
+                XCTAssertEqual(parsed.address, "", link)
+                XCTAssertNil(parsed.amount, link)
+                XCTAssertNil(parsed.comment, link)
+            }
+        }
+        XCTAssertEqual(LoomTransferLink("ton://transfer:port/alice.ton?amount=5000000000").address, "")
+        for detail in ["jetton=", "bin=&init=", "jetton", "exp=1800000000"] {
+            let parsed = LoomTransferLink("ton://transfer/alice.ton?\(detail)&amount=5000000000&text=invoice")
+            XCTAssertEqual(parsed.address, "alice.ton", detail)
+            XCTAssertEqual(parsed.amount, 5_000_000_000, detail)
+            XCTAssertEqual(parsed.comment, "invoice", detail)
+        }
+    }
+
     func testMiniAppTicketsRequireTheOriginalSessionAndOperation() {
         let requests = LoomAppDataRequests()
         var starts = 0

@@ -698,7 +698,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     if value.range(of: "t.me").location != NSNotFound || value.range(of: "telegram.").location != NSNotFound {
         for domain in telegram_me {
             let range = value.range(of: domain)
-            if range.location != NSNotFound && (range.location == 0 || (range.location <= 8 && value.character(at: range.location - 1) == 0x2F)) {
+            if range.location != NSNotFound && ["", "//", "tg://", "http://", "https://"].contains(value.substring(to: range.location)) {
                 if let parsed = parseTelegramWebLink(value.substring(from: range.location + range.length), urlString: urlString, options: options) {
                     return parsed
                 }

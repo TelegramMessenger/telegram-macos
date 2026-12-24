@@ -234,7 +234,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         for backend in [StuckBackend(), StuckBackend(closes: true)] {
             let client = backend.client(), consumer = client.acquireVisibleConsumer()
             XCTAssertNil(decodeSync(client, Data([1]), timeout: 3)); XCTAssertEqual(client.admittedRequestCount, 0)
-            XCTAssertGreaterThanOrEqual(backend.launches.current, 1)
+            waitUntil { backend.launches.current >= 1 }; XCTAssertGreaterThanOrEqual(backend.launches.current, 1)
             let task = client.decodeWithRetry(Data([2])) { XCTAssertNil($0) }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3)); XCTAssertEqual(client.admittedRequestCount, 1)
             task.cancel(); waitUntil { client.admittedRequestCount == 0 }; XCTAssertEqual(client.admittedRequestCount, 0)

@@ -8,6 +8,7 @@ let package = Package(
     name: "DocumentXPC",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "DocumentRecords", targets: ["DocumentRecords"]),
         .library(name: "DocumentXPC", targets: ["DocumentXPC"]),
         .library(name: "DocumentServer", targets: ["DocumentServer"]),
     ],

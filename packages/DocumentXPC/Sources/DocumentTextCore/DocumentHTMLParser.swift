@@ -352,7 +352,7 @@ public enum DocumentHTMLParser {
                         if !parsed.closing, parsed.name == "body" || parsed.name == "frameset" || !headTags.contains(parsed.name) {
                             return cursor
                         }
-                        cursor = parsed.end
+                        cursor = !parsed.closing && parsed.name != "head" && hidden.contains(parsed.name) ? closing(parsed.name, from: parsed.end) : parsed.end
                         continue
                     }
                 }
