@@ -192,11 +192,6 @@ impl Batch {
         Self { out, count: 0, limit, bytes }
     }
 
-    fn clear(&mut self) {
-        self.count = 0;
-        self.out.truncate(24 + 8 * self.limit);
-    }
-
     fn push(&mut self, start: u64) -> &mut Vec<u8> {
         let at = 24 + self.count * 8;
         self.out[at..at + 8].copy_from_slice(&start.to_le_bytes());

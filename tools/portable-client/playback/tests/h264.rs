@@ -27,10 +27,10 @@ impl Random {
     }
 }
 
-fn packets(file: &[u8]) -> Vec<Vec<u8>> {
+fn packets(file: &[u8]) -> (Vec<Vec<u8>>, Vec<i64>) {
     let mp4 = Mp4::read_bytes(file).unwrap();
     let (id, config) = mp4.moov.traks.iter().find_map(|trak| if let StsdBoxContent::Avc1(avc) = &trak.mdia.minf.stbl.stsd.contents { Some((trak.tkhd.track_id, &avc.avcc.contents)) } else { None }).unwrap();
-    let mut packets = vec![Vec::new()];
+    let (mut packets, mut times) = (vec![Vec::new()], Vec::new());
     for unit in config.sequence_parameter_sets.iter().chain(&config.picture_parameter_sets) {
         packets[0].extend([0, 0, 0, 1]);
         packets[0].extend_from_slice(&unit.bytes);
@@ -44,20 +44,22 @@ fn packets(file: &[u8]) -> Vec<Vec<u8>> {
             at += 4 + size;
         }
         packets.push(packet);
+        times.push(sample.composition_timestamp);
     }
-    packets
+    (packets, times)
 }
 
 fn damage(random: &mut Random, packets: &mut Vec<Vec<u8>>) {
     let (index, other) = (random.below(packets.len()), random.below(packets.len()));
     let packet = &mut packets[index];
     let at = random.below(packet.len());
-    match random.below(6) {
+    match random.below(7) {
         0 => packet.truncate(at.max(1)),
         1 => packet[at] ^= 1 << random.below(8),
         2 => (0..1 + random.below(40)).zip(at..packet.len()).for_each(|(_, place)| packet[place] = random.below(256) as u8),
         3 => _ = packet.splice(at..at, (0..1 + random.below(40)).map(|_| random.below(256) as u8)),
         4 => _ = packets.remove(index),
+        5 => _ = packets.drain(1..index.max(1)),
         _ => packets.swap(index, other),
     }
 }
@@ -79,12 +81,11 @@ impl Decoded {
     fn new(packets: &[Vec<u8>], mut decoder: Decoder) -> Self {
         let mut decoded = Self::default();
         for (index, packet) in packets.iter().enumerate() {
-            match decoder.decode(packet) {
+            match decoder.decode(packet, index % 7 == 1) {
                 Ok(picture) => picture.iter().for_each(|picture| decoded.add(picture)),
                 Err(_) => decoded.refused.push(index),
             }
         }
-        decoder.flush_remaining().unwrap().iter().for_each(|picture| decoded.add(picture));
         decoded
     }
 }
@@ -92,8 +93,11 @@ impl Decoded {
 #[test]
 fn pictures_are_the_ones_of_the_published_decoder() {
     for (index, (file, count, expected)) in CLIPS.into_iter().enumerate() {
-        let decoded = Decoded::new(&packets(file), Decoder::new().unwrap());
-        let hash = decoded.pictures.iter().fold(0u64, |hash, (_, picture)| (hash.rotate_left(1) ^ picture).wrapping_mul(0x100_0000_01b3));
+        let (packets, times) = packets(file);
+        let decoded = Decoded::new(&packets, Decoder::new().unwrap());
+        let mut pictures: Vec<_> = times.iter().zip(&decoded.pictures).collect();
+        pictures.sort_by_key(|(time, _)| **time);
+        let hash = pictures.iter().fold(0u64, |hash, (_, (_, picture))| (hash.rotate_left(1) ^ picture).wrapping_mul(0x100_0000_01b3));
         assert_eq!((decoded.pictures.len(), decoded.refused.len(), format!("{hash:016x}")), (count, 0, format!("{expected:016x}")), "clip {index}");
     }
 }
@@ -102,7 +106,7 @@ fn pictures_are_the_ones_of_the_published_decoder() {
 fn fast_and_plain_code_give_the_same_pictures() {
     let (mut shown, mut refused) = (0, 0);
     for (clip, (file, ..)) in CLIPS.into_iter().enumerate() {
-        let whole = packets(file);
+        let whole = packets(file).0;
         for round in 0..150 {
             let mut random = Random(round);
             let mut packets = whole.clone();

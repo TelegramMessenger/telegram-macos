@@ -12,14 +12,10 @@ struct Shown {
     height: u32,
 }
 
-const EMPTY: Shown = Shown { planes: [null(); 3], strides: [0; 2], width: 0, height: 0 };
-
 unsafe extern "C" {
     fn client_h264_open(is_plain: c_int) -> Option<NonNull<c_void>>;
     fn client_h264_close(decoder: NonNull<c_void>);
-    fn client_h264_decode(decoder: NonNull<c_void>, data: *const u8, size: i32, picture: *mut Shown) -> c_int;
-    fn client_h264_waiting(decoder: NonNull<c_void>) -> c_int;
-    fn client_h264_flush(decoder: NonNull<c_void>, picture: *mut Shown) -> c_int;
+    fn client_h264_decode(decoder: NonNull<c_void>, data: *const u8, size: i32, is_jump: c_int, picture: *mut Shown) -> c_int;
 }
 
 #[derive(Debug)]
@@ -64,20 +60,10 @@ impl Decoder {
         unsafe { client_h264_open(1) }.map(|raw| Self { raw })
     }
 
-    pub fn decode(&mut self, packet: &[u8]) -> Result<Option<Picture<'_>>, Error> {
+    pub fn decode(&mut self, packet: &[u8], is_jump: bool) -> Result<Option<Picture<'_>>, Error> {
         let size = i32::try_from(packet.len()).map_err(|_| Error)?;
-        let mut shown = EMPTY;
-        Picture::new(unsafe { client_h264_decode(self.raw, packet.as_ptr(), size, &mut shown) }, &shown)
-    }
-
-    pub fn flush_remaining(&mut self) -> Result<Vec<Picture<'_>>, Error> {
-        let count = unsafe { client_h264_waiting(self.raw) };
-        let mut pictures = Vec::new();
-        for _ in 0..count {
-            let mut shown = EMPTY;
-            pictures.extend(Picture::new(unsafe { client_h264_flush(self.raw, &mut shown) }, &shown)?);
-        }
-        Ok(pictures)
+        let mut shown = Shown { planes: [null(); 3], strides: [0; 2], width: 0, height: 0 };
+        Picture::new(unsafe { client_h264_decode(self.raw, packet.as_ptr(), size, is_jump.into(), &mut shown) }, &shown)
     }
 }
 

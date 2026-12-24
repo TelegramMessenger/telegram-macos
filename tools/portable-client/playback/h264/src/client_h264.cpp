@@ -2,7 +2,9 @@
 #include "codec_api.h"
 #include "cpu.h"
 
-static thread_local bool is_plain;
+static thread_local bool is_plain, is_jump;
+
+bool client_h264_is_jump() { return is_jump; }
 
 static uint32_t processor_features(int32_t *count) {
     return is_plain ? 0 : WelsCPUFeatureDetect(count);
@@ -90,23 +92,12 @@ client_h264_decoder *client_h264_open(int plain) {
     return client;
 }
 
-int client_h264_decode(client_h264_decoder *client, const uint8_t *data, int32_t size, client_h264_picture *picture) {
+int client_h264_decode(client_h264_decoder *client, const uint8_t *data, int32_t size, int jump, client_h264_picture *picture) {
     uint8_t *planes[3] = {};
     SBufferInfo info = {};
     is_plain = client->is_plain;
+    is_jump = jump != 0;
     return show(client->decoder->DecodeFrameNoDelay(data, size, planes, &info), planes, info, picture);
-}
-
-int client_h264_waiting(client_h264_decoder *client) {
-    int count = 0;
-    return client->decoder->GetOption(DECODER_OPTION_NUM_OF_FRAMES_REMAINING_IN_BUFFER, &count) == 0 ? count : -1;
-}
-
-int client_h264_flush(client_h264_decoder *client, client_h264_picture *picture) {
-    uint8_t *planes[3] = {};
-    SBufferInfo info = {};
-    is_plain = client->is_plain;
-    return show(client->decoder->FlushFrame(planes, &info), planes, info, picture);
 }
 
 }

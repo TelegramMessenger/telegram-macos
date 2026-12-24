@@ -90,6 +90,38 @@ fn plays_a_video_in_order_and_loops() {
 }
 
 #[test]
+fn every_picture_of_a_video_with_b_frames_is_shown_at_its_time() {
+    for (id, data) in [(3001, &include_bytes!("media/pyramid.mp4")[..]), (3002, include_bytes!("media/open.mp4"))] {
+        assert!(open(data, id, 160).is_some());
+        let numbers = |from: u64, count: u32| {
+            let (ended, starts, pixels) = frames(data, id, from, count).unwrap();
+            let shown: Vec<_> = pixels.chunks_exact(160 * 96 * 3 / 2).map(|frame| frame[..160 * 96].iter().map(|pixel| f64::from(*pixel)).sum::<f64>() / 160.0 / 96.0).collect();
+            let numbers: Vec<_> = starts.iter().map(|start| (start + 16_667) * 30 / 1_000_000).collect();
+            assert_eq!(numbers.len(), shown.len());
+            for (number, light) in numbers.iter().zip(shown) {
+                assert!((light - 47.5 - *number as f64 * 3.0).abs() < 1.5, "clip {id}, frame {number}, light {light}");
+            }
+            (ended, numbers, starts.last().copied())
+        };
+        for count in [1, 3, 8, 32] {
+            let (mut all, mut from) = (Vec::new(), 0);
+            loop {
+                let (ended, numbers, last) = numbers(from, count);
+                all.extend(numbers);
+                if ended {
+                    break;
+                }
+                from = last.unwrap() + 1;
+            }
+            assert_eq!(all, (0..60).collect::<Vec<_>>(), "clip {id}, {count} at a time");
+        }
+        for place in (0..58).map(|index| index * 23 % 58) {
+            assert_eq!(numbers(place * 1_000_000 / 30 + 5_000, 2).1, [place, place + 1], "clip {id}");
+        }
+    }
+}
+
+#[test]
 fn a_video_says_which_way_it_was_filmed() {
     let upright = include_bytes!("media/tone.mp4");
     let identity = [0x10000i32, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].map(i32::to_be_bytes).concat();
@@ -126,11 +158,11 @@ fn with_edits(data: &[u8], track: usize, edits: &[(u32, i32)]) -> Vec<u8> {
 fn a_trimmed_video_plays_only_what_its_edit_list_keeps() {
     let whole = include_bytes!("media/tone.mp4");
     let trimmed = with_edits(&with_edits(whole, 0, &[(88_200, 1024 + 23_040)]), 1, &[(88_200, 1024 + 66_150)]);
-    assert_eq!(open(whole, 610, 160), Some([160, 90, 4_000_000, 1]));
-    assert_eq!(open(&trimmed, 611, 160), Some([160, 90, 2_000_000, 1]));
+    assert_eq!(open(whole, 690, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&trimmed, 691, 160), Some([160, 90, 2_000_000, 1]));
     let (mut starts, mut from, mut first) = (Vec::<u64>::new(), 0, None);
     loop {
-        let (ended, found, pixels) = frames(&trimmed, 611, from, 8).unwrap();
+        let (ended, found, pixels) = frames(&trimmed, 691, from, 8).unwrap();
         first.get_or_insert(pixels[..160 * 90 * 3 / 2].to_vec());
         starts.extend(&found);
         if ended {
@@ -139,20 +171,20 @@ fn a_trimmed_video_plays_only_what_its_edit_list_keeps() {
         from = starts.last().unwrap() + 1;
     }
     assert_eq!((starts.len(), starts[0], *starts.last().unwrap()), (60, 0, 1_966_666));
-    assert!(first.unwrap() == frames(whole, 610, 1_500_000, 1).unwrap().2);
-    let kept = decode_all_audio(&trimmed, 611, 0, 9600);
+    assert!(first.unwrap() == frames(whole, 690, 1_500_000, 1).unwrap().2);
+    let kept = decode_all_audio(&trimmed, 691, 0, 9600);
     assert_eq!((kept.0, kept.1, kept.2), (0, 44_100, 2));
     assert!((88_200..88_200 + 1024).contains(&(kept.3.len() / 4)));
-    assert!(decode_all_audio(whole, 610, 1_500_000, 9600).3.starts_with(&kept.3));
+    assert!(decode_all_audio(whole, 690, 1_500_000, 9600).3.starts_with(&kept.3));
 }
 
 #[test]
 fn sound_that_starts_later_than_the_picture_waits() {
     let whole = include_bytes!("media/tone.mp4");
     let late = with_edits(whole, 1, &[(44_100, -1), (132_300, 1024)]);
-    assert_eq!(open(whole, 612, 160), Some([160, 90, 4_000_000, 1]));
-    assert_eq!(open(&late, 613, 160), Some([160, 90, 4_000_000, 1]));
-    let (on_time, delayed) = (decode_all_audio(whole, 612, 0, 9600).3, decode_all_audio(&late, 613, 0, 9600).3);
+    assert_eq!(open(whole, 692, 160), Some([160, 90, 4_000_000, 1]));
+    assert_eq!(open(&late, 693, 160), Some([160, 90, 4_000_000, 1]));
+    let (on_time, delayed) = (decode_all_audio(whole, 692, 0, 9600).3, decode_all_audio(&late, 693, 0, 9600).3);
     assert!(delayed[..176_400].iter().all(|byte| *byte == 0));
     assert!(on_time.starts_with(&delayed[176_400..]));
     assert!(delayed[176_400..].iter().any(|byte| *byte != 0));

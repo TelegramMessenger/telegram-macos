@@ -13,6 +13,28 @@ fn with_fast_weights(reconstruction: &str) -> String {
     format!("{before}{}\n{}", include_str!("src/weighted_prediction.h"), &rest[after..])
 }
 
+fn replaced(source: &str, count: usize, old: &str, new: &str) -> String {
+    assert_eq!(source.matches(old).count(), count, "the OpenH264 sources have changed at {old}");
+    source.replace(old, new)
+}
+
+fn in_decoding_order(decoder: &str) -> String {
+    replaced(decoder, 2, "ReorderPicturesInDisplay (pDecContext, ppDst, pDstInfo);", ";")
+}
+
+fn with_jumps(decoder: &str) -> String {
+    let changes = [
+        ("if (pCtx->bParamSetsLostFlag || pCtx->bNewSeqBegin)", "if (!client_h264_is_jump () && (pCtx->bParamSetsLostFlag || pCtx->bNewSeqBegin))"),
+        ("if (!kbIdrFlag  &&", "if (!kbIdrFlag && !client_h264_is_jump () &&"),
+        ("} else if (pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag\n", "} else if ((pCurDq->sLayerInfo.sNalHeaderExt.bIdrFlag || client_h264_is_jump ())\n"),
+    ];
+    changes.iter().fold("bool client_h264_is_jump ();\n".to_owned() + decoder, |source, (old, new)| replaced(&source, 1, old, new))
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap().replace("\r\n", "\n")
+}
+
 fn sources(folder: &Path, extension: &str) -> Vec<PathBuf> {
     let mut files: Vec<_> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension() == Some(OsStr::new(extension))).collect();
     files.sort();
@@ -57,13 +79,17 @@ fn main() {
         }
         _ => {}
     }
-    let reconstruction = output.join("reconstruction.cpp");
-    fs::write(&reconstruction, with_fast_weights(&fs::read_to_string(core.join("src/rec_mb.cpp")).unwrap())).unwrap();
-    let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp") && !path.ends_with("rec_mb.cpp"));
+    let changes: [(_, fn(&str) -> String); 3] = [("rec_mb.cpp", with_fast_weights), ("welsDecoderExt.cpp", in_decoding_order), ("decoder_core.cpp", with_jumps)];
+    let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp"));
+    let files = files.map(|path| {
+        let Some((name, change)) = changes.iter().find(|(name, _)| path.ends_with(name)) else { return path };
+        let changed = output.join(name);
+        fs::write(&changed, change(&read(&path))).unwrap();
+        changed
+    });
     build
         .cpp(true)
         .files(files)
-        .file(reconstruction)
         .files(["src/client_h264.cpp", "src/weight.cpp"])
         .includes([codec.join("api/wels"), common.join("inc"), common.join("src"), core.join("inc"), core.join("src"), plus.join("inc")])
         .opt_level(3)
