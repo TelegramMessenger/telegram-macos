@@ -91,8 +91,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 53 | [@apolovenckov](https://github.com/apolovenckov) | 435 | Core | 25 | 1 | – |
 | 54 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 428 | Core | 15 | 3 | 9 |
-| 55 | [@ded-achtung](https://github.com/ded-achtung) | 416 | Core | 17 | 5 | – |
-| 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 416 | Core | 10 | 5 | – |
+| 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
+| 56 | [@ded-achtung](https://github.com/ded-achtung) | 416 | Core | 17 | 5 | – |
 | 57 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 58 | [@govbss-spec](https://github.com/govbss-spec) | 407 | Core | 9 | 5 | 6 |
 | 59 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
