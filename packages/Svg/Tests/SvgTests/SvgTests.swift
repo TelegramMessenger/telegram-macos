@@ -215,6 +215,23 @@ final class SvgTests: XCTestCase {
         }
     }
 
+    func testPathNumbersReadTheSameInOnePass() {
+        let whole = ["", "0", "7", "00012", "1440", "9007199254740993", "12345678901234567", "123456789012345678", "99999999999999999999"]
+        let parts = ["", ".", ".5", ".10", ".000196", ".0000000000000001", ".12345678901234567", ".123456789012345678901234"]
+        for sign in ["", "-", "+"] {
+            for whole in whole {
+                for part in parts {
+                    for end in ["", " 3", ",3", "-3", ".3", "e2", "E-3", "e", "em", "Z"] {
+                        let text = Array("x\(sign)\(whole)\(part)\(end)".utf8)[1...]
+                        var one = text.startIndex, two = one
+                        XCTAssertEqual(text.nextValue(&one).bitPattern, text.nextNumber(&two).number.bitPattern, String(decoding: text, as: UTF8.self))
+                        XCTAssertEqual(one, two, String(decoding: text, as: UTF8.self))
+                    }
+                }
+            }
+        }
+    }
+
     func testTheWorkingMemoryLimitHolds() throws {
         let shapes = String(repeating: "<rect class=\"a\" width=\"40\" height=\"80\"/>", count: 20)
         let data = svg("<style>.a{\(String(repeating: "fill:none;", count: 30))}</style>\(shapes)")
@@ -247,8 +264,11 @@ final class SvgTests: XCTestCase {
             (line("M20 20h40v40", ""), 800), (line("M20 20h40v40", "stroke-linejoin=\"round\""), 794.6), (line("M20 20h40v40", "stroke-linejoin=\"bevel\""), 787.5), (line("M20 20h40v40h-40z", ""), 1600),
             (line("M20 80L50 20L80 80", "stroke-miterlimit=\"1\""), 1301.6), (line("M50 20a30 30 0 1 1-0.1 0z", ""), 1885), (line("M50 50h0", "stroke-linecap=\"round\""), 78.5), (line("M50 50h0", ""), 0), ("<path d=\"M0 0L1e9 5e8V1e9H0z\"/>", 7500),
             (line("M20 50h60z", "stroke-linecap=\"square\""), 600), (line("M20 50h60z", "stroke-linejoin=\"round\""), 678.5), (line("M50 50a2 2 0 1 1-0.1 0z", "stroke-linejoin=\"bevel\""), 153.9),
+            ("<path d=\"M0 50L100 51V50L0 51z\"/>", 50),
         ]
         for (body, value) in expected { XCTAssertEqual(try area(body), value, accuracy: max(1.5, value * 0.004), body) }
+        let crossed = svg("<path d=\"M0 0L9 9H0L9 0z\"/>", "viewBox=\"0 0 9 9\"")
+        XCTAssertEqual(try alpha(createSvgImageNano(crossed, CGSize(width: 9, height: 9), nil))[40], 128)
     }
 
     func testAShapeFarBeyondTheCanvasCoversIt() throws {

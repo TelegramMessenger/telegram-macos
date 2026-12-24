@@ -394,9 +394,14 @@ extension SvgDocument {
             reset()
             var index = data.startIndex
             while index < data.endIndex, !memory.isExceeded {
+                data.skippingSpaces(&index, and: UInt8(ascii: ","))
+                if data.startsNumber(at: index) {
+                    draw(pen.take(Float(data.nextValue(&index))))
+                    continue
+                }
                 let item = data.nextPathItem(&index)
                 guard let first = item.first else { break }
-                if data.startsNumber(at: item.startIndex) || first | 32 == UInt8(ascii: "e") {
+                if first | 32 == UInt8(ascii: "e") {
                     draw(pen.take(Float(item.number)))
                     continue
                 }
