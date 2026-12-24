@@ -1,5 +1,5 @@
 {
-  "total": 269,
+  "total": 275,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -106,7 +106,7 @@
     "LockdownMode": ["LockdownMode"],
     "Loom": ["Loom2D", "Loom2DAtomics", "Loom3D", "Loom3DPhysics", "LoomAssetClient", "LoomAssetCore", "LoomAssetWire", "LoomAudio", "LoomAudioPayload", "LoomBenchScenes", "LoomCMSVerifierServer", "LoomCompiler", "LoomCore", "LoomCoreAnimation", "LoomDeformables", "LoomFuzz", "LoomGLTF", "LoomGame", "LoomGeometry", "LoomLayoutPlans", "LoomModelPayload", "LoomNavigation", "LoomPortableSIMD", "LoomSIMD", "LoomSpelling", "LoomTiledImport", "LoomTools", "LoomUI", "LoomWireBytes", "LoomWorkers", "loom-plans", "loomc"],
     "LoomApps": ["LoomAppsBridge", "LoomAppsCore"],
-    "LoomCompilerXPC": ["LoomAssetHelper", "LoomCompilerContract", "LoomCompilerCore", "LoomCompilerXPC", "LoomTelegramAddons"],
+    "LoomCompilerXPC": ["LoomAssetHelper", "LoomAssetHelperServer", "LoomCompilerContract", "LoomCompilerCore", "LoomCompilerServer", "LoomCompilerXPC", "LoomTelegramAddons"],
     "LoomPlugins": ["LoomPluginPublish", "LoomPluginPublishing", "LoomPlugins", "LoomPluginsCore"],
     "LoomStore": ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient", "LoomStore", "LoomUpdates"],
     "LoomTelegram": ["LoomTelegram", "loom-screens"],
