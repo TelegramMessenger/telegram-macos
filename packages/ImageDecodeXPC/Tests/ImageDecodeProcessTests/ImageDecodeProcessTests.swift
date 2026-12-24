@@ -1,7 +1,7 @@
 import Foundation
-import Glibc
 import ImageDecodeXPC
 import IsolatedProcess
+import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
@@ -19,10 +19,16 @@ private final class CountingBackend: IsolatedBackend {
 }
 
 final class ImageDecodeProcessTests: XCTestCase {
+    #if os(Windows)
+    fileprivate static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
     private static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255]
     private let backend = CountingBackend()
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() { earlier = Set(running()) }
 
@@ -71,10 +77,8 @@ final class ImageDecodeProcessTests: XCTestCase {
         try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: Array(repeatElement(color, count: side * side).joined())))
     }
 
-    private func running() -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == "ImageDecodeServ\n" }
+    private func running() -> [HelperProcesses.ID] {
+        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
     }
 
     func testPicturesComeThroughTheClient() throws {
@@ -230,14 +234,14 @@ final class ImageDecodeProcessTests: XCTestCase {
         let client = makeClient()
         XCTAssertNotNil(decode(client, PictureSample.png).result)
         let first = try XCTUnwrap(running().first), sent = ImageDecodeClient.sentCount, done = expectation(description: "answer")
-        XCTAssertEqual(kill(first, SIGSTOP), 0)
+        XCTAssertTrue(HelperProcesses.stop(first))
         var raster: PlatformImage?
         let task = client.decodeWithRetry(PictureSample.jpeg) {
             raster = $0?.raster
             done.fulfill()
         }
         wait(for: [expectation(for: NSPredicate { _, _ in ImageDecodeClient.sentCount > sent }, evaluatedWith: nil)], timeout: 30)
-        XCTAssertEqual(kill(first, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(first))
         wait(for: [done], timeout: 30)
         try withExtendedLifetime(task) { try assertCorners(raster, "after the crash") }
         XCTAssertFalse(client.isPayloadPoisoned(PictureSample.jpeg))

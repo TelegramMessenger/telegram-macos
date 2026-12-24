@@ -41,7 +41,7 @@ SUITES = [
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCacheTests", "submodules": ["packages/Loom"]},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeXPCTests", "submodules": ["packages/Loom"], "optimized": False},
-    {"package": "ImageDecodeXPC", "suite": "ImageDecodeProcessTests", "submodules": ["packages/Loom"], "platform": "linux", "loom_media": True},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeProcessTests", "submodules": ["packages/Loom"], "loom_media": True},
     {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "MediaDecodeXPC", "suite": "MediaPlaybackTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},

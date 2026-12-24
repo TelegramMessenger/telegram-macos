@@ -107,7 +107,7 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
             XCTAssertNotNil(ImageDecodeFileHeader(([0, 0] + data).dropFirst(2)))
         }
         for (width, height) in [(10000, 10000), (10001, 10000), (65537, 1), (0, 32), (.max, .max)] as [(UInt32, UInt32)] {
-            let sides = [width, height].flatMap { side in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: side >> $0) } }
+            let sides = Data([width, height].flatMap { side in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: side >> $0) } })
             XCTAssertEqual(ImageDecodeFileHeader(png.prefix(16) + sides + png.dropFirst(24)) != nil, width == 10000)
         }
         let video = Data("ftyp".utf8), long = Data([0xff, 0xd8, 0xff, 0xe0]) + video + Data(count: 0x6670) + jpeg.dropFirst(2)

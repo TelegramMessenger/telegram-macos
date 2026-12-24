@@ -23,6 +23,7 @@ enum PictureSample {
     static func jpeg(orientation: Int, isLittleEndian: Bool = false) -> Data {
         let order: [UInt8] = isLittleEndian ? [0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0] : [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1]
         let value: [UInt8] = isLittleEndian ? [UInt8(orientation), 0] : [0, UInt8(orientation)]
-        return jpeg.prefix(2) + Data([0xff, 0xe1, 0, 34] + Array("Exif".utf8) + [0, 0] + order + value + [0, 0, 0, 0, 0, 0]) + jpeg.dropFirst(2)
+        let parts: [[UInt8]] = [[0xff, 0xe1, 0, 34], Array("Exif".utf8), [0, 0], order, value, [0, 0, 0, 0, 0, 0]]
+        return jpeg.prefix(2) + Data(parts.joined()) + jpeg.dropFirst(2)
     }
 }
