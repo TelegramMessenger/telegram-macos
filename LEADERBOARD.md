@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 20 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 21 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 22 | [@fizicore](https://github.com/fizicore) | 1344 | Legend | 26 | 16 | 51 |
+| 22 | [@fizicore](https://github.com/fizicore) | 1382 | Legend | 27 | 16 | 51 |
 | 23 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1292 | Legend | 31 | 16 | 18 |
 | 25 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
