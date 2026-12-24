@@ -108,6 +108,8 @@ final class SvgCanvas {
         var coverage = SvgCoverage(polygons, width: width, height: height, isEvenOdd: isEvenOdd)
         guard allows(coverage.rows) else { return }
         let solid = ink.w < 1 ? nil : (0 ..< 4).map { UInt8(max(0, min(255, (ink[$0] * 255).rounded()))) }
+        var pixels = self.pixels
+        self.pixels = []
         coverage.forEachRow { row, columns, values in
             guard allows(1 + columns.count / Self.pixelsPerWork) else { return }
             for column in columns where values[column] > 0 {
@@ -115,10 +117,11 @@ final class SvgCanvas {
                 if values[column] >= 1, let solid {
                     for channel in 0 ..< 4 { pixels[index + channel] = solid[channel] }
                 } else {
-                    blend(ink * min(1, values[column]), at: index)
+                    Self.blend(ink * min(1, values[column]), &pixels, at: index)
                 }
             }
         }
+        self.pixels = pixels
     }
 
     private func allows(_ more: Int) -> Bool {
@@ -128,7 +131,7 @@ final class SvgCanvas {
 
     private func allows(points: Int) -> Bool { allows(points * Self.workOfAPoint) }
 
-    private func blend(_ ink: SIMD4<Float>, at index: Int) {
+    private static func blend(_ ink: SIMD4<Float>, _ pixels: inout [UInt8], at index: Int) {
         let rest = 1 - ink.w
         for channel in 0 ..< 4 { pixels[index + channel] = UInt8(max(0, min(255, (ink[channel] * 255 + Float(pixels[index + channel]) * rest).rounded()))) }
     }
@@ -150,7 +153,7 @@ final class SvgCanvas {
                 let u = (cosine * x + sine * y) / size.x + 0.5, v = (cosine * y - sine * x) / size.y + 0.5
                 var color = sampler.color(u, v) * Float(cover)
                 if isPattern { color = SIMD4(0, 0, 0, color.w) }
-                if color.w > 0 { blend(color, at: (row * width + column) * 4) }
+                if color.w > 0 { Self.blend(color, &pixels, at: (row * width + column) * 4) }
             }
         }
     }
@@ -319,10 +322,13 @@ struct SvgCoverage {
             for line in 0 ..< Self.lines {
                 let y = Double(row) + (Double(line) + 0.5) / Double(Self.lines)
                 crossings.removeAll(keepingCapacity: true)
+                var isSorted = true
                 for edge in active where edge.top <= y && y < edge.bottom {
-                    crossings.append((x: edge.crossing(y), winding: edge.winding))
+                    let x = edge.crossing(y)
+                    if let last = crossings.last, x < last.x { isSorted = false }
+                    crossings.append((x: x, winding: edge.winding))
                 }
-                crossings.sort { $0.x < $1.x }
+                if !isSorted { crossings.sort { $0.x < $1.x } }
                 var winding = 0
                 for index in crossings.indices.dropLast() {
                     winding += crossings[index].winding

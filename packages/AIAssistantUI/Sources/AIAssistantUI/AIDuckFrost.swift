@@ -165,49 +165,65 @@ final class AIDuckFrost {
         for dy in 0 ... reach {
             spans[dy] = Int((max(0, radius * radius - CGFloat(dy * dy))).squareRoot().rounded(.down))
         }
-        var rows: [[UInt8]] = []
-        for span in Set(spans).sorted() {
-            var row = [UInt8](repeating: 0, count: width * height)
-            for y in 0 ..< height {
-                let base = y * width
-                for x in 0 ..< width {
-                    var low: UInt8 = 255
-                    let from = x - span
-                    let to = x + span
-                    if from < 0 || to >= width {
-                        low = 0
-                    } else {
-                        for index in from ... to where values[base + index] < low {
-                            low = values[base + index]
-                        }
-                    }
-                    row[base + x] = low
-                }
-            }
-            while rows.count <= span {
-                rows.append([])
-            }
-            rows[span] = row
-        }
         var output = [UInt8](repeating: 0, count: width * height)
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                var low: UInt8 = 255
-                for dy in -reach ... reach {
-                    let row = y + dy
-                    guard row >= 0, row < height else {
-                        low = 0
-                        break
-                    }
-                    let value = rows[spans[abs(dy)]][row * width + x]
-                    if value < low {
-                        low = value
-                    }
+        guard width > 2 * reach, height > 2 * reach else {
+            return output
+        }
+        let lanes = (width + 15) / 16, inside = reach ..< height - reach
+        var low = [SIMD16<UInt8>](repeating: SIMD16(repeating: 255), count: lanes * height)
+        var row = values, packed: [SIMD16<UInt8>] = [], reached = 0
+        for dy in stride(from: reach, through: 0, by: -1) {
+            if packed.isEmpty || reached < spans[dy] {
+                while reached < spans[dy] {
+                    let step = min(spans[dy] - reached, 2 * reached + 1)
+                    row = narrowed(row, width: width, by: step)
+                    reached += step
                 }
-                output[y * width + x] = low
+                packed = pack(row, width: width, height: height, lanes: lanes)
+            }
+            for index in inside.lowerBound * lanes ..< inside.upperBound * lanes {
+                low[index] = lowest(low[index], packed[index - dy * lanes], packed[index + dy * lanes])
+            }
+        }
+        for y in inside {
+            for lane in 0 ..< lanes {
+                let values = low[y * lanes + lane], start = lane * 16
+                for x in start ..< min(start + 16, width) {
+                    output[y * width + x] = values[x - start]
+                }
             }
         }
         return output
+    }
+
+    private static func lowest(_ a: SIMD16<UInt8>, _ b: SIMD16<UInt8>, _ c: SIMD16<UInt8>) -> SIMD16<UInt8> {
+        let low = a.replacing(with: b, where: b .< a)
+        return low.replacing(with: c, where: c .< low)
+    }
+
+    private static func narrowed(_ values: [UInt8], width: Int, by step: Int) -> [UInt8] {
+        var result = [UInt8](repeating: 0, count: values.count)
+        for start in stride(from: 0, to: values.count, by: width) {
+            for index in start + step ..< start + width - step {
+                result[index] = min(values[index - step], values[index], values[index + step])
+            }
+        }
+        return result
+    }
+
+    private static func pack(_ values: [UInt8], width: Int, height: Int, lanes: Int) -> [SIMD16<UInt8>] {
+        var result = [SIMD16<UInt8>](repeating: .zero, count: lanes * height)
+        for y in 0 ..< height {
+            for lane in 0 ..< lanes {
+                let start = y * width + lane * 16
+                var part = SIMD16<UInt8>.zero
+                for place in 0 ..< min(16, width - lane * 16) {
+                    part[place] = values[start + place]
+                }
+                result[y * lanes + lane] = part
+            }
+        }
+        return result
     }
 
     static func mask(_ still: LoomPixelImage, size: CGSize, mirrored: Bool = false) -> LoomPixelImage? {
