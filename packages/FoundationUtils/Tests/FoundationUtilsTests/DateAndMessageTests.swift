@@ -33,21 +33,27 @@ final class DateAndMessageTests: XCTestCase {
     #if os(Windows)
     func testOldDatesFollowTheClockOfTheirYear() throws {
         var zone = DYNAMIC_TIME_ZONE_INFORMATION(), index: DWORD = 0, calendar = Calendar(identifier: .gregorian)
-        let name = Array("Russian Standard Time".utf16)
-        while !withUnsafeBytes(of: zone.TimeZoneKeyName, { $0.bindMemory(to: UInt16.self).starts(with: name) }) {
+        func name() -> [UInt16] { Mirror(reflecting: zone.TimeZoneKeyName).children.compactMap { $0.value as? UInt16 } }
+        while !name().starts(with: Array("Russian Standard Time".utf16)) {
             guard EnumDynamicTimeZoneInformation(index, &zone) == 0 else { throw XCTSkip("Windows has no Moscow time") }
             index += 1
         }
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
         for timestamp in stride(from: time_t(1_375_315_200), to: 1_798_761_600, by: 100_801) {
-            let date = Date(timeIntervalSince1970: TimeInterval(timestamp)), local = DateUtils.local(timestamp, in: &zone)
+            let date = Date(timeIntervalSince1970: TimeInterval(timestamp)), local = DateUtils.local(timestamp, in: zone)
             let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: date)
             let expected = [parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second, parts.weekday, calendar.ordinality(of: .day, in: .year, for: date)]
             let fields = [local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec, local.tm_wday + 1, local.tm_yday + 1]
             XCTAssertEqual(fields.map { Int($0) }, expected, "\(date)")
         }
-        let flight = DateUtils.local(-275_227_200, in: &zone)
+        let flight = DateUtils.local(-275_227_200, in: zone)
         XCTAssertEqual([flight.tm_year, flight.tm_mon, flight.tm_mday, flight.tm_wday, flight.tm_yday], [61, 3, 12, 3, 101])
+    }
+
+    func testAnUnknownZoneAndExtremeDatesFallBackToUTC() {
+        let utc = DateUtils.local(1_404_216_000, in: DYNAMIC_TIME_ZONE_INFORMATION())
+        XCTAssertEqual([utc.tm_year, utc.tm_mon, utc.tm_mday, utc.tm_hour, utc.tm_min], [114, 6, 1, 12, 0])
+        XCTAssertEqual([time_t.min, .max].map { DateUtils.local($0).tm_year + 1900 }, [1601, 30828])
     }
     #endif
 
