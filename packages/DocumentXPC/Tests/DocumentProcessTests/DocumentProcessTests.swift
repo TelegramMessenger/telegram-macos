@@ -166,12 +166,91 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), first)
     }
 
+    private func iconRequest(_ data: Data, kind: DocumentNativeKind = .favicon, size: CGSize = .zero) throws -> DocumentRequest {
+        let input = DocumentFaviconInput(data: data, size: size, scale: 1, allowSVG: false)
+        return DocumentRequest(.native(kind), data: try XCTUnwrap(DocumentWire.encode(input)))
+    }
+
+    func testFaviconKeepsNativePixelsThroughTheImageImporter() throws {
+        let pixels: [UInt8] = [128, 0, 0, 128, 0, 0, 255, 255]
+        let png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 1, premultipliedRGBA: pixels))
+        let importer = DocumentImageImport<DocumentImagePreview>(faviconSize: CGSize(width: 20, height: 20), scale: 2, allowSVG: true, client: client(service(.documentFast))) { $0 }
+        defer { importer.cancel() }
+        let icon = try XCTUnwrap(answer { done in
+            importer.load(png, completion: done)
+            return DocumentCancellation()
+        } as DocumentImagePreview?)
+        XCTAssertEqual(icon.size, CGSize(width: 2, height: 1))
+        XCTAssertEqual([icon.width, icon.height], [2, 1])
+        XCTAssertEqual(icon.data, Data(pixels))
+        XCTAssertNotNil(icon.makeImage())
+        XCTAssertEqual(running(.documentFast).count, 1)
+    }
+
+    func testSizedIconSelectsOneFrameAndHonorsTheBitmapMask() throws {
+        let png = try XCTUnwrap(PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [0, 0, 255, 255]))
+        var icon = Data([0, 0, 1, 0, 2, 0])
+        icon += Data([2, 2, 0, 0, 1, 0, 32, 0, 64, 0, 0, 0, 38, 0, 0, 0])
+        icon += Data([1, 1, 0, 0, 1, 0, 32, 0, try XCTUnwrap(UInt8(exactly: png.count)), 0, 0, 0, 102, 0, 0, 0])
+        icon += Data([40, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 1, 0, 32, 0]) + Data(count: 24)
+        icon += Data([0, 255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 255, 255, 0])
+        icon += Data([0, 0, 0, 0, 64, 0, 0, 0]) + png
+        let helper = service(.document)
+        func sized(_ side: Int) throws -> DocumentImagePreview {
+            let size = CGSize(width: side, height: side)
+            let reply = try outcome(helper, iconRequest(icon, kind: .sizedImage, size: size)).get()
+            let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+            XCTAssertEqual(preview.size, size)
+            return preview
+        }
+        XCTAssertEqual(try sized(1).data, Data([0, 0, 255, 255]))
+        let larger = try sized(20)
+        XCTAssertEqual([larger.width, larger.height], [2, 2])
+        XCTAssertEqual(larger.data, Data([255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 255, 255]))
+        icon[38 + 40 + 3] = 128
+        XCTAssertEqual(try sized(2).data, Data(count: 8) + Data([0, 128, 0, 128, 0, 0, 0, 0]))
+    }
+
+    func testPaletteIconRowsArePaddedAndIndicesMustExist() throws {
+        var icon = Data([0, 0, 1, 0, 1, 0, 3, 1, 2, 0, 1, 0, 4, 0, 56, 0, 0, 0, 22, 0, 0, 0])
+        icon += Data([40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 0, 4, 0]) + Data(count: 16)
+        icon += Data([2, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0])
+        icon += Data([0x10, 0x10, 0, 0, 0x20, 0, 0, 0])
+        let helper = service()
+        let reply = try outcome(helper, iconRequest(icon)).get()
+        let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+        XCTAssertEqual(preview.data, Data([255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0]))
+        icon[icon.count - 8] = 0x20
+        XCTAssertEqual(try outcome(helper, iconRequest(icon)), .failure(.rejected(.malformedInput)))
+    }
+
+    func testIconBoundsAndRecoveryInTheSameHelper() throws {
+        let helper = service()
+        let indexed = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAACVBMVEUA////AAAAAP/+2OFXAAAAAnRSTlMAgJsrThgAAAAFSURBVHicY5AASWhTuAAAAAVJREFUAAAaABk5VtevAAAAAElFTkSuQmCC"))
+        let tooWide = try XCTUnwrap(PlatformPNG.encode(width: 8193, height: 1, premultipliedRGBA: [UInt8](repeating: 0, count: 8193 * 4)))
+        let extraPixels = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgQAAAAAwAAXxMRMIAAAAASUVORK5CYII="))
+        let outside = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 64, 0, 0, 0, 255, 255, 255, 255])
+        var badCRC = indexed
+        badCRC[29] ^= 1
+        XCTAssertEqual(try outcome(helper, iconRequest(indexed, kind: .sizedImage)), .failure(.rejected(.malformedInput)))
+        let first = running()
+        XCTAssertEqual(first.count, 1)
+        for data in [tooWide, extraPixels, outside, badCRC, Data(indexed.dropLast())] {
+            XCTAssertEqual(try outcome(helper, iconRequest(data)), .failure(.rejected(.malformedInput)))
+        }
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.unsupportedInput)))
+        let reply = try outcome(helper, iconRequest(indexed)).get()
+        let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+        XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
+        XCTAssertEqual(running(), first)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests += [DocumentTextFormat.sanitizedRTF, .sanitizedRTFD, .preparedMarkdown].map { DocumentRequest(.text($0, nil), data: bytes) }
-        requests += [DocumentNativeKind.phone, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        requests += [DocumentNativeKind.phone, .wallpaper, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
         requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)

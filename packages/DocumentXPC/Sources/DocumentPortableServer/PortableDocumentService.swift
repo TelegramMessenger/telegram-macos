@@ -13,8 +13,24 @@ public enum PortableDocumentService {
         case .warmUp: return .success(Data())
         case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html: return parse(.text(data, format, lockdown))
         case .native(.contact): return parse(.contact(data))
+        case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
         case .text, .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject: return .failure(.unsupportedInput)
         }
+    }
+
+    private static func icon(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
+        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        var failure = IsolatedFailureCode.malformedInput
+        previews.favicon = { input, size in
+            guard let icon = PortableIcon(input.data) else {
+                failure = .unsupportedInput
+                return nil
+            }
+            let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
+            return icon.preview(fitting: size, pixelLimit: limit / 4)
+        }
+        guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
+        return .success(reply)
     }
 
     private static func parse(_ request: DocumentImportRequest) -> Result<Data, IsolatedFailureCode> {
