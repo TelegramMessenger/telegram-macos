@@ -127,6 +127,51 @@ final class FetchManagerTests: XCTestCase {
         }
     }
 
+    func testCancellingAFileQueuedFromTwoMessagesStopsBothAndFreesTheQueue() throws {
+        let cancels: [(Downloads) -> Void] = [
+            { $0.cancel(file: 1, message: 1) },
+            { $0.cancel(file: 1, message: 2) },
+            { $0.cancel(file: 1) }
+        ]
+        for cancel in cancels {
+            try withDownloads { downloads in
+                let first = downloads.start(file: 1, message: 1)
+                let second = downloads.start(file: 1, message: 2)
+                let next = downloads.start(file: 2, message: 3)
+                XCTAssertTrue(waitUntil { downloads.requested == [1] && downloads.queued == [1, 2, 3] })
+                cancel(downloads)
+                XCTAssertTrue(waitUntil { downloads.requested == [1, 2] && downloads.queued == [3] })
+                XCTAssertTrue(waitUntil { first.status == .Remote(progress: 0) && second.status == .Remote(progress: 0) })
+                downloads.finish(1)
+                XCTAssertTrue(waitUntil { next.status == .Local && downloads.queued.isEmpty })
+
+                let again = downloads.start(file: 1, message: 2)
+                XCTAssertTrue(waitUntil { downloads.requested == [1, 2, 1] })
+                downloads.finish(2)
+                XCTAssertTrue(waitUntil { again.status == .Local && downloads.queued.isEmpty })
+            }
+        }
+    }
+
+    func testPausingAFileQueuedFromTwoMessagesPausesBothUntilResume() throws {
+        try withDownloads { downloads in
+            let first = downloads.start(file: 1, message: 1)
+            let second = downloads.start(file: 1, message: 2)
+            let next = downloads.start(file: 2, message: 3)
+            XCTAssertTrue(waitUntil { downloads.requested == [1] && downloads.queued == [1, 2, 3] })
+            downloads.pause(file: 1, true)
+            XCTAssertTrue(waitUntil { first.status == .Paused(progress: 0) && second.status == .Paused(progress: 0) })
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2] })
+            downloads.finish(1)
+            XCTAssertTrue(waitUntil { next.status == .Local && downloads.queued == [1, 2] })
+
+            downloads.pause(file: 1, false)
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2, 1] })
+            downloads.finish(2)
+            XCTAssertTrue(waitUntil { first.status == .Local && second.status == .Local && downloads.queued.isEmpty })
+        }
+    }
+
     private static var openPostboxes: [Postbox] = []
 
     private func withDownloads(_ body: (Downloads) throws -> Void) throws {
@@ -202,6 +247,10 @@ private final class Downloads {
 
     func cancel(file: Int64, message: Int32) {
         manager.cancelInteractiveFetches(category: .file, location: .chat(peerId), locationKey: .messageId(id(message)), resource: makeTestFile(id: file).resource)
+    }
+
+    func cancel(file: Int64) {
+        manager.cancelInteractiveFetches(resourceId: makeTestFile(id: file).resource.id.stringRepresentation)
     }
 
     func pause(file: Int64, _ isPaused: Bool) {

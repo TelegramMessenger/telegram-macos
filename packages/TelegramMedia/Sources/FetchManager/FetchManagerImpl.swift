@@ -378,13 +378,10 @@ private final class FetchManagerCategoryContext {
         }
     }
     
-    func getEntryId(resourceId: String) -> FetchManagerLocationEntryId? {
-        for (id, _) in self.entries {
-            if id.resourceId.stringRepresentation == resourceId {
-                return id
-            }
-        }
-        return nil
+    func entryIds(resourceId: String) -> [FetchManagerLocationEntryId] {
+        let ids = self.entries.keys.filter { $0.resourceId.stringRepresentation == resourceId }
+        let topId = self.topEntryIdAndPriority?.0
+        return ids.filter { $0 != topId } + ids.filter { $0 == topId }
     }
     
     func cancelEntry(_ entryId: FetchManagerLocationEntryId, isCompleted: Bool) {
@@ -705,24 +702,18 @@ public final class FetchManagerImpl: FetchManager {
     }
     
     public func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) {
-        self.queue.async {
-            self.withCategoryContext(category, { context in
-                context.cancelEntry(FetchManagerLocationEntryId(location: location, resourceId: resource.id, locationKey: locationKey), isCompleted: false)
-            })
-            
-            self.postbox.mediaBox.cancelInteractiveResourceFetch(resource)
-        }
+        self.cancelInteractiveFetches(resourceId: resource.id.stringRepresentation)
     }
     
     public func cancelInteractiveFetches(resourceId: String) {
         self.queue.async {
             var removeCategories: [FetchManagerCategory] = []
             for (category, categoryContext) in self.categoryContexts {
-                if let id = categoryContext.getEntryId(resourceId: resourceId) {
+                for id in categoryContext.entryIds(resourceId: resourceId) {
                     categoryContext.cancelEntry(id, isCompleted: false)
-                    if categoryContext.isEmpty {
-                        removeCategories.append(category)
-                    }
+                }
+                if categoryContext.isEmpty {
+                    removeCategories.append(category)
                 }
             }
             
@@ -737,7 +728,7 @@ public final class FetchManagerImpl: FetchManager {
     public func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool) {
         self.queue.async {
             for (_, categoryContext) in self.categoryContexts {
-                if let id = categoryContext.getEntryId(resourceId: resourceId) {
+                for id in categoryContext.entryIds(resourceId: resourceId) {
                     if categoryContext.toggleEntryPaused(id, isPaused: isPaused) {
                         self.postbox.mediaBox.cancelInteractiveResourceFetch(resourceId: MediaResourceId(resourceId))
                     }

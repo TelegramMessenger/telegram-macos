@@ -2742,11 +2742,11 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 |---|---|---|---|
 | `interactivelyFetched` (new) | (none) | Queued, or Active if it has the best key | `:760-797`, `:163-196`, `:310-446` |
 | `interactivelyFetched` on a paused entry | Paused | Queued/Active (`isPaused = false`) | `:777-778` |
-| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled) | `:513-560`, `:869-878` |
+| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled), for every entry of the same file | `toggleEntryPaused`, `toggleInteractiveFetchPaused` |
 | `toggleEntryPaused(false)` | Paused | Queued/Active | `:513-560` |
 | Fetch completed | Active | Done(`.Local`) | `:716-724`, `:457-511` |
 | Fetch failed | Active | Done(`.Remote`), the next queued entry becomes Active. The queue does not retry: a new `interactivelyFetched` does (`FetchManagerTests`) | `entryFinished`, `cancelEntry` |
-| Cancel | any | Done | `:839-867`, `:457-511` |
+| Cancel | any | Done, together with every other entry of the same file, because `mediaBox` cancels by file (`FetchManagerTests`) | `cancelInteractiveFetches`, `entryIds` |
 | Fetch signal disposed (reference removed) | any | key recomputed in `withEntry`: **a paused entry can become top and get activated** (bug PAY-B6) | `:800-829`, `:183-196`, `:310-446` |
 
 #### Machines reviewed, no reachable invalid transition found
