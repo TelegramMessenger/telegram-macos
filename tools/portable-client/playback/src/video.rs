@@ -236,10 +236,11 @@ impl Video {
         if (behind || from > reached + SKIP_AHEAD) && self.seek(from).is_none() {
             return Step::Failed;
         }
-        while self.queue.ready.len() > count || (self.queue.ready.len() > 1 && self.queue.ready[1].start <= from) {
+        while self.queue.ready.len() > 1 && self.queue.ready[1].start <= from {
             self.queue.ready.pop_front();
         }
-        for frame in self.queue.ready.drain(..) {
+        let take = self.queue.ready.len().min(count);
+        for frame in self.queue.ready.drain(..take) {
             batch.push(frame.start).extend_from_slice(&frame.pixels);
         }
         while batch.count < count && !self.flushed {
@@ -910,5 +911,35 @@ mod tests {
         assert_eq!(micros(i64::MIN, 1), i64::MIN);
         assert_eq!(micros(1_000, 1_000), 1_000_000);
         assert_eq!(micros(0, 0), 0);
+    }
+
+    #[test]
+    fn buffered_ready_frames_are_not_dropped_when_ready_exceeds_count() {
+        let data = include_bytes!("../tests/media/tone.mp4");
+        let store = Store::new(data.len() as u64);
+        store.provide(0, data);
+        let mp4 = Mp4::read(crate::Reader::new(&store), store.size()).unwrap();
+        let mut video = Video::open(&mp4, 160, 30).unwrap();
+        let bytes = video.size.0 as usize * video.size.1 as usize
+            + halves(video.size).0 as usize * halves(video.size).1 as usize * 2;
+        video.flushed = true;
+        video.queue.shown = Some(90_000);
+        video.queue.ready.push_back(Frame { start: 30_000, pixels: vec![1; bytes] });
+        video.queue.ready.push_back(Frame { start: 60_000, pixels: vec![2; bytes] });
+        video.queue.ready.push_back(Frame { start: 90_000, pixels: vec![3; bytes] });
+
+        let mut starts = Vec::new();
+        let mut tags = Vec::new();
+        for from in [30_000u64, 60_000, 90_000] {
+            let Step::Frames(out) = video.write_frames(&store, from, crate::Batch::new(1, bytes)) else {
+                panic!("expected frame for from={from}");
+            };
+            assert_eq!(u64::from_le_bytes(out[16..24].try_into().unwrap()), 1);
+            starts.push(u64::from_le_bytes(out[24..32].try_into().unwrap()));
+            tags.push(out[32]);
+        }
+        assert_eq!(starts, vec![30_000, 60_000, 90_000]);
+        assert_eq!(tags, vec![1, 2, 3]);
+        assert!(video.queue.ready.is_empty());
     }
 }
