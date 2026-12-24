@@ -6,6 +6,20 @@ final class PortableSampleRequests {
     private var request: (queue: DispatchQueue, block: () -> Void)?
     private var turn = 0
     private var isScheduled = false
+    private var flushes = 0
+    private var running: [ObjectIdentifier: Int] = [:]
+
+    var isOutdated: Bool {
+        lock.withLock { running[ObjectIdentifier(Thread.current)].map { $0 != flushes } ?? false }
+    }
+
+    func flushed() {
+        lock.withLock {
+            flushes += 1
+            let thread = ObjectIdentifier(Thread.current)
+            if running[thread] != nil { running[thread] = flushes }
+        }
+    }
 
     func request(on queue: DispatchQueue, using block: @escaping () -> Void) {
         lock.withLock {
@@ -34,14 +48,21 @@ final class PortableSampleRequests {
         }
         guard let due else { return }
         due.queue.async { [weak self] in
-            guard let self else { return }
-            let block: (() -> Void)? = self.lock.withLock {
-                guard self.turn == due.turn else { return nil }
-                self.isScheduled = false
-                return self.request?.block
-            }
-            block?()
+            self?.run(due.turn)
         }
+    }
+
+    private func run(_ asked: Int) {
+        let thread = ObjectIdentifier(Thread.current)
+        let block: (() -> Void)? = lock.withLock {
+            guard turn == asked, let request else { return nil }
+            isScheduled = false
+            running[thread] = flushes
+            return request.block
+        }
+        guard let block else { return }
+        block()
+        lock.withLock { running[thread] = nil }
     }
 }
 #endif

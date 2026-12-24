@@ -169,7 +169,7 @@ final class SampleRig {
         if let queue { sounds.attach(to: queue, on: data) }
     }
 
-    func seek(to target: Double, rate: Float) {
+    func seek(to target: Double, rate: Float, meanwhile: () -> Void = {}) {
         player.setRate(0, atSeconds: nil)
         player.videoQueue.stopRequestingMediaData()
         player.videoQueue.flush()
@@ -181,6 +181,7 @@ final class SampleRig {
         device.drop()
         shown = []
         latest = target
+        meanwhile()
         request()
         drain()
         player.setRate(rate, atSeconds: nil)

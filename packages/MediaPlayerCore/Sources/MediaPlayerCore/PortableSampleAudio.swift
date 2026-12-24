@@ -8,6 +8,7 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
 
     let sound: PortableSoundQueue
     private let requests: PortableSampleRequests
+    private let lock = NSLock()
 
     init?(_ clock: PortableSoundClock, muted: Bool, volume: Float) {
         let requests = PortableSampleRequests()
@@ -17,7 +18,7 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
         (self.sound, self.requests) = (sound, requests)
     }
 
-    var isReadyForMoreMediaData: Bool { sound.hasRoom }
+    var isReadyForMoreMediaData: Bool { !requests.isOutdated && sound.hasRoom }
 
     var isMuted: Bool {
         get { sound.isMuted }
@@ -31,15 +32,21 @@ final class PortableSampleAudio: PlatformAudioSampleQueue {
 
     func enqueue(_ sample: AnyObject) {
         guard let (buffer, display) = PortableSample.read(sample), display != .hidden, let audio = PortableSample.audio(buffer) else { return }
-        sound.append(audio.data.prefix(audio.frames * Self.format.bytesPerFrame), at: buffer.position.seconds)
+        lock.withLock {
+            guard !requests.isOutdated else { return }
+            sound.append(audio.data.prefix(audio.frames * Self.format.bytesPerFrame), at: buffer.position.seconds)
+        }
     }
 
     func flush() {
-        sound.flush()
+        lock.withLock {
+            requests.flushed()
+            sound.flush()
+        }
     }
 
     func flushAndRemoveImage() {
-        sound.flush()
+        flush()
     }
 
     func stopRequestingMediaData() {

@@ -110,6 +110,38 @@ final class PortableSampleSynchronizerTests: XCTestCase {
         XCTAssertLessThan(max(rig.largestLead, rig.largestLag), 0.03)
     }
 
+    func testWhatARequestStillRunningAtASeekEnqueuesIsDropped() {
+        let rig = film(10)
+        rig.start()
+        rig.run(for: 0.5)
+        for video in [true, false] {
+            let queue: any PlatformSampleQueue = video ? rig.player.videoQueue : rig.queue!
+            let entered = DispatchSemaphore(value: 0), seeked = DispatchSemaphore(value: 0)
+            var isDone = false, wasReady = true
+            queue.stopRequestingMediaData()
+            queue.flush()
+            rig.drain()
+            queue.requestMediaDataWhenReady(on: rig.data) { [weak queue] in
+                guard let queue, !isDone else { return }
+                isDone = true
+                entered.signal()
+                seeked.wait()
+                wasReady = queue.isReadyForMoreMediaData
+                queue.enqueue(video ? SampleFilm.picture(270) : SampleFilm.sound(from: 9 * SampleFilm.rate))
+            }
+            XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+            rig.watchesBackwards = false
+            rig.seek(to: 2, rate: 1) { seeked.signal() }
+            rig.watchesBackwards = true
+            XCTAssertFalse(wasReady)
+            rig.device.played = []
+            rig.run(for: 1)
+            XCTAssertEqual(rig.level, Int(rig.seconds * 30))
+            XCTAssertEqual(rig.device.played.first, 2 * SampleFilm.rate)
+            assertContiguous(rig.device.played)
+        }
+    }
+
     func testAShortLackOfSoundHoldsTheTimeAndSkipsNothing() {
         let rig = film(5, soundSeconds: 1)
         rig.start()

@@ -28,7 +28,7 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         layer.clock = clock
     }
 
-    var isReadyForMoreMediaData: Bool { lock.withLock { !isClosed && pending.count < Self.capacity } }
+    var isReadyForMoreMediaData: Bool { lock.withLock { !isClosed && !requests.isOutdated && pending.count < Self.capacity } }
 
     var frameDisplay: PlatformVideoFrameDisplay<AnyObject> {
         PlatformVideoFrameDisplay(
@@ -40,7 +40,7 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
     func enqueue(_ sample: AnyObject) {
         guard let sample = PortableSample.read(sample), PortableSample.picture(sample.buffer) != nil else { return }
         lock.withLock {
-            guard !isClosed else { return }
+            guard !isClosed, !requests.isOutdated else { return }
             if sample.display == .normal {
                 guard newest.map({ sample.buffer.position > $0 }) ?? true else { return }
                 newest = sample.buffer.position
@@ -101,6 +101,7 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
 
     private func discard(_ flush: @escaping (PortableSampleVideoLayer) -> Void) {
         let generation: Int = lock.withLock {
+            requests.flushed()
             self.generation += 1
             pending.removeAll()
             (awaited, newest) = (nil, nil)
