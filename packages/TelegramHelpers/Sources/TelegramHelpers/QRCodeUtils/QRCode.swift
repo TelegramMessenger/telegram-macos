@@ -1,8 +1,10 @@
+import Colors
 import Foundation
 import FoundationUtils
-import LoomAppKit
-import TelegramTheme
-import Colors
+import LoomCore
+import LoomGeometry
+import LoomUI
+import ThemeInk
 
 public enum QRCode {
     public static func matrix(_ payload: String, level: String = "M", scale: CGFloat) -> Value {
@@ -12,10 +14,10 @@ public enum QRCode {
         return .record(["size": .int(modules.count), "rows": .list(rows), "scale": .double(Double(scale))])
     }
 
-    public static func image(_ payload: String, ink: PlatformColor, paper: PlatformColor, emblem: CGImage?, side: CGFloat, radius: CGFloat = 0, scale: CGFloat = System.backingScale) -> CGImage? {
+    public static func image(_ payload: String, ink: PlatformColor, paper: PlatformColor, emblem: LoomPixelImage?, side: CGFloat, radius: CGFloat = 0, scale: CGFloat = System.backingScale) -> LoomPixelImage? {
         let state: [String: Value] = ["code": matrix(payload, scale: scale), "side": .double(Double(side)), "radius": .double(Double(radius)),
                                       "ink": .string(ink.loomSRGBHex), "paper": .string(paper.loomSRGBHex), "shield": .bool(emblem == nil)]
-        return state["code"] == .null ? nil : TelegramThemeInk.qrCode.renderIfPossible(state: state, theme: .light, images: emblem.map { ["emblem": $0] } ?? [:]) {
+        return state["code"] == .null ? nil : ThemeInk.qrCode.renderIfPossible(state: state, theme: .light, images: emblem.map { ["emblem": $0] } ?? [:]) {
             $0.renderedImage(scale: scale, colorSpace: deviceColorSpace)
         }
     }

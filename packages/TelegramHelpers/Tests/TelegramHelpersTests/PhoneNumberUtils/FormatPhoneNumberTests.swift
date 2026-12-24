@@ -1,5 +1,5 @@
 import XCTest
-@testable import PhoneNumberFormat
+@testable import TelegramHelpers
 
 final class FormatPhoneNumberTests: XCTestCase {
     private func digits(_ string: String) -> String {

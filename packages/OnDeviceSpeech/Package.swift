@@ -29,6 +29,7 @@ let package = Package(
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Strings", path: "../Strings"),
     ],
     targets: [
         languages,
@@ -44,6 +45,7 @@ let package = Package(
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PhoneNumbers", package: "Strings"),
             ],
             path: "Sources/OnDeviceSpeech"),
         .testTarget(

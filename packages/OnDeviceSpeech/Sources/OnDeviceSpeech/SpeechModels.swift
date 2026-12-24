@@ -6,9 +6,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import Localization
-#if canImport(libphonenumber)
-import libphonenumber
-#endif
+import PhoneNumbers
 import SpeechNative
 
 public enum SpeechModelState: Equatable {
@@ -1070,18 +1068,11 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     private static func phoneLanguages(_ phone: String?) -> [String] {
-        #if canImport(libphonenumber)
-        guard let phone = phone, !phone.isEmpty else { return [] }
-        let util = NBPhoneNumberUtil()
-        guard let number = try? util.parse("+" + phone, defaultRegion: nil),
-              let country = util.getRegionCode(for: number) else { return [] }
+        guard let phone = phone, let country = PhoneNumber(phone)?.regionCode else { return [] }
         return Locale.availableIdentifiers.compactMap { identifier in
             let locale = Locale(identifier: identifier)
             return locale.regionCode == country ? locale.languageCode : nil
         }
-        #else
-        return []
-        #endif
     }
 
     @available(macOS 10.15, *)

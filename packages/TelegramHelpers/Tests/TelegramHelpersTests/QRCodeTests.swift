@@ -1,23 +1,31 @@
 import FoundationUtils
-import LoomAppKit
+import LoomCore
+import LoomUI
 import XCTest
 @testable import TelegramHelpers
 
 final class QRCodeTests: XCTestCase {
+    #if !canImport(CoreText)
+    override func setUp() { LoomPictureBackends.current = QRCodeInk() }
+    override func tearDown() { LoomPictureBackends.current = nil }
+    #endif
+
     func testDrawnModulesMatchTheEncodedCode() throws {
         for payload in ["tg://login?token=AQJ0ZWxlZ3JhbS1sb2dpbi10b2tlbg", "https://t.me/proxy?server=proxy.example.org&port=443&secret=" + String(repeating: "dd", count: 60)] {
             let code = try XCTUnwrap(QRCodeEncoder(payload, correction: .medium))
             for side in [186, 256, 768] {
                 let drawn = try XCTUnwrap(QRCode.image(payload, ink: .black, paper: .white, emblem: nil, side: CGFloat(side), radius: 10, scale: 2))
-                let image = PlatformImage(drawn)
-                let pixels = [UInt8](try XCTUnwrap(image.pixels).premultipliedRGBA)
-                XCTAssertEqual([image.width, image.height], [side * 2, side * 2])
+                var drawing = LoomPictureDrawing(size: drawn.pixelSize, space: LoomRasterSpace.sRGB)
+                drawing.draw(drawn, in: drawing.bounds)
+                var pixels: [UInt8] = [], rowBytes = 0
+                XCTAssertNotNil(drawing.image { bytes, _, _, bytesPerRow in (pixels, rowBytes) = (bytes, bytesPerRow) })
+                XCTAssertEqual([drawn.width, drawn.height], [side * 2, side * 2])
                 let count = code.size + 2, module = side * 2 / count, inset = (side * 2 - module * count) / 2 + module / 2
                 let roundedCorners = [0, 6, code.size - 7, code.size - 1]
                 var wrong: [String] = []
                 for y in -1 ... code.size {
                     for x in -1 ... code.size where max(abs(x * 2 + 1 - code.size), abs(y * 2 + 1 - code.size)) * 3 > count && !(roundedCorners.contains(x) && roundedCorners.contains(y)) {
-                        let offset = ((inset + (y + 1) * module) * image.width + inset + (x + 1) * module) * 4
+                        let offset = (inset + (y + 1) * module) * rowBytes + (inset + (x + 1) * module) * 4
                         if (pixels[offset + 1] < 128) != code[x, y] { wrong.append("\(x), \(y)") }
                     }
                 }

@@ -102,11 +102,7 @@ public final class EmojiPanelStore {
     }
 
     public static func systemBuild() -> String {
-        var size = 0
-        sysctlbyname("kern.osversion", nil, &size, nil, 0)
-        var buffer = [CChar](repeating: 0, count: max(size, 1))
-        sysctlbyname("kern.osversion", &buffer, &size, nil, 0)
-        return String(cString: buffer) + "-" + ProcessInfo.processInfo.operatingSystemVersionString.filter { $0.isNumber || $0 == "." }
+        return ProcessInfo.processInfo.operatingSystemVersionString
     }
 
     static func enumerateFont(_ ordering: EmojiOrdering, panelOnly: Bool) -> EmojiFontInventory {
