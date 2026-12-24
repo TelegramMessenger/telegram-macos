@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 import TelegramCore
-@testable import ChatModeTypes
+@testable import MessageTypes
 
 final class InstantPagePreviewTests: XCTestCase {
     func testOrderedListPreviewKeepsExplicitItemNumbers() {

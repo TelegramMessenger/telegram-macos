@@ -1,6 +1,7 @@
 // swift-tools-version:5.5
 
 import PackageDescription
+import Foundation
 
 let common: [Target.Dependency] = [
     .product(name: "SharedCore", package: "SharedCore"),
@@ -54,3 +55,15 @@ let package = Package(
             path: "Tests/TelegramUtilsTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+if portableOnly {
+    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"]
+    package.products = portable.map { .library(name: $0, targets: [$0]) }
+    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")]
+    package.targets = portable.map { .target(name: $0, dependencies: common) }
+}

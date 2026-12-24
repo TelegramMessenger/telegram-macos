@@ -1,6 +1,6 @@
 import XCTest
 import SwiftSignalKit
-@testable import FeatureScreensUI
+@testable import AppRecovery
 
 final class PasscodeLockTriggerTests: XCTestCase {
     func testIdleTriggerFiresBeforeAnyManualLock() {

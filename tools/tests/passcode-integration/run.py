@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -86,11 +87,12 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     (package / 'Tests/ShareControllerTests.swift').write_text(share_fixture)
     (package / 'PasscodeSources').mkdir(exist_ok=True)
     (package / 'PasscodeTests').mkdir(exist_ok=True)
-    for name in ['PasscodeVerification.swift', 'PasscodeLockTrigger.swift', 'DeviceKeyRecovery.swift', 'ColdStartLockState.swift', 'ColdStartLockModel.swift', 'ColdStartLockLoomBridge.swift']:
-        shutil.copy2(root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI' / name, package / 'PasscodeSources' / name)
-    for path in (root / 'packages/FeatureScreensUI/Tests/FeatureScreensUITests/PasscodeUI').glob('*.swift'):
+    for name in ['AppRecovery/PasscodeVerification.swift', 'AppRecovery/PasscodeLockTrigger.swift', 'FeatureScreensUI/PasscodeUI/DeviceKeyRecovery.swift', 'FeatureScreensUI/PasscodeUI/ColdStartLockState.swift', 'AppRecovery/ColdStartLockModel.swift', 'FeatureScreensUI/PasscodeUI/ColdStartLockLoomBridge.swift']:
+        shutil.copy2(root / 'packages/FeatureScreensUI/Sources' / name, package / 'PasscodeSources' / Path(name).name)
+    tests = root / 'packages/FeatureScreensUI/Tests'
+    for path in [*(tests / 'FeatureScreensUITests/PasscodeUI').glob('*.swift'), *(tests / 'AppRecoveryTests').glob('ColdStartLock*.swift'), *(tests / 'AppRecoveryTests').glob('Passcode*.swift')]:
         target = package / 'PasscodeTests' / path.name
-        target.write_text(path.read_text().replace('@testable import FeatureScreensUI', '@testable import PasscodeUI'))
+        target.write_text(re.sub('@testable import (FeatureScreensUI|AppRecovery)', '@testable import PasscodeUI', path.read_text()))
     shutil.copy2(root / 'packages/FeatureScreensUI/Tests/FeatureScreensUITests/PasscodeUI/RecoveryClock.swift', package / 'Tests/RecoveryClock.swift')
     for name in ['PasscodeVerification.swift', 'PasscodeVerificationTests.swift']:
         (package / 'Tests' / name).unlink(missing_ok=True)

@@ -3,7 +3,7 @@ import TelegramCore
 import LocalizedDateFormatting
 
 public func formatDateTimeEntity(format: MessageTextEntityType.DateTimeFormat, date: Int32) -> String {
-    let currentTimestamp = Int64(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+    let currentTimestamp = Int64(Date().timeIntervalSince1970)
     switch format {
     case .relative:
         let value = RelativeDateTimeEntityValue(date: date, timestamp: currentTimestamp)

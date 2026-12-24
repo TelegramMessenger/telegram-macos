@@ -12,6 +12,7 @@ let package: Package
 if portableOnly {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
 package = Package(
     name: "FeatureScreensUI",
     dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
@@ -26,6 +27,9 @@ package = Package(
     ] + (engine.isEmpty ? [] : [
         .target(name: "AdminLogFacts", dependencies: engineModules),
         .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
+        .target(name: "CrashSignalMarker"),
+        .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", signals]),
+        .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", signals]),
     ])
 )
 } else {
@@ -70,12 +74,14 @@ package = Package(
             path: "Sources/CrashSignalMarker"),
         .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
         .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
+        .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", "SharedCore"]),
+        .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "SharedCore"]),
         .target(
             name: "FeatureScreensUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AdminLogFacts",
-                "CrashSignalMarker",
+                "AppRecovery",
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

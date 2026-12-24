@@ -1,7 +1,7 @@
 import XCTest
 import BuildConfig
 import SwiftSignalKit
-@testable import FeatureScreensUI
+@testable import AppRecovery
 
 final class PasscodeVerificationTests: XCTestCase {
     func testVerificationRunsOffMainAndDeliversOnMain() {

@@ -1,14 +1,14 @@
 import SwiftSignalKit
 
-final class PasscodeVerification {
+package final class PasscodeVerification {
     private let queue: Queue
     private let disposable = MetaDisposable()
     private var cancelled = false
-    private(set) var isInProgress = false
-    init(queue: Queue = Queue(name: "PasscodeVerification", qos: .userInitiated)) { self.queue = queue }
+    package private(set) var isInProgress = false
+    package init(queue: Queue = Queue(name: "PasscodeVerification", qos: .userInitiated)) { self.queue = queue }
 
     @discardableResult
-    func run<Result>(_ operation: @escaping () -> Result, completion: @escaping (Result) -> Void) -> Bool {
+    package func run<Result>(_ operation: @escaping () -> Result, completion: @escaping (Result) -> Void) -> Bool {
         guard !cancelled, !isInProgress else { return false }
         isInProgress = true
         let check = Signal<Result, NoError> { subscriber in
@@ -23,7 +23,7 @@ final class PasscodeVerification {
         }))
         return true
     }
-    func cancel() {
+    package func cancel() {
         cancelled = true
         isInProgress = false
         disposable.set(nil)

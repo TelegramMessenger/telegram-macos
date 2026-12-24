@@ -1,6 +1,5 @@
 import Strings
 import Postbox
-import TelegramUtils
 
 public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     case message(Message)

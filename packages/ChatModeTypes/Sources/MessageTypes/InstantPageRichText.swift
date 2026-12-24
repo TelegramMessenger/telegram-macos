@@ -5,7 +5,7 @@ public func messageReplyQuoteText(_ quote: EngineMessageReplyQuote) -> (text: St
     guard let richText = quote.richText, !richText.isEmpty else {
         return (quote.text, quote.entities)
     }
-    let text = NSMutableString()
+    let text = NSMutableString(string: "")
     var entities: [MessageTextEntity] = []
     func append(_ richText: RichText) {
         let start = text.length

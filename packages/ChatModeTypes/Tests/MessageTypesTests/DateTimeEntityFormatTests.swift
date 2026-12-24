@@ -1,5 +1,5 @@
 import Foundation
-@testable import ChatModeTypes
+@testable import MessageTypes
 import TelegramCore
 import XCTest
 

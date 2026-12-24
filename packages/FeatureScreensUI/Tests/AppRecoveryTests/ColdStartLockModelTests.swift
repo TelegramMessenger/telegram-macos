@@ -1,10 +1,10 @@
 import XCTest
-@testable import FeatureScreensUI
+@testable import AppRecovery
 
 final class ColdStartLockModelTests: XCTestCase {
     private final class Fixture {
-        var time: CFTimeInterval = 0
-        var scheduled: [(at: CFTimeInterval, action: () -> Void)] = []
+        var time: TimeInterval = 0
+        var scheduled: [(at: TimeInterval, action: () -> Void)] = []
         var events: [ColdStartLockModel.Event] = []
         var changes = 0
         var values: [String] = []
@@ -18,7 +18,7 @@ final class ColdStartLockModelTests: XCTestCase {
             return model
         }()
 
-        func advance(to time: CFTimeInterval) {
+        func advance(to time: TimeInterval) {
             self.time = time
             let due = scheduled.filter { $0.at <= time }
             scheduled.removeAll { $0.at <= time }

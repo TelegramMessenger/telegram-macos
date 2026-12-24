@@ -2408,7 +2408,7 @@ A focused Periphery scan flagged `BroadcastPlayhead`. Its comment refers to a te
 
 `ChatHistoryEntryId.isValueEqual` repeats a separate success and failure branch for each of 15 cases. The hash and ordering logic rely on different parts of the payload.
 
-**Files** [`packages/ChatModeTypes/Sources/ChatModeTypes/ChatHistoryEntryId.swift`](../packages/ChatModeTypes/Sources/ChatModeTypes/ChatHistoryEntryId.swift), [`packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift)
+**Files** [`packages/ChatModeTypes/Sources/MessageTypes/ChatHistoryEntryId.swift`](../packages/ChatModeTypes/Sources/MessageTypes/ChatHistoryEntryId.swift), [`packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatHistoryEntryIdTests.swift)
 
 **Expected reduction** About 65 Swift lines.
 

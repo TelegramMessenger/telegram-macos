@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-import ChatModeTypes
+import MessageTypes
 
 final class ConcatMessageAttributesTests: XCTestCase {
     func testMergesOutOfOrderAndBridgedSameTypeEntities() {

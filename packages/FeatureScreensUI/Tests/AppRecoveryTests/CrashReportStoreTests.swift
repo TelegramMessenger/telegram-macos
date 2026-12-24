@@ -1,5 +1,5 @@
 import XCTest
-@testable import FeatureScreensUI
+@testable import AppRecovery
 
 final class CrashReportStoreTests: XCTestCase {
     private var directory: URL!, defaults: UserDefaults!, suiteName = ""

@@ -1,5 +1,5 @@
 {
-  "total": 169,
+  "total": 171,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -45,13 +45,13 @@
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],
-    "ChatModeTypes": ["ChatPermissions", "PreviewRanges"],
+    "ChatModeTypes": ["ChatPermissions", "MessageTypes", "PreviewRanges"],
     "ChatUI": ["ChatPeerRules", "ChatPollRules"],
     "ColorPalette": ["ColorPalette"],
     "CurrencyFormat": ["CurrencyFormat"],
     "DocumentXPC": ["DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore"],
     "EntertainmentUI": ["PickerHitTest"],
-    "FeatureScreensUI": ["AdminLogFacts", "CrashSignalMarker"],
+    "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker"],
     "FoundationUtils": ["FoundationUtils"],
     "GalleryUI": ["FilePreviewRules", "GalleryRecognitionModel"],
     "HLSPlayback": ["HLSPlayback"],
