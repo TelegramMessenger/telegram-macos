@@ -2,6 +2,7 @@ import AppKit
 import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
+import HiddenChats
 import HostedRows
 import InputDataUI
 import InputTextView
@@ -365,6 +366,23 @@ extension ChatHistoryMediaModeTests {
             }
             rows.interaction.update { $0.withoutSelectionState().withSelectedMessages([rows.id(1), rows.id(4)]) }
             XCTAssertNil(copySelected(try rows.menu(rows.point(0, 6))))
+        }
+    }
+
+    func testMenuCopiesOneTextWhenTheDragStopsBeforeTheNext() throws {
+        try withRows(5261, [Line(text: "first message here"), Line(text: "second")]) { rows in
+            try rows.drag(rows.point(0, 1), rows.point(1, 0))
+            let item = try XCTUnwrap(copySelected(rows.menu(rows.point(0, 6))))
+            XCTAssertEqual(copied { item.handler?() }.string(forType: .string), "first message here")
+        }
+    }
+
+    func testAReplyWithoutItsOriginalIsLeftOutOfAChatWithHiddenHistory() throws {
+        try withRows(5269, [Line(text: "answer")]) { rows in
+            let reply = ReplyMessageAttribute(messageId: rows.id(7), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+            let answer = makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, text: "answer", attributes: [reply])
+            XCTAssertNotNil(answer.replyAttribute)
+            XCTAssertNil(HiddenChatsContext.context(for: rows.interaction.interactionContext.account).withoutHiddenReply(answer, floor: 1).replyAttribute)
         }
     }
 

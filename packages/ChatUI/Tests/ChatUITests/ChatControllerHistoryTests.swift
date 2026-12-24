@@ -705,6 +705,55 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testACommandALocationOrAnInlineResultRightAfterATextStillClearsTheText() throws {
+        let place = try XCTUnwrap(PlatformCoordinate(latitude: 1, longitude: 2)), forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
+        let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
+                                                               message: .text(text: "a cat", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)))
+        let results = ChatContextResultCollection(botId: boris.id, peerId: anna.id, query: "cat", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [result], cacheTimeout: 0)
+        let sends: [(ChatInteraction) -> Void] = [
+            { $0.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: ""))) },
+            { $0.sendLocation(place, nil) },
+            { $0.sendInlineResult(results, result) }
+        ]
+        for (index, send) in sends.enumerated() {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.type("abc", forwarding: [forwarded], in: anna)
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.contains { $0.text == "abc" } || chat.chat.nextTransaction.with { $0 != nil } }, "\(index)")
+            send(interaction)
+            XCTAssertTrue(chat.reach { chat.sent.count == 3 }, "\(index)")
+            chat.settle()
+            XCTAssertEqual(chat.text, "", "\(index)")
+            XCTAssertEqual(chat.forwards, [], "\(index)")
+            XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1, "\(index)")
+        }
+    }
+
+    func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
+        let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+        let edited = try XCTUnwrap(chat.history.list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.first { $0.id.id == 30 })
+        chat.type("abc", in: anna)
+        interaction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
+        interaction.update { $0.updatedInterfaceState { $0.withEditMessage(edited) } }
+        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+        chat.settle()
+        XCTAssertNil(chat.state.interfaceState.editState)
+    }
+
+    func testASentVideoKeepsItsFirstFrame() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
+        let path = root.appendingPathComponent("tools/tests/video-playback/fixtures/h264-rotated.mp4").path
+        var sent: Media?
+        let finished = expectation(description: "generated"), account = try sharedCardAccount().account
+        let sending = Sender.generateMedia(for: MediaSenderContainer(path: path), account: account, isSecretRelated: false).start(next: { sent = $0.0 }, completed: { finished.fulfill() })
+        wait(for: [finished], timeout: 10)
+        sending.dispose()
+        let preview = try XCTUnwrap((sent as? TelegramMediaFile)?.previewRepresentations.first)
+        XCTAssertEqual(preview.dimensions, PixelDimensions(width: 96, height: 128))
+    }
+
     func testTheAutoDeleteTimerLeavesTheTypedText() throws {
         let chat = try makeChat()
         let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(70)), creationDate: 0, regularPeerId: anna.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: 60)

@@ -1,6 +1,7 @@
 import ChatHistoryModel
 import Foundation
 import TelegramCore
+import TelegramMediaImages
 import XCTest
 
 final class SenderAttributesTests: XCTestCase {
@@ -73,6 +74,23 @@ final class SenderAttributesTests: XCTestCase {
             .FileName(fileName: "silent.mp4"),
             .Animated
         ])
+    }
+
+    func testSilentVideoInAnAlbumOrFromAnEditedPhotoIsNotAnimated() throws {
+        let url = directory.appendingPathComponent("silent.mp4")
+        try video("h264.mp4", [("trak", "free")]).write(to: url)
+        XCTAssertTrue(Sender.fileAttributes(for: "video/mp4", path: url.path, isMedia: true).contains(.Animated))
+        XCTAssertFalse(Sender.fileAttributes(for: "video/mp4", path: url.path, isMedia: true, inCollage: true).contains(.Animated))
+        EditedPhotoVideos.shared.add(path: url.path)
+        XCTAssertFalse(Sender.fileAttributes(for: "video/mp4", path: url.path, isMedia: true).contains(.Animated))
+    }
+
+    func testVideoKeepsAFractionalDuration() throws {
+        var data = try video("h264.mp4")
+        let timescale = try XCTUnwrap(data.range(of: Data("mvhd".utf8))).upperBound + 12
+        data.replaceSubrange(timescale ..< timescale + 4, with: [0, 0, 0x96, 0])
+        XCTAssertEqual(try attributes("video/mp4", name: "long.mp4", data: data).first,
+                       .Video(duration: 3.75, size: PixelDimensions(width: 128, height: 96), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
     }
 
     func testDamagedVideoIsSentAsAFile() throws {

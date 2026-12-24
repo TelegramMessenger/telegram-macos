@@ -125,6 +125,13 @@ final class AudioTagsTests: XCTestCase {
         XCTAssertEqual(audioTags(asset), ["performer": "MP3 Artist", "title": "MP3 Title"])
     }
 
+    func testID3LeadPerformerReplacesAnEarlierArtist() {
+        let asset = MetadataAsset([
+            (.id3Metadata, [item(.commonIdentifierArtist, "Other Artist"), item(.id3MetadataLeadPerformer, "Lead Performer"), item(.id3MetadataTitleDescription, "MP3 Title")])
+        ])
+        XCTAssertEqual(audioTags(asset), ["performer": "Lead Performer", "title": "MP3 Title"])
+    }
+
     func testCommonArtistAndTitleRemainSupported() {
         XCTAssertEqual(tags([
             item(.commonIdentifierArtist, "Common Artist"),
