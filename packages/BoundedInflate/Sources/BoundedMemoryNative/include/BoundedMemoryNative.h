@@ -25,6 +25,10 @@ bool BMCrashSetUnattributed(IOSurfaceRef surface, size_t offset);
 uintptr_t BMCrashEnter(IOSurfaceRef _Nullable surface, size_t offset);
 void BMCrashLeave(uintptr_t previous);
 
+#ifdef __OBJC__
+@class IOSurface;
+ptrdiff_t BMSurfaceCapacity(IOSurface *surface);
+#endif
 bool BMSurfaceRangeValid(IOSurfaceRef surface, size_t offset, size_t count);
 bool BMSurfaceZero(IOSurfaceRef surface, size_t offset, size_t count);
 bool BMSurfaceWrite(IOSurfaceRef surface, size_t offset, CFDataRef data, size_t sourceOffset, size_t count);
