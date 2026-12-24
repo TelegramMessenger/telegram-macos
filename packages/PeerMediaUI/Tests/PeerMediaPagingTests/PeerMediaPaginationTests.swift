@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import PeerMediaUI
+@testable import PeerMediaPaging
 
 final class PeerMediaPaginationTests: XCTestCase {
     private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
