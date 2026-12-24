@@ -24,13 +24,25 @@ final class WindowlessLoomAppHostSurface: LoomAppHostSurface {
 
 public extension LoomAppHost {
     static func main() {
-        guard let (input, output) = IsolatedProgram.enter(),
+        guard let (input, output, showsWindow) = IsolatedProgram.enter(),
               let channel = LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host") else { exit(70) }
         Platform.install(Platform.headless())
-        let host = LoomAppHost(channel: channel, headless: true, surface: WindowlessLoomAppHostSurface())
-        host.didFinishLaunching()
-        withExtendedLifetime(host) {
-            while true { RunLoop.main.run(mode: .default, before: .distantFuture) }
+        guard showsWindow else {
+            let host = LoomAppHost(channel: channel, headless: true, surface: WindowlessLoomAppHostSurface())
+            host.didFinishLaunching()
+            withExtendedLifetime(host) {
+                while true { RunLoop.main.run(mode: .default, before: .distantFuture) }
+            }
+            return
         }
+        #if LOOM_APP_WINDOW
+        let window = WindowsLoomAppWindow()
+        channel.onDelivery = WindowsLoomAppWindow.wake
+        let host = LoomAppHost(channel: channel, headless: false, surface: window)
+        host.didFinishLaunching()
+        withExtendedLifetime(host) { window.run() }
+        #else
+        IsolatedProgram.exit(69)
+        #endif
     }
 }

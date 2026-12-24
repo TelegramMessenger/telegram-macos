@@ -5,7 +5,6 @@ import IsolatedProcess
 
 final class LoomAppProcess {
     static let bundledPath = "loom-app-host.exe"
-    private static let files = ["LoomTelegram_LoomTelegram.resources"]
     let channel: LoomAppChannel
     private let program: IsolatedProgram
 
@@ -15,7 +14,7 @@ final class LoomAppProcess {
     init(helper: URL, arguments: [String], label: String, onEnd: @escaping (String) -> Void) throws {
         let folder = helper.deletingLastPathComponent()
         var channel: LoomAppChannel?
-        let program = IsolatedProgram(path: helper.path, files: Self.files.map { folder.appendingPathComponent($0).path }, connect: { input, output in
+        let program = IsolatedProgram(path: helper.path, files: Self.files(in: folder), showsWindow: !arguments.contains("--headless"), connect: { input, output in
             channel = LoomAppChannel(duplicatingRead: input, write: output, label: label)
             return channel != nil
         }, onEnd: { status in
@@ -30,6 +29,11 @@ final class LoomAppProcess {
     }
 
     func terminate() { program.terminate() }
+
+    private static func files(in folder: URL) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { folder.appendingPathComponent($0).path }
+    }
 }
 #else
 

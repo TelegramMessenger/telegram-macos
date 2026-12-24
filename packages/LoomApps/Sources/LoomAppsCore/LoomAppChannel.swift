@@ -48,6 +48,7 @@ public final class LoomAppChannel {
 
     public var onFrame: ((LoomAppFrame) -> Void)?
     public var onEnd: ((LoomAppChannelEnd) -> Void)?
+    public var onDelivery: (() -> Void)?
 
     #if os(Windows)
     public convenience init?(duplicatingRead readFile: FileHandle, write writeFile: FileHandle, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
@@ -173,6 +174,7 @@ public final class LoomAppChannel {
                 self.onFrame?(frame)
             }
         }
+        onDelivery?()
     }
 
     private func flush(_ data: Data) {
@@ -221,5 +223,6 @@ public final class LoomAppChannel {
             self?.onEnd = nil
             self?.onFrame = nil
         }
+        onDelivery?()
     }
 }
