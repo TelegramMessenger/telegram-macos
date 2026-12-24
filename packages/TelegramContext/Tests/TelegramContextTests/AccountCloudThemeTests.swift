@@ -153,14 +153,18 @@ final class AccountCloudThemeTests: XCTestCase {
         let count = 128
         var caches: [AccountCloudThemes] = []
         caches.reserveCapacity(count)
+        #if os(macOS)
         var before = malloc_statistics_t()
         var after = malloc_statistics_t()
         malloc_zone_statistics(nil, &before)
+        #endif
         for _ in 0..<count {
             caches.append(AccountCloudThemes())
         }
+        #if os(macOS)
         malloc_zone_statistics(nil, &after)
         XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 4)
+        #endif
         weak var first = caches.first
         caches.removeAll()
         XCTAssertNil(first)
@@ -177,15 +181,21 @@ final class AccountCloudThemeTests: XCTestCase {
             let receive: ([TelegramTheme]) -> Void = { _ in calls += 1 }
             var readers: [Disposable] = []
             readers.reserveCapacity(count)
+            #if os(macOS)
             var before = malloc_statistics_t()
             var after = malloc_statistics_t()
             malloc_zone_statistics(nil, &before)
+            #endif
             for _ in 0..<count {
                 readers.append(cache.get().start(next: receive))
             }
+            #if os(macOS)
             malloc_zone_statistics(nil, &after)
+            #endif
             XCTAssertEqual(calls, count)
+            #if os(macOS)
             XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 7)
+            #endif
             readers.prefix(count / 2).forEach { $0.dispose() }
             updates.putNext([theme(2, "Day")])
             XCTAssertEqual(calls, count + count / 2)

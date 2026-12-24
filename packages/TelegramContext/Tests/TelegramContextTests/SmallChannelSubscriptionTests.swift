@@ -73,19 +73,29 @@ final class SmallChannelSubscriptionTests: XCTestCase {
             let id = PeerId(10)
             let sources = (0..<128).map { _ in Source(counters) }
             func measure() -> Int {
+                #if os(macOS)
                 var before = malloc_statistics_t()
                 var active = malloc_statistics_t()
                 malloc_zone_statistics(nil, &before)
+                #endif
                 let readers = sources.map { $0.observeSmallChannelCounts(peerId: id).start() }
+                #if os(macOS)
                 malloc_zone_statistics(nil, &active)
+                #endif
                 readers.forEach { $0.dispose() }
                 sources.forEach { $0.send = nil }
+                #if os(macOS)
                 return Int(active.blocks_in_use) - Int(before.blocks_in_use)
+                #else
+                return 0
+                #endif
             }
             let samples = [measure(), measure(), measure()]
             XCTAssertEqual(counters.subscriptions, sources.count * samples.count)
             XCTAssertEqual(counters.cancellations, counters.subscriptions)
+            #if os(macOS)
             XCTAssertLessThan(samples.sorted()[1], sources.count * 27)
+            #endif
         }
     }
 

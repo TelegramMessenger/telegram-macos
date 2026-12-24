@@ -82,23 +82,33 @@ final class OnlineMemberLifetimeTests: XCTestCase {
                 weak var last: Reader?
                 var subscriptions: [Disposable] = []
                 subscriptions.reserveCapacity(count)
+                #if os(macOS)
                 var before = malloc_statistics_t()
                 var after = malloc_statistics_t()
                 malloc_zone_statistics(nil, &before)
+                #endif
                 for _ in 0..<count {
                     let reader = Reader()
                     last = reader
                     subscriptions.append(owner.subscribe(peerId: PeerId(1), request: .never()) { reader.count = $0 })
                 }
+                #if os(macOS)
                 malloc_zone_statistics(nil, &after)
+                #endif
                 XCTAssertNotNil(last)
                 for subscription in subscriptions { subscription.dispose() }
                 XCTAssertNil(last)
+                #if os(macOS)
                 return Int(after.blocks_in_use) - Int(before.blocks_in_use)
+                #else
+                return 0
+                #endif
             }
             _ = measureReaders()
             let samples = (0..<5).map { _ in measureReaders() }.sorted()
+            #if os(macOS)
             XCTAssertLessThan(samples[2], count * 6)
+            #endif
             first.dispose()
         }
     }

@@ -69,19 +69,27 @@ final class AccountConfigurationObservationTests: XCTestCase {
         }
         observe().dispose()
         let count = 128
+        #if os(macOS)
         var before = malloc_statistics_t()
         var waiting = malloc_statistics_t()
         var after = malloc_statistics_t()
         malloc_zone_statistics(nil, &before)
+        #endif
         let observers = (0..<count).map { _ in observe() }
+        #if os(macOS)
         malloc_zone_statistics(nil, &waiting)
+        #endif
         launch = nil
         XCTAssertNotNil(retained)
         observers.forEach { $0.dispose() }
+        #if os(macOS)
         malloc_zone_statistics(nil, &after)
+        #endif
         XCTAssertNil(retained)
+        #if os(macOS)
         XCTAssertLessThan(Int(waiting.blocks_in_use) - Int(before.blocks_in_use), count * 8)
         XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 2)
+        #endif
         withExtendedLifetime(updates) {}
     }
 

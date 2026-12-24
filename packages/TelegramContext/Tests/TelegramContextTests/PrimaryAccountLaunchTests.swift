@@ -283,22 +283,28 @@ final class PrimaryAccountLaunchTests: XCTestCase {
             var tokens: [Disposable] = []
             tokens.reserveCapacity(count)
             var received = 0
+            #if os(macOS)
             var before = malloc_statistics_t()
             var after = malloc_statistics_t()
             malloc_zone_statistics(nil, &before)
+            #endif
             for primary in primaries {
                 let launch = primaryAccountLaunch(primary.signal(), initialData: { _ in .single(1) }, folders: { _ in .single(2) })
                 tokens.append(launch.start(next: { _ in received += 1 }))
                 primary.putNext(account)
                 primary.putNext(account)
             }
+            #if os(macOS)
             malloc_zone_statistics(nil, &after)
+            #endif
             tokens.forEach { $0.dispose() }
             for primary in primaries {
                 primary.putNext(nil)
             }
             XCTAssertEqual(received, count)
+            #if os(macOS)
             XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), count * 18)
+            #endif
         }
     }
 

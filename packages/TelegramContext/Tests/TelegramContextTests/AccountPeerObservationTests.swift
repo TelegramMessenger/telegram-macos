@@ -26,15 +26,21 @@ final class AccountPeerObservationTests: XCTestCase {
             }
             observe().dispose()
             let count = 128
+            #if os(macOS)
             var before = malloc_statistics_t()
             var after = malloc_statistics_t()
             malloc_zone_statistics(nil, &before)
+            #endif
             let observers = (0..<count).map { _ in observe() }
+            #if os(macOS)
             malloc_zone_statistics(nil, &after)
+            #endif
             observers.forEach { $0.dispose() }
             peers.set(nil)
             XCTAssertEqual(updates, count + 1)
+            #if os(macOS)
             XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 35 * count)
+            #endif
         }
     }
 
@@ -157,15 +163,21 @@ final class AccountPeerObservationTests: XCTestCase {
             }
             observe().dispose()
             let count = 128
+            #if os(macOS)
             var before = malloc_statistics_t()
             var after = malloc_statistics_t()
             malloc_zone_statistics(nil, &before)
+            #endif
             let observers = (0..<count).map { _ in observe() }
+            #if os(macOS)
             malloc_zone_statistics(nil, &after)
+            #endif
             observers.forEach { $0.dispose() }
             trial.set(Trial(remainingCount: 7))
             XCTAssertEqual(updates, count + 1)
+            #if os(macOS)
             XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 26 * count)
+            #endif
         }
     }
 
