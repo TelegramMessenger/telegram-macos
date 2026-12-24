@@ -40,7 +40,7 @@ public func runCrashRecovery(update: CrashRecoveryUpdate) -> CrashRecoveryResult
 }
 
 private func runFallbackRecovery() -> CrashRecoveryResult {
-    confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
+    Hosts.current.confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
 }
 
 private func systemPalette() -> ColorPalette {
@@ -61,7 +61,7 @@ private final class CrashRecoveryWindowController {
     init?(update: CrashRecoveryUpdate, palette: ColorPalette) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
-        window = dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
+        window = Hosts.current.dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
         window.closeInterceptor = { [weak self] in self?.dismiss(); return true }
     }
 

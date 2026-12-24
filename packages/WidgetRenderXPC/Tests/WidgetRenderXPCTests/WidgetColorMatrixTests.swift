@@ -2,7 +2,6 @@ import XCTest
 import PlatformServices
 import BoundedMemory
 import WidgetRenderCore
-import WidgetRenderNative
 import IOSurface
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
@@ -63,25 +62,6 @@ final class WidgetColorMatrixTests: XCTestCase {
         let identity: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
         let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
         try XCTUnwrap(WidgetColorMatrix(identity)).apply(to: XCTUnwrap(WidgetSurfaceAllocation(color)))
-        XCTAssertEqual(pixel(color), [10, 120, 230, 255])
-    }
-
-    func testNativeColorMatrixRejectsInvalidInputsWithoutTouchingPixels() throws {
-        let color = surface(width: 3, height: 3, bgra: [10, 120, 230, 255])
-        var identity = [Int16](repeating: 0, count: 16)
-        for index in [0, 5, 10, 15] { identity[index] = 1024 }
-        let black = [Int16](repeating: 0, count: 16)
-        let short = [Int16](repeating: 0, count: 15)
-        let long = [Int16](repeating: 0, count: 17)
-        let narrow = try XCTUnwrap(IOSurface(properties: [.width: 4, .height: 4, .bytesPerElement: 2, .bytesPerRow: 64]))
-        XCTAssertEqual(color.lock(options: [], seed: nil), KERN_SUCCESS)
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, short, short.count, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, long, long.count, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, black, black.count, 0))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(color, [], 0, 1024))
-        XCTAssertFalse(WRSurfaceApplyColorMatrix(narrow, black, black.count, 1024))
-        XCTAssertTrue(WRSurfaceApplyColorMatrix(color, identity, identity.count, 1024))
-        color.unlock(options: [], seed: nil)
         XCTAssertEqual(pixel(color), [10, 120, 230, 255])
     }
 

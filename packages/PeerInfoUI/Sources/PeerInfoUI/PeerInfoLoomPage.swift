@@ -1226,7 +1226,7 @@ extension PeerInfoLoomPage {
 
     private func showSelectionMenu(_ request: LoomTextMenu, in view: LoomView, linkValue: Any?,
                                    selection: ChatTextCopy?, sourceText: String) {
-        let executor = LinkHooks.shared.globalLinkExecutor()
+        let executor: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
         let resolved = linkValue.flatMap(executor.resolveLink)
         let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
         let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil

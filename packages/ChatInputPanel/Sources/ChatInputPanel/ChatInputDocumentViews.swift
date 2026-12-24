@@ -1,4 +1,5 @@
 import Foundation; import InputTextView
+import InputDataUI
 import LoomCore
 import LoomUI
 
@@ -14,7 +15,7 @@ public struct ChatComposerScene {
     }
 }
 
-public final class ChatComposerSceneSources: LoomImageSource {
+public final class ChatComposerSceneSources: LoomRoutedImages {
     private static let prefix = "composer|"
     var images: [LoomImageSource] = []
     var layers: [LoomHostedLayerFactory] = []
@@ -28,27 +29,13 @@ public final class ChatComposerSceneSources: LoomImageSource {
     public func media(_ element: Element) -> LoomNativeControl? { element.style.image == "composer:field" ? field : nil }
     public func layer(_ element: Element) -> LoomHostedLayer? { layers.lazy.compactMap { $0(element) }.first }
 
-    private func source(_ name: String) -> (source: LoomImageSource, name: String)? {
+    override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         let routed = name.hasPrefix(Self.prefix), local = routed ? String(name.dropFirst(Self.prefix.count)) : name
         if !routed, scene.handles(name) { return (scene, name) }
         return images.first { $0.handles(local) }.map { ($0, local) }
     }
 
-    public func handles(_ name: String) -> Bool { source(name) != nil }
-
-    public func appliesTransforms(_ name: String) -> Bool { source(name).map { $0.source.appliesTransforms($0.name) } == true }
-
-    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? { source(name).flatMap { $0.source.imageSize($0.name, scale: scale) } }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, update: update) }
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, options: options, update: update) }
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
+    override public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         ([scene] + images).lazy.compactMap { $0.inlineMedia(id, size: size, tint: tint) }.first
     }
 }

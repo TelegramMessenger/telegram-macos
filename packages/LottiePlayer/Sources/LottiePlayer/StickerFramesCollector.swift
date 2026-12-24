@@ -7,11 +7,15 @@ public struct StickerFrame {
     public let layer: SimpleLayer
     public let playback: (any LottieFramePlayback)?
 
+    #if canImport(QuartzCore)
     public init(fileId: MediaId, layer: SimpleLayer, player: LottiePlayerView? = nil) {
         self.fileId = fileId
         self.layer = layer
         self.playback = player
     }
+    #else
+    public init(fileId: MediaId, layer: SimpleLayer) { (self.fileId, self.layer, playback) = (fileId, layer, nil) }
+    #endif
 
     public init(fileId: MediaId, layer: SimpleLayer, playback: LottieLayerPlayer) {
         self.fileId = fileId

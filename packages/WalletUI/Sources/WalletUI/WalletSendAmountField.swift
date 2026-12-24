@@ -5,7 +5,7 @@ import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
-import SceneEffects
+import InteractiveDiamond
 
 @available(macOS 10.15, *)
 final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomHostProvider {

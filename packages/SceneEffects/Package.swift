@@ -10,7 +10,7 @@ let simulations: [Target] = [
     .testTarget(name: "SceneEffectsCoreTests", dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
 ]
 let models: [Target.Dependency] = ["RadialDust", "SceneSimulation", "SceneEffectsCore"]
-let excluded = ["DustLayer/RadialDust", "Loom", "SceneEffectsCore"]
+let excluded = ["DustLayer/RadialDust", "InteractiveDiamond", "Loom", "SceneEffectsCore"]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -27,6 +27,7 @@ package = Package(
         .library(
             name: "SceneEffects",
             targets: ["SceneEffects"]),
+        .library(name: "InteractiveDiamond", targets: ["InteractiveDiamond"]),
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -45,7 +46,6 @@ package = Package(
             dependencies: models + [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
@@ -59,9 +59,11 @@ package = Package(
             plugins: [
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
             ]),
+        .target(name: "InteractiveDiamond", dependencies: ["SceneSimulation", "SceneEffectsCore", .product(name: "LoomUI", package: "Loom")]
+            + ["InputDataUI", "MetalEngine", "PlatformServices", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
         .testTarget(
             name: "SceneEffectsTests",
-            dependencies: ["SceneEffects",
+            dependencies: ["SceneEffects", "InteractiveDiamond",
                 .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
@@ -79,9 +81,6 @@ package = Package(
             "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
             "PremiumScene.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
             "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/SceneOverlay.swift",
-            "InteractiveDiamond/DiamondRenderer.swift",
-            "InteractiveDiamond/GramDiamond.metal",
-            "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),
     ]
 )

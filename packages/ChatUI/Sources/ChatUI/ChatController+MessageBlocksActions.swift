@@ -64,8 +64,8 @@ extension ChatController {
         }
 
         chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
-            let point = context.window.mouseLocationOutsideOfEventStream
-            guard let view = context.window.contentView?.hitTest(point), let event = Platform.current.input.nativeEvent else {
+            let point = context.window.pointerLocation
+            guard let view = context.window.host(at: point), let event = Platform.current.input.nativeEvent else {
                 return
             }
             let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue

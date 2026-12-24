@@ -40,13 +40,14 @@ state collectible = nil
 state initialAddress = ""
 state address = ""
 state query = ""
+state refused = false
 state amount = nil
 state comment = nil
 state showAll = false
 state button = ["title": "Wallet.RecipientController.Continue", "enabled": false]
 state more = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More"]
 
-func canContinue() = data.recipient != nil && !data.resolving
+func canContinue() = !refused && data.recipient != nil && !data.resolving
 func collapsed() = !showAll && count(peers) > 5
 func walletPeers(items, checked) = checked ? filter(items, p => p.address != nil) : items
 func matchingPeers(model) {
@@ -92,8 +93,9 @@ on appear() {
     }
     if initialAddress != "" {
         let parsed = payments.transferLink(initialAddress)
+        refused = parsed == nil || parsed.address == ""
+        address = refused ? initialAddress : parsed.address
         initialAddress = ""
-        address = parsed.address
         query = trim(address)
         amount = parsed.amount
         comment = parsed.comment
@@ -115,13 +117,15 @@ on input(id, text) {
     if usernameMode { return }
     let trimmed = trim(text)
     let isLink = startsWith(lower(trimmed), "ton:")
+    refused = false
     if isLink {
         let parsed = payments.transferLink(trimmed)
         amount = parsed.amount
         comment = parsed.comment
-        address = linkAddress(parsed.address)
+        refused = parsed == nil || parsed.address == ""
+        address = refused ? singleLine(trimmed) : linkAddress(parsed.address)
     } else {
-        address = singleLine(trimmed)
+        address = singleLine(substring(trimmed, 0, 512))
     }
     let destination = trim(address)
     if destination != query {
@@ -131,7 +135,7 @@ on input(id, text) {
         }
         query = destination
         showAll = false
-        payments.searchRecipients(query)
+        payments.searchRecipients(refused ? "" : query)
     }
 }
 
@@ -154,7 +158,7 @@ func openRecipient() {
 }
 
 on open(id) {
-    if id == "recipient" { navigate.walletRecipient(amount, comment) }
+    if id == "recipient" && !refused { navigate.walletRecipient(amount, comment) }
     if id == "gifts" { navigate.moveToGifts() }
     if id == "showMore" { showAll = true }
 }
@@ -306,7 +310,7 @@ if usernameMode {
     if assignment != nil { UsernamePicker() } else { Screen { RowLoading().padding(top: 48).alignSelf(.center) } }
 } else {
     RecipientPicker(text: $address, field: "address", placeholder: l10n("Wallet.RecipientController.AddressPlaceholder")) {
-        if invalidAddress(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
+        if refused || invalidAddress(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")).id("invalidAddress") }
         if query == "" && data.recipient == nil && collectible.isGift && collectible.slug != nil && !collectible.restrictsTrading {
             SectionGap().frame(height: 12)
             Card {
@@ -355,7 +359,7 @@ if usernameMode {
                     }
                 }
             }
-            RecipientSection(title: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
+            RecipientSection(title: l10n(query == "" || refused ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
             SectionGap().frame(height: 18)
         }
     }

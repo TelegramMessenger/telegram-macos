@@ -26,11 +26,11 @@ public final class CustomReactionEffect {
     private let disposable = MetaDisposable()
     private let player = LottieLayerPlayer(frame: .zero)
     private var playback = ScenePlayback<LottieAnimation>()
-    private lazy var lottie = sizedLayer(player.layer) { [weak self] size in
+    private lazy var lottie = Hosts.current.sizedLayer(player.layer) { [weak self] size in
         guard let self, self.playback.resize(size) else { return }
         self.player.set(self.playback.content, reset: true)
     }
-    private let strike = particleStage()
+    private let strike = ParticleStage()
     private var file: TelegramMediaFile?
     private var finished = false
     private var zoomToken = 0
@@ -203,7 +203,7 @@ public final class CustomReactionEffect {
             strike.prepare(context: context, fileId: fileId, file: file)
             return strike
         case "reaction.emoji":
-            return SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file).hosted()
+            return Hosts.current.sizedLayer(SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file))
         default:
             return nil
         }

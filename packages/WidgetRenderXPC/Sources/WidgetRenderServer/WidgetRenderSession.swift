@@ -10,7 +10,7 @@ import WidgetRenderXPC
 import WidgetSandbox
 
 final class WidgetRenderSession: WidgetRenderServiceXPC {
-    private var client: WidgetRenderClientChannel<AnyObject>?
+    private var client: WidgetRenderClientChannel?
     private var generation = 0
     private var sizes = 0
     private let permitted: Bool
@@ -50,7 +50,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         aliveLock.unlock()
     }
 
-    init(client: WidgetRenderClientChannel<AnyObject>?, permitted: Bool) {
+    init(client: WidgetRenderClientChannel?, permitted: Bool) {
         self.client = client
         self.permitted = permitted
         WidgetRenderSession.count(1)

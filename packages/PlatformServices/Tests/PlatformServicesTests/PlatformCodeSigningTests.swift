@@ -1,0 +1,60 @@
+import Foundation
+import PlatformServices
+import XCTest
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
+final class PlatformCodeSigningTests: XCTestCase {
+    private let codeSigning = Platform.headless().codeSigning
+
+    func testCodeWithoutSignaturesMeetsNoRequirement() {
+        let bundle = URL(fileURLWithPath: ProcessInfo.processInfo.arguments[0])
+        for text in ["anchor apple", "identifier \"org.telegram.agent-harness\"", ""] {
+            XCTAssertEqual(codeSigning.check(bundleAt: bundle, requirement: text), .unsigned)
+            XCTAssertNil(codeSigning.requirement(text))
+        }
+    }
+
+    #if os(Linux)
+    #if canImport(Glibc)
+    private let stream = Int32(SOCK_STREAM.rawValue)
+    #else
+    private let stream = SOCK_STREAM
+    #endif
+
+    func testThePeerOfAUnixSocketIsTheProcessAtItsOtherEnd() throws {
+        var pair: [Int32] = [-1, -1]
+        XCTAssertEqual(socketpair(AF_UNIX, stream, 0, &pair), 0)
+        let peer = try XCTUnwrap(codeSigning.peer(ofSocket: pair[0]))
+        XCTAssertEqual(peer.processIdentifier, getpid())
+        XCTAssertEqual(peer.processVersion, UInt32(truncatingIfNeeded: try XCTUnwrap(LinuxProcessStatus(getpid())).startTime))
+        XCTAssertEqual(codeSigning.peer(ofSocket: pair[1]), peer)
+        pair.forEach { close($0) }
+        XCTAssertNil(codeSigning.peer(ofSocket: pair[0]))
+    }
+
+    func testOtherDescriptorsHaveNoPeer() {
+        let network = socket(AF_INET, stream, 0), unconnected = socket(AF_UNIX, stream, 0), file = open("/dev/null", O_RDONLY)
+        for descriptor in [network, unconnected, file, -1] {
+            XCTAssertNil(codeSigning.peer(ofSocket: descriptor))
+        }
+        [network, unconnected, file].forEach { close($0) }
+    }
+
+    func testAProcessThatEndedHasNoStatus() throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        let status = try XCTUnwrap(LinuxProcessStatus(process.processIdentifier))
+        XCTAssertGreaterThanOrEqual(status.startTime, try XCTUnwrap(LinuxProcessStatus(getpid())).startTime)
+        process.terminate()
+        process.waitUntilExit()
+        XCTAssertNil(LinuxProcessStatus(process.processIdentifier))
+        XCTAssertNil(LinuxProcessStatus(-1))
+    }
+    #endif
+}

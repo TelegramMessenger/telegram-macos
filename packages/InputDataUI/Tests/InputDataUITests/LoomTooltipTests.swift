@@ -1,7 +1,6 @@
 import AppKit
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
 import XCTest
 @testable import InputDataUI
 
@@ -26,8 +25,7 @@ final class LoomTooltipTests: XCTestCase {
         Platform.accessibilityTreeEnabled = true
         defer { Platform.accessibilityTreeEnabled = enabled }
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(300, 100, titled: true)
         defer { window.close() }
         var opened: [String] = []
         let context = LoomUIContext(theme: .light, localize: { $0 })

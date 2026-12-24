@@ -8,17 +8,19 @@ func numeric(p, s) = s.monthFirst
     ? str(p.month) + s.separator + str(p.day) + s.separator + pad2(p.year - 2000)
     : str(p.day) + s.separator + pad2(p.month) + s.separator + pad2(p.year - 2000)
 
-func dayDiff(p, q) = p.dayOfYear - q.dayOfYear
+func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
+
+func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
 
 func weekdayShort(p) = l10n(["Weekday.ShortSunday", "Weekday.ShortMonday", "Weekday.ShortTuesday", "Weekday.ShortWednesday", "Weekday.ShortThursday", "Weekday.ShortFriday", "Weekday.ShortSaturday"][p.weekday - 1])
 
-func lastSeenParts(p, q, s) = p.year != q.year || (dayDiff(p, q) != 0 && dayDiff(p, q) != -1) ? numeric(p, s)
+func lastSeenParts(p, q, s) = dayDiff(p, q) != 0 && dayDiff(p, q) != -1 ? numeric(p, s)
     : l10n(dayDiff(p, q) == 0 ? "Time.today" : "Time.yesterday") + " " + l10n("Time.at") + " " + clock(p, s)
 
 func lastSeen(timestamp, now, s) = lastSeenParts(dateParts(timestamp), dateParts(now), s)
 
-func messageListParts(p, q, s) = p.year != q.year ? numeric(p, s)
-    : (dayDiff(p, q) == 0 ? clock(p, s) : (dayDiff(p, q) < 0 && dayDiff(p, q) > -7 ? weekdayShort(p) : numeric(p, s)))
+func messageListParts(p, q, s) = dayDiff(p, q) == 0 ? clock(p, s)
+    : dayDiff(p, q) < 0 && dayDiff(p, q) > -7 ? weekdayShort(p) : numeric(p, s)
 
 func messageListDate(timestamp, now, s) = messageListParts(dateParts(timestamp), dateParts(now), s)
 

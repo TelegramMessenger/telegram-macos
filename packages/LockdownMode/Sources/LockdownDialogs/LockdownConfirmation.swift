@@ -35,7 +35,7 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
     func focus() {
         guard let view = screen?.loomView else { return }
         if let window = view.window, window.firstResponder !== view { window.makeFirstResponder(view) }
-        _ = view.handle("sliderRing", [.bool(Platform.current.input.nativeEvent?.type == .keyDown)])
+        _ = view.handle("sliderRing", [.bool(Platform.current.input.currentEvent?.kind == .keyDown)])
     }
 
     func dissolve(_ done: @escaping () -> Void) {
@@ -90,14 +90,14 @@ final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
     private lazy var particleField = ConfirmationParticleField()
-    private lazy var particleSurface = spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+    private lazy var particleSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
         self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var ashSurface = spriteSurface(particleField.pipeline, framebufferOnly: true) { [weak self] _ in
+    private lazy var ashSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: true, hasBackdrop: false) { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var lockSurface = imageSurface { [weak self] _ in
+    private lazy var lockSurface = Hosts.current.imageSurface { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private let ticker = DisplayTicker()

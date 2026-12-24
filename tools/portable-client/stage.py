@@ -27,7 +27,7 @@ CLIENT = {
     **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
     **{name: HERE / name for name in ("package.json", "run_tests.py")},
     "package.py": REPO / "tools/package-app/package.py",
-    "playback": REPO / "core-xprojects/playback",
+    "playback": REPO / "packages/MediaDecodeXPC/Playback",
     "Sources/CCallEngine/include/call_engine.h": REPO / "packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h",
     "Sources/CCallParts/include/call_parts.h": REPO / "packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h",
     "Sources/CallEngineTests/CallLoopbackTests.swift": REPO / "packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallLoopbackTests.swift",
@@ -45,13 +45,15 @@ PORTABLE = {
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
     "EmojiCatalog": PACKAGES / "EntertainmentUI/Sources/EmojiCatalog",
     "ClientAppTests/EmojiesFrameTests.swift": PACKAGES / "EntertainmentUI/Tests/EmojiCatalogTests/EmojiesFrameTests.swift",
+    "ClientAppTests/SimulatedSecurityKey.swift": PACKAGES / "PlatformServices/Tests/PlatformLinuxTests/SimulatedSecurityKey.swift",
     "SharedMediaRows": PACKAGES / "PeerMediaUI/Sources/SharedMediaRows",
     "ClientAppTests/SharedMediaRowTests.swift": PACKAGES / "PeerMediaUI/Tests/SharedMediaRowsTests/SharedMediaRowTests.swift",
-    **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
+    **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("CWinHTTP", "PlatformServices", "PlatformLinux", "PlatformWindows", "PlatformWindowsAudioNative")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
     "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
+    **{name: PACKAGES / "MediaDecodeXPC/Sources" / name for name in ("MediaPlayback", "MediaPlaybackHelper", "MediaPlaybackNative")},
     **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "Colors", "IdentifiedEquatable", "Strings")},
     **{name: PACKAGES / name / "Sources" / name for name in ("ColorPalette", "FoundationUtils", "InAppSettings", "TelegramLinks", "TelegramMediaResources", "ThemeSettings")},
     "PlatformColorMac": PACKAGES / "PlatformMac/Sources/PlatformColorMac",
@@ -64,13 +66,19 @@ PORTABLE = {
     "BroadcastPlayback": PACKAGES / "BroadcastPlayback/Sources",
     "HLSPlayback": PACKAGES / "HLSPlayback/Sources/HLSPlayback",
     "ContentDigest": PACKAGES / "BoundedInflate/Sources/ContentDigest",
+    "BuildConfig": REPO / "submodules/BuildConfig/Sources",
     **{name: PACKAGES / "SettingsUI/Sources" / name for name in ("SettingsRules", "SettingsState")},
+    **{name: PACKAGES / name / "Sources" / name for name in ("ApiCredentials", "AppAnalytics", "InputDataUI", "Localization", "LoomTelegram", "NumberPluralization", "Svg", "TelegramContext", "TelegramTheme", "TelegramUtils")},
+    **{name: PACKAGES / package / "Sources" / name for package, name in (("BoundedInflate", "BoundedMemory"), ("FoundationUtils", "FastBlur"), ("ImageDecodeXPC", "ImageDecodeTransport"), ("ImageDecodeXPC", "ImageDecodeValidation"), ("ImageDecodeXPC", "ImageDecodeXPC"),
+                                                                      ("LoomTelegram", "loom-screens"), ("SharedCore", "LoomSignalBridge"), ("SharedCore", "SharedCore"),
+                                                                      ("Svg", "SvgPlayback"), ("TelegramTheme", "ThemeInk"), ("TelegramUtils", "LocalizedDateFormatting"), ("TelegramUtils", "RepliesPeerIds"))},
+    "TelegramIconsTheme": PACKAGES / "TelegramIconsTheme/Sources",
 }
-LOOM_COMMIT = "6979a24d3952e4e5d5c05ac5d9839c6bab6b348e"
+LOOM_COMMIT = "d054edd5fbec1a9888edb14cc0a4bdab2ca5e7ae"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_PARTS = ("Package.swift", "Sources", "Plugins", "Benchmarks/LoomLayoutBench/Scenes")
 DESKTOP_TARGETS = ("CLoomHost", "HostInput", "LinuxPortal")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentTests.swift"}
+DESKTOP_ONLY = {"HostPlatform.swift", "HostProgram.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentTests.swift"}
 WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "HostFileDialogs.swift", "Images.swift", "NativeOwner.swift", "WindowsPasteboard.swift"}
 
 APP = {
@@ -84,10 +92,12 @@ APP = {
     **{f"Composer/{name}.swift": PACKAGES / f"InputView/Sources/ChatInputText/{name}.swift" for name in "ChatTextInputFormat ChatTextInputState ChatTextInputValues ComposerMarkdownScanner UpdatedChatTextInputState Portable/DateExtraction Portable/DateWithTime Portable/TextInputAttributes".split()},
     **{f"Composer/{name}.swift": PACKAGES / f"Strings/Sources/IdentifiedEquatable/{name}.swift" for name in ("ValueComparable", "ValueEquatable")},
     **{f"Polls/{name}.swift": PACKAGES / f"PollResultsUI/Sources/PollResultsUI/{name}.swift" for name in ("NewPollDraft", "NewPollModel", "PollAgentPayload")},
-    "Polls/LoomInputRichText.swift": PACKAGES / "InputDataUI/Sources/InputDataUI/LoomInputRichText.swift",
+    "Polls/ChatTextRecords.swift": PACKAGES / "InputView/Sources/ChatInputText/ChatTextRecords.swift",
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Account/TelegramBirthday.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/TelegramBirthday.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
+    **{f"History/{name}.swift": PACKAGES / f"ChatHistoryModel/Sources/ChatHistoryRules/{name}.swift" for name in ("BubbleMerge", "ChatDateId", "ChatEntryTypes")},
+    "History/RepliesPeerIds.swift": PACKAGES / "TelegramUtils/Sources/RepliesPeerIds/RepliesPeerIds.swift",
     "Calls/OngoingCallContext.swift": PACKAGES / "TelegramCallsCore/Sources/CallSessions/OngoingCallContext.swift",
     **{f"Calls/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/CallRules/{name}.swift" for name in "CallKeyEmoji CallLogs CallRemoval CallSessionTerminationReason CallState CallTermination IncomingRinging".split()},
     **{f"Calls/Group/{name}.swift": PACKAGES / f"TelegramCallsCore/Sources/CallSessions/{name}.swift" for name in "ConferenceKeys GroupCallMedia GroupCallRequestedVideo PresentationGroupCall".split()},
@@ -105,7 +115,8 @@ APP = {
     **{f"Account/{name}.swift": PACKAGES / f"SettingsUI/Sources/SettingsUI/{name}.swift" for name in ("SettingsSearchRecentQueries",)},
     "Account/SettingsSearchableItemId.swift": PACKAGES / "SettingsUI/Sources/SettingsState/SettingsSearchableItemId.swift",
 }
-APP_IMPORTS = re.compile(r"^import (?:CallRules|ChatInputText|ChatMessageRules|InputDataUI|InputView|Localization|LoomTelegram|LoomUI|PrivateCallScreen|Strings|TelegramCallsCore|TelegramContext|TelegramHelpers|TelegramTheme|TelegramUtils)\n", re.M)
+SHARED = {"Calls/LoomValueEncoder.swift"}
+APP_IMPORTS = re.compile(r"^import (?:CallRules|ChatInputText|ChatMessageRules|InputDataUI|InputView|Localization|LoomTelegram|LoomUI|PrivateCallScreen|RepliesPeerIds|Strings|TelegramCallsCore|TelegramContext|TelegramHelpers|TelegramTheme|TelegramUtils)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 WINDOWS = ("client.attach", "client.profile", "client.seek", "client.window")
@@ -225,9 +236,10 @@ def credentials(text, environment):
 
 
 def app_colors(themes):
-    gradient = re.search(r"premiumGradient = \[(.*?)\]", read(PACKAGES / "TelegramTheme/Sources/TelegramTheme/GradientDrawing.swift"))[1]
+    source = read(PACKAGES / "ColorPalette/Sources/ColorPalette/DocumentColors.swift")
+    gradient = re.search(r"premiumGradient = \[(.*?)\]", source)[1]
     stops = [f"#{value.lower()}ff" for value in re.findall(r"rgb: 0x(\w{6})", gradient)]
-    keys = {key: stops[int(index)] for key, index in re.findall(r'"(\w+)": premiumGradient\[(\d)\]', read(REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"))}
+    keys = {key: stops[int(index)] for key, index in re.findall(r'"(\w+)": Self\.premiumGradient\[(\d)\]', source)}
     found = json.loads(read(themes))
     for theme in found.values():
         if isinstance(theme, dict):
@@ -237,9 +249,14 @@ def app_colors(themes):
     write(themes, json.dumps(found, indent=1))
 
 
+def manifest():
+    shared = read(engine.HERE / "Package.swift").replace('.product(name: "PlatformServices", package: "PlatformServices")', '"PlatformServices"')
+    return read(HERE / "Package.swift").replace("let callsLibrary", shared[shared.index("let nativeLibrary"):shared.index("let package = ")] + "let callsLibrary", 1)
+
+
 def build_base(base, cache):
     engine.build_engine(base, cache)
-    engine.copy(HERE / "Package.swift", base / "Package.swift")
+    write(base / "Package.swift", manifest())
     for name, source in CLIENT.items():
         engine.copy(source, base / name)
     for host in sorted((HERE / "Hosts").glob("*")):
@@ -252,8 +269,9 @@ def build_base(base, cache):
 
 def loom_source(cache):
     source = cache / f"loom-{LOOM_COMMIT}"
-    if source.exists():
+    if all((source / part).exists() for part in LOOM_PARTS):
         return source
+    shutil.rmtree(source, ignore_errors=True)
     repository = PACKAGES / "Loom"
     if subprocess.run(["git", "cat-file", "-e", f"{LOOM_COMMIT}^{{commit}}"], cwd=repository, stderr=subprocess.DEVNULL).returncode:
         engine.run("git", "fetch", "-q", "origin", LOOM_COMMIT, cwd=repository)
@@ -266,6 +284,7 @@ def build_app(base, cache):
     desktop = loom / "Devkit/desktop"
     for name in LOOM_PARTS:
         engine.copy(loom / name, base / "loom" / name)
+    engine.copy(PACKAGES / "LoomTelegram/Plugins/LoomScreensPlugin", base / "Plugins/LoomScreensPlugin")
     for name in DESKTOP_TARGETS:
         engine.copy(desktop / "Sources" / name, base / "Sources" / name)
     for name in ("gpui", "media"):
@@ -278,7 +297,8 @@ def build_app(base, cache):
         write(app / "Desktop" / f"WindowsClipboard+{name}", f"#if os(Windows)\n{read(desktop / 'Sources/WindowsClipboard' / name)}#endif\n")
     for name, source in APP.items():
         (app / name).parent.mkdir(parents=True, exist_ok=True)
-        write(app / name, APP_IMPORTS.sub("", read(source)))
+        text = APP_IMPORTS.sub("", read(source))
+        write(app / name, f"#if os(macOS)\n{text}#endif\n" if name in SHARED else text)
     for name, source in PORTABLE.items():
         engine.copy(source, base / "Sources" / name)
     bundled = base / "Sources/TelegramMediaResources/LocalBundleResources.swift"
@@ -323,7 +343,7 @@ def build_app(base, cache):
     write(media / "media.json", json.dumps(names, indent=1))
     for tone, source in TONES.items():
         engine.copy(REPO / source, output / "assets/sounds" / tone)
-    sample, clips = output / "assets/sample", REPO / "core-xprojects/playback/tests/media"
+    sample, clips = output / "assets/sample", CLIENT["playback"] / "tests/media"
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
                          "sticker.webm": clips / "sticker.webm", "emoji.webm": clips / "emoji.webm", "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
                          "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():

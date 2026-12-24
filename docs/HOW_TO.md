@@ -14,7 +14,7 @@ Task recipes for coding agents. Each one lists the steps, the files to touch, th
 ## Add a setting or a toggle to a Settings page
 
 1. Run `tools/tgdocs/tgdocs where "Check Spelling While Typing"` with a nearby title. In [settings.general.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom), trace `spellWhileTyping` from `settings.get("input.spell_check")` through `settingKeys`, `switches()` and the `SettingsPage` row to `on toggle(id)`.
-2. Check the [settings allow-list](loom/screens/app-data.md#settings-allow-list). For a new local key follow the matching storage helper in `LoomAppSettingsCatalog.make` in [LoomAppDataAppBackend.swift](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAppBackend.swift). Update the table and `documentedKeys` in [the backend tests](../packages/TelegramCoreBackend/Tests/TelegramCoreBackendTests/LoomAppDataAppBackendTests.swift). Use TelegramEngine for server settings.
+2. Check the [settings allow-list](loom/screens/app-data.md#settings-allow-list). For a new local key follow the matching storage helper in `LoomAppSettingsCatalog.make` in [LoomAppDataAppBackend.swift](../packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAppBackend.swift). Update the table and `documentedKeys` in [the backend tests](../packages/TelegramCoreBackend/Tests/TelegramEngineBackendTests/LoomAppDataAppBackendTests.swift). Use TelegramEngine for server settings.
 3. Add the localized row using the existing contracts. Include its state in the mock and check the expected write as in [settings.general.test.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.test.loom). Add searchable entries to [settings.search.catalog.loom](../packages/SettingsUI/Sources/SettingsUI/Loom/settings.search.catalog.loom) with a stable ID and route.
 4. [Verify live](START_HERE.md#4-fixing-a-ui-bug) in both themes, reopen the page to check persistence and follow the [pre-commit checks](#check-a-change-before-committing).
 
@@ -59,6 +59,12 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 1. Reuse an existing key when the meaning matches. Preserve the UTF-16 BOM in `Telegram-Mac/en.lproj/Localizable.strings`. See [LocalizationArchitecture.md](swift/LocalizationArchitecture.md) for the append command and accessor naming.
 2. Use `l10n("FreezeAccount.Title")` with your key in Loom or the matching typed `L` accessor in Swift. Supply `_one` and `_other` for plural counts.
 3. After changing keys or their uses run `python3 -B tools/l10n gen` and include changed `Strings+<Target>.swift` files. Verify with `python3 -B tools/l10n gen --check --check-translations`. English strings reload live.
+
+## Update the phone number rules
+
+1. Check out the metadata of libphonenumber with `git submodule update --init -- submodules/telegram-ios`, or name another copy of its `submodules/libphonenumber/Sources` with `--metadata <folder>`.
+2. Run `python3 -B tools/phone-numbers` and commit `packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift`. Never edit it by hand. `--check` only compares.
+3. Add a sample for every new calling code to `PhoneNumberSamples.swift`. Prove: `swift test --package-path packages/Strings --filter PhoneNumbersTests`.
 
 ## Fix a UI bug in a Loom screen
 
@@ -127,7 +133,8 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 - Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
 - For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
 - For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`. `IsolatedProcessTests` starts real sandboxed helpers; on Windows run it from the logged-on desktop, because over SSH there is none and it skips.
-- To check that a package builds whole on Linux run `tools/test-linux-packages <Name>` with a Linux toolchain or a container in `--prefix`. When it builds, add it to `tools/test-linux-packages.json`; that list only grows. On a Mac `LOOM_PORTABLE=1 swift package --package-path packages/<Name> describe` shows the same targets as Linux.
+- To check that a package builds whole on Linux run `tools/test-linux-packages <Name>` with a Linux toolchain or a container in `--prefix`. When it builds, add it to `tools/test-linux-packages.json`; that list only grows. A package that needs the Telegram engine goes under `engine` there: set `TELEGRAM_ENGINE` as [the engine's README](../tools/engine/README.md#stage) says to build it. On a Mac `LOOM_PORTABLE=1 swift package --package-path packages/<Name> describe` shows the same targets as Linux.
+- `LiveCaptions` has a helper that needs the Rust library of `core-xprojects/tinyasr/build.sh`; without it Linux and Windows build only the client. Run `git submodule update --init submodules/tinyasr`, check out `submodules/telegram-ios` with `mtproto-engine` as for the [engine](../tools/engine/README.md#stage), because the script reads the Rust version there, and start the script, on Windows in Git Bash. If you built the package before, SwiftPM still leaves the helper out; run `swift package --package-path packages/LiveCaptions purge-cache` and touch its `Package.swift` then. With the library in place `tools/test-linux-parsers` needs `LOOM_PORTABLE=1`.
 - For markup alone check live day and night shots and skip test runs.
 
 ## Check ChatHistoryPosition and Loom on Linux
