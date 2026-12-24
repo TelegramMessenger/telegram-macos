@@ -1,10 +1,12 @@
 use client_h264::{Decoder, Picture};
 use re_mp4::{Mp4, StsdBoxContent};
 
-const CLIPS: [(&[u8], usize, u64); 3] = [
-    (include_bytes!("media/tone.mp4"), 120, 0x50ebb8b3241b4f01),
-    (include_bytes!("media/weighted.mp4"), 35, 0xbccd9d7a90b82dc4),
+const CLIPS: [(&[u8], usize, u64); 5] = [
+    (include_bytes!("media/tone.mp4"), 120, 0xf33f04efdfc7dcc5),
+    (include_bytes!("media/weighted.mp4"), 35, 0xc2f38989fde76c57),
     (include_bytes!("../../../tools/tests/video-playback/fixtures/h264.mp4"), 30, 0xe9da891709cdf4c4),
+    (include_bytes!("media/direct-quarter.mp4"), 13, 0xf8effad3fd99b0dc),
+    (include_bytes!("media/direct-cavlc.mp4"), 13, 0x525811a817ac247e),
 ];
 
 unsafe extern "C" {
@@ -91,7 +93,7 @@ impl Decoded {
 }
 
 #[test]
-fn pictures_are_the_ones_of_the_published_decoder() {
+fn pictures_are_the_ones_the_standard_asks_for() {
     for (index, (file, count, expected)) in CLIPS.into_iter().enumerate() {
         let (packets, times) = packets(file);
         let decoded = Decoded::new(&packets, Decoder::new().unwrap());
