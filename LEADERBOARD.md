@@ -62,9 +62,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 25 | [@roxyash](https://github.com/roxyash) | 913 | Legend | 17 | 9 | 6 |
-| 26 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
-| 27 | [@linkoln-1](https://github.com/linkoln-1) | 874 | Legend | 18 | 9 | – |
-| 28 | [@Breakdownx](https://github.com/Breakdownx) | 851 | Legend | 21 | 10 | 12 |
+| 26 | [@Breakdownx](https://github.com/Breakdownx) | 889 | Legend | 22 | 10 | 12 |
+| 27 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
+| 28 | [@linkoln-1](https://github.com/linkoln-1) | 874 | Legend | 18 | 9 | – |
 | 29 | [@fizicore](https://github.com/fizicore) | 810 | Legend | 14 | 11 | 51 |
 | 30 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 31 | [@egoritak](https://github.com/egoritak) | 786 | Legend | 16 | 9 | – |
