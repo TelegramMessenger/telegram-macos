@@ -18,6 +18,11 @@ enum ClientServices {
     }
 
     #if os(Linux)
+    static func cameraSettings(sample: Bool) -> ClientCameraSettings {
+        if sample { return ClientCameraSettings() }
+        return ClientCameraSettings(devices: LinuxCaptureDevices(), makeSession: Platform.current.makeCameraSession)
+    }
+
     static var secrets: PlatformSecrets? { HostSecretBus.connect().map { SecretServiceSecrets(bus: $0) } ?? UnavailableSecrets() }
     static let idle = LinuxIdleTime(isWaylandSession: isWaylandSession(ProcessInfo.processInfo.environment), mutter: { UInt64(exactly: loom_idle_mutter()) },
                                     screenSaver: { UInt32(exactly: loom_idle_screen_saver()) })

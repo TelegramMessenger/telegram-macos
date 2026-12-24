@@ -14,6 +14,8 @@ import calls
 import ui
 
 state modal = false
+state cameraOnly = false
+state cameraFailure = ""
 state devices = nil from calls.devices()
 state visible = true
 state captions = nil
@@ -58,8 +60,12 @@ component DeviceCard(kind, value, active, activeTitle) {
 
 component CameraPreview(id, title) {
     CallClip(shape: "preview") { ZStack {
-        BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
-        Media("camera:\(id)").fillWidth().fillHeight().accessibility(role: "none")
+        if cameraFailure != "" {
+            Label(text: l10n(cameraFailure == "denied" ? "StoryCreationController.CameraAccessOff" : "StoryCreationController.NoCameraAvailable"), role: .body, tone: .secondary).id("cameraFailure")
+        } else {
+            BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
+            Media("camera:\(id)").fillWidth().fillHeight().accessibility(role: "none")
+        }
     }.frame(height: 220).fillWidth() }.fillWidth().id("cameraPreview").accessibility(title, role: "image")
 }
 
@@ -95,8 +101,8 @@ on toggle(id) {
 
 SettingsPage(ready: devices != nil, sections: [
     ["id": "camera", "gap": 10],
-    ["id": "input"],
-    ["header": l10n("VoiceChat.Settings.Output"), "rows": [
+    ["id": "input", "hidden": cameraOnly],
+    ["header": l10n("VoiceChat.Settings.Output"), "hidden": cameraOnly, "rows": [
         ["kind": "selector", "id": "output", "title": l10n("VoiceChat.Settings.Output.Device"), "value": first(filterEq(devices.output, "id", devices.selected.output ?? "")).title ?? l10n("CallSettings.Device.Default")]]],
     ["hidden": captions.available != true, "rows": [["kind": "switch", "id": "captions", "title": l10n("GroupCall.TitleView.LiveCaptions"), "on": captions.enabled]]]
 ]) {

@@ -34,6 +34,7 @@ final class ClientPages {
     private struct Page {
         let id: String
         let screen: Screen
+        var camera: ClientCameraSettings?
         var peer: PeerId?
         var facts: ClientProfile?
         var title = ""
@@ -41,6 +42,7 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
+    private weak var activeCamera: ClientCameraSettings?
     private var modals: [(screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)] = []
     private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, size: CGSize, done: (Value) -> Void, cancelled: () -> Void)? { modals.last }
     private var focus: [String] = []
@@ -82,6 +84,7 @@ final class ClientPages {
             clear()
             editProfile()
         case "proxy": app.proxies?.show()
+        case "calls": section(screen: "calls.settings")
         case "addAccount", "beginAddingAccount": app.session.beginAddingAccount()
         case _ where id.hasPrefix("account:"):
             if let value = Int64(id.dropFirst("account:".count)) { app.session.switchToAccount(AccountRecordId(rawValue: value)) }
@@ -99,6 +102,20 @@ final class ClientPages {
     }
 
     func section(screen id: String) {
+        #if os(Linux)
+        if id == "calls.settings" {
+            let camera = ClientServices.cameraSettings(sample: app.sample)
+            guard let page = make(id, ["cameraOnly": true], backend: camera, extend: { [weak self] libraries in
+                libraries.implementAction("ui.menu") { [weak self] arguments, call in
+                    guard arguments.first == .string("cameraPicked"), let items = arguments.last?.asList else { return }
+                    self?.choose(items) { call.send("cameraPicked", [$0]) }
+                }
+            }) else { return unavailable() }
+            clear()
+            camera.attach(page)
+            return push(Page(id: id, screen: page, camera: camera))
+        }
+        #endif
         guard Self.known.contains(id) else { return unavailable() }
         clear()
         open(id)
@@ -241,7 +258,17 @@ final class ClientPages {
         app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action]])
     }
 
+    func stopCamera() {
+        activeCamera?.setVisible(false)
+        activeCamera = nil
+    }
+
     private func present() {
+        if activeCamera !== stack.last?.camera {
+            stopCamera()
+            activeCamera = stack.last?.camera
+            activeCamera?.setVisible(true)
+        }
         app.place(stack.last?.screen, "page")
         destination.set(.single(stack.first.map { ["screen": .string($0.id), "ownProfile": .bool($0.peer == account.account.peerId)] } ?? .null))
         showTitle()

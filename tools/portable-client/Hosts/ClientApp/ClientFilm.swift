@@ -138,14 +138,14 @@ final class ClientVideoSurface: PlatformVideoSurface {
         if let frame = PlatformVideoFrame(width: info.width, height: info.height, look: look, planes: pixels) { show(frame) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii) -> Bool {
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, fills: Bool = false) -> Bool {
         let (frame, isCleared) = lock.withLock {
             defer { waiting = nil }
             return (waiting, self.isCleared)
         }
         if let frame { image.show(frame) }
         guard !isCleared, image.bytes > 0 else { return false }
-        image.draw(canvas, rect, radii)
+        image.draw(canvas, rect, radii, picture: fills ? ClientShared.cover(rect, image.size) : nil)
         return true
     }
 }

@@ -127,6 +127,7 @@ final class ClientMain {
     }
 
     func shutdown() {
+        pages.stopCamera()
         draftStore.flush()
         draftWatch.dispose()
         draftReplyLookup.dispose()
