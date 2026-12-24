@@ -2,6 +2,7 @@ import Foundation
 
 final class HeadlessPlatform: PlatformServicing {
     let workspace: PlatformWorkspace
+    let mapSnapshots: PlatformMapSnapshots
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard
     let screens: PlatformScreens
@@ -32,7 +33,7 @@ final class HeadlessPlatform: PlatformServicing {
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+         notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
@@ -40,6 +41,7 @@ final class HeadlessPlatform: PlatformServicing {
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
         self.notifications = notifications ?? HeadlessNotifications()
+        self.mapSnapshots = mapSnapshots ?? HeadlessMapSnapshots.shared
         self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
         self.capturePermissions = capturePermissions

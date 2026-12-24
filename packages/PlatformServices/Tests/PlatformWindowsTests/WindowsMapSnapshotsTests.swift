@@ -41,9 +41,12 @@ final class WindowsMapSnapshotsTests: XCTestCase {
             ])
             return self.jpeg
         })
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(mapSnapshots: snapshots))
         let done = expectation(description: "JPEG")
         done.assertForOverFulfill = true
-        let observation = snapshots.jpeg(try XCTUnwrap(request())) { result in
+        let observation = Platform.current.mapSnapshots.jpeg(try XCTUnwrap(request())) { result in
             XCTAssertFalse(Thread.isMainThread)
             XCTAssertEqual(result, self.jpeg)
             done.fulfill()
