@@ -117,7 +117,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@synt2x](https://github.com/synt2x) | 241 | Regular | 22 | 0 | 3 |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 236 | Regular | 10 | 1 | – |
 | 80 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
-| 81 | [@artembyblik337](https://github.com/artembyblik337) | 221 | Regular | 13 | 0 | – |
+| 81 | [@artembyblik337](https://github.com/artembyblik337) | 225 | Regular | 14 | 0 | – |
 | 82 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 83 | [@vitalikgpt](https://github.com/vitalikgpt) | 203 | Regular | 9 | 1 | – |
 | 84 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 203 | Regular | 6 | 2 | – |
