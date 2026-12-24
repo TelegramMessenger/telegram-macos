@@ -11,10 +11,14 @@ let portableOnly = true
 let package: Package
 if portableOnly {
 #if os(Windows)
-let posixSources = ["MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift", "MediaDecodeInput.swift"]
+let posixSources = ["MediaDecodeClient.swift", "MediaDecodeInput.swift"]
 #else
 let posixSources: [String] = []
 #endif
+let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
+let server = Target.target(name: "MediaDecodeServer", dependencies: [
+    "MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")
+], exclude: macSources + ["Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
@@ -27,23 +31,24 @@ package = Package(
         .target(name: "MediaDecodeXPC", dependencies: [
             "MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")
         ], exclude: posixSources),
+        server,
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
-            "MediaDecodeAdmissionTests.swift", "MediaDecodeAudioTests.swift", "MediaDecodeClientTests.swift", "MediaDecodeFramePlanTests.swift", "MediaDecodeHelperTests.swift",
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
+            "MediaDecodeAdmissionTests.swift", "MediaDecodeAudioTests.swift", "MediaDecodeClientTests.swift", "MediaDecodeHelperTests.swift",
             "MediaDecodePixelTests.swift", "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift", "Support.swift", "PortableMediaTests.swift"
         ])
     ]
 )
 #if os(Linux)
 if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
+    server.exclude = macSources
     package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(path: "../HLSPlayback")]
     let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
     let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+    server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"]
     package.targets += [
         .target(name: "MediaDecodeSession", linkerSettings: ["avformat", "avcodec", "swresample", "avutil"].map { .linkedLibrary($0) }),
-        .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), platform, process],
-                exclude: ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process] + services.map { .target(name: $0) })
     ]
     package.products += services.map { .executable(name: $0, targets: [$0]) }

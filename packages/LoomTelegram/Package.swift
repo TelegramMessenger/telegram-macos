@@ -1,24 +1,23 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-var platformTestDependencies: [Target.Dependency] = []
-#if !os(Windows)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let offersAssetClient = !portableOnly
+#else
+let portableOnly = true
+let offersAssetClient = true
+#endif
+
+var platformTestDependencies: [Target.Dependency] = [.product(name: "LoomTools", package: "Loom")]
+if offersAssetClient {
 platformTestDependencies += [
     .product(name: "LoomAssetClient", package: "Loom"),
     .product(name: "LoomAssetWire", package: "Loom"),
 ]
-#endif
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
+}
 if !portableOnly {
-platformTestDependencies += [
-    .product(name: "LoomUI", package: "Loom"),
-    .product(name: "LoomTools", package: "Loom"),
-]
+platformTestDependencies += [.product(name: "LoomUI", package: "Loom")]
 }
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
@@ -67,6 +66,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
             ] + platformTestDependencies,
+            swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : [],
             linkerSettings: [windowsStack]),
         .testTarget(
             name: "LoomTelegramUITests",

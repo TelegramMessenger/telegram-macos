@@ -2,7 +2,7 @@ import XCTest
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
-#if os(macOS)
+#if !LOOM_PORTABLE
 import LoomUI
 #endif
 
@@ -54,7 +54,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
 
     func testNextSendsTheTrimmedAddress() throws {
         let runtime = try makeRuntime(state())
-        #if os(macOS)
+        #if !LOOM_PORTABLE
         let measurer = TextSystem(theme: .light)
         #else
         let measurer = FixedMeasurer()

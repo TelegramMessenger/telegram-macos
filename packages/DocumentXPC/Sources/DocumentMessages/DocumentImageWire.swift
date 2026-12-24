@@ -2,6 +2,7 @@ import Foundation
 import DocumentRecords
 
 public enum DocumentImageWire {
+    public static let previewHeaderBytes = 36
     private static let inputMagic = Data([68, 79, 67, 73, 78, 80, 0, 1])
     private static let previewMagic = Data([68, 79, 67, 73, 77, 71, 0, 1])
 
@@ -33,7 +34,7 @@ public enum DocumentImageWire {
 
     public static func encode(_ value: DocumentImagePreview) -> Data? {
         guard value.isValid else { return nil }
-        var writer = DocumentWireWriter(data: Data(capacity: value.data.count + 36))
+        var writer = DocumentWireWriter(data: Data(capacity: value.data.count + previewHeaderBytes))
         writer.data.append(previewMagic)
         writer.integer(value.width)
         writer.integer(value.height)
@@ -44,7 +45,7 @@ public enum DocumentImageWire {
     }
 
     public static func decodePreview(_ data: Data) -> DocumentImagePreview? {
-        guard data.count <= DocumentTextAttachment.maximumBytes + 36, data.starts(with: previewMagic) else { return nil }
+        guard data.count <= DocumentTextAttachment.maximumBytes + previewHeaderBytes, data.starts(with: previewMagic) else { return nil }
         do {
             var reader = DocumentWireReader(data: data)
             let width = try reader.integer()

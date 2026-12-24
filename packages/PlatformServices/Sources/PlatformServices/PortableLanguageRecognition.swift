@@ -12,6 +12,10 @@ final class PortableLanguageRecognition: PlatformLanguageRecognition {
         return Dictionary(uniqueKeysWithValues: best.map { (PlatformLanguage(rawValue: $0.language), $0.value) })
     }
 
+    func probabilityOfAnotherLanguage(in text: String, than isTarget: (PlatformLanguage) -> Bool) -> Double {
+        hypotheses(for: text, maximum: 2).reduce(0) { isTarget($1.key) ? $0 : $0 + $1.value }
+    }
+
     private func probabilities(of words: [WrittenWord]) -> [(language: String, value: Double)] {
         guard let first = words.first?.system else { return [] }
         var groups = words.allSatisfy { $0.system == first } ? [first: words] : Dictionary(grouping: words, by: \.system)

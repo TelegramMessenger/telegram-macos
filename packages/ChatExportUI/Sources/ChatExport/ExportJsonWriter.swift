@@ -1,18 +1,20 @@
 import Foundation
-#if canImport(Glibc)
+#if os(Windows)
+import WinSDK
+#elseif canImport(Glibc)
 import Glibc
 private let writeBytes = Glibc.write
 #elseif canImport(Musl)
 import Musl
 private let writeBytes = Musl.write
-#elseif !os(Windows)
+#else
 private let writeBytes = Darwin.write
 #endif
 
 package final class ExportJsonWriter {
     private let baseURL: URL
     private let url: URL
-    private var handle: FileHandle?
+    var handle: FileHandle?
     package private(set) var writeError: Error?
 
     private var chatsOpen = false
@@ -27,7 +29,7 @@ package final class ExportJsonWriter {
     package func begin(about: String) throws {
         try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
         FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil)
-        handle = try FileHandle(forWritingTo: url)
+        handle = try FileHandle.openForWriting(to: url)
         write("{\n")
         write("\"about\": \(jsonScalar(about))")
     }
@@ -121,6 +123,25 @@ package final class ExportJsonWriter {
 }
 
 extension FileHandle {
+    static func openForWriting(to url: URL) throws -> FileHandle {
+        #if os(Windows)
+        var buffer = [UInt16](repeating: 0, count: 1 << 15)
+        let length = Int(GetFullPathNameW(Array(url.path.utf16) + [0], DWORD(buffer.count), &buffer, nil))
+        let full = length > 0 && length < buffer.count ? String(decoding: buffer[..<length], as: UTF16.self) : url.path
+        let extended: String
+        if full.hasPrefix("\\\\?\\") || full.hasPrefix("\\\\.\\") {
+            extended = full
+        } else if full.hasPrefix("\\\\") {
+            extended = "\\\\?\\UNC\\" + full.dropFirst(2)
+        } else {
+            extended = "\\\\?\\" + full
+        }
+        return try FileHandle(forWritingTo: URL(fileURLWithPath: extended))
+        #else
+        return try FileHandle(forWritingTo: url)
+        #endif
+    }
+
     func writeUTF8(_ string: String) throws {
         #if os(Windows)
         try write(contentsOf: Data(string.utf8))

@@ -60,26 +60,18 @@ private struct LinuxMemoryFiles {
         let (group, legacy) = groups
         let mounts = lines("/proc/self/mountinfo").filter { $0.contains(" - cgroup") }
         let unified = group.map { directories(for: $0, legacy: false, mounts: mounts) } ?? []
-        let pressure = unified.last.flatMap { stall($0 + "/memory.pressure") }
+        let pressure = unified.last?.firstReadable { stall($0 + "/memory.pressure") }
         let system = [stall("/proc/pressure/memory"), group == "/" ? pressure : nil].compactMap { $0 }
         let app = group == "/" ? nil : pressure
         let legacyDirectories = legacy.map { directories(for: $0, legacy: true, mounts: mounts) } ?? []
+        let usesLegacy = !legacyDirectories.isEmpty
         var current: [Data: [Substring: UInt64]] = [:]
         var critical = false, warning = false
-        for directory in legacyDirectories.isEmpty ? unified : legacyDirectories {
-            var events: [Substring: UInt64] = [:]
-            if !legacyDirectories.isEmpty, let count = lines(directory + "/memory.failcnt").first {
-                events["failcnt"] = UInt64(count)
-            }
-            for line in lines(directory + (legacyDirectories.isEmpty ? "/memory.events.local" : "/memory.oom_control")) {
-                let pair = line.split(whereSeparator: \.isWhitespace)
-                if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
-            }
-            guard !events.isEmpty else { continue }
-            let path = Data(directory.utf8)
-            current[path] = events
+        for directory in usesLegacy ? legacyDirectories : unified {
+            guard let events = directory.firstReadable({ counters(at: $0, legacy: usesLegacy) }) else { continue }
+            current[directory.id] = events
             func increased(_ key: Substring) -> Bool {
-                guard let old = previousEvents[path]?[key], let new = events[key] else { return false }
+                guard let old = previousEvents[directory.id]?[key], let new = events[key] else { return false }
                 return new > old
             }
             if events["under_oom"] == 1 || increased("oom") || increased("oom_kill") { critical = true }
@@ -103,33 +95,66 @@ private struct LinuxMemoryFiles {
         return (unified, memory)
     }
 
-    private func directories(for group: String, legacy: Bool, mounts: [Substring]) -> [String] {
-        func visible(_ point: String, _ suffix: String) -> [String] {
-            if legacy { return [point + suffix] }
-            var directory = point, result = [point]
-            for component in suffix.utf8.split(separator: 47) {
-                directory += "/" + String(decoding: component, as: UTF8.self)
-                result.append(directory)
+    private struct GroupDirectory {
+        let id: Data
+        let paths: [String]
+
+        func firstReadable<Value>(_ read: (String) -> Value?) -> Value? {
+            for path in paths {
+                if let value = read(path) { return value }
             }
-            return result
+            return nil
         }
+    }
+
+    private func directories(for group: String, legacy: Bool, mounts: [Substring]) -> [GroupDirectory] {
         func path(_ field: Substring) -> String {
             field.replacingOccurrences(of: "\\040", with: " ").replacingOccurrences(of: "\\011", with: "\t")
                 .replacingOccurrences(of: "\\012", with: "\n").replacingOccurrences(of: "\\134", with: "\\")
         }
-        let suffix = group == "/" ? "" : group
-        if mounts.isEmpty { return visible(legacy ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup", suffix) }
+        let components = group.utf8.split(separator: 47)
+        var mountPoints = Array(repeating: [String](), count: components.count + 1)
+        if mounts.isEmpty { mountPoints[0] = [legacy ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup"] }
         for mount in mounts {
             let fields = mount.split(separator: " ")
             guard fields.count >= 10, fields[fields.count - 4] == "-",
                   fields[fields.count - 3] == (legacy ? "cgroup" : "cgroup2"),
                   !legacy || fields.last?.split(separator: ",").contains("memory") == true else { continue }
             let root = path(fields[3]), point = path(fields[4])
-            if root == "/" { return visible(point, suffix) }
-            if group.utf8.elementsEqual(root.utf8) { return [point] }
-            if group.utf8.starts(with: (root + "/").utf8) { return visible(point, String(group.dropFirst(root.count))) }
+            guard root == "/" || group.utf8.elementsEqual(root.utf8) || group.utf8.starts(with: (root + "/").utf8) else { continue }
+            let depth = root.utf8.split(separator: 47).count
+            mountPoints[depth].append(point)
+            if legacy { break }
         }
-        return []
+        var result: [GroupDirectory] = [], paths: [String] = []
+        var unifiedID = "0::"
+        for depth in mountPoints.indices {
+            if depth > 0 {
+                let suffix = "/" + String(decoding: components[depth - 1], as: UTF8.self)
+                unifiedID += suffix
+                paths = paths.map { $0 + suffix }
+            }
+            if !mountPoints[depth].isEmpty {
+                let mounted = mountPoints[depth].sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+                var seen = Set<Data>()
+                paths = (mounted + paths).filter { seen.insert(Data($0.utf8)).inserted }
+            }
+            guard !paths.isEmpty, !legacy || depth == components.count else { continue }
+            result.append(GroupDirectory(id: Data((legacy ? paths[0] : unifiedID).utf8), paths: paths))
+        }
+        return result
+    }
+
+    private func counters(at directory: String, legacy: Bool) -> [Substring: UInt64]? {
+        var events: [Substring: UInt64] = [:]
+        if legacy, let count = lines(directory + "/memory.failcnt").first {
+            events["failcnt"] = UInt64(count)
+        }
+        for line in lines(directory + (legacy ? "/memory.oom_control" : "/memory.events.local")) {
+            let pair = line.split(whereSeparator: \.isWhitespace)
+            if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
+        }
+        return events.isEmpty ? nil : events
     }
 
     private var isMostlyAvailable: Bool {
