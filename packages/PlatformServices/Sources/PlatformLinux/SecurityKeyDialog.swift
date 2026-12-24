@@ -20,6 +20,11 @@ final class Pinentry: SecurityKeyDialog {
     private static let programs = ["pinentry", "pinentry-gnome3", "pinentry-qt", "pinentry-qt5", "pinentry-gtk-2", "pinentry-gtk", "pinentry-x11"]
     private static let maximumReply = 4096
     private static let cancelled = 99, notConfirmed = 114
+    #if canImport(Glibc)
+    private static let stream = Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue)
+    #else
+    private static let stream = SOCK_STREAM | SOCK_CLOEXEC
+    #endif
 
     private let folders: [String]
 
@@ -31,7 +36,7 @@ final class Pinentry: SecurityKeyDialog {
         let candidates = Self.programs.lazy.flatMap { program in self.folders.lazy.map { $0 + "/" + program } }
         var ends: [Int32] = [-1, -1]
         guard let program = candidates.first(where: FileManager.default.isExecutableFile),
-              socketpair(AF_UNIX, Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue), 0, &ends) == 0 else { throw SecurityKeyFailure.noPINProgram }
+              socketpair(AF_UNIX, Self.stream, 0, &ends) == 0 else { throw SecurityKeyFailure.noPINProgram }
         let socket = LinuxDescriptor(ends[0]), remote = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program)
@@ -58,10 +63,10 @@ final class Pinentry: SecurityKeyDialog {
     private func converse(_ question: SecurityKeyQuestion, over socket: LinuxDescriptor, _ check: () throws -> Void) throws -> SecurityKeyReply {
         _ = try reply(from: socket, check)
         for (name, text) in question.settings {
-            try send(name + " " + Self.escaped(text), to: socket)
+            try say(name + " " + Self.escaped(text), to: socket)
             _ = try reply(from: socket, check)
         }
-        try send(question.command, to: socket)
+        try say(question.command, to: socket)
         let answer = try reply(from: socket, check)
         switch answer.error {
         case nil: return .accepted(answer.data)
@@ -71,16 +76,16 @@ final class Pinentry: SecurityKeyDialog {
         }
     }
 
-    private func send(_ line: String, to socket: LinuxDescriptor) throws {
+    private func say(_ line: String, to socket: LinuxDescriptor) throws {
         let bytes = [UInt8]((line + "\n").utf8)
-        guard Glibc.send(socket.number, bytes, bytes.count, Int32(MSG_NOSIGNAL)) == bytes.count else { throw SecurityKeyFailure.removed }
+        guard send(socket.number, bytes, bytes.count, Int32(MSG_NOSIGNAL)) == bytes.count else { throw SecurityKeyFailure.removed }
     }
 
     private func reply(from socket: LinuxDescriptor, _ check: () throws -> Void) throws -> (data: WipedBytes, error: Int?) {
         var received = WipedBytes([])
         while received.bytes.count < Self.maximumReply {
             try check()
-            guard let part = try socket.read(upTo: Self.maximumReply, for: 0.1).map(WipedBytes.init) else { continue }
+            guard let part = try socket.receive(upTo: Self.maximumReply, for: 0.1).map(WipedBytes.init) else { continue }
             received = WipedBytes(received.bytes + part.bytes)
             guard received.bytes.last == UInt8(ascii: "\n") else { continue }
             var data = WipedBytes([])

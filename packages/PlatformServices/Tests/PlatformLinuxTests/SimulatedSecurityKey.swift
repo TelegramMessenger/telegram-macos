@@ -286,7 +286,7 @@ extension SimulatedSecurityKey {
     }
 
     private func exchange(with remote: LinuxDescriptor) throws {
-        if let bytes = try remote.read(upTo: 100, for: 0.002) {
+        if let bytes = try remote.receive(upTo: 100, for: 0.002) {
             guard bytes.count == 65, bytes[0] == 0 else { throw SecurityKeyFailure.malformed }
             try send(Array(bytes.dropFirst()))
         }

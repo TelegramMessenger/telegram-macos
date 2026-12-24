@@ -60,7 +60,7 @@ final class LinuxDescriptor {
         close(number)
     }
 
-    func read(upTo count: Int, for seconds: TimeInterval) throws -> [UInt8]? {
+    func receive(upTo count: Int, for seconds: TimeInterval) throws -> [UInt8]? {
         var state = pollfd(fd: number, events: Int16(POLLIN), revents: 0)
         let ready = poll(&state, 1, Int32((seconds * 1000).rounded(.up)))
         guard ready > 0 else {
@@ -68,7 +68,7 @@ final class LinuxDescriptor {
             return nil
         }
         var bytes = [UInt8](repeating: 0, count: count)
-        let received = Glibc.read(number, &bytes, count)
+        let received = read(number, &bytes, count)
         guard received > 0 else {
             guard received < 0, errno == EAGAIN || errno == EINTR else { throw SecurityKeyFailure.removed }
             return nil
@@ -91,7 +91,7 @@ final class SecurityKeyFile: SecurityKeyConnection {
     }
 
     func receive(for seconds: TimeInterval) throws -> [UInt8]? {
-        try descriptor.read(upTo: SecurityKeyChannel.reportLength, for: seconds)
+        try descriptor.receive(upTo: SecurityKeyChannel.reportLength, for: seconds)
     }
 }
 #endif
