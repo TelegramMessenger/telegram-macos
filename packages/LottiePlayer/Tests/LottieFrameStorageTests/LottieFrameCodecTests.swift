@@ -58,7 +58,7 @@ final class LottieFrameCodecTests: XCTestCase {
 
     func testColorStateAndLengthLimitsRoundTrip() throws {
         func scaled(_ color: UInt32, _ alpha: UInt32) -> UInt32 {
-            (0 ..< 4).reduce(0) { $0 | (((color >> UInt32($1 * 8) & 255) * alpha + 127) / 255) << UInt32($1 * 8) }
+            [0, 8, 16, 24].reduce(0) { (sum: UInt32, shift: UInt32) in sum | (((color >> shift & 255) * alpha + 127) / 255) << shift }
         }
         let zeros = [UInt32](repeating: 0, count: 9), color: UInt32 = 0xFF10_80F0, faint: UInt32 = 0xFE10_80F0
         try assertRoundTrip(bytes([color, 0x6464_6464] + zeros))
