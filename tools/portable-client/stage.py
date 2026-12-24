@@ -63,6 +63,8 @@ PORTABLE = {
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "EmojiCatalog": PACKAGES / "EntertainmentUI/Sources/EmojiCatalog",
+    "ClientAppTests/EmojiesFrameTests.swift": PACKAGES / "EntertainmentUI/Tests/EmojiCatalogTests/EmojiesFrameTests.swift",
     "FoundationUtils/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
@@ -98,7 +100,6 @@ APP = {
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Folders/ChatListFilterBadgeCounts.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/ChatListFilterBadgeCounts.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
-    **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }

@@ -25,8 +25,10 @@ package = Package(
     targets: [
         .target(name: "PickerHitTest"),
         .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+        .target(name: "EmojiCatalog", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(name: "EntertainmentUI", dependencies: [
-            "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
+            "EmojiCatalog", "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -37,8 +39,17 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "EntertainmentUI", targets: [
-    .target(name: "PickerHitTest"),
-    .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
-])
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")] + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package = Package(
+    name: "EntertainmentUI",
+    dependencies: engine.isEmpty ? [] : [.package(path: "../Loom"), .package(name: "TelegramEngine", path: engine)],
+    targets: [
+        .target(name: "PickerHitTest"),
+        .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+    ] + (engine.isEmpty ? [] : [
+        .target(name: "EmojiCatalog", dependencies: engineModules),
+        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog"] + engineModules),
+    ])
+)
 }

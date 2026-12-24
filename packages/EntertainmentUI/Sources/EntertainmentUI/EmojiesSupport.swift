@@ -3,27 +3,9 @@ import LoomCore
 import TelegramCore
 import TelegramTheme
 
-enum EmojiSegment: Int64, Comparable {
-    case Recent = 0
-    case People = 1
-    case AnimalsAndNature = 2
-    case FoodAndDrink = 3
-    case ActivityAndSport = 4
-    case TravelAndPlaces = 5
-    case Objects = 6
-    case Symbols = 7
-    case Flags = 8
-
-    static let all: [EmojiSegment] = [.People, .AnimalsAndNature, .FoodAndDrink, .ActivityAndSport, .TravelAndPlaces, .Objects, .Symbols, .Flags]
-
-    static func <(lhs: EmojiSegment, rhs: EmojiSegment) -> Bool {
-        lhs.rawValue < rhs.rawValue
-    }
-}
-
-let emojiesInstance: [EmojiSegment: [String]] = {
+let emojiesInstance: [Int: [String]] = {
     assert(!Thread.isMainThread)
-    return Dictionary(uniqueKeysWithValues: zip(EmojiSegment.all, EntertainmentUIHooks.shared.emojiPanelCategories()))
+    return Dictionary(uniqueKeysWithValues: zip(1...8, EntertainmentUIHooks.shared.emojiPanelCategories()))
 }()
 
 public enum EmojiesControllerMode: String {

@@ -1,5 +1,7 @@
+import EmojiCatalog
 import InlineStickerLayer
 import LoomCore
+import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -10,51 +12,7 @@ struct EmojiesInstalledView {
     let lists: EmojiesLoomSession.Lists
 }
 
-struct EmojiesFrame {
-    var ready = false
-    var glyphs: [EmojiSegment: [String]]?
-    var fields: [String: Value] = [:]
-    var candidates: [(StickerPackItem, Set<String>)] = []
-    private(set) var items: [MediaId: EmojiesItem] = [:]
-    private(set) var packs: [String: EmojiesPack] = [:]
-    private(set) var gifts: [MediaId: StarGift.UniqueGift] = [:]
-
-    mutating func add(_ item: EmojiesItem, giftColors: [Value]? = nil) -> Value {
-        items[item.fileId] = item
-        return item.record(giftColors: giftColors)
-    }
-
-    mutating func list(_ values: [EmojiesItem]) -> Value {
-        .list(values.map { add($0) })
-    }
-
-    mutating func files(_ values: [TelegramMediaFile]) -> Value {
-        list(values.map { EmojiesItem(file: $0) })
-    }
-
-    mutating func media(_ values: [RecentMediaItem]?) -> Value {
-        files((values ?? []).map { $0.media._parse() })
-    }
-
-    mutating func reaction(_ reaction: MessageReaction.Reaction, _ file: TelegramMediaFile.Accessor?, enabled: Bool = true) -> Value {
-        let (kind, id): (String, String) = switch reaction {
-        case let .builtin(emoji): ("builtin", emoji)
-        case let .custom(fileId): ("custom", String(fileId))
-        case .stars: ("stars", "")
-        }
-        return ["kind": .string(kind), "id": .string(id), "enabled": .bool(enabled), "item": file.map { add(EmojiesItem(file: $0._parse())) } ?? .null]
-    }
-
-    mutating func reactions(_ values: [RecentReactionItem]) -> Value {
-        .list(values.map { value in
-            switch value.content {
-            case let .builtin(emoji): return reaction(.builtin(emoji), nil)
-            case let .custom(file): return reaction(.custom(file.fileId.id), file)
-            case .stars: return reaction(.stars, nil)
-            }
-        })
-    }
-
+extension EmojiesFrame {
     mutating func recentStatuses(_ values: [RecentMediaItem]?) -> Value {
         .list((values ?? []).map { value in
             let file = value.media._parse()
@@ -70,11 +28,24 @@ struct EmojiesFrame {
             return add(EmojiesItem(file: file), giftColors: gift.backdrop?.map { .string($0.loomSRGBHex) })
         })
     }
+}
 
-    mutating func add(_ values: [EmojiesPack]) {
-        for pack in values {
-            for item in pack.items { items[item.fileId] = item }
-            if packs[pack.key]?.items.isEmpty ?? true { packs[pack.key] = pack }
+typealias EmojiesFileResolver = LoomMediaBatch<ItemCollectionId, MediaId, TelegramMediaFile>
+
+extension LoomMediaBatch where Group == ItemCollectionId, Key == MediaId, Item == TelegramMediaFile {
+    func file(for item: EmojiesItem) -> TelegramMediaFile? {
+        item.attached?.file._parse() ?? self.item(item.fileId)
+    }
+
+    func resolve(_ item: EmojiesItem, _ completion: @escaping (TelegramMediaFile) -> Void) -> Disposable? {
+        if let attached = item.attached { completion(attached.file._parse()); return nil }
+        guard let pack = item.collectionId, let cancel = resolve(item.fileId, in: pack, completion: completion) else { return nil }
+        return ActionDisposable { Queue.mainQueue().justDispatch(cancel) }
+    }
+
+    func prefetch<S: Sequence>(_ items: S) where S.Element == EmojiesItem {
+        for item in items where item.attached == nil {
+            if let pack = item.collectionId { prefetch(item.fileId, in: pack) }
         }
     }
 }

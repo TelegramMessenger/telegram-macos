@@ -1,3 +1,4 @@
+import EmojiCatalog
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -24,8 +25,7 @@ final class ClientTopicPicker: LoomAppDataBackend {
     private let mark: ValuePromise<ClientTopicMark>
     private let adding = DisposableSet()
     private var letter: ClientTopicMark
-    private var packs: [String: EmojiesPack] = [:]
-    private var items: [String: StickerPackItem] = [:]
+    private var frame = EmojiesFrame()
     private var candidates: [(StickerPackItem, Set<String>)] = []
     private var results: EmojiSearchContext?
 
@@ -50,8 +50,10 @@ final class ClientTopicPicker: LoomAppDataBackend {
     }
 
     private func pick(_ key: String) {
-        if key == Self.letter { picked(letter, nil) } else if let item = items[key] { picked(.emoji(item.file.fileId.id), item) }
+        if key == Self.letter { picked(letter, nil) } else if let item = item(key) { picked(.emoji(item.file.fileId.id), item) }
     }
+
+    private func item(_ key: String) -> StickerPackItem? { EmojiesItem.parseKey(key).flatMap { frame.items[$0]?.attached } }
 
     func setting(_ key: String) -> LoomAppSetting? { nil }
 
@@ -62,7 +64,7 @@ final class ClientTopicPicker: LoomAppDataBackend {
     func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         switch request.fields {
         case .moreEmoji: results?.loadMore()
-        case let .installSets(ids): ids.compactMap { packs[$0.text] }.forEach(add)
+        case let .installSets(ids): ids.compactMap { frame.packs[$0.text] }.forEach(add)
         default: Log.note("no action: \(request.operation.rawValue)")
         }
     }
@@ -123,19 +125,8 @@ final class ClientTopicPicker: LoomAppDataBackend {
     private func fields(_ packs: [EmojiesPack], _ icons: [StickerPackItem]) -> [String: Value] {
         let (values, candidates) = records.update(packs)
         self.candidates = candidates
-        packs.forEach(learn)
-        return Self.blank.merging(["packs": .list(values), "topics": .list(icons.map(record))]) { $1 }
-    }
-
-    private func learn(_ pack: EmojiesPack) {
-        if packs[pack.key]?.items.isEmpty ?? true { packs[pack.key] = pack }
-        for item in pack.items { items[item.key] = item.attached }
-    }
-
-    private func record(_ item: StickerPackItem) -> Value {
-        let known = EmojiesItem(item)
-        items[known.key] = item
-        return known.record()
+        frame.add(packs)
+        return Self.blank.merging(["packs": .list(values), "topics": frame.list(icons.map(EmojiesItem.init))]) { $1 }
     }
 
     private func keywords(_ query: String) -> Signal<Value, NoError> {
@@ -159,9 +150,9 @@ final class ClientTopicPicker: LoomAppDataBackend {
         return combineLatest(queue: .mainQueue(), local, page, sets) |> map { [weak self] local, page, sets in
             guard let self else { return .null }
             let attached = candidates.compactMap { Set(tokens).isDisjoint(with: $0.1) ? nil : $0.0 }
-            var fields = matches(sets.0)
-            fields["items"] = .list((page?.items ?? []).map { self.record(StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: $0.fileId.id), file: $0, indexKeys: [])) })
-            fields["local"] = .list((attached + local).map(record))
+            var fields = frame.found(sets.0)
+            fields["items"] = frame.files(page?.items ?? [])
+            fields["local"] = frame.list((attached + local).map(EmojiesItem.init))
             fields["query"] = .string(query)
             fields["values"] = .list(values.map { .string($0) })
             fields["loading"] = .bool(page?.isLoadingMore == true || sets.1)
@@ -170,20 +161,12 @@ final class ClientTopicPicker: LoomAppDataBackend {
         }
     }
 
-    private func matches(_ sets: FoundStickerSets) -> [String: Value] {
-        let infos = sets.infos.compactMap { _, info, _, installed in (info as? StickerPackCollectionInfo).map { ($0, installed) } }
-        let entries = sets.entries.compactMap { entry in (entry.item as? StickerPackItem).map { (entry.index.collectionId, $0) } }, grouped = Dictionary(grouping: entries, by: \.0)
-        for (info, _) in infos { learn(EmojiesPack(kind: .featured, info: info, items: (grouped[info.id] ?? []).map { EmojiesItem($0.1) }, first: nil)) }
-        return ["infos": .list(infos.map { ["id": .string(String($0.0.id.id)), "title": .string($0.0.title), "installed": .bool($0.1)] }),
-                "entries": .list(entries.map { ["pack": .string(String($0.0.id)), "item": record($0.1)] })]
-    }
-
     func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
         let parts = name.split(separator: ":").map(String.init)
-        if parts.count == 3, parts[0] == "emojiesFile" { return items[parts[1]].map { draw($0.file._parse(), canvas, rect, on: screen) } ?? true }
+        if parts.count == 3, parts[0] == "emojiesFile" { return item(parts[1]).map { draw($0.file._parse(), canvas, rect, on: screen) } ?? true }
         guard parts.count == 4, parts[0] == "emojiesTab" else { return false }
         if parts[1] == "fid" { return media.custom(parts[2], canvas, rect, on: screen) }
-        guard let pack = packs[parts[2]] else { return true }
+        guard let pack = frame.packs[parts[2]] else { return true }
         if parts[1] == "thumb", let picture = pack.picture { return draw(picture, of: .id(id: pack.info.id.id, accessHash: pack.info.accessHash), canvas, rect, on: screen) }
         return (pack.first ?? pack.items.first?.attached).map { draw($0.file._parse(), canvas, rect, on: screen) } ?? true
     }

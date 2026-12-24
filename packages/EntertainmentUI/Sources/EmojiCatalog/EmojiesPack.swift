@@ -2,19 +2,34 @@ import LoomCore
 import Postbox
 import TelegramCore
 
-struct EmojiesPack: Equatable {
-    enum Kind: String {
+public struct EmojiesPack: Equatable {
+    public enum Kind: String {
         case group
         case installed
         case featured
     }
 
-    let kind: Kind
-    let info: StickerPackCollectionInfo
-    let items: [EmojiesItem]
-    let first: StickerPackItem?
+    public let kind: Kind
+    public let info: StickerPackCollectionInfo
+    public let items: [EmojiesItem]
+    public let first: StickerPackItem?
 
-    static func ==(lhs: EmojiesPack, rhs: EmojiesPack) -> Bool {
+    public init(kind: Kind, info: StickerPackCollectionInfo, items: [EmojiesItem], first: StickerPackItem?) {
+        (self.kind, self.info, self.items, self.first) = (kind, info, items, first)
+    }
+
+    public init(group info: StickerPackCollectionInfo, _ items: [StickerPackItem]) {
+        self.init(kind: .group, info: info, items: items.map { item in
+            let file = item.file._parse()
+            let attributes = file.attributes.map { attribute -> TelegramMediaFileAttribute in
+                guard case let .CustomEmoji(_, isSingleColor, alt, packReference) = attribute else { return attribute }
+                return .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
+            }
+            return EmojiesItem(StickerPackItem(index: item.index, file: file.withUpdatedAttributes(attributes), indexKeys: item.indexKeys))
+        }, first: nil)
+    }
+
+    public static func ==(lhs: EmojiesPack, rhs: EmojiesPack) -> Bool {
         lhs.kind == rhs.kind && lhs.info == rhs.info && lhs.first?.file.fileId == rhs.first?.file.fileId && lhs.items == rhs.items
     }
 
@@ -31,11 +46,13 @@ struct EmojiesPack: Equatable {
     }
 }
 
-final class EmojiesPackRecords {
+public final class EmojiesPackRecords {
     private typealias Entry = (pack: EmojiesPack, value: Value, keys: [Set<String>])
     private var entries: [String: Entry] = [:]
 
-    func update(_ packs: [EmojiesPack]) -> (values: [Value], candidates: [(StickerPackItem, Set<String>)]) {
+    public init() {}
+
+    public func update(_ packs: [EmojiesPack]) -> (values: [Value], candidates: [(StickerPackItem, Set<String>)]) {
         var next: [String: Entry] = [:]
         var candidates: [(StickerPackItem, Set<String>)] = []
         let values = packs.map { pack -> Value in
