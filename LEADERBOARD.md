@@ -75,8 +75,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
 | 37 | [@egoritak](https://github.com/egoritak) | 598 | Core | 13 | 7 | – |
 | 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 39 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 40 | [@fizicore](https://github.com/fizicore) | 535 | Core | 10 | 7 | 51 |
+| 39 | [@fizicore](https://github.com/fizicore) | 585 | Core | 11 | 8 | 51 |
+| 40 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 528 | Core | 14 | 7 | 9 |
 | 42 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 43 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
