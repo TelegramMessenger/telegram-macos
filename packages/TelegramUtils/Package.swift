@@ -19,7 +19,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
@@ -51,7 +50,7 @@ let package = Package(
         .testTarget(
             name: "TelegramUtilsTests",
             dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")],
+                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )
@@ -65,11 +64,12 @@ let hasEngine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]?.isEmpty 
 if portableOnly {
     let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"] + (hasEngine ? ["TelegramUtils"] : [])
     package.products = portable.map { .library(name: $0, targets: [$0]) }
-    package.targets.removeAll { !portable.contains($0.name) }
+    package.targets.removeAll { !portable.contains($0.name) && !(hasEngine && $0.name == "TelegramUtilsTests") }
     package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")] + (hasEngine ? [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ] : [])
-    if hasEngine { package.targets.last?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore")) }
+    if hasEngine { package.targets.first { $0.name == "TelegramUtils" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore")) }
 }
