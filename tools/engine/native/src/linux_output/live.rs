@@ -187,6 +187,7 @@ fn finish_voice(id: u32) -> usize {
 #[test]
 #[ignore = "needs a sound server"]
 fn live_1_the_monitor_hears_exactly_what_was_sent() {
+    assert!(client_output_served());
     let seconds = env::var("SOUND_SECONDS").ok().and_then(|text| text.parse().ok()).unwrap_or(5);
     let frames = RATE * seconds;
     let recorder = Recorder::new();

@@ -6,6 +6,7 @@ public struct LinuxNativeSound {
 
     public static let live: Int32 = 0
 
+    public let served: () -> Bool
     public let open: (UInt32, UInt32, UInt32, Wants) -> Int32
     public let need: (UInt32) -> Int
     public let put: (UInt32, [UInt8], Int) -> Int
@@ -20,11 +21,12 @@ public struct LinuxNativeSound {
     public let unwatch: (UInt32) -> Void
     public let devices: (inout [UInt8]) -> Int
 
-    public init(open: @escaping (UInt32, UInt32, UInt32, Wants) -> Int32, need: @escaping (UInt32) -> Int, put: @escaping (UInt32, [UInt8], Int) -> Int,
+    public init(served: @escaping () -> Bool, open: @escaping (UInt32, UInt32, UInt32, Wants) -> Int32, need: @escaping (UInt32) -> Int, put: @escaping (UInt32, [UInt8], Int) -> Int,
                 run: @escaping (UInt32, Bool) -> Void, flush: @escaping (UInt32) -> Void, gain: @escaping (UInt32, Float) -> Void,
                 speed: @escaping (UInt32, Double) -> Void, state: @escaping (UInt32) -> Int32, played: @escaping (UInt32) -> Double,
                 close: @escaping (UInt32) -> Void, watch: @escaping (UInt32, Wants) -> Int32, unwatch: @escaping (UInt32) -> Void,
                 devices: @escaping (inout [UInt8]) -> Int) {
+        self.served = served
         (self.open, self.need, self.put, self.run, self.flush, self.gain, self.speed) = (open, need, put, run, flush, gain, speed)
         (self.state, self.played, self.close, self.watch, self.unwatch, self.devices) = (state, played, close, watch, unwatch, devices)
     }
@@ -101,7 +103,7 @@ public final class LinuxAudio: PlatformAudio {
     }
 
     public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
-        guard (4000 ... 192_000).contains(format.sampleRate), (1 ... 2).contains(format.channels) else { return nil }
+        guard (4000 ... 192_000).contains(format.sampleRate), (1 ... 2).contains(format.channels), native.served() else { return nil }
         return LinuxPCMOutput(audio: self, format: format, speed: speed, gain: gain, source: source)
     }
 

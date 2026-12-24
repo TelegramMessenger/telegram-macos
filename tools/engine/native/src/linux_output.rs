@@ -9,9 +9,10 @@ use std::{
     collections::BTreeMap,
     env,
     ffi::CString,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::Shutdown,
     os::unix::net::UnixStream,
+    path::PathBuf,
     sync::{Arc, Mutex},
     thread,
 };
@@ -65,6 +66,10 @@ fn server() -> Result<Server, ProtocolError> {
     let mut server = Server { connection: BufReader::new(connection), version: protocol::MAX_VERSION };
     server.login()?;
     Ok(server)
+}
+
+fn is_served(addresses: &[PathBuf]) -> bool {
+    addresses.iter().any(|path| mio::net::UnixStream::connect(path).map_or_else(|error| error.kind() == ErrorKind::WouldBlock, |_| true))
 }
 
 fn is_plain(speed: f64) -> bool {
@@ -333,6 +338,11 @@ fn watch(id: u32, changed: Wants) -> Result<(), ProtocolError> {
 }
 
 #[ffi_export]
+pub fn client_output_served() -> bool {
+    is_served(&addresses(|name| env::var(name).ok()))
+}
+
+#[ffi_export]
 pub fn client_output_open(id: u32, rate: u32, channels: u32, wants: Wants) -> i32 {
     match start(id, rate, channels, wants) {
         Ok(()) => 0,
@@ -429,7 +439,11 @@ mod live;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::{
+        os::unix::net::UnixListener,
+        sync::atomic::{AtomicUsize, Ordering},
+        time::{Duration, Instant},
+    };
 
     extern "C" fn nothing(_: u32) {}
 
@@ -628,6 +642,40 @@ mod tests {
         header[..4].copy_from_slice(&(LARGEST + 1).to_be_bytes());
         output.follow(&mut header.as_slice());
         assert_eq!(output.state(), LOST);
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_seen_without_waiting_and_a_later_one_is_found() {
+        let folder = env::temp_dir().join(format!("sound-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("native");
+        let _ = std::fs::remove_file(&path);
+        let addresses = [path.clone()];
+        assert!(!is_served(&addresses) && !is_served(&[]));
+        let listener = UnixListener::bind(&path).unwrap();
+        let start = Instant::now();
+        assert!((0..5_000).all(|_| is_served(&addresses)));
+        assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
+        drop(listener);
+        assert!(!is_served(&addresses));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_server_that_stops_answering_loses_the_output_and_holds_no_call() {
+        let (output, server) = output(2);
+        lock(&output.writer).set_write_timeout(Some(Duration::from_millis(50))).unwrap();
+        lock(&output.stream).asked = 1 << 24;
+        let start = Instant::now();
+        while output.state() == LIVE && start.elapsed() < Duration::from_secs(10) {
+            output.put(&sound(&[0; 4_800]));
+        }
+        assert_eq!((output.state(), output.put(&[0; 4]), output.need()), (LOST, -1, 0));
+        output.run(false);
+        output.flush();
+        output.close();
+        assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
+        drop(server);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import XCTest
 final class LinuxAudioTests: XCTestCase {
     private final class Engine {
         let lock = NSLock()
+        var served = true
         var answer: Int32 = 0
         var watchAnswer: Int32 = 0
         var list = ""
@@ -22,7 +23,7 @@ final class LinuxAudioTests: XCTestCase {
         var watchGate: DispatchSemaphore?
 
         func native() -> LinuxNativeSound {
-            LinuxNativeSound(open: { id, rate, channels, wants in
+            LinuxNativeSound(served: { self.served }, open: { id, rate, channels, wants in
                 self.lock.withLock {
                     self.calls.append("open \(rate) \(channels)")
                     Thread.current.threadDictionary["output"] = id
@@ -130,6 +131,17 @@ final class LinuxAudioTests: XCTestCase {
         let output = try output(audio: linux)
         XCTAssertFalse(output.isRunning)
         XCTAssertEqual(engine.calls, [])
+    }
+
+    func testWithoutASoundServerThereIsNoOutputAndOneThatComesLaterIsUsed() throws {
+        let linux = audio()
+        engine.served = false
+        XCTAssertNil(linux.makeOutput(stereo, speed: 1, gain: 1, source: Counter()))
+        XCTAssertEqual(engine.calls, [])
+        engine.served = true
+        let output = try output(audio: linux)
+        XCTAssertTrue(output.start())
+        output.close()
     }
 
     func testStartAnswersWhatTheDriverAnsweredAndAFailedStartLeavesNothingBehind() throws {

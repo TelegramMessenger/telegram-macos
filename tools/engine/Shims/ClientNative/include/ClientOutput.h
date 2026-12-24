@@ -7,6 +7,7 @@
 typedef struct { const uint8_t *_Nonnull data; size_t length; } ClientOutputSamples;
 typedef struct { uint8_t *_Nonnull data; size_t length; } ClientOutputNames;
 
+bool client_output_served(void);
 int32_t client_output_open(uint32_t output, uint32_t rate, uint32_t channels, void (*_Nonnull wants)(uint32_t output));
 size_t client_output_need(uint32_t output);
 ptrdiff_t client_output_put(uint32_t output, ClientOutputSamples samples);
