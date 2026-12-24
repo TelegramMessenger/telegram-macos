@@ -1,6 +1,8 @@
 import Dispatch
 import Foundation
-#if canImport(Glibc)
+#if os(Windows)
+import WinSDK
+#elseif canImport(Glibc)
 import Glibc
 #elseif canImport(Darwin)
 import Darwin
@@ -44,6 +46,9 @@ public extension PlatformRegularFiles {
             }
             if isChanged || isGone && includingItself { changed(isGone) }
         }
+        #elseif os(Windows)
+        guard let watch = DirectoryWatch(path, includingItself: includingItself, queue: queue, changed) else { return nil }
+        return PlatformBlockObservation { watch.stop() }
         #else
         return nil
         #endif
@@ -54,3 +59,118 @@ public extension PlatformRegularFiles {
         #endif
     }
 }
+
+#if os(Windows)
+private final class DirectoryWatch {
+    private static let slots = DispatchSemaphore(value: 128)
+    private let stopped: HANDLE, includingItself: Bool, queue: DispatchQueue, changed: (Bool) -> Void
+    private let lock = NSLock()
+    private var isStopped = false, pending: Bool?
+    private var directory: HANDLE?, entries: HANDLE?, parent: HANDLE?, place: [WCHAR] = [], hadEntries = false
+
+    init?(_ path: String, includingItself: Bool, queue: DispatchQueue, _ changed: @escaping (Bool) -> Void) {
+        guard !path.utf8.contains(0), let stopped = CreateEventW(nil, true, false, nil) else { return nil }
+        (self.stopped, self.includingItself, self.queue, self.changed) = (stopped, includingItself, queue, changed)
+        directory = Self.opened(CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                                            nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil))
+        entries = Self.watch(nativePath(path), FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME)
+        lookAround()
+        guard directory != nil, entries != nil, !isRemoved, Self.slots.wait(timeout: .now()) == .success else { return nil }
+        DispatchQueue(label: "DirectoryWatch").async { [self] in
+            serve()
+            close()
+        }
+    }
+
+    deinit {
+        close()
+        CloseHandle(stopped)
+    }
+
+    func stop() {
+        lock.withLock { isStopped = true }
+        SetEvent(stopped)
+        Self.slots.signal()
+    }
+
+    private func close() {
+        [entries, parent].compactMap { $0 }.forEach { FindCloseChangeNotification($0) }
+        if let directory { CloseHandle(directory) }
+        (directory, entries, parent) = (nil, nil, nil)
+    }
+
+    private func serve() {
+        while true {
+            let handles = [stopped, entries, parent].filter { $0 != nil }
+            let signal = WaitForMultipleObjects(DWORD(handles.count), handles, false, INFINITE)
+            guard signal == 1 || signal == 2 else { return }
+            let isChanged = signal == 1, isWatched = FindNextChangeNotification(handles[Int(signal)])
+            if !isChanged, !isWatched {
+                FindCloseChangeNotification(parent)
+                parent = nil
+            }
+            let isGone = isRemoved || isChanged && !isWatched, hadEntries = hadEntries, isMoved = !isGone && lookAround()
+            if includingItself ? isChanged || isMoved || isGone : !isGone || hadEntries { report(isGone) }
+            guard !isGone else { return }
+        }
+    }
+
+    @discardableResult
+    private func lookAround() -> Bool {
+        guard includingItself else {
+            hadEntries = hasEntries
+            return false
+        }
+        var isMoved = false
+        while case let current = currentPlace, current != place {
+            if let parent { FindCloseChangeNotification(parent) }
+            (parent, place, isMoved) = (Self.watchParent(of: current), current, true)
+        }
+        return isMoved
+    }
+
+    private func report(_ isGone: Bool) {
+        let isFirst: Bool = lock.withLock {
+            defer { pending = isGone || pending == true }
+            return pending == nil
+        }
+        guard isFirst else { return }
+        queue.async { [self] in
+            let report: Bool? = lock.withLock {
+                defer { pending = nil }
+                return isStopped ? nil : pending
+            }
+            if let report { changed(report) }
+        }
+    }
+
+    private var isRemoved: Bool {
+        var info = FILE_STANDARD_INFO()
+        return !GetFileInformationByHandleEx(directory, FileStandardInfo, &info, DWORD(MemoryLayout<FILE_STANDARD_INFO>.size)) || info.DeletePending != 0
+    }
+
+    private var currentPlace: [WCHAR] {
+        var path = [WCHAR](repeating: 0, count: 1 << 15)
+        let length = Int(GetFinalPathNameByHandleW(directory, &path, DWORD(path.count), 0))
+        return length < path.count ? Array(path.prefix(length)) : []
+    }
+
+    private var hasEntries: Bool {
+        var info = WIN32_FIND_DATAW()
+        guard let search = FindFirstFileW(currentPlace + "\\*".utf16 + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
+        defer { FindClose(search) }
+        return FindNextFileW(search, &info) && FindNextFileW(search, &info)
+    }
+
+    private static func watchParent(of place: [WCHAR]) -> HANDLE? {
+        guard let end = place.lastIndex(of: 0x5c), end < place.count - 1 else { return nil }
+        return watch(place[...end] + [0], FILE_NOTIFY_CHANGE_DIR_NAME)
+    }
+
+    private static func watch(_ path: [WCHAR], _ changes: Int32) -> HANDLE? {
+        opened(FindFirstChangeNotificationW(path, false, DWORD(changes)))
+    }
+
+    private static func opened(_ handle: HANDLE?) -> HANDLE? { handle == INVALID_HANDLE_VALUE ? nil : handle }
+}
+#endif
