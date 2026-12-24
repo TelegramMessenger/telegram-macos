@@ -93,8 +93,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 55 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
-| 57 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 58 | [@korolevpavel](https://github.com/korolevpavel) | 490 | Core | 25 | 0 | 6 |
+| 57 | [@korolevpavel](https://github.com/korolevpavel) | 500 | Core | 26 | 0 | 6 |
+| 58 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 59 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
 | 60 | [@lickovan2](https://github.com/lickovan2) | 469 | Core | 11 | 7 | – |
 | 61 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
@@ -154,9 +154,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 115 | [@Kapuletti27](https://github.com/Kapuletti27) | 116 | Contributor | 3 | 1 | – |
 | 116 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 117 | [@esurvanov](https://github.com/esurvanov) | 113 | Contributor | 2 | 1 | – |
-| 118 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 119 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
-| 120 | [@SrlDnk](https://github.com/SrlDnk) | 103 | Contributor | 7 | 0 | – |
+| 118 | [@SrlDnk](https://github.com/SrlDnk) | 113 | Contributor | 8 | 0 | – |
+| 119 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
+| 120 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
 | 121 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 122 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 123 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
