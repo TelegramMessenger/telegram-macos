@@ -1,4 +1,10 @@
-public final class WipedBytes {
+public protocol SecretHolder: CustomReflectable {}
+
+public extension SecretHolder {
+    var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
+public final class WipedBytes: SecretHolder {
     public private(set) var bytes: [UInt8]
 
     public init(_ bytes: [UInt8]) {

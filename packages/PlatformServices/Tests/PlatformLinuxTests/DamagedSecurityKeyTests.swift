@@ -97,15 +97,15 @@ final class DamagedSecurityKeyTests: XCTestCase {
             keys.forEach { $0.isAttached = !happens(oneIn: 50) }
             return keys.indices.filter { keys[$0].isAttached }.map(String.init)
         }, connect: { name in keys[Int(name) ?? 0] })
-        let ceremony = SecurityKeyCeremony(devices: devices, dialog: dialog, limits: limits, parentWindow: nil, text: { $0.english }, show: { _ in })
         let clientData = try XCTUnwrap(PlatformPasskeyClientData(isRegistration ? .registration : .signIn, relyingParty: "telegram.org", challenge: Data([1, 2, 3])))
+        let ceremony = SecurityKeyCeremony(clientData, devices: devices, dialog: dialog, limits: limits, parentWindow: nil, text: { $0.english(for: $1) }, show: { _, _ in })
         do {
             if isRegistration {
-                let registration = try ceremony.register(PlatformPasskeyRegistrationRequest(relyingParty: "telegram.org", challenge: Data([1, 2, 3]), userName: "Ann", userID: Data([1])), clientData)
+                let registration = try ceremony.register(userID: Data([1]), name: "Ann")
                 let attestation = try XCTUnwrap(CBORValue(encoded: [UInt8](registration.attestation)))
                 XCTAssertEqual(SecurityKeyAuthenticatorData(attestation["authData"], relyingParty: "telegram.org")?.newCredentialID, [UInt8](registration.credentialID))
             } else {
-                let assertion = try ceremony.signIn(clientData)
+                let assertion = try ceremony.signIn()
                 XCTAssertFalse(assertion.credentialID.isEmpty)
                 XCTAssertTrue((1 ... 64).contains(assertion.userID.count))
                 XCTAssertNotNil(SecurityKeyAuthenticatorData(.bytes([UInt8](assertion.authenticatorData)), relyingParty: "telegram.org"))

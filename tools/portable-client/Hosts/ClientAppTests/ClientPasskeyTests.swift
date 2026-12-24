@@ -66,7 +66,7 @@ final class ClientPasskeyTests: XCTestCase {
 
     private func install(isReachable: Bool = true) {
         let devices = SecurityKeyDevices(names: { ["hidraw0"] }, connect: { [key] _ in key }, isReachable: { isReachable })
-        Platform.install(Platform.headless(passkeys: LinuxPasskeys(devices: devices, dialog: dialog, text: { $0.english }, show: { _ in }, parentWindow: { _ in nil }, deliver: { [weak self] body in
+        Platform.install(Platform.headless(passkeys: LinuxPasskeys(relyingParties: PlatformPasskeyDomains.telegram, devices: devices, dialog: dialog, text: { $0.english(for: $1) }, show: { _, _ in }, parentWindow: { _ in nil }, deliver: { [weak self] body in
             DispatchQueue.main.async {
                 body()
                 self?.ended += 1
@@ -102,6 +102,20 @@ final class ClientPasskeyTests: XCTestCase {
         XCTAssertEqual(key.requests.last?.command, 2)
         XCTAssertEqual(key.requests.last?.parameters[1], "telegram.org")
         XCTAssertEqual(key.requests.last?.parameters[2], .bytes(SHA256Digest.hash([UInt8](clientData.utf8))))
+    }
+
+    func testAnAnswerForAnotherDomainIsNotUsed() throws {
+        install()
+        for domain in ["example.org", "web.telegram.org", "telegram.org.example", "Telegram.org", "telegram.org.", "telegram.org\\u0000", "telegr\u{430}m.org", ""] {
+            backend.receivePasskeyData(options.replacingOccurrences(of: "telegram.org", with: domain))
+            try perform(.authPasskey)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false, domain)
+        }
+        XCTAssertEqual(ended, 0)
+        XCTAssertTrue(key.requests.isEmpty)
+        backend.receivePasskeyData(options)
+        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
     }
 
     func testThereIsNoButtonWithoutAccessToSecurityKeys() throws {

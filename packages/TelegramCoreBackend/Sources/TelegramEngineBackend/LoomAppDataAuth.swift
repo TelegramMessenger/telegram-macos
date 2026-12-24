@@ -1034,7 +1034,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         guard let passkeyData = passkeyDataString.data(using: .utf8),
               let params = try? JSONSerialization.jsonObject(with: passkeyData) as? [String: Any],
               let pkDict = params["publicKey"] as? [String: Any],
-              let relyingPartyIdentifier = pkDict["rpId"] as? String,
+              let relyingPartyIdentifier = pkDict["rpId"] as? String, PlatformPasskeyDomains.telegram.contains(relyingPartyIdentifier),
               let challengeBase64 = pkDict["challenge"] as? String else {
             return nil
         }

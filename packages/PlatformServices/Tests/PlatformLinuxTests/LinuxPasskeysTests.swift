@@ -38,10 +38,12 @@ final class LinuxPasskeysTests: XCTestCase {
     private var denied: Set<String> = []
     private var connections = 0
     private var notices: [LinuxPasskeyText?] = []
+    private var requests: [PlatformPasskeyClientData] = []
+    private var relyingParties: Set<String> = ["telegram.org"]
     private var onNotice: ((LinuxPasskeyText?) -> Void)?
     private var limits = SecurityKeyCeremony.Limits(step: 10, total: 20, silence: 3, rescan: 0.05)
 
-    private lazy var passkeys = LinuxPasskeys(devices: SecurityKeyDevices(names: { [unowned self] in
+    private lazy var passkeys = LinuxPasskeys(relyingParties: relyingParties, devices: SecurityKeyDevices(names: { [unowned self] in
         lock.withLock { keys.filter(\.value.isAttached).keys.sorted() }
     }, connect: { [unowned self] name in
         try lock.withLock {
@@ -50,8 +52,11 @@ final class LinuxPasskeysTests: XCTestCase {
             guard let key = keys[name] else { throw SecurityKeyFailure.removed }
             return key.connectBySocket()
         }
-    }), dialog: dialog, limits: limits, text: { $0.english }, show: { [unowned self] notice in
-        lock.withLock { notices.append(notice) }
+    }), dialog: dialog, limits: limits, text: { $0.english(for: $1) }, show: { [unowned self] notice, request in
+        lock.withLock {
+            notices.append(notice)
+            requests.append(request)
+        }
         onNotice?(notice)
     }, parentWindow: { ($0 as? PortalParentWindow)?.portalIdentifier }, deliver: { $0() })
 
@@ -66,10 +71,10 @@ final class LinuxPasskeysTests: XCTestCase {
         return result
     }
 
-    private func register(_ name: String = "Ann", userID: String = "2:777", then action: ((PlatformObservation) -> Void)? = nil) -> Result<PlatformPasskeyRegistration, PlatformPasskeyError>? {
+    private func register(_ name: String = "Ann", userID: String = "2:777", relyingParty: String = "telegram.org", then action: ((PlatformObservation) -> Void)? = nil) -> Result<PlatformPasskeyRegistration, PlatformPasskeyError>? {
         let done = expectation(description: "registration")
         var result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>?
-        let request = PlatformPasskeyRegistrationRequest(relyingParty: "telegram.org", challenge: Data([9, 8]), userName: name, userID: Data(userID.utf8))
+        let request = PlatformPasskeyRegistrationRequest(relyingParty: relyingParty, challenge: Data([9, 8]), userName: name, userID: Data(userID.utf8))
         let observation = passkeys.register(request, anchor: window) {
             result = $0
             done.fulfill()
@@ -107,6 +112,7 @@ final class LinuxPasskeysTests: XCTestCase {
         XCTAssertEqual([UInt8](assertion.authenticatorData.prefix(33)), SHA256Digest.hash([UInt8]("telegram.org".utf8)) + [isVerified ? 5 : 1], line: line)
         let signed = [UInt8](assertion.authenticatorData) + SHA256Digest.hash([UInt8](assertion.clientDataJSON))
         XCTAssertEqual([UInt8](assertion.signature), SimulatedSecurityKey.sign(signed, passkey.scalar), line: line)
+        XCTAssertEqual(requests.last?.json, assertion.clientDataJSON, line: line)
     }
 
     func testRegistersAndSignsInWithEveryPINProtocol() throws {
@@ -131,8 +137,108 @@ final class LinuxPasskeysTests: XCTestCase {
         }
         XCTAssertEqual(dialog.questions[0].command, "GETPIN")
         XCTAssertEqual(dialog.questions[0].settings, [
-            "OPTION": "parent-wid=10752", "SETTITLE": "Passkey", "SETDESC": "Enter the PIN of your security key to use a passkey for telegram.org.", "SETPROMPT": "PIN:",
+            "OPTION": "parent-wid=10752", "SETTITLE": "Passkey", "SETDESC": "Enter the PIN of your security key to create a passkey for telegram.org.", "SETPROMPT": "PIN:",
         ])
+        XCTAssertEqual(dialog.questions[1].settings["SETDESC"], "Enter the PIN of your security key to log in to telegram.org.")
+    }
+
+    func testAsksOnlyForTheDomainsOfTheApp() throws {
+        let names = [
+            "", ".", "org", "telegram", "elegram.org", "telegram.or", "telegram.orgg", "telegram.org.", ".telegram.org", "web.telegram.org", "eviltelegram.org", "telegram.org.example", "example.org",
+            "Telegram.org", "TELEGRAM.ORG", " telegram.org", "telegram.org ", "telegram.org\n", "telegram.org\0", "telegram.org\0.example", "\0telegram.org", "https://telegram.org", "telegram.org:443", "telegram.org/",
+            "telegram%2eorg", "telegr\u{430}m.org", "xn--telegrm-7fg.org", "\u{ff54}elegram.org", "telegram\u{3002}org", "telegram\u{ff0e}org", "telegram\u{200b}.org", "tele\u{ad}gram.org", "telegram.org\u{301}", "\u{202e}gro.margelet",
+        ]
+        let key = self.key(names.map { passkey(relyingParty: $0) } + [passkey()])
+        key.capacity = 100
+        keys = ["hidraw0": key]
+        for name in names {
+            XCTAssertNil(signIn(name), name)
+            XCTAssertEqual(register(relyingParty: name), .failure(.failed), name)
+        }
+        XCTAssertEqual(connections, 0)
+        XCTAssertEqual(notices, [])
+        try check(signIn(), key.passkeys[names.count], isVerified: false)
+        XCTAssertTrue(dialog.questions.isEmpty)
+    }
+
+    func testShowsTheDomainThatIsSigned() throws {
+        relyingParties = ["telegram.org", "example.org"]
+        for hasSensor in [false, true] {
+            let key = self.key(pin: "1234", [passkey(relyingParty: "example.org"), passkey()])
+            key.fingers = hasSensor ? [true, true] : nil
+            keys = ["hidraw0": key]
+            requests = []
+            dialog.steps = hasSensor ? [] : [.type("1234"), .type("1234")]
+            let assertion = try XCTUnwrap(signIn("example.org"))
+            XCTAssertEqual([UInt8](assertion.credentialID), key.passkeys[0].id)
+            XCTAssertEqual(String(decoding: assertion.clientDataJSON, as: UTF8.self), #"{"type":"webauthn.get","challenge":"AQL6_w","origin":"https://example.org","crossOrigin":false}"#)
+            XCTAssertEqual(Set(requests.map(\.relyingParty)), ["example.org"])
+            XCTAssertEqual(key.requests.last?.parameters[1], "example.org")
+            XCTAssertEqual(key.requests.last?.parameters[2], .bytes(SHA256Digest.hash([UInt8](requests[0].json))))
+            XCTAssertEqual(key.requests.compactMap { $0.parameters[10] }, ["example.org"])
+            try check(signIn(), key.passkeys[1], isVerified: true)
+        }
+        XCTAssertEqual(dialog.questions.map { $0.settings["SETDESC"] }, ["example.org", "telegram.org"].map { "Enter the PIN of your security key to log in to \($0)." })
+    }
+
+    func testEveryQuestionNamesTheDomain() throws {
+        for (ceremony, purpose) in [(.signIn, "log in to telegram.org"), (.registration, "create a passkey for telegram.org")] as [(PlatformPasskeyClientData.Ceremony, String)] {
+            let request = try XCTUnwrap(PlatformPasskeyClientData(ceremony, relyingParty: "telegram.org", challenge: Data([1])))
+            for text in [.insertKey, .touchKey, .touchChosenKey, .scanFinger, .wrongFinger, .enterPIN] as [LinuxPasskeyText] {
+                XCTAssertTrue(text.english(for: request).hasSuffix(" to \(purpose)."), text.english(for: request))
+            }
+            XCTAssertEqual(LinuxPasskeyText.chooseAccount(name: "Ann").english(for: request), "Log in to telegram.org as Ann?")
+            XCTAssertEqual(LinuxPasskeyText.noPasskey.english(for: request), "This security key has no passkey for telegram.org.")
+        }
+    }
+
+    func testARefusedRequestLeavesTheRunningOneAlone() throws {
+        let key = self.key()
+        key.isTouched = false
+        keys = ["hidraw0": key]
+        var refused = 0
+        onNotice = { [unowned self] notice in
+            guard notice == .touchKey else { return }
+            passkeys.assert(relyingParty: "example.org", challenge: Data([1]), anchor: nil) { refused += $0 == nil ? 1 : 0 }
+            key.isTouched = true
+        }
+        try check(signIn(), key.passkeys[0], isVerified: false)
+        XCTAssertEqual(refused, 1)
+        XCTAssertEqual(notices, [.touchKey, nil])
+    }
+
+    func testPrintsNothingOfThePINAndTheToken() throws {
+        let key = self.key(pin: "73915204")
+        keys = ["hidraw0": key]
+        dialog.steps = [.type("73915205"), .type("73915204"), .missing]
+        let printed = try output {
+            print("printed")
+            try check(signIn(), key.passkeys[0], isVerified: true)
+            XCTAssertNil(signIn())
+        }
+        XCTAssertTrue(printed.contains("printed"))
+        let text = printed + dialog.questions.map { "\($0)" }.joined() + notices.map { "\(String(describing: $0)) \($0?.english(for: requests[0]) ?? "")" }.joined()
+        for secret in ["73915205", "73915204"].map({ [UInt8]($0.utf8) }) + [key.token, Array(SHA256Digest.hash([UInt8]("73915204".utf8)).prefix(16))] {
+            XCTAssertFalse(text.contains(String(decoding: secret, as: UTF8.self)))
+            XCTAssertFalse(text.contains(secret.map(String.init).joined(separator: ", ")))
+            XCTAssertFalse(text.lowercased().contains(SHA256Digest.hexadecimal(secret)))
+        }
+    }
+
+    private func output(of work: () throws -> Void) throws -> String {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), streams = [STDOUT_FILENO, STDERR_FILENO], saved = streams.map { dup($0) }
+        let target = open(file.path, O_WRONLY | O_CREAT | O_CLOEXEC, 0o600)
+        fflush(nil)
+        streams.forEach { dup2(target, $0) }
+        defer {
+            fflush(nil)
+            zip(saved, streams).forEach { dup2($0, $1) }
+            (saved + [target]).forEach { close($0) }
+            try? FileManager.default.removeItem(at: file)
+        }
+        try work()
+        fflush(nil)
+        return String(decoding: try Data(contentsOf: file), as: UTF8.self)
     }
 
     func testRegistrationHoldsThePublicKeyWithoutAnAttestation() throws {
@@ -207,7 +313,7 @@ final class LinuxPasskeysTests: XCTestCase {
         XCTAssertNil(signIn())
         strict.alterAnswer = { command, answer in command == 2 ? [0x37] : answer }
         XCTAssertNil(signIn())
-        XCTAssertEqual(notices.compactMap { $0 }.filter { $0 != .touchKey }, [.noPINProgram, .noPasskey(relyingParty: "telegram.org"), .keyFull, .pinMissing, .pinExpired])
+        XCTAssertEqual(notices.compactMap { $0 }.filter { $0 != .touchKey }, [.noPINProgram, .noPasskey, .keyFull, .pinMissing, .pinExpired])
     }
 
     func testFindsProtectedPasskeysOnlyWithVerification() throws {
@@ -252,11 +358,11 @@ final class LinuxPasskeysTests: XCTestCase {
     }
 
     func testLetsThePersonChooseTheAccount() throws {
-        let key = self.key(pin: "1234", [passkey("Ann", userID: "2:1"), passkey("Bob", userID: "2:2"), passkey("Eve\n\u{7}", userID: "2:3")])
+        let key = self.key(pin: "1234", [passkey("Ann", userID: "2:1"), passkey("Bob", userID: "2:2"), passkey("Eve\n\u{7}\u{2028}\u{202e}\u{2066}\u{200b}<b>", userID: "2:3")])
         keys = ["hidraw0": key]
         dialog.steps = [.type("1234"), .decline, .accept]
         try check(signIn(), key.passkeys[1], isVerified: true)
-        XCTAssertEqual(dialog.questions.dropFirst().map { $0.settings["SETDESC"] }, ["Log in as Eve?", "Log in as Bob?"])
+        XCTAssertEqual(dialog.questions.dropFirst().map { $0.settings["SETDESC"] }, ["Log in to telegram.org as Eve\u{2039}b>?", "Log in to telegram.org as Bob?"])
         XCTAssertEqual(dialog.questions.last?.settings["SETNOTOK"], "Other account")
         dialog.steps = [.type("1234"), .decline, .cancel]
         XCTAssertNil(signIn())

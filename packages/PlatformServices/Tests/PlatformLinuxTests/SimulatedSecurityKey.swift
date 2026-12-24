@@ -39,7 +39,7 @@ final class SimulatedSecurityKey: SecurityKeyConnection {
     private var received: [(command: UInt8, parameters: CBORValue)] = []
     private var cancelled = 0
     private var agreement = SimulatedSecurityKey.firstAgreement
-    private var token: [UInt8] = []
+    private(set) var token: [UInt8] = []
     private var wrongPINs = 0
     private var remaining: [Passkey] = []
     private var lastHash: [UInt8] = []

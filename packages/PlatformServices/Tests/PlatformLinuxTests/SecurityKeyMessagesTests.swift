@@ -141,4 +141,13 @@ final class SecurityKeyMessagesTests: XCTestCase {
         XCTAssertNil(SecurityKeySignature(nil))
         XCTAssertNil(SecurityKeySignature("0"))
     }
+
+    func testAnswersAndTokensDontDescribeTheirSecrets() {
+        let secret = WipedBytes([241, 242]), dialog = SecurityKeyReply.accepted(secret), token = SecurityKeyToken(version: 2, secret: secret)
+        for value in [dialog, token, SecurityKeyFailure.status(0x31)] as [Any] {
+            var text = "\(value) \(String(reflecting: value)) "
+            dump(value, to: &text)
+            XCTAssertFalse(text.contains("241"), text)
+        }
+    }
 }

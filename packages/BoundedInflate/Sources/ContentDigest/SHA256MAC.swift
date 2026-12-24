@@ -1,4 +1,4 @@
-public struct SHA256MAC {
+public struct SHA256MAC: SecretHolder {
     private static let blockLength = 64
 
     private var inner = SHA256Digest()

@@ -27,18 +27,23 @@ final class SecurityKeyCeremony {
     private static let sensorTries = 3
     private static let publicKeyES256: CBORValue = ["alg": -7, "type": "public-key"]
 
+    private let clientData: PlatformPasskeyClientData
+    private let clientDataHash: [UInt8]
     private let devices: SecurityKeyDevices
     private let dialog: SecurityKeyDialog
     private let limits: Limits
     private let parentWindow: String?
-    private let text: (LinuxPasskeyText) -> String
-    private let show: (LinuxPasskeyText) -> Void
+    private let text: (LinuxPasskeyText, PlatformPasskeyClientData) -> String
+    private let show: (LinuxPasskeyText, PlatformPasskeyClientData) -> Void
     private let end: TimeInterval
     private let lock = NSLock()
     private var isCancelled = false
     private var shown: LinuxPasskeyText?
 
-    init(devices: SecurityKeyDevices, dialog: SecurityKeyDialog, limits: Limits, parentWindow: String?, text: @escaping (LinuxPasskeyText) -> String, show: @escaping (LinuxPasskeyText) -> Void) {
+    init(_ clientData: PlatformPasskeyClientData, devices: SecurityKeyDevices, dialog: SecurityKeyDialog, limits: Limits, parentWindow: String?,
+         text: @escaping (LinuxPasskeyText, PlatformPasskeyClientData) -> String, show: @escaping (LinuxPasskeyText, PlatformPasskeyClientData) -> Void) {
+        self.clientData = clientData
+        clientDataHash = SHA256Digest.hash([UInt8](clientData.json))
         self.devices = devices
         self.dialog = dialog
         self.limits = limits
@@ -52,37 +57,35 @@ final class SecurityKeyCeremony {
         lock.withLock { isCancelled = true }
     }
 
-    func signIn(_ clientData: PlatformPasskeyClientData) throws -> PlatformPasskeyAssertion {
-        let relyingParty = clientData.relyingParty, hash = SHA256Digest.hash([UInt8](clientData.json))
-        return try withKey { key in
-            let request: [CBORValue: CBORValue] = [1: .text(relyingParty), 2: .bytes(hash)]
-            var answers = [try perform(.getAssertion, request, options: [:], firstField: 5, permission: 2, relyingParty, hash, on: key)]
+    func signIn() throws -> PlatformPasskeyAssertion {
+        try withKey { key in
+            let request: [CBORValue: CBORValue] = [1: .text(clientData.relyingParty), 2: .bytes(clientDataHash)]
+            var answers = [try perform(.getAssertion, request, options: [:], firstField: 5, permission: 2, on: key)]
             let count = Int(clamping: answers[0][5]?.number ?? 1)
             while answers.count < min(count, Self.maximumAccounts) {
                 answers.append(try perform(.getNextAssertion, on: key.channel))
             }
-            let assertions = try answers.map { try assertion($0, clientData) }
+            let assertions = try answers.map(assertion)
             return assertions[try chooseAccount(answers.map { Self.shortened($0[4]?["name"]?.string ?? "") })]
         }
     }
 
-    func register(_ request: PlatformPasskeyRegistrationRequest, _ clientData: PlatformPasskeyClientData) throws -> PlatformPasskeyRegistration {
-        let relyingParty = clientData.relyingParty, hash = SHA256Digest.hash([UInt8](clientData.json))
-        let name = CBORValue.text(Self.shortened(request.userName))
+    func register(userID: Data, name: String) throws -> PlatformPasskeyRegistration {
+        let relyingParty = clientData.relyingParty, name = CBORValue.text(Self.shortened(name))
         return try withKey { key in
             let answer = try perform(.makeCredential, [
-                1: .bytes(hash),
+                1: .bytes(clientDataHash),
                 2: ["id": .text(relyingParty), "name": .text(relyingParty)],
-                3: ["id": .bytes([UInt8](request.userID)), "name": name, "displayName": name],
+                3: ["id": .bytes([UInt8](userID)), "name": name, "displayName": name],
                 4: .list([Self.publicKeyES256]),
-            ], options: ["rk": true], firstField: 7, permission: 1, relyingParty, hash, on: key)
+            ], options: ["rk": true], firstField: 7, permission: 1, on: key)
             guard let data = SecurityKeyAuthenticatorData(answer[2], relyingParty: relyingParty), let credentialID = data.newCredentialID else { throw SecurityKeyFailure.malformed }
             let attestation: CBORValue = ["fmt": "none", "attStmt": [:], "authData": .bytes(data.bytes)]
             return PlatformPasskeyRegistration(credentialID: Data(credentialID), clientDataJSON: clientData.json, attestation: Data(attestation.encoded))
         }
     }
 
-    private func assertion(_ answer: CBORValue, _ clientData: PlatformPasskeyClientData) throws -> PlatformPasskeyAssertion {
+    private func assertion(_ answer: CBORValue) throws -> PlatformPasskeyAssertion {
         guard let data = SecurityKeyAuthenticatorData(answer[2], relyingParty: clientData.relyingParty),
               let credentialID = answer[1]?["id"]?.data, let signature = SecurityKeySignature(answer[3]), let userID = answer[4]?["id"]?.data,
               !credentialID.isEmpty, (1 ... 64).contains(userID.count) else { throw SecurityKeyFailure.malformed }
@@ -92,7 +95,7 @@ final class SecurityKeyCeremony {
     private func chooseAccount(_ names: [String]) throws -> Int {
         guard names.count > 1, !names.contains("") else { return 0 }
         for (index, name) in names.enumerated() {
-            let settings = question(.chooseAccount(name: name), ["SETOK": .logIn, "SETNOTOK": .otherAccount])
+            let settings = question(.chooseAccount(name: name.replacingOccurrences(of: "<", with: "\u{2039}")), ["SETOK": .logIn, "SETNOTOK": .otherAccount])
             if case .accepted = try ask("CONFIRM", settings) { return index }
         }
         throw SecurityKeyFailure.cancelled
@@ -108,7 +111,7 @@ final class SecurityKeyCeremony {
     }
 
     private func question(_ description: LinuxPasskeyText, _ texts: [String: LinuxPasskeyText]) -> [String: String] {
-        var settings = texts.merging(["SETTITLE": .title, "SETDESC": description]) { $1 }.mapValues(text)
+        var settings = texts.merging(["SETTITLE": .title, "SETDESC": description]) { $1 }.mapValues { text($0, clientData) }
         if let window = parentWindow, window.hasPrefix("x11:"), let number = UInt32(window.dropFirst(4), radix: 16) { settings["OPTION"] = "parent-wid=\(number)" }
         return settings
     }
@@ -121,7 +124,7 @@ final class SecurityKeyCeremony {
     private func notify(_ notice: LinuxPasskeyText) {
         guard shown != notice else { return }
         shown = notice
-        show(notice)
+        show(notice, clientData)
     }
 
     private func nextLimit() -> TimeInterval { min(PlatformClock.now + limits.step, end) }
@@ -263,8 +266,7 @@ extension SecurityKeyCeremony {
         }
     }
 
-    private func perform(_ command: SecurityKeyCommand, _ request: [CBORValue: CBORValue], options: [CBORValue: CBORValue], firstField: Int64, permission: UInt64,
-                         _ relyingParty: String, _ hash: [UInt8], on key: Key) throws -> CBORValue {
+    private func perform(_ command: SecurityKeyCommand, _ request: [CBORValue: CBORValue], options: [CBORValue: CBORValue], firstField: Int64, permission: UInt64, on key: Key) throws -> CBORValue {
         let settings = key.info.options
         var methods: [Verification] = settings["uv"] == true ? [settings["pinUvAuthToken"] == true ? .sensorToken : .sensor] : []
         if settings["clientPin"] == true { methods.append(.pin) }
@@ -275,8 +277,8 @@ extension SecurityKeyCeremony {
             do {
                 if method == .sensor { options["uv"] = true }
                 if method == .sensorToken || method == .pin {
-                    let token = try method == .pin ? tokenByPIN(permission, relyingParty, on: key) : tokenBySensor(permission, relyingParty, on: key)
-                    request[CBORValue(integerLiteral: firstField + 1)] = .bytes(token.authenticate(hash))
+                    let token = try method == .pin ? tokenByPIN(permission, on: key) : tokenBySensor(permission, on: key)
+                    request[CBORValue(integerLiteral: firstField + 1)] = .bytes(token.authenticate(clientDataHash))
                     request[CBORValue(integerLiteral: firstField + 2)] = .unsigned(token.version)
                 }
                 if command == .makeCredential, method != .touch, key.info.extensions.contains("credProtect") { request[6] = ["credProtect": 2] }
@@ -292,10 +294,10 @@ extension SecurityKeyCeremony {
         return cipher
     }
 
-    private func tokenBySensor(_ permission: UInt64, _ relyingParty: String, on key: Key) throws -> SecurityKeyToken {
+    private func tokenBySensor(_ permission: UInt64, on key: Key) throws -> SecurityKeyToken {
         for attempt in 0 ..< Self.sensorTries {
             let cipher = try self.cipher(for: key)
-            let request: [CBORValue: CBORValue] = [1: .unsigned(cipher.version), 2: 6, 3: cipher.platformKey, 9: .unsigned(permission), 10: .text(relyingParty)]
+            let request: [CBORValue: CBORValue] = [1: .unsigned(cipher.version), 2: 6, 3: cipher.platformKey, 9: .unsigned(permission), 10: .text(clientData.relyingParty)]
             do {
                 guard let token = cipher.token(try perform(.clientPIN, request, on: key.channel, waiting: attempt == 0 ? .scanFinger : .wrongFinger)[2]) else { throw SecurityKeyFailure.malformed }
                 return token
@@ -304,7 +306,7 @@ extension SecurityKeyCeremony {
         throw SecurityKeyFailure.status(0x3c)
     }
 
-    private func tokenByPIN(_ permission: UInt64, _ relyingParty: String, on key: Key) throws -> SecurityKeyToken {
+    private func tokenByPIN(_ permission: UInt64, on key: Key) throws -> SecurityKeyToken {
         var problem: LinuxPasskeyText?
         while true {
             let state = try perform(.clientPIN, [1: .unsigned(key.info.pinProtocol), 2: 1], on: key.channel)
@@ -312,13 +314,13 @@ extension SecurityKeyCeremony {
             guard triesLeft > 0 else { throw SecurityKeyFailure.status(0x32) }
             guard state[4]?.isTrue != true else { throw SecurityKeyFailure.status(0x34) }
             if problem != nil { problem = .wrongPIN(triesLeft: Int(clamping: triesLeft)) }
-            let pin = try askPIN(relyingParty, minimum: key.info.minimumPIN, problem)
+            let pin = try askPIN(minimum: key.info.minimumPIN, problem)
             let cipher = try self.cipher(for: key), hash = WipedBytes(Array(WipedBytes(hashOf: pin).bytes.prefix(16)))
             var request: [CBORValue: CBORValue] = [1: .unsigned(cipher.version), 2: 5, 3: cipher.platformKey, 6: .bytes(cipher.encrypt(hash.bytes))]
             if key.info.options["pinUvAuthToken"] == true {
                 request[2] = 9
                 request[9] = .unsigned(permission)
-                request[10] = .text(relyingParty)
+                request[10] = .text(clientData.relyingParty)
             }
             do {
                 guard let token = cipher.token(try perform(.clientPIN, request, on: key.channel)[2]) else { throw SecurityKeyFailure.malformed }
@@ -329,11 +331,11 @@ extension SecurityKeyCeremony {
         }
     }
 
-    private func askPIN(_ relyingParty: String, minimum: Int, _ problem: LinuxPasskeyText?) throws -> WipedBytes {
+    private func askPIN(minimum: Int, _ problem: LinuxPasskeyText?) throws -> WipedBytes {
         var problem = problem
         while true {
-            var settings = question(.enterPIN(relyingParty: relyingParty), ["SETPROMPT": .pinLabel])
-            settings["SETERROR"] = problem.map(text)
+            var settings = question(.enterPIN, ["SETPROMPT": .pinLabel])
+            settings["SETERROR"] = problem.map { text($0, clientData) }
             guard case let .accepted(answer) = try ask("GETPIN", settings) else { throw SecurityKeyFailure.cancelled }
             let isPlain = answer.bytes.allSatisfy { $0 < 0x80 }
             let pin = isPlain ? answer : WipedBytes([UInt8](String(decoding: answer.bytes, as: UTF8.self).precomposedStringWithCanonicalMapping.utf8))

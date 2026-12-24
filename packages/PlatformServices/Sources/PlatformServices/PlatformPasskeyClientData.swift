@@ -1,16 +1,24 @@
 import Foundation
 
+public enum PlatformPasskeyDomains {
+    public static let telegram: Set<String> = ["telegram.org"]
+}
+
 public struct PlatformPasskeyClientData: Equatable, Sendable {
     public enum Ceremony: String, Sendable {
         case signIn = "webauthn.get"
         case registration = "webauthn.create"
     }
 
+    public static let maximumChallenge = 1024
+
+    public let ceremony: Ceremony
     public let relyingParty: String
     public let json: Data
 
     public init?(_ ceremony: Ceremony, relyingParty: String, challenge: Data) {
-        guard Self.isHostName(relyingParty), !challenge.isEmpty else { return nil }
+        guard Self.isHostName(relyingParty), (1 ... Self.maximumChallenge).contains(challenge.count) else { return nil }
+        self.ceremony = ceremony
         self.relyingParty = relyingParty
         let encoded = challenge.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         json = Data("{\"type\":\"\(ceremony.rawValue)\",\"challenge\":\"\(encoded)\",\"origin\":\"https://\(relyingParty)\",\"crossOrigin\":false}".utf8)

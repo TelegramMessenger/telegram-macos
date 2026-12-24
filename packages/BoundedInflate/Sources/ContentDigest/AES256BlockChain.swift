@@ -1,4 +1,4 @@
-public final class AES256BlockChain {
+public final class AES256BlockChain: SecretHolder {
     private static let rounds = 14
 
     private let encryption: AES256
