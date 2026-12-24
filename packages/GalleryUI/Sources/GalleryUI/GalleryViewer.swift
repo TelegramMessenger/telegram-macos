@@ -195,6 +195,7 @@ fileprivate struct GalleryHistoryUpdate {
     var bounds: (earlierId: MessageIndex?, laterId: MessageIndex?)? = nil
     var anchor: MessageIndex? = nil
     var window: (lower: MessageIndex, upper: MessageIndex)? = nil
+    var pages: [AnyHashable]? = nil
     var transition: ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem>
 }
 
@@ -202,6 +203,7 @@ private final class GalleryHistoryState {
     let history = Atomic(value: GalleryHistory<ChatHistoryEntry, MessageIndex>(
         index: { $0.index }, isContinuation: { $0.message.map { isExpandedSharedMediaMessageId($0.id) } ?? false }))
     let current = Atomic<[ChatHistoryEntry]>(value: [])
+    let singlePages = Atomic<[AnyHashable]>(value: [])
     let currentIndex = Atomic<Int?>(value: nil)
     let selectedMessageIndex = Atomic<MessageIndex?>(value: nil)
     let selectedStableId = Atomic<UInt32?>(value: nil)
@@ -413,10 +415,8 @@ public class GalleryViewer {
         self.init(context: context, delegate, contentInteractions, type: .history, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
         let size = pagerSize
-        loadInitialMedia(at: firstIndex) {
-            instantMedias.compactMap { media in
-                GalleryMediaRoute.instantPage.item(for: media.media, entry: .instantMedia(media, parent), context: context, size: size).map { (media.index, $0) }
-            }
+        loadInitialMedia(at: firstIndex, of: instantMedias) { media in
+            GalleryMediaRoute.instantPage.item(for: media.media, entry: .instantMedia(media, parent), context: context, size: size)
         }
         observeMediaSelection()
     }
@@ -425,19 +425,18 @@ public class GalleryViewer {
         self.init(context: context, delegate, contentInteractions, type: .history, reversed: false, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
         let size = pagerSize
-        loadInitialMedia(at: firstIndex) {
-            media.enumerated().compactMap { index, media in
-                GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size).map { (index, $0) }
-            }
+        loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
+            GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size)
         }
         observeMediaSelection(finishesFeedSession: true)
     }
 
-    private func loadInitialMedia(at index: Int, items: @escaping () -> [(Int, MGalleryItem)]) {
+    private func loadInitialMedia<Source>(at index: Int, of sources: [Source], item: @escaping (Source) -> MGalleryItem?) {
         ready.set(.single(true) |> map { [weak self] _ in
             guard let self else { return false }
-            _ = self.pager.merge(with: (deleted: [], inserted: items(), updated: []))
-            self.pager.set(index: index, animated: false)
+            let opening = galleryOpening(at: index, of: sources, page: item)
+            _ = self.pager.merge(with: (deleted: [], inserted: opening.pages, updated: []))
+            self.pager.set(index: opening.selected, animated: false)
             self.controls.update(self.pager.selectedItem)
             return true
         })
@@ -473,7 +472,7 @@ public class GalleryViewer {
         }
 
         let updatesSignal = combineLatest(request.get() |> distinctUntilChanged, translate |> distinctUntilChanged) |> mapToSignal { index, translate in
-            Self.historyUpdateSignal(context: context, message: message, type: type, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, pagerSize: pagerSize, index: index, translate: translate)
+            Self.historyUpdateSignal(context: context, message: message, type: type, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, pagerSize: pagerSize, index: index, translate: translate, singlePages: state.singlePages)
         } |> deliverOnMainQueue
         self.disposable.set((updatesSignal |> map { [weak self] update in
             self?.applyHistoryUpdate(update, message: message, context: context, pagerSize: pagerSize, reversed: reversed, state: state, loadMore: loadMore)
@@ -516,7 +515,7 @@ public class GalleryViewer {
         context: any AccountContextProtocol, message: Message, type: GalleryAppearType,
         chatMode: ChatMode?, chatLocation: ChatLocation?,
         contextHolder: Atomic<ChatLocationContextHolder?>, pagerSize: NSSize,
-        index: MessageIndex, translate: ChatLiveTranslateContext.State?
+        index: MessageIndex, translate: ChatLiveTranslateContext.State?, singlePages: Atomic<[AnyHashable]>
     ) -> Signal<GalleryHistoryUpdate, NoError> {
         let tags: HistoryViewInputTag?
         if case let .directory(filter) = type { tags = .tag(filter) } else { tags = tagsForMessage(message).map(HistoryViewInputTag.tag) }
@@ -560,19 +559,21 @@ public class GalleryViewer {
                 ? .single(message)
                 : context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map { $0?._asMessage() }
             return messageSignal |> map { message -> GalleryHistoryUpdate in
-                guard let message else {
-                    return GalleryHistoryUpdate(entries: [], transition: { _ in (deleted: [0], inserted: [], updated: []) })
-                }
-                let entries = expandRichMediaEntries([gallerySingleEntry(message)])
-                var inserted = entries.enumerated().map { ($0, itemFor(entry: $1, context: context, pagerSize: pagerSize)) }
-                if entries.count == 1, let webpage = message.anyMedia as? TelegramMediaWebpage {
-                    for (index, media) in GalleryHooks.shared.instantPageMedias(webpage).enumerated().dropFirst() {
-                        if let item = GalleryMediaRoute.instantPageContinuation.item(for: media.media, entry: .instantMedia(media, message), context: context, size: pagerSize) {
-                            inserted.append((index, item))
-                        }
+                let entries = message.map { expandRichMediaEntries([gallerySingleEntry($0)]) } ?? []
+                var pages = entries.map { itemFor(entry: $0, context: context, pagerSize: pagerSize) }
+                if entries.count == 1, let message, let webpage = message.anyMedia as? TelegramMediaWebpage {
+                    let medias = GalleryHooks.shared.instantPageMedias(webpage).dropFirst()
+                    pages += zip(medias, galleryPictureIDs(medias.map(\.media.id))).compactMap { media, id in
+                        var media = media
+                        media.pageId = id
+                        return GalleryMediaRoute.instantPageContinuation.item(for: media.media, entry: .instantMedia(media, message), context: context, size: pagerSize)
                     }
                 }
-                return GalleryHistoryUpdate(entries: entries, transition: { _ in (deleted: [], inserted: inserted, updated: []) })
+                let ids = pages.map(\.stableId)
+                return GalleryHistoryUpdate(entries: entries, pages: entries.count == 1 ? ids : nil, transition: { _ in
+                    let changes = galleryPageChanges(from: singlePages.swap(ids), to: pages, id: \.stableId)
+                    return (changes.deleted, changes.inserted, [])
+                })
             } |> deliverOnMainQueue
         case .history, .directory:
             return historyViewSignal |> mapToSignal { view, _, _ in
@@ -647,12 +648,13 @@ public class GalleryViewer {
             _ = state.selectedMessageIndex.swap(new[resolvedIndex].message.flatMap { MessageIndex($0) })
             _ = state.selectedStableId.swap(new[resolvedIndex].message?.stableId)
         }
+        let shown = pager.selectedItem.map { (id: $0.stableId, index: pager.currentIndex) }
         _ = state.restoringSelection.swap(true)
         let isEmpty = pager.merge(with: transition)
         _ = state.restoringSelection.swap(false)
         if isEmpty {
             close()
-        } else if let newIndex = nextIndex {
+        } else if let newIndex = update.pages.flatMap({ galleryPageIndex(showing: shown, in: reversed ? $0.reversed() : $0) }) ?? nextIndex {
             _ = state.restoringSelection.swap(true)
             pager.selectedIndex.set(newIndex)
             pager.set(index: newIndex, animated: false)
@@ -1247,6 +1249,6 @@ public func showGalleryMedia(context: any AccountContextProtocol, medias: [Media
         GalleryViewer(context: context, media: medias, firstIndex: firstIndex, firstStableId: firstStableId, parent: parent, delegate, contentInteractions)
     }
     if let gallery, let onViewingEnd {
-        gallery.feedViewingSession = (firstIndex, ProcessInfo.processInfo.systemUptime, onViewingEnd)
+        gallery.feedViewingSession = (gallery.pager.currentIndex, ProcessInfo.processInfo.systemUptime, onViewingEnd)
     }
 }
