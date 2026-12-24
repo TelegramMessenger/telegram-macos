@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]),
+        .library(name: "PlatformDocumentMac", targets: ["PlatformDocumentMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
         .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
@@ -29,6 +30,8 @@ let package = Package(
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
+        .target(name: "PlatformDocumentMac", linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit")]),
+        .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(name: "PlatformModelMac", linkerSettings: [.linkedFramework("SceneKit")]),
         .testTarget(name: "PlatformModelMacTests", dependencies: ["PlatformModelMac"]),
         .target(

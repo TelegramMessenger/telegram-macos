@@ -48,6 +48,17 @@ final class ClientRouteTests: XCTestCase {
         ])
     }
 
+    func testLinksNameAProfileOrAUser() {
+        let user = ClientRoute.Target.peer(PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2)))
+        check([
+            ("https://t.me/mira?profile", .chat(.name("mira"), message: nil, action: .profile)),
+            ("tg://resolve?domain=mira&profile", .chat(.name("mira"), message: nil, action: .profile)),
+            ("https://t.me/@id2", .chat(user, message: nil)),
+            ("https://t.me/@id0", .rejected),
+            ("https://t.me/@idmira", .rejected),
+        ])
+    }
+
     func testShareLinksKeepTheAddressAndTheText() {
         for link in ["https://t.me/share/url?url=https%3A%2F%2Fexample.org%2Fa&text=Read+this", "tg://msg_url?url=https%3A%2F%2Fexample.org%2Fa&text=Read+this"] { check([(link, .share("https://example.org/a\nRead this"))]) }
         check([

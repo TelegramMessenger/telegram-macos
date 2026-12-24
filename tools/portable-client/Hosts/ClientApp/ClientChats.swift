@@ -130,6 +130,8 @@ final class ClientChats {
 
     func back() { go { $0.back() } }
 
+    func toggle(_ peerId: PeerId) { places.current == .forum(peerId) ? back() : enter(.forum(peerId)) }
+
     func leave(_ peerId: PeerId) {
         if places.current == .forum(peerId) { back() }
     }
@@ -201,7 +203,7 @@ final class ClientChats {
         guard place == places.current else { return }
         switch content {
         case let .chats(view): if place == .archive, view.entries.isEmpty { return back() }
-        case let .topics(forum): if let peer = forum.peer, !ClientTopics.isListed(peer, nil) { return back() }
+        case let .topics(forum): if let peer = forum.peer, ClientTopics.view(peer, nil) == .none { return back() }
         }
         if filled != place { (filled, isRestoring) = (place, true) }
         latest = content

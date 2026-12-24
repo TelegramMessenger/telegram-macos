@@ -6,6 +6,7 @@ public enum DocumentLimits {
     public static let maximumTextUnits = 1024 * 1024
     public static let maximumRuns = 16 * 1024
     public static let maximumPixelBytes = 256 * 1024 * 1024
+    public static let maximumVectorPixels = 16 * 1024 * 1024
     public static let maximumObservations = 4096
     public static let maximumSubjectSide = 4096
     public static let maximumColorSpaceBytes = 1024 * 1024

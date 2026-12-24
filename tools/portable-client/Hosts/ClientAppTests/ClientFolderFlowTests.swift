@@ -51,7 +51,7 @@ final class ClientFolderFlowTests: XCTestCase {
         let sample = try start()
         XCTAssertEqual(sample.texts("folder.2").last, "3")
         XCTAssertEqual(sample.texts("folder.3").last, "1")
-        XCTAssertEqual(sample.texts("folder.4").last, "3")
+        XCTAssertEqual(sample.texts("folder.4").last, "5")
         try sample.tap("folder.2")
         try sample.settle("the chats of the folder") { sample.chats.count == 3 }
         XCTAssertEqual(sample.chats.first, tomas)
@@ -60,10 +60,10 @@ final class ClientFolderFlowTests: XCTestCase {
         try sample.tap("Mark As Read")
         try sample.settle("a smaller count") { sample.texts("folder.2").last == "2" }
         try sample.tap("folder.4")
-        try sample.settle("only unread chats") { Set(sample.chats) == [self.tomas, self.forum] }
+        try sample.settle("only unread chats") { Set(sample.chats) == [self.tomas, self.forum, ClientSample.tabbed.id, ClientSample.merged.id] }
         try sample.tap("chat-\(forum.toInt64())", button: 1)
         try sample.tap("Mark As Read")
-        try sample.settle("the forum left") { sample.chats == [self.tomas] }
+        try sample.settle("the forum left") { Set(sample.chats) == [self.tomas, ClientSample.tabbed.id, ClientSample.merged.id] }
         XCTAssertEqual([topic(sample, 3), topic(sample, 4)].map { $0?.incomingUnreadCount }, [0, 0])
         try sample.tap("folder.0")
         try sample.settle("all chats") { sample.chats.count > 10 }
