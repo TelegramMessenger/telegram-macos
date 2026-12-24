@@ -1,4 +1,4 @@
-@testable import MediaRecorder
+@testable import VoiceRecording
 import XCTest
 
 final class LinearPCM16ResamplerTests: XCTestCase {

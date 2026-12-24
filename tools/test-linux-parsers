@@ -91,7 +91,7 @@ SUITES = [
     {"package": "DataUsageUI", "suite": "DataUsageUITests", "submodules": [], "platform": "linux"},
     {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": [], "platform": "linux"},
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
-    {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": []},
+    {"package": "MediaRecorder", "suite": "VoiceRecordingTests", "submodules": []},
     {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},

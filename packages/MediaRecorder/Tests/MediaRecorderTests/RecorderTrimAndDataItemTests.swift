@@ -1,8 +1,8 @@
 import Foundation
 import OpusBinding
-import SwiftSignalKit
-import OnDeviceSpeech
+import PlatformServices
 @testable import MediaRecorder
+@testable import VoiceRecording
 import XCTest
 
 final class RecorderTrimAndDataItemTests: XCTestCase {
@@ -24,7 +24,7 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
 
     private func encodedSource(seconds: Double) throws -> String {
         let path = self.temporaryPath("trim-source")
-        let item = DataItem(path: path)
+        let item = DataItem(VoiceFile(path: path))
         let writer = TGOggOpusWriter()
         XCTAssertTrue(writer.begin(with: item))
         var frame = [UInt8](repeating: 0, count: 1920)
@@ -55,8 +55,8 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         return total
     }
 
-    private func makeContext(_ path: String) -> ManagedAudioRecorderContext {
-        ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: ValuePromise<Float>(0), recordingState: ValuePromise<AudioRecordingState>(.paused(duration: 0)), liveUploading: nil, dataItem: DataItem(path: path))
+    private func makeContext(_ path: String) -> VoiceRecorder {
+        VoiceRecorder(path: path, queue: .main, codec: OpusVoiceCodec(), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
     }
 
     func testFinalCaptureIncludesUnpaddedPCMExactlyOnce() throws {
@@ -137,7 +137,7 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
 
     func testAppendWritesEveryChunkToTheFile() throws {
         let path = self.temporaryPath("data-item")
-        let item = DataItem(path: path)
+        let item = DataItem(VoiceFile(path: path))
         var expected = Data()
         for size in [0, 1, 7, 4096, 65537, 0, 3] {
             let chunk = Data((0 ..< size).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ size) })

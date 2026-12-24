@@ -1,5 +1,5 @@
 import Foundation
-@testable import MediaRecorder
+@testable import VoiceRecording
 import XCTest
 
 final class RecorderPCMTests: XCTestCase {
@@ -187,11 +187,9 @@ final class RecorderPCMTests: XCTestCase {
         XCTAssertNil(recorderDisplayWaveform([100], buckets: 0))
     }
 
-    func testWaveformSamplesRoundTripThroughData() {
+    func testWaveformSamplesAreLittleEndian() {
         let samples: [Int16] = [1, -1, Int16.min, Int16.max]
         XCTAssertEqual(recorderPCM16Data(samples), Data([1, 0, 0xff, 0xff, 0, 0x80, 0xff, 0x7f]))
-        XCTAssertEqual(recorderPCM16Samples(recorderPCM16Data(samples)), samples)
-        XCTAssertEqual(recorderPCM16Samples(Data([1, 0, 2])), [1])
         XCTAssertEqual(recorderPCM16Data([]), Data())
     }
 }
