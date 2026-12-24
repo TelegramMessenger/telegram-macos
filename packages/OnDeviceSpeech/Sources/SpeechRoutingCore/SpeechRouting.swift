@@ -1,5 +1,7 @@
 import Foundation
-import IdentifiedEquatable
+#if os(macOS) && canImport(Strings)
+import Strings
+#endif
 
 public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
@@ -89,7 +91,7 @@ package struct CaptionLanguageSelection {
     }
 }
 
-public struct SpeechRoute: ValueEquatable, Sendable {
+public struct SpeechRoute: Equatable, Sendable {
     package let key: String
     let candidates: [String]
     public let languages: [String]
@@ -108,11 +110,19 @@ public struct SpeechRoute: ValueEquatable, Sendable {
 
     public var modelKey: String { key }
 
+    public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool {
+        lhs.isValueEqual(to: rhs)
+    }
+
     public func isValueEqual(to rhs: SpeechRoute) -> Bool {
         let lhs = self
         return lhs.key == rhs.key && lhs.languages == rhs.languages && lhs.variants == rhs.variants
     }
 }
+
+#if os(macOS) && canImport(Strings)
+extension SpeechRoute: ValueEquatable {}
+#endif
 
 package struct SpeechRouting {
     let groups: [String: [String]]
