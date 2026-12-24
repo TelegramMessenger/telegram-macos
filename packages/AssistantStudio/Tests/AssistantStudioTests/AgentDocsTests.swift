@@ -97,11 +97,11 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertNil(LoomScreenExamples.decode(try LoomScreenExamples.encode(broken)))
 
         XCTAssertGreaterThan(Self.checkoutExamples.screenCount, 300)
-        for query in [".counter()", "glass(", "navigate.chat", "transition(\"softGrow", "EmptyState", "SettingsScreen", "on appear"] {
+        for query in [".counter()", "padding(", "navigate.chat", "transition(\"softGrow", "EmptyState", "SettingsScreen", "on appear"] {
             let result = Self.checkoutExamples.search(query)
             XCTAssertFalse(result.examples.isEmpty, query)
         }
-        XCTAssertTrue(Self.checkoutExamples.search("SettingsPage").suggestions.contains("SettingsScreen"))
+        XCTAssertTrue(Self.checkoutExamples.search("SettingsScreens").suggestions.contains("SettingsScreen"))
         XCTAssertTrue(JSONSerialization.isValidJSONObject(LoomAgentDocs.examples(".counter()")))
         let total = try Self.checkoutFiles.reduce(0) { $0 + (try LoomScreenExamples.encode($1).count) }
         XCTAssertLessThan(total, 900_000)
@@ -115,7 +115,7 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertTrue(JSONSerialization.isValidJSONObject(card))
         XCTAssertEqual(LoomAgentDocs.component(".Card()")["takesContent"] as? Bool, true)
         XCTAssertEqual(LoomAgentDocs.component("SectionGap")["takesContent"] as? Bool, false)
-        XCTAssertTrue((LoomAgentDocs.component("SettingsPage")["didYouMean"] as? [String])?.contains("SettingsScreen") == true)
+        XCTAssertTrue((LoomAgentDocs.component("SettingsScreens")["didYouMean"] as? [String])?.contains("SettingsScreen") == true)
 
         let open = LoomAgentDocs.api("open a chat")
         XCTAssertEqual((open["functions"] as? [[String: Any]])?.first?["name"] as? String, "navigate.chat")

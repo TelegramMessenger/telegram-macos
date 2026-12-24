@@ -53,7 +53,6 @@ final class StoryCaptionLinkHover {
     }
 
     func move(target: String?, view: LoomView, interactions: TextViewInteractions, value: @escaping (String) -> Any?) {
-        interactions.hoverOnLink(target.flatMap(value).map(LinkHoverValue.entered) ?? .exited)
         guard target != self.target else { return }
         stop()
         self.target = target

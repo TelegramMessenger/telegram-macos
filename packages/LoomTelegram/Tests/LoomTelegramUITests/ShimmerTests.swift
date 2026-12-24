@@ -19,10 +19,6 @@ final class ShimmerTests: WindowTestCase {
         return mountTestView(view, windows: &windows)
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
-    }
-
     private func band(_ view: LoomView, _ id: String) throws -> LoomShimmerBandLayer {
         let l = try layer(view, id)
         if let direct = l.sublayers?.first(where: { $0 is LoomShimmerBandLayer }) as? LoomShimmerBandLayer { return direct }

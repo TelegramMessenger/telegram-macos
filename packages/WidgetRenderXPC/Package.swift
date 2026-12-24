@@ -46,17 +46,15 @@ let package = Package(
             ],
             path: "Sources/WidgetRenderXPC"),
         .target(
-            name: "WidgetRenderNative",
-            path: "Sources/WidgetRenderNative",
-            linkerSettings: [.linkedFramework("Accelerate"), .linkedFramework("IOSurface")]),
-        .target(
             name: "WidgetRenderServer",
             dependencies: [
                 .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "ServiceSandbox", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomAssetServer", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
+                "WidgetRenderContract",
                 "WidgetRenderCore",
                 "WidgetRenderXPC",
                 .product(name: "TwidgetRenderer", package: "twidget"),
@@ -76,7 +74,6 @@ let package = Package(
             name: "WidgetRenderXPCTests",
             dependencies: [
                 "WidgetRenderCore",
-                "WidgetRenderNative",
                 "WidgetRenderXPC",
                 "WidgetRenderServer",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
@@ -101,5 +98,5 @@ let portableOnly = true
 if portableOnly {
     package.dependencies.removeAll { ["PlatformMac", "Loom", "WidgetSandbox", "twidget"].contains($0.name) }
     package.products.removeAll { ["WidgetRenderXPC", "WidgetRenderServer"].contains($0.name) }
-    package.targets.removeAll { ["WidgetRenderXPC", "WidgetRenderNative", "WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+    package.targets.removeAll { ["WidgetRenderXPC", "WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
 }

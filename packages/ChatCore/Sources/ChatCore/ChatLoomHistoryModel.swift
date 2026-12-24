@@ -40,24 +40,6 @@ public struct ChatLoomHistoryStableMap<Value> {
     }
 }
 
-public struct ChatHistoryEmptyOverlay {
-    fileprivate var item: HostedRowItem
-    fileprivate let screen: LoomEmbeddedScreen
-    private let publish: (HostedRowItem) -> Void
-
-    public init<Row: HostedRowItem>(_ item: Row, screen: LoomEmbeddedScreen, update: @escaping (Row) -> Void) {
-        self.item = item
-        self.screen = screen
-        self.publish = { value in if let row = value as? Row { update(row) } }
-    }
-
-    fileprivate func update() { publish(item) }
-}
-
-public protocol ChatHistoryEmptyOverlayItem {
-    func makeEmptyOverlay(frame: NSRect) -> ChatHistoryEmptyOverlay?
-}
-
 public protocol ChatLoomHistorySurface: AnyObject {
     var surfaceView: LoomView { get }
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }
@@ -81,7 +63,6 @@ public protocol ChatLoomHistorySurface: AnyObject {
     var surfaceLayoutGeneration: Int? { get }
     func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool
     func surfaceHistoryDetached()
-    func surfaceUpdateStickInset(_ inset: CGFloat, animated: Bool)
     func surfaceDrawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region?
     func surfaceDrawnFile(atWindow point: NSPoint) -> QuickPreviewTarget?
     func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)?
@@ -103,7 +84,6 @@ public extension ChatLoomHistorySurface {
 
     func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool { false }
     func surfaceHistoryDetached() {}
-    func surfaceUpdateStickInset(_ inset: CGFloat, animated: Bool) {}
     func surfaceDrawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region? { nil }
     func surfaceDrawnFile(atWindow point: NSPoint) -> QuickPreviewTarget? { nil }
     func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? { nil }
@@ -172,12 +152,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public static let defaultViewportFrame = NSRect(x: 0, y: 0, width: 100, height: 100)
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: LoomView?
-    private var hasDirectSurface = false
     private let initialViewportFrame: NSRect
     public var onFrameSize: ((NSSize) -> Void)?
     public var onWindowChange: ((PlatformWindow?) -> Void)?
-    public var mountViewportAccessory: ((LoomSplitSlot, ObjectIdentifier) -> Void)?
-    private let viewportAccessories = NSHashTable<AnyObject>.weakObjects()
     private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
 
@@ -213,7 +190,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private func bindViewport(_ view: LoomView, direct: Bool) {
         mountedViewport = view
-        hasDirectSurface = direct
         Self.viewportOwners.setObject(self, forKey: view)
         view.horizontalScrollClaim = { [weak self] point in
             self?.surface?.surfaceScrollsHorizontally(atWindowPoint: point) == true
@@ -250,38 +226,11 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             isEnabled: { Platform.accessibilityTreeEnabled },
             rows: { [weak self] in self?.accessibilityRowElements() ?? [] },
             supplementaryViews: { [weak self, weak view] in
-                guard let self, let view else { return [] }
-                if !direct {
-                    return view.subviews.filter { $0 !== self.surface?.surfaceView }
-                }
-                return self.mountedViewportAccessories
+                direct ? [] : view?.subviews.filter { $0 !== self?.surface?.surfaceView } ?? []
             }
         )
     }
 
-    public func addViewportAccessory(_ view: LoomView, above anchor: LoomView) {
-        guard let parent = container.superview else { return }
-        viewportAccessories.add(view)
-        Self.viewportOwners.setObject(self, forKey: view)
-        view.setAccessibilityParent(container)
-        view.horizontalScrollClaim = { [weak self] point in
-            self?.surface?.surfaceScrollsHorizontally(atWindowPoint: point) == true
-        }
-        if let mountViewportAccessory {
-            mountViewportAccessory(LoomSplitSlot(view), ObjectIdentifier(anchor))
-        } else {
-            parent.addSubview(view, positioned: .above, relativeTo: anchor)
-        }
-        view.nextResponder = container.nextResponder
-    }
-
-    public var mountedViewportAccessories: [LoomView] {
-        container.superview?.subviews.compactMap { viewportAccessories.contains($0) ? $0 as? LoomView : nil } ?? []
-    }
-
-    public func isViewportAccessory(_ view: PlatformHost) -> Bool {
-        viewportAccessories.contains(view)
-    }
     public weak var surface: ChatLoomHistorySurface? {
         didSet { applyScrollerInsets() }
     }
@@ -340,7 +289,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public var promptRole: ((HostedRowItem) -> ChatHistoryPromptRole)?
     public var liftsSentPrompts = false
 
-    private var emptyPresentation: ChatHistoryEmptyOverlay?
     private var staleRowsLayout: DispatchWorkItem?
     public var hasPendingMeasurement: Bool { staleRowsLayout != nil }
     private var accessibilityProxies: [AnyHashable: ChatLoomHistoryRowNode] = [:]
@@ -358,14 +306,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public private(set) var liveScrolling = false
-    public var emptyItem: HostedRowItem? {
-        didSet {
-            emptyItem?.owner = self
-            if !first {
-                updateEmpties(animated: false)
-            }
-        }
-    }
+    public var onEmpty: ((_ empty: Bool, _ animated: Bool) -> Void)?
     public var emptyChecker: (([HostedRowItem]) -> Bool)?
     public weak var delegate: ChatHistoryGroupResolver?
     public var onScroll: (() -> Void)?
@@ -853,10 +794,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    public func updateStickInset(_ inset: CGFloat, animated: Bool) {
-        surface?.surfaceUpdateStickInset(inset, animated: animated)
-    }
-
     public func scrollUp(offset: CGFloat = 30) {
         positionBridge.inputStep(.keyboard, settleAfter: 0.4)
         clipScroll(to: min(documentOffset.y + offset, clipBounds.maxY))
@@ -979,7 +916,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow)
         }
         if old.width != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
-        updateEmptyFrame()
     }
 
     private func remeasure(_ range: NSRange, oldWidth: CGFloat) {
@@ -1037,70 +973,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func updateEmpties(animated: Bool = false) {
-        guard let emptyItem else { return }
-        let surfaceView = surface?.surfaceView
-        if isEmpty {
-            let previous = emptyPresentation?.item
-            let entering = previous.map { $0.stableId != emptyItem.stableId || type(of: $0) != type(of: emptyItem) } ?? true
-            if entering {
-                emptyPresentation?.screen.view.removeFromSuperview()
-                emptyPresentation = (emptyItem as? ChatHistoryEmptyOverlayItem)?.makeEmptyOverlay(frame: container.bounds)
-            } else {
-                emptyPresentation?.item = emptyItem
-            }
-            guard let emptyView = emptyPresentation?.screen.view else { return }
-            if animated {
-                publishEmptyMotion(entering ? "enter" : "rise", on: emptyView)
-            } else if entering {
-                emptyView.publish("historyMotion", .null)
-            }
-            if emptyView.superview == nil {
-                if hasDirectSurface {
-                    addViewportAccessory(emptyView, above: mountedViewportAccessories.last ?? container)
-                } else {
-                    container.addSubview(emptyView)
-                }
-            }
-            updateEmptyFrame()
-            surfaceView?._change(opacity: 0, animated: animated)
-        } else {
-            if let emptyView = emptyPresentation?.screen.view {
-                emptyPresentation = nil
-                if animated {
-                    publishEmptyMotion("leave", on: emptyView)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) { [weak self, weak emptyView] in
-                        guard let emptyView, emptyView !== self?.emptyPresentation?.screen.view else { return }
-                        emptyView.removeFromSuperview()
-                    }
-                } else {
-                    emptyView.removeFromSuperview()
-                }
-            }
-            surfaceView?._change(opacity: 1, animated: animated)
-        }
-    }
-
-    private func publishEmptyMotion(_ kind: String, on view: LoomView) {
-        view.publish("historyMotion", .record(["kind": .string(kind), "since": .double(PlatformClock.now)]))
-    }
-
-    public func updateEmptyFrame(transition: ContainedViewLayoutTransition = .immediate) {
-        guard let emptyPresentation else { return }
-        let view = emptyPresentation.screen.view
-        var frame = container.bounds
-        if let viewportHeight = container.superview?.frame.height {
-            frame.origin.y = viewportHeight - frame.height
-        }
-        if hasDirectSurface, let parent = container.superview {
-            if view.superview !== parent { addViewportAccessory(view, above: mountedViewportAccessories.last ?? container) }
-            frame = container.convert(frame, to: parent)
-        }
-        transition.updateFrame(view: view, frame: frame)
-        emptyPresentation.update()
-    }
-
-    public func updateEmptyLayout(transition _: ContainedViewLayoutTransition) {
-        emptyPresentation?.update()
+        guard let onEmpty else { return }
+        onEmpty(isEmpty, animated)
+        surface?.surfaceView._change(opacity: isEmpty ? 0 : 1, animated: animated)
     }
 
     @discardableResult public func merge(with transition: ChatHistoryTransition, appearAnimated: Bool = false) -> Bool {
@@ -1233,7 +1108,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             for item in inserted {
                 let index = item.index
                 guard !deleted.contains(index) else { continue }
-                if let current = updated.first(where: { $0.0 == index })?.1, object_getClassName(current) == object_getClassName(item) {
+                if let current = updated.first(where: { $0.0 == index })?.1, type(of: current) == type(of: item) {
                     continue
                 }
                 insertSignal.insert(item.stableId)
@@ -1511,7 +1386,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.positionBridge.visibility(self.container.window != nil)
-            self.updateEmptyFrame()
         }
     }
 

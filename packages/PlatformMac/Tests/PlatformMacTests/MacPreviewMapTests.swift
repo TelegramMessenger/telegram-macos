@@ -5,8 +5,8 @@ import XCTest
 final class MacPreviewMapTests: XCTestCase {
     private let place = PlatformCoordinate(latitude: 25.2, longitude: 55.3)!
 
-    private func makeMap(pitch: Bool = false) throws -> (map: LocationPreviewMap, native: MKMapView) {
-        let map = try XCTUnwrap(MacPlatform.makePlatformServices().makePreviewMap(showsPitchControl: pitch) as? LocationPreviewMap)
+    private func makeMap(pitch: Bool = false, buildings: Bool = true) throws -> (map: LocationPreviewMap, native: MKMapView) {
+        let map = try XCTUnwrap(MacPlatform.makePlatformServices().makePreviewMap(showsPitchControl: pitch, showsBuildings: buildings) as? LocationPreviewMap)
         map.host.frame = CGRect(x: 0, y: 0, width: 380, height: 330)
         return (map, try XCTUnwrap(map.host as? MKMapView))
     }
@@ -23,6 +23,9 @@ final class MacPreviewMapTests: XCTestCase {
     func testThePreviewKeepsItsNativeSetup() throws {
         let (map, native) = try makeMap()
         XCTAssertTrue(native.showsZoomControls && native.showsUserLocation && native.showsBuildings)
+        let plain = MKMapView()
+        plain.showsBuildings = false
+        XCTAssertEqual(try makeMap(buildings: false).native.showsBuildings, plain.showsBuildings)
         XCTAssertTrue(native.delegate === map)
         XCTAssertNil(native.layer?.mask)
         if #available(macOS 11.0, *) {

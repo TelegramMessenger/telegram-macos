@@ -143,8 +143,8 @@ public final class ArticlePreview {
         view.nativesFollowPaintOrder = true
         view.tracksPointerInActiveApp = true
         view.hostedLayerFilter = { $0.style.image.hasPrefix(Self.emojiPrefix) || $0.style.image.hasPrefix(Self.dustPrefix) }
-        view.onHostPrimaryPointer = { [weak self] event, point in self?.route(event, at: point) ?? false }
-        view.onHostScrollWheel = { [weak self] event in self?.scroll(event) ?? false }
+        view.onHostPrimaryPointer = { [weak self] event, point in event.platformEvent.flatMap { self?.route($0, at: point) } ?? false }
+        view.onHostScrollWheel = { [weak self] event in event.platformEvent.flatMap { self?.scroll($0) } ?? false }
         view.horizontalScrollClaim = { [weak self] point in
             guard let self else { return false }
             let local = self.view.convert(point, from: nil)
@@ -155,9 +155,9 @@ public final class ArticlePreview {
             switch change {
             case let .attachment(window):
                 self?.set("thinkingAttached", .bool(window != nil))
-                self?.publishScale(window)
-            case let .backingProperties(window):
-                self?.publishScale(window)
+                self?.publishScale(self?.view.hostWindow)
+            case .backingProperties:
+                self?.publishScale(self?.view.hostWindow)
             }
         }
         screen.onEvent = { [weak self] in self?.perform($0, $1) }
@@ -201,7 +201,7 @@ public final class ArticlePreview {
     }
 
     private func publishPalette(_ theme: InstantPageTheme) {
-        publishScale(view.window)
+        publishScale(view.hostWindow)
         set("foreground", theme.textCategories.paragraph.color.articleColor)
         set("placeholder", theme.codeBlockBackgroundColor.articleColor)
         set("linkInk", theme.linkColor.articleColor)
@@ -228,7 +228,7 @@ private extension ArticlePreview {
         case "copy":
             guard let index = arguments.first?.asInt, let items = current?.layout.items, items.indices.contains(index), case let .codeBlock(block) = items[index] else { return }
             Platform.current.pasteboard.copy(block.textItem.text.string)
-            if let window = view.window { LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window) }
+            if let window = view.hostWindow { LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window) }
         case "select":
             guard arguments.count == 4, let id = arguments[0].asString, let line = arguments[1].asInt, let x = arguments[2].asFiniteDouble else { return }
             if !select(id, line: line, x: x, byWord: arguments[3].isTruthy) { forwardPress() }

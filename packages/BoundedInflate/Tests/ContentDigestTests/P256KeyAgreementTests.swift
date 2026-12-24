@@ -1,0 +1,63 @@
+@testable import ContentDigest
+import XCTest
+
+final class P256KeyAgreementTests: XCTestCase {
+    private let order = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
+    private let prime = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"
+
+    private func bytes(_ text: String) -> [UInt8] {
+        let digits = text.compactMap(\.hexDigitValue)
+        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] * 16 + digits[$0 + 1]) }
+    }
+
+    private func check(_ scalar: String, _ x: String, _ y: String, _ peerX: String, _ peerY: String, _ secret: String, line: UInt = #line) throws {
+        let key = try XCTUnwrap(P256KeyAgreement(scalar: bytes(scalar)), line: line)
+        XCTAssertEqual(key.x, bytes(x), line: line)
+        XCTAssertEqual(key.y, bytes(y), line: line)
+        XCTAssertEqual(key.sharedSecret(x: bytes(peerX), y: bytes(peerY))?.bytes, bytes(secret), line: line)
+    }
+
+    func testAgreesLikeThePublishedExamples() throws {
+        try check("7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534", "ead218590119e8876b29146ff89ca61770c4edbbf97d38ce385ed281d8a6b230", "28af61281fd35e2fa7002523acc85a429cb06ee6648325389f59edfce1405141",
+                  "700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287", "db71e509e3fd9b060ddb20ba5c51dcc5948d46fbf640dfe0441782cab85fa4ac", "46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b")
+        let first = ("c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433", "dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c3772581180", "5271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3")
+        let second = ("c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53", "d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf63", "56fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab")
+        try check(first.0, first.1, first.2, second.1, second.2, "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de")
+        try check(second.0, second.1, second.2, first.1, first.2, "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de")
+    }
+
+    func testHandlesTheEdgesOfTheScalarRange() throws {
+        let one = String(repeating: "0", count: 63) + "1", two = String(repeating: "0", count: 63) + "2"
+        let base = ("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296", "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
+        let double = ("7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978", "07775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1")
+        try check(one, base.0, base.1, double.0, double.1, double.0)
+        try check(two, double.0, double.1, base.0, base.1, double.0)
+        try check(String(order.dropLast()) + "0", base.0, "b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a", double.0, double.1, double.0)
+        try check(String(order.dropLast(2)) + "4f", double.0, "f888aaee24712fc0d6c26539608bcf244582521ac3167dd661fb4862dd878c2e", base.0, base.1, double.0)
+        for scalar in [String(repeating: "0", count: 64), order, String(order.dropLast()) + "2", String(repeating: "f", count: 64), "01", one + "00"] {
+            XCTAssertNil(P256KeyAgreement(scalar: bytes(scalar)), scalar)
+        }
+    }
+
+    func testRefusesPointsOutsideTheCurve() throws {
+        let key = P256KeyAgreement.ephemeral(), peer = P256KeyAgreement.ephemeral(), zero = [UInt8](repeating: 0, count: 32)
+        XCTAssertEqual(key.sharedSecret(x: peer.x, y: peer.y)?.bytes, peer.sharedSecret(x: key.x, y: key.y)?.bytes)
+        let root = bytes("66485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4")
+        XCTAssertNotNil(key.sharedSecret(x: zero, y: root))
+        XCTAssertNil(key.sharedSecret(x: bytes(prime), y: root))
+        XCTAssertNil(key.sharedSecret(x: zero, y: zero))
+        XCTAssertNil(key.sharedSecret(x: peer.y, y: peer.x))
+        XCTAssertNil(key.sharedSecret(x: Array(peer.x.dropLast()), y: peer.y))
+        XCTAssertNil(key.sharedSecret(x: peer.x + [0], y: peer.y))
+        XCTAssertNil(key.sharedSecret(x: [], y: []))
+        for bit in 0 ..< 256 {
+            var y = peer.y
+            y[bit / 8] ^= 1 << UInt8(bit % 8)
+            XCTAssertNil(key.sharedSecret(x: peer.x, y: y))
+        }
+    }
+
+    func testMakesANewKeyEachTime() {
+        XCTAssertEqual(Set((0 ..< 20).map { _ in P256KeyAgreement.ephemeral().x }).count, 20)
+    }
+}

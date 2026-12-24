@@ -35,7 +35,7 @@ Then check it live in the Debug app ([live-reload.md](../tools/live-reload.md), 
 | `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` | Library record with a `name`, `summary`, and `functions`. Each function has a `name`, `kind`, `access`, and `summary`. |
 | `packages/LoomTelegram/Tests/LoomTelegramTests/<Name>FlowTests.swift` | Compiles the real `.loom`, stubs every function, taps by id, and asserts calls and state (copy `FrozenAccountFlowTests`). |
 | `Telegram-Mac/en.lproj/Localizable.strings` | New keys (UTF-16), followed by a `tools/l10n gen` run. |
-| `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` | Only for a new `icon.*` name in `loomNamedImages`, or a new app-wide `ui`/`navigate`/`account` function. |
+| `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` | Only for a new app-wide `navigate`/`account` function. `ui.*` functions are in `packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift`, `icon.*` names in `TelegramLoomImages.swift` next to it. |
 
 ## Skeletons
 

@@ -186,7 +186,7 @@ test "report with premium status preserves the buttons and status text" {
     expectEvent("dismiss", args: [])
 }
 
-test "the fitted share button retains its label and dismissal" {
+test "the share button covers its label over the full height of the strip" {
     set(width: 380, panel: ["kind": "share", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "panelHeight": 40])
     expect(element("share").text == "Share My Contact Info")
     expect(!element("add").exists)
@@ -197,10 +197,19 @@ test "the fitted share button retains its label and dismissal" {
     expect(!element("setPhoto").exists)
     expect(element("dismiss").exists)
     expect(!element("status").exists)
+    expect(element("share").frame.width > 150 && element("share").frame.width < 220)
+    expect(abs(element("share").frame.x * 2 + element("share").frame.width - 380) <= 2)
+    expect(element("share").frame.y == 0 && element("share").frame.height == 40)
     tap("share")
     expectEvent("shareContact", args: [""])
     tap("dismiss")
     expectEvent("dismiss", args: [])
+}
+
+test "the close button takes the clicks around its icon" {
+    set(width: 380, panel: ["kind": "share", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "panelHeight": 36])
+    expect(element("dismiss").frame.x + element("dismiss").frame.width == 380 && element("dismiss").frame.width > 24)
+    expect(element("dismiss").frame.y == 0 && element("dismiss").frame.height == 36)
 }
 
 test "the profile photo button has no dismiss control" {

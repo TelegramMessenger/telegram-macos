@@ -4,7 +4,7 @@ import Foundation
 import XCTest
 import zlib
 import ImageDecodeCore
-import ImageDecodeNative
+import PlatformImageMac
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 
@@ -76,16 +76,6 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         var resources: CGPDFDictionaryRef?
         XCTAssertTrue(CGPDFDictionaryGetDictionary(try XCTUnwrap(document.page(at: 1)?.dictionary), "Resources", &resources))
         let dictionary = try XCTUnwrap(resources)
-        XCTAssertEqual(ImageDecodePDFDictionaryCopyName(dictionary, "Kind") as Data?, Data("Ima ge".utf8))
-        XCTAssertNil(ImageDecodePDFDictionaryCopyName(dictionary, "Count"))
-        XCTAssertNil(ImageDecodePDFDictionaryCopyName(dictionary, "Missing"))
-        var array: CGPDFArrayRef?
-        XCTAssertTrue(CGPDFDictionaryGetArray(dictionary, "Filters", &array))
-        let filters = try XCTUnwrap(array)
-        XCTAssertEqual(ImageDecodePDFArrayCopyName(filters, 0) as Data?, Data("FlateDecode".utf8))
-        XCTAssertEqual(ImageDecodePDFArrayCopyName(filters, 1) as Data?, Data("DCTDecode".utf8))
-        XCTAssertNil(ImageDecodePDFArrayCopyName(filters, 2))
-        XCTAssertNil(ImageDecodePDFArrayCopyName(filters, -1))
         var label: CGPDFStringRef?, empty: CGPDFStringRef?
         XCTAssertTrue(CGPDFDictionaryGetString(dictionary, "Label", &label))
         XCTAssertTrue(CGPDFDictionaryGetString(dictionary, "Empty", &empty))
@@ -160,6 +150,9 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         for filter in ["DCTDecode", "JPXDecode"] {
             XCTAssertThrowsError(try reserve(pagePDF(resources: "<< /Stored 5 0 R >>", extra: [stream(Data([0]), dictionary: "/Filter /\(filter)")])), filter)
         }
+
+        XCTAssertThrowsError(try reserve(pagePDF(resources: "<< /Stored 5 0 R >>", extra: [stream(Data([0]), dictionary: "/Filter 9 0 R")])))
+        XCTAssertNoThrow(try reserve(pagePDF(resources: "<< /Stored 5 0 R >>", extra: [stream(Data([0]), dictionary: "/DecodeParms 9 0 R /Filter /ASCIIHexDecode")])))
 
         let compressed = try compressedPixels(count: 65536)
         let repairedObj = Data("<< /Length 1 /Filter /FlateDecode >>\nstream\n".utf8) + compressed + Data("\nendstream".utf8)

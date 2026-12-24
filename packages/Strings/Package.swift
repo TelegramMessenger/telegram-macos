@@ -32,6 +32,9 @@ let package = Package(
         .library(
             name: "Colors",
             targets: ["Colors"]),
+        .library(
+            name: "PhoneNumbers",
+            targets: ["PhoneNumbers"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -51,7 +54,9 @@ let package = Package(
             dependencies: ["Strings", .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
             path: "Sources/Colors"),
         .target(name: "ColorLiterals"),
+        .target(name: "PhoneNumbers", exclude: ["LICENSE"]),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),
+        .testTarget(name: "PhoneNumbersTests", dependencies: ["PhoneNumbers"]),
         .testTarget(name: "StringsTests", dependencies: ["Strings"]),
     ]
 )

@@ -13,11 +13,7 @@ let speechArchive = speechLibrary + "/telegram_speech.lib"
 #else
 let speechArchive = speechLibrary + "/libtelegram_speech.a"
 #endif
-#if os(macOS)
-let languagesOnly = portableOnly
-#else
-let languagesOnly = !FileManager.default.fileExists(atPath: speechArchive)
-#endif
+let hasLibrary = !portableOnly || FileManager.default.fileExists(atPath: speechArchive)
 let macPackages: [Package.Dependency] = portableOnly ? [] : [
     .package(name: "DocumentXPC", path: "../DocumentXPC"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -40,6 +36,8 @@ let languages: Target = .target(
 let languagesTests: Target = .testTarget(
     name: "TranslationLanguagesTests",
     dependencies: ["TranslationLanguages", .product(name: "PlatformServices", package: "PlatformServices")])
+let routing: Target = .target(name: "SpeechRoutingCore")
+let routingTests: Target = .testTarget(name: "SpeechRoutingCoreTests", dependencies: ["SpeechRoutingCore"])
 
 let package = Package(
     name: "OnDeviceSpeech",
@@ -54,21 +52,27 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Strings", path: "../Strings"),
     ] + macPackages,
     targets: [
         languages,
         languagesTests,
-        .target(name: "SpeechNative", linkerSettings: [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech"), .linkedLibrary("z", .when(platforms: [.macOS, .linux]))]),
+        routing,
+        routingTests,
+        .target(name: "SpeechNative", cSettings: hasLibrary ? nil : [.define("TELEGRAM_SPEECH_MISSING")],
+                linkerSettings: (hasLibrary ? [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech")] : []) + [.linkedLibrary("z", .when(platforms: [.macOS, .linux]))]),
         .target(
             name: "OnDeviceSpeech",
             dependencies: [
                 "SpeechNative",
                 "TranslationLanguages",
+                "SpeechRoutingCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PhoneNumbers", package: "Strings"),
             ] + macProducts,
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
@@ -81,8 +85,3 @@ let package = Package(
             exclude: portableOnly ? macTests : []),
     ]
 )
-if languagesOnly {
-    package.products = [.library(name: "TranslationLanguages", targets: ["TranslationLanguages"])]
-    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore"), .package(name: "PlatformServices", path: "../PlatformServices")]
-    package.targets = [languages, languagesTests]
-}

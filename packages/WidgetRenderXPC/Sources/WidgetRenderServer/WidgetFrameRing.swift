@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 @_spi(WidgetRenderServer) import WidgetRenderCore
-@_spi(WidgetRenderServer) import WidgetRenderXPC
+import WidgetRenderContract
 
 final class WidgetFrameRing {
     enum Outcome {
@@ -17,7 +17,7 @@ final class WidgetFrameRing {
     }
 
     private let targets: PlatformLayerTargets
-    private let buffers: WidgetFrameBuffers<WidgetSurfaceAllocation>
+    private let buffers: WidgetFrameBuffers
     private var renderer: PlatformLayerRenderer?
     private lazy var placeholder = targets.makePlaceholder()
 
@@ -75,7 +75,7 @@ final class WidgetFrameRing {
         guard !isEmpty else {
             return .idle
         }
-        let free = buffers.free { $0.frameInUse }
+        let free = buffers.free { $0.surface.isInUse }
         let renderer: PlatformLayerRenderer
         if let existing = self.renderer {
             renderer = existing

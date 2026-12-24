@@ -23,10 +23,10 @@ public extension PlatformServicing {
         return PlatformJPEG.encode(width: image.width, height: image.height, pixels: pixels, quality: Double(quality), tagged: true)
     }
 
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
-        guard (0...1).contains(quality), maximumPixelSize > 0, let image = image(nativeImage),
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int?) -> Data? {
+        guard (0...1).contains(quality), (maximumPixelSize ?? 1) > 0, let image = image(nativeImage),
               image.height > 0, image.width <= (16 << 20) / image.height else { return nil }
-        let ratio = min(1, Double(maximumPixelSize) / Double(max(image.width, image.height)))
+        let side = max(image.width, image.height), ratio = min(1, Double(maximumPixelSize ?? side) / Double(side))
         let width = max(1, Int((Double(image.width) * ratio).rounded()))
         let height = max(1, Int((Double(image.height) * ratio).rounded()))
         guard let pixels = ratio == 1 ? image.pixels : image.pixels(width: width, height: height) else { return nil }

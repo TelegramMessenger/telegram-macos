@@ -32,7 +32,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let rules: ClientPrivacyRules
     let folders: ClientFolderSettings
     private let passwords: any LoomPasswordRequests
-    private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+    private lazy var contacts = ClientContacts(account, engine: engine, sample: sample)
     private var known: AccountPrivacySettings?
     private var sampleWebItems = ClientSample.webSessions
     private let sampleWeb = ValuePromise(ClientSample.webSessions, ignoreRepeated: false)
@@ -109,7 +109,7 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     private static let shared: Set<LoomAppDataRead> = [.config, .inviteLinks, .inviteLinkDetails, .notificationPreferences, .reactionNotifications, .notificationSounds, .notificationCategory, .notificationException, .stickerPreferences, .stickerPacks,
-                                                       .featuredStickers, .archivedStickers, .languages, .sessions, .session, .webSessions, .blockedPeers, .archiveSettings, .defaultTimer, .me, .chat, .usernames, .checkUsername, .checkPublicName, .visibility]
+                                                       .featuredStickers, .archivedStickers, .languages, .sessions, .session, .webSessions, .blockedPeers, .archiveSettings, .defaultTimer, .me, .chat, .usernames, .checkUsername, .checkPublicName, .visibility, .directory, .nightSchedule]
 
     private lazy var addSampleExceptions: Void = {
         for id in ClientSample.exceptions.settings.keys.sorted(by: >) {
@@ -148,7 +148,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .countries: return .single(ClientPhone.list)
         case .config(key: "autoarchive_setting_available") where sample: return .single(.bool(true))
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return creation.read(fields) ?? contacts.read(fields) ?? topics.read(fields)
+        default: return creation.read(fields) ?? topics.read(fields)
         }
     }
 

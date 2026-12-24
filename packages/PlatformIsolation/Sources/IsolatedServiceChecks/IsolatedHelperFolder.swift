@@ -22,7 +22,7 @@ public enum IsolatedHelperFolder {
         try grant.run()
         grant.waitUntilExit()
         #else
-        for (name, program) in programs { try files.createSymbolicLink(at: folder.appendingPathComponent(name), withDestinationURL: build.appendingPathComponent(program)) }
+        for (name, program) in programs { try files.copyItem(at: build.appendingPathComponent(program), to: folder.appendingPathComponent(name)) }
         #endif
         return folder
     }

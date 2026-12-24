@@ -1,0 +1,476 @@
+#if !os(macOS)
+import Foundation
+import LoomCore
+import LoomCoreAnimation
+import LoomNavigation
+import LoomUI
+import PlatformServices
+import Strings
+import SwiftSignalKit
+
+public typealias LoomSwipeTracker = LoomNavigation.LoomSwipeTracker
+
+public extension LoomViewWindow {
+    var isMainWindow: Bool { isKeyWindow }
+    func convertToScreen(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: origin.x, dy: origin.y) }
+    func convertFromScreen(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }
+}
+
+public extension LoomHostView {
+    var slotName: String? {
+        get { hostIdentifier }
+        set { hostIdentifier = newValue }
+    }
+
+    func setAccessibilityElement(_ isElement: Bool) {}
+    @_disfavoredOverload func setAccessibilitySelected(_ isSelected: Bool) {}
+}
+
+extension LoomHostView: @retroactive PlatformHost {
+    public var exposedBounds: CGRect {
+        guard let window else { return .zero }
+        let whole = sequence(first: self) { $0.superview }.reduce(convert(bounds, to: nil)) { $0.intersection($1.convert($1.bounds, to: nil)) }
+        return whole.isNull || whole.intersection(window.root.bounds).isNull ? .zero : convert(whole, from: nil)
+    }
+
+    public var isConcealed: Bool { isHiddenOrHasHiddenAncestor }
+    public var hostWindow: PlatformWindow? { window as? PlatformWindow }
+    public var parentHost: PlatformHost? { superview }
+    public var subhosts: [PlatformHost] { subviews }
+    public var compositingSurface: PlatformSurface? { nil }
+
+    public func isWithin(_ ancestor: PlatformHost) -> Bool { (ancestor as? LoomHostView).map(isDescendant) == true }
+    public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: target as? LoomHostView) }
+    public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: source as? LoomHostView) }
+    public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: target as? LoomHostView) }
+    public func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { convert(rect, from: source as? LoomHostView) }
+    public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {
+        guard let slot = slot as? LoomHostView else { return }
+        addSubview(slot, positioned: sibling == nil ? .above : .below, relativeTo: sibling as? LoomHostView)
+    }
+
+    public func deliver(_ event: PlatformInputEvent) { (window as? PortableWindow)?.sendEvent(event) }
+    public func host(at point: CGPoint) -> PlatformHost? { hitTest(CGPoint(x: point.x + frame.minX, y: point.y + frame.minY)) }
+    public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { observe(LoomHostView.frameDidChangeNotification, of: self, changed) }
+    public func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation {
+        observe(LoomHostView.didMoveToWindowNotification, of: self) { [weak self] in changed(self?.hostWindow) }
+    }
+}
+
+private func observe(_ name: Notification.Name, of object: AnyObject, _ changed: @escaping () -> Void) -> PlatformObservation {
+    let token = NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { _ in changed() }
+    return PlatformBlockObservation { NotificationCenter.default.removeObserver(token) }
+}
+
+final class PortableEvent: PlatformInputEvent, LoomInputEvent {
+    private let source: LoomInputEvent
+    let eventKind: LoomEventKind
+    let eventModifiers: LoomModifierFlags
+    let eventWindow: LoomHostWindow?
+    let locationInWindow: CGPoint
+
+    init(_ source: LoomInputEvent) {
+        (self.source, eventKind, eventModifiers, eventWindow, locationInWindow) = (source, source.eventKind, source.eventModifiers, source.eventWindow, source.locationInWindow)
+    }
+
+    private init(_ event: PortableEvent, kind: LoomEventKind? = nil, modifiers: LoomModifierFlags? = nil, at point: CGPoint? = nil, in window: PlatformWindow? = nil) {
+        source = event.source
+        eventKind = kind ?? event.eventKind
+        eventModifiers = modifiers ?? event.eventModifiers
+        eventWindow = window as? LoomHostWindow ?? event.eventWindow
+        locationInWindow = point ?? event.locationInWindow
+    }
+
+    var kind: PlatformEventKind { PlatformEventKind(eventKind) }
+    var modifiers: PlatformModifierFlags { PlatformModifierFlags(rawValue: UInt(eventModifiers.rawValue)) }
+    var hostWindow: PlatformWindow? { eventWindow as? PlatformWindow }
+    var eventPhase: LoomEventPhase { source.eventPhase }
+    var eventMomentum: LoomEventPhase { source.eventMomentum }
+    var rawScrollDelta: (x: Double, y: Double, count: Int) { source.rawScrollDelta }
+    var eventNumber: Int { source.eventNumber }
+    var isDirectionInvertedFromDevice: Bool { source.isDirectionInvertedFromDevice }
+    var magnification: CGFloat { source.magnification }
+    var rotation: Float { source.rotation }
+    var keyCode: UInt16 { source.keyCode }
+    var timestamp: TimeInterval { source.timestamp }
+    var clickCount: Int { source.clickCount }
+    var stage: Int { 0 }
+    var isARepeat: Bool { source.isARepeat }
+    var characters: String? { source.characters }
+    var charactersIgnoringModifiers: String? { source.charactersIgnoringModifiers }
+    var scrollingDeltaX: CGFloat { source.scrollingDeltaX }
+    var scrollingDeltaY: CGFloat { source.scrollingDeltaY }
+    var hasPreciseScrollingDeltas: Bool { source.hasPreciseScrollingDeltas }
+    var keyPress: UInt16? { eventKind == .keyDown || eventKind == .keyUp ? keyCode : nil }
+    var displayLocation: CGPoint? { nil }
+    var scrollPhase: PlatformScrollPhase { Self.phase(eventPhase) }
+    var momentumScrollPhase: PlatformScrollPhase { Self.phase(eventMomentum) }
+    var deltaX: CGFloat { source.deltaX }
+    var deltaY: CGFloat { source.deltaY }
+    var isFromHardware: Bool { true }
+
+    func moved(to point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { PortableEvent(self, at: point, in: window) }
+    func replayed(as kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { PortableEvent(self, kind: kind.loomKind, at: point, in: window) }
+    func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? { PortableEvent(self, modifiers: eventModifiers.subtracting(LoomModifierFlags(rawValue: removed.rawValue))) }
+
+    private static func phase(_ phase: LoomEventPhase) -> PlatformScrollPhase {
+        if phase.contains(.began) { return .began }
+        if phase.contains(.ended) { return .ended }
+        if phase.contains(.cancelled) { return .cancelled }
+        if phase.contains(.mayBegin) { return .mayBegin }
+        return phase.isEmpty ? .none : .active
+    }
+}
+
+open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
+    public weak var rootController: LoomController?
+    public var copyhandler: (() -> Void)?
+    public var pastehandler: (() -> Bool)?
+    public var modalInset: CGFloat = 0
+    private var closeModals: ((HandlerWindow) -> Void)?
+    private let shown = ValuePromise<Bool>(true, ignoreRepeated: true)
+    private let key = ValuePromise<Bool>(true, ignoreRepeated: true)
+    private var observers: [PlatformObservation] = []
+
+    public override init(size: CGSize) {
+        super.init(size: size)
+        PortableHosts.installBridge()
+        observers = [(Self.didBecomeKeyNotification, PlatformApplicationEvent.windowDidBecomeKey), (Self.didResignKeyNotification, .windowDidResignKey)].map { name, event in
+            observe(name, of: self) { [weak self] in
+                self.map { $0.key.set($0.isKeyWindow) }
+                self?.announce(event)
+            }
+        } + [observe(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
+    }
+
+    deinit { observers.forEach { $0.cancel() } }
+
+    private func announce(_ event: PlatformApplicationEvent) { NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self) }
+
+    private var input: LoomViewInput? { focusTarget as? LoomViewInput }
+    public var isComposingText: Bool { false }
+    public var hasTextResponder: Bool { input != nil }
+    public var hasEditableTextResponder: Bool { input != nil }
+    public var isEditingText: Bool { input != nil }
+    public var textFieldOwner: AnyObject? { input }
+    public var exposure: Signal<Bool, NoError> { shown.get() }
+    public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
+    public var mainNavigation: LoomNavigationHost? { rootController as? LoomNavigationHost }
+    public func matchLevel(of window: PlatformWindow) {}
+    public func onCloseModals(_ close: @escaping (HandlerWindow) -> Void) { closeModals = close }
+    public func dimControls(alpha: CGFloat, for owner: ObjectIdentifier) {}
+    public func hideSheets() {}
+    public func place(_ frame: CGRect, below window: LoomHostWindow?) { setFrame(frame, display: true) }
+    public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
+    public func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)?) -> PlatformHost? {
+        completion?(true)
+        return nil
+    }
+
+    open override func shownChanged(_ isShown: Bool) {
+        if !isShown { isKeyWindow = false }
+        shown.set(isShown)
+    }
+
+    open override func willClose() {
+        announce(.windowWillClose)
+        closeModals?(self)
+    }
+
+    public func orderFrontRegardless() { orderFront(nil) }
+    public func performClose(_ sender: Any?) { close() }
+    public func setTyping(_ typing: Bool, over main: PlatformWindow) {}
+    public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
+
+    public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
+    public func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { CGPoint(x: point.x + source.frame.minX - origin.x, y: point.y + source.frame.minY - origin.y) }
+    public func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
+
+    public var canBecomeKey: Bool { _canBecomeKey }
+    public var visibleScreenFrame: CGRect? { Platform.current.screens.main?.visibleFrame }
+    public var contentHost: PlatformHost? { root }
+    public func hasFocus(in host: PlatformHost) -> Bool {
+        guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
+        return view.isDescendant(of: host)
+    }
+
+    @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
+    public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
+    public var isExposed: Bool { isVisible }
+    public var hasSheet: Bool { false }
+    public var titlebarButtonFrames: [CGRect] { [] }
+    public func host(at point: CGPoint) -> PlatformHost? { root.hitTest(point) }
+    public func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {
+        event.moved(to: convertPoint(fromScreen: screenPoint), in: self).map(sendEvent)
+    }
+
+    public func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation {
+        let previous = onFocusChange
+        var active = true
+        onFocusChange = { target in
+            previous?(target)
+            if active { changed() }
+        }
+        return PlatformBlockObservation { active = false }
+    }
+
+    public func replaceEditedText(of field: AnyObject, with text: String) {}
+    public var isFullScreen: Bool { isShownFullScreen }
+    open func setTitle(_ title: String) { self.title = title }
+
+    public func markDocumentEdited(_ edited: Bool) {}
+    public func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void) {
+        present(content)
+        installHandlers()
+        makeKeyAndOrderFront(nil)
+    }
+
+    public func present(_ content: LoomScreenHost) {
+        rootController = content
+        content.storedWindow = self
+        content.loadViewIfNeeded(root.bounds)
+        content.view.frame = root.bounds
+        root.addSubview(content.view)
+    }
+
+    public func detachDocument(_ content: LoomScreenHost) { content.removeFromSuperview() }
+    public func presentDialog(size: CGSize) {
+        setFrame(CGRect(origin: origin, size: size), display: true)
+        makeKeyAndOrderFront(nil)
+    }
+
+    public func hideDialog() { orderOut(nil) }
+    public func show(_ view: LoomView) {
+        view.frame = root.bounds
+        root.addSubview(view)
+    }
+}
+
+private final class PortablePopup: PortableWindow, PopupWindow {
+    private weak var opener: LoomPresentedWindow?
+    private let owner: AnyObject?
+
+    init(_ frame: CGRect, holding owner: AnyObject? = nil) {
+        self.owner = owner
+        super.init(size: frame.size)
+        origin = frame.origin
+        (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
+    }
+
+    func show(below window: LoomHostWindow) {
+        opener = window as? LoomPresentedWindow
+        orderFront(nil)
+    }
+
+    func takeMain() {
+        _canBecomeKey = true
+        makeKeyAndOrderFront(nil)
+    }
+
+    func leave(restoring preferred: HandlerWindow?) {
+        orderOut(nil)
+        (preferred as? LoomPresentedWindow ?? opener)?.makeKeyAndOrderFront(nil)
+    }
+}
+
+private final class PortableOverlay: PortableWindow, OverlayWindow {
+    private weak var host: LoomPresentedWindow?
+    private let margin: CGFloat
+
+    init(over host: LoomPresentedWindow, margin: CGFloat) {
+        (self.host, self.margin) = (host, margin)
+        super.init(size: host.frame.size)
+        (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
+        followHost()
+    }
+
+    var isAttached: Bool { isVisible }
+    func attach() {
+        followHost()
+        orderFront(nil)
+    }
+
+    func detach() { orderOut(nil) }
+    func followHost() {
+        guard let frame = host?.frame.insetBy(dx: -margin, dy: -margin), frame != self.frame else { return }
+        setFrame(frame, display: false)
+    }
+}
+
+extension LoomPopoverSurface: PopoverPanel {
+    public func appear(_ motion: PopoverMotion, from source: CGRect, of owner: LoomHost, completion: @escaping (Bool) -> Void) {
+        let motions: [PopoverMotion: Motion] = [.classic: .classic, .reveal: .reveal, .bottomRight: .bottomRight]
+        appear(motions[motion]!, from: source, of: owner, completion: completion)
+    }
+}
+
+final class PortableHosts: HostProvider {
+    private static let motion = LoomAnimationTiming(kind: .timing("easeOut"), duration: 0.2, delay: 0)
+
+    func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) {}
+    func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) {}
+    func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? { nil }
+    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { PortableSizedLayer(layer, resize: resize) }
+    func sizedLayer(_ content: LayerContent) -> LoomHostedLayer {
+        let layer = SimpleLayer()
+        return PortableSizedLayer(layer) { size in
+            guard size.width > 0, size.height > 0, layer.sublayers?.isEmpty != false, let content = content.make?(size) as? SimpleLayer else { return }
+            content.frame = CGRect(origin: .zero, size: size)
+            layer.addSublayer(content)
+        }
+    }
+
+    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
+    func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { PortablePointerPlugin(handler) }
+    func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { view.hostTooltips(rects, text) }
+    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject {
+        DispatchQueue.main.async(execute: ended)
+        return owner
+    }
+
+    func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool {
+        guard let layer = layer as? SimpleLayer, let surface = (host as? LoomHostView)?.layer else { return false }
+        layer.frame = host.bounds
+        surface.addSublayer(layer)
+        return true
+    }
+
+    func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { nil }
+    func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+                   moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? { nil }
+    func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject? { nil }
+    func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { PortableSurface(onResize: onResize) }
+    func spriteProgram(_ name: String) -> SpriteProgram? { nil }
+    func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
+    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) { (view.accessibility.press, view.accessibility.showMenu) = (press, showMenu) }
+    func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+        view.accessibility.role = role?.rawValue
+        view.accessibility.actions = actions?.map { ($0.name, $0.perform) } ?? []
+    }
+
+    func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel {
+        LoomPopoverSurface(content, in: parent, frame: frame, corner: corner, background: background)
+    }
+
+    private final class FocusAnchor: LoomFocusObserver {
+        let resigned: () -> Void
+        init(_ resigned: @escaping () -> Void) { self.resigned = resigned }
+        func focusChanged(_ focused: Bool) { if !focused { resigned() } }
+    }
+
+    private struct Accessory {
+        weak var host: PlatformHost?
+        let value: AnyObject
+    }
+
+    private var accessories: [ObjectIdentifier: Accessory] = [:]
+    init() { Self.installBridge() }
+
+    func popupWindow(_ rect: CGRect) -> PopupWindow { PortablePopup(rect) }
+    func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { PortablePopup(rect, holding: owner) }
+    func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? LoomPresentedWindow).map { PortableOverlay(over: $0, margin: margin) } }
+    func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow {
+        let window = PortableWindow(size: size)
+        (window.name, window.title, window.minSize) = (name, title, minimum)
+        return window
+    }
+
+    func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow {
+        let window = PortableWindow(size: content.frame.size)
+        window.setTitle(title)
+        window.root.background = background.cgColor
+        window.show(content)
+        return window
+    }
+
+    func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow {
+        let window = PortableWindow(size: size)
+        (window.name, window.minSize) = (name, size)
+        window.present(content)
+        return window
+    }
+
+    func modalOverlay(for window: HandlerWindow) -> ModalOverlay? { nil }
+    func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)? {
+        guard let window = window as? PortableWindow else { return nil }
+        let view = content.view, room = window.root.bounds.size
+        view.frame = CGRect(x: (room.width - size.width) / 2, y: (room.height - size.height) / 2, width: size.width, height: size.height)
+        window.root.addSubview(view)
+        return { [weak view] in
+            guard let view, view.superview != nil else { return }
+            view.removeFromSuperview()
+            disappeared?()
+        }
+    }
+
+    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(resigned) }
+    var controlsInset: CGFloat { 0 }
+    func controlClickHandled() {}
+    func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
+    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {}
+    func clipsContent(_ host: LoomPlatformView) -> Bool { host.masksToBounds }
+    func layOut(_ host: LoomPlatformView) {
+        if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
+    }
+
+    func linkText(at hit: LoomPlatformView?) -> LoomPlatformView? { hit as? LoomView }
+    func stopMotion(of host: LoomPlatformView) {
+        LoomNavigationStage.move(host, to: host.frame.minX, duration: 0, animated: false)
+        LoomNavigationStage.fade(host, to: Float(host.alphaValue), duration: 0, animated: false)
+    }
+
+    func move(_ host: LoomPlatformView, to origin: CGPoint, animated: Bool, completion: ((Bool) -> Void)?) {
+        let shown = host.shownFrame.origin
+        LoomNavigationStage.move(host, to: host.frame.minX, duration: 0, animated: false)
+        host.frame.origin = origin
+        guard animated, shown != origin else {
+            completion?(true)
+            return
+        }
+        host.slide(from: CGPoint(x: shown.x - origin.x, y: shown.y - origin.y), Self.motion, completion: completion)
+    }
+
+    func fade(_ host: LoomPlatformView, to opacity: CGFloat, animated: Bool, completion: ((Bool) -> Void)?) {
+        guard animated, host.shownOpacity != Double(opacity) else {
+            LoomNavigationStage.fade(host, to: Float(opacity), duration: 0, animated: false)
+            completion?(true)
+            return
+        }
+        host.fade(from: host.shownOpacity, to: Double(opacity), Self.motion, completion: completion)
+    }
+
+    func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval { now }
+    func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void {
+        let item = DispatchWorkItem(block: action)
+        DispatchQueue.main.async(execute: item)
+        return item.cancel
+    }
+
+    func attach(_ accessory: AnyObject, to host: PlatformHost) {
+        accessories = accessories.filter { $0.value.host != nil }
+        accessories[ObjectIdentifier(host)] = Accessory(host: host, value: accessory)
+    }
+
+    func accessory(of host: PlatformHost) -> AnyObject? { accessories[ObjectIdentifier(host)].flatMap { $0.host === host ? $0.value : nil } }
+    func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void { observe(LoomHostView.frameDidChangeNotification, of: host, changed).cancel }
+    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) {}
+    func passRightClick(_ event: PlatformInputEvent, after view: LoomView) {}
+    func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
+    func protectFromCapture(_ host: LoomHost, _ enabled: Bool) {}
+    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) {}
+    func dropAppearAnimations(_ view: LoomView) {}
+    func dropStaleMoves(_ view: LoomView) {}
+    func morphLayer(of host: PlatformHost) -> LoomHostLayer? { nil }
+    func morphImage(of host: PlatformHost) -> LoomPixelImage? { nil }
+    func visibleFraction(of host: PlatformHost) -> CGFloat { host.bounds.isEmpty ? 0 : host.exposedBounds.width * host.exposedBounds.height / (host.bounds.width * host.bounds.height) }
+    func conceal(_ layers: [LoomHostLayer], key: String, safety: TimeInterval) { layers.forEach { $0.isHidden = true } }
+    func reveal(_ layers: [LoomHostLayer], key: String) { layers.forEach { $0.isHidden = false } }
+
+    private static let bridge: Void = {
+        LoomView.windowBridge = .routed
+        ControllerSignals.install()
+    }()
+
+    static func installBridge() { _ = bridge }
+}
+#endif

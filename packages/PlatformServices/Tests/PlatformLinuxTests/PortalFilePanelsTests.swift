@@ -13,7 +13,7 @@ final class PortalFilePanelsTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let sources = ["мой кадр.JPG", "clip.mov", "a.M4V", "b.mkv", "c.WebM", "d.avi"].map { folder.appendingPathComponent($0) }
+        let sources = ["мой кадр.JPG", "clip.mov", "a.M4V", "b.mkv", "c.WebM", "d.avi", "e.3gp"].map { folder.appendingPathComponent($0) }
         for (index, url) in sources.enumerated() { try Data([UInt8(index)]).write(to: url) }
         let extra = folder.appendingPathComponent("extra.png")
         try Data([99]).write(to: extra)
@@ -21,14 +21,15 @@ final class PortalFilePanelsTests: XCTestCase {
         let service: PlatformFilePanels = panels
         var photos: [PlatformPhoto] = []
         let window = Window()
-        _ = try XCTUnwrap(service.choosePhotos(limit: sources.count, in: window) { photos = $0 })
+        _ = try XCTUnwrap(service.choosePhotos(limit: sources.count + 1, in: window) { photos = $0 })
         XCTAssertEqual(bus.sent.last?.parent, window.portalIdentifier)
         XCTAssertEqual(bus.sent.last?.options["multiple"], .flag(true))
         XCTAssertEqual(bus.sent.last?.options["filters"], .filters([PortalFileFilter(name: "image/*, video/*", rules: [.mimeType("image/*"), .mimeType("video/*")])]))
         bus.reply()
         let selection = [folder.appendingPathComponent("skip.pdf")] + sources + [extra]
         bus.respond(PortalFileChooserResponse(code: 0, uris: selection.map(\.absoluteString)))
-        XCTAssertEqual(photos.count, sources.count)
+        XCTAssertEqual(photos.count, sources.count + 1)
+        XCTAssertNil(photos.removeFirst().copy(into: folder) { XCTAssertNil($0) })
         for (index, (photo, source)) in zip(photos, sources).enumerated() {
             let expected = Data([UInt8(index)])
             let copied = expectation(description: source.lastPathComponent)

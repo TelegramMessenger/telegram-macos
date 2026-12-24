@@ -41,10 +41,10 @@ final class SlideshowTests: XCTestCase {
         let e = try XCTUnwrap(group)
         let actions = view.namedActions(for: e)
         XCTAssertEqual(actions.count, 2)
-        XCTAssertTrue(actions[1].handler?() ?? false)
+        XCTAssertTrue(actions[1].handler())
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "page"), .int(2))
-        XCTAssertTrue(actions[0].handler?() ?? false)
+        XCTAssertTrue(actions[0].handler())
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "page"), .int(1))
     }

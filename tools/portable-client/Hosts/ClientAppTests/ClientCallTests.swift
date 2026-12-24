@@ -273,14 +273,14 @@ final class ClientCallTests: XCTestCase {
         XCTAssertFalse(sample.app.appearance.isInRoom)
         calls.place(club)
         try sample.settle("the same room again") { sample.app.window?.value("call").fields?["open"]?.isTruthy == true && calls.room === room }
-        try checkTheRoom(XCTUnwrap(room as? GroupCallRoom), sample)
+        try checkTheRoom(room, sample)
         room.end()
         try sample.settle("the end") { calls.room == nil && sample.app.screens["call"] == nil }
         call(nil)
         try sample.settle("no call button") { sample.app.window?.value("chat").fields?["callable"]?.isTruthy != true }
     }
 
-    private func checkTheRoom(_ room: GroupCallRoom, _ sample: SampleApp) throws {
+    private func checkTheRoom(_ room: ClientRoom, _ sample: SampleApp) throws {
         #if CLIENT_CALLS
         let room = try XCTUnwrap(room as? ClientGroupCall)
         func request(_ modes: [Value]) -> Value { ["peerId": "42", "endpoint": "camera", "modes": .list(modes), "minimum": "thumbnail", "maximum": "medium"] }

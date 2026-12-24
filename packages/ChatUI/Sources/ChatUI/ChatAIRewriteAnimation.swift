@@ -12,12 +12,8 @@ final class ChatAIRewriteAnimation {
         let ghost: LoomTextGhost
     }
 
-    private weak var field: LoomView?
-    private let sendRect: () -> NSRect?
-    private let setIconHidden: (Bool) -> Void
+    private weak var composer: ChatInputSendProvider?
     private weak var editor: InputEditingSession?
-    private let light: LoomEmbeddedScreen
-    private let plane: LoomEmbeddedScreen
     private var ticker: LoomFrameLink?
     private let start = PlatformClock.now
     private var revealStart: TimeInterval?
@@ -27,26 +23,13 @@ final class ChatAIRewriteAnimation {
     private let wordTint: PlatformColor
     private var dissolvedText: LoomTextGhost?
 
-    init?(field: LoomView, send anchor: ChatInputSendAnchor, editor: InputEditingSession, environment: LoomUIEnvironment) {
+    init?(composer: ChatInputSendProvider, editor: InputEditingSession) {
         let dark = editor.isEditorDark
-        let images = LoomSnapshotImages()
-        images.set(anchor.icon, for: "send-icon")
-        guard let fieldParent = field.superview, let buttons = anchor.screen.presenter?.view, editor.editorWindow != nil,
-              let light = LoomEmbeddedScreen(.bundled(id: "chat.ai-rewrite-light", bundle: .module), environment: environment, account: nil, frame: .zero,
-                                             state: ["dark": .bool(dark), "start": .double(start)]),
-              let plane = LoomEmbeddedScreen(.bundled(id: "chat.ai-rewrite-plane", bundle: .module), environment: environment, account: nil, frame: .zero,
-                                             state: ["start": .double(start)], images: images) else { return nil }
-        (self.light, self.plane) = (light, plane)
-        self.field = field
-        self.sendRect = anchor.rect
-        self.setIconHidden = anchor.setIconHidden
+        guard editor.editorWindow != nil, composer.rewrite("start", at: start, dark: dark) else { return nil }
+        self.composer = composer
         self.editor = editor
         wordTint = dark ? PlatformColor(red: 0.18, green: 0.63, blue: 1, alpha: 1)
                         : PlatformColor(red: 0.05, green: 0.39, blue: 0.87, alpha: 1)
-        [light, plane].forEach { $0.view.passesThroughNonInteractive = true }
-        fieldParent.addSubview(light.view, positioned: .below, relativeTo: field)
-        buttons.addSubview(plane.view)
-        anchor.setIconHidden(true)
         originalCaretColor = editor.caretColor
         editor.caretColor = .clear
         step()
@@ -75,7 +58,7 @@ final class ChatAIRewriteAnimation {
         defer {
             let now = PlatformClock.now
             revealStart = now
-            [light, plane].forEach { _ = $0.handle("reveal", [.double(now)]) }
+            composer?.rewrite("reveal", at: now)
             step()
         }
         guard let editor else { return }
@@ -103,8 +86,7 @@ final class ChatAIRewriteAnimation {
         ticker?.invalidate()
         ticker = nil
         clearTextLayers()
-        [light, plane].forEach { $0.view.removeFromSuperview() }
-        setIconHidden(false)
+        composer?.rewrite("end")
         editor?.caretColor = originalCaretColor
         hiddenCaretIndicators.restore()
     }
@@ -126,32 +108,18 @@ final class ChatAIRewriteAnimation {
     }
 
     private func step() {
-        guard originalCaretColor != nil, let field else { return }
+        guard originalCaretColor != nil else { return }
         hideCaretIndicators()
-        let now = PlatformClock.now
-        let reveal = revealStart.map { now - $0 }
+        guard let revealStart else { return }
+        let reveal = PlatformClock.now - revealStart
+        guard reveal < ChatAIRewriteMotion.revealDuration else { return clearTextLayers() }
         Platform.current.compositor.batch(animated: false) {
-            place(light, field.frame, [.double(Double(field.layer?.cornerRadius ?? 20))])
-            if let rect = sendRect() { place(plane, rect) }
-            if let reveal {
-                if reveal >= ChatAIRewriteMotion.revealDuration {
-                    clearTextLayers()
-                } else {
-                    for (index, word) in words.enumerated() {
-                        let progress = ChatAIRewriteMotion.wordProgress(index: index, count: words.count, elapsed: reveal)
-                        word.ghost.opacity = sqrt(progress)
-                        word.ghost.tintOpacity = 1 - ChatAIRewriteMotion.ease((progress - 0.20) / 0.80)
-                        word.ghost.blurRadius = 5 * (1 - progress)
-                    }
-                }
+            for (index, word) in words.enumerated() {
+                let progress = ChatAIRewriteMotion.wordProgress(index: index, count: words.count, elapsed: reveal)
+                word.ghost.opacity = sqrt(progress)
+                word.ghost.tintOpacity = 1 - ChatAIRewriteMotion.ease((progress - 0.20) / 0.80)
+                word.ghost.blurRadius = 5 * (1 - progress)
             }
         }
-    }
-
-    private func place(_ screen: LoomEmbeddedScreen, _ rect: NSRect, _ extra: [Value] = []) {
-        let frame = rect.insetBy(dx: -24, dy: -24)
-        guard screen.view.frame != frame else { return }
-        screen.view.frame = frame
-        _ = screen.handle("resize", [.double(frame.width), .double(frame.height)] + extra)
     }
 }

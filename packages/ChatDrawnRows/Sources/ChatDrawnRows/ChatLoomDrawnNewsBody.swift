@@ -38,7 +38,7 @@ public enum ChatLoomDrawnNewsBody {
         var result: [CGFloat] = []
         for (line, origin) in zip(host.lines, host.origins) {
             if textOnly, !hasText(line.stringRange, in: host.string) { continue }
-            let bottom = ceil(origin.y + line.metrics.descent)
+            let bottom = ceil(origin.y + line.descent)
             if bottom <= host.size.height + 1 {
                 result.append(bottom)
             }

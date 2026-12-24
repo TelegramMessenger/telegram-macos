@@ -61,6 +61,21 @@ final class MacMediaClock: PlatformMediaClock {
     var seconds: Double { CMTimebaseGetTime(timebase).seconds }
     var rate: Double { CMTimebaseGetRate(timebase) }
 
+    func ticks(timescale: Int32) -> Int64? {
+        let time = CMTimeConvertScale(CMTimebaseGetTime(timebase), timescale: timescale, method: .roundTowardZero)
+        return time.isNumeric ? time.value : nil
+    }
+
+    func schedule(_ timer: DispatchSourceTimer, atSeconds seconds: Double) -> (() -> Void)? {
+        guard let source = timer as? DispatchSource, CMTimebaseAddTimerDispatchSource(timebase, timerSource: source) == noErr else { return nil }
+        let remove: () -> Void = { [timebase] in CMTimebaseRemoveTimerDispatchSource(timebase, timerSource: source) }
+        guard CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: source, fireTime: CMTime(seconds: seconds, preferredTimescale: Self.timescale), flags: 0) == noErr else {
+            remove()
+            return nil
+        }
+        return remove
+    }
+
     func setRate(_ rate: Double) -> Bool {
         CMTimebaseSetRate(timebase, rate: rate) == noErr
     }

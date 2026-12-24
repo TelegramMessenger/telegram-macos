@@ -56,11 +56,10 @@ final class EditableEmojiOverlay {
         documentView.acceptsFocus = false
         documentView.passesThroughUnpainted = true
         documentView.backgroundToken = "clear"
+        #if canImport(AppKit)
         documentView.contentLayer.zPosition = 1
-        documentView.layer?.masksToBounds = true
-        if #available(macOS 14.0, *) {
-            documentView.clipsToBounds = true
-        }
+        #endif
+        documentView.clipsEditor(true)
         viewport = mediaMount.viewport
         presentation = EditableInputEmojiPresentation(runtime: documentView.runtime)
         documentView.media = { element, _ in

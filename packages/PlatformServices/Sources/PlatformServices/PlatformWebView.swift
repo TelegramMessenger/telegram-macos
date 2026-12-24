@@ -65,6 +65,7 @@ public final class PlatformWebViewSetup: PlatformWebViewConfiguration {
     public var loaders: [String: Loader] = [:]
     public var isInspectable = false
     public var isTransparent = false
+    public var scrollsVertically = true
 
     public init(messageName: String, store: PlatformWebStore = .shared) {
         (self.messageName, self.store) = (messageName, store)
@@ -80,9 +81,10 @@ public struct PlatformWebRequest: Equatable {
     public let url: URL
     public let prefersCache: Bool
     public let timeout: TimeInterval
+    public let referrer: String?
 
-    public init(_ url: URL, prefersCache: Bool = false, timeout: TimeInterval = 60) {
-        (self.url, self.prefersCache, self.timeout) = (url, prefersCache, timeout)
+    public init(_ url: URL, prefersCache: Bool = false, timeout: TimeInterval = 60, referrer: String? = nil) {
+        (self.url, self.prefersCache, self.timeout, self.referrer) = (url, prefersCache, timeout, referrer)
     }
 }
 

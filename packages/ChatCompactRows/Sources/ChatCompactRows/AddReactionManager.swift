@@ -140,12 +140,16 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
 
         private var hostLoomView: LoomView? {
+            #if os(macOS)
             var current = Optional(layer)
             while let candidate = current {
                 if let view = (candidate.delegate as AnyObject?) as? LoomView { return view }
                 current = candidate.superlayer
             }
             return nil
+            #else
+            return host as? LoomView
+            #endif
         }
         func removePreview(after interval: Double) {
             DispatchQueue.main.asyncAfter(deadline: .now() + interval) { [weak self] in
@@ -421,16 +425,18 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         self.usesGlass = cells.state["glass"]?.isTruthy == true
         var state = cells.state
         state.merge(Self.palette(presentation)) { _, new in new }
-        state.merge([
+        let aboveSize = aboveText?.frame.size ?? .zero
+        let shown: [String: Value] = [
             "size": .list([.double(Double(frameRect.width)), .double(Double(frameRect.height))]),
-            "above": .double(Double(aboveText?.frame.height ?? 0)),
-            "aboveWidth": .double(Double(aboveText?.frame.width ?? 0)),
+            "above": .double(Double(aboveSize.height)),
+            "aboveWidth": .double(Double(aboveSize.width)),
             "dark": .bool(presentation.colors.isDark),
             "bubble": .bool(hasBubble),
             "behindWindow": .bool(hasBubble),
             "reveal": .bool(revealReactions != nil),
             "canAddLarge": .bool(addLarge != nil),
-        ]) { _, new in new }
+        ]
+        state.merge(shown) { _, new in new }
         let factory: LoomNativeControlFactory = { element, _ in
             let name = element.style.image
             if name == "reactions:above", let aboveText {
@@ -448,7 +454,9 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let view = screen.view
         cells.configure(view)
         panel.addSubview(view)
+        #if os(macOS)
         panel.postsFrameChangedNotifications = true
+        #endif
         frameObserver = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: panel, queue: nil) { [weak self, weak panel] _ in
             guard let panel else { return }
             self?.updateLayout(size: panel.frame.size, transition: .immediate)
@@ -512,7 +520,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
         return [
             "starsGlow": .list(glow),
-            "glassTint": .string(presentation.colors.glassTintColor.map { LoomContextMenuRecords.hex(PlatformColor($0)) } ?? ""),
+            "glassTint": .string(presentation.colors.glassTintColor.map { LoomContextMenuRecords.hex($0) } ?? ""),
             "frostColor": .string(LoomContextMenuRecords.hex(frost)),
         ]
     }

@@ -55,7 +55,7 @@ final class LoomAppDataWallpapersStore {
             switch wallpaper {
             case .builtin: return "wallpaperPicker:builtin"
             case let .image(representations, _):
-                guard let largest = representations.max(by: { $0.dimensions.width * $0.dimensions.height < $1.dimensions.width * $1.dimensions.height }) else { return "" }
+                guard let largest = representations.max(by: { Int64($0.dimensions.width) * Int64($0.dimensions.height) < Int64($1.dimensions.width) * Int64($1.dimensions.height) }) else { return "" }
                 return "wallpaperPicker:image-\(largest.resource.id.stringRepresentation)"
             case let .file(_, file, settings, isPattern, _):
                 let colors = settings.colors.map(String.init).joined(separator: ",")

@@ -21,7 +21,7 @@ enum ExportCrypto {
         guard !passwordBytes.isEmpty, !salt.isEmpty, iterations > 0, iterations <= Int(UInt32.max) else {
             throw ExportArchiveError.invalidPassword
         }
-        var derived = HMACDigest.derivedKey(password: passwordBytes, salt: salt, iterations: iterations)
+        var derived = SHA256MAC.derivedKey(password: passwordBytes, salt: salt, iterations: iterations)
         defer {
             for index in derived.indices {
                 derived[index] = 0
@@ -63,7 +63,7 @@ enum ExportCrypto {
     }
 
     static func hmac(key: [UInt8], _ parts: [MessagePart]) -> [UInt8] {
-        var mac = HMACDigest(key: key)
+        var mac = SHA256MAC(key: key)
         for part in parts where part.count > 0 {
             mac.update(part.count == part.bytes.count ? part.bytes : Array(part.bytes[0 ..< part.count]))
         }

@@ -40,12 +40,12 @@ public final class PlatformOpenFile {
     fileprivate convenience init(_ path: String, folder: Bool) throws {
         let name = path.split { $0 == "/" || $0 == "\\" }.last ?? ""
         guard !path.utf8.contains(0), name.count <= 2 || !name.contains(":") else { throw POSIXError(.ENOENT) }
-        try self.init(Array(path.utf16))
+        try self.init(nativePath(path))
         guard kind == .folder || !folder else { throw POSIXError(.ENOTDIR) }
     }
 
     private init(_ path: [WCHAR]) throws {
-        guard let handle = CreateFileW(path + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING),
+        guard let handle = CreateFileW(path, GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING),
                                        DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else {
             switch Int32(bitPattern: GetLastError()) {
             case ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND: throw POSIXError(.ENOENT)
@@ -96,7 +96,7 @@ public final class PlatformOpenFile {
                 if name != [0x2e], name != [0x2e, 0x2e] {
                     let text = String(decoding: name, as: UTF16.self)
                     try body(Array(text.utf16) == name ? text : nil) {
-                        guard let member = try? PlatformOpenFile(folder + name), member.volume == volume, member.identifier == identifier else { return nil }
+                        guard let member = try? PlatformOpenFile(folder + name + [0]), member.volume == volume, member.identifier == identifier else { return nil }
                         return member
                     }
                 }

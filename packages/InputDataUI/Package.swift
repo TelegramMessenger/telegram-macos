@@ -14,7 +14,7 @@ let package = Package(
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "InputDataUI", dependencies: [
@@ -26,7 +26,9 @@ let package = Package(
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomNavigation", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+            .product(name: "LoomAppKit", package: "LoomAppKit", condition: .when(platforms: [.macOS])),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "InputDataUITests", dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
             "InputDataUI",
@@ -39,3 +41,20 @@ let package = Package(
         ])
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+if portableOnly {
+    let native = ["PlatformMac", "LoomAppKit"]
+    package.dependencies.removeAll { native.contains($0.name ?? "") }
+    for target in package.targets {
+        target.dependencies = target.dependencies.filter {
+            if case let .productItem(name, _, _, _) = $0 { return !native.contains(name) }
+            return true
+        } + [.product(name: "LoomSignalBridge", package: "SharedCore")]
+    }
+    package.targets[1].exclude = ["LoomAppMenuInputTests.swift", "LoomEmbeddedCheckoutTests.swift", "LoomKeyRecordingTests.swift", "LoomTooltipTests.swift"]
+}

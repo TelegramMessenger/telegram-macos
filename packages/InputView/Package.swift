@@ -15,10 +15,11 @@ let package: Package
 if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 package = Package(
     name: "InputView",
-    products: [.library(name: "ChatInputText", targets: ["ChatInputText"])],
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")],
+    products: ["ChatInputText", "InputView"].map { .library(name: $0, targets: [$0]) },
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "SharedCore", path: "../SharedCore")],
     targets: [
-        .target(name: "ChatInputText", dependencies: loom + [sharedCore]),
+        .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore")]),
+        .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
                     sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "JoinedTextTests.swift"]),
     ])

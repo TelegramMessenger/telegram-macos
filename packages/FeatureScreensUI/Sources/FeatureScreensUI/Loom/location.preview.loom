@@ -4,6 +4,8 @@ meta background = "card"
 meta modalBackground = "card"
 meta width = 420
 meta height = 560
+meta fixedHeight = 560
+meta aboveNativesInScrolls = true
 
 import app
 import navigate
@@ -32,7 +34,7 @@ func metersBetween(from, to) {
 }
 func coordinateText() = "\(venue.latitude), \(venue.longitude)"
 func distanceText() = userLocation == nil ? coordinateText() : l10n("LocationPreview.DistanceAway", app.formatDistance(metersBetween(venue, userLocation)))
-func details() = venue.address == nil ? distanceText() : "\(venue.address) \(l10n("bullet")) \(distanceText())"
+func details() = venue.address == nil ? distanceText() : userLocation == nil ? venue.address : "\(venue.address) \(l10n("bullet")) \(distanceText())"
 
 on open(id) {
     if id == "map_data" {

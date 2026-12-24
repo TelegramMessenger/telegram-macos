@@ -16,10 +16,6 @@ final class BackgroundsTests: WindowTestCase {
         return mountTestView(view, windows: &windows)
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
-    }
-
     private func gradient(_ l: LoomLayer) throws -> LoomGradientLayer {
         try XCTUnwrap(l.sublayers?.first(where: { $0 is LoomGradientLayer }) as? LoomGradientLayer)
     }

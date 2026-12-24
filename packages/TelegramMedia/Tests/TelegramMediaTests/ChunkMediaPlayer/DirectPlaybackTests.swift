@@ -17,7 +17,12 @@ final class DirectPlaybackTests: XCTestCase {
             if case let .postbox(p) = $0 { storage = p; prepared.fulfill() }
         })
         wait(for: [prepared], timeout: 15); setup.dispose()
-        try body(.init(postbox: try XCTUnwrap(storage), size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, statsCategory: .video, fetchAutomatically: false))
+        let postbox = try XCTUnwrap(storage)
+        for box in [postbox.mediaBox.storageBox, postbox.mediaBox.cacheStorageBox] {
+            let opened = expectation(description: "storage box"), probe = (box.totalSize() |> take(1)).start(completed: { opened.fulfill() })
+            wait(for: [opened], timeout: 15); probe.dispose()
+        }
+        try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, statsCategory: .video, fetchAutomatically: false))
     }
 
     private func makePlayer(_ res: ChunkMediaPlayerV2.SourceDescription.ResourceDescription, sound: Bool = false, autoplay: Bool = false, vol: Float = 0, surface: MediaPlayerSurface = .init()) -> ChunkMediaPlayerV2 {
