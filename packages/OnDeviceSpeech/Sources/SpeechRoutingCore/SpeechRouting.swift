@@ -1,9 +1,14 @@
 import Foundation
-import Strings
+import IdentifiedEquatable
 
 public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
     public let speechSeconds: Double
+
+    package init(probabilities: [String: Float], speechSeconds: Double) {
+        self.probabilities = probabilities
+        self.speechSeconds = speechSeconds
+    }
 
     public func language(minimum: Float? = nil, previous: String? = nil) -> String? {
         guard let top = probabilities.sorted(by: { lhs, rhs in
@@ -51,14 +56,16 @@ public struct SpeechLanguageVerdict: Sendable {
     }
 }
 
-struct CaptionLanguageSelection {
+package struct CaptionLanguageSelection {
     private var confirmed: String?
     private var rating = 0
     private var pending: String?
     private var evidence = 0
     private var elapsed = 0
 
-    mutating func route(_ verdict: SpeechLanguageVerdict, remembered: String?, current: SpeechRoute,
+    package init() {}
+
+    package mutating func route(_ verdict: SpeechLanguageVerdict, remembered: String?, current: SpeechRoute,
                         resolve: (String, SpeechRoute) -> SpeechRoute?) -> SpeechRoute? {
         if confirmed == nil, let remembered, resolve(remembered, current) != nil {
             confirmed = remembered
@@ -83,12 +90,19 @@ struct CaptionLanguageSelection {
 }
 
 public struct SpeechRoute: ValueEquatable, Sendable {
-    internal let key: String
-    internal let candidates: [String]
+    package let key: String
+    let candidates: [String]
     public let languages: [String]
     let variants: [String: String]
 
-    func recognitionCodes(in codes: [String]) -> [String] {
+    package init(key: String, candidates: [String], languages: [String], variants: [String: String]) {
+        self.key = key
+        self.candidates = candidates
+        self.languages = languages
+        self.variants = variants
+    }
+
+    package func recognitionCodes(in codes: [String]) -> [String] {
         SpeechLanguageCodes.resolve(languages, in: codes, variants: variants)
     }
 
@@ -100,26 +114,32 @@ public struct SpeechRoute: ValueEquatable, Sendable {
     }
 }
 
-internal struct SpeechRouting {
+package struct SpeechRouting {
     let groups: [String: [String]]
     let installed: Set<String>
-    var variants: [String: String] = [:]
+    package var variants: [String: String]
 
-    func startingCaptions(_ languages: [String]) -> SpeechRoute? {
+    package init(groups: [String: [String]], installed: Set<String>, variants: [String: String] = [:]) {
+        self.groups = groups
+        self.installed = installed
+        self.variants = variants
+    }
+
+    package func startingCaptions(_ languages: [String]) -> SpeechRoute? {
         let matches = languages.compactMap(captionRoute(language:))
         if let local = matches.first(where: { installed.contains($0.key) }) { return local }
         if installed.isDisjoint(with: groups.keys), let first = matches.first { return first }
         return starting(candidates: [], fallback: true)
     }
 
-    func captionRoute(language: String) -> SpeechRoute? {
+    package func captionRoute(language: String) -> SpeechRoute? {
         guard let label = speechLanguageCode(language) else { return nil }
         var routing = self
         routing.variants = variants.filter { $0.key == label }
         return routing.starting(candidates: [label], fallback: false)
     }
 
-    func starting(candidates: [String], fallback: Bool) -> SpeechRoute? {
+    package func starting(candidates: [String], fallback: Bool) -> SpeechRoute? {
         var seen = Set<String>()
         let candidates = candidates.compactMap(speechLanguageCode).filter { seen.insert($0).inserted }
         guard let first = candidates.first(where: { language in groups.values.contains { $0.contains(language) } }) else {
@@ -132,7 +152,7 @@ internal struct SpeechRouting {
         return SpeechRoute(key: key, candidates: candidates, languages: candidates.filter { supported.contains($0) }, variants: variants)
     }
 
-    func route(for language: String, current: SpeechRoute, sure: Bool) -> SpeechRoute? {
+    package func route(for language: String, current: SpeechRoute, sure: Bool) -> SpeechRoute? {
         guard language != "other", language != "nospeech" else { return nil }
         if groups[current.key]?.contains(language) == true {
             return SpeechRoute(key: current.key, candidates: current.candidates, languages: [language], variants: variants)
@@ -143,7 +163,7 @@ internal struct SpeechRouting {
         return SpeechRoute(key: key, candidates: current.candidates, languages: [language], variants: variants)
     }
 
-    func route(among probabilities: [String: Float], current: SpeechRoute, live: Bool) -> SpeechRoute? {
+    package func route(among probabilities: [String: Float], current: SpeechRoute, live: Bool) -> SpeechRoute? {
         let languages = probabilities.filter { language, probability in
             language != "other" && language != "nospeech" && probability >= 0.10 &&
             (!live || current.candidates.contains(language) || current.languages.contains(language))
@@ -174,14 +194,14 @@ internal struct SpeechRouting {
     }
 }
 
-internal func speechLanguageCode(_ identifier: String) -> String? {
+package func speechLanguageCode(_ identifier: String) -> String? {
     let base = identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() ?? ""
     guard (2...3).contains(base.count), base.utf8.allSatisfy({ (97...122).contains($0) }) else { return nil }
     return base == "nb" || base == "nn" ? "no" : base
 }
 
-enum SpeechLanguageCodes {
-    static func resolve(_ languages: [String], in codes: [String], variants: [String: String]) -> [String] {
+package enum SpeechLanguageCodes {
+    package static func resolve(_ languages: [String], in codes: [String], variants: [String: String]) -> [String] {
         languages.compactMap { language in
             let choices = SpeechLanguageCodes.ordered(language, in: codes)
             if let picked = variants[language], let match = choices.first(where: { $0.caseInsensitiveCompare(picked) == .orderedSame }) {
@@ -191,7 +211,7 @@ enum SpeechLanguageCodes {
         }
     }
 
-    static func labels(_ codes: [String]) -> [String]? {
+    package static func labels(_ codes: [String]) -> [String]? {
         var labels: [String] = []
         for code in codes {
             let parts = code.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "-" || $0 == "_" })
@@ -204,7 +224,7 @@ enum SpeechLanguageCodes {
         return labels.isEmpty ? nil : labels
     }
 
-    static func ordered(_ language: String, in codes: [String]) -> [String] {
+    package static func ordered(_ language: String, in codes: [String]) -> [String] {
         var seen = Set<String>()
         let own = codes.filter { speechLanguageCode($0) == language && seen.insert($0.lowercased()).inserted }
         guard own.count > 1 else { return own }
