@@ -6,6 +6,9 @@ import FoundationUtils
 import Strings
 import PollDraftRules
 
+private let maxRewriteQuestionLength = 255
+private let maxRewriteOptionLength = 100
+
 public enum NewPollSource {
     case new
     case addOption(messageId: MessageId, existingOptions: [String])
@@ -129,7 +132,7 @@ struct NewPollState: Equatable {
         guard filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
             return nil
         }
-        return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: 255, optionLimit: 100)
+        return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
     }
 
     func media(accountPeerId: PeerId) -> TelegramMediaPoll {

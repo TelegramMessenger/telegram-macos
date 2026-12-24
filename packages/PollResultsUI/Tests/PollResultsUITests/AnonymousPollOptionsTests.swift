@@ -26,8 +26,7 @@ final class AnonymousPollOptionsTests: XCTestCase {
     }
 
     func testOrdinaryAnonymousPollRemainsAnonymous() {
-        let current = state()
-        let poll = current.media(accountPeerId: accountId)
+        let poll = state().media(accountPeerId: accountId)
         XCTAssertEqual(poll.publicity, .anonymous)
         XCTAssertFalse(poll.openAnswers)
         XCTAssertEqual(poll.kind, .poll(multipleAnswers: false))
@@ -37,8 +36,7 @@ final class AnonymousPollOptionsTests: XCTestCase {
 
     func testOpenAnswersRespectPollPublicity() {
         for mode in modes(anonymous: false) + modes(anonymous: true) {
-            let current = state(mode: mode, allowAddingOptions: true)
-            let poll = current.media(accountPeerId: accountId)
+            let poll = state(mode: mode, allowAddingOptions: true).media(accountPeerId: accountId)
             XCTAssertEqual(poll.publicity, mode.isAnonymous ? .anonymous : .public)
             XCTAssertEqual(poll.openAnswers, !mode.isAnonymous)
             XCTAssertEqual(poll.kind, mode.kind)
