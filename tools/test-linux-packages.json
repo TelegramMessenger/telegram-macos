@@ -26,6 +26,7 @@
   "blocked": {
     "CallsMediaIsolation": "its tests need the FFmpeg and libopus builds of core-xprojects; the rest is Objective-C++ over XPC and IOSurface",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
+    "ImageDecodeXPC": "needs the submodule Loom, which the CI job does not have",
     "InAppSettings": "needs the engine of tools/engine, which the CI job does not have",
     "Localization": "needs the engine of tools/engine, which the CI job does not have",
     "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",

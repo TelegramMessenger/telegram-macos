@@ -33,6 +33,8 @@ extension ImageDecodeRequest {
 }
 
 extension ImageDecodeLimits {
+    static let maximumCarriedBytes = IsolatedInlineBulk.maximumBytes
+    static let surfaceAttachments = IsolatedAttachmentCount.none
     static func alignedRow(_ bytes: Int) -> Int { bytes }
     static func acceptsProfile(_: Data) -> Bool { false }
 }

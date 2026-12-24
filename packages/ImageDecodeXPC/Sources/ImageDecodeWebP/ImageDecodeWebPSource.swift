@@ -1,4 +1,5 @@
 import Foundation
+import ImageDecodeCore
 import ImageDecodeValidation
 import ImageDecodeWebPNative
 

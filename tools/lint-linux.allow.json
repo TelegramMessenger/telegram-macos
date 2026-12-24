@@ -6,7 +6,7 @@
     "DocumentXPC/DocumentServer": "The document XPC service; the Linux helper is DocumentPortableServer",
     "FoundationUtils/ObjcUtils": "CoreMedia clock helpers of the media player and recorder (#2830, #2832) and gunzip for TelegramTheme (#2826); the rest of it is Swift in FoundationUtils",
     "ImageDecodeXPC/ImageDecodeNative": "vImage pixel conversion of the image XPC service",
-    "ImageDecodeXPC/ImageDecodeServer": "The image XPC service; the Linux helper is in ImageDecodePortable",
+    "ImageDecodeXPC/ImageDecodeServer": "The image XPC service; the Linux helper is ImageDecodeService",
     "ImageDecodeXPC/ImageDecodeTransportNative": "IOSurface access of the image XPC service",
     "LoomAppKit/LoomAppKit": "The AppKit platform layer; packages leave it instead of porting it (#2816)",
     "LoomApps/LoomAppsHost": "The sandboxed Mac process a Loom app runs in, with its own window and Dock icon; the portable parts are LoomAppsCore and LoomAppsBridge",
