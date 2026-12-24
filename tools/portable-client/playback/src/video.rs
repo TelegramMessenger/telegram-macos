@@ -182,7 +182,8 @@ impl Video {
     }
 
     fn seek(&mut self, time: u64) -> Option<()> {
-        self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= time as i64).unwrap_or(0);
+        let target = i64::try_from(time).unwrap_or(i64::MAX);
+        self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= target).unwrap_or(0);
         self.decoder = decoder()?;
         self.queue.times.clear();
         self.queue.ready.clear();
@@ -289,8 +290,9 @@ impl Queue {
         if !self.visible.contains(start) {
             return false;
         }
-        let next = self.times.iter().map(|time| time.0).filter(|time| time > start).min().unwrap_or(start + 1);
-        next > from as i64 && self.shown.is_none_or(|shown| *start as u64 + 2000 >= shown + self.interval)
+        let next = self.times.iter().map(|time| time.0).filter(|time| time > start).min().unwrap_or(start.saturating_add(1));
+        let target = i64::try_from(from).unwrap_or(i64::MAX);
+        next > target && self.shown.is_none_or(|shown| (*start as u64).saturating_add(2000) >= shown.saturating_add(self.interval))
     }
 
     fn keep(&mut self, picture: &DecodedYUV<'_>, size: (u32, u32), from: u64, batch: &mut crate::Batch) {
@@ -560,6 +562,7 @@ pub(crate) fn convert_with_scratch(
     };
     let (cols, rows) = (luma.cols, luma.rows);
     let direct = (width, height) == (cols, rows);
+    let half = !direct && width == cols * 2 && height == rows * 2;
     let middle = |at, from, to| {
         let (first, end) = span(at, from, to);
         (first + end) / 4
@@ -576,7 +579,8 @@ pub(crate) fn convert_with_scratch(
     let v_max = end.min(sv - 1);
     u.get(last * su + u_max)?;
     v.get(last * sv + v_max)?;
-    if !direct {
+    let half_direct = half && u_max + 1 >= cols && v_max + 1 >= cols;
+    if !direct && !half_direct {
         let chroma_key = (width, cols, u_max, v_max);
         if scratch.chroma_key != chroma_key || scratch.chroma_cols.len() != cols {
             scratch.chroma_cols.clear();
@@ -593,7 +597,7 @@ pub(crate) fn convert_with_scratch(
     for (row, line) in out[offset..].as_chunks_mut::<4>().0.chunks_exact_mut(cols).enumerate() {
         let y_row = luma.row(row);
         let alpha_row = mask.as_mut().map(|a| a.row(row));
-        let mid = if direct { row / 2 } else { middle(row, height, rows) };
+        let mid = if direct { row / 2 } else if half { row } else { middle(row, height, rows) };
         let u_row = &u[mid * su..=mid * su + u_max];
         let v_row = &v[mid * sv..=mid * sv + v_max];
         if direct {
@@ -664,6 +668,44 @@ pub(crate) fn convert_with_scratch(
                     let cr = i32::from(v_row[i.min(v_max)]) - 128;
                     let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
                     *dst = yuv_rgba(y0, r, g, b, floor, scale, 255);
+                }
+            }
+        } else if half_direct {
+            let u_direct = &u_row[..cols];
+            let v_direct = &v_row[..cols];
+            if let Some(alpha_row) = alpha_row {
+                for ((((dst, &yv), &ub), &vb), &a) in line.iter_mut().zip(y_row).zip(u_direct).zip(v_direct).zip(alpha_row) {
+                    if a == 0 {
+                        continue;
+                    }
+                    let cb = i32::from(ub) - 128;
+                    let cr = i32::from(vb) - 128;
+                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                    *dst = if a == 255 { yuv_rgba(yv, r, g, b, floor, scale, 255) } else { yuv_premultiplied(yv, r, g, b, floor, scale, a) };
+                }
+            } else {
+                let (dst_chunks, dst_tail) = line.as_chunks_mut::<8>();
+                let (y_chunks, y_tail) = y_row.as_chunks::<8>();
+                let (u_chunks, u_tail) = u_direct.as_chunks::<8>();
+                let (v_chunks, v_tail) = v_direct.as_chunks::<8>();
+                for (((dst, ys), us), vs) in dst_chunks.iter_mut().zip(y_chunks).zip(u_chunks).zip(v_chunks) {
+                    for i in 0..8 {
+                        let cb = i32::from(us[i]) - 128;
+                        let cr = i32::from(vs[i]) - 128;
+                        let base = scale * (i32::from(ys[i]) - floor) + 128;
+                        dst[i] = [
+                            ((red * cr + base) >> 8).clamp(0, 255) as u8,
+                            ((-green_u * cb - green_v * cr + base) >> 8).clamp(0, 255) as u8,
+                            ((blue * cb + base) >> 8).clamp(0, 255) as u8,
+                            255,
+                        ];
+                    }
+                }
+                for (((dst, &yv), &ub), &vb) in dst_tail.iter_mut().zip(y_tail).zip(u_tail).zip(v_tail) {
+                    let cb = i32::from(ub) - 128;
+                    let cr = i32::from(vb) - 128;
+                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                    *dst = yuv_rgba(yv, r, g, b, floor, scale, 255);
                 }
             }
         } else if let Some(alpha_row) = alpha_row {
@@ -941,5 +983,68 @@ mod tests {
         assert_eq!(starts, vec![30_000, 60_000, 90_000]);
         assert_eq!(tags, vec![1, 2, 3]);
         assert!(video.queue.ready.is_empty());
+    }
+
+    #[test]
+    fn seek_beyond_i64_max_ends_without_wrapping() {
+        let data = include_bytes!("../tests/media/tone.mp4");
+        let store = Store::new(data.len() as u64);
+        store.provide(0, data);
+        let mp4 = Mp4::read(crate::Reader::new(&store), store.size()).unwrap();
+        let mut video = Video::open(&mp4, 160, 30).unwrap();
+        let bytes = video.size.0 as usize * video.size.1 as usize
+            + halves(video.size).0 as usize * halves(video.size).1 as usize * 2;
+        let Step::Frames(out) = video.write_frames(&store, u64::MAX, crate::Batch::new(4, bytes)) else {
+            panic!("expected ended reply");
+        };
+        assert_eq!(u64::from_le_bytes(out[8..16].try_into().unwrap()), 1);
+        assert_eq!(u64::from_le_bytes(out[16..24].try_into().unwrap()), 0);
+    }
+
+    #[test]
+    fn convert_half_direct_matches_reference_across_matrices_and_alpha() {
+        let (w, h) = (64usize, 64usize);
+        let (cw, ch) = (w / 2, h / 2);
+        let mut seed = 17u32;
+        let mut byte = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        let planes = [
+            (0..w * h).map(|_| byte()).collect::<Vec<_>>(),
+            (0..cw * ch).map(|_| byte()).collect::<Vec<_>>(),
+            (0..cw * ch).map(|_| byte()).collect::<Vec<_>>(),
+        ];
+        let alpha = client_vp9::Picture {
+            width: w,
+            height: h,
+            strides: [w, cw, cw],
+            planes: [
+                (0..w * h).map(|i| if i % 4 == 0 { 0 } else if i % 4 == 1 { 128 } else { 255 }).collect(),
+                vec![128; cw * ch],
+                vec![128; cw * ch],
+            ],
+            is_bt709: false,
+            is_full_range: true,
+        };
+        let mut scratch = ConvertScratch::default();
+        let mut got = Vec::new();
+        for is_bt709 in [false, true] {
+            for is_full_range in [false, true] {
+                let colour = client_vp9::Picture {
+                    width: w,
+                    height: h,
+                    strides: [w, cw, cw],
+                    planes: planes.clone(),
+                    is_bt709,
+                    is_full_range,
+                };
+                for mask in [None, Some(&alpha)] {
+                    got.clear();
+                    convert_with_scratch(&colour, mask, (cw as u32, ch as u32), &mut got, &mut scratch).unwrap();
+                    assert_eq!(got, convert_reference(&colour, mask, (cw as u32, ch as u32)));
+                }
+            }
+        }
     }
 }

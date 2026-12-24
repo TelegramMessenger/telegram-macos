@@ -159,7 +159,10 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
         return false;
     }
     DWORD length = GetFullPathNameW(given, path_limit, full, NULL);
-    for (DWORD index = 0; index < length && length < path_limit; index++) {
+    if (length == 0 || length >= path_limit) {
+        return false;
+    }
+    for (DWORD index = 0; index < length; index++) {
         hash = (hash ^ towlower(full[index])) * 1099511628211u;
     }
     swprintf(name, 64, L"\\\\.\\pipe\\TelegramPortable-%016llx", hash);
@@ -170,6 +173,9 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
         HANDLE thread = CreateThread(NULL, 0, attend, NULL, 0, NULL);
         if (thread != NULL) {
             CloseHandle(thread);
+        } else {
+            CloseHandle(pipe);
+            instance = INVALID_HANDLE_VALUE;
         }
         return false;
     }
@@ -303,7 +309,7 @@ int32_t client_registry_read(const uint16_t *key, const uint16_t *name, uint16_t
     }
     DWORD size = (DWORD)capacity * sizeof(*value);
     LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, NULL, value, &size);
-    return status == ERROR_SUCCESS ? (int32_t)wcslen(value) : status == ERROR_MORE_DATA ? 0 : -1;
+    return status == ERROR_SUCCESS ? (int32_t)wcsnlen((const wchar_t *)value, (size_t)capacity) : status == ERROR_MORE_DATA ? 0 : -1;
 }
 
 bool client_registry_write(const uint16_t *key, const uint16_t *name, const uint16_t *value) {

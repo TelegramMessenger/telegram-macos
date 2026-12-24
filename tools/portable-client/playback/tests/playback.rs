@@ -644,7 +644,7 @@ fn refuses_damaged_input() {
                 let at = (seed * 7919 + step * 104_729) % data.len();
                 data[at] ^= (seed * 31 + step + 1) as u8;
             }
-            let id = 100 + index as u64 * 100 + seed as u64;
+            let id = 10_000 + index as u64 * 100 + seed as u64;
             if open(&data, id, 64).is_some() {
                 let _ = frames(&data, id, 0, 4);
                 let _ = frames(&data, id, 1_500_000, 4);
