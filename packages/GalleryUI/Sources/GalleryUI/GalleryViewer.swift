@@ -844,27 +844,14 @@ public class GalleryViewer {
         messagesActionDisposable.set(actionDisposables)
         actionDisposables.add((adminsPromise.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else { return }
-            var canDelete = true
-            var canDeleteForEveryone = true
-            var otherCounter: Int32 = 0
-            var mustDeleteForEveryone = true
-            for message in messages {
-                if !canDeleteMessage(message, account: self.context.account, chatLocation: chatLocation, mode: chatMode) || isRichSharedMediaItem(message) {
-                    canDelete = false
-                }
-                if !mustDeleteForEveryoneMessage(message) { mustDeleteForEveryone = false }
-                if !canDeleteForEveryoneMessage(message, context: self.context) {
-                    canDeleteForEveryone = false
-                } else if message.effectiveAuthor?.id != self.context.peerId && !(self.context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser) {
-                    if let group = message.peers[message.id.peerId] as? TelegramGroup {
-                        if case .member = group.role { otherCounter += 1 }
-                    } else {
-                        otherCounter += 1
-                    }
-                }
-            }
-            if otherCounter == messages.count { canDeleteForEveryone = false }
-            guard canDelete else { return }
+            let context = self.context
+            guard let deletion = GalleryDeletion(messages.map { message in
+                GalleryDeletion.Message(
+                    canDelete: canDeleteMessage(message, account: context.account, chatLocation: chatLocation, mode: chatMode) && !isRichSharedMediaItem(message),
+                    canDeleteForEveryone: canDeleteForEveryoneMessage(message, context: context),
+                    mustDeleteForEveryone: mustDeleteForEveryoneMessage(message),
+                    isProtectedIncoming: message.effectiveAuthor?.id != context.peerId && !context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser)
+            }, isSavedMessages: peer.id == context.peerId) else { return }
             let delete: (InteractiveMessagesDeletionType) -> Void = { [weak self] type in
                 guard let self else { return }
                 let scope = type == .forEveryone ? L.chat.confirmDeleteScopeForEveryone : L.chat.confirmDeleteScopeForMe
@@ -874,14 +861,14 @@ public class GalleryViewer {
                     }
                 }
             }
-            if canDeleteForEveryone {
+            if deletion.offersEveryone {
                 let option = peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone
                 LoomAppUI.ask("", title: L.chat.confirmDeleteMessages1(messages.count), ok: L.confirm.delete, option: option, checked: true, for: self.window) { [weak self] answer in
                     guard self != nil, answer.ok else { return }
                     delete(answer.checked ? .forEveryone : .forLocalPeer)
                 }
             } else {
-                LoomAppUI.ask(mustDeleteForEveryone ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, for: self.window) { [weak self] answer in
+                LoomAppUI.ask(deletion.mustDeleteForEveryone ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, for: self.window) { [weak self] answer in
                     guard self != nil, answer.ok else { return }
                     delete(.forLocalPeer)
                 }
