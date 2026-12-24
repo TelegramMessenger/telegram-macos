@@ -161,4 +161,8 @@ test "file metadata reads the decimal separator from shared locale and updates l
     set(locale: ["decimalSeparator": "."])
     expect(element("d1").text == "Notes.txt 1.1 KB • " + fileDate(1699963200))
     expect(element("d2").text == "Clip.mp4 1.5 MB • " + fileDate(1699963200))
+    set(locale: ["decimalSeparator": ",", "language": "de"])
+    expect(element("d1").text == "Notes.txt 1,1 KB • 14.11.2023")
+    set(locale: ["decimalSeparator": ",", "language": "fr"])
+    expect(element("d1").text == "Notes.txt 1,1 KB • 14 nov. 2023")
 }

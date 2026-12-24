@@ -4,6 +4,7 @@ final class PortableCameraFeed {
     enum Event {
         case frame(PlatformVideoFrame, at: Int64)
         case sound([UInt8], at: Int64)
+        case silent
         case ended(run: Int)
     }
 
@@ -81,7 +82,9 @@ final class PortableCameraFeed {
             switch event {
             case let .sound(bytes): self.lock.withLock { self.receive }?(.sound(bytes, at: self.now()))
             case .routeChanged: break
-            case .lost: self.lock.withLock { self.microphone = nil }
+            case .lost:
+                self.lock.withLock { self.microphone = nil }
+                self.lock.withLock { self.receive }?(.silent)
             }
         }
         let isNeeded: Bool = lock.withLock {

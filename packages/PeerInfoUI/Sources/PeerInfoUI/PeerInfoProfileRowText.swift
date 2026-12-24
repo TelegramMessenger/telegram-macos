@@ -124,7 +124,7 @@ enum PeerInfoProfileTextRow {
                 arguments.copy(value)
             }
         }
-        interactions.localizeLinkCopy = LinkHooks.shared.globalLinkExecutor().localizeLinkCopy
+        interactions.localizeLinkCopy = (LinkHooks.shared.globalLinkExecutor() as TextViewInteractions).localizeLinkCopy
 
         return TextAndLabelItem(size, stableId: stableId,
                                 label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",

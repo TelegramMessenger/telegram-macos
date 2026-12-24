@@ -270,9 +270,11 @@ func clockTime(p, locale) {
         ? str(hour12) + ":" + minutes + (p.hour < 12 ? " AM" : " PM")
         : padStart(str(p.hour), 2, "0") + ":" + minutes
 }
+func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
+func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
 func lastSeenDate(p, n, locale) {
-    let diff = p.dayOfYear - n.dayOfYear
-    return p.year == n.year && (diff == 0 || diff == -1)
+    let diff = dayDiff(p, n)
+    return diff == 0 || diff == -1
         ? l10n(diff == 0 ? "Time.today" : "Time.yesterday") + " " + l10n("Time.at") + " " + clockTime(p, locale)
         : numericDate(p, locale)
 }

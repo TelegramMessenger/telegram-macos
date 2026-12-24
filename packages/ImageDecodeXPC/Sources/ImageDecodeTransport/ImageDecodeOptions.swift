@@ -104,7 +104,7 @@ public struct ImageDecodeResult {
         properties = layout.properties
         frameCount = reply.count
         typeIdentifier = reply.type
-        originalSize = CGSize(width: Double(reply.width), height: Double(reply.height))
+        originalSize = CGSize(width: reply.width, height: reply.height)
         orientation = reply.orientation
     }
 
@@ -162,7 +162,11 @@ struct ImageDecodeLayout {
         } else {
             bitsPerComponent = sourceColorSpace?.bitsPerComponent ?? 8
         }
-        guard reply.hasValidSurface(bytesPerPixel: bytesPerPixel, maximumPixelSize: maximumPixelSize) else { return nil }
+        #if canImport(IsolatedBulk)
+        if let surface = reply.surface {
+            guard bytesPerPixel == 4, ImageDecodeLimits.validSurface(surface), surface.width <= maximumPixelSize, surface.height <= maximumPixelSize else { return nil }
+        }
+        #endif
         if let count = reply.pixelCount {
             guard ImageDecodeLimits.validPixels(width: reply.pixelWidth, height: reply.pixelHeight, bytesPerPixel: bytesPerPixel, rowBytes: reply.rowBytes, byteCount: count, maximumPixelSize: maximumPixelSize) else { return nil }
         }

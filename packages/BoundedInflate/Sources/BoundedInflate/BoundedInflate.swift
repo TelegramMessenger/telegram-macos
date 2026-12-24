@@ -12,14 +12,16 @@ public enum BoundedInflate {
     public static let maximumOutputSize = 32 * 1024 * 1024
 
     public static func decompress(_ data: Data, format: Format = .automatic, maximumOutputSize limit: Int) -> Data? {
-        guard limit <= maximumOutputSize else { return nil }
-        return decompress(data, format: format, maximumInputSize: maximumInputSize, maximumOutputSize: limit)
+        guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0, limit <= maximumOutputSize else {
+            return nil
+        }
+        return decompress(Array(data), in: 0 ..< data.count, format: format, maximumOutputSize: limit).map { Data($0) }
     }
 
-    public static func decompress(_ data: Data, format: Format = .automatic, maximumInputSize: Int, maximumOutputSize limit: Int) -> Data? {
-        guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0 else { return nil }
-        var decoder = Decoder(bytes: Array(data), limit: limit)
-        return try? decoder.decode(format: format)
+    public static func decompress(_ bytes: [UInt8], in range: Range<Int>, format: Format = .automatic, maximumOutputSize limit: Int, allowsTrailingBytes: Bool = false) -> [UInt8]? {
+        guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= bytes.count, limit >= 0 else { return nil }
+        var decoder = Decoder(bytes: bytes, range: range, limit: limit)
+        return try? decoder.decode(format: format, allowsTrailingBytes: allowsTrailingBytes)
     }
 
     private enum Failure: Error {
@@ -97,16 +99,19 @@ public enum BoundedInflate {
 
     private struct Reader {
         let bytes: [UInt8]
-        var offset = 0
+        let start: Int
+        let end: Int
+        var offset: Int
         private var buffered: UInt64 = 0
         private var available = 0
 
-        init(bytes: [UInt8]) {
+        init(bytes: [UInt8], range: Range<Int>) {
             self.bytes = bytes
+            (start, end, offset) = (range.lowerBound, range.upperBound, range.lowerBound)
         }
 
         mutating func byte() throws -> UInt8 {
-            guard offset < bytes.count else { throw Failure.invalid }
+            guard offset < end else { throw Failure.invalid }
             let value = bytes[offset]
             offset += 1
             return value
@@ -115,13 +120,13 @@ public enum BoundedInflate {
         @inline(__always)
         private mutating func fill() {
             guard available < 32 else { return }
-            if bytes.count - offset >= 4 {
+            if end - offset >= 4 {
                 let word = UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
                 buffered |= UInt64(word) &<< UInt64(available)
                 available += 32
                 offset += 4
             } else {
-                while offset < bytes.count {
+                while offset < end {
                     buffered |= UInt64(bytes[offset]) &<< UInt64(available)
                     available += 8
                     offset += 1
@@ -193,8 +198,11 @@ public enum BoundedInflate {
         private static let distanceExtras = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
         private static let codeOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
         private static let crcTables: [UInt32] = {
-            var tables = (0 ..< 256).map { (index: Int) -> UInt32 in
-                (0 ..< 8).reduce(UInt32(index)) { (value: UInt32, _: Int) -> UInt32 in value & 1 == 0 ? value >> 1 : (value >> 1) ^ 0xedb88320 }
+            var tables = (UInt32(0) ..< 256).map { index in
+                (0 ..< 8).reduce(index) { (value: UInt32, _) -> UInt32 in
+                    let next = value >> 1
+                    return value & 1 == 0 ? next : next ^ 0xedb88320
+                }
             }
             for index in 256 ..< 2048 {
                 let value = tables[index - 256]
@@ -209,10 +217,10 @@ public enum BoundedInflate {
         private var output: [UInt8]
         private var count = 0
 
-        init(bytes: [UInt8], limit: Int) {
+        init(bytes: [UInt8], range: Range<Int>, limit: Int) {
             self.limit = limit
-            reader = Reader(bytes: bytes)
-            output = [UInt8](repeating: 0, count: min(limit, bytes.count * 4))
+            reader = Reader(bytes: bytes, range: range)
+            output = [UInt8](repeating: 0, count: min(limit, range.count * 4))
         }
 
         private mutating func word(_ count: Int, littleEndian: Bool = true) throws -> UInt32 {
@@ -317,18 +325,18 @@ public enum BoundedInflate {
             count = written
         }
 
-        private static func crc(_ bytes: [UInt8], count: Int) -> UInt32 {
+        private static func crc(_ bytes: [UInt8], in range: Range<Int>) -> UInt32 {
             let tables = crcTables
             var value: UInt32 = 0xffffffff
-            var index = 0
-            while count - index >= 8 {
+            var index = range.lowerBound
+            while range.upperBound - index >= 8 {
                 let low = value ^ word(bytes, index), high = word(bytes, index + 4)
                 let first = tables[1792 + Int(low & 255)] ^ tables[1536 + Int(low >> 8 & 255)] ^ tables[1280 + Int(low >> 16 & 255)] ^ tables[1024 + Int(low >> 24)]
                 let second = tables[768 + Int(high & 255)] ^ tables[512 + Int(high >> 8 & 255)] ^ tables[256 + Int(high >> 16 & 255)] ^ tables[Int(high >> 24)]
                 value = first ^ second
                 index += 8
             }
-            while index < count {
+            while index < range.upperBound {
                 value = tables[Int((value ^ UInt32(bytes[index])) & 255)] ^ (value >> 8)
                 index += 1
             }
@@ -357,8 +365,8 @@ public enum BoundedInflate {
             return (b << 16) | a
         }
 
-        mutating func decode(format: Format) throws -> Data {
-            let format = format == .automatic ? (reader.bytes.starts(with: [0x1f, 0x8b]) ? Format.gzip : .zlib) : format
+        mutating func decode(format: Format, allowsTrailingBytes: Bool) throws -> [UInt8] {
+            let format = format == .automatic ? (reader.bytes[reader.start ..< reader.end].starts(with: [0x1f, 0x8b]) ? Format.gzip : .zlib) : format
             switch format {
             case .gzip:
                 guard try reader.byte() == 0x1f, try reader.byte() == 0x8b, try reader.byte() == 8 else { throw Failure.invalid }
@@ -367,14 +375,14 @@ public enum BoundedInflate {
                 for _ in 0 ..< 6 { _ = try reader.byte() }
                 if flags & 4 != 0 {
                     let size = Int(try word(2))
-                    guard size <= reader.bytes.count - reader.offset else { throw Failure.invalid }
+                    guard size <= reader.end - reader.offset else { throw Failure.invalid }
                     reader.offset += size
                 }
                 for flag: UInt8 in [8, 16] where flags & flag != 0 {
                     while try reader.byte() != 0 {}
                 }
                 if flags & 2 != 0 {
-                    let crc = Self.crc(reader.bytes, count: reader.offset) & 65535
+                    let crc = Self.crc(reader.bytes, in: reader.start ..< reader.offset) & 65535
                     guard try word(2) == crc else { throw Failure.invalid }
                 }
             case .zlib:
@@ -400,7 +408,7 @@ public enum BoundedInflate {
                 case 0:
                     reader.align()
                     let length = Int(try word(2))
-                    guard try word(2) == UInt32(length ^ 65535), length <= limit - count, length <= reader.bytes.count - reader.offset else { throw Failure.invalid }
+                    guard try word(2) == UInt32(length ^ 65535), length <= limit - count, length <= reader.end - reader.offset else { throw Failure.invalid }
                     let end = count + length
                     if end > output.count { Self.grow(&output, toHold: end, limit: limit) }
                     output.replaceSubrange(count ..< end, with: reader.bytes[reader.offset ..< reader.offset + length])
@@ -419,14 +427,15 @@ public enum BoundedInflate {
             reader.align()
             switch format {
             case .gzip:
-                guard try word(4) == Self.crc(output, count: count), try word(4) == UInt32(count) else { throw Failure.invalid }
+                guard try word(4) == Self.crc(output, in: 0 ..< count), try word(4) == UInt32(count) else { throw Failure.invalid }
             case .zlib:
                 guard try word(4, littleEndian: false) == adler() else { throw Failure.invalid }
             case .raw, .automatic:
                 break
             }
-            guard reader.offset == reader.bytes.count else { throw Failure.invalid }
-            return Data(output[..<count])
+            guard allowsTrailingBytes || reader.offset == reader.end else { throw Failure.invalid }
+            output.removeSubrange(count...)
+            return output
         }
     }
 }

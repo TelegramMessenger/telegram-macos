@@ -26,8 +26,8 @@ final class WindowsAACEncoderTests: XCTestCase {
         }
     }
 
-    private func sample(_ samples: [Float], channels: Int = 1, rate: Int = 48_000, at ticks: Int64 = 0) throws -> WindowsAudioSample {
-        WindowsAudioSample(samples: samples, channels: channels, sampleRate: rate, time: try XCTUnwrap(PlatformVideoTime(ticks: ticks, timescale: 1000)))
+    private func sample(_ samples: [Float], channels: Int = 1, rate: Int = 48_000, at ticks: Int64 = 0) throws -> PlatformAudioSample {
+        PlatformAudioSample(samples: samples, channels: channels, sampleRate: rate, time: try XCTUnwrap(PlatformVideoTime(ticks: ticks, timescale: 1000)))
     }
 
     func testABufferKnowsItsLengthAndEnd() throws {

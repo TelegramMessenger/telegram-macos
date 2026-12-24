@@ -41,6 +41,7 @@ private final class MacAccessibilityElement: NSAccessibilityElement {
 
     override func isAccessibilityElement() -> Bool { node?.isElement == true }
     override func accessibilityRole() -> NSAccessibility.Role? { node.map { NSAccessibility.Role($0.role) } }
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { node?.isSecure == true ? .secureTextField : super.accessibilitySubrole() }
     override func accessibilityLabel() -> String? { node?.label }
     override func accessibilityValue() -> Any? { node?.value }
     override func accessibilityHelp() -> String? { node?.help }

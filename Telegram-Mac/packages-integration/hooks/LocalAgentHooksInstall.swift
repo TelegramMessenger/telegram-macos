@@ -76,7 +76,7 @@ private func localAgentResetInfo(_ info: String) -> ModalAlertData.RichText {
 
 private func focusAgentWindow(_ context: any AccountContextProtocol, deminiaturize: Bool = false) {
     Platform.current.application.activate(ignoringOtherApps: true)
-    if deminiaturize { context.window.deminiaturize(nil) }
+    if deminiaturize { (context.window as? Window)?.deminiaturize(nil) }
     context.window.makeKeyAndOrderFront(nil)
 }
 
@@ -441,7 +441,7 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
         return
     }
     if !confirmation.botWebsite, AIAssistantChats.shared(context: context).confirm(confirmation, mainChat: {
-        guard !context.isExternal, context.window.isKeyWindow, context.window.isVisible, !LoomModals.has(in: context.window), context.window.attachedSheet == nil else { return nil }
+        guard !context.isExternal, context.window.isKeyWindow, (context.window as? Window)?.isVisible == true, !LoomModals.has(in: context.window), !context.window.hasSheet else { return nil }
         return ChatController.binding(context.bindings.rootNavigation().controller)?.mode.customChatContents as? AIAssistantChatContents
     }, completion: answer) {
         return
@@ -452,7 +452,7 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
         var data = ModalAlertData(title: confirmation.title, info: info, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
         if confirmation.reset != nil { data.richInfo = localAgentResetInfo(info) }
         if let always = confirmation.always { data.options = [ModalAlertData.Option(string: always.label, isSelected: false)] }
-        let window = LoomModalView.windowRedirect?(context.window) as? Window ?? context.window
+        let window = LoomModalView.windowRedirect?(context.window.native()) as? HandlerWindow ?? context.window
         if confirmation.draft != nil { window.makeKeyAndOrderFront(nil) }
         return showDismissableModalAlert(for: window, data: data, completion: { result in
             decide(true, confirmation.always != nil && result.selected[0] == true)

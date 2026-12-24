@@ -1,4 +1,3 @@
-import LoomAppKit
 import InputDataUI
 import ImageDecodeXPC
 import Cocoa

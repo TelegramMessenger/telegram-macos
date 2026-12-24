@@ -104,9 +104,7 @@ final class ClientFolders {
         return combineLatest(filter, communityFilterCategories(account: account)) |> map { chatListFilterPredicate(for: $0, communityCategories: $1) }
     }
 
-    func entry(_ id: Int32) -> (filter: ChatListFilter, selected: Bool)? {
-        tabs.first { $0.filter.id == id }.map { ($0.filter, id == selected) }
-    }
+    func entry(_ id: Int32) -> ChatListFilter? { tabs.first { $0.filter.id == id }?.filter }
 
     func move(_ from: Int, _ to: Int) {
         guard from != to, tabs.indices.contains(from), tabs.indices.contains(to) else { return }

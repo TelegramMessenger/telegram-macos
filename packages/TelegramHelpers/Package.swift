@@ -12,8 +12,8 @@ let package = Package(
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "Zip", path: "../../submodules/Zip"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
     targets: [
@@ -22,16 +22,17 @@ let package = Package(
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "PhoneNumbers", package: "Strings"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "Zip", package: "Zip", condition: nil),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "ZipArchive", package: "BoundedInflate"),
             ],
             path: "Sources/TelegramHelpers"),
         .testTarget(
             name: "TelegramHelpersTests",
             dependencies: [
                 "TelegramHelpers",
-                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "ContentDigest", package: "BoundedInflate"),

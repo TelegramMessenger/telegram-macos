@@ -1,6 +1,4 @@
 import XCTest
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
 @testable import InputDataUI
 import LoomCore
 import LoomUI
@@ -11,9 +9,8 @@ final class LoomKeyRecordingTests: XCTestCase {
     override class func setUp() { UITestBootstrap.install() }
 
     func testRecordingLeavesOtherWindowsAndCoveringModalsTheirKeys() throws {
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
-        let other = Window(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        for host in [window, other] { host.isReleasedWhenClosed = false; host.orderFront(nil) }
+        let window = UITestBootstrap.window(800, 600), other = UITestBootstrap.window(800, 600)
+        for host in [window, other] { host.orderFront(nil) }
         defer { LoomModals.closeAll(in: window); window.close(); other.close() }
         func key(_ host: NSWindow) throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: host.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))

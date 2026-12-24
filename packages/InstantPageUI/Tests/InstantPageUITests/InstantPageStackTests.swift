@@ -1,11 +1,15 @@
 import Cocoa
+import ColorPalette
 import InputDataUI
+import InstantPageDocument
 import InstantPageRendering
+import Colors; import FoundationUtils
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
 import TelegramCore
+import TelegramTheme
 import XCTest
 @testable import InstantPageUI
 
@@ -32,7 +36,15 @@ final class InstantPageStackTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        InstantPageDrawnVideoTests.installTheme()
+        Self.installTheme()
+    }
+
+    private static func installTheme() {
+        _ = NSApplication.shared
+        let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
+        telegramUpdateTheme(presentation, window: nil, animated: false)
     }
 
     override func tearDown() {

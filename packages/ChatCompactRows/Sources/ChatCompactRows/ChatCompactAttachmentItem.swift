@@ -113,6 +113,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public var chromeBubble: CGRect { layout.bubble }
     public var chromeContent: CGRect { layout.content }
     public var chromeStamp: CGRect { layout.stamp }
+    public var markup: ChatCompactChrome.Markup? { layout.markup }
     public var forwardHeader: ChatCompactForward.Header? { layout.forward }
     public var mediaHeader: ChatCompactChrome.Header? { layout.header }
     public var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true) }
@@ -466,10 +467,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
 
     public func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { layout.bubble }
 
-    public func activate(_ anchor: String) -> Bool {
-        ChatCompactChrome.activateMarkup(anchor, markup: layout.markup, message: attachment, interaction: chatInteraction) ?? false
-    }
-
     public func audioRow(width: CGFloat, live: ChatLoomDrawnAudioLive?) -> ChatLoomDrawnAudio? {
         guard width == layoutWidth else { return nil }
         let backdrop = self.backdrop
@@ -496,9 +493,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             return nil
         }
         guard drawn.addReactions(layout.reactions) else { return nil }
-        if let markup = layout.markup { 
-            drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
-         }
+        drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
         drawn.addSingleTrack(self, message: attachment, file: file, parameters: parameters)
         return drawn
     }

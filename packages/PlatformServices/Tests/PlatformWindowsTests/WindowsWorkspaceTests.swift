@@ -278,6 +278,9 @@ final class WindowsWorkspaceTests: XCTestCase {
     func testObserveRoutesThroughWindowsSessionEventsOrBase() {
         var received: [PlatformWorkspaceEvent] = []
         let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
+        XCTAssertNil(workspace.isScreenLocked)
+        sessionBus.emit(.sessionLocked(true))
+        XCTAssertEqual(workspace.isScreenLocked, true)
         sessionBus.emit(.suspend)
         XCTAssertEqual(received, [.willSleep])
         XCTAssertEqual(base.observedEvents, [])

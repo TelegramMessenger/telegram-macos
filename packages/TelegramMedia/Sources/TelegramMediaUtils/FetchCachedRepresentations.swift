@@ -34,13 +34,12 @@ internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32
     return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
 }
 
-public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: CFString = "public.jpeg" as CFString, quality: Float) -> Bool {
-    let isJPEG = type as String == "public.jpeg"
-    let data = isJPEG ? Platform.current.jpegData(image, quality: quality, preservingColorProfile: true) : Platform.current.imageData(image, typeIdentifier: type as String)
+public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String = "public.jpeg", quality: Float) -> Bool {
+    let data = type == "public.jpeg" ? Platform.current.jpegData(image, quality: quality, preservingColorProfile: true) : Platform.current.imageData(image, typeIdentifier: type)
     return data.map { (try? $0.write(to: url)) != nil } ?? false
 }
 
-internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = NSTemporaryDirectory(), type: CFString, quality: Float) -> String? {
+internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = NSTemporaryDirectory(), type: String, quality: Float) -> String? {
     let path = directory + "\(arc4random64())"
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
 }
@@ -174,11 +173,28 @@ public func fetchCachedSharedResourceRepresentation(accountManager: AccountManag
 }
 
 
+private func drawnImage(_ images: [LoomPixelImage], size: CGSize, scale: CGFloat) -> LoomPixelImage? {
+    let bounds = CGRect(origin: .zero, size: size)
+    #if canImport(CoreGraphics)
+    return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
+        for image in images { context.draw(image, in: bounds) }
+    }
+    #else
+    var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
+    for image in images { drawing.draw(image, in: bounds) }
+    return drawing.image()
+    #endif
+}
+
+#if canImport(CoreGraphics)
 func imageWithEightBitChannels(_ image: LoomPixelImage) -> LoomPixelImage? {
     guard let bitmap = Platform.current.image(image)?.storage.eightBitChannels()?.storage.identity,
           CFGetTypeID(bitmap) == LoomPixelImage.typeID else { return nil }
     return (bitmap as! LoomPixelImage)
 }
+#else
+func imageWithEightBitChannels(_ image: LoomPixelImage) -> LoomPixelImage? { image }
+#endif
 
 private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaResourceData, representation: CachedPatternWallpaperMaskRepresentation, patternData: MediaResourceData?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
@@ -194,7 +210,7 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
         return MediaRenderHooks.shared.wallpaperSVGImage(data, CGSize(width: 400, height: 800), patternPreview, System.backingScale) { pixels in
             if let pixels {
                 let path = NSTemporaryDirectory() + UUID().uuidString
-                if writeCachedImage(imageWithEightBitChannels(pixels) ?? pixels, to: URL(fileURLWithPath: path), type: "public.png" as CFString, quality: 1) {
+                if writeCachedImage(imageWithEightBitChannels(pixels) ?? pixels, to: URL(fileURLWithPath: path), type: "public.png", quality: 1) {
                     subscriber.putNext(.temporaryPath(path))
                 }
             }
@@ -230,25 +246,26 @@ private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
     !(resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalFileVideoMediaResource || resource is LocalFileGifMediaResource || resource is LocalBundleResource)
 }
 
-private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: CFString, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: String, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality) { image } }
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     let size = CGSize(width: 800, height: 800)
+    #if canImport(AVFoundation)
     if requiresIsolatedVideoThumbnail(resource) {
-        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg" as CFString, quality: 0.6, identity: resource.id.stringRepresentation)
+        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
     }
-    return storedThumbnail(type: "public.jpeg" as CFString, quality: 0.6) {
-        mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size)
-    }
+    return storedThumbnail(type: "public.jpeg", quality: 0.6) { mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size) }
+    #else
+    return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
+    #endif
 }
 
-private func storedThumbnail(type: CFString, quality: Float, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+private func storedThumbnail(type: String, quality: Float, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     Signal { subscriber in
         if let path = make().flatMap({ writeCachedImageFile($0, type: type, quality: quality) }) {
             subscriber.putNext(.temporaryPath(path))
-            subscriber.putCompletion()
         } else {
             subscriber.putError(.generic)
         }
@@ -268,7 +285,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
 
     if representation.isVideo {
         return data |> filter { $0.complete } |> take(1) |> mapToSignal { resourceData in
-            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: "public.png" as CFString, quality: 0.4, webm: true)
+            isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), type: "public.png", quality: 0.4, webm: true)
             |> `catch` { _ in .complete() }
         }
     }
@@ -290,7 +307,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
         if image == nil, compressed, let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, representation.fitzModifier, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: representation.size, scale: 2.0)
         }
-        if let image = image, let path = writeCachedImageFile(image, type: "public.png" as CFString, quality: 0.4) {
+        if let image = image, let path = writeCachedImageFile(image, type: "public.png", quality: 0.4) {
             return .single(.temporaryPath(path))
         }
         return .complete()
@@ -332,7 +349,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                     let colorImage: LoomPixelImage?
                     if let s = representation.size {
                         if s.width > 0, s.height > 0 {
-                            colorImage = LoomRaster.image(in: s.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: s.bounds) })
+                            colorImage = drawnImage([image], size: s, scale: System.backingScale)
                         } else {
                             colorImage = nil
                         }
@@ -340,7 +357,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                         colorImage = image
                     }
                     let colorQuality: Float = representation.size == nil ? 0.6 : 0.3
-                    if let colorImage = colorImage, let path = writeCachedImageFile(colorImage, directory: directory, type: "public.png" as CFString, quality: colorQuality) {
+                    if let colorImage = colorImage, let path = writeCachedImageFile(colorImage, directory: directory, type: "public.png", quality: colorQuality) {
                         subscriber.putNext(.temporaryPath(path))
                     }
                 }
@@ -384,8 +401,8 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
                     guard let cgImage else { return }
                     let size = representation.size
                     guard size.width > 0, size.height > 0 else { return }
-                    guard let colorImage = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(cgImage, in: size.bounds) }) else { return }
-                    if let path = writeCachedImageFile(colorImage, type: "public.jpeg" as CFString, quality: 0.5) {
+                    guard let colorImage = drawnImage([cgImage], size: size, scale: System.backingScale) else { return }
+                    if let path = writeCachedImageFile(colorImage, type: "public.jpeg", quality: 0.5) {
                         subscriber.putNext(.temporaryPath(path))
                     }
                 }, completed: subscriber.putCompletion)
@@ -403,8 +420,8 @@ private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, re
             if size.width > 0, size.height > 0,
                let data = firstFrame.read(),
                let image = isolatedCGImage(data: data),
-               let colorImage = LoomRaster.image(in: size.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: size.bounds) }) {
-                if let path = writeCachedImageFile(colorImage, type: "public.jpeg" as CFString, quality: 0.5) {
+               let colorImage = drawnImage([image], size: size, scale: System.backingScale) {
+                if let path = writeCachedImageFile(colorImage, type: "public.jpeg", quality: 0.5) {
                     subscriber.putNext(.temporaryPath(path))
                 }
             }
@@ -419,7 +436,7 @@ private func fetchCachedBlurredWallpaperRepresentation(resourceData: MediaResour
         if let data = resourceData.read(),
            let image = isolatedCGImage(data: data, displayColorSpace: .displayP3).flatMap(jpegReencodedImage),
            let colorImage = blurredImage(image, radius: 70) {
-            if let path = writeCachedImageFile(colorImage, type: "public.jpeg" as CFString, quality: 0.5) {
+            if let path = writeCachedImageFile(colorImage, type: "public.jpeg", quality: 0.5) {
                 subscriber.putNext(.temporaryPath(path))
             }
         }
@@ -444,16 +461,11 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
             images.append(image)
         }
         guard representation.size.width > 0, representation.size.height > 0,
-              let colorImage = LoomRaster.image(in: CGSize(width: representation.size.width * 2, height: representation.size.height * 2).bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: representation.size.width * 2, height: representation.size.height * 2)] ctx in
-                  ctx.clear(CGRect(origin: .zero, size: size))
-                  for image in images {
-                      ctx.draw(image, in: CGRect(origin: .zero, size: size))
-                  }
-              }) else {
+              let colorImage = drawnImage(images, size: CGSize(width: representation.size.width * 2, height: representation.size.height * 2), scale: 1.0) else {
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        if let path = writeCachedImageFile(colorImage, type: "public.png" as CFString, quality: 0.4) {
+        if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
             subscriber.putNext(.temporaryPath(path))
         }
         subscriber.putCompletion()
@@ -466,7 +478,7 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
         if !data.isEmpty,
            let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024),
            let colorImage = renderLottieFrameImage(renderer: renderer, frame: representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1), size: representation.size, scale: 2.0) {
-            if let path = writeCachedImageFile(colorImage, type: "public.png" as CFString, quality: 0.4) {
+            if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
                 subscriber.putNext(.temporaryPath(path))
             }
         }
@@ -488,13 +500,17 @@ public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512
         }
         let path = NSTemporaryDirectory() + "temp_as_\(arc4random64()).png"
         let url = URL(fileURLWithPath: path)
-        return writeCachedImage(image, to: url, type: "public.png" as CFString, quality: 1.0) ? path : nil
+        return writeCachedImage(image, to: url, type: "public.png", quality: 1.0) ? path : nil
     } |> deliverOnMainQueue
 }
 
+#if canImport(CoreGraphics)
 private func jpegReencodedImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     guard let data = Platform.current.jpegData(image, quality: 1, preservingColorProfile: true), let provider = CGDataProvider(data: data as CFData) else {
         return nil
     }
     return LoomPixelImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
+#else
+private func jpegReencodedImage(_ image: LoomPixelImage) -> LoomPixelImage? { image }
+#endif

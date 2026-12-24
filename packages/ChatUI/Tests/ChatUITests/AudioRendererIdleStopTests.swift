@@ -3,6 +3,8 @@ import Darwin
 @testable import TelegramMedia
 
 final class AudioRendererIdleStopTests: XCTestCase {
+    override class func setUp() { super.setUp(); XCTAssertTrue(UITestBootstrap.silenced) }
+
     private func usage() -> (wakeups: UInt64, cpu: Double) {
         var info = task_power_info()
         var count = mach_msg_type_number_t(MemoryLayout<task_power_info>.size / MemoryLayout<natural_t>.size)

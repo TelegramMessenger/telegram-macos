@@ -1,7 +1,8 @@
 import Emoji
 import Foundation
 import LoomCore
-import PlatformMac
+import Colors
+import PlatformServices
 import HiddenChats
 import InAppSettings
 import ChatModeTypes

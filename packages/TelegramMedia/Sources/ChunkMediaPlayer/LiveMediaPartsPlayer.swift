@@ -1,3 +1,4 @@
+#if canImport(AVFoundation)
 import Foundation
 import MediaPlayerCore
 import SwiftSignalKit
@@ -45,3 +46,4 @@ public final class LiveMediaPartsPlayer: MediaPartsPlayer {
     public func seek(timestamp: Double, play: Bool) { self.player.seek(timestamp: timestamp, play: play) }
     public func pause() { self.player.pause() }
 }
+#endif

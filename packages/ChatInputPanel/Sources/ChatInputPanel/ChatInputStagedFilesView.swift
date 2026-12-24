@@ -28,7 +28,7 @@ enum ChatInputStagedFilesView {
             return nil
         }
         if let symbol = ChatInputStagedFilesView.symbol(file) {
-            completion(symbolImage(symbol, color: theme.colors.accent, size: 22))
+            completion(Hosts.current.symbol(symbol, color: theme.colors.accent, size: 22, weight: .medium))
             return nil
         }
         let fallback = {

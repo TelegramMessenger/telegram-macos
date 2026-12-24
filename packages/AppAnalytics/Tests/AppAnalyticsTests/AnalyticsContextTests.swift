@@ -22,7 +22,7 @@ private final class ModalPrivacyContent: LoomScreenHost {
 }
 
 private final class ModalPrivacyNavigation: LoomNavigationHost {
-    override var hostWindow: NSWindow? { nil }
+    override var hostWindow: LoomPlatformWindow? { nil }
 }
 
 private final class ModalNavigationHost: LoomScreenHost {
@@ -426,6 +426,34 @@ final class AnalyticsContextTests: XCTestCase {
         XCTAssertNil(analytics.captureContext(owner: owner, privacy: .ordinary).scope)
         XCTAssertTrue(sent.isEmpty)
         analytics.screens.didDeinit(ObjectIdentifier(controller))
+    }
+
+    func testInstalledHooksReportAScreenUntilItIsReleased() {
+        let analytics = Analytics.shared
+        withLifecycleHooks(hub()) {
+            AnalyticsLifecycle.install()
+            analytics.setSink({ [unowned self] type, _ in self.sent.append(type) }, owner: owner)
+            analytics.isEnabled = true
+            defer {
+                analytics.isEnabled = false
+                analytics.setSink(nil, owner: nil)
+            }
+            var screen: LoomScreenHost? = LoomScreenHost()
+            let id = screen.map { ObjectIdentifier($0) }
+            screen?.analyticsScreen = .chatList
+            screen?.analyticsContext = analytics.captureContext(owner: owner, privacy: .ordinary)
+            screen?.viewWillAppear(false)
+            XCTAssertEqual(analytics.screens.presenting.first, id)
+            XCTAssertEqual(sent, [])
+            screen?.viewDidAppear(false)
+            XCTAssertEqual(sent, ["screen.show"])
+            screen?.viewDidDisappear(false)
+            XCTAssertEqual(sent, ["screen.show", "screen.hide"])
+            screen?.viewDidAppear(false)
+            screen = nil
+            XCTAssertEqual(sent, ["screen.show", "screen.hide", "screen.show", "screen.hide"])
+            XCTAssertTrue(analytics.screens.presenting.isEmpty)
+        }
     }
 
     private func withLifecycleHooks(_ analytics: Analytics, body: () -> Void) {

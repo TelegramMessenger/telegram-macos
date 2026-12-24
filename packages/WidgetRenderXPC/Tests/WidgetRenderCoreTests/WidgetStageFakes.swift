@@ -128,3 +128,30 @@ final class StageTestSurface: PlatformSurface {
         (self.frame, parentSurface) = (frame, parent)
     }
 }
+
+class StageTestFrame: PlatformFrameSurface {
+    var width: Int
+    var height: Int
+    var bytesPerRow: Int
+    var pixelFormat: UInt32 = 0x42475241
+    var bytesPerElement = 4
+    var planeCount = 0
+    var isInUse = false
+    var reads = 0
+    var changes: [String] = []
+    var allocationSize: Int {
+        reads += 1
+        return bytesPerRow * height
+    }
+
+    required init(_ width: Int, _ height: Int) { (self.width, self.height, bytesPerRow) = (width, height, width * 4) }
+
+    func removeAllAttachments() { changes.append("clear") }
+    func tagSRGB() { changes.append("sRGB") }
+    func copyBytes(offset: Int, count: Int) -> Data? { nil }
+    func readOnlyBytes(count: Int) -> Data? { nil }
+    func zeroBytes(offset: Int, count: Int) -> Bool { false }
+    func writeBytes(_ data: Data, range: Range<Int>, at offset: Int) -> Bool { false }
+    func writeRows(_ data: Data, from sourceOffset: Int, sourceRow: Int, rowBytes: Int, rows: Int, at offset: Int, targetRow: Int) -> Bool { false }
+    func planes<Plane>(_ make: (_ width: Int, _ height: Int, _ bytesPerRow: Int, _ bytesPerElement: Int, _ offset: Int) -> Plane) -> [Plane]? { nil }
+}

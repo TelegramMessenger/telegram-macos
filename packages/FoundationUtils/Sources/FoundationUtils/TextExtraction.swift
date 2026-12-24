@@ -1,8 +1,10 @@
 import Foundation
 
 private func encodedAnchor(in url: String) -> String? {
+    let ascii = CharacterSet(charactersIn: "\u{0}" ... "\u{7F}")
     guard let marker = url.firstIndex(of: "#"), marker != url.startIndex,
-          URLComponents(string: String(url[..<marker])) != nil else { return nil }
+          let address = url[..<marker].addingPercentEncoding(withAllowedCharacters: ascii),
+          URLComponents(string: address) != nil else { return nil }
     let raw = String(url[url.index(after: marker)...])
     guard !raw.isEmpty, raw.removingPercentEncoding != nil else { return nil }
     let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "%"))

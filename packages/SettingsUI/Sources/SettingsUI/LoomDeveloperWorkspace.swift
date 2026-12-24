@@ -148,7 +148,7 @@ final class LoomDeveloperWorkspace {
         demos.onChange = { [weak self] in self?.publish() }
         demos.preview = { [weak self] _ in self?.refreshPreview(restart: true) }
         demos.load()
-        editor.clipToBounds()
+        Hosts.current.clip(editor)
         editor.onChange = { [weak self] text in
             guard let self else { return }
             let wasDirty = self.dirty
@@ -488,7 +488,7 @@ final class LoomDeveloperWorkspace {
         let frame = CGRect(origin: .zero, size: previousSize)
         controller.loadViewIfNeeded(frame)
         controller.view.frame = frame
-        controller.view.clipToBounds()
+        Hosts.current.clip(controller.view)
         controller.viewWillAppear(false)
         assistantController = controller
         controller.viewDidAppear(false)

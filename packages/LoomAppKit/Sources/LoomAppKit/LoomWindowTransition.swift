@@ -4,15 +4,6 @@ import PlatformMac
 import LoomCore
 import LoomUI
 
-public protocol LoomWindowFlight: AnyObject {
-    static var document: Document? { get }
-    static func fits(_ size: CGSize) -> Bool
-    static func local(_ rect: CGRect, in screen: CGRect) -> [Double]
-    static func hex(_ color: PlatformColor) -> String
-    static func begin(animate: (@escaping () -> Void) -> Void, cancel: @escaping () -> Void, completion: @escaping () -> Void) -> Self?
-    static func dismiss(animate: (@escaping () -> Void) -> Void, follow: () -> Void, hide: () -> Void, completion: @escaping () -> Void)
-}
-
 public final class LoomWindowSource {
     private enum Anchor {
         case control

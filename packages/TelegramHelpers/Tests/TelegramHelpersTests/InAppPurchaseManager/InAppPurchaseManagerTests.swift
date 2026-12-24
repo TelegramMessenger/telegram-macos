@@ -10,6 +10,10 @@ private let annual = "org.telegram.telegramPremium.annual"
 private let starsTopup = "org.telegram.telegramStars.topup.x100"
 private let accountPeerId = "1000"
 
+#if !canImport(ObjectiveC)
+private func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
+#endif
+
 private final class Locked<Value> {
     private let lock = NSLock()
     private var value: Value

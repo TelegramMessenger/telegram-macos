@@ -3,6 +3,7 @@ import PlatformServices
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
+import WalletRules
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -180,7 +181,7 @@ extension LoomLibraries {
         let bindings = LoomLibraries([LoomTelegramLibraries.app])
         bindings.bindSource("app.secretTexts") { (hidden: String, emit: LoomEmit) in
             let view = emit.call.origin as? LoomView
-            let activity = ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Secret verification")
+            let activity = Platform.current.application.keepDisplayAwake(reason: "Secret verification")
             let token = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didHide), object: nil, queue: .main) { _ in
                 emit.call.send(hidden, [])
             }
@@ -188,7 +189,7 @@ extension LoomLibraries {
             emit(texts.count)
             return { [weak view] in
                 NotificationCenter.default.removeObserver(token)
-                ProcessInfo.processInfo.endActivity(activity)
+                activity?.cancel()
                 for index in texts.indices { view?.setSecretText(nil, for: prefix + String(index)) }
             }
         }

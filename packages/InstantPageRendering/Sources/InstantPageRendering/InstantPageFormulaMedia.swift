@@ -1,4 +1,4 @@
-import LoomUI; import LoomCore; import Foundation; import Colors
+import InstantPageCore; import LoomUI; import LoomCore; import Foundation; import Colors
 import Postbox
 import TelegramCore
 import DocumentXPC

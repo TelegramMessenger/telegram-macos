@@ -838,7 +838,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataAction.audioPlaylistMove.normalized(["t1", "t2"]), ["t1", "t2"])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistMove.normalized(["t1", .null]), ["t1", .null])
         XCTAssertNil(LoomAppDataAction.foldersSidebarPerform.normalized(["3", "bogus"]))
-        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["abc"]))
+        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["abc", true]))
+        XCTAssertNil(LoomAppDataAction.foldersSidebarSelect.normalized(["2"]))
         XCTAssertNil(LoomAppDataAction.foldersSidebarMove.normalized([-1, 0]))
         XCTAssertNil(LoomAppDataAction.foldersSidebarEdit.normalized(["extra"]))
         XCTAssertNil(LoomAppDataWrite.foldersSidebarAllMuted.normalized(["abc"]))
@@ -1483,7 +1484,7 @@ final class LoomAppDataTests: XCTestCase {
             (.channelAdminTransfer, ["10", "77", "done", "T", "D", ["generic": "err"]], ["10", "77", "done", "T", "D", ["generic": "err"]]),
             (.recentActionsMessages, [["10"], ["10"], "a", "Original"], [["10"], ["10"], "a", "Original"]), (.recentActionsMenu, [[]], [[]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
             (.foldersOpen, ["4"], ["4"]), (.foldersAddRecommended, [1], [1]), (.foldersMove, [0, 2], [0, 2]),
-            (.foldersSidebarSelect, ["-1"], ["-1"]), (.foldersSidebarSelect, [2], ["2"]),
+            (.foldersSidebarSelect, ["-1", true], ["-1", true]), (.foldersSidebarSelect, [2, false], ["2", false]),
             (.foldersSidebarPerform, ["3", "unmute"], ["3", "unmute"]), (.foldersSidebarMove, [2, 1], [2, 1]),
             (.foldersSidebarEdit, [], []),
             (.foldersSetSidebar, [true], [true]), (.foldersSetTags, [false], [false]), (.foldersRemove, ["4"], ["4"]),

@@ -95,71 +95,25 @@ public enum MacVideoImages {
         return CGColorSpace(name: thumbnailColorSpaces[Int(identifier - 1)])
     }
 
-    public static func thumbnailOutputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
+    public static func outputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
         if let source, thumbnailColorSpaceID(source) != nil { return source }
         return CGColorSpace(name: CGColorSpace.sRGB)!
     }
 
-    public static func thumbnailSurface(_ image: PlatformImage) -> (surface: MacVideoPixels.Surface, colorSpaceID: Int64)? {
-        guard let cgImage = image.cgImage, cgImage.width > 0, cgImage.height > 0, cgImage.width <= 2048, cgImage.height <= 2048 else { return nil }
-        let outputSpace = thumbnailOutputColorSpace(cgImage.colorSpace)
-        guard let colorSpaceID = thumbnailColorSpaceID(outputSpace) else { return nil }
+    public static func thumbnailSurface(_ image: PlatformImage) -> (surface: PlatformFrameSurface, colorSpaceID: Int64)? {
+        guard let image = image.cgImage, image.width > 0, image.height > 0, image.width <= 2048, image.height <= 2048 else { return nil }
+        let space = outputColorSpace(image.colorSpace), attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
         var buffer: CVPixelBuffer?
-        let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-        guard CVPixelBufferCreate(nil, cgImage.width, cgImage.height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer) == kCVReturnSuccess,
+        guard let identifier = thumbnailColorSpaceID(space),
+              CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer) == kCVReturnSuccess,
               let buffer else { return nil }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              let context = SurfaceBytes.context(surface, width: cgImage.width, height: cgImage.height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: outputSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+              let context = SurfaceBytes.context(surface, width: image.width, height: image.height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
         context.interpolationQuality = .none
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
-        return (surface, colorSpaceID)
-    }
-
-    public static func firstFrameImage(buffer: MacVideoPixels.FrameBuffer, sourceSize: CGSize, outputSize: CGSize, transform: CGAffineTransform,
-                                       isBGRA: Bool, resampleRotated: Bool?, makeTransfer: () -> PlatformVideoTransfer?) -> PlatformImage? {
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-        let decoded: CGImage
-        if isBGRA {
-            guard let image = thumbnailImage(buffer) else { return nil }
-            decoded = image
-        } else {
-            let defaults: [(CFString, CFString)] = [
-                (kCVImageBufferColorPrimariesKey, width >= 1280 || height > 576 ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_SMPTE_C),
-                (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
-                (kCVImageBufferYCbCrMatrixKey, width >= 1280 || height > 576 ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4)
-            ]
-            for (key, value) in defaults where CVBufferGetAttachment(buffer, key, nil) == nil {
-                CVBufferSetAttachment(buffer, key, value, .shouldPropagate)
-            }
-            guard let attachments = CVBufferGetAttachments(buffer, .shouldPropagate),
-                  let colorSpace = MacVideoColor.displayColorSpace(attachments: attachments) ?? CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue() else { return nil }
-            var transferSource = buffer
-            if let rotated = resampleRotated {
-                guard let sampled = resampledYUV(buffer, width: width, height: height, rotated: rotated) else { return nil }
-                transferSource = sampled
-            }
-            var rgb: CVPixelBuffer?
-            guard CVPixelBufferCreate(nil, Int(sourceSize.width), Int(sourceSize.height), kCVPixelFormatType_32BGRA, nil, &rgb) == kCVReturnSuccess, let rgb,
-                  let transfer = makeTransfer(), transfer(transferSource, rgb) else { return nil }
-            CVBufferSetAttachment(rgb, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
-            guard let image = thumbnailImage(rgb) else { return nil }
-            decoded = image
-        }
-        if !isBGRA, transform.isIdentity,
-           decoded.width == Int(outputSize.width),
-           decoded.height == Int(outputSize.height),
-           Int(sourceSize.width) == decoded.width,
-           Int(sourceSize.height) == decoded.height {
-            return PlatformImage(decoded)
-        }
-        let colorSpace = decoded.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        return MacRaster.image(width: Int(outputSize.width), height: Int(outputSize.height), space: colorSpace, .bgra) { target in
-            target.interpolationQuality = .low
-            target.concatenate(transform)
-            target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
-        }.map { PlatformImage($0) }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return (surface as IOSurface, identifier)
     }
 
     public static func thumbnailImage(_ buffer: CVPixelBuffer) -> CGImage? {
@@ -219,5 +173,37 @@ public enum MacVideoImages {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
         return CIImage(cgImage: image)
+    }
+}
+
+public extension MacVideoPixels {
+    func firstFrame(sourceSize: CGSize, outputSize: CGSize, transform: CGAffineTransform, converts: Bool = true, rotated: Bool? = nil, makeTransfer: () -> PlatformVideoTransfer?) -> PlatformImage? {
+        guard let decoded = converts ? converted(size: sourceSize, rotated: rotated, makeTransfer: makeTransfer) : MacVideoImages.thumbnailImage(buffer) else { return nil }
+        let width = Int(outputSize.width), height = Int(outputSize.height)
+        if converts, transform.isIdentity, decoded.width == width, decoded.height == height, Int(sourceSize.width) == width, Int(sourceSize.height) == height { return PlatformImage(decoded) }
+        return MacRaster.image(width: width, height: height, space: decoded.colorSpace ?? CGColorSpaceCreateDeviceRGB(), .bgra) { target in
+            target.interpolationQuality = .low
+            target.concatenate(transform)
+            target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
+        }.map { PlatformImage($0) }
+    }
+
+    private func converted(size: CGSize, rotated: Bool?, makeTransfer: () -> PlatformVideoTransfer?) -> CGImage? {
+        let isHD = width >= 1280 || height > 576
+        for (key, value) in [
+            (kCVImageBufferColorPrimariesKey, isHD ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_SMPTE_C),
+            (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
+            (kCVImageBufferYCbCrMatrixKey, isHD ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4)
+        ] where CVBufferGetAttachment(buffer, key, nil) == nil {
+            CVBufferSetAttachment(buffer, key, value, .shouldPropagate)
+        }
+        guard let attachments = CVBufferGetAttachments(buffer, .shouldPropagate),
+              let colorSpace = MacVideoColor.displayColorSpace(attachments: attachments) ?? CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue(),
+              let source = rotated.map({ MacVideoImages.resampledYUV(buffer, width: width, height: height, rotated: $0) }) ?? buffer else { return nil }
+        var rgb: CVPixelBuffer?
+        guard CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, nil, &rgb) == kCVReturnSuccess, let rgb,
+              let transfer = makeTransfer(), transfer(source, rgb) else { return nil }
+        CVBufferSetAttachment(rgb, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
+        return MacVideoImages.thumbnailImage(rgb)
     }
 }

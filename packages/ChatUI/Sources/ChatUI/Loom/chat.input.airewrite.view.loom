@@ -1,0 +1,138 @@
+import "./chat.input.send.view.loom"
+
+let rewriteReveal = 0.7
+let rewriteArc = 0.5522847498
+let rewriteBands = [["period": 1.14, "lead": 0.24, "turn": -26.3561], ["period": 1.72, "lead": 0.1, "turn": -19.4806]]
+let rewriteLoop = 0.9
+let rewriteLap = 1.25
+let rewriteTurn = 6.2831853072
+let rewriteTails = [0.035, 0.085, 0.16]
+
+func rewriteSmooth(value) {
+    let t = clamp(value, 0, 1)
+    return t * t * (3 - 2 * t)
+}
+func rewriteTicks(count) = map(range(0, count + 1), i => i / count)
+func rewritePoint(x, y) = fixed(x, 3) + " " + fixed(y, 3)
+func rewriteOutline(width, height, radius) {
+    let x = 0.8
+    let w = width - 1.6
+    let h = height - 1.6
+    let r = max(0, min(radius, min(w, h) / 2))
+    let c = r * (1 - rewriteArc)
+    let right = x + w
+    let bottom = x + h
+    return "M" + rewritePoint(right, x + h / 2) + " L" + rewritePoint(right, bottom - r)
+        + " C" + rewritePoint(right, bottom - c) + " " + rewritePoint(right - c, bottom) + " " + rewritePoint(right - r, bottom)
+        + " L" + rewritePoint(x + r, bottom)
+        + " C" + rewritePoint(x + c, bottom) + " " + rewritePoint(x, bottom - c) + " " + rewritePoint(x, bottom - r)
+        + " L" + rewritePoint(x, x + r)
+        + " C" + rewritePoint(x, x + c) + " " + rewritePoint(x + c, x) + " " + rewritePoint(x + r, x)
+        + " L" + rewritePoint(right - r, x)
+        + " C" + rewritePoint(right - c, x) + " " + rewritePoint(right, x + c) + " " + rewritePoint(right, x + r) + " Z"
+}
+
+func rewriteOrbit(width, height) {
+    let inset = 2.25
+    let r = (height - inset * 2) / 2
+    let left = inset + r
+    let right = width - inset - r
+    let bottom = height - inset
+    return "M" + rewritePoint(right + r, inset + r) + " A" + rewritePoint(r, r) + " 0 0 1 " + rewritePoint(right, bottom) + " L" + rewritePoint(left, bottom)
+        + " A" + rewritePoint(r, r) + " 0 0 1 " + rewritePoint(left, inset) + " L" + rewritePoint(right, inset) + " A" + rewritePoint(r, r) + " 0 0 1 " + rewritePoint(right + r, inset + r) + " Z"
+}
+
+component ComposerRewriteSweeps(width, height, dark, edge, start, revealed) {
+    let band = min(380, max(150, width * 0.38))
+    let tall = max(240, height * 2.2)
+    let margin = band + height * 0.6
+    ZStack(alignment: .topLeading) {
+        for pass, index in rewriteBands key index {
+            let landing = revealed != nil && index == 0
+            let rest = (landing ? width - band * 0.13 : 0) - band / 2
+            ZStack {
+                ChatAIRewriteBand(width: band, height: tall, dark: dark, edge: edge, flecks: index == 0 && !edge)
+                    .rotation(pass.turn)
+                    .opacity(index == 0 ? 1 : revealed == nil ? 0.55 : 0)
+                    .keyframes(opacity: index == 0 || revealed == nil ? [] : map(rewriteTicks(8), t => 0.55 * (1 - rewriteSmooth(t))), duration: 0.18, curve: "linear", since: revealed ?? 0)
+            }
+                .frame(width: band, height: tall)
+                .offset(x: rest, y: (height - tall) / 2)
+                .keyframes(x: landing ? map(rewriteTicks(24), t => rest + width * (rewriteSmooth(t) - 1)) : map(rewriteTicks(24), t => rest + (width + 2 * margin) * (0.55 * t + 0.45 * rewriteSmooth(t)) - margin),
+                           duration: landing ? rewriteReveal : pass.period, curve: "linear", repeat: !landing,
+                           offset: landing ? 0 : pass.lead, since: landing ? revealed : start)
+        }
+    }.frame(width: width, height: height)
+}
+
+component ComposerRewriteLight(width, height, radius, dark, start, revealed) {
+    let path = rewriteOutline(width, height, radius)
+    ZStack(alignment: .topLeading) {
+        ChatAIRewriteHalo(path: path, width: width, height: height, dark: dark)
+        ChatAIRewriteWash(width: width, height: height, radius: radius, dark: dark) { ComposerRewriteSweeps(width: width, height: height, dark: dark, start: start, revealed: revealed, edge: false) }
+        ChatAIRewriteRim(path: path, width: width, height: height, dark: dark) { ComposerRewriteSweeps(width: width, height: height, dark: dark, start: start, revealed: revealed, edge: true) }
+    }
+        .frame(width: width, height: height)
+        .opacity(revealed == nil ? 1 : 0)
+        .keyframes(opacity: revealed == nil ? map(rewriteTicks(8), t => rewriteSmooth(t)) : map(rewriteTicks(32), t => 1 - rewriteSmooth((t * 0.8 - 0.2) / 0.6)),
+                   duration: revealed == nil ? 0.16 : 0.8, curve: "linear", since: revealed == nil ? start : revealed)
+        .hitThrough()
+        .accessibility(role: "none")
+}
+
+component ComposerRewriteFading(width, height, start, revealed) {
+    ZStack(alignment: .topLeading) { content }
+        .frame(width: width, height: height)
+        .opacity(revealed == nil ? 1 : 0)
+        .keyframes(opacity: revealed == nil ? map(rewriteTicks(8), t => rewriteSmooth(t)) : map(rewriteTicks(32), t => 1 - rewriteSmooth((t * 0.8 - 0.2) / 0.6)),
+                   duration: revealed == nil ? 0.16 : 0.8, curve: "linear", since: revealed == nil ? start : revealed)
+}
+
+component ComposerRewriteDeparting(width, height, travels, revealed) {
+    let left = [0] + map(rewriteTicks(16), t => rewriteSmooth(t))
+    ZStack(alignment: .topLeading) { content }
+        .frame(width: width, height: height)
+        .opacity(revealed == nil ? 1 : 0)
+        .keyframes(opacity: revealed == nil ? [] : map(left, d => 1 - d), scale: revealed == nil || !travels ? [] : map(left, d => 1 - 0.26 * d),
+                   x: revealed == nil || !travels ? [] : map(left, d => 24 * d), y: revealed == nil || !travels ? [] : map(left, d => -12 * d),
+                   times: map(range(0, 18), i => i == 0 ? 0 : (0.6 + 0.22 * (i - 1) / 16) / 0.82), duration: 0.82, curve: "linear", since: revealed ?? 0)
+}
+
+component ComposerRewritePlane(width, height, face, start, revealed) {
+    let path = rewriteOrbit(width, height)
+    ZStack(alignment: .topLeading) {
+        ComposerRewriteFading(width: width, height: height, start: start, revealed: revealed) {
+            for tail, index in rewriteTails key index {
+                ChatAIRewriteTail(path: path + path, width: width, height: height, alpha: 0.78 / (index + 1))
+                    .keyframes(strokeStart: [0.5 - tail, 1 - tail], strokeEnd: [0.5, 1], duration: rewriteLap, curve: "linear", repeat: true, since: start)
+            }
+            ChatAIRewriteOrbit(path: path, width: width, height: height)
+            ComposerRewriteDeparting(width: width, height: height, revealed: revealed, travels: false) {
+                ZStack(alignment: .topLeading) {
+                    for index in range(0, 4) key index {
+                        let left = width / 2 + index % 2 * 6
+                        let top = height / 2 + index * 3 - 2.5
+                        ChatAIRewriteStreak()
+                            .offset(x: left, y: top)
+                            .keyframes(x: [left, left - 13], y: [top, top + 6], duration: 1 / 1.75, curve: "linear", repeat: true, offset: index / 7, since: start)
+                    }
+                }
+                    .frame(width: width, height: height)
+                    .keyframes(opacity: map(rewriteTicks(8), t => rewriteSmooth(t)), duration: 0.22, curve: "linear", since: start)
+            }
+        }
+        ComposerRewriteDeparting(width: width, height: height, revealed: revealed, travels: true) {
+            ZStack {
+                ChatAIRewritePlane(image: sendInks(face).icon, size: 23)
+                    .scale(0.78).keyframes(scale: map(rewriteTicks(8), t => 1 - 0.22 * rewriteSmooth(t)), duration: 0.22, curve: "linear", since: start)
+            }
+                .frame(width: 23, height: 23)
+                .offset(x: (width - 23) / 2, y: (height - 23) / 2)
+                .keyframes(x: map(rewriteTicks(72), t => (width - 23) / 2 + 1.9 * sin(rewriteTurn * t) + 0.28 * sin(12 * rewriteTurn * t)), y: map(rewriteTicks(72), t => (height - 23) / 2 + 1.1 * (1 - cos(rewriteTurn * t))),
+                           rotation: map(rewriteTicks(72), t => 4.0107 * sin(rewriteTurn * t)), duration: rewriteLoop, curve: "linear", repeat: true, since: start)
+        }
+    }
+        .frame(width: width, height: height)
+        .hitThrough()
+        .accessibility(role: "none")
+}

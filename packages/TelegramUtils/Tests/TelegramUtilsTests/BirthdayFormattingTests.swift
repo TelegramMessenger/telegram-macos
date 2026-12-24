@@ -16,7 +16,7 @@ final class BirthdayFormattingTests: XCTestCase {
         reference.dateStyle = .medium
         let december = try XCTUnwrap(calendar.date(from: DateComponents(year: 2011, month: 12, day: 30)))
         let expectedDate = reference.string(from: december)
-        reference.dateFormat = "MMM d"
+        reference.setLocalizedDateFormatFromTemplate("MMMd")
         let leapDay = try XCTUnwrap(calendar.date(from: DateComponents(year: 2000, month: 2, day: 29)))
         let expectedDay = reference.string(from: leapDay)
 
@@ -26,6 +26,12 @@ final class BirthdayFormattingTests: XCTestCase {
             XCTAssertEqual(formatBirthdayToString(day: 29, month: 2, year: nil), expectedDay, zone)
             XCTAssertNil(formatBirthdayToString(day: 29, month: 2, year: 2001), zone)
             XCTAssertNil(formatBirthdayToString(day: 31, month: 4, year: nil), zone)
+        }
+    }
+
+    func testABirthdayWithoutAYearHasTheOrderOfItsLanguage() {
+        for (locale, text) in [("en_US", "Jan 5"), ("en_GB", "5 Jan"), ("de_DE", "5. Jan."), ("fr_FR", "5 janv."), ("ja_JP", "1月5日")] {
+            XCTAssertEqual(formatBirthdayToString(day: 5, month: 1, year: nil, locale: Locale(identifier: locale)), text)
         }
     }
 
