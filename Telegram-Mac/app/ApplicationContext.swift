@@ -12,7 +12,6 @@ import Postbox
 import TelegramCore
 import HiddenChats
 import LockdownMode
-import IOKit
 import StoriesUI
 import PrivateCallScreen
 import Strings
