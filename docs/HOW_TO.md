@@ -60,6 +60,12 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 2. Use `l10n("FreezeAccount.Title")` with your key in Loom or the matching typed `L` accessor in Swift. Supply `_one` and `_other` for plural counts.
 3. After changing keys or their uses run `python3 -B tools/l10n gen` and include changed `Strings+<Target>.swift` files. Verify with `python3 -B tools/l10n gen --check --check-translations`. English strings reload live.
 
+## Update the phone number rules
+
+1. Check out the metadata of libphonenumber with `git submodule update --init -- submodules/telegram-ios`, or name another copy of its `submodules/libphonenumber/Sources` with `--metadata <folder>`.
+2. Run `python3 -B tools/phone-numbers` and commit `packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift`. Never edit it by hand. `--check` only compares.
+3. Add a sample for every new calling code to `PhoneNumberSamples.swift`. Prove: `swift test --package-path packages/Strings --filter PhoneNumbersTests`.
+
 ## Fix a UI bug in a Loom screen
 
 1. Read [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) and the [design guidelines](loom/design/guidelines.md). Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](loom/tools/dev-inspector.md). Run `tools/tgdev/tgdev screens` and `tools/tgdev/tgdev windows`.

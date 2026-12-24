@@ -1,8 +1,8 @@
 Phone number metadata and parsing rules of Google libphonenumber
 (https://github.com/google/libphonenumber)
 
-Copyright (C) The Libphonenumber Authors
-Copyright (C) ohtalk.me (Objective-C port, libPhoneNumber-iOS)
+Copyright (C) 2009 The Libphonenumber Authors
+Copyright (c) 2015 ohtalk.me. All rights reserved. (Objective-C port, libPhoneNumber-iOS)
 
 PhoneNumberTable.swift is a shortened form of the metadata in NBMetadataCore.m
 and NBMetadataCoreMapper.m, as shipped in the telegram-ios submodule
@@ -195,3 +195,5 @@ Licensed under the Apache License, Version 2.0:
       defend, and hold each Contributor harmless for any liability
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
