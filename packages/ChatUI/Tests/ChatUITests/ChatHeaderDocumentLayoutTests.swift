@@ -5,6 +5,7 @@ import ColorPalette
 import InlineStickerLayer
 import InputDataUI
 import InputView
+import LoomCompiler
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomTelegram
@@ -78,6 +79,31 @@ extension ChatHistoryMediaModeTests {
         let header = try XCTUnwrap(ChatHeaderDocumentView(interaction, environment: env, size: NSMakeSize(480, 60)))
         let title = try XCTUnwrap(ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, interaction, environment: env, document: header, key: "title"))
         return (header, title)
+    }
+
+    func testTheShareStripSendsTheNumberOnlyFromItsLabel() throws {
+        UITestBootstrap.install()
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ChatUI/Loom/chat.header.actions.loomb")
+        let document = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram), limits: .bundled)
+        let icon: Value = .record(["width": .int(24), "height": .int(24), "scale": .int(2)])
+        for width: CGFloat in [270, 380, 900] {
+            let panel: Value = .record(["kind": .string("share"), "panelHeight": .int(36), "dismissIcon": icon])
+            let view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
+            var events: [String] = []
+            view.onEmit = { name, _ in events.append(name) }
+            let window = PreviewPointerWindow.host(view); defer { window.close() }
+            view.layoutSubtreeIfNeeded()
+            func click(_ x: CGFloat, _ y: CGFloat) throws -> [String] {
+                events = []
+                try window.click(view, at: CGPoint(x: x, y: y))
+                return events
+            }
+            for y: CGFloat in [1, 18, 35] {
+                for x in [-60, 0, 60] as [CGFloat] { XCTAssertEqual(try click(width / 2 + x, y), ["shareContact"], "\(width) \(x) \(y)") }
+                for x in [2, 24, width / 2 - 100] { XCTAssertEqual(try click(x, y), [], "\(width) \(x) \(y)") }
+                for x in [width - 40, width - 22, width - 2] { XCTAssertEqual(try click(x, y), ["dismiss"], "\(width) \(x) \(y)") }
+            }
+        }
     }
 
     func testHeaderDocumentMountsDirectlyAndRetainsNativeHitRegions() throws {
