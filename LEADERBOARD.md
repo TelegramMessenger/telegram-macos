@@ -99,11 +99,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
 | 61 | [@korolevpavel](https://github.com/korolevpavel) | 274 | Regular | 11 | 0 | 6 |
 | 62 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 63 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 64 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
-| 65 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
-| 66 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 67 | [@apolovenckov](https://github.com/apolovenckov) | 221 | Regular | 19 | 0 | – |
+| 63 | [@apolovenckov](https://github.com/apolovenckov) | 271 | Regular | 20 | 1 | – |
+| 64 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 65 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
+| 66 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
+| 67 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 68 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 69 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
 | 70 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
