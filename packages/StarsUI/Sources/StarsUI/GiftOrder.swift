@@ -128,7 +128,7 @@ public final class GiftOrder: LoomBoundLibrary {
     public func bid(_ hidden: Bool, _ text: String, _ entities: [MessageTextEntity], _ call: LoomCall) -> Bool {
         guard let gift, gift.isAuction, let auction,
               let request = GiftBidRequest(context: context, auction: auction, peerId: peer.id, hideName: hidden, text: text, entities: entities) else { return false }
-        return LoomScreens.open("stars.auctionbid", context: context, native: ["request": request], window: call.window(in: context)) != nil
+        return LoomScreens.present("stars.auctionbid", context: context, native: ["request": request], window: call.window(in: context)) != nil
     }
 
     public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {

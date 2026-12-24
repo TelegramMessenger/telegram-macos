@@ -1,4 +1,4 @@
-import LoomUI; import Foundation; import LoomAppKit
+import LoomUI; import Foundation; import LoomCore
 import PlatformServices
 
 final class ChatListFolderDropSurface {
@@ -41,7 +41,7 @@ final class ChatListFolderDropSurface {
     private let selectionFrame: () -> (Int32, NSRect)?
     private var generation: UInt64 = 0
 
-    init(policy: Policy, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(Int32, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (Int32, NSRect)? = { nil }) {
+    init(policy: Policy, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(Int32, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (Int32, NSRect)? = { nil }) {
         self.policy = policy
         self.scrollView = view
         self.horizontal = horizontal

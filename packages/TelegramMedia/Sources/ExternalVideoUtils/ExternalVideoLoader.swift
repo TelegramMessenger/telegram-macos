@@ -1,7 +1,8 @@
+import LoomCore
 import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
-import InAppVideoServices
+import Foundation
 import TelegramTheme
 
 public let sharedVideoLoader:ExternalVideoLoader = {
@@ -71,7 +72,7 @@ public class ExternalVideoLoader {
         return (content.websiteName == youtubeName || content.websiteName == vimeoName) && content.image != nil
     }
     
-    public static func playIcon(_ content:TelegramMediaWebpageLoadedContent) -> CGImage? {
+    public static func playIcon(_ content:TelegramMediaWebpageLoadedContent) -> LoomPixelImage? {
         if let embedUrl = content.embedUrl {
             if embedUrl.contains("twitter.com/i/videos") && content.image != nil {
                 return twitterIcon
@@ -155,26 +156,12 @@ public class ExternalVideoLoader {
                     
                     self.cancelTokensVimeo[WrappedExternalVideoId(embed)] = 1
                     
-                    YTVimeoExtractor.shared().fetchVideo(withVimeoURL: embed, withReferer: nil, completionHandler: { (video, error) in
+                    VimeoStream.load(embed) { stream in
                         if !canceled {
                             self.statusQueue.async {
-                                var status:ExternalVideoStatus
-                                var externalVideo:ExternalVideo?
-                                if let video = video {
-                                    
-                                    let stream:String? = video.highestQualityStreamURL()?.absoluteString
-                                    if let stream = stream {
-                                        externalVideo = ExternalVideo(stream: stream, date: Date().timeIntervalSince1970)
-                                        self.dataContexts[WrappedExternalVideoId(embed)] = externalVideo!
-                                        status = .loaded(externalVideo!)
-                                    } else {
-                                        status = .fail
-                                    }
-                                   
-                                } else {
-                                    status = .fail
-                                }
-                                
+                                let externalVideo = stream.map { ExternalVideo(stream: $0, date: Date().timeIntervalSince1970) }
+                                if let externalVideo { self.dataContexts[WrappedExternalVideoId(embed)] = externalVideo }
+                                let status = externalVideo.map(ExternalVideoStatus.loaded) ?? .fail
                                 if let statusContext = self.statusContexts[WrappedExternalVideoId(embed)] {
                                     statusContext.status = status
                                     
@@ -188,7 +175,7 @@ public class ExternalVideoLoader {
                             }
 
                         }
-                    })
+                    }
 
                 }
                 disposable.set(ActionDisposable {

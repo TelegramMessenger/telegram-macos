@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import TelegramCore
-import TelegramMediaPlayer
 import FoundationUtils
 
 public final class SoundEffectPlay {

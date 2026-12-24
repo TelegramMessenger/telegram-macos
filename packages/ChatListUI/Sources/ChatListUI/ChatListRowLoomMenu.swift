@@ -1,4 +1,4 @@
-import LocalAnimations; import Foundation; import LoomAppKit
+import LocalAnimations; import Foundation; import PlatformServices
 import InlineStickerLayer
 import LoomCore
 import LoomUI
@@ -66,7 +66,7 @@ final class ChatListRowLoomMenu {
         else { _ = bridge.hover(id) }
     }
 
-    static func emojiImages(context: any AccountContextProtocol, tint: CGColor? = nil) -> LoomImageSource {
+    static func emojiImages(context: any AccountContextProtocol, tint: LoomColor? = nil) -> LoomImageSource {
         let images = LoomImagePipeline()
         images.inlineMediaFactory = { [weak context] id, size, defaultTint in
             guard let context else { return nil }

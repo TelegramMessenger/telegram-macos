@@ -1,23 +1,13 @@
 import Foundation
 import LoomCore
 import ChatCore
-import InputView
+import ChatInputText
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
-
-public struct ChatHeaderPopupPlacement {
-    public let viewport: () -> NSRect
-    public let mount: (LoomSplitSlot) -> Void
-
-    public init(viewport: @escaping () -> NSRect, mount: @escaping (LoomSplitSlot) -> Void) {
-        self.viewport = viewport
-        self.mount = mount
-    }
-}
 
 public protocol ChatSearchInputContextHelper: AnyObject {
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool)

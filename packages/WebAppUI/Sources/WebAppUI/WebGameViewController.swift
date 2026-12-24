@@ -1,6 +1,5 @@
 import Foundation
 import LockdownMode
-import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -45,7 +44,7 @@ final class WebGameSession: BrowserPage {
     private var view: PlatformWebView?
     private var slot: LoomHostedControl?
     private weak var controller: LoomScreenHost?
-    private weak var window: Window?
+    private weak var window: HandlerWindow?
 
     init(context: any AccountContextProtocol, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
         self.context = context
@@ -114,20 +113,20 @@ final class WebGameSession: BrowserPage {
         switch event {
         case let .decide(request, reply): decide(request, reply)
         case let .message(message): receive(message)
-        case let .window(window): windowChanged(window as? Window)
+        case let .window(window): windowChanged(window as? HandlerWindow)
         default: break
         }
     }
 
-    private func windowChanged(_ window: Window?) {
+    private func windowChanged(_ window: HandlerWindow?) {
         guard window !== self.window else { return }
         view?.host?.isHidden = window == nil
         self.window?.removeAllHandlers(for: self)
         self.window = window
-        window?.set(escape: { [weak self] _ -> KeyHandlerResult in
+        window?.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             self?.changed?(.string("escape"))
             return .invoked
-        }, with: self, priority: .modal)
+        }
     }
 
     private func receive(_ message: PlatformWebMessage) {

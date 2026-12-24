@@ -187,6 +187,21 @@ test "virtual rows preserve header and line keys across widths" {
     expect(gridRows(searchSections(), 5)[2].cells == [["id": "6", "premium": false]])
 }
 
+test "virtual rows keep pack order across empty sections and an uneven split" {
+    set(search: ["found": [
+        ["packId": "first", "items": [["id": "a", "premium": false]]],
+        ["packId": "2", "items": []], ["packId": "3", "items": []],
+        ["packId": "4", "items": []], ["packId": "5", "items": []],
+        ["packId": "middle", "items": [["id": "b", "premium": false]]],
+        ["packId": "7", "items": []], ["packId": "8", "items": []],
+        ["packId": "last", "items": [["id": "c", "premium": false]]]
+    ]])
+    expect(count(gridRows(searchSections(), 5)) == 6)
+    expect(gridRows(searchSections(), 5)[1].id == "l.found.first.0")
+    expect(gridRows(searchSections(), 5)[2].id == "h.found.middle")
+    expect(gridRows(searchSections(), 5)[5].cells[0].id == "c")
+}
+
 test "search combines local and remote sets in order and chooses which media to retain" {
     set(generation: 2, search: ["request": "cats", "categorySearch": false, "relatedFinal": true,
         "relatedCount": 1, "related": [["id": "r", "token": 10]], "premium": [["id": "p", "token": 11]],

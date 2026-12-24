@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomCore
-import OnDeviceSpeech
 import Postbox
 import Strings
 import TelegramCallsCore
@@ -64,7 +63,7 @@ struct GroupCallFacts {
         facts["canManageCall"] = .bool(state.canManageCall)
         facts["hasVideo"] = .bool(state.sources.video != nil)
         facts["hasScreencast"] = .bool(state.sources.screencast != nil)
-        facts["screencastDevice"] = Self.text(state.sources.screencast?.deviceIdKey())
+        facts["screencastDevice"] = Self.text(state.sources.screencast)
         facts["sharingFailed"] = .bool(state.sources.failed)
         facts["presentationEndpoint"] = Self.text(state.presentationEndpointId)
         facts["hasMessagesSetting"] = .bool(state.messagesEnabled != nil)
@@ -106,8 +105,8 @@ struct GroupCallFacts {
             "peerId": id(peer.id),
             "title": .string(peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "isCreator": .bool(peer.groupAccess.isCreator),
-            "isChannel": .bool(peer.isChannel),
+            "isCreator": .bool(peer.ownsCall),
+            "isChannel": .bool(peer.isBroadcast),
         ])
     }
 
@@ -134,21 +133,6 @@ struct GroupCallFacts {
         ])
     }
 
-    static func captionRecords(_ state: CallCaptionsState) -> Value {
-        .list(state.lines.map { .record(["speaker": .int(Int($0.speaker)), "text": .string($0.text)]) })
-    }
-
-    static func captionStatus(_ state: CallCaptionsState) -> Value {
-        switch state.status {
-        case .off: return "off"
-        case .downloading: return "downloading"
-        case .preparing: return "preparing"
-        case .active: return "active"
-        case .unavailable: return "unavailable"
-        case .failed: return "failed"
-        }
-    }
-
     private static func id(_ id: PeerId) -> Value { .string("\(id.toInt64())") }
     private static func text(_ value: String?) -> Value { value.map(Value.string) ?? .null }
 
@@ -163,7 +147,19 @@ struct GroupCallFacts {
         facts["fake"] = .bool(peer.isFake)
         facts["premium"] = .bool(peer.isPremium)
         facts["hasEmojiStatus"] = .bool(peer.emojiStatus != nil)
-        facts["isChannel"] = .bool(peer.isChannel)
+        facts["isChannel"] = .bool(peer.isBroadcast)
         return LoomRecord(facts)
+    }
+}
+
+private extension Peer {
+    var ownsCall: Bool {
+        if case .creator? = (self as? TelegramGroup)?.role { return true }
+        return (self as? TelegramChannel)?.flags.contains(.isCreator) == true
+    }
+
+    var isBroadcast: Bool {
+        if case .broadcast? = (self as? TelegramChannel)?.info { return true }
+        return false
     }
 }

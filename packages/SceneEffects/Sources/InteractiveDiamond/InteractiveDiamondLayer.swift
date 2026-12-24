@@ -1,6 +1,5 @@
 import Foundation
 import SceneSimulation
-import LoomAppKit
 import Metal
 import MetalEngine
 import FoundationUtils; import TelegramTheme
@@ -8,24 +7,24 @@ import LoomUI
 import PlatformServices
 
 public extension InteractiveDiamondView {
-    static func refraction(image: PlatformImage) -> LoomTextureRegion? {
+    static func refraction(image: PlatformImage) -> TextureRegion? {
         guard let pixels = image.pixels else { return nil }
         return DiamondRaster(.rgba, width: image.width, height: image.height, bytes: Array(pixels.premultipliedRGBA))?.upload()
     }
 
-    static func refraction(mask: LoomGlyphMask) -> LoomTextureRegion? {
+    static func refraction(mask: LoomGlyphMask) -> TextureRegion? {
         DiamondRaster(.mask, width: mask.width, height: mask.height, bytes: mask.bytes)?.upload()
     }
 }
 
 private extension DiamondRaster {
-    func upload() -> LoomTextureRegion? {
+    func upload() -> TextureRegion? {
         let color = format == .rgba
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: color ? .rgba8Unorm : .r8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = .shaderRead
         guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: bytesPerRow)
-        return LoomTextureRegion(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: .zero, preservesColors: color)
+        return TextureRegion(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: .zero, preservesColors: color)
     }
 }
 
@@ -121,7 +120,7 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     public var lightBackground = false
     var interactionScale: Float = 1
     var starOffset: CGPoint = .zero
-    var refractionSource: LoomTextureRegion?
+    var refractionSource: TextureRegion?
     var refractionStrength: Float = 0
     var highlightBoost: Float = 0
     private var appliedHighlightBoost: Float = 0
@@ -236,10 +235,6 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
     private var displayLink: LoomFrameLink?
     private var reduceMotion = false
     private var didAnimateAppearance = false
-
-    public override convenience init() {
-        self.init(backgroundStars: true)
-    }
 
     public init(backgroundStars: Bool) {
         var style = DiamondStyle()
@@ -529,25 +524,6 @@ public final class InteractiveDiamondLayer: MetalEngineSubjectLayer, MetalEngine
         if abs(self.appliedHighlightBoost - boostTarget) < 0.001 {
             self.appliedHighlightBoost = boostTarget
         }
-    }
-
-    public func tap(horizontalOffset: CGFloat) {
-        guard self.isInHierarchy, self.isRenderingEnabled, !self.motion.isDragging,
-              !self.reduceMotion, !Platform.current.accessibility.reduceMotion else { return }
-        guard abs(horizontalOffset) > 20.0 && abs(horizontalOffset) <= 180.0 else { return }
-
-        self.updateMotion(at: diamondFrameTime())
-        guard let triggersBurst = self.motion.tap(
-            direction: horizontalOffset < 0 ? -1 : 1,
-            speed: self.diamondStyle.rotationSpeed,
-            mode: self.diamondStyle.animationMode,
-            time: self.elapsed,
-            appearance: self.diamondStyle.appearance
-        ) else { return }
-        if triggersBurst {
-            self.addStarBurst()
-        }
-        self.setNeedsUpdate()
     }
 
     private func addStarBurst(at time: Float? = nil, isFromTap: Bool = false) {

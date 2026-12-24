@@ -1,9 +1,9 @@
+import PlatformServices
 import AppAnalytics
 import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomTelegram
 import LoomUI
 import SceneEffects
@@ -113,14 +113,13 @@ public final class StarsScreenContext: LoomBoundLibrary {
         let presentation = analytics.beginPresentation()
         defer { presentation.end() }
         let name: AnalyticsScreen = currency == .ton ? .tonBalance : source == .account ? .starsBalance : intent.0 == "gift" ? .starsGift : .starsPurchase
-        let libraries = LoomLibraries([LoomTelegramLibraries.app]), diamond = StarsDiamondSlot()
-        diamond.implement(libraries)
-        screen.libraries = libraries
+        screen.libraries = LoomLibraries([LoomTelegramLibraries.app])
         screen.meta["analytics"] = .string(name.rawValue)
         screen.layers = { [weak self] element in
             guard let self else { return nil }
-            if let layer = diamond.layer(element, account: self.context.account) { return layer }
-            let prefix = "starsList:txPreview:", image = element.style.image
+            let image = element.style.image
+            if image == "scene:diamondSticker" { return GiftStickerHost(account: self.context.account, file: starsBundleStickerFile("diamond"), playPolicy: .loop) }
+            let prefix = "starsList:txPreview:"
             guard image.hasPrefix(prefix), let file = self.previews[String(image.dropFirst(prefix.count))] else { return nil }
             return GiftStickerHost(account: self.context.account, file: file, playPolicy: .onceEnd)
         }
@@ -159,7 +158,7 @@ public final class StarsScreenContext: LoomBoundLibrary {
         #endif
     }
 
-    private func paid(_ count: Int64, _ window: Window?, delay seconds: Double) {
+    private func paid(_ count: Int64, _ window: PlatformWindow?, delay seconds: Double) {
         Analytics.shared.send(AnalyticsEvents.starsPurchaseSuccess(stars: AnalyticsEvents.StarsPurchaseSuccessStars(bucketing: Int(count))))
         let celebrate = { [analytics, weak window] in
             let presentation = analytics.beginPresentation()
@@ -213,7 +212,7 @@ public final class StarsScreenContext: LoomBoundLibrary {
         present(modal, call)
     }
 
-    private func presentPassword(title: String, desc: String, window: Window, check: @escaping (String) -> Signal<Never, String>) {
+    private func presentPassword(title: String, desc: String, window: PlatformWindow, check: @escaping (String) -> Signal<Never, String>) {
         let state: [String: Value] = ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)]
         if let chooser, let page = LoomScreens.controller("input.password", context: context, state: state, native: ["check": check, "push": true]) as? LoomScreenController {
             page.analyticsContext = chooser.analyticsContext

@@ -41,3 +41,9 @@ int client_vp9_decode(vpx_codec_ctx_t *decoder, const uint8_t *data, uint32_t si
     picture->is_full_range = image->range == VPX_CR_FULL_RANGE;
     return 1;
 }
+
+int client_vp9_fits(const int16_t *input, int count) {
+    int sum = 0;
+    for (int index = 0; index < count; index++) sum += abs(input[index]);
+    return sum < 16384;
+}

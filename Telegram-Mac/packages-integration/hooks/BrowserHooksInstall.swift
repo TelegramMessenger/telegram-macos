@@ -1,13 +1,10 @@
 import PlatformServices
-import Colors
 import ChatHistoryModel
 import ChatUI
-import Cocoa
 import DocumentXPC
 import FeatureScreensUI
 import HTMLBubbles
 import HostedRows
-import InputDataUI
 import InstantPageUI
 import LocalAnimations
 import LockdownMode
@@ -15,11 +12,11 @@ import LoomCore
 import LoomUI
 import TelegramCoreBackend
 import SwiftSignalKit
-import TelegramCallsCore
 import TelegramCore
 import TelegramLinks
 import TelegramMedia
 import TelegramTheme
+import TelegramUtils
 import WebAppUI
 
 
@@ -180,7 +177,7 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
     private var rect: CGRect
 
     init?(_ item: HostedRowItem, width: CGFloat) {
-        let rect = NSMakeRect(0, 0, width, item.height)
+        let rect = CGRect(x: 0, y: 0, width: width, height: item.height)
         if let widget = (item as? ChatMessagePreviewWidgetItem)?.mount() {
             mount = .widget(widget)
             control = LoomDocumentModalView.HostedControl(view: widget.view)
@@ -270,7 +267,7 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
     var twidgetCount: Int { 1 }
     func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { rowOwnerVisibleRows() }
     func twidgetItem(at index: Int) -> HostedRowItem { item }
-    func twidgetRect(of item: HostedRowItem) -> NSRect { item === self.item ? control.view.bounds : .zero }
+    func twidgetRect(of item: HostedRowItem) -> CGRect { item === self.item ? control.view.bounds : .zero }
 }
 
 func installBrowserUIHooks() {
@@ -289,8 +286,8 @@ func installBrowserUIHooks() {
     })
     hooks.importFavicon = { data, size, scale, allowSVG in
         Signal { subscriber in
-            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, bitmap: { NSBitmapImageRep(data: $0)?.cgImage }, preview: { $0.makeImage() })
-            importer.load(.data(data)) { image in
+            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage() })
+            importer.load(data) { image in
                 subscriber.putNext(image)
                 subscriber.putCompletion()
             }

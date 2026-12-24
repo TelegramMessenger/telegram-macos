@@ -23,6 +23,29 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(preview.marks, [.init(location: 3, length: 2, style: .emoji(fileId: 1, text: "😀", file: nil))])
     }
 
+    func testEmojiAreCutToTheFreeTextAndNeverSplit() {
+        func emoji(_ range: Range<Int>, _ id: Int64) -> MessageTextEntity { .init(range: range, type: .CustomEmoji(stickerPack: nil, fileId: id)) }
+        let clown = ChatListPreviewText.clown
+        var preview = ChatListPreviewText("abcdef")
+        preview.embedEmoji([emoji(0..<4, 1), emoji(2..<9, 2), emoji(2..<3, 3), emoji(7..<8, 4)], associatedMedia: [:])
+        XCTAssertEqual(preview.text, clown + clown)
+        XCTAssertEqual(preview.marks, [.init(location: 2, length: 2, style: .emoji(fileId: 2, text: "cdef", file: nil)), .init(location: 0, length: 2, style: .emoji(fileId: 1, text: "ab", file: nil))])
+        preview.replace([(NSRange(location: 3, length: 1), "x")], keeping: { _ in false })
+        XCTAssertEqual(preview.marks.map(\.location), [0])
+        preview.replace([(NSRange(location: 0, length: 2), "ab")], keeping: { _ in false })
+        XCTAssertTrue(preview.marks.isEmpty)
+    }
+
+    func testManyEmojiKeepTheirTextStyleAndOrder() {
+        let count = 5000
+        var preview = ChatListPreviewText("Draft ", style: .draft)
+        preview.append(ChatListPreviewText(String(repeating: "👍🏽 ", count: count), style: .service))
+        preview.embedEmoji((0..<count).map { .init(range: $0 * 5..<$0 * 5 + 4, type: .CustomEmoji(stickerPack: nil, fileId: Int64($0))) }, associatedMedia: [:], offset: 6)
+        XCTAssertEqual(preview.text, "Draft " + String(repeating: "\(ChatListPreviewText.clown) ", count: count))
+        XCTAssertEqual(preview.marks, [.init(location: 0, length: 6, style: .draft), .init(location: 6, length: count * 3, style: .service)]
+            + (0..<count).reversed().map { .init(location: 6 + $0 * 3, length: 2, style: .emoji(fileId: Int64($0), text: "👍🏽", file: nil)) })
+    }
+
     private func styles(_ text: ChatListPreviewText, at index: Int) -> [ChatListPreviewText.Style] {
         text.marks.filter { $0.location <= index && index < $0.location + $0.length }.map(\.style)
     }

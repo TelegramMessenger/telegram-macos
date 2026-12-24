@@ -1,6 +1,6 @@
 import XCTest
 import Postbox
-import LoomAppKit; import Colors
+import PlatformServices; import LoomUI; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramCallsCore
@@ -21,7 +21,7 @@ final class GroupCallScreenAppActionsTests: XCTestCase {
     func testGroupCallScreenAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(LoomNavigationHost, PeerId), Void>.groupCallPushPeerInfo.name, "groupCall.pushPeerInfo")
         XCTAssertEqual(AppAction<Void, Bool>.groupCallIsExternalChatOpen.name, "groupCall.isExternalChatOpen")
-        XCTAssertEqual(AppAction<(PeerId, (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, StickerFrameSource), Void>.groupCallShowReactionsWindow.name, "groupCall.showReactionsWindow")
+        XCTAssertEqual(AppAction<(PeerId, (StickerPackItem, CGRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, PlatformWindow?, StickerFrameSource), Void>.groupCallShowReactionsWindow.name, "groupCall.showReactionsWindow")
         XCTAssertEqual(AppAction<(String, [MessageTextEntity], Int), Any?>.groupCallMessageLink.name, "groupCall.messageLink")
         AppActions.register(.groupCallPushPeerInfo) { _, _ in }
         AppActions.register(.groupCallIsExternalChatOpen) { _, _ in false }

@@ -11,6 +11,33 @@ public struct ChatNeuralMask {
         (self.width, self.height, self.bytes) = (width, height, bytes)
     }
 
+    public init?(coverage: [UInt8], width: Int, height: Int, in target: CGRect, canvas: (width: Int, height: Int)) {
+        guard width > 0, height > 0, coverage.count == width * height, target.size.width > 0, target.size.height > 0, canvas.width > 0, canvas.height > 0 else { return nil }
+        let columns = Self.spans(source: width, from: Double(target.origin.x), length: Double(target.size.width), canvas: canvas.width)
+        let rows = Self.spans(source: height, from: Double(target.origin.y), length: Double(target.size.height), canvas: canvas.height)
+        var bytes = [UInt8](repeating: 0, count: canvas.width * canvas.height)
+        for (y, row) in rows {
+            for (x, column) in columns {
+                var sum = 0.0
+                for line in row {
+                    for cell in column { sum += line.weight * cell.weight * Double(coverage[line.index * width + cell.index]) }
+                }
+                bytes[y * canvas.width + x] = UInt8(min(255, sum.rounded()))
+            }
+        }
+        self.init(width: canvas.width, height: canvas.height, bytes: bytes)
+    }
+
+    private static func spans(source: Int, from origin: Double, length: Double, canvas: Int) -> [(Int, [(index: Int, weight: Double)])] {
+        let step = Double(source) / length, limit = Double(canvas)
+        let first = Int(min(limit, max(0, origin.rounded(.down)))), last = Int(min(limit, max(0, (origin + length).rounded(.up))))
+        return (first ..< max(first, last)).map { pixel in
+            let start = max(0, (Double(pixel) - origin) * step), end = min(Double(source), (Double(pixel + 1) - origin) * step)
+            guard start < end else { return (pixel, []) }
+            return (pixel, (Int(start) ..< min(source, Int(end.rounded(.up)))).map { ($0, (min(end, Double($0 + 1)) - max(start, Double($0))) / step) })
+        }
+    }
+
     public func sample(_ x: Float, _ y: Float) -> Float {
         let u = x - 0.5, v = y - 0.5
         guard u >= -1, v >= -1, u < Float(width), v < Float(height) else { return 0 }

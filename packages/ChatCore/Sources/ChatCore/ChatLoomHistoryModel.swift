@@ -377,7 +377,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public init(frame: NSRect) {
         initialViewportFrame = frame
-        _ = ChatLoomHistoryModel.installTwidgetResolver
     }
 
     deinit {

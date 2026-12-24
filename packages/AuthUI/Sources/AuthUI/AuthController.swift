@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import Postbox
 import TelegramCore
@@ -85,7 +85,7 @@ public final class AuthStepsHost {
 
     public func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
         guard let host = call.origin as? any LoomDocumentHost,
-              let window = ((host as? PlatformHost)?.hostWindow ?? presentationAnchor) as? Window,
+              let window = (host as? PlatformHost)?.hostWindow ?? presentationAnchor,
               let size = host.runtime.pointSize(of: "proxyModalSize"),
               let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
         weak var proxyScreen: LoomScreenController?

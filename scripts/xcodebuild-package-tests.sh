@@ -21,7 +21,6 @@ done
 export TEST_RUNNER_PACKAGE_RESOURCE_BUNDLE_PATH="${TEST_RUNNER_PACKAGE_RESOURCE_BUNDLE_PATH:-$products/Debug}"
 flags=(-lbz2 -liconv)
 for directory in \
-    speech-native/build \
     libvpx/build/libvpx/lib ffmpeg/build/ffmpeg/lib libopus/build/libopus/lib \
     libwebp/build/libwebp/lib Mozjpeg/build openssl/build/openssl/lib \
     webrtc/build/webrtc OpenH264/build/output/lib dav1d/build/dav1d/lib tde2e/build/tde2e/lib

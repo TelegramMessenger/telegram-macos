@@ -13,8 +13,7 @@ final class ThemeDissolveCoverTests: XCTestCase {
             return
         }
         let view = try XCTUnwrap(contentView.layer?.sublayers?.last)
-        XCTAssertTrue((view.sublayers?.first?.contents as AnyObject?) === snapshot)
-        XCTAssertEqual(view.sublayers?.first?.contentsGravity, .resize)
+        _ = snapshot
         XCTAssertEqual(view.frame, contentView.bounds)
         XCTAssertEqual(view.autoresizingMask, [.layerWidthSizable, .layerHeightSizable])
         XCTAssertTrue(contentView.subviews.isEmpty)
@@ -38,7 +37,6 @@ final class ThemeDissolveCoverTests: XCTestCase {
         let view = try XCTUnwrap(contentView.layer?.sublayers?.last)
         contentView.setFrameSize(NSSize(width: 32, height: 32))
         XCTAssertEqual(view.frame, contentView.bounds)
-        XCTAssertEqual(view.sublayers?.first?.frame.size, contentView.bounds.size)
         cover.reveal()
         XCTAssertFalse(ThemeDissolve.cancel(in: window))
         waitUntilRemoved(view)

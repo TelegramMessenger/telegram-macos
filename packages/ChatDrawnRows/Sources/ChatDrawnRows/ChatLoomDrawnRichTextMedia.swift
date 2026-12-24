@@ -1,4 +1,5 @@
 import ChatCore
+import PlatformServices
 import InstantPageRendering
 import Postbox
 import TelegramCore

@@ -1,13 +1,15 @@
 import AppAnalytics
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import PeerInfoRules
 import PlatformServices
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import Foundation; import FoundationUtils
 import TelegramContext
 import TelegramCore
 import TelegramLinks
@@ -44,10 +46,10 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private let isProfileIntended: Bool
     private let isBot: Bool
     private let myStoriesOnly: Bool
-    private let profileHasGifts: Bool
+    private let owner: PeerMediaOwner
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
-    let interactions: any PeerInfoMediaChatInteraction
+    let interactions: ChatInteraction
     private let sources: PeerInfoMediaSources
     private var storyListContext: StoryListContext { sources.stories }
     private var archiveStoryListContext: StoryListContext? { sources.archive }
@@ -83,9 +85,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
     private var tabListLoaded = false
     let directory: (id: Int32, tabs: Signal<PeerMediaTabsData, NoError>)?
-    private var pendingInitialMode: PeerMediaPendingTab?
-    private var pendingProfileMode: PeerMediaCollectionMode?
-    private var appliedProfileFallback: PeerMediaCollectionMode?
+    private var tabRequest: PeerMediaTabRequest<PeerMediaCollectionMode>
     private var appliedProfileTabIds: [String]?
     private var controllers: [PeerMediaCollectionMode: LoomScreenHost] = [:]
     private let gridTags: MessageTags
@@ -117,7 +117,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private weak var stripBar: PeerMediaLoomTabsBar?
     private weak var profileScreen: LoomScreenController?
     private weak var profileNavigationOwner: PeerInfoSession<Context>?
-    private weak var profileKeyWindow: Window?
+    private weak var profileKeyWindow: HandlerWindow?
     private var memberStatus: String?
     private var subtitleMode: PeerMediaCollectionMode?
     private var profileStatus: String?
@@ -143,16 +143,16 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         self.isProfileIntended = isProfileIntended
         self.isBot = isBot
         self.myStoriesOnly = myStoriesOnly
-        self.profileHasGifts = peerMediaProfileHasGifts(namespace: peerId.namespace, isBot: isBot)
+        let owner = PeerMediaOwner(peerId, account: context.peerId, isBot: isBot, isThread: threadInfo != nil, isProfile: isProfileIntended)
+        self.owner = owner
         self.starGiftsProfile = directory?.profile?.starGiftsProfile ?? starGiftsProfile
         self.gridTags = directory?.id == 10 ? .photo : directory?.id == 11 ? .video : .photoOrVideo
-        self.usesMediaDirectory = isProfileIntended && mode == nil && threadInfo == nil && peerId != context.peerId && [Namespaces.Peer.CloudUser, Namespaces.Peer.CloudGroup, Namespaces.Peer.CloudChannel].contains(peerId.namespace) && (LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") ?? 0) != 0
-        self.pendingInitialMode = mode.map { PeerMediaPendingTab(mode: $0, until: ProcessInfo.processInfo.systemUptime + 3) }
+        self.usesMediaDirectory = owner.hasMediaDirectory && mode == nil && (LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") ?? 0) != 0
+        self.tabRequest = PeerMediaTabRequest(opening: mode.map { PeerMediaPendingTab(mode: $0, until: ProcessInfo.processInfo.systemUptime + 3) })
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        self.interactions = PeerInfoUIHooks.shared.makeMediaChatInteraction(context, peerId) ?? PeerInfoPlaceholderMediaChatInteraction(peerId: peerId)
+        self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
-        let archive = peerMediaProfileHasArchive(isProfileIntended: isProfileIntended, isOwnPeer: peerId == context.peerId, isThread: threadInfo != nil)
-        guard let sources = directory?.profile?.sources ?? PeerInfoUIHooks.shared.profileMedia?(context, peerId, isBot, archive) else { return nil }
+        guard let sources = directory?.profile?.sources ?? PeerInfoUIHooks.shared.profileMedia?(context, peerId, isBot, owner.hasArchive) else { return nil }
         self.sources = sources
         self.directory = directory.map { entry in
             if let profile = entry.profile { return (entry.id, profile.tabsValue) }
@@ -197,14 +197,19 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         case "select":
             guard let raw = argument?.asInt, let id = Int32(exactly: raw), let mode = PeerMediaCollectionMode(rawValue: id) else { return }
             if isProfileIntended {
-                if declaredSectionIds == appliedProfileTabIds { clearProfileModeRequest() }
+                if declaredSectionIds == appliedProfileTabIds { tabRequest.clear() }
             } else {
                 didSelect(mode)
             }
         case "toggleSelection": toggleSelection()
-        case "forwardSelected": interactions.forwardSelectedOrShowRestrictionToast()
+        case "forwardSelected":
+            if interactions.presentation.canInvokeBasicActions.forward {
+                interactions.forwardSelectedMessages()
+            } else {
+                interactions.showRestrictionToast(PeerInfoUIHooks.shared.selectionRestriction(interactions.presentation))
+            }
         case "more": showMore()
-        case "deleteSelected": interactions.deleteSelectedMessages()
+        case "deleteSelected": interactions.deleteSelectedMessages(morphRegion: nil)
         case "toggleSearch":
             mode.flatMap { searchable(for: $0) }?.toggleSearch()
         case "searchMembers":
@@ -238,7 +243,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             }))
             return
         }
-        if isProfileIntended, !accountDirectory, profileHasGifts, let starGiftsProfile {
+        if isProfileIntended, !accountDirectory, owner.hasProfileGifts, let starGiftsProfile {
             let gifts = starGiftsProfile.state |> map { Array($0.gifts.prefix(3)) } |> distinctUntilChanged |> deliverOnMainQueue
             giftIconsDisposable.set(gifts.start(next: { [weak self] gifts in
                 guard let self else { return }
@@ -252,13 +257,10 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let hasLoom = (context as? LoomUIContextProviding)?.loomUI != nil
         let hasCommonGroupsHook = LoomScreenRegistry.entry("profile.groupsincommon") != nil
         let tabs = peerMediaAvailableTabs(
-            sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, isProfileIntended: isProfileIntended, isBot: isBot,
-            hasMembersPage: !isProfileIntended || hasLoom, hasCommonGroups: !isProfileIntended || hasCommonGroupsHook,
-            hasSimilarChannels: !isProfileIntended || hasLoom, hasSimilarBots: !isProfileIntended || hasLoom,
-            hasSaved: peerId != context.peerId && (!isProfileIntended || hasLoom), storyListContext: storyListContext,
-            archiveStoryListContext: archiveStoryListContext, tagsList: Self.tagsList
+            sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsHook,
+            storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, tagsList: Self.tagsList
         )
-        let counters = peerMediaCounters(sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, isProfileIntended: isProfileIntended, isBot: isBot, storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, splitMedia: usesMediaDirectory) |> deliverOnMainQueue
+        let counters = peerMediaCounters(sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, splitMedia: usesMediaDirectory) |> deliverOnMainQueue
         if accountDirectory || usesMediaDirectory {
             profileTabs.set(combineLatest(queue: .mainQueue(), tabs, counters, directoryPreviews.get()) |> map {
                 PeerMediaTabsData(collections: peerMediaVisibleTabModes($0), loaded: $0.first?.hasLoaded ?? false, counts: $1, previews: $2)
@@ -266,10 +268,8 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             if usesMediaDirectory { profileReady.set(.single(true)); return }
         }
         let peer = sources.peer |> map { peerViewMainPeer($0) }
-        countersDisposable.set(counters.start(next: { [weak self] result in
-            self?.set(["counts": .list(result.sorted { $0.key < $1.key }.map { .record(["id": .int(Int($0.key)), "count": .int(Int($0.value))]) })])
-        }))
-        let initialMode = pendingInitialMode?.mode
+        countersDisposable.set(counters.start(next: { [weak self] in self?.set(["counts": peerMediaCountFacts($0)]) }))
+        let initialMode = tabRequest.opening?.mode
         tabsDisposable.set((combineLatest(queue: .mainQueue(), tabs, peer)).start(next: { [weak self] tabs, peer in
             guard let self else { return }
             let loaded = tabs.first?.hasLoaded ?? false
@@ -280,24 +280,16 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 self.tabIds = modes
             }
             self.notifySubtitleChanged(from: previousSubtitle)
-            let openingTab = self.pendingInitialMode
+            let openingTab = self.tabRequest.opening
             let observedAt = ProcessInfo.processInfo.systemUptime
-            let requested = self.pendingProfileMode ?? self.mode
+            let requested = self.tabRequest.tab ?? self.mode
             let navigation = self.isProfileIntended || openingTab != nil
-                ? peerMediaObserveTabs(opening: openingTab, observedAt: observedAt, loaded: loaded, modes: modes, requested: requested, initial: initialMode)
+                ? peerMediaNavigation.observe(opening: openingTab, observedAt: observedAt, loaded: loaded, modes: modes, requested: requested, initial: initialMode)
                 : nil
-            self.pendingInitialMode = navigation?.opening
+            self.tabRequest.opening = navigation?.opening
             self.tabListLoaded = loaded
-            self.set([
-                "tabCandidates": .list(displayed.map { tab in
-                    .record(["id": .int(Int(tab.tag.rawValue)), "exists": .bool(tab.exists), "loaded": .bool(tab.hasLoaded)])
-                }),
-                "bot": .bool(peer?.isBot == true),
-                "channel": .bool(peer is TelegramChannel && peer?.isChannel == true),
-                "openingTab": openingTab.map { .record(["id": .int(Int($0.mode.rawValue)), "deadline": .double($0.until)]) } ?? .null,
-                "observedAt": openingTab == nil ? .null : .double(observedAt),
-                "requestedTab": requested.map { .int(Int($0.rawValue)) } ?? .null,
-            ])
+            self.set(peerMediaPageFacts(displayed, bot: peer?.isBot == true, channel: peer is TelegramChannel && peer?.isChannel == true,
+                                        opening: openingTab, observedAt: observedAt, requested: requested))
             if loaded, modes.isEmpty, !self.isProfileIntended {
                 self.clearVisibleMode()
             }
@@ -319,7 +311,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
 
     private func observeSelectionAndPeer() {
         let selection = interactions.presentationUpdates
-            |> map { Selection($0) }
+            |> map { Selection($0.value) }
             |> distinctUntilChanged
             |> deliverOnMainQueue
         selectionDisposable.set(selection.start(next: { [weak self] in self?.presentationChanged($0) }))
@@ -368,12 +360,11 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let canDelete: Bool
         let canForward: Bool
 
-        init(_ presentation: PeerInfoMediaPresentation) {
-            ids = presentation.selectionState
+        init(_ presentation: ChatPresentationInterfaceState) {
+            ids = presentation.selectionState?.selectedIds
             isSelecting = presentation.isSelecting
-            isReporting = presentation.isReporting
-            canDelete = presentation.canDelete
-            canForward = presentation.canForward
+            isReporting = presentation.reportMode != nil
+            (canDelete, canForward) = presentation.canInvokeBasicActions
         }
     }
 
@@ -398,15 +389,15 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private func updateBasicActions(_ ids: Set<MessageId>?) {
         guard let ids, !ids.isEmpty else {
             selectionMessagesDisposable.set(nil)
-            interactions.updateBasicActions((false, false))
+            interactions.update { $0.withUpdatedBasicActions((false, false)) }
             return
         }
         let context = self.context
         selectionMessagesDisposable.set((sources.messages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
             guard let self else { return }
             let interactions = self.interactions
-            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { interactions.canForwardMessage($0) })
-            interactions.updateBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward))
+            let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })
+            interactions.update { $0.withUpdatedBasicActions((actions.delete && !ids.contains(where: isExpandedSharedMediaMessageId), actions.forward)) }
         }))
     }
 
@@ -452,7 +443,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                     return
                 }
                 guard let self, self.tabIds.indices.contains(index) else { return }
-                self.clearProfileModeRequest()
+                self.tabRequest.clear()
                 self.requestProfileMode(self.tabIds[index], clickedTab: true)
             }
             bar.scrollPage = { [weak self] event in
@@ -560,7 +551,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         if let previous, let page = controllers[previous], page.isLoaded() {
             pageScrollable(page)?.pageExternalScroll = nil
         }
-        let change = peerMediaProfilePageChange(from: previous, to: next, tabs: tabIds)
+        let change = peerMediaNavigation.changePage(from: previous, to: next, tabs: tabIds)
         currentMainPage?(mainTable, change.animated, change.updated)
         if let next {
             didSelect(next)
@@ -569,26 +560,13 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         }
     }
 
-    private func clearProfileModeRequest() {
-        pendingInitialMode = nil
-        pendingProfileMode = nil
-        appliedProfileFallback = nil
-    }
-
     func setMode(_ mode: PeerMediaCollectionMode) {
-        clearProfileModeRequest()
-        pendingProfileMode = mode
+        tabRequest.replace(with: mode)
         applyPendingProfileMode()
     }
 
     private func applyPendingProfileMode() {
-        guard let pendingProfileMode else { return }
-        let resolution = peerMediaProfileMode(pendingProfileMode, loaded: tabListLoaded, available: tabIds)
-        guard let selected = resolution.selected, selected != appliedProfileFallback,
-              let ids = declaredSectionIds,
-              ids == tabIds.map({ "\($0.rawValue)" }) else { return }
-        self.pendingProfileMode = resolution.pending
-        appliedProfileFallback = resolution.pending == nil ? nil : selected
+        guard let selected = tabRequest.next(peerMediaNavigation, loaded: tabListLoaded, available: tabIds, declared: declaredSectionIds) else { return }
         requestProfileMode(selected, clickedTab: false)
     }
 
@@ -596,12 +574,12 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         guard tabIds.contains(mode) else { return }
         if mode == shownProfileMode {
             let table = mainTable
-            if let reselect = peerMediaProfileReselect(mode, shown: mode, clickedTab: clickedTab, hasTable: table != nil) {
+            if let reselect = peerMediaNavigation.reselect(mode, shown: mode, clickedTab: clickedTab, hasTable: table != nil) {
                 currentMainPage?(table, reselect.animated, reselect.updated)
             }
         }
         guard let screen = screenProvider() else { return }
-        if let selected = screen.selectedSectionId, selected != "\(mode.rawValue)", pendingProfileMode == nil {
+        if let selected = screen.selectedSectionId, selected != "\(mode.rawValue)", tabRequest.tab == nil {
             screen.selectSection(id: "\(mode.rawValue)")
         } else {
             _ = screen.handle("profileMode", [.int(Int(mode.rawValue))])
@@ -613,16 +591,16 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     func selectGiftsAlbum(_ album: Int32) {
-        guard profileHasGifts else { return }
+        guard owner.hasProfileGifts else { return }
         _ = controller(for: "\(PeerMediaCollectionMode.gifts.rawValue)")
         giftsExternalArguments?.setAlbum(album)
     }
 
     func escapeSelection() -> KeyHandlerResult {
         let stories = PeerMediaMyStories.binding(shownProfileMode.flatMap { controllers[$0] })
-        switch peerMediaProfileEscape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil) {
+        switch peerMediaNavigation.escape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil) {
         case .clearSelection:
-            interactions.clearSelection()
+            interactions.update { $0.withoutSelectionState() }
             return .invoked
         case .storyPage:
             return stories?.escapeKeyAction() ?? .rejected
@@ -683,18 +661,18 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     private func updateProfileKeyHandler() {
-        let window = isProfileScreenPresented ? profileScreen?.view.window as? Window : nil
+        let window = isProfileScreenPresented ? profileScreen?.loomView?.handlerWindow : nil
         guard profileKeyWindow !== window else { return }
         removeProfileKeyHandler()
         profileKeyWindow = window
-        window?.set(handler: { [weak self] event in
+        window?.set(.Tab, nil, with: self, priority: .modal) { [weak self] event in
             guard let view = self?.screenProvider()?.loomView else { return .rejected }
             return view.handleTaking("key", [.string("tab"), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-        }, with: self, for: .Tab, priority: .modal)
+        }
     }
 
     private func removeProfileKeyHandler() {
-        profileKeyWindow?.remove(object: self, for: .Tab)
+        profileKeyWindow?.removeAllHandlers(for: self)
         profileKeyWindow = nil
     }
 
@@ -803,15 +781,15 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             return
         }
         if interactions.presentation.selectionState != nil {
-            interactions.clearSelection()
+            interactions.update { $0.withoutSelectionState() }
         } else {
-            interactions.enterSelection()
+            interactions.update { $0.withSelectionState() }
         }
     }
 
     private func startSelection() {
         guard interactions.presentation.selectionState == nil else { return }
-        interactions.enterSelection()
+        interactions.update { $0.withSelectionState() }
     }
 
     private func setMainTab(_ index: Int) {
@@ -892,7 +870,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             closeSearch()
         }
         self.mode = mode
-        if isProfileIntended, pendingProfileMode == nil {
+        if isProfileIntended, tabRequest.tab == nil {
             profileReadyPageMode.set(mode)
         }
         let searchable = self.searchable(for: mode)
@@ -1020,7 +998,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             theme.map { PeerInfoMediaColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground, grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) }
         }
         let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": mediaColors,
-            "analytics": origin, "interaction": interactions.underlying, "thread": threadInfo as Any]
+            "analytics": origin, "interaction": interactions, "thread": threadInfo as Any]
         switch mode {
         case .photoOrVideo, .gifs:
             let grid = mode == .photoOrVideo
@@ -1078,7 +1056,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             }
             controllers[mode] = saved
         case .gifts:
-            if !isProfileIntended || profileHasGifts, let gifts = LoomScreens.controller("stars.peer_gifts", context: context,
+            if !isProfileIntended || owner.hasProfileGifts, let gifts = LoomScreens.controller("stars.peer_gifts", context: context,
                 state: ["peerId": .string(String(peerId.toInt64())), "embedded": .bool(isProfileIntended)], native: ["profile": starGiftsProfile as Any]) as? LoomScreenController {
                 let albums: AnyObject? = gifts.hostObject("giftAlbums")
                 giftsExternalArguments = albums as? any PeerInfoGiftAlbums
@@ -1148,29 +1126,28 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 PeerInfoSession<Context>.push(navigation: navigation, context: context, peerId: peerId, threadInfo: threadInfo, analyticsContext: analyticsContext)
             }
         }
-        interactions.configureCallbacks(
-            forwardMessages: { messages in
-                LoomScreens.present("share.modal", context: context, native: ["forward": messages])
-            },
-            focusMessageId: { focusMessageId in
-                openChat(peerId, focusMessageId, Analytics.shared.unresolvedContext())
-            },
-            inlineAudioPlayer: { [weak self] controller in
-                let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
-                if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
-                    PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
-                }
-            },
-            openInfo: openInfo,
-            deleteMessages: { [weak self] messageIds in
-                guard let self, let peer = self.peer else { return }
-                peerMediaDeleteMessages(context: context, peer: peer, peerId: peerId, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
+        interactions.forwardMessages = { messages in
+            LoomScreens.present("share.modal", context: context, native: ["forward": messages])
+        }
+        interactions.focusMessageId = { _, target, _ in
+            openChat(peerId, target, Analytics.shared.unresolvedContext())
+        }
+        interactions.inlineAudioPlayer = { [weak self] controller in
+            let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
+            if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
+                PeerInfoUIHooks.shared.showInlineAudioPlayer(controller, context)
             }
-        )
+        }
+        interactions.openInfo = { openInfo($0, $1, $2, $3, Analytics.shared.unresolvedContext()) }
+        interactions.openInfoWithAnalytics = openInfo
+        interactions.deleteMessages = { [weak self] messageIds, _ in
+            guard let self, let peer = self.peer else { return }
+            peerMediaDeleteMessages(context: context, peer: peer, peerId: peerId, interactions: self.interactions, messageIds: messageIds, disposable: self.deleteDisposable)
+        }
     }
 }
 
-func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: PeerId, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: any PeerInfoMediaChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
+func inheritPeerMediaAnalyticsContext(engine: TelegramEngine, peerId: PeerId, current: AnalyticsContext?, inherited: AnalyticsContext, interactions: ChatInteraction, children: some Sequence<LoomScreenHost>, applyOrigin: (AnalyticsContext) -> Void) {
     let source: AnalyticsContext
     if let current, current.isExcluded || !inherited.isExcluded {
         source = current

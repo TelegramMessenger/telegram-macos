@@ -1,80 +1,12 @@
 import Foundation
-import HeaderStackFacts
 import LoomCore
 import LoomUI
 
-typealias ChatHeaderDocumentSlot = HeaderStackSlot
-typealias ChatHeaderLoomMotion = HeaderStackMotion
-
-private extension HeaderStackSlot {
-    var entry: Value { .record(["key": .string(key), "kind": .string(kind), "tags": .string(tags)]) }
-}
-extension HeaderStackBounds {
-    init(_ rect: NSRect) { self.init(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.size.height)) }
-    var rect: NSRect { NSRect(x: x, y: y, width: width, height: height) }
-}
-struct ChatHeaderDocumentStack: Equatable {
-    let slots: [ChatHeaderDocumentSlot]
-    let frame: NSRect?
-    let motion: ChatHeaderLoomMotion
-    let animated: Bool
-    init(_ slots: [ChatHeaderDocumentSlot] = [], frame: NSRect? = nil, relativeTo origin: NSPoint = .zero, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
-        let facts = HeaderStackFacts(slots: slots, bounds: frame.map(HeaderStackBounds.init), motion: motion, animated: animated)
-        self.slots = facts.visibleSlots
-        self.frame = facts.visibleBounds?.rect.offsetBy(dx: -origin.x, dy: -origin.y)
-        self.motion = facts.visibleMotion
-        self.animated = facts.animated
-    }
-    var record: Value {
-        let entries: [Value] = slots.map { slot in
-            .record(["key": .string(slot.key), "kind": .string(slot.kind), "tags": .string(slot.tags), "h": .double(slot.height)])
-        }
-        return .record([
-            "shown": .bool(frame != nil),
-            "x": .double(Double(frame?.minX ?? 0)), "y": .double(Double(frame?.minY ?? 0)),
-            "h": .double(Double(frame?.height ?? 0)),
-            "duration": .double(motion.duration), "curve": .string(motion.curve),
-            "animated": .bool(animated), "border": .double(Double(CGFloat.borderSize)),
-            "slots": .list(entries),
-        ])
-    }
-}
-struct ChatHeaderDocumentInline: Equatable {
-    let frame: NSRect?
-    let slot: ChatHeaderDocumentSlot?
-    private let motion: ChatHeaderLoomMotion
-    let animated: Bool
-    init(_ slot: ChatHeaderDocumentSlot? = nil, frame: NSRect? = nil, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
-        if let slot, let frame {
-            self.slot = ChatHeaderDocumentSlot(key: slot.key, kind: slot.kind, tags: slot.tags, height: Double(frame.height))
-            self.frame = frame; self.motion = motion
-        } else {
-            self.slot = nil; self.frame = nil; self.motion = .none
-        }
-        self.animated = animated
-    }
-    var record: Value {
-        guard let frame, let slot else { return .record(["shown": .bool(false), "animated": .bool(animated)]) }
-        return .record([
-            "shown": .bool(true), "x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)),
-            "w": .double(Double(frame.width)), "h": .double(Double(frame.height)),
-            "duration": .double(motion.duration), "curve": .string(motion.curve),
-            "animated": .bool(animated), "slot": slot.entry,
-        ])
-    }
-}
 enum ChatHeaderDocumentLayout {
     static func route(_ id: String) -> (key: String, id: String)? {
         guard let bar = id.firstIndex(of: "|") else { return nil }
         return (String(id[..<bar]), String(id[id.index(after: bar)...]))
     }
-}
-struct ChatHeaderDocumentRegions {
-    var bar: [NSRect] = []
-    var stack: NSRect?
-    var inline: NSRect?
-    var selection: NSRect?
-    var rects: [NSRect] { bar + [inline, stack, selection].compactMap { $0 } }
 }
 final class ChatHeaderDocumentAnchors {
     private var anchors: [String: (view: LoomPresentationHost, id: String)] = [:]

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 @testable import ChatDrawnRows
 
 final class AudioWaveformPeaksTests: XCTestCase {

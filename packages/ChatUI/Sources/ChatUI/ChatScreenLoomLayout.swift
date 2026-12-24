@@ -6,18 +6,18 @@ import InputDataUI
 
 struct ChatScreenFacts: LoomEncodableRecord {
     var w, h, windowHeight, shadowX, shadowWidth: CGFloat
-    var overflow, barHeight, headerHeight, inset, pinHeight, minimumSearch: CGFloat
+    var overflow, barHeight, inset, border: CGFloat
+    var panels: Value
+    var animated: Bool
     var inputHeight, chipsHeight: CGFloat
-    var inline, pinned: [CGFloat]?
-    var themeSelector, hasHistory, pinInline, search: Bool
-    var composer, selecting, assistant, recording, blur, serviceBlur: Bool
-    var scrollerBadge, mentions, reactions, pollVotes: Int32
+    var hasHistory: Bool
+    var selecting, assistant, recording, blur, serviceBlur: Bool
 }
 
 extension LoomRecord {
     func rect(_ key: String) -> NSRect? { ChatScreenLoomLayout.rect(self[key]) }
+    func record(_ key: String) -> LoomRecord { if case let .record(value)? = self[key] { value } else { [:] } }
     func number(_ key: String) -> CGFloat { CGFloat(self[key]?.asFiniteDouble ?? 0) }
-    func flag(_ key: String) -> Bool { self[key]?.isTruthy == true }
 }
 
 final class ChatScreenLoomLayout: LoomRuntimeDelegate {
@@ -95,18 +95,5 @@ final class ChatScreenLoomLayout: LoomRuntimeDelegate {
         defer { result = nil }
         guard let runtime = view?.runtime ?? standalone, runtime.handle(name, arguments) else { return nil }
         return result
-    }
-
-    func chips(field: NSRect, height: CGFloat) -> NSRect {
-        let plan = request("chips", [Self.rectValue(field), .double(Double(height))])
-        return Self.rect(plan?["frame"]) ?? .zero
-    }
-
-    func dictation(field: NSRect, anchor: CGFloat, size: NSSize, scale: CGFloat, attached: Bool) -> NSRect {
-        let plan = request("dictation", [
-            Self.rectValue(field), .double(Double(anchor)), .double(Double(size.width)),
-            .double(Double(size.height)), .double(Double(scale)), .bool(attached)
-        ])
-        return Self.rect(plan?["frame"]) ?? .zero
     }
 }

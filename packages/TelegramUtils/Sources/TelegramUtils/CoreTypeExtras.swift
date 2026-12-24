@@ -89,14 +89,6 @@ public extension CachedPeerAutoremoveTimeout {
     }
 }
 
-public extension Date {
-    var birthday: TelegramBirthday {
-        let calendar = Calendar(identifier: .gregorian)
-        let year = calendar.component(.year, from: self)
-        return TelegramBirthday(day: Int32(calendar.component(.day, from: self)), month: Int32(calendar.component(.month, from: self)), year: [1, TelegramBirthday.yearForNoYear].contains(year) ? nil : Int32(year))
-    }
-}
-
 public extension EngineStoryItem {
     var isLiveStream: Bool {
         if case .liveStream = media { return true }
@@ -110,12 +102,6 @@ public extension MessageIndex {
     }
     init(_ message: Message) {
         self.init(id: message.id, timestamp: message.timestamp)
-    }
-}
-
-public extension ChatContextResultCollection {
-    func withAdditionalCollection(_ collection: ChatContextResultCollection) -> ChatContextResultCollection {
-        ChatContextResultCollection(botId: collection.botId, peerId: collection.peerId, query: collection.query, geoPoint: collection.geoPoint, queryId: collection.queryId, nextOffset: collection.nextOffset, presentation: collection.presentation, switchPeer: collection.switchPeer, webView: collection.webView, results: results + collection.results, cacheTimeout: collection.cacheTimeout)
     }
 }
 

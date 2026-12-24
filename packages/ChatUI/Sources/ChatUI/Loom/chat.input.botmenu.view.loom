@@ -48,7 +48,8 @@ func botMenuLayout(s, b) {
 }
 func botMenuCommand(v) = v.web ? ["action": "web"] : ["action": "commands", "revealed": !v.revealed]
 
-func botMenuInks(st) = [...st, "s": [...st.s, "fill": "accent", "fg": "accentText"]]
+func botMenuArt(s) = s.sticker == nil ? "" : "lottie:data:" + s.sticker + (s.play == true ? ":from=0" : ":last") + ":tint"
+func botMenuInks(st) = [...st, "s": [...st.s, "fill": "accent", "fg": "accentText", "art": botMenuArt(st.s)]]
 
 component ChatInputBotMenuPart(key, st) {
     if key == "" {

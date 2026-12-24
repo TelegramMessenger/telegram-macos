@@ -5,7 +5,7 @@ import TelegramTheme
 import LoomUI; import Colors
 
 extension ChatCompactTodoCard {
-    private func selectionImage(_ option: Option, presentation: TelegramPresentationTheme) -> CGImage {
+    private func selectionImage(_ option: Option, presentation: TelegramPresentationTheme) -> LoomPixelImage {
         let chat = presentation.chat
         let icons = presentation.icons
         if source.canFinish {

@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit; import ColorPalette; import ThemeSettings
 import TelegramCore
 import TelegramThemeShare
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 import XCTest
 
 final class MediaCacheTests: XCTestCase {

@@ -1,5 +1,6 @@
+import PlatformServices
 import Foundation; import FeatureNavigation
-import LoomAppKit; import Colors
+import Colors
 import UniqueGiftBackground
 import TelegramCore
 import Postbox
@@ -386,11 +387,11 @@ public final class GiftPresentation: LoomBoundLibrary {
         return screenRef
     }
 
-    private func resolveWindow(_ call: LoomCall?) -> Window {
+    private func resolveWindow(_ call: LoomCall?) -> PlatformWindow {
         if let screen = resolveScreen(call), let win = screen.window {
             return win
         }
-        return context.window
+        return context.hostWindow
     }
 
     private func notice(_ kind: String, _ value: Value = .null) {
@@ -437,7 +438,7 @@ public final class GiftPresentation: LoomBoundLibrary {
         openCraftAbout(gift: gift, window: resolveWindow(call))
     }
 
-    private func openCraftAbout(gift: StarGift.UniqueGift, window: Window) {
+    private func openCraftAbout(gift: StarGift.UniqueGift, window: PlatformWindow) {
         if state.craftUsesDemo(gift) {
             guard gift.craftChancePermille != nil else { return }
             openCraftWindow(gift: gift, pickFirst: false, demo: true, window: window, source: screenRef?.loomView.map { .element("craftMorphSource", in: $0) } ?? .automatic)
@@ -450,7 +451,7 @@ public final class GiftPresentation: LoomBoundLibrary {
         openCraftWindow(gift: gift, pickFirst: false, window: window)
     }
 
-    private func openCraftWindow(gift: StarGift.UniqueGift, pickFirst: Bool, demo: Bool = false, window: Window, source: LoomModalSource = .automatic) {
+    private func openCraftWindow(gift: StarGift.UniqueGift, pickFirst: Bool, demo: Bool = false, window: PlatformWindow, source: LoomModalSource = .automatic) {
         let giftsContext = demo && self.giftsContext.peerId != context.peerId
             ? ProfileGiftsContext(account: context.account, peerId: context.peerId)
             : self.giftsContext
@@ -486,7 +487,7 @@ public final class GiftPresentation: LoomBoundLibrary {
         }
     }
 
-    private func performOnchainGiftAction(_ gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction, relist: Bool = false, window: Window) {
+    private func performOnchainGiftAction(_ gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction, relist: Bool = false, window: PlatformWindow) {
         AppActions.perform(.starsPerformOnchainGiftAction, context, (window, gift, action, { releaseHold in
             self.refreshGift?(gift, action, releaseHold, { [weak self, weak window] updated in
                 guard let self, let window else { return }
@@ -667,7 +668,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public func moveToGifts() {
         let uniqueGift = state.gift.unique
         guard !StarsHooks.shared.restrictGiftResaleToStars, let uniqueGift else { return }
-        (AppActions.perform(.starsGiftMoveToGiftsAction, context, (context.window, uniqueGift)) ?? nil)?()
+        (AppActions.perform(.starsGiftMoveToGiftsAction, context, (context.hostWindow, uniqueGift)) ?? nil)?()
     }
 
     public func offer(_ call: LoomCall) {
@@ -698,7 +699,7 @@ public final class GiftPresentation: LoomBoundLibrary {
         }
     }
 
-    private func showLockedGiftAction(window: Window, onDeinit: @escaping () -> Void = {}) {
+    private func showLockedGiftAction(window: PlatformWindow, onDeinit: @escaping () -> Void = {}) {
         let title = L.starGift.actionLockedTitle
         let text = L.starGift.actionLockedText
         if StarsHooks.shared.restrictGiftResaleToStars {
@@ -748,7 +749,7 @@ public final class GiftPresentation: LoomBoundLibrary {
         )
     }
 
-    private func performSell(_ gift: StarGift.UniqueGift, updatePrice: Bool, window: Window) {
+    private func performSell(_ gift: StarGift.UniqueGift, updatePrice: Bool, window: PlatformWindow) {
         if gift.usesOnchainSale {
             guard !state.isConfirmingOnchainSale, !StarsHooks.shared.restrictGiftResaleToStars else { return }
             guard AppActions.perform(.starsCanManageOnchainGift, context, gift) == true else {
@@ -989,7 +990,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     }
 
     public func allowsMove(_ gift: StarGift.UniqueGift) -> Bool {
-        (AppActions.perform(.starsGiftMoveToGiftsAction, context, (context.window, gift)) ?? nil) != nil
+        (AppActions.perform(.starsGiftMoveToGiftsAction, context, (context.hostWindow, gift)) ?? nil) != nil
     }
 
     public func allowsOffer(_ gift: StarGift.UniqueGift) -> Bool {

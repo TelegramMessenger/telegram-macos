@@ -1,5 +1,5 @@
 import PlatformServices; import Foundation
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
 import LoomUI
@@ -15,7 +15,7 @@ public final class ChatListSearchField {
     private var resolved: Document?
     private(set) var awaitsSkin = true
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
-    private weak var handlersWindow: Window?
+    private weak var handlersWindow: HandlerWindow?
 
     public var searchInteractions: SearchInteractions?
 
@@ -78,7 +78,7 @@ public final class ChatListSearchField {
 
     public var isEmpty: Bool { loom.isEmpty }
 
-    public var input: PlatformResponder { loom.textInput }
+    public var input: LoomFocusTarget { loom.textInput }
 
     public var searchValue: Signal<SearchState, NoError> {
         return _searchValue.get()
@@ -135,28 +135,27 @@ public final class ChatListSearchField {
     }
 
     private func installHandlers() {
-        guard let window = loom.window as? Window else { return }
+        guard let window = loom.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(escape: { [weak self] _ -> KeyHandlerResult in
+        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ -> KeyHandlerResult in
             guard let self else { return .rejected }
             self.setString("")
             return self.changeResponder() ? .invoked : .rejected
-        }, with: self, priority: .modal)
+        }
         let arrowHandler: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             self?.state == .Focus ? .invokeNext : .rejected
         }
-        window.set(handler: arrowHandler, with: self, for: .RightArrow, priority: .modal)
-        window.set(handler: arrowHandler, with: self, for: .LeftArrow, priority: .modal)
-        window.set(responder: { [weak loom] () -> PlatformResponder? in
+        window.set(.RightArrow, nil, with: self, priority: .modal, arrowHandler)
+        window.set(.LeftArrow, nil, with: self, priority: .modal, arrowHandler)
+        window.set(responder: { [weak loom] () -> LoomFocusTarget? in
             return loom?.textInput
-        }, with: self, priority: .modal)
+        }, with: self, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
         guard let window = handlersWindow else { return }
         window.removeAllHandlers(for: self)
-        window.removeObserver(for: self)
         handlersWindow = nil
     }
 

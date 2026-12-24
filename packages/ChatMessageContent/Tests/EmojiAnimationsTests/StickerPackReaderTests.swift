@@ -1,0 +1,90 @@
+import Foundation
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import XCTest
+@testable import EmojiAnimations
+
+final class StickerPackReaderTests: XCTestCase {
+    private let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
+
+    private func read(_ prepare: @escaping (Transaction) -> Void, wanted: Set<String>) throws -> (pack: StickerPackRead?, hash: Int32?) {
+        initializeAccountManagement()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        let encryption = ValueBoxEncryptionParameters(
+            forceEncryptionIfNoSet: false, key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),
+            salt: try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16))))
+        let done = expectation(description: "read")
+        var result: (StickerPackRead?, Int32?)?
+        let pack = self.pack
+        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
+                                   isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
+        |> mapToSignal { opened -> Signal<(StickerPackRead?, Int32?), NoError> in
+            guard case let .postbox(postbox) = opened else { return .complete() }
+            return combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize())
+            |> take(1)
+            |> mapToSignal { _ in postbox.transaction(prepare) }
+            |> mapToSignal { postbox.transaction { transaction in
+                (readStickerPack(transaction: transaction, collectionId: pack, wanted: wanted), readStickerPackHash(transaction: transaction, collectionId: pack))
+            } }
+        }
+        |> deliverOnMainQueue).start(next: { value in
+            result = value
+            done.fulfill()
+        })
+        addTeardownBlock { request.dispose() }
+        wait(for: [done], timeout: 20)
+        return try XCTUnwrap(result)
+    }
+
+    private func item(_ id: Int64, _ emoji: String) -> StickerPackItem {
+        let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 0, size: nil, fileReference: nil, fileName: nil)
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource,
+                                     previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                     mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
+        return StickerPackItem(index: ItemCollectionItemIndex(index: Int32(id), id: id), file: file, indexKeys: [MemoryBuffer(data: Data(emoji.utf8))])
+    }
+
+    private func info(_ hash: Int32) -> StickerPackCollectionInfo {
+        return StickerPackCollectionInfo(id: pack, flags: [], accessHash: 0, title: "Kites", shortName: "kites", thumbnail: nil,
+                                         thumbnailFileId: nil, immediateThumbnailData: nil, hash: hash, count: 2)
+    }
+
+    private func install(_ items: [StickerPackItem], hash: Int32, in transaction: Transaction) {
+        transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info(hash), items)])
+    }
+
+    private func cache(_ items: [StickerPackItem], info: StickerPackCollectionInfo?, hash: Int32, in transaction: Transaction) {
+        guard let entry = CodableEntry(CachedStickerPack(info: info, items: items, hash: hash)) else { return XCTFail("not encoded") }
+        transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedStickerPacks, key: CachedStickerPack.cacheKey(pack)), entry: entry)
+    }
+
+    func testAnInstalledPackGivesAllKeysAndOnlyTheWantedItems() throws {
+        let read = try read({ self.install([self.item(1, "❤\u{fe0f}"), self.item(2, "🎈")], hash: 5, in: $0); self.cache([], info: self.info(9), hash: 9, in: $0) }, wanted: ["❤", "🪁"])
+        XCTAssertEqual(read.pack?.keys, ["❤", "🎈"])
+        XCTAssertEqual(read.pack?.items.mapValues(\.file.fileId.id), ["❤": 1])
+        XCTAssertEqual(read.pack?.hash, 5)
+        XCTAssertEqual(read.hash, 5)
+    }
+
+    func testACachedPackGivesAllKeysAndOnlyTheWantedItems() throws {
+        let read = try read({ self.cache([self.item(1, "❤\u{fe0f}"), self.item(2, "🎈")], info: self.info(7), hash: 7, in: $0) }, wanted: ["🎈"])
+        XCTAssertEqual(read.pack?.keys, ["❤", "🎈"])
+        XCTAssertEqual(read.pack?.items.mapValues(\.file.fileId.id), ["🎈": 2])
+        XCTAssertEqual(read.pack?.hash, 7)
+        XCTAssertEqual(read.hash, 7)
+    }
+
+    func testACachedPackWithoutInfoIsNotRead() throws {
+        let read = try read({ self.cache([self.item(1, "🎈")], info: nil, hash: 7, in: $0) }, wanted: ["🎈"])
+        XCTAssertNil(read.pack)
+        XCTAssertEqual(read.hash, 7)
+    }
+
+    func testNoStoredPackGivesNothing() throws {
+        let read = try read({ _ in }, wanted: ["🎈"])
+        XCTAssertNil(read.pack)
+        XCTAssertNil(read.hash)
+    }
+}

@@ -141,7 +141,7 @@ final class PortablePictureBlendTests: XCTestCase {
         XCTAssertNil(renderer.image(pictures.picture(invalid), in: bounds))
         XCTAssertNil(renderer.image(pictures.color(PlatformColor(red: .nan, green: 0, blue: 1)), in: bounds))
         XCTAssertNil(renderer.image(solid.transformed(by: AffineTransform(scale: 0)), in: bounds))
-        XCTAssertNil(renderer.image(solid.applying(.temperature(neutral: 6500, target: 4500)), in: bounds))
+        XCTAssertNil(renderer.image(solid.applying(.temperature(neutral: 0, target: 4500)), in: bounds))
         var many = solid
         for _ in 0..<80 { many = many.composited(over: many) }
         XCTAssertNil(renderer.image(many, in: bounds))

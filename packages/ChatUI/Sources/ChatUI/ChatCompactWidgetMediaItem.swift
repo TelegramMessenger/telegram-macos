@@ -2,6 +2,7 @@ import Foundation
 import InputDataUI
 import LockdownDialogs
 import ChatHistoryModel
+import ChatModeTypes
 import HTMLBubbles
 import Localization
 import LockdownMode
@@ -31,7 +32,7 @@ final class ChatCompactWidgetContent {
     func size(availableWidth: CGFloat) -> CGSize {
         var width = floor(max(availableWidth, 40))
         if widget.width > 0 {
-            width = min(width, max(CGFloat(widget.width), HTMLWidgetPayload.minimumWidth))
+            width = min(width, max(CGFloat(widget.width), HTMLWidgetSize.minimumWidth))
         }
         let size = state.layout(width: width, appearance: appearance)
         let scrollInset = size.width > width + 0.5 ? HTMLBubbleView.scrollIndicatorInset : 0
@@ -74,7 +75,7 @@ final class ChatCompactWidgetContent {
         state.widgetWalletHandler = { [weak context] call, complete in
             guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else { complete(.failure(.notAllowed)); return }
             guard let context else { complete(.failure(.failed)); return }
-            ChatNavigationHooks.shared.openWidgetWallet(context, message, call, complete)
+            HTMLWidgetWallet.open(context, message, call, complete)
         }
         state.widgetCopyHandler = { [weak context, weak interaction] text in
             guard !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }

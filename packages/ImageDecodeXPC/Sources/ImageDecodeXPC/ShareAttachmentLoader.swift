@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 
+#if os(macOS)
 public enum ShareLoadedAttachment: Equatable {
     case fileURL(URL)
     case webURL(URL)
@@ -54,6 +55,7 @@ public enum ShareAttachmentLoader {
         }
     }
 }
+#endif
 
 public enum ShareImagePreparation {
     public static func photoJPEG(from data: Data, client: ImageDecodeClient = .shared) -> Data? {

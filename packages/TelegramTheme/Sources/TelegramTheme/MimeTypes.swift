@@ -69,12 +69,7 @@ public func MIMEType(_ path: String, isExt: Bool = false) -> String {
     if let type = mimeTables().byExtension[fileExtension] {
         return type
     }
-    let identifier = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)
-    guard let uti = identifier?.takeRetainedValue(),
-          let mimeType = UTTypeCopyPreferredTagWithClass(uti, kUTTagClassMIMEType)?.takeRetainedValue() else {
-        return unknownMimeType
-    }
-    return mimeType as String
+    return Platform.current.filePanels.mimeType(forExtension: fileExtension) ?? unknownMimeType
 }
 
 public func fileExt(_ mimeType: String) -> String? {

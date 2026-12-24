@@ -1,9 +1,10 @@
+import ChatCore
 import Foundation
 import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI
 import TelegramContext
 import TelegramUtils
 import InputDataUI
@@ -20,10 +21,10 @@ public struct PeerInfoMediaColors {
     public let borderColor: PlatformColor
     public let grayForeground: PlatformColor
     public let grayTextColor: PlatformColor
-    public let selectedImage: CGImage
-    public let unselectedImage: CGImage
+    public let selectedImage: LoomPixelImage
+    public let unselectedImage: LoomPixelImage
 
-    public init(backgroundColor: PlatformColor, textColor: PlatformColor, accentColor: PlatformColor, borderColor: PlatformColor, grayForeground: PlatformColor, grayTextColor: PlatformColor, selectedImage: CGImage, unselectedImage: CGImage) {
+    public init(backgroundColor: PlatformColor, textColor: PlatformColor, accentColor: PlatformColor, borderColor: PlatformColor, grayForeground: PlatformColor, grayTextColor: PlatformColor, selectedImage: LoomPixelImage, unselectedImage: LoomPixelImage) {
         self.backgroundColor = backgroundColor
         self.textColor = textColor
         self.accentColor = accentColor
@@ -58,9 +59,9 @@ public struct PeerInfoStoryMediaColors {
     public let grayTextColor: PlatformColor
     public let accentColor: PlatformColor
     public let backgroundColor: PlatformColor
-    public let selectedImage: CGImage
+    public let selectedImage: LoomPixelImage
 
-    public init(textColor: PlatformColor, grayTextColor: PlatformColor, accentColor: PlatformColor, backgroundColor: PlatformColor, selectedImage: CGImage) {
+    public init(textColor: PlatformColor, grayTextColor: PlatformColor, accentColor: PlatformColor, backgroundColor: PlatformColor, selectedImage: LoomPixelImage) {
         self.textColor = textColor
         self.grayTextColor = grayTextColor
         self.accentColor = accentColor
@@ -79,73 +80,8 @@ public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
 
 public protocol PeerInfoGiftAlbums: AnyObject {
     func setAlbum(_ id: Int32)
-    func setProfileColors(_ card: CGColor?, _ text: CGColor?)
+    func setProfileColors(_ card: LoomColor?, _ text: LoomColor?)
     func menuItems() -> [ContextMenuItem]
-}
-
-public struct PeerInfoMediaPresentation {
-    public let selectionState: Set<MessageId>?
-    public let isSelecting: Bool
-    public let isReporting: Bool
-    public let canDelete: Bool
-    public let canForward: Bool
-
-    public init(selectionState: Set<MessageId>?, isSelecting: Bool, isReporting: Bool, canDelete: Bool, canForward: Bool) {
-        self.selectionState = selectionState
-        self.isSelecting = isSelecting
-        self.isReporting = isReporting
-        self.canDelete = canDelete
-        self.canForward = canForward
-    }
-}
-
-public protocol PeerInfoMediaChatInteraction: AnyObject {
-    var underlying: AnyObject { get }
-    var chatLocation: ChatLocation { get }
-    var inheritedAnalyticsContext: AnalyticsContext? { get set }
-    var presentation: PeerInfoMediaPresentation { get }
-    var presentationUpdates: Signal<PeerInfoMediaPresentation, NoError> { get }
-    func forwardSelectedOrShowRestrictionToast()
-    func deleteSelectedMessages()
-    func updateBasicActions(_ actions: (delete: Bool, forward: Bool))
-    func canForwardMessage(_ message: Message) -> Bool
-    func clearSelection()
-    func enterSelection()
-    func configureCallbacks(
-        forwardMessages: @escaping ([Message]) -> Void,
-        focusMessageId: @escaping (ChatFocusTarget) -> Void,
-        inlineAudioPlayer: @escaping (AnyObject) -> Void,
-        openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void,
-        deleteMessages: @escaping ([MessageId]) -> Void
-    )
-}
-
-final class PeerInfoPlaceholderMediaChatInteraction: PeerInfoMediaChatInteraction {
-    let chatLocation: ChatLocation
-    var inheritedAnalyticsContext: AnalyticsContext?
-
-    init(peerId: PeerId) {
-        self.chatLocation = .peer(peerId)
-    }
-
-    var underlying: AnyObject { self }
-    var presentation: PeerInfoMediaPresentation {
-        PeerInfoMediaPresentation(selectionState: nil, isSelecting: false, isReporting: false, canDelete: false, canForward: false)
-    }
-    var presentationUpdates: Signal<PeerInfoMediaPresentation, NoError> { .complete() }
-    func forwardSelectedOrShowRestrictionToast() {}
-    func deleteSelectedMessages() {}
-    func updateBasicActions(_ actions: (delete: Bool, forward: Bool)) {}
-    func canForwardMessage(_ message: Message) -> Bool { false }
-    func clearSelection() {}
-    func enterSelection() {}
-    func configureCallbacks(
-        forwardMessages: @escaping ([Message]) -> Void,
-        focusMessageId: @escaping (ChatFocusTarget) -> Void,
-        inlineAudioPlayer: @escaping (AnyObject) -> Void,
-        openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?, AnalyticsContext) -> Void,
-        deleteMessages: @escaping ([MessageId]) -> Void
-    ) {}
 }
 
 public typealias PeerInfoMediaSources = (
@@ -187,27 +123,26 @@ public struct PeerInfoUIHooks {
     public var triggerChatTranslation: (LoomScreenHost?) -> Void = { _ in }
     public var openChatSearch: (LoomScreenHost?) -> Void = { _ in }
     public var showInlineAudioPlayerInChat: (LoomNavigationHost, AnyObject) -> Bool = { _, _ in false }
-    public var makeMediaChatInteraction: (any AccountContextProtocol, PeerId) -> (any PeerInfoMediaChatInteraction)? = { _, _ in nil }
+    public var selectionRestriction: (ChatPresentationInterfaceState) -> String = { _ in "" }
     public var makeBotProfileWidgetRow: (NSSize, AnyHashable, any AccountContextProtocol, TelegramUser, BotProfileWidget, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> HostedRowItem? = { _, _, _, _, _, _ in nil }
-    public var removeChatInteractively: (any AccountContextProtocol, PeerId, PeerId?, Bool, Bool) -> Signal<Bool, NoError> = { _, _, _, _, _ in .single(false) }
     public var selectSearchMember: (any AccountContextProtocol, PeerId, String) -> Signal<[PeerId], NoError> = { _, _, _ in .complete() }
     public var selectAddMembers: (any AccountContextProtocol, String, [PeerId], Int32, @escaping ([PeerId]) -> Signal<Bool, NoError>, ((Int) -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
     public var selectVerifyAccount: (any AccountContextProtocol, String, PeerId, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _ in .complete() }
     public var selectGroupOrChannel: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
-    public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
+    public var presentBotInvitePicker: (any AccountContextProtocol, PlatformWindow, TelegramUser) -> Void = { _, _, _ in }
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
     public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }
     public var profileGiftDropSupportsClubLighting: () -> Bool = { false }
     public var makeProfileGiftDropSurface: (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil }
-    public var makeProfileGiftSymbolAtlas: (CGImage) -> AnyObject? = { _ in nil }
+    public var makeProfileGiftSymbolAtlas: (LoomPixelImage) -> AnyObject? = { _ in nil }
 
     public init(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void,
                 showProfileMusicPlayerList: @escaping (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State?, ProfileSavedMusicContext) -> Void,
                 activeProfileMusic: @escaping (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?,
                 profileGiftDropSupportsClubLighting: @escaping () -> Bool = { false },
                 makeProfileGiftDropSurface: @escaping (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil },
-                makeProfileGiftSymbolAtlas: @escaping (CGImage) -> AnyObject? = { _ in nil }) {
+                makeProfileGiftSymbolAtlas: @escaping (LoomPixelImage) -> AnyObject? = { _ in nil }) {
         self.showInlineAudioPlayer = showInlineAudioPlayer
         self.showProfileMusicPlayerList = showProfileMusicPlayerList
         self.activeProfileMusic = activeProfileMusic

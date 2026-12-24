@@ -91,7 +91,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
             title = L.gifting.title
         }
         
-        _ = StarsHooks.shared.selectGiftPeers(context.window, context, title, limit, blocks, additionTopItem, selected, L.premium.giftContactSelectionBuySelf, morphSource) { peerIds in
+        _ = StarsHooks.shared.selectGiftPeers(context.hostWindow, context, title, limit, blocks, additionTopItem, selected, L.premium.giftContactSelectionBuySelf, morphSource) { peerIds in
             switch type {
             case .premium:
                 LoomScreens.open("premium.gifting", context: context, native: ["order": PremiumGiftOrder(context: context, recipients: peerIds)])
@@ -99,7 +99,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
                 let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerIds[0])) |> deliverOnMainQueue
                 _ = signal.start(next: { peer in
                     if let peer, let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.gift(peer)]) {
-                        LoomScreens.present(controller, for: context.window)
+                        LoomScreens.present(controller, for: context.hostWindow)
                     }
                 })
             case .both:

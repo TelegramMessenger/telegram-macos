@@ -2,7 +2,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
+public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
     let rules = filters.compactMap { filter -> ChatListFilterData? in
         guard case let .filter(_, _, _, data) = filter else { return nil }
         return data

@@ -1,6 +1,7 @@
 import FeatureNavigation
 import Foundation
 import TelegramMedia
+import TelegramMediaImages
 import TelegramTheme
 import PlatformServices
 
@@ -76,9 +77,7 @@ private func showSaveFailure(for window: PlatformWindow) {
 public func savePanel(file: String, ext: String, for window: PlatformWindow, defaultName: String? = nil,
                       presentation: FilePanelPresentationProvider? = nil, completion: ((String?) -> Void)? = nil) {
     presentPanel(.fileSave, provider: presentation, show: { show, finish in
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(formatter.string(from: Date())).\(ext)")
+        let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(savedFileDate()).\(ext)")
         Platform.current.filePanels.save(request, host: .above(window: window), willPresent: show, completion: finish)
     }) { response in
         guard let path = response.value?.path else {

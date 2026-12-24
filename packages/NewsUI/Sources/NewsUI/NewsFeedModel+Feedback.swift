@@ -1,5 +1,6 @@
 import InputDataUI
 import Foundation
+import NewsRules
 import SwiftSignalKit
 import Postbox
 import TelegramContext
@@ -96,7 +97,7 @@ extension NewsFeedModel {
         if let request = voteQueue.cast(vote, messageId: messageId) { sendVote(request) }
     }
 
-    func sendVote(_ request: NewsPostVoteRequest) {
+    func sendVote(_ request: NewsPostVoteRequest<MessageId>) {
         _ = (feedService.vote(request.vote, messageId: request.messageId) |> deliverOnMainQueue).startStandalone(next: { [weak self] accepted in
             guard let self else { return }
             let dislike = request.vote == .dislike

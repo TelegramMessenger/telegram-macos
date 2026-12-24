@@ -4,6 +4,7 @@ import ClientDownloads
 import Foundation
 import LoomCore
 import Postbox
+import Strings
 import TelegramCore
 
 struct ClientRegion {
@@ -61,6 +62,9 @@ struct ClientRow {
     var uploads: [MessageId] = []
     var tiles: [(frame: CGRect, id: MessageId)] = []
     var actions: [(title: String, action: ClientRegion.Action)] = []
+    var bottom: CGFloat = 0
+    var isOwn = false
+    var selectable: [MessageId] = []
 
     func tile(at point: CGPoint) -> MessageId? {
         if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
@@ -81,6 +85,7 @@ struct ClientBubble {
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
     var votes: [MessageId: ChatPollRules.Vote] = [:]
+    var textSize: CGFloat = 13
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -106,6 +111,11 @@ struct ClientBubble {
         if let icon = event.icon {
             let runs = event.text.components(separatedBy: ClientRun.object).flatMap { part in [(part, ""), (ClientRun.object, ClientMedia.emoji + String(icon))] }.dropLast()
             paragraph.runs = runs.filter { !$0.0.isEmpty }.map { ClientRun(text: $0, size: plain.size, weight: plain.weight, image: $1, color: plain.color) }
+        } else if !event.links.isEmpty {
+            let edges = Set(event.links.flatMap { [$0.words.lowerBound, $0.words.upperBound] } + [event.text.startIndex, event.text.endIndex]).sorted()
+            paragraph.runs = zip(edges, edges.dropFirst()).map { start, end in
+                ClientRun(text: String(event.text[start ..< end]), size: plain.size, weight: plain.weight, link: event.links.first { $0.words.contains(start) }?.target ?? "", color: plain.color)
+            }
         }
         let block = paragraph.measure(screen, max(80, width - 60))
         let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)
@@ -215,6 +225,11 @@ struct ClientBubble {
         var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
         let label = item != nil || todo != nil || poll != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
+        if textSize != 13 {
+            for index in paragraphs.indices {
+                for run in paragraphs[index].runs.indices where paragraphs[index].runs[run].size == 13 { paragraphs[index].runs[run].size = textSize }
+            }
+        }
         func task(_ index: Int) -> ClientTodo.Item? {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
             return todo.items[index - 2]
@@ -292,9 +307,9 @@ struct ClientBubble {
             let footer = ballot.footer, width = ceil(size(footer).width)
             top += 7
             texts.append(["k": "total", "s": [footer.value(footer.text)], "x": number(x + ((content - width) / 2).rounded()), "y": number(top), "f": ["block": "total"]])
-            if poll.collectsAnswers {
+            if poll.collectsAnswers || poll.showsVoters {
                 regions.append(ClientRegion(frame: CGRect(x: x, y: top - 6, width: content, height: 28), action: .submit(message.id)))
-                if poll.isButtonEnabled, !poll.vote.isSending { actions.append((footer.text, .submit(message.id))) }
+                if poll.canSend || poll.showsVoters { actions.append((footer.text, .submit(message.id))) }
             }
             top += 16
         }
@@ -400,7 +415,7 @@ struct ClientBubble {
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
         if let chips { data["reactions"] = chips.placed(CGPoint(x: x, y: chipsTop)) }
         return ClientRow(key: Int(album?.first.message.stableId ?? message.stableId), data: .record(LoomRecord(data)),
-                         height: (keys.isEmpty ? frame.maxY : panel.maxY) + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles, actions: actions)
+                         height: (keys.isEmpty ? frame.maxY : panel.maxY) + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles, actions: actions, bottom: frame.maxY + 1)
     }
 
     private static let option: CGFloat = 40, lead: CGFloat = 36
@@ -436,7 +451,8 @@ struct ClientBubble {
             let name = ClientParagraph(runs: ClientParagraph.read(option.text, option.source.entities, side: side).flatMap(\.runs))
             return (name, name.measure(screen, limit - Self.lead))
         }
-        let footer = poll.collectsAnswers ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: (poll.isButtonEnabled && !poll.vote.isSending) ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
+        let footer = poll.collectsAnswers ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: poll.canSend ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
+            : poll.showsVoters ? ClientRun(text: labels.text("ChatPoll.ViewVotes_other", poll.total), weight: "medium", color: "palette.linkBubble_" + side)
             : ClientRun(text: labels.votes(poll), size: 12, color: "palette.grayTextBubble_" + side)
         let width = ceil(size(footer).width), whole = max(names.map { ceil($0.1.size.width) + Self.lead }.max() ?? 0, 220, min(limit, width + room * 2))
         return Ballot(names: names, footer: footer, line: width + room * 2 <= limit ? width + room - 12 : limit, width: whole)
@@ -476,7 +492,7 @@ struct ClientBubble {
         var made = Chips(), x: CGFloat = 0, y: CGFloat = 0
         for reaction in ClientReactions.ordered(attribute.reactions) {
             let peers = attribute.recentPeers.filter { $0.value == reaction.value }.compactMap { message.peers[$0.peerId] }, faces = named && peers.count == Int(reaction.count)
-            let isStars = reaction.value == .stars, text = faces ? "" : labels.brief(Int(reaction.count)), run = ClientRun(text: text, color: ""), wide = faces ? CGFloat(peers.count * 12 + 9) : ceil(size(run).width) + 10
+            let isStars = reaction.value == .stars, text = faces ? "" : Int(reaction.count).prettyNumber, run = ClientRun(text: text, color: ""), wide = faces ? CGFloat(peers.count * 12 + 9) : ceil(size(run).width) + 10
             let frame = CGRect(x: 0, y: 0, width: min(limit, 31 + wide), height: 26)
             if x > 0, x + frame.width > limit { (x, y) = (0, y + 31) }
             let outgoing = side == "outgoing" && !over, tint = isStars ? "#ffac04" : outgoing ? "palette.grayTextBubble_outgoing" : "palette.accent"
@@ -570,7 +586,7 @@ struct ClientBubble {
     }
 
     private func card(_ item: ClientItem, side: String, limit: CGFloat) -> Card {
-        let size = item.bytes > 0 ? labels.bytes(item.bytes) : ""
+        let size = item.bytes > 0 ? String.prettySized(with: item.bytes) : ""
         func action(_ key: String) -> [ClientRun] {
             (size.isEmpty ? [] : [ClientRun(text: size + " - ", color: "palette.grayTextBubble_" + side)]) + [ClientRun(text: labels.text(key), link: "file", color: "palette.linkBubble_" + side)]
         }
@@ -629,7 +645,7 @@ struct ClientBubble {
         if item.isUploading, let id = item.message {
             return .record(LoomRecord(base.merging(["transfer": ["state": "fetching", "progress": .double(media.uploads.share(id)), "unsent": true], "size": .double(Double(item.bytes))]) { $1 }))
         }
-        guard let original = item.original, !item.isGuarded else { return .record(LoomRecord(base.merging(["st": "icon", "p": 0, "a": "text", "at": .string(labels.bytes(item.bytes))]) { $1 })) }
+        guard let original = item.original, !item.isGuarded else { return .record(LoomRecord(base.merging(["st": "icon", "p": 0, "a": "text", "at": .string(String.prettySized(with: item.bytes))]) { $1 })) }
         var name = "local", progress = 0.0
         switch media.downloads.state(original.resource) {
         case .local: break
@@ -669,7 +685,7 @@ struct ClientBubble {
             data["reactions"] = chips.placed(CGPoint(x: incoming ? place.minX : place.maxX - chips.size.width, y: place.maxY + 5))
             end += 5 + chips.size.height
         }
-        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: end + bottom, regions: regions)
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: end + bottom, regions: regions, bottom: place.maxY + 1)
     }
 
     private struct Reply {

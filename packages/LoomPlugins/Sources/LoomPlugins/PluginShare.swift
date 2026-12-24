@@ -150,14 +150,7 @@ enum LoomPluginSnapshotCapture {
         let screen = Double(view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
         guard let region = region(of: view, elementID: elementID),
               let scale = scale(region: region, bounds: bounds, requested: requested, screen: screen) else { return nil }
-        let render = { view.snapshotImage(scale: scale) }
-        let rendered: LoomPixelImage?
-        if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal {
-            rendered = scene.withSnapshot(render) ?? nil
-        } else {
-            rendered = render()
-        }
-        guard let image = rendered, image.width > 0, image.height > 0 else { return nil }
+        guard let image = render(view, scale: scale), image.width > 0, image.height > 0 else { return nil }
         guard region != bounds else { return image }
         let effective = CGFloat(image.width) / bounds.width
         let top = view.isFlipped ? region.minY - bounds.minY : bounds.maxY - region.maxY
@@ -166,6 +159,13 @@ enum LoomPluginSnapshotCapture {
             .integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard !crop.isNull, crop.width >= 1, crop.height >= 1 else { return nil }
         return image.cropping(to: crop)
+    }
+
+    private static func render(_ view: LoomView, scale: CGFloat) -> LoomPixelImage? {
+        #if canImport(AppKit)
+        if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot { view.snapshotImage(scale: scale) } ?? nil }
+        #endif
+        return view.snapshotImage(scale: scale)
     }
 
     static func preview(_ image: LoomPixelImage) -> LoomPixelImage? {

@@ -88,7 +88,7 @@ final class ClientInteractionsTests: XCTestCase {
         try sample.settle("toast") { sample.app.window?.value("toast").asString == "You are checked in" }
         try press("Cancel trip", 7, sample)
         try sample.settle("alert") { sample.dialog == "The trip can be cancelled until Friday." }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try press("Ask here", 7, sample)
         try sample.settle("query") { sample.app.window?.value("draft").asString == "@trip_guide_sample weather" }
     }

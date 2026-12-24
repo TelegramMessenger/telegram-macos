@@ -61,7 +61,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
         return tables
     }
 
-    private static func characters(_ file: FontBytes, at start: Int, glyphs: Int) -> [UInt32: UInt16]? {
+    static func characters(_ file: FontBytes, at start: Int, glyphs: Int) -> [UInt32: UInt16]? {
         guard let tables = file.uint(start + 2, 2),
               let table = (0..<tables).lazy.compactMap({ file.uint(start + 8 + $0 * 8, 4) }).first(where: { file.uint(start + $0, 2) == 12 }),
               let groups = file.uint(start + table + 12, 4) else { return nil }
@@ -113,7 +113,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 }
 
-private struct FontBytes {
+struct FontBytes {
     let bytes: [UInt8]
 
     func uint(_ offset: Int, _ size: Int) -> Int? {

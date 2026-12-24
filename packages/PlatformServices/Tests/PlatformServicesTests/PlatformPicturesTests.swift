@@ -77,6 +77,12 @@ final class PlatformPicturesTests: XCTestCase {
         try assertPixels(renderer, cropped, in: croppedExtent, equal: [yellow, cyan])
     }
 
+    func testACropFarToTheRightKeepsItsPixels() throws {
+        let extent = CGRect(x: 40, y: 0, width: 2, height: 3)
+        let picture = pictures.picture(try asymmetricImage()).transformed(by: AffineTransform(translationByX: 40, byY: 0)).cropped(to: extent)
+        try assertPixels(pictures.renderer(managesColor: false), picture, in: extent, equal: [red, green, blue, yellow, magenta, cyan])
+    }
+
     func testQuarterTurnReordersPixelsAtTheirCenters() throws {
         let picture = pictures.picture(try asymmetricImage())
         let rotated = picture.transformed(by: AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: 0, tY: 0))
@@ -139,7 +145,9 @@ final class PlatformPicturesTests: XCTestCase {
             let png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 2, pixels: PlatformPixels(premultipliedRGBA: bytes)))
             XCTAssertEqual(platform.pngData(native), png)
             XCTAssertEqual(platform.imageData(native, typeIdentifier: "public.png"), png)
-            XCTAssertNil(platform.imageData(native, typeIdentifier: "public.jpeg"))
+            XCTAssertNotNil(platform.imageData(native, typeIdentifier: "public.jpeg"))
+            XCTAssertNotNil(platform.imageData(native, typeIdentifier: "public.tiff"))
+            XCTAssertNil(platform.imageData(native, typeIdentifier: "public.unknown"))
         }
     }
 

@@ -1,9 +1,9 @@
+import PlatformServices
 import Foundation
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import Postbox
-import LoomAppKit
 import InputDataUI; import FeatureNavigation
 import InAppSettings
 
@@ -67,7 +67,7 @@ final class BrowserEmojiStatusAction {
         private let completion: (Failure?) -> Void
         private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
+        init(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void, finished: @escaping (Request) -> Void) {
             self.parameters = parameters; self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
             super.init(window: window, canPresent: canPresent, phase: .loading, terminalPhase: .finished)
         }
@@ -161,7 +161,7 @@ final class BrowserEmojiStatusAction {
     private var request: Request?
     var isPending: Bool { request != nil }
 
-    func open(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: Window, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void) {
+    func open(context: any AccountContextProtocol, bot: Peer, parameters: Parameters, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping (Failure?) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
             Request(context: context, bot: bot, parameters: parameters, window: window, canPresent: canPresent, completion: completion, finished: finished)
         }?.start()

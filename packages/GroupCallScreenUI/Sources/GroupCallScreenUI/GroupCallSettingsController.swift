@@ -3,7 +3,7 @@ import FoundationUtils
 import HotKey
 import InAppSettings
 import InputDataUI
-import LoomAppKit
+import LoomUI
 import LoomCore
 import PlatformServices
 import Postbox
@@ -49,7 +49,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
         release?()
     }
 
-    static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: Window) {
+    static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
         let presentation = TelegramThemeHooks.shared.darkAppearance(), avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),

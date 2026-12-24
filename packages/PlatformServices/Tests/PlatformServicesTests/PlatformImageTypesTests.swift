@@ -50,6 +50,18 @@ final class PlatformImageTypesTests: XCTestCase {
         XCTAssertTrue(application.typeIdentifier("com.example.unknown", conformsTo: "com.example.unknown"))
     }
 
+    func testDesktopMovieTypesRoundTrip() {
+        for (ext, type) in [("m4v", "com.apple.m4v-video"), ("mkv", "org.matroska.mkv"),
+                            ("webm", "org.webmproject.webm"), ("avi", "public.avi")] {
+            XCTAssertEqual(application.typeIdentifier(forFileExtension: ext.uppercased()), type)
+            XCTAssertEqual(application.preferredFilenameExtension(forTypeIdentifier: type), ext)
+            for parent in ["public.movie", "public.audiovisual-content", "public.data"] {
+                XCTAssertTrue(application.typeIdentifier(type, conformsTo: parent), "\(type) → \(parent)")
+            }
+            XCTAssertFalse(application.typeIdentifier(type, conformsTo: "public.image"), type)
+        }
+    }
+
     func testPhotoCopySelectsARepresentationAndUsesItsFileExtension() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

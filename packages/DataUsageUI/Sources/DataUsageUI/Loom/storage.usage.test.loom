@@ -24,6 +24,16 @@ test "isolating the Other slice keeps excluded categories out of the clear reque
     expect(selectedBytes() == data.total)
 }
 
+test "Tab goes from one category to the next and never stops on the check box of the same row" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    focus("category.photos")
+    key("tab")
+    key("space")
+    expect(unselected == ["videos"])
+}
+
 test "a filled stories cache gets its own row that can be excluded from clearing" {
     set(data: [...data, "ready": true, "hasStats": true, "total": 300000000, "categories": [
         ["id": "photos", "bytes": 200000000], ["id": "stories", "bytes": 100000000]

@@ -113,22 +113,45 @@ final class MacContentWindow: NSWindow, NSWindowDelegate, PlatformContentWindow 
     }
 }
 
-final class MacStatusItem: PlatformStatusItem {
+final class MacStatusItem: NSObject, PlatformStatusItem, NSMenuDelegate {
     private(set) var item: NSStatusItem?
+    var onMenuAction: ((String) -> Void)?
+    var onMenuOpen: (() -> [PlatformStatusMenuItem])?
 
     init(_ item: NSStatusItem) {
         self.item = item
+        super.init()
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
     }
+
+    func setImage(_ nativeImage: AnyObject?, isTemplate: Bool) {
+        let image = (nativeImage as? NSImage)?.copy() as? NSImage
+        image?.isTemplate = isTemplate
+        item?.image = image
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let items = onMenuOpen?() else { return }
+        menu.removeAllItems()
+        for item in items {
+            guard !item.isSeparator else { menu.addItem(.separator()); continue }
+            let native = menu.addItem(withTitle: item.title, action: #selector(pick(_:)), keyEquivalent: "")
+            native.target = self
+            native.representedObject = item.id
+            native.image = item.image?.native as? NSImage
+            native.state = item.isChecked ? .on : .off
+        }
+    }
+
+    @objc private func pick(_ sender: NSMenuItem) { (sender.representedObject as? String).map { onMenuAction?($0) } }
 
     func remove() {
         guard let item else { return }
         self.item = nil
         NSStatusBar.system.removeStatusItem(item)
     }
-}
-
-public extension PlatformStatusItem {
-    var nativeItem: NSStatusItem? { (self as? MacStatusItem)?.item }
 }
 
 public extension PlatformApplication {
@@ -371,7 +394,7 @@ final class MacApplication: PlatformApplication, PlatformInput {
     func windowState(_ window: AnyObject) -> PlatformWindowState {
         guard let window = window as? NSWindow else { return PlatformWindowState() }
         return PlatformWindowState(isKey: window.isKeyWindow, isVisible: window.occlusionState.contains(.visible),
-                                   isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
+                                   isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible, canBecomeMain: window.canBecomeMain)
     }
 
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? {

@@ -4,7 +4,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECTS=(
     Telegram.xcodeproj/project.pbxproj
-    submodules/CodeSyntax/CodeSyntax/CodeSyntax.xcodeproj/project.pbxproj
     submodules/Sparkle/Configurations/ConfigCommon.xcconfig
     core-xprojects/OpenH264/OpenH264.xcodeproj/project.pbxproj
     core-xprojects/openssl/OpenSSLEncryption.xcodeproj/project.pbxproj

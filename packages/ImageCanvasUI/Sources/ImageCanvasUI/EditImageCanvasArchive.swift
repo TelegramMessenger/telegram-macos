@@ -1,6 +1,5 @@
-import Foundation
+import Foundation; import LoomCore; import PlatformServices
 import ImageDecodeXPC
-import LoomAppKit
 
 public enum EditImageCanvasArchive {
     private struct Painting: Codable {

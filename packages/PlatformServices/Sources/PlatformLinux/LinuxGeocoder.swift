@@ -38,12 +38,15 @@ public final class LinuxGeocoder: PlatformGeocoder {
 
     private static func languageTag(_ locale: String) -> String? {
         let parts = locale.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
-        let fields = (parts.first ?? "").prefix { $0 != "." }.split(separator: "_", omittingEmptySubsequences: false).map(String.init)
-        guard let language = fields.first, 2 ... 3 ~= language.count, fields.count <= 2, fields.allSatisfy({ field in
-            !field.isEmpty && field.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        }) else { return nil }
-        let script = parts.count > 1 ? ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].lowercased()] : nil
-        return ([language, script].compactMap { $0 } + fields.dropFirst()).joined(separator: "-")
+        let base = String((parts.first ?? "").prefix { $0 != "." })
+        guard var tag = PlatformLanguageTag.normalized(base) else { return nil }
+        if parts.count > 1, let script = ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].lowercased()] {
+            let fields = tag.split(separator: "-").map(String.init)
+            if fields.count < 2 || fields[1].count != 4 {
+                tag = ([fields[0], script] + fields.dropFirst()).joined(separator: "-")
+            }
+        }
+        return tag
     }
 
     public func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation {

@@ -7,7 +7,7 @@ import InputTextView
 import Postbox
 import TelegramMedia
 import SwiftSignalKit
-import LoomAppKit
+import LoomCore; import PlatformServices
 import LoomUI
 import TelegramContext
 import TelegramCore
@@ -19,13 +19,13 @@ public struct PreviewSenderPaintRequest {
     public let context: any AccountContextProtocol
     public let url: URL
     public let existingData: OpaqueEditedImageData?
-    public let image: CGImage
+    public let image: LoomPixelImage
     public let analyticsContext: AnalyticsContext
     public let onCancelled: () -> Void
     public let beginExport: () -> Bool
     public let setDisposable: (Disposable?) -> Void
     public let startRendering: (@escaping () -> Void) -> Void
-    public let updatePreview: (CGImage?) -> Void
+    public let updatePreview: (LoomPixelImage?) -> Void
     public let finishRendering: (Bool) -> Void
     public let applyResult: (URL, OpaqueEditedImageData?) -> Bool
     public let retryEditing: () -> Bool
@@ -34,13 +34,13 @@ public struct PreviewSenderPaintRequest {
         context: any AccountContextProtocol,
         url: URL,
         existingData: OpaqueEditedImageData?,
-        image: CGImage,
+        image: LoomPixelImage,
         analyticsContext: AnalyticsContext,
         onCancelled: @escaping () -> Void,
         beginExport: @escaping () -> Bool,
         setDisposable: @escaping (Disposable?) -> Void,
         startRendering: @escaping (@escaping () -> Void) -> Void,
-        updatePreview: @escaping (CGImage?) -> Void,
+        updatePreview: @escaping (LoomPixelImage?) -> Void,
         finishRendering: @escaping (Bool) -> Void,
         applyResult: @escaping (URL, OpaqueEditedImageData?) -> Bool,
         retryEditing: @escaping () -> Bool
@@ -209,13 +209,13 @@ public struct PreviewSenderChatHooks {
     public var mediaContentSize: (Media, CGFloat) -> NSSize = { _, width in NSMakeSize(width, width) }
     public var makeMediaParameters: (Media, Bool, Int64?) -> (any PreviewSenderMediaParametersHost)? = { _, _, _ in nil }
     public var makeGroupedLayout: ([Message]) -> (any PreviewSenderGroupedLayoutHost)? = { _ in nil }
-    public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> Window? = { _, _, _, _, _, _, _, _, _ in nil }
+    public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _, _ in nil }
     public var makeDocumentPasteCoordinator: () -> any PreviewSenderDocumentPasteCoordinator = { PlaceholderPreviewSenderDocumentPasteCoordinator() }
     public var canProcessPasteboard: (PlatformPasteboard, any AccountContextProtocol) -> Bool = { _, _ in false }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
     public var pasteboardUrls: (PlatformPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
     public var swapEmojiQueryRange: (ChatTextInputState) -> Range<String.Index>? = { _ in nil }
-    public var verifyChatSendPayment: (Window, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
+    public var verifyChatSendPayment: (PlatformWindow, String, String, String, String?, AnalyticsContext, @escaping (ConfirmResult) -> Void, @escaping () -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _, dismissed in dismissed() }
     public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
     public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }

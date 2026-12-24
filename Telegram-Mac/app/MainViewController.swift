@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import LoomCore
-import LoomAppKit; import FoundationUtils; import PlatformServices
+import FoundationUtils; import PlatformServices
 import TelegramCore
 import HiddenChats
 import Postbox
@@ -51,7 +51,7 @@ final class MainShellSession: NSObject {
 
     let context: AccountContext
     private var shell: LoomScreenController? { root as? LoomScreenController }
-    private var bounds: NSRect { root.bounds }
+    private var bounds: CGRect { root.bounds }
     private let subscriptions = DisposableSet()
     private var attached = false
 
@@ -103,7 +103,7 @@ final class MainShellSession: NSObject {
             case "labels": self.applyTabLabels(args.first?.asList ?? [])
             case "sidebar":
                 guard let width = args.first?.asDouble, let split = LoomSplit.owning(page) else { return }
-                split.updateStartSize(size: NSSize(width: width, height: width), pane: page)
+                split.updateStartSize(size: CGSize(width: width, height: width), pane: page)
             default: break
             }
         }
@@ -166,7 +166,7 @@ final class MainShellSession: NSObject {
         updateChatListBottomOverlays()
     }
 
-    private func placeOverlays(listBottom: CGFloat? = nil) -> NSRect? {
+    private func placeOverlays(listBottom: CGFloat? = nil) -> CGRect? {
         guard let shell else { return nil }
         let footer: CGFloat = showsAIAssistantTab && tabController.current != nil && tabController.current === aiAssistantTab ? AIAssistantChats.tabFooterHeight : 0
         shell.handle("overlays", [.double(Double(tabController.contentBottomInset)), .double(Double(footer)),
@@ -175,7 +175,7 @@ final class MainShellSession: NSObject {
         guard case let .record(rect)? = shell.currentState["updateRect"],
               let x = rect["x"]?.asDouble, let y = rect["y"]?.asDouble,
               let width = rect["width"]?.asDouble, let height = rect["height"]?.asDouble else { return nil }
-        return NSMakeRect(x, y, width, height)
+        return CGRect(x: x, y: y, width: width, height: height)
     }
 
     private func updateChatListBottomOverlays() {
@@ -187,7 +187,7 @@ final class MainShellSession: NSObject {
             list.layoutBottomOverlay = { [weak self, weak controller] bottomY, _ in
                 guard let self, let view = controller?.view, self.tabController.current === self.navigation, self.navigation.controller === controller,
                       let container = self.shell?.loomView, view.isDescendant(of: container),
-                      let rect = self.placeOverlays(listBottom: container.convert(NSMakePoint(0, bottomY), from: view).y) else { return nil }
+                      let rect = self.placeOverlays(listBottom: container.convert(CGPoint(x: 0, y: bottomY), from: view).y) else { return nil }
                 return view.convert(rect, from: container)
             }
             list.updateBottomControls(size: list.frame.size, transition: .immediate)

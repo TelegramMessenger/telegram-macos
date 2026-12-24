@@ -2,9 +2,7 @@ import TelegramMedia
 import TelegramUtils
 
 func installTelegramLinksHooks() {
-    LinkHooks.install(LinkHooks(callbackLink: inAppLink.callback, globalLinkExecutor: {
-        return globalLinkExecutor
-    }, openExternalLink: { link, confirm in
+    LinkHooks.install(LinkHooks(callbackLink: inAppLink.callback, openExternalLink: { link, confirm in
         execute(inapp: .external(link: link, confirm))
     }, markdownLink: { contents in
         return inApp(for: contents.nsstring, context: appDelegate?.currentContext, openInfo: { peerId, _, _, _ in

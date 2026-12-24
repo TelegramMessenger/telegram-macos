@@ -3,12 +3,6 @@ import SwiftSignalKit
 import TelegramCore
 import Strings
 
-public enum VoiceCallDataSaving: Int32 {
-    case never
-    case cellular
-    case always
-}
-
 public struct PushToTalkValue : Equatable, Codable {
     
     public struct ModifierFlag : Equatable, Codable {

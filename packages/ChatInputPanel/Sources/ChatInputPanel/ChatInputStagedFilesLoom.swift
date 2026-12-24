@@ -21,11 +21,11 @@ final class ChatInputStagedFilesProvider {
     private final class Images: LoomImageSource {
         var files: [Int: ChatCustomStagedFile] = [:]
         let remove = symbolImage("xmark", color: .white, size: 9, weight: .bold)
-        private var cache: [String: CGImage] = [:]
+        private var cache: [String: LoomPixelImage] = [:]
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatStaged:") }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name == "chatStaged:remove" { update(remove, false); return nil }
             let parts = name.split(separator: ":")
             guard parts.count >= 3, let id = Int(parts[2]), let file = files[id] else { update(nil, false); return nil }

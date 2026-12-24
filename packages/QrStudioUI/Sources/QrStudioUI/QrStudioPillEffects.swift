@@ -53,7 +53,7 @@ final class QrStudioPillEffects {
 
     deinit { self.displayLink?.invalidate() }
 
-    func layout(size: CGSize, scale: CGFloat, content: Value, artwork: () -> CGImage?) {
+    func layout(size: CGSize, scale: CGFloat, content: Value, artwork: () -> LoomPixelImage?) {
         qrStudioEnsureTopDown(self.layer)
         let changedScale = self.scale != scale
         guard changedScale || self.pillSize != size || self.labelContent != content else { return }

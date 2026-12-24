@@ -1,3 +1,4 @@
+@_exported import EmojiAnimations
 import TelegramContext
 
 public protocol DiceCacheContextProviding: AnyObject {

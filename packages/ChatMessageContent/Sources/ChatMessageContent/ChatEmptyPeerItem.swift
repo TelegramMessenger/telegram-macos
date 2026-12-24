@@ -43,7 +43,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
     public private(set) var sticker: TelegramMediaFile?
     public private(set) var premiumRequired: Bool = false
     private(set) var managedBotColors: (top: PlatformColor, bottom: PlatformColor)?
-    public private(set) var standImage: (CGImage, CGFloat)? = nil
+    public private(set) var standImage: (LoomPixelImage, CGFloat)? = nil
     public private(set) var linkText: TelegramTextLayout?
     public private(set) var introInfo: TelegramTextLayout?
 
@@ -51,11 +51,6 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
     public let presentation: TelegramPresentationTheme
 
     private let peerViewDisposable = MetaDisposable()
-
-    public struct TextPillLayout {
-        public let textOrigin: CGPoint
-        public let contours: [(path: String, frame: CGRect)]
-    }
 
     static func introLineFacts(_ label: TelegramTextLayout) -> Value? {
         let lines = label.lines
@@ -67,20 +62,6 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
 
     public static func connectedPill(lines: Value, width: CGFloat) -> LoomRecord? {
         ChatEmptyPeerPresentation.record("introPillLayout", ["lines": lines, "label": .record(["w": .double(width)])])
-    }
-
-    public static func connectedPillLayout(for label: TelegramTextLayout) -> TextPillLayout? {
-        guard let lines = introLineFacts(label), let layout = connectedPill(lines: lines, width: label.layoutSize.width),
-           let x = layout["textX"]?.asDouble, let y = layout["textY"]?.asDouble,
-           let contours = layout["contours"]?.asList else { return nil }
-        let paths = contours.compactMap { value -> (path: String, frame: CGRect)? in
-            guard case let .record(contour) = value, let path = contour["path"]?.asString,
-                  let x = contour["x"]?.asDouble, let y = contour["y"]?.asDouble,
-                  let w = contour["w"]?.asDouble, let h = contour["h"]?.asDouble else { return nil }
-            return (path, CGRect(x: x, y: y, width: w, height: h))
-        }
-        guard !paths.isEmpty, paths.count == contours.count else { return nil }
-        return TextPillLayout(textOrigin: CGPoint(x: x, y: y), contours: paths)
     }
 
     public override var stableId: AnyHashable { 0 }
@@ -138,7 +119,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
     private struct Content {
         let segments: [ChatTextSpans.Segment]
         let centersOnlyFirstLine: Bool
-        let standImage: (CGImage, CGFloat)?
+        let standImage: (LoomPixelImage, CGFloat)?
         let linkText: TelegramTextLayout?
         let compact: Bool
         let observe: Bool
@@ -256,7 +237,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         }
     }
 
-    private static func standImage(_ image: TelegramThemeImage, theme: TelegramPresentationTheme) -> CGImage {
+    private static func standImage(_ image: TelegramThemeImage, theme: TelegramPresentationTheme) -> LoomPixelImage {
         let tint = theme.colors.isDark ? theme.colors.text : theme.colors.accent
         return TelegramThemeHooks.shared.image(image).precomposed(tint)
     }

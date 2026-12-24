@@ -6,15 +6,13 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 
-final class ChatInputSelectionProvider: ChatInputMorphPanel {
+final class ChatInputSelectionProvider {
     private weak var interaction: ChatInteraction?
-    private let screen: ChatInputPartScreen
+    let screen: ChatInputPartScreen
     private let environment: LoomUIEnvironment
     private var selection: Value
     private var chatTheme: TelegramPresentationTheme
     private var size: NSSize = .zero
-    private(set) var morphSlots: ChatInputGlassSlots?
-    private var morphGlassHidden = false
     private let updates = MetaDisposable()
 
     private static func facts(_ state: ChatPresentationInterfaceState) -> Value? {
@@ -76,8 +74,7 @@ final class ChatInputSelectionProvider: ChatInputMorphPanel {
             [loomD(delete.width), loomD(delete.height)], [loomD(forward.width), loomD(forward.height)],
             ChatInputButtonsLoomMotion.record(transition)
         ], document: nil, theme: screen.theme ?? environment.context.theme, cache: false)
-        guard let value = plan["panel"], let text = ChatInputRootPlanner.rect(plan["text"]) else { return }
-        morphSlots = ChatInputGlassSlots(attach: ChatInputRootPlanner.rect(plan["attach"]), text: text, voice: ChatInputRootPlanner.rect(plan["voice"]))
+        guard let value = plan["panel"] else { return }
         inCATransaction(animated: transition.isAnimated) { screen.handle("update", [value]) }
     }
 
@@ -108,13 +105,8 @@ final class ChatInputSelectionProvider: ChatInputMorphPanel {
 
     private func syncGlass() {
         inCATransaction {
-            screen.handle("glass", [["on": true, "hidden": .bool(morphGlassHidden), "tint": ChatInputRootGlassLoomHost.tint(chatTheme),
+            screen.handle("glass", [["on": true, "tint": ChatInputRootGlassLoomHost.tint(chatTheme),
                                      "appearance": .string(ChatInputRootGlassLoomHost.appearance(chatTheme))]])
         }
-    }
-
-    func setMorphGlassHidden(_ hidden: Bool) {
-        morphGlassHidden = hidden
-        syncGlass()
     }
 }

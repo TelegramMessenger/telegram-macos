@@ -4,22 +4,40 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import Strings
+import SwiftSignalKit
+import TelegramContext
+import TelegramTheme
 
 public protocol HandlerWindow: PlatformWindow {
     var focusTarget: LoomFocusTarget? { get }
     var isComposingText: Bool { get }
+    var hasTextResponder: Bool { get }
+    var hasEditableTextResponder: Bool { get }
+    var copyhandler: (() -> Void)? { get set }
+    var pastehandler: (() -> Bool)? { get set }
+    var closeInterceptor: (() -> Bool)? { get set }
+    var exposure: Signal<Bool, NoError> { get }
+    func matchLevel(of window: PlatformWindow)
+    func refocus()
+    func makeKeyAndOrderFront(_ sender: Any?)
+    func orderFront(_ sender: Any?)
+    func orderOut(_ sender: Any?)
     @discardableResult func makeFirstResponder(_ target: LoomFocusTarget?) -> Bool
+    func setTyping(_ typing: Bool, over main: PlatformWindow)
+    func raise(by offset: CGFloat, display: Bool)
     func removeAllHandlers(for object: AnyObject)
+    func sendEvent(_ event: PlatformInputEvent)
     func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint
     func point(of event: PlatformInputEvent) -> CGPoint?
     func remove(_ kind: PlatformEventKind, of owner: AnyObject)
+    func remove(_ key: KeyboardKey, of owner: AnyObject)
     func set(_ kind: PlatformEventKind, with owner: AnyObject, priority: HandlerPriority, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult)
     func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: AnyObject, priority: HandlerPriority, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult)
     func set(responder: @escaping () -> LoomFocusTarget?, with object: AnyObject?, priority: HandlerPriority, ignoreKeys: [KeyboardKey])
     func set(shortcut command: String, with object: AnyObject, priority: HandlerPriority, handler: @escaping (PlatformInputEvent?) -> KeyHandlerResult)
 }
 
-extension Window: HandlerWindow {}
+extension Window: DocumentWindow, DialogWindow, CallWindow {}
 
 public extension HandlerWindow {
     func fly(_ layer: LoomHostLayer, from: CGPoint, to: CGPoint, completion: ((Bool) -> Void)? = nil) -> PlatformHost? {
@@ -29,6 +47,7 @@ public extension HandlerWindow {
 }
 
 public typealias GlassTransform = LoomAppKit.CATransform3D
+public typealias WindowSource = LoomAppKit.LoomWindowSource
 
 public protocol OverlayWindow: HandlerWindow {
     var isAttached: Bool { get }
@@ -41,6 +60,116 @@ public protocol OverlayWindow: HandlerWindow {
 extension CompanionWindow: OverlayWindow {
     public func show(_ view: LoomView) { contentView = view }
 }
+
+public protocol PopupWindow: HandlerWindow {
+    var isVisible: Bool { get }
+    var keyWindowUpdater: Signal<Bool, NoError> { get }
+    func fill(with panel: LoomMenuPanel, named name: String)
+    func show(below window: LoomHostWindow)
+    func takeMain()
+    func leave(restoring preferred: HandlerWindow?)
+}
+
+extension MenuPanelWindow: PopupWindow {
+    public func fill(with panel: LoomMenuPanel, named name: String) { (self.name, contentView) = (name, panel.view) }
+    public func show(below window: LoomHostWindow) {
+        makeKeyAndOrderFront(nil)
+        order(.below, relativeTo: window.windowNumber)
+    }
+    public func takeMain() {
+        _canBecomeMain = true
+        makeMain()
+    }
+    public func leave(restoring preferred: HandlerWindow?) {
+        let wasMain = isMainWindow
+        orderOut(nil)
+        if wasMain, let preferred { restoreMainWindow(after: self, preferred: preferred as? Window) }
+    }
+}
+
+public func popupWindow(_ rect: CGRect) -> PopupWindow { MenuPanelWindow(popup: rect) }
+
+public protocol DocumentWindow: HandlerWindow {
+    var undoHistory: UndoManager? { get set }
+    func markDocumentEdited(_ edited: Bool)
+    func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void)
+    func detachDocument(_ content: LoomScreenHost)
+    func close()
+}
+
+public func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow {
+    Window.makeDocumentWindow(name: name, title: title, size: size, minimum: minimum)
+}
+
+public protocol DialogWindow: HandlerWindow {
+    func presentDialog(size: CGSize)
+    func hideDialog()
+}
+
+public func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow {
+    Window.makeDialogWindow(content, title: title, background: background, isDark: isDark)
+}
+
+public func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow { Window.makePickerWindow(content, name: name, size: size) }
+
+public protocol CallWindow: HandlerWindow, DesktopWindow {
+    var fullScreen: Signal<Bool, NoError> { get }
+    var unoccluded: Signal<Bool, NoError> { get }
+    var isPinned: Bool { get set }
+    func performZoom(_ sender: Any?)
+    func styleForCall()
+    func hostCall(_ page: LoomScreenHost) -> LoomNavigationHost
+    func detachCall()
+    func contentPoint(of event: PlatformInputEvent) -> CGPoint?
+    func afterFullScreen(_ action: @escaping () -> Void)
+    func presentCall<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ content: LoomScreenHost, source: WindowSource?, completion: @escaping () -> Void) -> Flight?
+    func dismissCall<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ content: LoomScreenHost, source: WindowSource?, completion: @escaping () -> Void)
+}
+
+public func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow {
+    Window.makeCallWindow(rect: rect, minSize: minimum, name: name, appearance: appearance)
+}
+
+public func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void { host.observeFrame(changed) }
+
+public func pageStrip() -> PageStrip { HostedPageStrip() }
+public typealias StageWindow = HandlerWindow & DesktopWindow
+public func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { Window.makeGalleryWindow(frame, title: title, on: screen) }
+public func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow { Window.makePlaybackWindow(frame, on: screen, routingKeysTo: parent as? Window) }
+
+public func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool {
+    Window.confirmCritical(title, text, keep: keep, destroy: destroy)
+}
+
+public extension LoomScreenController {
+    func presentNotice(size: CGSize, for window: PlatformWindow) -> (() -> Void)? {
+        loadViewIfNeeded(CGRect(origin: .zero, size: size))
+        view.autoresizingMask = []
+        guard let window = window as? Window, let notice = LoomModalView.present(view, size: size, for: window, style: .init(dim: nil, shadow: false), appear: .scaleCenter, key: screenId, options: [.contentBelowBackground, .redirectMouseAfterClosing]) else { return nil }
+        return { [weak notice] in notice?.close() }
+    }
+}
+
+public extension LoomScreens {
+    @discardableResult
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], window: PlatformWindow, source: LoomModalSource = .automatic, onClose: (() -> Void)? = nil, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+        open(id, context: context, state: state, native: native, window: window as? Window, source: source, onClose: onClose, onResult: onResult)
+    }
+
+    @discardableResult
+    static func notice(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, event: String, arguments: [Value] = [], state: [String: Value] = [:], libraries: LoomLibraries? = nil, for window: PlatformWindow, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> Bool {
+        (window as? Window).map { notice(source, environment: environment, account: account, event: event, arguments: arguments, state: state, libraries: libraries, for: $0, onResult: onResult, onClose: onClose) } ?? false
+    }
+}
+
+public protocol FloatingPicture: AnyObject {
+    var pose: (frame: CGRect, alpha: CGFloat, transform: GlassTransform)? { get }
+    func play(_ motion: Value, key: String, in frame: CGRect, to end: (frame: CGRect, alpha: CGFloat, transform: GlassTransform), completion: @escaping () -> Void) -> Bool
+}
+
+extension FloatingPreview: FloatingPicture {}
+
+public func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture { FloatingPreview(image, frame: frame) }
 
 public protocol PointerHandler: AnyObject {
     func didRender(_ view: LoomView)
@@ -73,6 +202,7 @@ public func nativeSlot<Input>(_ id: String, _ input: Input) -> LoomViewSlot? { L
 public func popupPanel(_ rect: CGRect, holding owner: AnyObject? = nil) -> PlatformWindow { MenuPanelWindow(popup: rect, holding: owner) }
 public func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? Window).map { CompanionWindow(over: $0, margin: margin) } }
 public func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
+public func windowControlsInset() -> CGFloat { Window.controlsInset }
 public func controlClickHandled() { Window.lastHandledControlClickTimestamp = PlatformClock.now }
 
 public func symbolImage(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight = .medium) -> CGImage? {
@@ -91,6 +221,17 @@ public extension LoomView {
         let session = DragSession(owner: owner, leavesApp: true) { _, _ in ended() }
         session.begin(.file(path), from: self, event: event, frame: frame, image: image, size: frame.size)
         return session
+    }
+    func dragToken(_ token: String, _ type: PlatformPasteboardType, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+                   moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject {
+        let session = DragSession(owner: owner, leavesApp: false, moved: moved, ended: ended)
+        session.begin(.token(token, type), from: self, event: event, frame: frame, image: image, size: size)
+        return session
+    }
+    func acceptDrops(_ handler: PlatformDropHandler) -> AnyObject {
+        let target = HostDropTarget(handler)
+        hostDrop = target
+        return target
     }
 }
 

@@ -1,36 +1,22 @@
 import BroadcastPlayback
+import CallEngine
 import Foundation
 import SwiftSignalKit
 import TelegramCore
 import MediaPlayerCore
 import TelegramMedia
 import func TelegramMediaPlayer.extractFFMpegMediaInfo
-import TelegramVoip
 
-final class GroupCallStreamPlayer {
-    private final class Token: BroadcastCancellable {
-        var cancelled = false
-        private let disposable = MetaDisposable()
-
-        func set(_ disposable: Disposable) {
-            self.disposable.set(disposable)
-        }
-
-        func cancel() {
-            self.cancelled = true
-            self.disposable.dispose()
-        }
-    }
-
+final class GroupCallStreamPlayer: GroupCallPlayer {
     private final class Environment: BroadcastPlaybackEnvironment {
         weak var owner: GroupCallStreamPlayer?
 
         var now: Double { ProcessInfo.processInfo.systemUptime }
 
         func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
-            let token = Token()
+            let token = BroadcastToken()
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay)) { [weak self] in
-                if let owner = self?.owner, !owner.stopped, !token.cancelled {
+                if let owner = self?.owner, !owner.stopped, !token.isCancelled {
                     action()
                 }
             }
@@ -38,10 +24,10 @@ final class GroupCallStreamPlayer {
         }
 
         func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
-            let token = Token()
+            let token = BroadcastToken()
             if let fetcher = self.owner?.fetcher {
                 token.set(fetcher.edge { outcome in
-                    if !token.cancelled { completion(outcome) }
+                    if !token.isCancelled { completion(outcome) }
                 })
             } else {
                 completion(.failed)
@@ -50,10 +36,10 @@ final class GroupCallStreamPlayer {
         }
 
         func loadPart(_ request: BroadcastPartRequest, progress _: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
-            let token = Token()
+            let token = BroadcastToken()
             if let owner = self.owner, let fetcher = owner.fetcher {
                 token.set(fetcher.load(request) { [weak owner] outcome, data in
-                    guard let owner, !owner.stopped, !token.cancelled else { return }
+                    guard let owner, !owner.stopped, !token.isCancelled else { return }
                     owner.loaded[request] = data
                     completion(outcome)
                 })
@@ -88,22 +74,19 @@ final class GroupCallStreamPlayer {
     private let environment = Environment()
     private let controller: BroadcastPlaybackController
     private let partQueue = DispatchQueue(label: "GroupCallStreamPlayer.parts")
-    private let networkStateValue = ValuePromise(OngoingGroupCallContext.NetworkState(isConnected: false, isTransitioningFromBroadcastToRtc: false, isBroadcast: true), ignoreRepeated: true)
+    private let networkStateValue = ValuePromise(GroupCallMedia.NetworkState(), ignoreRepeated: true)
     private let rejoin: () -> Void
     private var player: ChunkMediaPlayerV2?
     private var statusDisposable: Disposable?
     private var networkDisposable: Disposable?
-    private var fetcher: GroupCallBroadcastFetcher?
+    private var fetcher: GroupCallBroadcastParts?
     private var loaded: [BroadcastPartRequest: Data] = [:]
     private var pendingParts: [Int64: UUID] = [:]
     private var holes = Set<Int64>()
     private var hasPosition = false
     private var stopped = false
-    private var videoAspect: CGFloat?
-    private var firstVideoFrame: ((Float) -> Void)?
-    private var videoAspectUpdated: ((PresentationCallVideoView.Orientation, CGFloat) -> Void)?
 
-    var networkState: Signal<OngoingGroupCallContext.NetworkState, NoError> {
+    var networkState: Signal<GroupCallMedia.NetworkState, NoError> {
         self.networkStateValue.get()
     }
 
@@ -120,8 +103,9 @@ final class GroupCallStreamPlayer {
             minimumPlayableDuration: 0.2,
             playerNode: self.view
         )
-        player.onVideoFrameDimensions = { [weak self] dimensions in
-            self?.updateVideoAspect(dimensions)
+        player.onVideoFrameDimensions = { [weak self] _ in
+            guard let self, !self.stopped else { return }
+            self.view.isHidden = false
         }
         self.player = player
         self.statusDisposable = player.status.start(next: { [weak self] status in
@@ -139,11 +123,16 @@ final class GroupCallStreamPlayer {
         self.networkDisposable?.dispose()
     }
 
-    func joined(_ data: OngoingGroupCallContext.AudioStreamData) {
+    func makeJoinPayload() -> (String, UInt32) {
+        let ssrc = UInt32.random(in: 1 ..< UInt32(Int32.max - 1))
+        return (#"{"fingerprints":[],"pwd":"","ssrc":\#(ssrc),"ssrc-groups":[],"ufrag":""}"#, ssrc)
+    }
+
+    func joined(_ stream: GroupCallBroadcastStream, engine: TelegramEngine) {
         guard !self.stopped else { return }
         let rejoined = self.fetcher != nil
-        self.fetcher = GroupCallBroadcastFetcher(queue: .mainQueue(), audioStreamData: data)
-        self.networkStateValue.set(.init(isConnected: true, isTransitioningFromBroadcastToRtc: false, isBroadcast: true))
+        self.fetcher = GroupCallBroadcastParts(engine: engine, queue: .mainQueue(), stream: stream)
+        self.networkStateValue.set(.init(isConnected: true))
         if rejoined {
             self.controller.rejoined()
         } else {
@@ -168,34 +157,8 @@ final class GroupCallStreamPlayer {
 
     func makeVideoView() -> PresentationCallVideoView {
         let view = self.view
-        return PresentationCallVideoView(holder: view, view: view, setOnFirstFrameReceived: { [weak self] callback in
-            guard let self else { return }
-            if let aspect = self.videoAspect {
-                callback?(Float(aspect))
-            } else {
-                self.firstVideoFrame = callback
-            }
-        }, getOrientation: { .rotation0 }, getAspect: { [weak self] in self?.videoAspect ?? 16.0 / 9.0 }, setVideoContentMode: { [weak view] in
-            view?.setVideoGravity($0)
-        }, setOnOrientationUpdated: { [weak self] callback in
-            self?.videoAspectUpdated = callback
-        }, setOnIsMirroredUpdated: { _ in }, setIsPaused: { _ in }, renderToSize: { [weak view] _, _ in
-            view?.updateLayout()
-        })
-    }
-
-    private func updateVideoAspect(_ dimensions: CGSize) {
-        guard !self.stopped else { return }
-        let ratio = dimensions.width / dimensions.height
-        let aspect = ratio.isFinite && ratio > 0.0 ? ratio : 16.0 / 9.0
-        guard self.videoAspect != aspect else { return }
-        self.videoAspect = aspect
-        self.videoAspectUpdated?(.rotation0, aspect)
-        self.view.isHidden = false
-
-        let firstFrame = self.firstVideoFrame
-        self.firstVideoFrame = nil
-        firstFrame?(Float(aspect))
+        return PresentationCallVideoView(holder: view, view: view, setVideoContentMode: { [weak view] in view?.setVideoGravity($0) },
+            setOnIsMirroredUpdated: { _ in }, setIsPaused: { _ in }, renderToSize: { [weak view] _, _ in view?.updateLayout() })
     }
 
     private func seek(to positionMs: Int64) {
@@ -256,7 +219,7 @@ final class GroupCallStreamPlayer {
     }
 
     private static func readPart(_ data: Data) -> (file: EngineTempBoxFile, duration: Double?, codecName: String?)? {
-        guard let slice = broadcastPartSlice(data) else { return nil }
+        guard let slice = broadcastSlice(of: data) else { return nil }
         let file = EngineTempBox.shared.tempFile(fileName: "part.mp4")
         guard (try? slice.write(to: URL(fileURLWithPath: file.path), options: .atomic)) != nil,
               let info = extractFFMpegMediaInfo(path: file.path),

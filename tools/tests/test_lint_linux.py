@@ -181,6 +181,51 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.run_lint("--update-baseline")
         self.assertEqual(self.recorded()["modules"], {"Feature": ["Feature"]})
 
+    def test_modules_without_the_headers_of_a_native_library_are_skipped_with_their_users(self):
+        headers = os.path.join(self.root, "native/include")
+        setting = {"tool": "c", "kind": {"unsafeFlags": {"_0": ["-I" + headers]}}}
+        self.package("Base", [target("Base"), target("Native", settings=[setting]), target("User", {"byName": ["Native", None]})])
+        os.makedirs(headers)
+        self.run_lint("--update-baseline")
+        os.rmdir(headers)
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 0)
+        self.assertIn("skipped 2 recorded modules that need the headers in native/include", output)
+
+    def test_a_listed_native_library_is_used_through_its_headers(self):
+        self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
+        self.assertIn("Wallet/Wallet: blocked by Library", self.run_lint("--all")[1])
+        self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))
+        self.assertIn("Wallet/Wallet: blocked by the headers in packages/Wallet/Library.xcframework", self.run_lint("--all")[1])
+        self.write("packages/Wallet/Library.xcframework/macos/Headers/module.modulemap", "module Library {}")
+        self.run_lint("--update-baseline")
+        self.assertEqual(self.recorded()["modules"], {"Wallet": ["Wallet"]})
+
+    def test_a_mac_only_module_does_not_count_but_blocks_its_users(self):
+        self.package("Base", [target("Base"), target("Service")], sources={"Service": "import AppKit\n"})
+        self.package("Feature", [target("Feature", product("Service", "Base"))], [("packages", "Base")])
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Service": "runs in an XPC service"}}))
+        self.run_lint("--update-baseline")
+        self.assertEqual(self.recorded(), {"total": 1, "packages": ["Base"], "modules": {"Base": ["Base"]}})
+        output = self.run_lint("--all")[1]
+        self.assertIn("Base/Service: Mac only: runs in an XPC service", output)
+        self.assertIn("Feature/Feature: blocked by Service (Mac only)", output)
+
+    def test_a_mac_only_module_needs_a_reason_and_must_exist(self):
+        self.two_packages()
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Base": " "}}))
+        self.assertEqual(self.run_lint("--ci")[0], 2)
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Gone": "deleted"}}))
+        self.assertIn("no module Base/Gone", self.run_lint("--ci")[1])
+
+    def test_a_recorded_module_cannot_become_mac_only(self):
+        self.two_packages()
+        self.run_lint("--update-baseline")
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Feature/Feature": "a shortcut"}}))
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/Feature: blocked by Feature (Mac only)", output)
+
     def test_refuses_an_edited_baseline(self):
         self.two_packages()
         self.write(lint.BASELINE, json.dumps({"total": 5, "modules": {"Base": ["Base"]}}))

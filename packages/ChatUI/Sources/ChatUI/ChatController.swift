@@ -268,7 +268,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var historyState:ChatHistoryState = ChatHistoryState() {
         didSet {
             assert(Thread.isMainThread)
-            genericView.updateScroller(historyState)
+            genericView.updateScroller(atEnd: historyState.isDownOfHistory)
         }
     }
 
@@ -1269,10 +1269,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             "channel": .bool(namespace == Namespaces.Peer.CloudChannel), "group": .bool(namespace == Namespaces.Peer.CloudGroup),
             "hadKeyboard": .bool(previous != nil), "changed": .bool(previous?.id != keyboard?.id || previous?.stableVersion != keyboard?.stableVersion)
         ])])
-        if loading?["changed"]?.isTruthy == true {
-            let duration = loading?["duration"]?.asFiniteDouble ?? 0
-            genericView.syncScreenChrome(transition: duration > 0 ? .animated(duration: duration, curve: .easeOut) : .immediate)
-        }
+        if loading?["changed"]?.isTruthy == true { genericView.screenHost.flush() }
         if loading?["refreshEmpty"]?.isTruthy == true { genericView.history.updateEmpties() }
         if loading?["changed"]?.isTruthy == true { genericView.history.updateEmpties(animated: originalView != nil) }
 

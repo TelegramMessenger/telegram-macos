@@ -46,6 +46,14 @@ final class LinuxMicrophoneTests: XCTestCase {
         XCTAssertEqual(bus.closed, 1)
     }
 
+    func testTheHostGivesTheMicrophoneOnce() throws {
+        LinuxCaptureDevices.hostMicrophone = bus
+        defer { LinuxCaptureDevices.hostMicrophone = nil }
+        try start(nil, LinuxCaptureDevices()).stop()
+        XCTAssertEqual(bus.asked, [nil])
+        XCTAssertEqual(bus.closed, 1)
+    }
+
     func testAChosenMicrophoneIsNeverReplacedByTheDefault() throws {
         let listings = [
             ["proc/asound/cards": " 2 [C920           ]: USB-Audio - HD Pro Webcam C920\n", "proc/asound/pcm": "02-03: USB Audio : USB Audio : capture 1\n"],

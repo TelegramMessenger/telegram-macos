@@ -12,7 +12,7 @@ final class SampleProfile {
     let window: Screen
     private(set) var backend: ClientAccount?
     private(set) var pages: ClientPages?
-    private let sample: SampleApp
+    let sample: SampleApp
 
     init(_ test: XCTestCase) throws {
         sample = try SampleApp(test)
@@ -28,7 +28,7 @@ final class SampleProfile {
     var modal: Screen? { sample.app.screens["modal"] }
 
     func open(_ id: PeerId) throws -> Screen {
-        let made = ClientAccount(account, accounts: sample.app.session.accounts, labels: labels, avatars: avatars, sample: true, proxy: .single(.null))
+        let made = ClientAccount(account, accounts: sample.app.session.accounts, labels: labels, avatars: avatars, sample: true, proxy: .single(.null), appearance: sample.app.appearance)
         (backend, pages) = (made, ClientPages(sample.app, account: made, labels: labels, avatars: avatars))
         pages?.profile(id)
         return try XCTUnwrap(page)

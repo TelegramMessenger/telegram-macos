@@ -5,7 +5,6 @@ import Postbox
 import TelegramCore
 
 import SwiftSignalKit
-import TelegramMediaPlayer
 import MediaDecodeXPC
 
 private let applyQueue = Queue()

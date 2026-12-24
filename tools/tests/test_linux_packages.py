@@ -5,6 +5,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +27,27 @@ case "$3" in
 esac
 """
 
+WIN_SWIFT = """import sys
+from pathlib import Path
+args = sys.argv[1:]
+if args and args[0] == "swift":
+    args = args[1:]
+if args and args[0] == "--version":
+    print("Swift version 1")
+    sys.exit(0)
+here = Path(__file__).resolve().parent
+with open(here / "calls", "a", encoding="utf-8") as handle:
+    handle.write(" ".join(args) + "\\n")
+target = Path(args[2]).name if len(args) > 2 else ""
+if target == "Broken":
+    sys.exit(1)
+if target == "Crashing":
+    flag = Path(__file__).with_suffix(".crashed")
+    if not flag.exists():
+        flag.touch()
+        sys.exit(139)
+"""
+
 
 class ScriptTests(unittest.TestCase):
     def setUp(self):
@@ -36,9 +58,15 @@ class ScriptTests(unittest.TestCase):
             (self.root / "packages" / name).mkdir(parents=True)
             (self.root / "packages" / name / "Package.swift").touch()
         (self.root / "tools").mkdir()
-        self.swift = self.root / "container"
-        self.swift.write_text(SWIFT)
-        self.swift.chmod(0o755)
+        if sys.platform == "win32":
+            self.swift = self.root / "container.py"
+            self.swift.write_text(WIN_SWIFT, encoding="utf-8")
+            self.prefix = f'"{Path(sys.executable).as_posix()}" "{self.swift.as_posix()}"'
+        else:
+            self.swift = self.root / "container"
+            self.swift.write_text(SWIFT)
+            self.swift.chmod(0o755)
+            self.prefix = str(self.swift)
         self.record("First", "Second")
         for patch in [mock.patch.object(tool, "ROOT", self.root), mock.patch.dict(tool.os.environ)]:
             patch.start()
@@ -51,7 +79,7 @@ class ScriptTests(unittest.TestCase):
     def run_tool(self, *arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            code = tool.main(["--prefix", str(self.swift), *arguments])
+            code = tool.main(["--prefix", self.prefix, *arguments])
         return code, output.getvalue()
 
     def git(self, *arguments):
@@ -61,7 +89,7 @@ class ScriptTests(unittest.TestCase):
         code, output = self.run_tool()
         self.assertEqual(code, 0)
         calls = (self.root / "calls").read_text().splitlines()
-        self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root}/packages/{name}" for name in ["First", "Second"]])
+        self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root / 'packages' / name}" for name in ["First", "Second"]])
         self.assertIn("2 of 2 packages build whole.", output)
         self.assertIn("- Engine: needs the engine", output)
 
@@ -114,10 +142,11 @@ class ListTests(unittest.TestCase):
         self.assertFalse(set(names) & set(listed["blocked"]))
         for name in [*names, *listed["blocked"]]:
             self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
-        workflow = (tool.ROOT / ".github/workflows/isolated-parsers-linux.yml").read_text()
-        self.assertEqual(set(names) - set(re.findall(r"- 'packages/([^/*]+)/\*\*'", workflow)), set())
-        for path in ["tools/test-linux-packages", tool.LIST]:
-            self.assertIn(f"- '{path}'\n", workflow)
+        for workflow_path in [".github/workflows/isolated-parsers-linux.yml", ".github/workflows/isolated-parsers-windows.yml"]:
+            workflow = (tool.ROOT / workflow_path).read_text(encoding="utf-8")
+            self.assertEqual(set(names) - set(re.findall(r"- 'packages/([^/*]+)/\*\*'", workflow)), set(), workflow_path)
+            for path in ["tools/test-linux-packages", tool.LIST]:
+                self.assertIn(f"- '{path}'\n", workflow, workflow_path)
 
 
 if __name__ == "__main__":

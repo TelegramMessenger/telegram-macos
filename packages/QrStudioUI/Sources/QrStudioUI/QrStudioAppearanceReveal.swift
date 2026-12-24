@@ -16,7 +16,7 @@ struct QrStudioAppearanceReveal {
                 guard case let .record(spec)? = plan[key], let point = spec["center"]?.asList, point.count == 2 else { continue }
                 layer.type = .radial
                 layer.frame = CGRect(origin: .zero, size: size)
-                layer.colors = spec["colors"]?.asList?.map { CGColor(gray: 1, alpha: $0.asDouble ?? 0) }
+                layer.colors = spec["colors"]?.asList?.map { LoomColor.loomSRGB(red: 1, green: 1, blue: 1, alpha: $0.asDouble ?? 0) }
                 layer.startPoint = CGPoint(x: point[0].asDouble ?? 0, y: point[1].asDouble ?? 0)
                 LoomHostedKeyframes.run(.record(spec), on: layer, key: "reveal")
             }

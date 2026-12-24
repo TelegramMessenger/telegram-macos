@@ -1,5 +1,5 @@
+import PlatformServices
 import Foundation
-import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -331,7 +331,7 @@ public final class AIAssistantChats {
             }
             let panel = loadedContents.all.first { contents in
                 guard floating?.isShowing(contents) == true, let window = contents.floatingWindow, window.isVisible,
-                      window.isKeyWindow || window.occlusionState.contains(.visible), !LoomModals.has(in: window), window.attachedSheet == nil else { return false }
+                      window.isKeyWindow || window.isExposed, !LoomModals.has(in: window), !window.hasSheet else { return false }
                 return canPresent(contents)
             }
             if let visible = panel ?? mainChat().flatMap({ canPresent($0) ? $0 : nil }) {
@@ -779,7 +779,7 @@ public final class AIAssistantChats {
 
     private let profileDisposable = MetaDisposable()
 
-    private func fetchProfile<T>(for window: Window?, _ work: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>, next: @escaping (AIAssistantChats, T, Window) -> Void) {
+    private func fetchProfile<T>(for window: PlatformWindow?, _ work: @escaping (LocalAgentClient) -> Result<T, LocalAgentError>, next: @escaping (AIAssistantChats, T, PlatformWindow) -> Void) {
         let target = window ?? bestWindow(context, nil)
         profileDisposable.set((AIAssistantService.shared.perform(work) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
@@ -789,18 +789,18 @@ public final class AIAssistantChats {
         }))
     }
 
-    public func openProfile(agent: LocalAgentCustomAgent, for window: Window? = nil) {
+    public func openProfile(agent: LocalAgentCustomAgent, for window: PlatformWindow? = nil) {
         AIProfileNavigation.present("ai.agent.profile", context: context, native: ["agent": agent], in: window ?? bestWindow(context, nil))
     }
 
-    public func openProfile(agentId: Int, for window: Window? = nil) {
+    public func openProfile(agentId: Int, for window: PlatformWindow? = nil) {
         fetchProfile(for: window, { $0.agents() }) { chats, agents, target in
             if let agent = agents.first(where: { $0.id == agentId }) { chats.openProfile(agent: agent, for: target) }
         }
     }
 
     @discardableResult
-    public func openProfile(peerId: PeerId, for window: Window? = nil) -> Bool {
+    public func openProfile(peerId: PeerId, for window: PlatformWindow? = nil) -> Bool {
         guard let agentId = AIAgentPeers.agentId(peerId) else { return false }
         openProfile(agentId: agentId, for: window)
         return true
@@ -822,7 +822,7 @@ public final class AIAssistantChats {
         }
     }
 
-    public func openProfile(conversation id: Int32, for window: Window? = nil) {
+    public func openProfile(conversation id: Int32, for window: PlatformWindow? = nil) {
         guard let conversation = store.conversation(id) else { return }
         if let agent = conversation.agent {
             openProfile(agentId: agent, for: window)
@@ -834,11 +834,11 @@ public final class AIAssistantChats {
         }
     }
 
-    public func openGroupProfile(_ group: LocalAgentGroup, for window: Window? = nil) {
+    public func openGroupProfile(_ group: LocalAgentGroup, for window: PlatformWindow? = nil) {
         AIProfileNavigation.present("ai.group.profile", context: context, state: ["id": .int(group.id)], native: ["group": group], in: window ?? bestWindow(context, nil))
     }
 
-    public func openGroupProfile(groupId: Int, conversation: Int32? = nil, for window: Window? = nil) {
+    public func openGroupProfile(groupId: Int, conversation: Int32? = nil, for window: PlatformWindow? = nil) {
         fetchProfile(for: window, { $0.groups() }) { chats, groups, target in
             chats.groupsLoaded(groups)
             if let group = groups.first(where: { $0.id == groupId }) {

@@ -1,8 +1,9 @@
+import PlatformServices
 import Foundation
 import InputDataUI
 import LocalAgent
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -69,8 +70,8 @@ extension AIProfileNavigation {
 }
 
 extension LoomCall { var assistantScreen: LoomScreenController? { ownerScreen } }
-func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> Window { bestWindow(context, call.assistantScreen) }
-func showAssistantNameModal(context: any AccountContextProtocol, title: @autoclosure () -> String, text: String, window: @autoclosure () -> Window, onResult: @escaping (String) -> Void) {
+func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> PlatformWindow { bestWindow(context, call.assistantScreen) }
+func showAssistantNameModal(context: any AccountContextProtocol, title: @autoclosure () -> String, text: String, window: @autoclosure () -> PlatformWindow, onResult: @escaping (String) -> Void) {
     if let modal = LoomScreens.controller("ai.name", context: context, state: ["text": .string(text)], onResult: { if let name = $0.asString { onResult(name) } }) as? LoomScreenModal {
         modal.screen.titleText = title(); LoomScreens.present(modal, for: window())
     }
@@ -91,7 +92,7 @@ public enum AIAssistantLoomScreens {
     }
 
     public static func openAgentCreator(context: any AccountContextProtocol, call: LoomCall, event: String) {
-        guard let screen = call.ownerScreen, let window = screen.loomView?.window as? Window else { return }
+        guard let screen = call.ownerScreen, let window = screen.loomView?.handlerWindow else { return }
         let disposable = MetaDisposable()
         var saving = false
         let save: AIAssistantAgentSave = { name, instructions, callNotes, completion in

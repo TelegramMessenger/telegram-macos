@@ -1,7 +1,6 @@
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InAppSettings
 
 extension TelegramApplicationIcons.Icon {
     var isPremium: Bool {

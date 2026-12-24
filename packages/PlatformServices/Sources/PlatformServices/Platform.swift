@@ -8,21 +8,26 @@ public protocol PlatformServicing: AnyObject {
     var cursor: PlatformCursor { get }
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
+    var audio: PlatformAudio { get }
+    func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer?
     var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView?
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage?
+    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
+    var videoMedia: PlatformVideoMedia? { get }
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?
     func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport?
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
+    var mediaFiles: PlatformMediaFiles { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
     var captureDevices: PlatformCaptureDevices { get }
@@ -35,6 +40,9 @@ public protocol PlatformServicing: AnyObject {
     var videoMessageMovies: PlatformVideoMessageMovies? { get }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     func makeStoryCamera() -> PlatformStoryCamera?
+    var mediaEditing: PlatformMediaEditing? { get }
+    func makeMediaPlayer() -> PlatformMediaPlayer?
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer?
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
@@ -58,6 +66,8 @@ public protocol PlatformServicing: AnyObject {
     func makeVideoTransfer() -> PlatformVideoTransfer?
     func makeVideoFramePool() -> PlatformVideoFramePool?
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>?
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)?
+    var sampleBuffers: (any PlatformSampleBuffers)? { get }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
     @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
@@ -101,18 +111,25 @@ public extension PlatformServicing {
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? { nil }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
+    var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
+    var mediaFiles: PlatformMediaFiles { UnavailableMediaFiles() }
     var pictures: PlatformPictures { HeadlessPictures() }
+    var audio: PlatformAudio { UnavailableAudio() }
+    func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
+    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
+    var videoMedia: PlatformVideoMedia? { nil }
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { nil }
     func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
@@ -142,6 +159,9 @@ public extension PlatformServicing {
     var videoMessageMovies: PlatformVideoMessageMovies? { nil }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     func makeStoryCamera() -> PlatformStoryCamera? { nil }
+    var mediaEditing: PlatformMediaEditing? { nil }
+    func makeMediaPlayer() -> PlatformMediaPlayer? { nil }
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { nil }
     var modelPreview: PlatformModelPreview? { nil }
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }
@@ -184,13 +204,14 @@ public enum Platform {
                                 speech: PlatformSpeech = HeadlessSpeech(),
                                 webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-                                notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
+                                notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil,
                                 appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil,
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) -> PlatformServicing {
+                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
+                                audio: PlatformAudio? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
-                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input, network: network,
-                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession)
+                         notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network,
+                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio)
     }
 
     public static func install(_ services: PlatformServicing) {
@@ -253,6 +274,9 @@ public protocol PlatformWindow: AnyObject {
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint)
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation
     func replaceEditedText(of field: AnyObject, with text: String)
+    var isFullScreen: Bool { get }
+    var isMovable: Bool { get set }
+    func setTitle(_ title: String)
 }
 
 public extension PlatformWindow {
@@ -261,6 +285,9 @@ public extension PlatformWindow {
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {}
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     func replaceEditedText(of field: AnyObject, with text: String) {}
+    var isFullScreen: Bool { false }
+    var isMovable: Bool { get { false } set {} }
+    func setTitle(_ title: String) {}
 }
 
 public extension PlatformHost {

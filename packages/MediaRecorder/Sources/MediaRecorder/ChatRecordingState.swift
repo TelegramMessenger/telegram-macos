@@ -1,4 +1,4 @@
-import AppAnalytics; import Foundation; import LoomGeometry; import Strings; import FoundationUtils
+import AppAnalytics; import Foundation; import LoomCore; import Strings; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 import TelegramCore
@@ -12,17 +12,10 @@ public enum ChatRecordingStatus : Equatable {
     case recording(duration: Double)
 }
 
-private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<(String, Double)?, NoError> {
-    return exportTrimmedVideo(path: path, range: trimRange) |> deliverOnMainQueue |> map { output in
-        guard let output, output.path != path else { return nil }
-        let duration = output.duration
-        guard duration.isFinite, duration > 0, Int(exactly: ceil(duration)) != nil,
-            let outputPath = output.takePath() else {
-            output.discard()
-            return nil
-        }
-        removeFile(at: path)
-        return (outputPath, duration)
+private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<VideoMessageMachine.Take?, NoError> {
+    joinedVideo([path], range: trimRange, to: temporaryMediaPath("video_message_part", "mp4")) |> deliverOnMainQueue |> map { output in
+        if output != nil { removeFile(at: path) }
+        return output
     }
 }
 
@@ -36,13 +29,13 @@ public struct ChatRecordingPreviewData : ValueEquatable {
     public let path: String
     public let duration: Double
     public let waveform: AudioWaveform?
-    public let thumb: CGImage?
+    public let thumb: LoomPixelImage?
     
     public func isValueEqual(to rhs: ChatRecordingPreviewData) -> Bool {
         let lhs = self
         return lhs.path == rhs.path && lhs.duration == rhs.duration && lhs.waveform == rhs.waveform && lhs.thumb === rhs.thumb
     }
-    public init(path: String, duration: Double, waveform: AudioWaveform?, thumb: CGImage?) {
+    public init(path: String, duration: Double, waveform: AudioWaveform?, thumb: LoomPixelImage?) {
         self.path = path
         self.duration = duration
         self.waveform = waveform
@@ -350,8 +343,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
                 return .single([container(path: path, duration: duration, id: id)])
             }
             return trimmedVideoFile(path, trimRange: trimRange) |> map { output in
-                guard let (trimmedPath, trimmedDuration) = output, let duration = Int(exactly: ceil(trimmedDuration)) else { return [] }
-                return [container(path: trimmedPath, duration: duration, id: nil)]
+                output.map { [container(path: $0.path, duration: Int($0.seconds.rounded(.up)), id: nil)] } ?? []
             }
         }
     }
@@ -448,8 +440,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         let path = temporaryMediaPath("voice_message", "ogg")
         self.path = path
         let uploadManager:PreUploadManager? = liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil
-        let dataItem = DataItem(path: path)
-        recorder = ManagedAudioRecorder(liveUploading: uploadManager, dataItem: dataItem)
+        recorder = ManagedAudioRecorder(liveUploading: uploadManager, path: path)
         super.init(autohold: autohold)
     }
     

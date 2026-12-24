@@ -27,7 +27,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     override func setUp() {
         previous = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: Self.helpers))
+        Platform.install(Platform.headless(isolatedHelpers: Self.helpers, videoSamples: previous as? PlatformVideoSamples))
     }
 
     override func tearDown() {

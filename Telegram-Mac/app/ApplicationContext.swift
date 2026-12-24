@@ -1,4 +1,3 @@
-import Localization
 import ApiCredentials
 import TelegramCoreBackend
 import LoomAppKit; import Colors; import FoundationUtils
@@ -12,7 +11,6 @@ import Postbox
 import TelegramCore
 import HiddenChats
 import LockdownMode
-import IOKit
 import StoriesUI
 import PrivateCallScreen
 import Strings
@@ -278,7 +276,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         }
         rightController.controllerDidChange = { [weak self] in
             self?.updatePluginCurrentScreen()
-            if LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack") != nil { self?.updateEntertainmentSidebar() }
+            if LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen") != nil { self?.updateEntertainmentSidebar() }
         }
         self.split.needsLayout = true
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenWillChange(_:)), name: NSWindow.willEnterFullScreenNotification, object: window)
@@ -461,10 +459,10 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         }))
         subscriptions.add(context.engine.peers.managedUpdatedRecentPeers().start())
         subscriptions.add(context.account.stateManager.appliedIncomingReadMessages.start(next: { msgIds in
-            UNUserNotifications.current?.clearNotifies(by: msgIds)
+            DeliveredNotifications.clear(msgIds)
         }))
         subscriptions.add(context.account.postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { [account = context.account] _ in
-            UNUserNotifications.current?.clearReadNotifies(accountId: account.id, postbox: account.postbox)
+            DeliveredNotifications.clearRead(accountId: account.id, postbox: account.postbox)
         }))
         subscriptions.add(applyUpdateTextIfNeeded(context.account.postbox).start())
     }
@@ -638,7 +636,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         updateEntertainmentSidebar(animated: true, replacementIsPop: !animated || !visible)
     }
 
-    func setLoomPluginDock(_ content: NSView?, peer: LoomPluginPeer?) -> Bool {
+    func setLoomPluginDock(_ content: LoomView?, peer: LoomPluginPeer?) -> Bool {
         if let content {
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller), hasSelectedChatPeer,
                   peer == nil || peer == TelegramLoomPlugins.pluginPeer(chat.chatInteraction.peerId) else { return false }
@@ -654,7 +652,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         return true
     }
 
-    var loomPluginOverlayColumns: (left: NSView, right: NSView) { (leftController.root.view, rightController.view) }
+    var loomPluginOverlayColumns: (left: PlatformHost, right: PlatformHost) { (leftController.root.view, rightController.view) }
 
     func selectLoomPluginTab(_ item: LoomPluginContribution) -> Bool {
         leftController.selectPluginTab(item.pluginID + ":" + item.entryID)
@@ -705,7 +703,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
     }
 
     func updateEntertainmentSidebar(animated: Bool = false, replacementIsPop: Bool = false) {
-        let peerSidebarWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.header.stack")
+        let peerSidebarWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         if let width = peerSidebarWidth, width > 0,
            let chat = ChatController.binding(rightController.controller), chat.mode == .history, chat.isLoaded() {
             let header = chat.genericView.bubblesView
@@ -965,4 +963,20 @@ extension AccountContext {
         else { return }
         CallNavigationLoomContent.show(in: bindings.rootNavigation(), environment: loomUI, session: call, binding: binding)
     }
+}
+
+private final class TelegramLoomPluginDockPane: LoomSplitPane {
+    let splitPaneSlot: LoomSplitSlot
+    private let dismiss: () -> Void
+
+    init(_ view: NSView, dismiss: @escaping () -> Void) {
+        let holder = NSView(frame: view.frame)
+        view.frame = holder.bounds
+        view.autoresizingMask = [.width, .height]
+        holder.addSubview(view)
+        splitPaneSlot = LoomSplitSlot(holder)
+        self.dismiss = dismiss
+    }
+
+    func splitPaneDismissOverlay() { dismiss() }
 }

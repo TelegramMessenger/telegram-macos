@@ -1,3 +1,4 @@
+import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomTelegramAddons

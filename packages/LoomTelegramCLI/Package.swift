@@ -21,11 +21,12 @@ let package = Package(
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                .product(name: "LoomCommandLine", package: "Loom"),
+                .product(name: "LoomCommandLine", package: "Loom", condition: .when(platforms: [.macOS])),
+                .product(name: "LoomTools", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+                .product(name: "LoomCompilerCore", package: "LoomCompilerXPC"),
             ]),
     ]
 )

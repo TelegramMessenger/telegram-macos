@@ -74,17 +74,17 @@ extension ChatInputPartScreen {
     }
 
     private final class KeyboardImages: LoomImageSource {
-        var icons: [String: CGImage] = [:]
+        var icons: [String: LoomPixelImage] = [:]
         weak var context: (any AccountContextProtocol)?
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatKeyboard:") }
 
-        func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+        func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
             guard let context else { return nil }
             return LoomAnimatedEmoji.make(id, size: size, tint: tint, context: context)
         }
 
-        func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             update(icons[name], false)
             return nil
         }
@@ -94,13 +94,13 @@ extension ChatInputPartScreen {
         guard let provider = context as? LoomUIContextProviding else { return nil }
         let local = KeyboardImages()
         local.context = context
-        let images = ChatInputDocumentImages()
-        images.sources = [local, provider.loomImages].compactMap { $0 }
+        let images = ChatComposerSceneSources(scene: local)
+        images.images = [provider.loomImages].compactMap { $0 }
         return ChatInputPartScreen(.bundled(id: "chat.input.keyboard", bundle: ChatInputPanelBundle.bundle), environment: provider.loomUI, frame: .zero, images: images)
     }
 
     func updateKeyboard(_ message: Message, rows: [ReplyMarkupRow], interactions: ReplyMarkupInteractions, theme: TelegramPresentationTheme, width: CGFloat, scale: CGFloat) {
-        let icons = (images as? ChatInputDocumentImages)?.sources.first as? KeyboardImages
+        let icons = (images as? ChatComposerSceneSources)?.scene as? KeyboardImages
         let revision = "\(message.id):\(message.stableVersion)"
         onEvent = { name, args in
             guard name == "partKeyboardPress", args.count == 4, args[3].asString == revision,

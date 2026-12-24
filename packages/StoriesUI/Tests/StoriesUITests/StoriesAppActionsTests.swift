@@ -24,7 +24,7 @@ final class StoriesAppActionsTests: XCTestCase {
     func testStoriesAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<Void, Void>.storiesPushMyStories.name, "stories.pushMyStories")
         XCTAssertEqual(AppAction<(StoryListContext, PeerId, StoryInitialIndex?, AnalyticsContext?), Void>.storiesShowListStory.name, "stories.showListStory")
-        XCTAssertEqual(AppAction<(String, Window), Void>.storiesShowShareLink.name, "stories.showShareLink")
+        XCTAssertEqual(AppAction<(String, PlatformWindow), Void>.storiesShowShareLink.name, "stories.showShareLink")
         XCTAssertEqual(AppAction<PeerId, Void>.storiesPushPeerInfoIfNeeded.name, "stories.pushPeerInfoIfNeeded")
         XCTAssertEqual(AppAction<(TelegramMediaStory, Bool, StoryId, () -> Void, TelegramPresentationTheme), Void>.storiesShowShareStory.name, "stories.showShareStory")
         XCTAssertEqual(AppAction<(NSString, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Any>.storiesMakeInAppLink.name, "stories.makeInAppLink")

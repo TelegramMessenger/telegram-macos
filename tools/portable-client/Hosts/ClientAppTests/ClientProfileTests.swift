@@ -13,7 +13,7 @@ final class ClientProfileTests: SampleProfileTests {
     func testEveryKindOfPeerListsItsSharedMediaOnceAndToTheEnd() throws {
         let run = try sample()
         let expected: [(PeerId, [String: Int])] = [
-            (SamplePeers.id(4), ["media": 1, "music": 1, "voice": 3]), (SamplePeers.id(5), ["files": 4]), (group, ["links": 51]), (club, ["media": 150, "files": 70, "links": 3, "music": 2, "voice": 2]),
+            (SamplePeers.id(4), ["media": 1, "music": 1, "voice": 3]), (SamplePeers.id(5), ["files": 4]), (group, ["links": 52]), (club, ["media": 150, "files": 70, "links": 3, "music": 2, "voice": 2]),
             (diary, ["media": 24, "files": 1, "links": 1, "voice": 1]),
         ]
         for (id, counts) in expected {
@@ -29,6 +29,7 @@ final class ClientProfileTests: SampleProfileTests {
                 }
                 XCTAssertEqual(pages.map(\.count), [3, 60, 120, 180].filter { $0 < count } + [count], "\(id) \(kind)")
                 XCTAssertEqual(Set(pages[pages.count - 1]).count, count)
+                if id == group, kind == "links" { XCTAssertEqual(pages[0].compactMap(ClientSharedRow.id).map(\.id), [210, 202, 149]) }
                 for (page, next) in zip(pages, pages.dropFirst()) { XCTAssertEqual(page, Array(next.prefix(page.count))) }
             }
         }

@@ -9,7 +9,7 @@ import Postbox
 import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import TelegramTheme
 
 public final class ChatLoomMediaView {

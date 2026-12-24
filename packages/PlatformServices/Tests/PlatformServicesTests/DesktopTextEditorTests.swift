@@ -85,6 +85,23 @@ final class DesktopTextEditorTests: XCTestCase {
         XCTAssertEqual(bolds(editor), [at(1, 2)])
     }
 
+    func testTypingBeforeAJoinedConjunctKeepsTheWord() {
+        let typed = "\u{995}\u{9CD}\u{9B7}"
+        for word in ["\u{9B0}\u{200D}\u{9CD}\u{9AF}\u{9BE}\u{9AC}", "\u{930}\u{200D}\u{94D}\u{92F}"] {
+            let length = word.utf16.count, editor = editor("a " + word, bold: [at(2, length)])
+            editor.take(DesktopTextState(text: "a " + word, selection: at(2)))
+            for count in 1 ... 3 {
+                let text = "a " + String(typed.unicodeScalars.prefix(count)) + word
+                XCTAssertTrue(editor.take(DesktopTextState(text: text, selection: at(2 + count))))
+                XCTAssertEqual(Array(editor.string.utf16), Array(text.utf16))
+                XCTAssertEqual(bolds(editor), [at(2 + count, length)])
+            }
+            editor.undo()
+            XCTAssertEqual(Array(editor.string.utf16), Array(("a " + word).utf16))
+            XCTAssertEqual(bolds(editor), [at(2, length)])
+        }
+    }
+
     func testCompositionIsOneUndoStepAndKeepsItsFormatting() {
         let editor = editor("よ", bold: [at(0, 1)])
         editor.take(DesktopTextState(text: "よn", selection: at(2), marked: at(1, 1)))

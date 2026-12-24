@@ -187,12 +187,12 @@ public struct VideoTrimModel: Equatable {
         let rect = timelineRect
         let clamped = min(trimEnd, max(trimStart, time))
         let px = min(x(for: trimEnd), max(x(for: trimStart), x(for: clamped)))
-        var span = NSMakeRect(0, 0, stripWidth, height)
+        var top: CGFloat = 0, bottom = height
         if let adjoining, px >= NSMinX(adjoining), px <= NSMaxX(adjoining) {
-            span = NSUnionRect(span, adjoining)
+            (top, bottom) = (min(top, NSMinY(adjoining)), max(bottom, NSMaxY(adjoining)))
         }
         let hidden = isCollapsedTrack || drag?.isTrimming == true || NSWidth(rect) <= 1
-        return Playhead(frame: NSMakeRect(floor(px - 1), NSMinY(span), 2, NSHeight(span)), isHidden: hidden)
+        return Playhead(frame: NSMakeRect(floor(px - 1), top, 2, bottom - top), isHidden: hidden)
     }
 
     public var layout: Layout {

@@ -13,7 +13,7 @@ import TelegramUtils
 import FoundationUtils
 import TelegramCore
 import Postbox
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import InputDataUI
 

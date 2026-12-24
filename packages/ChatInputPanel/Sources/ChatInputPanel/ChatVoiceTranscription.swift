@@ -4,7 +4,6 @@ import AppAnalytics
 import SwiftSignalKit
 import InputView
 import Foundation; import InputTextView
-import TelegramCallsCore
 import OnDeviceSpeech
 import MediaRecorder
 import TelegramCore

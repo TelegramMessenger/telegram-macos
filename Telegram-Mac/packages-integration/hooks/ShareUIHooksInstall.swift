@@ -5,16 +5,11 @@ import ChatUI
 import EntertainmentUI
 import InputView
 import LoomUI
-import LoomAppKit
 import Postbox
 import TelegramContext
 import TelegramTheme
 import SwiftSignalKit
 import FeatureScreensUI
-
-extension SelectCallbackObject: @retroactive ShareSelectCallbackObject {
-
-}
 
 final class ChatContextQuerySubscription {
     private(set) var current: ChatPresentationInputQuery?

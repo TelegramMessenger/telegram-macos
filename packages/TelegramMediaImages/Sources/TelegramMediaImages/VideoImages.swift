@@ -2,7 +2,6 @@ import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
 import Postbox
 import LoomUI; import Colors
 import RangeSet
@@ -141,7 +140,7 @@ public func chatMessageVideoThumbnail(account: Account, fileReference: FileMedia
 
 func drawChatMessageVideoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     let image = decodeDisplayImage(data, fitting: snappedToBoundingSize(arguments.imageSize, arguments), scale: scale)
-    let covered = data.fullSizeComplete && image.map(isOpaque) == true
+    let covered = data.fullSizeComplete && image.map(\.isOpaque) == true
     return drawMediaThumbnail(covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity), image: image,
                               isHighQuality: data.fullSizeComplete && image != nil, coversThumbnail: covered && data.thumbnailData != nil, arguments: arguments, scale: scale)
 }

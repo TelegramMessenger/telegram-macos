@@ -20,7 +20,7 @@ struct CallVideoRenderLayout {
     }
 
     func matches(resolution: CGSize, bounds: CGSize, scale: CGFloat) -> Bool {
-        self.resolution == resolution && self.bounds == bounds && self.scale == scale
+        CallWindowGeometry.same(self.resolution, resolution) && CallWindowGeometry.same(self.bounds, bounds) && self.scale == scale
     }
 
     static func textureInset(width: Int, height: Int, inset: Int) -> SIMD2<Float> {
@@ -36,9 +36,10 @@ struct CallVideoRenderLayout {
 }
 
 enum CallWindowGeometry {
+    static func same(_ lhs: CGSize, _ rhs: CGSize) -> Bool { lhs.width == rhs.width && lhs.height == rhs.height }
     static func fits(_ size: CGSize) -> Bool { size.width <= 200 && size.height <= 120 }
 
     static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
-        [Double(rect.minX - screen.minX), Double(screen.maxY - rect.maxY), Double(rect.width), Double(rect.height)]
+        [Double(rect.origin.x - screen.origin.x), Double(screen.origin.y + screen.size.height - rect.origin.y - rect.size.height), Double(rect.size.width), Double(rect.size.height)]
     }
 }

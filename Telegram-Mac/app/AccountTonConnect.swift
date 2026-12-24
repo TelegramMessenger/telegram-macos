@@ -1,7 +1,7 @@
+import PlatformServices
 import Foundation
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
 import WalletContext
 import WalletUI
 import WebAppUI
@@ -10,7 +10,7 @@ import InputDataUI
 @available(macOS 10.15, *)
 final class AccountTonConnect: Disposable {
     private let context: AccountContext
-    private var window: Window { context.window }
+    private var window: PlatformWindow { context.window }
     private let presentation = MetaDisposable()
     private let operation = MetaDisposable()
     private var requestId: String?

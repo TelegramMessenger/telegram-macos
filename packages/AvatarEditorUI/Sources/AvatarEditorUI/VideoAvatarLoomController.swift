@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -8,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 
 public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
-    guard let video = EditedAvatarVideo(path: path), let contentSize = context.window.contentView?.bounds.size else {
+    guard let video = EditedAvatarVideo(path: path), let contentSize = context.window.contentHost?.bounds.size else {
         signal(.single(.error))
         return
     }

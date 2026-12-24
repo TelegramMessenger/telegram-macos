@@ -1,10 +1,12 @@
 import Foundation
 
-final class HeadlessPlatform: PlatformServicing {
+final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let workspace: PlatformWorkspace
+    let mapSnapshots: PlatformMapSnapshots
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard
     let screens: PlatformScreens
+    let fonts: PlatformFonts
     let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
@@ -24,29 +26,35 @@ final class HeadlessPlatform: PlatformServicing {
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
+    let audio: PlatformAudio
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
+    private let videoSamples: PlatformVideoSamples?
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+         notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
         self.notifications = notifications ?? HeadlessNotifications()
+        self.mapSnapshots = mapSnapshots ?? HeadlessMapSnapshots.shared
         self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
         self.capturePermissions = capturePermissions
         self.captureDevices = captureDevices
         self.cameraSession = cameraSession
+        self.videoSamples = videoSamples
         self.speech = speech
+        self.audio = audio ?? UnavailableAudio()
         self.webViews = webViews
+        self.fonts = fonts ?? HeadlessFonts()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
@@ -55,18 +63,61 @@ final class HeadlessPlatform: PlatformServicing {
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
+    func makeVideoSample<Time, Sample: AnyObject>(pixelBuffer: AnyObject, position: Time, duration: Time, offset: Time, as type: Sample.Type) -> Sample? {
+        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset, as: type)
+    }
+
+    func videoSampleTiming<Time>(of sample: AnyObject, as type: Time.Type) -> (position: Time, duration: Time)? { videoSamples?.videoSampleTiming(of: sample, as: type) }
+
+    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
+
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
+        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay)
+    }
+
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 
+    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? {
+        image(nativeImage)?.pixels?.averageColor(in: space)
+    }
+
     func pngData(_ nativeImage: AnyObject) -> Data? {
+        guard let image = image(nativeImage), let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
+        return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels)
+    }
+
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
+        jpegData(nativeImage, quality: quality, preservingColorProfile: false)
+    }
+
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
+        guard (0...1).contains(quality), let image = image(nativeImage),
+              let pixels = preservingColorProfile ? image.pixels : image.pixels?.converted(to: .sRGB) else { return nil }
+        return PlatformJPEG.encode(width: image.width, height: image.height, pixels: pixels, quality: Double(quality), tagged: preservingColorProfile)
+    }
+
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
+        guard (0...1).contains(quality), maximumPixelSize > 0, let image = image(nativeImage),
+              image.width <= (16 << 20) / image.height else { return nil }
+        let ratio = min(1, Double(maximumPixelSize) / Double(max(image.width, image.height)))
+        let width = max(1, Int((Double(image.width) * ratio).rounded()))
+        let height = max(1, Int((Double(image.height) * ratio).rounded()))
+        guard let pixels = ratio == 1 ? image.pixels : image.pixels(width: width, height: height) else { return nil }
+        return PlatformJPEG.encode(width: width, height: height, pixels: pixels, quality: quality, tagged: true)
+    }
+
+    func tiffData(_ nativeImage: AnyObject) -> Data? {
         guard let image = image(nativeImage), let pixels = image.pixels else { return nil }
-        if pixels.colorSpace == .sRGB { return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels) }
-        let picture = pictures.picture(image)
-        guard let converted = pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.pixels else { return nil }
-        return PlatformPNG.encode(width: image.width, height: image.height, pixels: converted)
+        return PlatformTIFF.encode(width: image.width, height: image.height, pixels: pixels)
     }
 
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? {
-        typeIdentifier == "public.png" ? pngData(nativeImage) : nil
+        switch typeIdentifier {
+        case "public.png": return pngData(nativeImage)
+        case "public.jpeg": return jpegData(nativeImage, quality: 0.9, preservingColorProfile: true)
+        case "public.tiff": return tiffData(nativeImage)
+        default: return nil
+        }
     }
 
     func pasteboard(named name: String) -> PlatformPasteboard {

@@ -8,13 +8,6 @@ enum HTMLWidgetTestMode {
 
 public enum HTMLWidgetPayload {
     public static let maximumHTMLSize = 4 * 1024 * 1024
-    public static let minimumWidth: CGFloat = 200
-    public static let minimumHeight: CGFloat = 50
-    public static let maximumHeight: CGFloat = 600
-
-    public static func clampedHeight(_ height: CGFloat, maximum: CGFloat = maximumHeight) -> CGFloat {
-        return min(max(height, minimumHeight), maximum)
-    }
 
     static func compressedSize(_ bytes: [UInt8]) -> Int {
         guard !bytes.isEmpty else {

@@ -10,6 +10,7 @@ meta noSwipe = "tabs,searchBand"
 meta widthState = "width"
 meta scrollState = "offset"
 meta structuralAnimation = 0
+meta lazyMargin = 0.25
 
 import stickers
 import chats
@@ -168,12 +169,13 @@ func gridColumns() = ceil((max(width, 350) - 65) / 70)
 func sectionRows(group, columns) {
     let header = group.header
     let lines = chunk(group.items, columns)
-    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": "l." + header.id + "." + str(index), "height": 65, "section": header, "cells": cells])
+    let prefix = "l." + header.id + "."
+    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": prefix + str(index), "height": 65, "section": header, "cells": cells])
 }
 func sectionRowRange(groups, columns, start, end) {
-    let group = groups[start]
     let middle = floor((start + end) / 2)
-    return start >= end ? [] : start + 1 == end ? (count(group.items) > 0 ? sectionRows(group, columns) : [])
+    return end - start <= 8
+        ? reduce(slice(groups, start, end), [], (rows, group) => count(group.items) == 0 ? rows : rows + sectionRows(group, columns))
         : sectionRowRange(groups, columns, start, middle) + sectionRowRange(groups, columns, middle, end)
 }
 func gridRows(groups, columns) = sectionRowRange(groups, columns, 0, count(groups))
@@ -533,11 +535,12 @@ component GridRow(row) {
         SectionHeader(section: row.section, height: row.height).id(row.id)
     } else {
         ZStack(alignment: .topLeading) {
-            if row.cells[0].create {
+            let hasCreate = row.cells[0].create ?? false
+            if hasCreate {
                 CreateTile(cell: row.cells[0])
             }
-            for cell, index in (row.cells[0].create ? removeAt(row.cells, 0) : row.cells) key cell.id {
-                StickerCell(section: row.section, item: cell, column: row.cells[0].create ? index + 1 : index)
+            for cell, index in (hasCreate ? removeAt(row.cells, 0) : row.cells) key cell.id {
+                StickerCell(section: row.section, item: cell, column: hasCreate ? index + 1 : index)
             }
         }.frame(height: row.height).fillWidth().id(row.id)
     }

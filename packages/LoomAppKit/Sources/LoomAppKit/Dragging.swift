@@ -4,30 +4,23 @@ import PlatformServices
 import LoomCore
 import LoomUI
 
-public struct PlatformDrop {
-    public let source: AnyObject?
-    public let sequence: Int
-    public let location: CGPoint
-    public let allowsCopy: Bool
-    public let pasteboard: PlatformPasteboard
-
-    init(_ info: NSDraggingInfo) {
-        source = (info.draggingSource as? DragSession)?.owner ?? info.draggingSource as AnyObject?
-        (sequence, location) = (info.draggingSequenceNumber, info.draggingLocation)
-        (allowsCopy, pasteboard) = (info.draggingSourceOperationMask.contains(.copy), info.platformPasteboard)
-    }
-}
-
-open class HostDropTarget: LoomHostDropTarget {
+public final class HostDropTarget: LoomHostDropTarget {
     public private(set) var dropTypes = [PlatformPasteboardType]().map(\.nativeType)
+    private let handler: PlatformDropHandler
 
-    public init(_ types: [PlatformPasteboardType]) { dropTypes = types.map(\.nativeType) }
+    public init(_ handler: PlatformDropHandler) {
+        self.handler = handler
+        dropTypes = handler.dropTypes.map(\.nativeType)
+    }
 
-    open func accepts(_ drop: PlatformDrop) -> Bool { false }
-    open func receive(_ drop: PlatformDrop) -> Bool { false }
-    open func exit() {}
-    public func update(_ sender: NSDraggingInfo) -> NSDragOperation { accepts(PlatformDrop(sender)) ? .copy : [] }
-    public func perform(_ sender: NSDraggingInfo) -> Bool { receive(PlatformDrop(sender)) }
+    private func drop(_ info: NSDraggingInfo) -> PlatformDrop {
+        PlatformDrop(source: (info.draggingSource as? DragSession)?.owner ?? info.draggingSource as AnyObject?, sequence: info.draggingSequenceNumber,
+                     location: info.draggingLocation, allowsCopy: info.draggingSourceOperationMask.contains(.copy), pasteboard: info.platformPasteboard)
+    }
+
+    public func update(_ sender: NSDraggingInfo) -> NSDragOperation { handler.accepts(drop(sender)) ? .copy : [] }
+    public func perform(_ sender: NSDraggingInfo) -> Bool { handler.receive(drop(sender)) }
+    public func exit() { handler.exit() }
 }
 
 public final class DragSession: NSObject, NSDraggingSource {

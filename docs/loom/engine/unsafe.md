@@ -171,7 +171,7 @@ Lines these helpers add (`.c`, `.m`, `.mm` and `.cpp`, headers excluded), as of 
 | `MediaDecodeTransport`, `MediaDecodeFFmpeg` | 353 | The IOSurface audio ring, plane offsets, CVPixelBuffer row copies and data providers, the NV12 thumbnail resample, the WebM vImage conversion, FFmpeg input sinks, decoded audio |
 | `DocumentNative` | 61 | A digest over `CFData`, one mask byte from a CVPixelBuffer, the sqlite blob bind, the UTType check, Objective-C exceptions |
 | `ImageDecodeNative`, `ImageDecodeTransportNative` | 139 | vImage conversion of a CGBitmapContext in place, CGPDF name and string out-parameters, the dictionary apply callback, the home-directory probe, read-only IOSurface bytes |
-| `AudioDecodeNative`, `CodeHighlightNative`, `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, integer tokens for C++ highlighters, Lottie frames rendered into a checked IOSurface range |
+| `AudioDecodeNative` (`packages/PlatformMac`), `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, Lottie frames rendered into a checked IOSurface range |
 | `SpeechNative` (`packages/OnDeviceSpeech`) | 88 | Mapping speech model files for the duration of the load |
 | `HiddenSpaceArgon2` (`packages/HiddenChats`) | 30 | Filling `argon2_context` from explicit lengths |
 | `WidgetRenderNative` | 16 | vImage colour matrix over a validated IOSurface |

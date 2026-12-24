@@ -24,6 +24,21 @@ final class ClientMenus {
         return Self.kept(screen.value("items").asList ?? [], supported)
     }
 
+    func ask(_ id: String, _ handler: String, _ arguments: [Value]) -> Value {
+        guard let screen = document(id), screen.send(handler, arguments) else { return .null }
+        return screen.value("output")
+    }
+
+    func fieldSettings(findsDates: Bool) -> [Value] {
+        guard let screen = document("input.editable.menu"), screen.send("configure", [.list([]), 0, false, false, false, "", [false, false, false, .bool(findsDates)]]) else { return [] }
+        let settings = (screen.value("plan").fields?["settings"]?.asList ?? []).compactMap { item -> Value? in
+            guard var fields = item.fields, let title = fields["title"]?.asString else { return nil }
+            (fields["title"], fields["id"]) = (.string(app.strings.localized(title)), fields["action"])
+            return .record(LoomRecord(fields))
+        }
+        return Self.kept(settings, [ClientComposer.dateToggle])
+    }
+
     static func name(_ id: Value?) -> String { id?.asString ?? id?.asList?.first?.asString ?? "" }
 
     static func kept(_ items: [Value], _ supported: Set<String>) -> [Value] {
@@ -57,5 +72,16 @@ final class ClientMenus {
             return .record(LoomRecord(row))
         }
         return back.map { [["title": .string($0), "image": "theme:Icon_NavigationBack:text"], ["separator": true]] + rows } ?? rows
+    }
+
+    func resolve(_ id: String, _ handler: String, _ arguments: [Value]) -> Value? {
+        guard let screen = document(id) else { return nil }
+        var result: Value?
+        screen.emitted = { name, values in
+            guard name == "screenResult" || name == "composerResult" else { return false }
+            result = values.first
+            return true
+        }
+        return screen.send(handler, arguments) ? result : nil
     }
 }

@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomCommunityReadTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

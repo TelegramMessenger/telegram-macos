@@ -2,7 +2,7 @@ import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import TelegramTheme
+import TelegramTheme; import LoomSignalBridge
 import SwiftSignalKit
 import Postbox
 import TelegramContext
@@ -143,8 +143,8 @@ final class GMagnifyView: HostedPage {
     }
 
     func hideOrShowControls(hasPrev: Bool, hasNext: Bool, animated: Bool) {
-        guard let window = view.window as? Window, let navigation else { return }
-        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard let window = view.hostWindow, let navigation else { return }
+        let point = view.convert(window.pointerLocation, from: nil)
         navigation.update(pointerX: point.x, width: view.frame.width, hasPrev: hasPrev, hasNext: hasNext, animated: animated)
     }
 
@@ -169,7 +169,7 @@ func shouldRemoveGalleryCaptionAfterFade(completed: Bool, fadeGeneration: Int, c
 }
 
 public final class GalleryPageController: PageStripSource {
-    private let controller = HostedPageStrip()
+    private let controller = pageStrip()
     private let interactionPolicy = GalleryInteractionPolicy()
     private let ioDisposabe = MetaDisposable()
     private var identifiers: [String: MGalleryItem] = [:]
@@ -199,7 +199,7 @@ public final class GalleryPageController: PageStripSource {
     private var livePhotoHoldTimer: SwiftSignalKit.Timer?
     private var livePhotoHoldLocation: CGPoint?
     private weak var livePhotoHoldItem: MGalleryPhotoItem?
-    private let window: Window
+    private let window: HandlerWindow
     private let magnifyDisposable = MetaDisposable()
     public let selectedIndex = ValuePromise<Int>(ignoreRepeated: false)
     let thumbsControl = GalleryThumbnails()
@@ -219,7 +219,7 @@ public final class GalleryPageController: PageStripSource {
 
     private var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
 
-    public init(frame: CGRect, contentInset: PlatformEdgeInsets, interactions: GalleryInteractions, window: Window, reversed: Bool) {
+    public init(frame: CGRect, contentInset: PlatformEdgeInsets, interactions: GalleryInteractions, window: HandlerWindow, reversed: Bool) {
         self.contentInset = contentInset
         self.window = window
         self.reversed = reversed
@@ -233,7 +233,7 @@ public final class GalleryPageController: PageStripSource {
         }))
 
         var dragged: CGPoint?
-        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        window.set(.mouseUp, with: self, priority: .low) { [weak self] event in
             guard let self, !LoomModals.has(in: self.window) else { return .rejected }
             if self.awaitingPress { return .invoked }
             if self.finishLivePhotoHold() { dragged = nil; return .invoked }
@@ -251,7 +251,7 @@ public final class GalleryPageController: PageStripSource {
                 if drag.asString == "consume" { return .invoked }
             }
 
-            let point = self.controller.view.convert(event.locationInWindow, from: nil)
+            let point = self.view.convert(event.locationInWindow, from: nil)
             let hitTestView = self.window.host(at: event.locationInWindow)
             if let controlsView = self.controlsView, let hitTestView, hitTestView === controlsView || hitTestView.isWithin(controlsView) {
                 return .invokeNext
@@ -270,7 +270,7 @@ public final class GalleryPageController: PageStripSource {
             if view.recognition?.hitsControl(at: event.locationInWindow) == true {
                 return .rejected
             }
-            if let window = view.view.window as? Window, self.controller.view._mouseInside() {
+            if let window = view.view.hostWindow, self.view._mouseInside() {
                 let control = hitTestView is LoomAttributedText || view.hitsProgress(at: event.locationInWindow)
                 let action = self.interactionPolicy.decide("pagerClick", .double(Double(event.locationInWindow.x)), .double(Double(window.frame.width)),
                     .bool(view.recognition?.hasSelectedText == true), .bool(control),
@@ -288,30 +288,30 @@ public final class GalleryPageController: PageStripSource {
                 return .invoked
             }
             return .invokeNext
-        }, with: self, for: .mouseUp)
+        }
 
-        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        window.set(.mouseDown, with: self, priority: .low) { [weak self] event in
             dragged = nil
             self?.awaitingPress = false
             self?.startLivePhotoHold(event)
             return .rejected
-        }, with: self, for: .mouseDown)
+        }
 
-        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        window.set(.mouseDragged, with: self, priority: .low) { [weak self] event in
             self?.cancelPendingLivePhotoHold(event)
             guard dragged == nil else { return .rejected }
             dragged = event.locationInWindow
             return .rejected
-        }, with: self, for: .mouseDragged)
+        }
 
-        window.set(responder: { [weak self] in self?.selectedMagnifyView?.view }, with: self, priority: .high)
+        window.set(responder: { [weak self] in self?.selectedMagnifyView?.view }, with: self, priority: .high, ignoreKeys: [])
 
-        window.set(mouseHandler: { [weak self] _ in
+        window.set(.scroll, with: self, priority: .low) { [weak self] _ in
             guard let self else { return .invoked }
             return self.lockedTransition ? .invoked : .invokeNext
-        }, with: self, for: .scroll)
+        }
 
-        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        window.set(.mouseMoved, with: self, priority: .low) { [weak self] event in
             guard let self else { return .rejected }
             if let document = self.controlsDocument {
                 let point = document.convert(event.locationInWindow, from: nil)
@@ -329,19 +329,19 @@ public final class GalleryPageController: PageStripSource {
             self.configureTextAutohide(for: selectedView)
             selectedView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
             return .rejected
-        }, with: self, for: .mouseMoved)
+        }
 
-        window.set(mouseHandler: { [weak self] event -> KeyHandlerResult in
+        window.set(.rightMouseDown, with: self, priority: .low) { [weak self] event in
             guard let page = self?.selectedMagnifyView, let window = page.view.hostWindow else { return .invoked }
             let point = event.locationInWindow
             let hit = window.host(at: point)
             guard hit === page.contentView || (hit === page.recognition?.view && page.recognition?.hitsControl(at: point) != true) else { return .invokeNext }
             interactions.showContextMenu(event, page.view)
             return .invoked
-        }, with: self, for: .rightMouseDown)
+        }
 
         view.frame = frame
-        controller.install(in: pager, source: self, cacheLimit: 10)
+        controller.install(in: pager.view, source: self, cacheLimit: 10)
     }
 
     private func ensureNavigation(context: (any AccountContextProtocol)?) -> GalleryNavigationArrows? {
@@ -351,8 +351,8 @@ public final class GalleryPageController: PageStripSource {
         navigation.onNext = { [weak self] in self?.next() }
         navigation.updateAvailability(hasPrev: hasPrev, hasNext: hasNext)
         self.navigation = navigation
-        if navigationInstalled, let content = window.contentView, navigation.view.superview == nil {
-            content.addSubview(navigation.view)
+        if navigationInstalled, let content = window.contentHost, navigation.view.superview == nil {
+            content.attachSlot(navigation.view, below: nil)
         }
         return navigation
     }
@@ -373,13 +373,13 @@ public final class GalleryPageController: PageStripSource {
     }
 
     private func configureTextAutohide(for view: GMagnifyView?) {
-        if let panel = captionPanel, panel.hasContent, panel.view.superview != controller.view {
+        if let panel = captionPanel, panel.hasContent, panel.view.superview != self.view {
             panel.view.removeFromSuperview()
-            controller.view.addSubview(panel.view)
+            self.view.addSubview(panel.view)
         }
         for overlay in [publicPhotoBadge?.view, adButton?.view, livePhotoButton?.view].compactMap({ $0 }) where overlay.superview != nil {
             overlay.removeFromSuperview()
-            controller.view.addSubview(overlay)
+            self.view.addSubview(overlay)
         }
         captionPanel?.waitForIdle(pointerOnMedia: view?.mouseInContent == true)
     }
@@ -611,7 +611,7 @@ public final class GalleryPageController: PageStripSource {
                 caption.measure(width: captionWidth(item))
                 panel.show(photo: caption)
             }
-            controller.view.addSubview(panel.view)
+            view.addSubview(panel.view)
             panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize))
         } else if let panel {
             panel.view.removeFromSuperview()
@@ -625,7 +625,7 @@ public final class GalleryPageController: PageStripSource {
         if let photo = item.publicPhoto {
             if publicPhotoBadge == nil, let badge = GalleryPublicPhotoBadge(context: item.context) {
                 publicPhotoBadge = badge
-                controller.view.addSubview(badge.view)
+                view.addSubview(badge.view)
                 badge.onActivate = { [weak self] in self?.gotoLastItem() }
             }
             publicPhotoBadge?.update(image: photo.image, peer: photo.peer)
@@ -637,7 +637,7 @@ public final class GalleryPageController: PageStripSource {
         if let message = item.entry.message, let adAttribute = message.adAttribute {
             if adButton == nil, !adAttribute.buttonText.isEmpty, let button = GallerySponsoredButton(context: item.context) {
                 adButton = button
-                controller.view.addSubview(button.view)
+                view.addSubview(button.view)
             }
             if let button = adButton {
                 button.onActivate = { [weak self] in self?.interactions.invokeAd(message.id.peerId, adAttribute) }
@@ -652,7 +652,7 @@ public final class GalleryPageController: PageStripSource {
         if let item = item as? MGalleryPhotoItem, item.isLivePhoto {
             if livePhotoButton == nil, let badge = GalleryLivePhotoBadge(context: item.context) {
                 livePhotoButton = badge
-                controller.view.addSubview(badge.view)
+                view.addSubview(badge.view)
             }
             if let badge = livePhotoButton {
                 badge.onActivate = { [weak item] in item?.toggleLivePlayback() }
@@ -801,7 +801,7 @@ public final class GalleryPageController: PageStripSource {
 
     func animateIn(direct: Bool = false, from: (AnyHashable) -> InteractionContentAnchor?) {
         navigationInstalled = true
-        if let navigation = ensureNavigation(context: selectedItem?.context), navigation.view.superview == nil { window.contentView?.addSubview(navigation.view) }
+        if let navigation = ensureNavigation(context: selectedItem?.context), navigation.view.superview == nil { window.contentHost?.attachSlot(navigation.view, below: nil) }
         captionPanel?.view._change(opacity: 0, animated: false)
         guard let selectedView = selectedMagnifyView, let item = selectedItem else { return }
         item.request()
@@ -827,7 +827,7 @@ public final class GalleryPageController: PageStripSource {
             selectedView.view.swapView(selectedView.view.contentView)
             revealPage(selectedView)
             lockedTransition = false
-            window.applyResponderIfNeeded()
+            window.refocus()
         }
     }
 
@@ -921,10 +921,11 @@ public final class GalleryPageController: PageStripSource {
 }
 
 extension MGalleryItem {
-    func applyMediaRotation(_ orientation: CGImagePropertyOrientation?, to container: NSView, setRotation: (CGImagePropertyOrientation?) -> Void) {
-        if orientation != nil { container.layer?.contents = nil }
+    func applyMediaRotation(_ orientation: GalleryTurn?, to host: LoomHost, setRotation: (GalleryTurn?) -> Void) {
+        let container = host.appKitView
+        if orientation != nil { container?.layer?.contents = nil }
         setRotation(orientation)
-        if let magnify = magnifyPage, container.superview === magnify.view {
+        if let magnify = magnifyPage, container?.superview === magnify.view {
             magnify.contentSize = rotatedContentSize(for: orientation)
         }
     }

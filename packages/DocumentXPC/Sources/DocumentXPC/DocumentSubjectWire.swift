@@ -1,19 +1,38 @@
-import BoundedMemory
-import PlatformRasterMac; import Foundation
-import DocumentMessages
 import DocumentRecords
+import Foundation
+#if canImport(CoreGraphics)
+import BoundedMemory
+import PlatformRasterMac
+#endif
 
 public struct DocumentLiftedSubject {
-    public let image: CGImage
+    public let image: DocumentPixelImage
     public let rect: CGRect
 }
 
 public enum DocumentSubjectWire {
     public static let maximumSide = DocumentLimits.maximumSubjectSide
     public static let maximumColorSpaceBytes = DocumentLimits.maximumColorSpaceBytes
-    private static let device: UInt8 = 0
-    private static let named: UInt8 = 1
-    private static let icc: UInt8 = 2
+    static let device: UInt8 = 0
+    static let named: UInt8 = 1
+    static let icc: UInt8 = 2
+
+    public static func validInput(width: Int, height: Int) -> Bool {
+        DocumentLimits.validDimensions(width: width, height: height, maximumSide: maximumSide)
+    }
+
+    static func validPoint(_ point: CGPoint) -> CGPoint? { (0 ... 1).contains(point.x) && (0 ... 1).contains(point.y) ? point : nil }
+
+    static func accepts(_ data: Data, surface: DocumentSurface) -> DocumentSubject? {
+        guard let metadata = DocumentWire.decode(DocumentSubject.self, data: data), metadata.isValid, DocumentLimits.validSurface(surface), surface.pixelFormat == 0x52474241, surface.width == metadata.width, surface.height == metadata.height, surface.bytesPerRow <= DocumentLimits.alignedRow(width: surface.width) else { return nil }
+        return metadata
+    }
+}
+
+#if canImport(CoreGraphics)
+extension DocumentSubjectWire {
+    static let deviceSpace = CGColorSpaceCreateDeviceRGB()
+    static func transport(of image: CGImage) -> (space: CGColorSpace, data: Data)? { transport(image.colorSpace) }
 
     public static func transport(_ space: CGColorSpace?) -> (space: CGColorSpace, data: Data)? {
         if let space, drawable(space), let data = encode(space) {
@@ -59,19 +78,9 @@ public enum DocumentSubjectWire {
         return HeapBytes.render(width: 1, height: 1, bytesPerRow: 4, space: space, bitmapInfo: MacRasterLayout.rgba.info, limit: 4) { _ in true } != nil
     }
 
-    public static func validInput(width: Int, height: Int) -> Bool {
-        DocumentLimits.validDimensions(width: width, height: height, maximumSide: maximumSide)
-    }
-
-    static func validPoint(_ point: CGPoint) -> CGPoint? { (0 ... 1).contains(point.x) && (0 ... 1).contains(point.y) ? point : nil }
-
-    static func accepts(_ data: Data, layout: DocumentSurfaceLayout) -> DocumentSubject? {
-        guard let metadata = DocumentWire.decode(DocumentSubject.self, data: data), layout.holds(metadata, alignedRow: DocumentLimits.alignedRow(width: layout.width)) else { return nil }
-        return metadata
-    }
-
-    static func lifted(_ data: Data, layout: DocumentSurfaceLayout, image: (CGColorSpace) -> CGImage?) -> DocumentLiftedSubject? {
-        guard let metadata = accepts(data, layout: layout), let image = CGColorSpace(name: CGColorSpace.sRGB).flatMap(image) else { return nil }
+    static func lifted(_ data: Data, surface: DocumentSurface) -> DocumentLiftedSubject? {
+        guard let metadata = accepts(data, surface: surface), let image = CGColorSpace(name: CGColorSpace.sRGB).flatMap({ DocumentLimits.image(surface, colorSpace: $0) }) else { return nil }
         return DocumentLiftedSubject(image: image, rect: metadata.rect)
     }
 }
+#endif

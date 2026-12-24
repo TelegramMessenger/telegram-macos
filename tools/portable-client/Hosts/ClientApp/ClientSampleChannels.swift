@@ -10,8 +10,8 @@ enum ClientSampleChannels {
     static let files: [(id: Int64, file: String)] = [(8910, "photo.png"), (8911, "photo.jpg"), (8912, "video.jpg"), (8913, "video.mp4"), (8914, "music.mp3"), (8915, "voice.ogg")]
     private static let shapes = [PixelDimensions(width: 1920, height: 1200), PixelDimensions(width: 512, height: 512), PixelDimensions(width: 320, height: 180)]
 
-    static let club = channel(9, "Kite Club", info: .group(TelegramChannelGroupInfo(flags: [])), flags: [], rights: [.canChangeInfo, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins])
-    static let diary = channel(10, "Cloud Diary", username: "cloud_diary_sample", info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [.isCreator], rights: .internal_broadcastSpecific)
+    static let club = ClientSample.channel(9, "Kite Club", .group(TelegramChannelGroupInfo(flags: [])), rights: [.canChangeInfo, .canDeleteMessages, .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins])
+    static let diary = ClientSample.channel(10, "Cloud Diary", .broadcast(TelegramChannelBroadcastInfo(flags: [])), username: "cloud_diary_sample", flags: [.isCreator], rights: .internal_broadcastSpecific)
     static let flyers = (1 ... 150).map { (index: Int) in ClientSample.user(Int64(1000 + index), "Kite Flyer \(index)", online: index % 9 == 4).peer }
 
     static func rosters(_ own: PeerId) -> [PeerId: [ChannelParticipant]] {
@@ -28,8 +28,14 @@ enum ClientSampleChannels {
         .link(link: "https://t.me/+sample-" + name, title: nil, isPermanent: true, requestApproval: false, isRevoked: false, adminId: flyers[0].id, date: 1_700_000_000, startDate: nil, expireDate: nil, usageLimit: nil, count: nil, requestedCount: nil, pricing: nil)
     }
 
-    static func invited(_ hash: String) -> ExternalJoiningChatState {
-        ["sample-kite-club": club, "sample-cloud-diary": diary][hash].map { ExternalJoiningChatState.alreadyJoined(EnginePeer($0)) } ?? .invalidHash
+    static let photo = image(files[1].id, shapes[1])
+    static let chat = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(11)), title: "Design Chat", photo: [], participantCount: 11, role: .member, membership: .Member, flags: [],
+                                    defaultBannedRights: nil, migrationReference: nil, creationDate: 1_700_000_000, version: 1)
+
+    static func enter(_ transaction: Transaction) -> PeerId {
+        transaction.updatePeersInternal([chat]) { $1 }
+        history(chat.id, [(40, ClientSample.people[1].peer.id, .text("The new grid is in the shared folder")), (12, ClientSample.people[0].peer.id, .text("Thanks, I'll try it on the settings page"))], now: Int32(Date().timeIntervalSince1970), transaction)
+        return chat.id
     }
 
     static func renamed(_ peer: Peer, _ title: String) -> Peer? {
@@ -38,15 +44,10 @@ enum ClientSampleChannels {
                                  migrationReference: group.migrationReference, creationDate: group.creationDate, version: group.version + 1)
         }
         guard let old = peer as? TelegramChannel else { return nil }
-        return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
+        return ClientSample.channel(old.id.id._internalGetInt64Value(), title, old.info, username: old.addressName, flags: old.flags, rights: old.adminRights?.rights ?? [])
     }
 
-    private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
-        TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
-                        participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
-                        storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
-                        verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-    }
+    static func suggestion(_ id: Int64, _ title: String, username: String) -> Peer { ClientSample.channel(id, title, .broadcast(TelegramChannelBroadcastInfo(flags: [])), username: username, status: .left, rights: []) }
 
     private static func image(_ id: Int64, _ size: PixelDimensions) -> TelegramMediaImageRepresentation {
         TelegramMediaImageRepresentation(dimensions: size, resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
@@ -54,7 +55,7 @@ enum ClientSampleChannels {
 
     private static func media(_ item: Item, _ id: Int64) -> [Media] {
         func file(_ type: String, _ resource: Int64, size: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> [Media] {
-            [TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource), previewRepresentations: preview.map { [$0] } ?? [], videoThumbnails: [],
+            [TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource, size: size), previewRepresentations: preview.map { [$0] } ?? [], videoThumbnails: [],
                                immediateThumbnailData: nil, mimeType: type, size: size, attributes: attributes, alternativeRepresentations: [])]
         }
         switch item {
@@ -119,7 +120,7 @@ enum ClientSampleChannels {
         history(club.id, posts, now: now, transaction)
         history(diary.id, (0 ..< 24).map { (16_000 + $0 * 2900, diary.id, .photo($0 % 2)) } + [
             (17_000, diary.id, .file("clouds-by-shape.pdf", 2_400_000)), (31_000, diary.id, .link("https://example.org/cumulus", "Why cumulus has a flat base", "Warm air rises until the water in it can be seen.")),
-            (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today")),
+            (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today #clouds")),
         ], now: now, transaction)
     }
 }

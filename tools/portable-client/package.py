@@ -15,6 +15,7 @@ from pathlib import Path
 TREE = Path(__file__).resolve().parent
 SYSTEM = platform.system()
 LIBRARY = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}.get(SYSTEM, "libloom_gpui.so")
+CALLS = LIBRARY.replace("loom_gpui", "call_engine")
 LINK = {"Darwin": ["--", "-C", f"link-arg=-Wl,-install_name,@rpath/{LIBRARY}"], "Linux": ["--", "-C", f"link-arg=-Wl,-soname,{LIBRARY}"]}.get(SYSTEM, [])
 STRIP = {"Windows": ["llvm-strip", "--strip-debug"], "Darwin": ["strip", "-x"]}.get(SYSTEM, ["strip"])
 PROGRAMS = [name + (".exe" if SYSTEM == "Windows" else "") for name in ("ClientApp", "ImageDecodeHelper", "MediaPlaybackHelper")]
@@ -57,7 +58,7 @@ def collect_libraries(output):
     for name, path in found.items():
         if name.startswith("libasound."):
             shutil.copy2(path, libraries / "sound" / name)
-        elif name != LIBRARY and not name.startswith(SYSTEM_LIBRARIES):
+        elif name not in (LIBRARY, CALLS) and not name.startswith(SYSTEM_LIBRARIES):
             shutil.copy2(path, libraries / name)
     launcher = output / "Telegram"
     launcher.write_text(LAUNCHER)
@@ -213,14 +214,32 @@ def picture(data):
     above = bytes(stride)
     pixels = Counter()
     for method, line in scanlines(data, stride, height):
-        for index in range(stride) if method else ():
-            left, up, corner = line[index - size] if index >= size else 0, above[index], above[index - size] if index >= size else 0
-            if method == 4:
-                guess = left + up - corner
-                near = min((left, up, corner), key=lambda value: abs(guess - value))
-            else:
-                near = {1: left, 2: up, 3: (left + up) // 2}[method]
-            line[index] = (line[index] + near) & 255
+        if method == 1:
+            for index in range(size, stride):
+                line[index] = (line[index] + line[index - size]) & 255
+        elif method == 2:
+            for index in range(stride):
+                line[index] = (line[index] + above[index]) & 255
+        elif method == 3:
+            for index in range(stride):
+                left = line[index - size] if index >= size else 0
+                line[index] = (line[index] + (left + above[index]) // 2) & 255
+        elif method == 4:
+            for index in range(size):
+                line[index] = (line[index] + above[index]) & 255
+            for index in range(size, stride):
+                left, up, corner = line[index - size], above[index], above[index - size]
+                to_left, to_up = abs(up - corner), abs(left - corner)
+                to_corner = abs(left + up - 2 * corner)
+                if to_left <= to_up and to_left <= to_corner:
+                    near = left
+                elif to_up <= to_corner:
+                    near = up
+                else:
+                    near = corner
+                line[index] = (line[index] + near) & 255
+        elif method:
+            raise ValueError(f"unknown PNG filter {method}")
         above = bytes(line)
         pixels.update(above[index:index + size] if size == 3 or above[index + 3] else b"\0\0\0\0"
                       for index in range(0, stride, size))
@@ -282,6 +301,8 @@ def main():
         run(*build, "--product", program.removesuffix(".exe"), env=environment)
     products = Path(run(*build, "--show-bin-path", env=environment, capture_output=True, encoding="utf-8").stdout.strip())
     shutil.copy2(host / LIBRARY, output)
+    if calls := os.environ.get("CLIENT_CALLS_LIBRARY"):
+        shutil.copy2(Path(calls) / CALLS, output)
     for program in PROGRAMS:
         shutil.copy2(products / program, output)
         run(*STRIP, output / program)

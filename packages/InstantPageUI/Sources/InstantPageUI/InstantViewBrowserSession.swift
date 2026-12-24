@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -57,7 +57,7 @@ public final class InstantViewBrowserSession {
         stack.attach(screen)
     }
 
-    public func setWindow(_ window: Window?) {
+    public func setWindow(_ window: PlatformWindow?) {
         stack.window = window
     }
 

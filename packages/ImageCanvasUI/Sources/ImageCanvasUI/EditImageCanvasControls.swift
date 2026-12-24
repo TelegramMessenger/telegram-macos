@@ -3,28 +3,27 @@ import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
-import LoomAppKit
 import LoomTelegram
 import PhotoEditing
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
 
 final class ImageCanvasHost: LoomBoundLibrary {
     let surface: LoomEmbeddedScreen
     var view: LoomView { surface.view }
-    private let image: CGImage
+    private let image: LoomPixelImage
     private var data: EditedImageData
     private var layers: [String: EditedImageData.Image] = [:]
-    private var preview: CGImage
+    private var preview: LoomPixelImage
     private var saves = PhotoEditSession<Value?>()
     private let output = MetaDisposable(), clipboard = MetaDisposable()
     private weak var screen: LoomScreenController?
     private var context: (any AccountContextProtocol)?
     private var cutout = false
-    private weak var window: Window?
+    private weak var window: HandlerWindow?
     private var copyHandler: (() -> Void)?
     private var pasteHandler: (() -> Bool)?
     private var edits: Atomic<(any Equatable)?>?
@@ -32,14 +31,14 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private var allowsAnimation = false
 
     convenience init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let environment = arguments.environment, let image: CGImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
+        guard let context = arguments.context, let environment = arguments.environment, let image: LoomPixelImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
         self.init(environment, account: context, image: image, data: arguments.native("data") ?? EditedImageData(originalUrl: url), crop: arguments.state)
         self.context = context
         (confirm, edits) = (arguments.native("confirm"), arguments.native("edits"))
         (allowsAnimation, cutout) = (arguments.state["allowsAnimation"] == .bool(true), arguments.state["canCutOut"] == .bool(true))
     }
 
-    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: CGImage, data: EditedImageData, crop: [String: Value] = [:]) {
+    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: LoomPixelImage, data: EditedImageData, crop: [String: Value] = [:]) {
         self.image = image
         self.preview = image
         self.data = data
@@ -218,7 +217,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }))
     }
 
-    private func attach(_ next: Window?) {
+    private func attach(_ next: HandlerWindow?) {
         guard next !== window else { return }
         window?.removeAllHandlers(for: self)
         window?.copyhandler = copyHandler
@@ -228,7 +227,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
         let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
-            next.set(handler: { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }, with: self, for: key, priority: .modal, modifierFlags: flags)
+            next.set(key, flags, with: self, priority: .modal) { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }
         }
         copyHandler = next.copyhandler
         pasteHandler = next.pastehandler
@@ -276,13 +275,13 @@ final class ImageCanvasHost: LoomBoundLibrary {
             default: break
             }
         }
-        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? Window) } }
+        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
     }
 
     func close() {
         guard saves.close() else { return }
         output.dispose()
         clipboard.dispose()
-        attach(nil as Window?)
+        attach(nil)
     }
 }

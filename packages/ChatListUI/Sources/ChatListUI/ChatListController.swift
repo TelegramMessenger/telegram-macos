@@ -1,6 +1,6 @@
 import PlatformServices
 import FoundationUtils
-import LoomAppKit
+import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -14,7 +14,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
-import LoomUI
+import LoomNavigation; import LoomUI
 import AppAnalytics
 import TelegramMediaImages
 
@@ -689,8 +689,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let state, self.swipeableFolders(in: state) != nil, !context.window.inLiveSwiping,
               context.window.sheets.isEmpty, !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window), !LoomMenuPresenter.isShown,
               pager.bounds.contains(point), folderSwipe.startsInCenter(x: point.x, bounds: pager.bounds),
-              let content = window?.contentView, let hit = content.hitTest(content.superview?.convert(location, from: nil) ?? location), hit.isDescendant(of: pager) || hit === pager else { return false }
-        return !LoomSwipeTracker.isConsumed(at: location, startingAt: hit, parent: \.superview)
+              let hit = window?.host(at: location), hit === pager || hit.isWithin(pager) else { return false }
+        return !sequence(first: hit, next: \.parentHost).contains { ($0 as? LoomHorizontalScrollConsumer)?.consumesHorizontalScroll(atWindowPoint: location) == true }
     }
 
     private func handleChatListWheel(_ event: PlatformInputEvent) -> Bool {
@@ -699,7 +699,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         var startsInCenter = false
         if event.scrollPhase == .began || event.scrollPhase == .mayBegin {
             let location = event.locationInWindow
-            if let content = window?.contentView, let hit = content.hitTest(content.superview?.convert(location, from: nil) ?? location), hit === loomView || hit.isDescendant(of: loomView) {
+            if let hit = window?.host(at: location), hit === loomView || hit.isWithin(loomView) {
                 point = loomView.convert(location, from: nil)
             }
             if event.scrollPhase == .began, event.hasPreciseScrollingDeltas, folderPager != nil {

@@ -16,7 +16,7 @@ extension ChatHistoryMediaModeTests {
     private final class GiveawayOpaqueLink: NSObject {}
 
     func testInvoiceGiveawayAndTodoCardFallbacksAndReplies() throws {
-        LinkHooks.install(.init(callbackLink: { _, _ in GiveawayOpaqueLink() }, globalLinkExecutor: { TextViewInteractions() },
+        LinkHooks.install(.init(callbackLink: { _, _ in GiveawayOpaqueLink() },
                                 openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         try cardContext { context, peer, interaction in
             installLinkDetectingHooks()
@@ -81,7 +81,7 @@ final class ChatCompactContactCardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() },
+        LinkHooks.install(.init(callbackLink: { text, _ in text },
                                 openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks()
     }

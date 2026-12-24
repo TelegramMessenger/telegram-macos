@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import LoomCore
 import InputDataUI
 import LocalAgent
 import TelegramContext
@@ -14,7 +14,7 @@ public enum DictatorArtwork {
     private static var lookup: (at: CFAbsoluteTime, url: URL?)?
 
     private static func installed() -> URL? {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         lock.lock()
         if let lookup, now - lookup.at < 3 {
             lock.unlock()
@@ -28,9 +28,9 @@ public enum DictatorArtwork {
         return url
     }
 
-    public static func icon(size: CGFloat, flipped: Bool = false) -> CGImage? {
+    public static func icon(size: CGFloat, flipped: Bool = false) -> LoomPixelImage? {
         let iconSize = CGSize(width: 1024, height: 1024)
-        let source: CGImage?
+        let source: LoomPixelImage?
         if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize)?.cgImage {
             source = image
         } else if let bundled = LoomImage(named: "DictatorAppIcon") {

@@ -1,9 +1,9 @@
+import PlatformServices
 import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
 import FeatureScreensUI
-import LoomAppKit
 import ApiCredentials
 import AIAssistantUI
 import ChatUI
@@ -14,7 +14,6 @@ import TelegramContext
 final class UNUserNotifications : PlatformNotificationsDelegate {
     
     private let manager: SharedNotificationManager
-    private let queue:Queue = Queue(name: "org.telegram.notifies")
     private init(manager: SharedNotificationManager) {
         self.manager = manager
         Platform.current.notifications.delegate = self
@@ -75,59 +74,49 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
             focusWindow(nil)
             return
         }
-        if let conversation = userInfo["ai.conversation"] as? Int, let accountId = userInfo["accountId"] as? Int64 {
+        switch NotificationOpening(userInfo) {
+        case let .assistant(accountId, conversation):
             Platform.current.application.activate(ignoringOtherApps: true)
-            _ = AIAssistantChats.activateNotification(account: accountId, conversation: Int32(conversation))
-            return
-        }
-        if let id = userInfo["story.peer.id"] as? Int64, let namespace = userInfo["story.peer.namespace"] as? Int32, let accountId = userInfo["accountId"] as? Int64 {
-            let accountId = AccountRecordId(rawValue: accountId)
+            _ = AIAssistantChats.activateNotification(account: accountId, conversation: conversation)
+        case let .story(accountId, peerId):
             guard manager.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
-            let peerId = PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
             bindings.navigate(accountId, .story(peerId))
-            return
-        }
-        if let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply"), let accountId = userInfo["accountId"] as? Int64 {
-            
-            let accountId = AccountRecordId(rawValue: accountId)
-            
-            guard let account = manager.activeAccounts.accounts.first(where: {$0.0 == accountId})?.1 else {
+        case let .message(accountId, messageId, source, threadId):
+            guard let account = manager.activeAccounts.accounts.first(where: { $0.0 == accountId })?.1 else { return }
+            LoomModals.closeAll()
+            if let replyText {
+                reply(replyText, to: source ?? messageId, account: account)
                 return
             }
-            
-            LoomModals.closeAll()
-            
-            let fromId = getNotificationMessageId(userInfo: userInfo, for: "source")
-            if let text = replyText {
-                let target = fromId ?? messageId
-                let peerId = target.peerId
-                let enqueue: (String) -> Void = { text in
-                    _ = (account.postbox.transaction { transaction in
-                        notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
-                    } |> mapToSignal { destination in
-                        enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
-                    }).start()
-                    ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text))
-                }
-                if let rewrite = ChatAgentHooks.shared.transform?(peerId, .send, text) {
-                    _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { enqueue($0) })
-                } else {
-                    enqueue(text)
-                }
+            if let threadId {
+                let threadData = (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }
+                bindings.navigate(accountId, .thread(threadId, source, threadData, necessary: true))
             } else {
-                if userInfo["is_thread"] as? Bool == true, let threadId = getNotificationMessageId(userInfo: userInfo, for: "thread") {
-                    let threadData = (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }
-                    bindings.navigate(accountId, .thread(threadId, fromId, threadData, necessary: true))
-                } else {
-                    bindings.navigate(accountId, .chat(messageId.peerId, necessary: true))
-                }
-                focusWindow(accountId)
+                bindings.navigate(accountId, .chat(messageId.peerId, necessary: true))
             }
-        } else {
+            focusWindow(accountId)
+        case nil:
             focusWindow(nil)
         }
     }
-    
+
+    private func reply(_ text: String, to target: MessageId, account: Account) {
+        let peerId = target.peerId
+        let enqueue: (String) -> Void = { text in
+            _ = (account.postbox.transaction { transaction in
+                notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
+            } |> mapToSignal { destination in
+                enqueueMessages(account: account, peerId: peerId, messages: [EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: destination.threadId, replyToMessageId: destination.replyTo, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
+            }).start()
+            ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text))
+        }
+        if let rewrite = ChatAgentHooks.shared.transform?(peerId, .send, text) {
+            _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { enqueue($0) })
+        } else {
+            enqueue(text)
+        }
+    }
+
     func add(_ notification: PlatformNotificationRequest) -> Void {
         guard let containerUrl = ApiEnvironment.legacyContainerURL?.path else {
             return
@@ -146,62 +135,6 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
                 notification.soundName = soundName.nsstring.lastPathComponent.nsstring.deletingPathExtension
             }
             post(notification)
-        }
-    }
-
-    func clearNotifies(_ peerId: PeerId, maxId: MessageId, accountId: AccountRecordId) {
-        removeDelivered { notification in
-            guard getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else {
-                return false
-            }
-            let timestamp = notification.userInfo["timestamp"] as? Int32 ?? 0
-            return notificationIsRead(notification.userInfo, in: peerId, upTo: maxId, accountId: accountId) || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
-        }
-    }
-
-    func clearNotifies(by msgIds: [MessageId]) {
-        let msgIds = Set(msgIds)
-        removeDelivered { notification in
-            return getNotificationMessageId(userInfo: notification.userInfo, for: "reply").map(msgIds.contains) ?? false
-        }
-    }
-
-    func clearReadNotifies(accountId: AccountRecordId, postbox: Postbox) {
-        queue.async {
-            Platform.current.notifications.delivered { notifications in
-                _ = postbox.transaction { readNotificationIdentifiers(notifications, accountId: accountId, transaction: $0) }.start(next: { identifiers in
-                    if !identifiers.isEmpty {
-                        Platform.current.notifications.removeDelivered(identifiers: identifiers)
-                    }
-                })
-            }
-        }
-    }
-
-    func clearNotifies(peerIds: Set<PeerId>, accountId: AccountRecordId) {
-        guard !peerIds.isEmpty else {
-            return
-        }
-        let matches: (PlatformDeliveredNotification) -> Bool = { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) }
-        removeDelivered(where: matches)
-        queue.async {
-            Platform.current.notifications.pending { requests in
-                let identifiers = requests.filter(matches).map(\.identifier)
-                if !identifiers.isEmpty {
-                    Platform.current.notifications.removePending(identifiers: identifiers)
-                }
-            }
-        }
-    }
-
-    private func removeDelivered(where matches: @escaping (PlatformDeliveredNotification) -> Bool) {
-        queue.async {
-            Platform.current.notifications.delivered { notifications in
-                let identifiers = notifications.filter(matches).map(\.identifier)
-                if !identifiers.isEmpty {
-                    Platform.current.notifications.removeDelivered(identifiers: identifiers)
-                }
-            }
         }
     }
 

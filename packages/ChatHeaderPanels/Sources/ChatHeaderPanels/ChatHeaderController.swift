@@ -1,6 +1,6 @@
 import ChatCore
+import PlatformServices
 import ChatHistoryModel
-import HeaderStackFacts
 import LoomUI; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
@@ -53,7 +53,7 @@ public struct ChatHeaderState : Equatable {
                 if case .search(_, _, _, tags, selected, location) = rhs { return true }
             case let .pendingRequests(count, importers):
                 if case let .pendingRequests(otherCount, otherImporters) = rhs {
-                    return HeaderPendingRequests.same(count, importers, otherCount, otherImporters)
+                    return count == otherCount && importers == otherImporters
                 }
             default:
                 return true
@@ -79,27 +79,14 @@ public struct ChatHeaderState : Equatable {
         }
     }
     
-    public final class BotAdMessage: Equatable {
+    public struct BotAdMessage: Equatable {
         let message: Message
-        private(set) var panel: LoomRecord = [:]
 
         public init(message: Message) {
             self.message = message
         }
 
-        var height: CGFloat { panel["height"]?.asFiniteDouble ?? 0 }
-
-        func measure(_ width: CGFloat) {
-            panel = ChatHeaderPanelHeights.current.request("botAdMetrics", [
-                "width": .double(width), "ad": .string(L.chat.botAdAd), "what": .string(L.chat.adWhatThis),
-                "header": .string(message.author?.displayTitle ?? ""), "body": .string(message.text),
-                "entities": LoomInputRichText.displayRecords(message.entities)
-            ])
-        }
-
-        public static func == (lhs: BotAdMessage, rhs: BotAdMessage) -> Bool {
-            lhs.message == rhs.message && lhs.panel == rhs.panel
-        }
+        public static func == (lhs: BotAdMessage, rhs: BotAdMessage) -> Bool { lhs.message == rhs.message }
     }
 
     public struct MonoforumData : Equatable {
@@ -148,73 +135,11 @@ public struct ChatHeaderState : Equatable {
     
     public var stableId: Int { main.stableId }
 
-    public var monoforumHeight: CGFloat { monoforumHorizontal != nil ? 40 : 0 }
-
     public var pinnedValue: Value? {
         if case .pinned = main {
             return main
         }
         return pinnedBesideSearch
-    }
-
-    public var displaysMainInline: Bool {
-        switch main {
-        case .pinned, .shareInfo: return true
-        default: return false
-        }
-    }
-
-    public var displaysTranslateInline: Bool {
-        return !displaysMainInline && pinnedBesideSearch == nil && translate != nil
-    }
-
-    public var canDisplayPinnedInline: Bool {
-        return displaysMainInline || pinnedBesideSearch != nil || translate != nil
-    }
-
-    public var inlinePinnedHeight: CGFloat {
-        if displaysMainInline {
-            return primaryHeight
-        }
-        if displaysTranslateInline {
-            return thirdHeight
-        }
-        return 0
-    }
-
-    public var height: CGFloat { monoforumHeight + primaryHeight + secondaryHeight + thirdHeight + fourthHeight }
-
-    public var primaryHeight: CGFloat {
-        let heights = ChatHeaderPanelHeights.current
-        switch main {
-        case .none: return 0
-        case let .search(_, _, _, tags, _, _): return heights.size(tags == nil ? "search" : "searchTags")
-        case let .report(_, status, _): return heights.size(status == nil ? "report" : "reportStatus")
-        case .pinned: return heights.size("pinned")
-        case .removePaidMessages: return heights.size("paid")
-        case .pendingRequests: return heights.size("requests")
-        case .addContact, .shareInfo, .promo, .requestChat, .restartTopic, .setBotPhoto: return heights.size("compact")
-        }
-    }
-
-    public var canDisplayInline: Bool {
-        guard height == primaryHeight else { return false }
-        switch main {
-        case .pinned, .restartTopic, .search(_, _, _, nil, _, _): return true
-        default: return false
-        }
-    }
-
-    var secondaryHeight: CGFloat { voiceChat == nil ? 0 : ChatHeaderPanelHeights.current.size("call") }
-    var thirdHeight: CGFloat { translate == nil ? 0 : ChatHeaderPanelHeights.current.size("translate") }
-
-    var fourthHeight: CGFloat {
-        return botAd?.height ?? (botManager != nil ? ChatHeaderPanelHeights.current.size("manager") : 0)
-    }
-
-    
-    public func measure(_ width: CGFloat) {
-        self.botAd?.measure(width)
     }
 }
 
@@ -223,7 +148,6 @@ public class ChatHeaderController {
     private var _headerState:ChatHeaderState = .init(main: .none)
     private let chatInteraction:ChatInteraction
 
-    public private(set) var hasLayout = false
     private var besideSearchPinnedView: ChatPinnedLoomView?
 
     public weak var glassStack: ChatHeaderBubblesView?
@@ -247,13 +171,6 @@ public class ChatHeaderController {
         return _headerState
     }
     
-    public func measure(_ width: CGFloat) {
-        primaryView?.measure(width)
-        secondView?.measure(width)
-        thirdView?.measure(width)
-        fourthView?.measure(width)
-    }
-
     public func updateLocalizationAndTheme(theme: PresentationTheme) {
         guard document != nil else { return }
         for part in documentParts {
@@ -264,11 +181,27 @@ public class ChatHeaderController {
         }
     }
 
-    public func updateLayout(size: NSSize, containerFrame: NSRect, inlinePinnedFrame: NSRect? = nil, transition: ContainedViewLayoutTransition) {
-        guard let document else { return }
-        document.batch {
-            updateDocumentLayout(size: size, containerFrame: containerFrame, inlinePinnedFrame: inlinePinnedFrame, transition: transition, document: document)
+    public func updateLayout(_ widths: [Value], transition: ContainedViewLayoutTransition) {
+        document?.batch {
+            for (slot, width) in zip(slots, widths) {
+                slot.resize?(CGFloat(width.asFiniteDouble ?? 0), transition)
+            }
         }
+    }
+
+    public var facts: (panels: Value, animated: Bool) { (.list(slots.map(\.facts)), documentAnimated) }
+
+    private var slots: [(facts: Value, resize: ((CGFloat, ContainedViewLayoutTransition) -> Void)?)] {
+        func slot(_ part: ChatHeaderLoomPanelView?, beside: Bool = false) -> (facts: Value, resize: ((CGFloat, ContainedViewLayoutTransition) -> Void)?)? {
+            guard let part, let kind = ChatHeaderLoomPanels.documentKind(part) else { return nil }
+            let pinned = part as? ChatPinnedLoomView
+            return (["key": .string(part.documentKey), "kind": .string(kind), "beside": .bool(beside)], pinned.map { pinned in { width, _ in pinned.resize(width) } })
+        }
+        let search = searchController.map { search in
+            (facts: ["key": .string(search.documentRowKey), "kind": "search", "tags": .string(search.documentTagsKey)] as Value,
+             resize: { search.updateLayout(width: $0, transition: $1) } as ((CGFloat, ContainedViewLayoutTransition) -> Void)?)
+        }
+        return [slot(documentMonoforum), slot(secondView), slot(primaryView), search, slot(thirdView), slot(fourthView), slot(besideSearchPinnedView, beside: true)].compactMap { $0 }
     }
 
     public func updateState(_ state: ChatHeaderState, animated: Bool, width: CGFloat) {
@@ -295,23 +228,13 @@ public class ChatHeaderController {
 
     private var documentAnimated = false
 
-    public var hasDocumentContent: Bool {
-        document != nil && (!documentParts.isEmpty || searchController != nil)
-    }
-
-    private func documentSlot(_ part: ChatHeaderLoomPanelView, height: CGFloat) -> ChatHeaderDocumentSlot? {
-        guard !part.documentKey.isEmpty, let kind = ChatHeaderLoomPanels.documentKind(part) else { return nil }
-        return ChatHeaderDocumentSlot(key: part.documentKey, kind: kind, height: height)
-    }
-
     private func updateDocumentState(_ state: ChatHeaderState, animated: Bool, width: CGFloat, document: ChatHeaderDocumentView) {
         guard _headerState != state else { return }
         _headerState = state
         documentAnimated = animated
-        guard ChatHeaderLoomPanels.environment(chatInteraction) != nil else { return }
         var removed: [ChatHeaderLoomPanelView] = []
 
-        func updatePanel(_ current: ChatHeaderLoomPanelView?, type: ChatHeaderLoomPanelView.Type?, height: CGFloat, updateOnCreation: Bool = false) -> ChatHeaderLoomPanelView? {
+        func updatePanel(_ current: ChatHeaderLoomPanelView?, type: ChatHeaderLoomPanelView.Type?, updateOnCreation: Bool = false) -> ChatHeaderLoomPanelView? {
             if let current {
                 if let type, Swift.type(of: current) == type,
                    !(current is ChatHeaderActionsLoomView) || current.headerState.stableId == state.stableId {
@@ -320,8 +243,7 @@ public class ChatHeaderController {
                 }
                 removed.append(current)
             }
-            let size = NSMakeSize(width, height)
-            let created = type?.init(chatInteraction, state: state, size: size, document: document)
+            let created = type?.init(chatInteraction, state: state, document: document)
             if let pinned = created as? ChatPinnedLoomView {
                 pinned.updateCopyProtection(isCopyProtectionEnabled)
                 pinnedViews.add(pinned)
@@ -332,7 +254,7 @@ public class ChatHeaderController {
             return created
         }
 
-        documentMonoforum = updatePanel(documentMonoforum, type: state.monoforumHorizontal == nil ? nil : ChatTopicTabs.self, height: state.monoforumHeight)
+        documentMonoforum = updatePanel(documentMonoforum, type: state.monoforumHorizontal == nil ? nil : ChatTopicTabs.self)
 
         let primaryType = ChatHeaderLoomPanels.loomClass(state.main)
         if primaryType != ChatPinnedLoomView.self, state.pinnedBesideSearch != nil, besideSearchPinnedView == nil, let pinned = primaryView as? ChatPinnedLoomView {
@@ -350,18 +272,18 @@ public class ChatHeaderController {
             if let beside = besideSearchPinnedView {
                 beside.update(with: state, animated: animated)
             } else {
-                besideSearchPinnedView = updatePanel(nil, type: ChatPinnedLoomView.self, height: 40) as? ChatPinnedLoomView
+                besideSearchPinnedView = updatePanel(nil, type: ChatPinnedLoomView.self) as? ChatPinnedLoomView
             }
         } else if let beside = besideSearchPinnedView {
             removed.append(beside)
             besideSearchPinnedView = nil
         }
 
-        primaryView = updatePanel(primaryView, type: primaryType, height: state.primaryHeight)
-        secondView = updatePanel(secondView, type: state.voiceChat == nil ? nil : ChatGroupCallLoomView.self, height: state.secondaryHeight, updateOnCreation: true)
-        thirdView = updatePanel(thirdView, type: state.translate == nil ? nil : ChatTranslateLoomView.self, height: state.thirdHeight, updateOnCreation: true)
+        primaryView = updatePanel(primaryView, type: primaryType)
+        secondView = updatePanel(secondView, type: state.voiceChat == nil ? nil : ChatGroupCallLoomView.self, updateOnCreation: true)
+        thirdView = updatePanel(thirdView, type: state.translate == nil ? nil : ChatTranslateLoomView.self, updateOnCreation: true)
         let fourthType: ChatHeaderLoomPanelView.Type? = state.botAd != nil ? ChatBotAdContent.self : (state.botManager != nil ? ChatBotManagerLoomView.self : nil)
-        fourthView = updatePanel(fourthView, type: fourthType, height: state.fourthHeight)
+        fourthView = updatePanel(fourthView, type: fourthType)
 
         var searchGone: ChatSearchController?
         if case .search = state.main {
@@ -382,63 +304,10 @@ public class ChatHeaderController {
         }
         withExtendedLifetime(gone) {}
         searchGone?.remove()
-
-        if parts.isEmpty && searchController == nil {
-            hasLayout = false
-            document.update(stack: ChatHeaderDocumentStack(animated: animated), inline: .init(animated: animated))
-        }
     }
 
     private var documentParts: [ChatHeaderLoomPanelView] {
         [documentMonoforum, secondView, primaryView, thirdView, fourthView, besideSearchPinnedView].compactMap { $0 }
-    }
-
-    private func updateDocumentLayout(size: NSSize, containerFrame: NSRect, inlinePinnedFrame: NSRect?, transition: ContainedViewLayoutTransition, document: ChatHeaderDocumentView) {
-        let state = self.state
-        let origin = document.frame.origin
-        let inlineFrame = inlinePinnedFrame.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
-        let inlineView: ChatHeaderLoomPanelView?
-        if inlinePinnedFrame == nil {
-            inlineView = nil
-        } else if state.pinnedBesideSearch != nil {
-            inlineView = besideSearchPinnedView
-        } else if state.displaysTranslateInline {
-            inlineView = thirdView
-        } else if state.displaysMainInline {
-            inlineView = primaryView
-        } else {
-            inlineView = nil
-        }
-
-        var slots: [ChatHeaderDocumentSlot] = []
-        func append(_ view: ChatHeaderLoomPanelView?, _ height: CGFloat) {
-            guard let view, view !== inlineView, let slot = self.documentSlot(view, height: height) else { return }
-            slots.append(slot)
-            view.updateLayout(size: NSMakeSize(size.width, height), transition: transition)
-        }
-        append(documentMonoforum, state.monoforumHeight)
-        append(secondView, state.secondaryHeight)
-        let primaryHeight = state.canDisplayInline && inlinePinnedFrame == nil ? size.height : state.primaryHeight
-        append(primaryView, primaryHeight)
-        let searchController = searchController.flatMap { $0.documentRowKey.isEmpty ? nil : $0 }
-        if let searchController {
-            let slot = ChatHeaderDocumentSlot(key: searchController.documentRowKey, kind: "search", tags: searchController.documentTagsKey, height: primaryHeight)
-            slots.append(slot)
-            searchController.updateLayout(size: NSMakeSize(size.width, primaryHeight), transition: transition)
-        }
-        append(thirdView, state.thirdHeight)
-        append(fourthView, state.fourthHeight)
-
-        var inlineSlot: ChatHeaderDocumentSlot?
-        if let inlineView, let inlineFrame {
-            inlineSlot = documentSlot(inlineView, height: inlineFrame.height)
-            inlineView.updateLayout(size: inlineFrame.size, transition: transition)
-        }
-        let motion = ChatHeaderLoomMotion.named(transition)
-        let stack = ChatHeaderDocumentStack(slots, frame: size.height > 0 ? containerFrame : nil, relativeTo: origin, motion: motion, animated: documentAnimated)
-        let inline = ChatHeaderDocumentInline(inlineSlot, frame: inlineFrame, motion: motion, animated: documentAnimated)
-        document.update(stack: stack, inline: inline, preserveMotion: true)
-        hasLayout = true
     }
 }
 

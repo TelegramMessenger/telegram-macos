@@ -9,9 +9,9 @@ import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
+import TelegramMedia
 import TelegramUtils
 import TextDetection
-import HTMLBubbles
 import HiddenChats
 
 public struct ChatInputCommand: Equatable {
@@ -231,9 +231,9 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
     case let .command(query):
         let normalizedQuery = query.lowercased()
 
-        if let contents = chatPresentationInterfaceState.chatMode.customChatContents as? HTMLDemoChatContents {
-            let bot = EnginePeer(contents.botPeer)
-            let commands = contents.botCommands.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: bot, command: $0) }
+        if let menu = chatPresentationInterfaceState.chatMode.customChatContents?.menuCommands {
+            let bot = EnginePeer(menu.bot)
+            let commands = menu.commands.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: bot, command: $0) }
             return (inputQuery, .single({ _ in return .commands(commands) }))
         }
 
@@ -274,12 +274,9 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             return emptyQueryResult
         }
         
-        var delayRequest = true
-        if case let .contextRequest(currentAddressName, currentContextQuery)? = currentQuery, currentAddressName == addressName {
-            delayRequest = currentContextQuery.isEmpty == query.isEmpty
-        } else if currentQuery != nil {
-            delayRequest = false
-        }
+        var previous: (bot: String, query: String)?
+        if case let .contextRequest(currentAddressName, currentContextQuery)? = currentQuery { previous = (currentAddressName, currentContextQuery) }
+        let requestDelay = inlineRequestDelay(bot: addressName, query: query, after: previous, isFirst: currentQuery == nil)
         let contextBot = context.engine.peers.resolvePeerByName(name: addressName, referrer: nil)
             |> mapToSignal { result -> Signal<Peer?, NoError> in
                 switch result {
@@ -301,7 +298,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                         return .contextRequestResult(user, nil)
                     })
                     
-                    return botResult |> then(delayRequest ? contextResults |> delay(0.4, queue: Queue.concurrentDefaultQueue()) : contextResults)
+                    return botResult |> then(requestDelay > 0 ? contextResults |> delay(requestDelay, queue: Queue.concurrentDefaultQueue()) : contextResults)
                 } else {
                     let inputQuery = inputContextQueryForChatPresentationIntefaceState(chatPresentationInterfaceState, includeContext: false)
                     

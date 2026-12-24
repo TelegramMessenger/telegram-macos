@@ -37,7 +37,7 @@ package = Package(
     dependencies: [
         loom,
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: model + [
         .target(
@@ -47,7 +47,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/QrStudioUI",
             exclude: ["Loom"], resources: [.copy("Resources/QrStudioNoGifts.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

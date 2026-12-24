@@ -6,7 +6,6 @@ import TelegramUtils
 import Postbox
 import FeatureNavigation
 import InputDataUI
-import LoomAppKit
 
 final class BrowserLocationAction {
     private enum Phase {
@@ -19,7 +18,7 @@ final class BrowserLocationAction {
         private let completion: ([String: Any], UserLocationRequestResult?) -> Void
         private let finished: (Request) -> Void
 
-        init(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void, finished: @escaping (Request) -> Void) {
+        init(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void, finished: @escaping (Request) -> Void) {
             self.context = context; self.bot = bot; self.completion = completion; self.finished = finished
             super.init(window: window, canPresent: canPresent, phase: .permissions, terminalPhase: .finished, recheckAfterPresentation: false)
         }
@@ -138,7 +137,7 @@ final class BrowserLocationAction {
         }))
     }
 
-    func open(context: any AccountContextProtocol, bot: Peer, window: Window, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void) {
+    func open(context: any AccountContextProtocol, bot: Peer, window: PlatformWindow, canPresent: @escaping () -> Bool, completion: @escaping ([String: Any], UserLocationRequestResult?) -> Void) {
         BrowserPageRequestSlot.begin(self, at: \.request, canPresent: canPresent) { finished in
             Request(context: context, bot: bot, window: window, canPresent: canPresent, completion: completion, finished: finished)
         }?.start()

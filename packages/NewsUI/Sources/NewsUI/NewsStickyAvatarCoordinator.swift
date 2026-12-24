@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import NewsRules
 
 final class NewsStickyAvatarCoordinator {
     struct Change {
@@ -11,7 +12,7 @@ final class NewsStickyAvatarCoordinator {
     }
 
     private unowned let rows: NewsFeedRows
-    private var placement = NewsStickyAvatars.Placement<AnyHashable>()
+    private var runs = NewsStickyAvatarRuns<AnyHashable>()
     private var overlay: Value = .list([])
     private var publish: ((Value) -> Void)?
     private var builtPinned: [NewsStickyAvatars.Pinned<AnyHashable>] = []
@@ -34,23 +35,15 @@ final class NewsStickyAvatarCoordinator {
     }
 
     func reset(overlay restored: Value = .list([])) {
-        placement = NewsStickyAvatars.Placement<AnyHashable>()
+        runs = NewsStickyAvatarRuns<AnyHashable>()
         builtPinned = []
         builtMorphing = []
-        runCache = []
-        cachedItems = []
-        cachedHeights = []
-        cachedRevision = nil
-        cachedItemCount = 0
-        placedRuns = 0 ..< 0
         overlay = restored
         publish?(restored)
     }
 
     func suspend() -> Set<AnyHashable> {
-        let affected = Set(placement.rows.compactMap { $0.value == .own ? nil : $0.key })
-        placement = NewsStickyAvatars.Placement<AnyHashable>()
-        placedRuns = 0 ..< 0
+        let affected = runs.suspend()
         builtPinned = []
         builtMorphing = []
         rows.avatarPlan = [:]
@@ -63,138 +56,29 @@ final class NewsStickyAvatarCoordinator {
         return affected
     }
 
-    private struct Run {
-        let rows: [NewsStickyAvatars.Row<AnyHashable>]
-        let posts: [NewsPostRowItem]
-
-        var top: CGFloat { rows[0].top }
-        var bottom: CGFloat { rows[rows.count - 1].bottom }
-    }
-
-    private var runCache: [Run] = []
-    private var cachedItems: [ObjectIdentifier] = []
-    private var cachedHeights: [CGFloat] = []
-    private var cachedRevision: Int?
-    private var cachedItemCount = 0
-    private var placedRuns: Range<Int> = 0 ..< 0
-
     func update(items: [NewsRow], revision: Int? = nil, itemById: ((AnyHashable) -> NewsRow?)? = nil, viewportTop: CGFloat, viewportInset: CGFloat, viewportHeight: CGFloat, rebuildsOverlay: Bool = false) -> Change {
-        let visibleHeight = max(0, viewportHeight - viewportInset)
-        let rebuilt = refreshRuns(items, revision: revision)
-        let window = runRange(from: viewportTop - max(viewportHeight, 1), to: viewportTop + max(viewportHeight, 1) * 2)
-        var changedIds = Set<AnyHashable>()
-        var pinned: [NewsStickyAvatars.Pinned<AnyHashable>] = []
-        if rebuilt {
-            var next: [AnyHashable: NewsStickyAvatars.RowAvatar] = [:]
-            for index in runCache.indices {
-                let placed = place(index, viewportTop: viewportTop, viewportInset: viewportInset, visibleHeight: visibleHeight)
-                next.merge(placed.rows) { $1 }
-                pinned.append(contentsOf: placed.pinned)
-            }
-            for (id, avatar) in next where (placement.rows[id] ?? .own) != avatar {
-                changedIds.insert(id)
-            }
-            for (id, avatar) in placement.rows where (next[id] ?? .own) != avatar {
-                changedIds.insert(id)
-            }
-            placement.rows = next
-        } else {
-            let lower = min(window.lowerBound, placedRuns.isEmpty ? window.lowerBound : placedRuns.lowerBound)
-            let upper = max(window.upperBound, placedRuns.isEmpty ? window.upperBound : placedRuns.upperBound)
-            for index in lower ..< min(upper, runCache.count) {
-                let placed = place(index, viewportTop: viewportTop, viewportInset: viewportInset, visibleHeight: visibleHeight)
-                for (id, avatar) in placed.rows {
-                    if (placement.rows[id] ?? .own) != avatar {
-                        changedIds.insert(id)
-                    }
-                    placement.rows[id] = avatar
-                }
-                pinned.append(contentsOf: placed.pinned)
-            }
+        let feed = NewsStickyAvatarRuns<AnyHashable>.Feed(
+            count: items.count,
+            revision: revision,
+            row: { ObjectIdentifier(items[$0]) },
+            height: { items[$0].height },
+            post: { index in
+                guard let post = items[index] as? NewsPostRowItem, post.isExpanded else { return nil }
+                let gallery = post.galleryBand
+                return .init(id: post.stableId, channel: AnyHashable(post.post.peer.id), galleryTop: gallery.top, galleryHeight: gallery.height) { post.galleryOffset }
+            })
+        let (changed, rebuilt) = runs.update(feed, viewportTop: viewportTop, viewportInset: viewportInset, viewportHeight: viewportHeight)
+        if !changed.isEmpty || rebuilt {
+            rows.avatarPlan = runs.placement.rows
         }
-        let changed = !changedIds.isEmpty
-        placement.pinned = pinned
-        placedRuns = window
-        if changed || rebuilt {
-            rows.avatarPlan = placement.rows
-        }
-        return Change(rows: changed, changedRowIds: changedIds, overlay: publishOverlay(items, itemById: itemById, force: rebuildsOverlay))
-    }
-
-    private func refreshRuns(_ items: [NewsRow], revision: Int?) -> Bool {
-        if let revision, cachedRevision == revision, cachedItemCount == items.count {
-            return false
-        }
-        if revision == nil {
-            let same = items.count == cachedItems.count
-                && items.indices.allSatisfy { cachedItems[$0] == ObjectIdentifier(items[$0]) && cachedHeights[$0] == items[$0].height }
-            guard !same else { return false }
-            cachedItems = items.map { ObjectIdentifier($0) }
-            cachedHeights = items.map { $0.height }
-        } else {
-            cachedItems.removeAll(keepingCapacity: false)
-            cachedHeights.removeAll(keepingCapacity: false)
-        }
-        cachedRevision = revision
-        cachedItemCount = items.count
-        var runs: [Run] = []
-        var rowsInRun: [NewsStickyAvatars.Row<AnyHashable>] = []
-        var postsInRun: [NewsPostRowItem] = []
-        var peerId: AnyHashable?
-        var top: CGFloat = 0
-        func close() {
-            if !rowsInRun.isEmpty {
-                runs.append(Run(rows: rowsInRun, posts: postsInRun))
-            }
-            rowsInRun = []
-            postsInRun = []
-        }
-        for item in items {
-            defer { top += item.height }
-            guard let post = item as? NewsPostRowItem, post.isExpanded else {
-                close()
-                peerId = nil
-                continue
-            }
-            let peer = AnyHashable(post.post.peer.id)
-            if peerId != peer {
-                close()
-            }
-            let gallery = post.galleryBand
-            rowsInRun.append(NewsStickyAvatars.Row<AnyHashable>(id: item.stableId, top: top, height: item.height, galleryTop: top + gallery.top, galleryHeight: gallery.height, galleryOffset: 0))
-            postsInRun.append(post)
-            peerId = peer
-        }
-        close()
-        runCache = runs
-        placedRuns = 0 ..< 0
-        return true
-    }
-
-    private func runRange(from top: CGFloat, to bottom: CGFloat) -> Range<Int> {
-        let low = newsPartitionIndex(count: runCache.count) { runCache[$0].bottom <= top }
-        var end = low
-        while end < runCache.count, runCache[end].top < bottom {
-            end += 1
-        }
-        return low ..< end
-    }
-
-    private func place(_ index: Int, viewportTop: CGFloat, viewportInset: CGFloat, visibleHeight: CGFloat) -> NewsStickyAvatars.Placement<AnyHashable> {
-        let run = runCache[index]
-        var rows = run.rows
-        for (index, row) in run.rows.enumerated() {
-            let offset = run.posts[index].galleryOffset
-            guard row.galleryHeight > 0, offset != 0, row.top < viewportTop + visibleHeight, row.bottom > viewportTop else { continue }
-            rows[index] = NewsStickyAvatars.Row<AnyHashable>(id: row.id, top: row.top, height: row.height, galleryTop: row.galleryTop, galleryHeight: row.galleryHeight, galleryOffset: offset)
-        }
-        return NewsStickyAvatars.place(runs: [rows], viewportTop: viewportTop, viewportInset: viewportInset)
+        return Change(rows: !changed.isEmpty, changedRowIds: changed, overlay: publishOverlay(items, itemById: itemById, force: rebuildsOverlay))
     }
 
     private func publishOverlay(_ items: [NewsRow], itemById: ((AnyHashable) -> NewsRow?)?, force: Bool) -> Bool {
-        let morphing = placement.pinned.map { rows.isMorphing($0.owner) }
-        guard force || placement.pinned != builtPinned || morphing != builtMorphing else { return false }
-        builtPinned = placement.pinned
+        let pinned = runs.placement.pinned
+        let morphing = pinned.map { rows.isMorphing($0.owner) }
+        guard force || pinned != builtPinned || morphing != builtMorphing else { return false }
+        builtPinned = pinned
         builtMorphing = morphing
         let lookup: (AnyHashable) -> NewsPostRowItem? = { id in
             if let itemById {
@@ -202,9 +86,9 @@ final class NewsStickyAvatarCoordinator {
             }
             return items.first(where: { $0.stableId == id }) as? NewsPostRowItem
         }
-        let value = Value.list(placement.pinned.compactMap { pinned in
-            guard let first = lookup(pinned.id), let owner = lookup(pinned.owner) else { return nil }
-            return rows.stickyAvatarRecord(for: first, owner: owner, x: pinned.x, y: pinned.y)
+        let value = Value.list(pinned.compactMap { avatar in
+            guard let first = lookup(avatar.id), let owner = lookup(avatar.owner) else { return nil }
+            return rows.stickyAvatarRecord(for: first, owner: owner, x: avatar.x, y: avatar.y)
         })
         guard value != overlay else { return false }
         overlay = value

@@ -1,7 +1,7 @@
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import InputDataUI
-import LoomCore
+import LoomCore; import LoomUI
 import ChatModeTypes
 import TelegramContext
 import LocalAgent
@@ -41,7 +41,7 @@ final class AIAssistantModelPicker {
         }
     }
 
-    private func update(model: String? = nil, effort: String? = nil, provider: String, window: Window?) {
+    private func update(model: String? = nil, effort: String? = nil, provider: String, window: PlatformWindow?) {
         actions.add((AIAssistantService.shared.selectModel(model, effort: effort, provider: provider) |> deliverOnMainQueue).start(error: { error in
             if let window {
                 LoomAppUI.info(AIAssistantChatContents.describe(error), plain: true, for: window)

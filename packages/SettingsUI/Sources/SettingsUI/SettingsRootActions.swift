@@ -1,5 +1,5 @@
 import AppAnalytics
-import LoomAppKit
+import Foundation; import PlatformServices
 import LockdownDialogs
 import TelegramCore
 import Postbox

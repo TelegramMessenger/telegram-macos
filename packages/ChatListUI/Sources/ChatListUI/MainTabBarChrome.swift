@@ -11,7 +11,6 @@ import TelegramTheme
 import LottiePlayer
 import LocalAnimations
 import HiddenChats
-import LoomAppKit
 
 public final class MainTabBarMenus {
     fileprivate weak var screen: LoomScreenController?
@@ -111,7 +110,7 @@ final class MainTabBarChrome {
                 }
             }
         })
-        (screen.view as? View)?.isEventLess = true
+        (screen.view as? LoomHostView)?.isEventLess = true
         screen.loomView?.allowsHitTest = { [weak screen] local in
             guard let view = screen?.loomView, let tabs = view.element(id: "tabs") else { return false }
             let bounds = view.rect(of: tabs)
@@ -357,7 +356,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     static let prefix = "mainTab.lottie:"
     private let sticker: LocalAnimatedSticker
     private var context: AnimationPlayerContext?
-    private var color: CGColor?
+    private var color: LoomColor?
     private var size: CGSize = .zero
     private var pendingPlay = false
 
@@ -403,7 +402,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
 final class MainTabBarImages: LoomImageSource {
     private static let avatarPrefix = "mainTab.avatar:"
     private let fallback: LoomImageSource?
-    private var stills: [String: CGImage] = [:]
+    private var stills: [String: LoomPixelImage] = [:]
     var avatar: (account: Account, peer: Peer?, hidden: Bool, rev: Int)?
 
     init(fallback: LoomImageSource?) {
@@ -412,7 +411,7 @@ final class MainTabBarImages: LoomImageSource {
 
     var accounts: [AccountRecordId: AccountWithInfo] = [:]
 
-    func register(_ image: CGImage, key: String) -> String {
+    func register(_ image: LoomPixelImage, key: String) -> String {
         let name = key + String(UInt(bitPattern: ObjectIdentifier(image).hashValue), radix: 36)
         stills[name] = image
         return name
@@ -424,11 +423,11 @@ final class MainTabBarImages: LoomImageSource {
         name.hasPrefix("mainTab.") || name.hasPrefix("mainMenuAccount:") || fallback?.handles(name) == true
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.avatarPrefix) || name.hasPrefix("mainMenuAccount:") {
             let parts = name.split(separator: ":")
             guard parts.count == 3, let points = Int(parts[1]), (1 ... 100).contains(points), let id = Int64(parts[2]) else { return nil }

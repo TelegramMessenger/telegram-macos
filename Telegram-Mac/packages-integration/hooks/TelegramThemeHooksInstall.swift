@@ -1,14 +1,11 @@
-import Cocoa
+import Foundation
 #if !SHARE
-import SceneEffects
 import TelegramTheme
 import StoriesUI
 #endif
-import LoomAppKit; import Colors
+import Colors
 import TelegramIconsTheme
-#if SHARE
-import LoomUI
-#endif
+import LoomUI; import PlatformServices
 
 private func themeHookImage(_ image: TelegramThemeImage) -> LoomImage {
     #if SHARE
@@ -19,10 +16,7 @@ private func themeHookImage(_ image: TelegramThemeImage) -> LoomImage {
 }
 
 func installTelegramThemeHooks() {
-    #if !SHARE
-    Window.appearanceTransition = ThemeDissolve.start(in:snapshot:intoDark:bubbled:)
-    Window.cancelAppearanceTransition = ThemeDissolve.cancel(in:)
-    #else
+    #if SHARE
     LoomImageNames.named = shareNamedImage
     #endif
     TelegramThemeHooks.platformImage = PlatformImage.init

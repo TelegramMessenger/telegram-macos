@@ -1,8 +1,6 @@
 import Foundation
 import ImageDecodeXPC
 import Strings
-import Svg
-import ObjcUtils
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
@@ -27,8 +25,8 @@ public func updateTheme(_ theme: PresentationTheme) {
     LoomFontFamily.current = theme.fonts
     ContentFilter.current = theme.contentFilter
     InputViewTheme.current = theme.inputTheme
-    LoomView.defaultBackgroundColor = { presentation.colors.background.cgColor }
-    LoomView.defaultListBackgroundColor = { presentation.colors.listBackground.cgColor }
+    LoomAppearance.backgroundColor = { presentation.colors.background.cgColor }
+    LoomAppearance.listBackgroundColor = { presentation.colors.listBackground.cgColor }
     presentationThemeUpdates.putNext(theme)
 }
 public extension SearchTheme {
@@ -59,8 +57,10 @@ public protocol AppearanceViewProtocol: LoomAppearanceView { func updateLocaliza
 public extension AppearanceViewProtocol {
     func applyAppearance(_ theme: AnyObject) { if let theme = theme as? PresentationTheme { updateLocalizationAndTheme(theme: theme) } }
 }
+#if canImport(QuartzCore)
 extension LoomHostView: AppearanceViewProtocol { public func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
 public extension LoomScreenHost { func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
+#endif
 
 public final class TelegramTabBarTheme { init() {} }
 public final class TelegramChatListTheme {
@@ -78,7 +78,7 @@ extension WallpaperSettings {
     public func withUpdatedColor(_ color: UInt32?) -> WallpaperSettings { WallpaperSettings(blur: blur, motion: motion, colors: color != nil ? [color!] : [], intensity: intensity) }
 }
 public func averageColor(of image: LoomImage) -> PlatformColor {
-    image.cgImage.flatMap { Platform.current.averageColor(of: $0, in: PlatformColorSpace(deviceColorSpace) ?? .sRGB) } ?? .black
+    image.cgImage.flatMap(themeAverageColor) ?? .black
 }
 public func getAverageColor(_ image: LoomImage) -> PlatformColor { serviceTint(averageColor(of: image)) }
 public func getAverageColor(_ color: PlatformColor) -> PlatformColor { serviceTint(color.sRGB) }
@@ -235,9 +235,8 @@ private func builtinBackground(isDark: Bool) -> LoomImage? {
     }
     builtinBackgroundLock.unlock()
     guard let url = Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil),
-          let data = try? Data(contentsOf: url),
-          let svg = TGGUnzipData(data, 8 * 1024 * 1024),
-          let pattern = createSvgImageNano(svg, NSMakeSize(400, 800), nil) else {
+          let svg = try? Data(contentsOf: url),
+          let pattern = themeVectorPixels(svg, NSMakeSize(400, 800)) else {
         return nil
     }
     let image = isDark ? LoomImage(generateDarkPatternMask(pattern, intensity: 0.5)) : LoomImage(pattern, size: NSMakeSize(400, 800))
@@ -288,13 +287,13 @@ open class TelegramPresentationTheme : PresentationTheme {
         backgroundColor: PlatformColor.black.withAlphaComponent(0.05)
     )
 
-    open var chatReadMarkServiceOverlayBubble1: CGImage { _chatReadMarkServiceOverlayBubble1 }
-    open var chatReadMarkServiceOverlayBubble2: CGImage { _chatReadMarkServiceOverlayBubble2 }
-    open var chatChannelViewsOverlayServiceBubble: CGImage { _chatChannelViewsOverlayServiceBubble }
-    open var chatDiceStakeOverlayServiceBubble: CGImage { _chatDiceStakeOverlayServiceBubble }
-    open var chat_comments_overlay: CGImage { _chat_comments_overlay }
-    open var chat_toggle_selected: CGImage { _chat_toggle_selected }
-    open var chat_toggle_unselected: CGImage { _chat_toggle_unselected }
+    open var chatReadMarkServiceOverlayBubble1: LoomPixelImage { _chatReadMarkServiceOverlayBubble1 }
+    open var chatReadMarkServiceOverlayBubble2: LoomPixelImage { _chatReadMarkServiceOverlayBubble2 }
+    open var chatChannelViewsOverlayServiceBubble: LoomPixelImage { _chatChannelViewsOverlayServiceBubble }
+    open var chatDiceStakeOverlayServiceBubble: LoomPixelImage { _chatDiceStakeOverlayServiceBubble }
+    open var chat_comments_overlay: LoomPixelImage { _chat_comments_overlay }
+    open var chat_toggle_selected: LoomPixelImage { _chat_toggle_selected }
+    open var chat_toggle_unselected: LoomPixelImage { _chat_toggle_unselected }
 
     open var blurServiceColor: PlatformColor {
         return PlatformColor.black.withAlphaComponent(colors.isDark ? 0.5 : 0.25)
@@ -647,7 +646,7 @@ private final class ThemeObservers {
 public let themeSignal = Signal(ThemeObservers().subscribe)
 
 extension ColorPalette {
-    public var transparentBackground: CGColor {
+    public var transparentBackground: LoomColor {
         LoomImage(theme.icons[.transparentBackground], size: theme.icons[.transparentBackground].backingSize).pattern
     }
 }

@@ -1,9 +1,8 @@
-import LoomAppKit; import PlatformServices
-import PlatformMac
+import LoomSignalBridge; import PlatformServices
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import LoomUI
+import NewsRules
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -192,7 +191,7 @@ final class NewsReaderController {
             let rows = self.pages.indices.contains(scope) ? self.pages[scope].feed.rows : self.frontPage.feed.rows
             if rows.suppressesOpenAfterMenu { return true }
             if item.isExpanded, item.expandedLayout?.hasMore == true { item.open() }
-            else if let event = Platform.current.input.nativeEvent, let window = event.window as? Window, event.type == .leftMouseUp || event.type == .leftMouseDown,
+            else if let event = Platform.current.input.currentEvent, let window = event.hostWindow, event.kind == .mouseUp || event.kind == .mouseDown,
                     rows.openLink(atWindowPoint: event.locationInWindow, in: window) { return true }
             else { item.arguments.open(item.post) }
             return true

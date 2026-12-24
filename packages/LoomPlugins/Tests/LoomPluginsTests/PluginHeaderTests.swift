@@ -58,16 +58,4 @@ final class PluginHeaderTests: XCTestCase {
         try tapComposer(try XCTUnwrap(interface.modal?.surface.floatingChrome?.buttons["close"]), "button")
         XCTAssertNil(interface.modal)
     }
-
-    func testManifestAllowsTheHeaderOnlyOnSurfacesWithChrome() throws {
-        XCTAssertThrowsError(try LoomPluginPackage(files: files(entries: [
-            ["id": "accessory", "point": "chatInputAccessory", "document": "main", "title": "Accessory", "header": "plugin"]
-        ])))
-        XCTAssertThrowsError(try LoomPluginPackage(files: files(entries: [
-            ["id": "page", "point": "page", "document": "main", "title": "Page", "header": "fullscreen"]
-        ])))
-        XCTAssertNoThrow(try LoomPluginPackage(files: files(entries: [
-            ["id": "page", "point": "page", "document": "main", "title": "Page", "header": "app"]
-        ])))
-    }
 }

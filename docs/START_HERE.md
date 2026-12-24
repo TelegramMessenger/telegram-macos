@@ -68,7 +68,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 
 ### What is still legacy
 
-- **Hosted native views.** Loom places native views over its layers where it needs AppKit: `LoomInputControl` with `TGModernGrowingTextView` for `TextField`, players, maps, Lottie, and `Media("<prefix>:…")` elements whose view or layer comes from a host factory.
+- **Hosted native views.** Loom places native views over its layers where it needs AppKit: `LoomInputControl` with the Swift text editor (`LoomPlainInputField`) or a secure field for `TextField`, players, maps, Lottie, and `Media("<prefix>:…")` elements whose view or layer comes from a host factory.
 - **Chat history and profile items.** History and profile rows are `HostedRowItem` models in `HostedRows`, which measure and prepare layout. Loom draws every chat row (section 2); profile rows can still use a `HostedRowView`.
 - **Navigation chrome.** InputDataUI binds tab lifecycle and readiness to `LoomSections` through `ui.section-lifecycle`. LoomNative hosts pages with `LoomScreenHost` and `LoomNavigationHost`. Loom's `LoomNavigation` drives transitions and swipe back. The `navigation.bar` document renders `NavigationBarSurface` and `NavigationBarContent` from the page's data and actions.
 - **Modals and popovers.** Use [registered screens](#5-creating-a-new-screen). InputDataUI supplies `modal.chrome.loom` for modal headers and footers. `LoomPopovers` anchors popovers.

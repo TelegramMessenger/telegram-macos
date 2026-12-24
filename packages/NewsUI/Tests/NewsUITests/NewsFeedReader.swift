@@ -32,6 +32,7 @@ final class NewsFeedReader {
     let list: NewsFeedList
     let scroll: Element
     private let wheelPoint: CGPoint?
+    private var clock = CACurrentMediaTime()
 
     init(rows: [NewsFixtureRow], swipeArea: Bool, height: CGFloat = 755) throws {
         NewsTestTheme.install()
@@ -76,13 +77,12 @@ final class NewsFeedReader {
         scroll = try XCTUnwrap(view.scrollElement(id: "feed0"))
         let rect = view.rect(of: scroll)
         wheelPoint = swipeArea ? CGPoint(x: rect.midX, y: rect.midY) : nil
+        view.setGlideReplayClock { [unowned self] in clock }
     }
 
     deinit { window.close() }
 
-    var glides: Bool {
-        view.scrollContentLayers(of: scroll).first?.animation(forKey: LoomView.glideAnimationKey) != nil
-    }
+    var glides: Bool { view.scrollContentLayers(of: scroll).first?.animation(forKey: LoomView.glideAnimationKey) != nil }
 
     var shown: CGFloat {
         guard let content = view.scrollContentLayers(of: scroll).first else { return scroll.scrollOffset.y }
@@ -111,25 +111,23 @@ final class NewsFeedReader {
     func frame() {
         let deadline = Date(timeIntervalSinceNow: 1.0 / 120)
         while Date() < deadline { _ = RunLoop.current.run(mode: .default, before: deadline) }
+        clock += 1.0 / 120
         view.stepGlideReplay(1.0 / 120)
     }
 
-    func frames(_ count: Int) {
-        for _ in 0 ..< count { frame() }
-    }
+    func frames(_ count: Int) { for _ in 0 ..< count { frame() } }
 
     func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        let time = CACurrentMediaTime()
-        event.timestamp = CGEventTimestamp(time * 1e9)
+        event.timestamp = CGEventTimestamp(clock * 1e9)
         var converted = try XCTUnwrap(NSEvent(cgEvent: event))
-        if abs(converted.timestamp - time) > 0.001 {
+        if abs(converted.timestamp - clock) > 0.001 {
             var info = mach_timebase_info()
             mach_timebase_info(&info)
-            event.timestamp = CGEventTimestamp(time * 1e9 * Double(info.denom) / Double(info.numer))
+            event.timestamp = CGEventTimestamp(clock * 1e9 * Double(info.denom) / Double(info.numer))
             converted = try XCTUnwrap(NSEvent(cgEvent: event))
         }
         if let wheelPoint {

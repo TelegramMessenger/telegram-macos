@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 import FoundationUtils
 import TelegramTheme
-import TelegramUtils
+import TelegramUtils; import PlatformServices
 
 public enum TransferUniqueGiftHeader {
     public enum TransferType: Equatable {

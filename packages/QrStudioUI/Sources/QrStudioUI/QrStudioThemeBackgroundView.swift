@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import LoomCore
 import LoomUI; import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
@@ -19,7 +19,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     private let gradientLayer = LoomEffects.gradientLayer(scale: System.backingScale)
     private let previewLayer = SimpleLayer()
     private var tileLayers: [SimpleLayer] = []
-    private var gradientColors: [CGColor] = []
+    private var gradientColors: [LoomColor] = []
     private var gradientRotation: Int32?
 
     init(context: any AccountContextProtocol, theme: QrStudioTheme) {
@@ -107,16 +107,16 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         }
     }
 
-    private func gradientPreview(side: CGFloat) -> CGImage {
+    private func gradientPreview(side: CGFloat) -> LoomPixelImage {
         let fitted = self.size.fitted(CGSize(width: side, height: side))
         return LoomWallpaperGradient.preview(size: CGSize(width: max(1.0, floor(fitted.width)), height: max(1.0, floor(fitted.height))), colors: self.gradientColors)
     }
 
-    private var gradientEndpoints: [CGColor] {
+    private var gradientEndpoints: [LoomColor] {
         [self.gradientColors.last, self.gradientColors.first].compactMap { $0 }
     }
 
-    private func buildGradient(colors: [CGColor], rotation: Int32?) {
+    private func buildGradient(colors: [LoomColor], rotation: Int32?) {
         self.gradientColors = colors.map { $0.copy(alpha: 1.0) ?? $0 }
         self.gradientRotation = rotation
         if colors.count > 2 {
@@ -127,26 +127,24 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         (gradient.colors, gradient.locations) = (nil, nil)
         let cgColors = self.gradientEndpoints
         if let first = cgColors.first, let last = cgColors.last {
-            let space = CGColorSpaceCreateDeviceRGB()
+            let space = qrStudioSRGB
             let stopCount = 9
             if let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4,
                let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 {
-                var stops: [CGColor] = []
+                var stops: [LoomColor] = []
                 var locations: [NSNumber] = []
                 for index in 0 ..< stopCount {
                     let f = CGFloat(index) / CGFloat(stopCount - 1)
-                    var components = (0 ..< 4).map { from[$0] + (to[$0] - from[$0]) * f }
-                    if let color = CGColor(colorSpace: space, components: &components) {
-                        stops.append(color)
-                        locations.append(NSNumber(value: Double(f)))
-                    }
+                    stops.append(LoomColor.loomSRGB(
+                        red: from[0] + (to[0] - from[0]) * f,
+                        green: from[1] + (to[1] - from[1]) * f,
+                        blue: from[2] + (to[2] - from[2]) * f,
+                        alpha: from[3] + (to[3] - from[3]) * f
+                    ))
+                    locations.append(NSNumber(value: Double(f)))
                 }
-                if stops.count == stopCount {
-                    gradient.colors = stops
-                    gradient.locations = locations
-                } else {
-                    gradient.colors = [first, last]
-                }
+                gradient.colors = stops
+                gradient.locations = locations
             } else {
                 gradient.colors = [first, last]
             }
@@ -194,7 +192,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         if isFirst { self.rebuild() } else { qrStudioNoActions { self.layoutContent() } }
     }
 
-    func snapshotImage(scale: CGFloat) -> CGImage? {
+    func snapshotImage(scale: CGFloat) -> LoomPixelImage? {
         let size = self.size
         guard size.width > 0.0, size.height > 0.0, scale > 0.0 else { return nil }
         let width = max(1, Int(ceil(size.width * scale))), height = max(1, Int(ceil(size.height * scale)))

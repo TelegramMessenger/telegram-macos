@@ -463,7 +463,7 @@ struct ChatListSearchSources {
                 engine.searchUnreadBadges(views) |> map { unread in
                     var result: [Peer] = []
                     var online: [PeerId: Bool] = [:]
-                    let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+                    let timestamp = Int32(Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970)
                     for view in views {
                         guard let peer = peerViewMainPeer(view) else { continue }
                         var isActive = false

@@ -2,6 +2,7 @@ import AppKit
 import LoomAppKit; import Colors; import FoundationUtils
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 final class ComposerHostingTests: XCTestCase {
     func testTheLoomEditorOwnsFocusAndReleasesWithItsOwner() throws {

@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramTheme
-import LoomAppKit
 import PlatformServices
 
 struct StoryMenuPlan {
@@ -15,7 +14,7 @@ struct StoryMenuPlan {
 public enum StoryViewerLoomMenus {
     static let name = "stories.viewer.menu"
 
-    static func show(_ plan: StoryMenuPlan, event: PlatformInputEvent, for anchor: PlatformHost, topWindow: Window? = nil) {
+    static func show(_ plan: StoryMenuPlan, event: PlatformInputEvent, for anchor: PlatformHost, topWindow: PlatformWindow? = nil) {
         let presentation = darkAppearance.colors
         guard let window = anchor.hostWindow, event.hostWindow === window,
               let view = viewerLoomView(for: anchor), view.window === window,
@@ -72,7 +71,7 @@ public enum StoryViewerLoomMenus {
             LoomScreenController.owner(of: view)?.screenId == "stories.viewer"
         }
         if let nearest { return nearest }
-        guard let window = anchor.hostWindow as? Window else { return nil }
+        guard let window = anchor.hostWindow else { return nil }
         return LoomModals.controllers(in: window).reversed().compactMap { ($0 as? LoomScreenModal)?.screen }
             .first { $0.screenId == "stories.viewer" }?.loomView
     }

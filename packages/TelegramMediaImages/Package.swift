@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "TelegramMediaImages", targets: ["TelegramMediaImages"]),
     ],
     dependencies: portableOnly ? [] : [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -41,6 +43,8 @@ let package = Package(
             name: "TelegramMediaImagesTests",
             dependencies: [
                 "TelegramMediaImages",
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
             ]),

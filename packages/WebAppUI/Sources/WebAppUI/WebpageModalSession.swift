@@ -16,7 +16,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import Strings
 import BrowserFind
 import MiniAppSecurity
@@ -76,7 +76,7 @@ final class WebpageModalImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix("webpage:") || fallback?.handles(name) == true }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == "webpage:placeholder", let placeholderData {
             let task = ImageDecodeClient.shared.stickerThumbnail(placeholderData, size: CGSize(width: 50, height: 50), scale: scale) { update($0, false) }
             return LoomImageRequest(cancel: task.cancel)
@@ -249,7 +249,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private weak var controller: LoomScreenHost?
     private var downloadedFile: URL?
-    private weak var observedWindow: Window?
+    private weak var observedWindow: PageWindow?
     private lazy var scale = PlatformWindowWatch([.scale]) { [weak self] _ in if self?.isBackButton == true { self?.publishViewState() } }
     private var updateLoomState: ((Value) -> Void)?
     let backCaption = WebpageBackCaption()
@@ -284,14 +284,14 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         return elapsed >= 0 && elapsed <= 10
     }
 
-    private func makeCanPresent(botId: PeerId, window: Window) -> () -> Bool {
+    private func makeCanPresent(botId: PeerId, window: PageWindow) -> () -> Bool {
         { [weak self, weak window] in
             guard let self, let window else { return false }
             return self.acceptsLocationRequests && self.bot?.id == botId && self.window === window
         }
     }
 
-    private var window: Window? { browser?.window ?? controller?.window ?? observedWindow }
+    private var window: PageWindow? { browser?.window ?? controller?.window ?? observedWindow }
     private var analyticsContext: AnalyticsContext? { controller?.analyticsContext }
 
     private let services: BrowserPageData
@@ -389,7 +389,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case let .progress(progress):
             estimatedProgress = CGFloat(progress)
             publishViewState()
-        case let .window(window): handleWindowChange(previous: observedWindow, current: window as? Window)
+        case let .window(window): handleWindowChange(previous: observedWindow, current: window as? PageWindow)
         case .resized: updateSafeInsets()
         case let .newWindow(url):
             if bot != nil, url.absoluteString == "tg://resolve" { return }
@@ -463,7 +463,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private func handleWindowChange(previous: Window?, current: Window?) {
+    private func handleWindowChange(previous: PageWindow?, current: PageWindow?) {
         if let previous {
             previous.removeAllHandlers(for: self)
             appearanceDisposable.set(nil)
@@ -484,18 +484,18 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         if browser == nil {
             current.onToggleFullScreen = { [weak self] in self?.fullscreenChanged($0) }
         }
-        current.set(mouseHandler: { [weak self] _ in
+        current.set(.mouseDown, with: self, priority: .supreme) { [weak self] _ in
             guard let self else { return .rejected }
             self.clickCount += 1
             self.lastTouchTimestamp = ProcessInfo.processInfo.systemUptime
             delay(10, closure: { [weak self] in self?.clickCount = 0 })
             return .rejected
-        }, with: self, for: .mouseDown, priority: .supreme)
-        current.set(escape: { [weak self] _ -> KeyHandlerResult in
+        }
+        current.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             guard let self else { return .rejected }
             _ = (self.controller as? LoomScreenController)?.handle("escape", [.bool(self.isBackButton)])
             return .invoked
-        }, with: self, priority: .modal)
+        }
 
         focusWebView(in: current)
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] _ in
@@ -506,11 +506,11 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         publishViewState()
     }
 
-    private func focusWebView(in window: Window) {
-        window.set(responder: { [weak self] in self?.slot?.view }, with: self, priority: .modal)
+    private func focusWebView(in window: PageWindow) {
+        window.set(responder: { [weak self] in self?.slot?.view }, with: self, priority: .modal, ignoreKeys: [])
         DispatchQueue.main.async { [weak self, weak window] in
             guard let window, let view = self?.slot?.view, view.window === window, !window.isEditingText else { return }
-            _ = window.makeFirstResponder(view)
+            window.makeFirstResponder(view)
         }
     }
 
@@ -875,7 +875,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_verify_age":
             if let json, let passed = json["passed"] as? Bool, let age = json["age"] as? Double, bot?.addressName == context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "") {
                 let verified = passed && context.appConfiguration.getGeneralValue("verify_age_min", orElse: 18) <= Int32(age)
-                LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.window)
+                LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.hostWindow)
                 FastSettings.lastAgeVerification = Date().timeIntervalSince1970
                 guard verified else { break }
                 services.enableSensitive()
@@ -887,7 +887,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 _ = (services.button(botPeerId, requestId) |> deliverOnMainQueue).start(next: { [weak self] button in
                     guard let self else { return }
                     if case let .requestPeer(peerType, buttonId, maxQuantity) = button.action {
-                        AppActions.perform(.browserSelectPeerForWebView, context, (peerType, botPeerId, requestId, buttonId, maxQuantity, self.window ?? context.window, { [weak self] success in
+                        AppActions.perform(.browserSelectPeerForWebView, context, (peerType, botPeerId, requestId, buttonId, maxQuantity, self.window ?? context.hostWindow, { [weak self] success in
                             self?.sendEvent(name: success ? "requested_chat_sent" : "requested_chat_failed", payload: ["req_id": requestId])
                         }))
                     } else {
@@ -1068,7 +1068,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         guard acceptsLocationRequests, let botId = bot?.id, hasRecentUserTouch else { return }
         lastTouchTimestamp = nil
         AppActions.perform(.browserOpenPeerInfo, context, botId)
-        context.window.makeKeyAndOrderFront(nil)
+        (context.hostWindow as? PageWindow)?.makeKeyAndOrderFront(nil)
     }
 
     private func checkLocation() {
@@ -1096,7 +1096,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         })
     }
 
-    private func downloadFile(url: String, fileName: String, fileSize: String, bot: Peer, window: Window) {
+    private func downloadFile(url: String, fileName: String, fileSize: String, bot: Peer, window: PageWindow) {
         let name = fileName.lowercased()
         let (title, downloadKind): (String, String)
         if [".jpg", ".png", ".gif", ".tiff"].contains(where: name.hasSuffix) {
@@ -1159,7 +1159,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             cancelDownload()
             notice("blockedDownloads")
         case .ask:
-            confirmLockdownAction(for: window, title: L.webpage.modalControllerDownloadFileFromMiniAppTitle, information: L.webpage.modalControllerDownloadFileInfo(bot.displayTitle, fileName), action: L.webpage.modalControllerDownload, useLoomCaption: true) { confirmed in
+            presentLockdownActionConfirmation(for: window, title: L.webpage.modalControllerDownloadFileFromMiniAppTitle, information: L.webpage.modalControllerDownloadFileInfo(bot.displayTitle, fileName), action: L.webpage.modalControllerDownload) { confirmed in
                 if confirmed { performDownload() } else { cancelDownload() }
             }
         case .allow:
@@ -1303,7 +1303,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private func updateSize() { sendEvent(name: "viewport_changed", data: nil) }
 
-    private func showPopup(_ json: [String: Any], in window: Window) {
+    private func showPopup(_ json: [String: Any], in window: PageWindow) {
         var entries: [Value] = []
         for button in json["buttons"] as? [[String: Any]] ?? [] {
             let kind = (button["type"] as? String) ?? "default"

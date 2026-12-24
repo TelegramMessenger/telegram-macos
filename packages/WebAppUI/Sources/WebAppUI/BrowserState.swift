@@ -4,7 +4,7 @@ import Foundation
 import AppAnalytics
 import Strings
 import LockdownMode
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -104,7 +104,7 @@ public final class BrowserStateContext {
         }[context.account.id]!
     }
 
-    public static func focusedWindow(for context: any AccountContextProtocol) -> Window? {
+    public static func focusedWindow(for context: any AccountContextProtocol) -> PageWindow? {
         guard let holder = accountHolder.with({ $0[context.account.id] }), holder.context === context,
               let window = holder.browser?.window, window.isKeyWindow, window.isVisible else { return nil }
         return window
@@ -143,7 +143,7 @@ public final class BrowserStateContext {
             case .closeTab:
                 value.browser?.closeTab()
             case .forwardToWindow:
-                (event.hostWindow as? Window)?.sendEvent(event)
+                if let event = event as? LoomInputEvent { (event.eventWindow as? PageWindow)?.deliver(event) }
             }
             invoked = true
         }
@@ -311,7 +311,7 @@ public final class BrowserStateContext {
                 guard !cancelled.with({ $0 }), let self else { complete(false); return }
                 guard LockdownMode.effectiveRule(for: tab.lockdownCategory, scope: scope) != .never else {
                     let information = tab.lockdownCategory == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
-                    LoomAppUI.toast(information, for: self.browser?.window ?? context.window)
+                    LoomAppUI.toast(information, for: self.browser?.window ?? context.hostWindow)
                     complete(false)
                     return
                 }
@@ -332,7 +332,7 @@ public final class BrowserStateContext {
         let verifyAgeBot = context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "")
         let category = tab.lockdownCategory
         if LockdownMode.effectiveRule(for: category, scope: scope) != .allow {
-            let window = (browser?.markAsDeinit == false ? browser?.window : nil) ?? context.window
+            let window = (browser?.markAsDeinit == false ? browser?.window : nil) ?? context.hostWindow
             let title = category == .miniApps ? L.lockdown.confirmOpenMiniAppTitle : L.inApp.linksOpenLinkTitle
             let blocked = category == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
             presented = true
@@ -343,7 +343,7 @@ public final class BrowserStateContext {
             let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BotPrivacyPolicyUrl(id: peer.id)) |> take(1) |> deliverOnMainQueue
             policyDisposable.set(origin.preserving(signal).start(next: { [weak self] privacyUrl in
                 guard !cancelled.with({ $0 }), let self else { return }
-                let window = self.browser?.markAsDeinit == false ? self.browser?.window : context.window
+                let window = self.browser?.markAsDeinit == false ? self.browser?.window : context.hostWindow
                 guard let window else { return }
                 let data = ModalAlertData(title: nil, info: L.webApp.firstOpenTerms(privacyUrl ?? L.botInfo.launchInfoPrivacyUrl), description: nil, ok: L.bot.launchApp, options: [], mode: .confirm(text: L.modal.cancel, isThird: false), header: BrowserStateContext.termsHeader(context: context, peer: peer, onInfo: {
                     guard !cancelled.with({ $0 }) else { return }

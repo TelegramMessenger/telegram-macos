@@ -56,12 +56,23 @@ final class InstantPageFormulaMedia: EngineCustomMedia {
     }
 
     func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment? {
-        guard let converted = textColor.cgColor.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil), let components = converted.components, components.count == 4 else { return nil }
-        let color = DocumentFormulaColor(red: Double(components[0]), green: Double(components[1]), blue: Double(components[2]), alpha: Double(components[3]))
+        guard let color = DocumentFormulaColor(textColor) else { return nil }
         guard let value = raster?.presentation(fontSize: Double(fontSize), color: color), let pixels = value.image.makeImage() else { return nil }
         let size = CGSize(width: value.width, height: value.height)
         let image = LoomImage(pixels, size: size)
         let rendered = InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: CGFloat(value.ascent), descent: CGFloat(value.descent))
         return InstantPageMathAttachment(rendered: rendered)
+    }
+}
+
+private extension DocumentFormulaColor {
+    init?(_ color: PlatformColor) {
+        #if canImport(CoreGraphics)
+        guard let converted = color.cgColor.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil), let components = converted.components, components.count == 4 else { return nil }
+        self.init(red: Double(components[0]), green: Double(components[1]), blue: Double(components[2]), alpha: Double(components[3]))
+        #else
+        let color = color.sRGB
+        self.init(red: Double(color.redComponent), green: Double(color.greenComponent), blue: Double(color.blueComponent), alpha: Double(color.alpha))
+        #endif
     }
 }

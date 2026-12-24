@@ -25,6 +25,8 @@ package struct QrStudioTilt {
 }
 
 package struct QrStudioDrag {
+    private static let restingTime = 0.1
+
     private var last: (dx: Double, dy: Double, time: Double)?
     private var velocity = CGSize(width: 0.0, height: 0.0)
 
@@ -32,7 +34,8 @@ package struct QrStudioDrag {
 
     package mutating func move(dx: Double, dy: Double, ended: Bool, at time: Double, pan: QrStudioPan) {
         if let last = self.last {
-            if time > last.time {
+            let isReleasedInPlace = ended && dx == last.dx && dy == last.dy && time - last.time < Self.restingTime
+            if time > last.time, !isReleasedInPlace {
                 self.velocity = CGSize(width: (dx - last.dx) / (time - last.time), height: (dy - last.dy) / (time - last.time))
             }
         } else {

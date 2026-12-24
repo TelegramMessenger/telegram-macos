@@ -154,6 +154,7 @@ final class MotionPlanScenarioTests: XCTestCase {
         PlanScenario(name: "an edit in a non-animated update stays still", previous: base, next: [incoming(100, height: 90, content: 1)] + Array(base[1...]), animatesChanges: false, slides: false),
         PlanScenario(name: "a delete in a non-animated update stays still", previous: base, next: base.filter { $0.id != 98 }, animatesChanges: false, slides: false),
         PlanScenario(name: "an arrival in a non-animated reload still slides in", previous: base, next: [incoming(101)] + base, visibleAfter: [101, 100, 99], animatesChanges: false, slides: true, enter: [101: .slide(40)]),
+        PlanScenario(name: "a message slides in without using the unread separator's height", previous: base, next: [incoming(101), separator(-5)] + base, visibleAfter: [101, -5, 100], slides: true, enter: [101: .slide(40), -5: .fade]),
         PlanScenario(name: "a reply jump keeps rows still and counts the arrival", previous: base, next: [incoming(101)] + base, visibleAfter: [50, 49], suppression: .navigation, slides: false, hidden: [101]),
         PlanScenario(name: "opening keeps rows still", previous: base, next: [incoming(101)] + base, visibleAfter: [101, 100], suppression: .opening, slides: false),
         PlanScenario(name: "a hidden window keeps rows still", previous: base, next: [incoming(101)] + base, visibleAfter: [101, 100], suppression: .hidden, slides: false),

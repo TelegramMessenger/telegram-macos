@@ -2712,6 +2712,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 260, title: \"report.pdf\", status: \"2.1 MB of 10 MB\", progress: 0.2, downloading: true"
     },
+    "WalletDiamond": {
+      "family": "wallet", "version": 1, "protected": true,
+      "summary": "The interactive TON diamond over the page background, full width at the given height; it spins on drags and taps by itself.",
+      "parameters": ["height", "id = \"\""],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "height: 120"
+    },
     "TransactionAvatar": {
       "family": "wallet", "version": 1, "protected": true,
       "summary": "The 40-point picture of a wallet transaction: a peer or app image, or a direction mark (incoming, outgoing, exchange, key change, card or Walt top-up) on its gradient; pending cuts a notch for the pending badge.",
@@ -6451,7 +6458,7 @@
     },
     "StarsScene": {
       "family": "stars", "version": 1, "protected": true,
-      "summary": "The star and particles for a balance, gift, premium gift, promotion or receipt. The document controls when the star appears.",
+      "summary": "The star and particles for a balance, gift, premium gift, promotion or receipt, or the interactive TON diamond for a TON balance (role tonBalance). The document controls when the star appears.",
       "parameters": ["role", "shown = false", "id = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "role: \"balance\", shown: true"

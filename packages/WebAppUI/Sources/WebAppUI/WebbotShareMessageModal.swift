@@ -1,3 +1,4 @@
+import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
@@ -8,15 +9,14 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
 
 final class WebbotShareMessage: LoomScreenLibrary {
     private let context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?
-    private weak var window: Window?
+    private weak var window: PlatformWindow?
     private let action = PreparedSharePreviewAction()
     private weak var child: LoomScreenModal?
 
-    init(context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, window: Window, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?) {
+    init(context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, window: PlatformWindow, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?) {
         (self.context, self.bot, self.message, self.window, self.journey) = (context, bot, message, window, journey)
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).restricting(peerId: bot.id).restricting(peerId: message.botId)
     }
@@ -41,7 +41,7 @@ final class WebbotShareMessage: LoomScreenLibrary {
         screen.onClose = { [weak screen] in _ = screen?.handle("close") }
     }
 
-    private func open(window: Window, completion: @escaping (Bool) -> Void) {
+    private func open(window: PlatformWindow, completion: @escaping (Bool) -> Void) {
         guard let attempt = action.begin() else { return }
         journey?.pickerOpened()
         let source = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).restricting(peerId: message.botId)

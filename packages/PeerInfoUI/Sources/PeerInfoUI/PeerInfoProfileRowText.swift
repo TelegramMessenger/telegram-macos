@@ -1,6 +1,5 @@
 import InputDataUI; import ChatCore; import PlatformServices
 import Foundation
-import LoomAppKit
 import InputView
 import TelegramCore
 import TelegramContext
@@ -93,7 +92,7 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
     var shaped: LoomCoreTextBackend.Label { content.shaped }
     var spokenText: String { content.spokenText }
 
-    func copyCode(_ index: Int, interactions: TextViewInteractions, in window: Window) {
+    func copyCode(_ index: Int, interactions: TextViewInteractions, in window: PlatformWindow) {
         guard codeHeaders.indices.contains(index) else { return }
         (interactions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(codeHeaders[index].text)
         LoomAppUI.toast(L.share.linkCopied, for: window)

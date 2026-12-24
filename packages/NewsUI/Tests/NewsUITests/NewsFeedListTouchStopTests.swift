@@ -8,9 +8,8 @@ final class NewsFeedListTouchStopTests: XCTestCase {
         try reader.flingWithSystemMomentum(momentumFrames: 30)
         try reader.wheel(0, momentum: 3)
         try reader.wheel(0, phase: 128)
-        let model = reader.scroll.scrollOffset.y
-        let shown = reader.shown
-        let reading = try XCTUnwrap(reader.readingRow())
+        reader.frame()
+        let reading = try XCTUnwrap(reader.readingRow()), model = reader.scroll.scrollOffset.y, shown = reader.shown
         reader.frames(12)
         try reader.wheel(0, phase: 8)
         reader.frames(60)

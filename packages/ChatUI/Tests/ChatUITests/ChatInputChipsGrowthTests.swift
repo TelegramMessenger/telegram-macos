@@ -11,27 +11,26 @@ import LoomAppKit; import FoundationUtils; import Colors
 @testable import ChatInputPanel
 
 final class ChatInputChipsGrowthTests: XCTestCase {
-    private struct Rig { let window: NSWindow; let root: NSView; let host: ChatInputDocumentHost; let part: ChatInputPartScreen }
+    private struct Rig { let window: NSWindow; let host: ChatInputDocumentHost; let part: ChatInputPartScreen }
     private struct Drawn: Equatable { let attach: CGPoint; let icon: CGPoint; let chip: CGPoint }
 
     private func makeRig() throws -> Rig {
         UITestBootstrap.install()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.borderless], backing: .buffered, defer: false); window.isReleasedWhenClosed = false
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 600)); content.wantsLayer = true; window.contentView = content
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 100)); root.wantsLayer = true; content.addSubview(root)
         let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let host = try XCTUnwrap(ChatInputDocumentHost(environment: env, frame: root.bounds, textView: InputEditingSession(size: .zero))); root.addSubview(host.view)
+        let host = try ChatInputDocumentHost.inScene(env, size: content.bounds.size, frame: NSRect(x: 0, y: 500, width: 600, height: 100)); content.addSubview(host.view)
         window.orderFrontRegardless()
         let chips = [ChatCustomInputChip(id: "model", title: "GPT 6.2 Sol"), ChatCustomInputChip(id: "effort", title: "Medium")]
         let part = try XCTUnwrap(ChatInputPartScreen.chips(environment: env, size: NSMakeSize(200, ChatInputChipsView.height), items: { chips }))
         part.attach(to: host, role: "chips")
-        return Rig(window: window, root: root, host: host, part: part)
+        return Rig(window: window, host: host, part: part)
     }
 
     private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, transition: ContainedViewLayoutTransition) {
         let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0)
-        if resize { rig.root.setFrameSize(NSSize(width: width, height: contentHeight + 12)); rig.host.placeComposer(frame: rig.root.bounds, transition: .immediate) }
-        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.root.bounds.height), "attach": 40, "send": 32, "actions": 0, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
+        if resize { rig.host.composerFrame = NSRect(x: 0, y: 588 - contentHeight, width: width, height: contentHeight + 12) }
+        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "send": 32, "actions": 0, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
         rig.host.place(transition: transition)
     }
 

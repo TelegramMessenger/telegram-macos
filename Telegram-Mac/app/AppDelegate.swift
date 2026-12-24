@@ -1,29 +1,19 @@
-import TelegramCoreBackend
 import ImageDecodeXPC
-import Cocoa
-import LoomUI
-import LoomCore
 import FFMpegBinding
 import SwiftSignalKit
 import Postbox
 import HiddenChats
 import TelegramCore
-import ObjcUtils
-import LoomAppKit
+import Foundation
+import LoomAppKit; import PlatformMac
 import AppAnalytics
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
-import CoreServices
 import OpenSSLEncryption
 import BuildConfig
-import Localization
 import ApiCredentials
-import InputTextView
-import FoundationUtils
-import InAppSettings
 import ThemeSettings
-import Metal
 import MetalEngine
 import SceneEffects
 import TelegramMedia
@@ -31,7 +21,6 @@ import PasscodeCore
 import FeatureScreensUI
 import GalleryUI
 import ChatUI
-import StoriesUI
 import ChatListUI
 import WalletContext
 import InputDataUI
@@ -45,33 +34,15 @@ import TelegramCallsCore
 import TelegramLinks
 import TelegramTheme
 import TelegramUtils
-import WebAppUI; import TGModernGrowingTextView
+import WebAppUI
 import SettingsUI
 import TelegramContext
 
 private(set) var appDelegate: AppDelegate?
 
-private struct AutologinToken {
-    let token: String
-    let domains: [String]
-
-    func applyTo(_ link: String, isTestServer: Bool) -> String? {
-        guard var urlComps = URLComponents(string: link), let scheme = urlComps.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = urlComps.host?.lowercased(), domains.contains(where: { $0.lowercased() == host }),
-              urlComps.user == nil, urlComps.password == nil else {
-            return nil
-        }
-        urlComps.scheme = "https"
-        var queryItems = [URLQueryItem(name: "autologin_token", value: self.token)]
-        if isTestServer {
-            queryItems.append(URLQueryItem(name: "_test", value: "1"))
-        }
-        urlComps.queryItems = (urlComps.queryItems ?? []) + queryItems
-        guard let result = urlComps.url, result.scheme == "https" else {
-            return nil
-        }
-        return result.absoluteString
-    }
+var mainWindow: Window {
+    guard let window = NSApp.keyWindow as? Window ?? NSApp.mainWindow as? Window ?? appDelegate?.window else { fatalError("window not found") }
+    return window
 }
 
 final class SharedApplicationContext {
@@ -148,7 +119,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private var animateSignIn = false
     private var pendingURL: String?
     private var pendingSpotlight: SpotlightIdentifier?
-    private lazy var services = ApplicationServices(self)
+    private lazy var services = ApplicationServices(self, setInterfaceScale: LoomWindowScale.shared.setPercent)
     private let accountSubscriptions = DisposableSet()
     private var analyticsLaunchReported = false
     private var analyticsLaunchStart: TimeInterval = 0
@@ -263,14 +234,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         uiLocalizationFunc = { key in
             return _NSLocalizedString(key)
         }
-        DateUtils.setDateLocalizationFunc ({ key -> String in
-            return _NSLocalizedString(key!)
-        })
-        setInputLocalizationFunc { (key) -> String in
-            return _NSLocalizedString(key)
-        }
+        DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         FFMpegGlobals.initializeGlobals()
-        mw = window
         telegramUIDeclareEncodables()
         Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         #if DEBUG
@@ -457,8 +422,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 LaunchTimeline.mark("coldStart.accountManagerOpened")
                 #endif
                 ApplicationServices.protectCaches(accountManager.mediaBox, rootPath: rootPath)
-                DispatchQueue.main.async {
-                }
                 return .ok
             }
             let coldStart = ColdStartLaunchFlow(encryption: appEncryption, openAccountsMetadata: openAccountManager, launch: { unlocked in
@@ -889,7 +852,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private func observePresence(_ application: SharedApplicationContext, window: Window) {
         let sharedContext = application.sharedContext
         let notifications = application.notificationManager
-        services.observeSystemAppearance(sharedContext, window: window)
+        services.observeSystemAppearance(sharedContext)
+        (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { [weak services] in services?.appearanceChanged() }
         window.contentView?.wantsLayer = true
         sharedContext.updateStatusBarLock(notifications.isLocked)
         notifications.didUpdateLocked = { [weak self, weak sharedContext] value in
@@ -958,6 +922,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let previous = currentApplicationContext {
             LocalAgentActionService.shared.stop()
             currentContext = nil
+            if changed, let chat = ChatController.binding(previous.context.bindings.rootNavigation().controller), chat.chatInteraction.hasUnsavedDraft { chat.windowKeyChanged(false) }
             previous.rootView.removeFromSuperview()
         }
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
@@ -1338,7 +1303,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     return context.autologinToken
                 }, inject: { link, token in
                     guard let domains = context.appConfiguration.data?["autologin_domains"] as? [String] else { return nil }
-                    return AutologinToken(token: token, domains: domains).applyTo(link, isTestServer: currentApplicationContext?.context.account.testingEnvironment ?? false)
+                    return autologinLink(link, token: token, domains: domains, isTestServer: currentApplicationContext?.context.account.testingEnvironment ?? false)
                 })
             }
         }
@@ -1492,10 +1457,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if let context = self.currentApplicationContext?.context {
-            let navigation = context.bindings.rootNavigation()
-            ChatController.binding(navigation.controller)?.chatInteraction.saveState(sync: true)
+        let main = currentApplicationContext?.context, deadline = DispatchTime.now() + 2
+        let save: (AccountContext) -> Void = { context in
+            guard let chat = ChatController.binding(context.bindings.rootNavigation().controller)?.chatInteraction, context === main || chat.hasUnsavedDraft else { return }
+            chat.saveState(until: deadline)
         }
+        enumerateAccountContexts(save)
+        supportAccountContextValue?.enumerateExternalChatContext(save)
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater

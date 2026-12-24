@@ -20,7 +20,7 @@ public enum PeerModerationTagRankType {
 
 public struct PeerModerationHooks {
     public var makeTagPreviewItem: (CGFloat, any AccountContextProtocol, Peer, String, PeerModerationTagRankType, String, TelegramPresentationTheme, @escaping () -> NSRect) -> HostedRowItem = { width, _, _, _, _, _, _, _ in
-        HostedRowItem(NSSize(width: width + 40, height: 0), stableId: arc4random())
+        HostedRowItem(NSSize(width: width + 40, height: 0), stableId: UInt32.random(in: .min ... .max))
     }
     public var selectAddMembers: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
     public var selectSearchChannelMember: (any AccountContextProtocol, PeerId, PeerChannelMemberCategoriesContextsManager, String, @escaping (Peer, @escaping () -> Void, RenderedChannelParticipant?) -> Signal<[ContextMenuItem], NoError>) -> Signal<PeerId?, NoError> = { _, _, _, _, _ in .complete() }
@@ -53,7 +53,7 @@ public enum PeerModerationLoomScreens {
                 canDemote = false
             }
             if !canDemote {
-                LoomAppUI.info(L.channel.blacklistDemoteAdminError, for: context.window)
+                LoomAppUI.info(L.channel.blacklistDemoteAdminError, for: context.hostWindow)
                 return .single(false)
             }
         }

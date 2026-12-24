@@ -2,6 +2,7 @@ import XCTest
 import AppAnalytics
 import ChatModeTypes
 import Postbox
+import PlatformServices
 import LoomAppKit; import Colors
 import TelegramContext
 import TelegramCore
@@ -17,9 +18,9 @@ final class GalleryAppActionsTests: XCTestCase {
         }
         check(AppAction<(String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Void>.galleryOpenAdUrl, "gallery.openAdUrl", returning: ())
         check(AppAction<(PeerId, Bool, MessageId?, ChatInitialAction?), Void>.galleryOpenInfo, "gallery.openInfo", returning: ())
-        check(AppAction<(Message, [Message]?, Window, AnalyticsContext), Void>.galleryShowShare, "gallery.showShare", returning: ())
-        check(AppAction<Window, Void>.galleryShowAdAbout, "gallery.showAdAbout", returning: ())
-        check(AppAction<(String?, String, String, Window), Void>.galleryShowTranslate, "gallery.showTranslate", returning: ())
+        check(AppAction<(Message, [Message]?, PlatformWindow, AnalyticsContext), Void>.galleryShowShare, "gallery.showShare", returning: ())
+        check(AppAction<PlatformWindow, Void>.galleryShowAdAbout, "gallery.showAdAbout", returning: ())
+        check(AppAction<(String?, String, String, PlatformWindow), Void>.galleryShowTranslate, "gallery.showTranslate", returning: ())
         check(AppAction<Message, Bool>.galleryCanSendHere, "gallery.canSendHere", returning: false)
         check(AppAction<String, Void>.gallerySendHere, "gallery.sendHere", returning: ())
         check(AppAction<PeerId, Void>.galleryOpenSharedMedia, "gallery.openSharedMedia", returning: ())

@@ -1,6 +1,5 @@
-import Cocoa
+import Foundation
 import AppAnalytics
-import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -21,6 +20,7 @@ import TelegramHelpers
 import InputDataUI
 import InputView
 import InputTextView
+import LoomCore
 import LoomUI
 import MediaRecorder
 import StarsUI
@@ -241,7 +241,7 @@ private final class StoryChatSessionAdapter: StoryChatSession {
 
     func attachPhotoOrVideo(_ type: StoryAttachMediaType?) { onAttachPhotoOrVideo?(type) }
 
-    func processPasteboard(_ pasteboard: PlatformPasteboard, window: Window) -> Bool {
+    func processPasteboard(_ pasteboard: PlatformPasteboard, window: PlatformWindow) -> Bool {
         InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
     }
 
@@ -266,7 +266,7 @@ private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
     let emojiController: LoomScreenHost?
     let emojiPanel = EmojiesPanel()
 
-    init(context: AccountContext, size: NSSize, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
+    init(context: AccountContext, size: CGSize, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
         self.entertainmentController = EntertainmentPanel.screen(context: context, mode: .stories, size: size, presentation: presentation)
         self.emojiController = LoomScreens.controller("entertainment.emojies", context: context, state: ["glassSurface": .bool(true)], native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
         self.entertainmentController.analyticsContext = analyticsContext
@@ -342,7 +342,7 @@ func installStoriesUIHooks() {
         return reverseGeocodeLocation(latitude: latitude, longitude: longitude) |> map { ($0?.city, $0?.street) }
     }
     hooks.makeStorySearchMap = { coordinate, presentation in
-        makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance.nsAppearance)
+        makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance)
     }
     hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
     hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
@@ -391,7 +391,7 @@ func installStoriesUIHooks() {
     }
     hooks.makeStorySendAsView = { session in
         guard let interaction = session.underlyingObject as? ChatInteraction,
-              let model = ChatInputSendAsModel(chatInteraction: interaction, standaloneSize: NSSize(width: 40, height: 40)) else { return nil }
+              let model = ChatInputSendAsModel(chatInteraction: interaction, standaloneSize: CGSize(width: 40, height: 40)) else { return nil }
         model.setVisible(true, animated: false)
         guard let view = model.screen.view as? LoomView else { return nil }
         return (view, { peers, peerId, session, animated, photoSize in
@@ -406,8 +406,8 @@ func installStoriesUIHooks() {
     hooks.pasteboardRichText = InputPasteboardParser.richText
     hooks.makeStoryReactionsList = { context, available, maxCount, allowToAll, presentation, add, reveal in
         let width = ContextAddReactionsListView.width(for: available.count, maxCount: maxCount, allowToAll: allowToAll)
-        let rect = NSMakeRect(0, 0, width + 20 + (allowToAll ? 0 : 20), 40 + 20)
-        let panel = MenuPanelWindow(popup: rect)
+        let rect = CGRect(x: 0, y: 0, width: width + 20 + (allowToAll ? 0 : 20), height: 40 + 20)
+        let panel = popupPanel(rect)
         let revealHandler: ((StickerFrameSource) -> Void)? = reveal.map { reveal in { source in reveal(source.view) } }
         let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
             add(value, fromRect)

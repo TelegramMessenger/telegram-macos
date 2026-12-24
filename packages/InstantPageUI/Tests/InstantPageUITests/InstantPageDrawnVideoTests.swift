@@ -1,6 +1,6 @@
 import Cocoa
 import XCTest
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import LoomUI; import PlatformServices; import FoundationUtils; import Colors
 import ColorPalette
 import InAppSettings
 import LoomCore

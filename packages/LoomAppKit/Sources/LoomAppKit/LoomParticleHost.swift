@@ -1,6 +1,7 @@
 import AppKit
 import LoomCore
 import LoomUI
+import PlatformServices
 
 public final class LoomParticleHost: LoomHostedLayer {
     private let surface = SimpleLayer()
@@ -20,8 +21,8 @@ public final class LoomParticleHost: LoomHostedLayer {
         onLayout(size)
     }
 
-    public func overlay(in window: Window) -> CGSize? {
-        guard let view = window.contentView, view.bounds.width >= 1, view.bounds.height >= 1 else { return nil }
+    public func overlay(in window: PlatformWindow) -> CGSize? {
+        guard let view = (window as? Window)?.contentView, view.bounds.width >= 1, view.bounds.height >= 1 else { return nil }
         view.wantsLayer = true
         guard let parent = view.layer else { return nil }
         surface.frame = view.bounds
@@ -36,7 +37,7 @@ public final class LoomParticleHost: LoomHostedLayer {
         return view.bounds.size
     }
 
-    public func add(size: CGSize, position: CGPoint, color: CGColor? = nil, mask: CGImage? = nil, content: LoomSizedLayer.Content? = nil) {
+    public func add(size: CGSize, position: CGPoint, color: CGColor?, mask: CGImage?, content: LoomSizedLayer.Content?) {
         let sprite = SimpleLayer(frame: CGRect(origin: .zero, size: size))
         sprite.position = position
         sprite.backgroundColor = color
@@ -63,11 +64,11 @@ public final class LoomParticleHost: LoomHostedLayer {
         sprite.opacity = opacity
     }
 
-    public func play(firstStep: Double? = nil, advance: @escaping (LoomParticleHost, Double) -> Bool) {
+    public func play(firstStep: Double?, advance: @escaping (Double) -> Bool) {
         let tick: (Double) -> Void = { [weak self] duration in
             guard let self else { return }
             withoutLayerActions {
-                if advance(self, duration) {
+                if advance(duration) {
                     self.stop()
                     self.onFinish()
                 }

@@ -1,8 +1,8 @@
-import Cocoa
+import LoomUI
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 
 func generateThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> CGImage {
     return renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode) { TelegramThemeHooks.shared.image($0) }

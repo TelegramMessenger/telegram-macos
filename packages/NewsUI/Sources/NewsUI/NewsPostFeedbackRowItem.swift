@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import NewsRules
 
 struct NewsPostFeedbackPanelId: Hashable {
     let post: String

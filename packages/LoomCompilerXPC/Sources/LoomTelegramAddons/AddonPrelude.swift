@@ -11,7 +11,7 @@ public enum LoomAddonPrelude {
         "LoadingRow", "LoadingState", "EmptyState", "TextSeparator", "InputError", "ErrorLabel"
     ]
 
-    private static let dependencies = ["StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
+    private static let dependencies = ["PressRow", "StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
 
     public static let addonOnly = ["Composer"]
 

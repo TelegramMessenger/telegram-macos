@@ -43,7 +43,7 @@ public final class PreviewSenderAttachmentEdit {
     private var stage = Stage.editing
     private let isCurrent: () -> Bool
 
-    public init(isCurrent: @escaping () -> Bool) { self.isCurrent = isCurrent }
+    init(isCurrent: @escaping () -> Bool) { self.isCurrent = isCurrent }
 
     public var isActive: Bool { stage != .resolved && isCurrent() }
 

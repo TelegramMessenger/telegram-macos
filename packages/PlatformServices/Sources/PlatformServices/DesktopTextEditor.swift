@@ -225,11 +225,10 @@ public final class DesktopTextEditor: PlatformTextEditing {
 
     private func splice(_ range: NSRange, _ text: NSAttributedString) {
         guard Range(range, in: string) == nil else { return storage.replaceCharacters(in: range, with: text) }
-        let whole = (string as NSString).rangeOfComposedCharacterSequences(for: range)
-        let kept = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: NSRange(whole.location ..< range.location)))
-        kept.append(text)
-        kept.append(storage.attributedSubstring(from: NSRange(NSMaxRange(range) ..< NSMaxRange(whole))))
-        storage.replaceCharacters(in: whole, with: kept)
+        let changed = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: NSRange(0 ..< range.location)))
+        changed.append(text)
+        changed.append(storage.attributedSubstring(from: NSRange(NSMaxRange(range) ..< storage.length)))
+        storage.setAttributedString(changed)
     }
 
     private func inheritTyping() { typingAttributes = inherited(at: selection) }

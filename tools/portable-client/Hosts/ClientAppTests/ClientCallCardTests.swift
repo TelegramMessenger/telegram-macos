@@ -2,6 +2,7 @@
 import Foundation
 import LoomCompiler
 import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 import XCTest
@@ -44,14 +45,15 @@ final class ClientCallCardTests: XCTestCase {
         XCTAssertEqual(try number(call, "y") + number(call, "h") - number(call, "dy"), try number(text, "y") + number(text, "h") - number(text, "dy"))
     }
 
-    func testAPressSaysThatCallsAreUnavailable() throws {
+    func testAPressSaysThatCallsAreUnavailableWithoutTheEngine() throws {
+        try XCTSkipUnless(ClientCallEngines.versions.isEmpty)
         let sample = try SampleApp(self, opensSettings: false)
         sample.app.main?.open(SamplePeers.id(5))
         try sample.settle("card") { sample.shows("Canceled") }
         XCTAssertTrue(sample.shows("Outgoing Call"))
         try sample.tap("Canceled")
         try sample.settle("notice") { sample.dialog == "Unavailable" }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         sample.app.main?.open(SamplePeers.id(6))
         try sample.settle("ended group call") { sample.shows("Missed Group Call") }
         try sample.tap("Missed Group Call")
@@ -87,10 +89,10 @@ final class ClientCallCardTests: XCTestCase {
         let strings = try Environment(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized)
         let document = LoomDocumentEvaluator(id: "dates", document: try LoomCompiler.compile(source), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 0)
         func read(_ locale: Value) -> [String] { document.value("read", [locale], slot: "output")?.asList?.compactMap { $0.asString } ?? [] }
-        XCTAssertEqual(read(.null), read(.string(ClientLanguage.system.documents.identifier)))
+        XCTAssertEqual(read(.null), read(.string(SystemLanguage.current.documents.identifier)))
         XCTAssertEqual(read(.null).first, "14:21")
         for (language, date) in [("en-US", "3/5/2024"), ("de-DE", "5.3.2024"), ("ru-RU", "05.03.2024")] {
-            XCTAssertEqual(read(.string(ClientLanguage(preferred: [language]).documents.identifier)), ["14:21", date], language)
+            XCTAssertEqual(read(.string(SystemLanguage(preferred: [language]).documents.identifier)), ["14:21", date], language)
         }
     }
 

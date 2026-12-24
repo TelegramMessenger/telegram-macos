@@ -61,7 +61,7 @@ final class MediaDecodeHelperTests: XCTestCase {
     func testRealAudioDecodesTheWholeTrackThroughTheTransport() throws {
         let client = client()
         for name in ["artist-only", "artist-and-album-artist"] {
-            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a"), data = try Data(contentsOf: url)
+            let url = fixtureURL("packages/PlatformMac/Tests/PlatformMacTests/AudioFixtures/\(name).m4a"), data = try Data(contentsOf: url)
             let stream = try openStream(client, MediaInput(data), size: Int64(data.count), identity: name, audio: true)
             defer { stream.close() }
             var samples = 0, end = CMTime.zero
@@ -107,7 +107,7 @@ final class MediaDecodeHelperTests: XCTestCase {
     func testRealAudioMetadataTagsThroughTheTransport() throws {
         let client = client()
         for name in ["artist-only", "artist-and-album-artist"] {
-            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a")
+            let url = fixtureURL("packages/PlatformMac/Tests/PlatformMacTests/AudioFixtures/\(name).m4a")
             let reference = AVURLAsset(url: url)
             let metadata: MediaDecodeMetadata = try awaitValue { client.metadata(path: url.path, completion: $0) }.get()
             XCTAssertFalse(metadata.hasVideo)
@@ -168,7 +168,7 @@ final class MediaDecodeHelperTests: XCTestCase {
     }
 
     func testParkedStreamsHoldNoRequestAndCloseReturnsTheirPlaces() {
-        let core = MediaDecodeHelperCore()
+        let core = MediaDecodeHelperCore(residentBytes: { 0 })
         for _ in 0 ..< 3 {
             for id in 1 ... Int64(60) { XCTAssertEqual(core.perform(open(id, size: 1000), file: nil).reply.status, .waiting) }
             XCTAssertEqual(core.perform(open(61, size: 1000), file: nil).reply.status, .busy)

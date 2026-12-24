@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import Foundation
 import PlatformRasterMac
 import DocumentRecords
@@ -20,3 +21,4 @@ extension DocumentImagePreview {
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
+#endif

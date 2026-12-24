@@ -1,6 +1,6 @@
 import TelegramTheme
 import FoundationUtils
-import InputView
+import ChatInputText
 import TelegramUtils
 import Foundation
 import SwiftSignalKit
@@ -709,7 +709,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             }
 
             if file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource {
-                let image = TelegramVectorIcons.named(resource.name)?.precomposed((self.isSelected ? textColor : resource.color) as PlatformColor?, scale: scale)
+                let image = TelegramVectorIcons.named(resource.name)?.precomposed(((self.isSelected ? textColor : resource.color) as PlatformColor?)?.cgColor, scale: scale)
                 self.contents = image
 
                 contentsGravity = resource.resize || fitContents ? .resizeAspect : .center

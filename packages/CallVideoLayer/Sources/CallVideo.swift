@@ -9,12 +9,10 @@ open class CallVideo {
         public var mirrorDirection: CallVideoFrame.MirrorDirection
 
         public init(resolution: CGSize, rotationAngle: Float, followsDeviceOrientation: Bool, sourceId: Int, mirrorDirection: CallVideoFrame.MirrorDirection = []) {
-            self.resolution = resolution
-            self.rotationAngle = rotationAngle
-            self.followsDeviceOrientation = followsDeviceOrientation
-            self.sourceId = sourceId
-            self.mirrorDirection = mirrorDirection
+            (self.resolution, self.rotationAngle, self.followsDeviceOrientation, self.sourceId, self.mirrorDirection) = (resolution, rotationAngle, followsDeviceOrientation, sourceId, mirrorDirection)
         }
+
+        public static func == (lhs: VideoMetrics, rhs: VideoMetrics) -> Bool { CallWindowGeometry.same(lhs.resolution, rhs.resolution) && (lhs.rotationAngle, lhs.followsDeviceOrientation, lhs.sourceId) == (rhs.rotationAngle, rhs.followsDeviceOrientation, rhs.sourceId) && lhs.mirrorDirection == rhs.mirrorDirection }
 
         public var turns: Int { (Int((rotationAngle / (.pi / 2)).rounded()) + (mirrorDirection.contains(.vertical) ? 2 : 0)) % 4 }
 

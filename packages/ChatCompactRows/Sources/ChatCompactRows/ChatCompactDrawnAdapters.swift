@@ -1,3 +1,4 @@
+import LoomCore
 import TelegramMedia; import PlatformServices
 import ChatCore
 import ChatDrawnRows
@@ -82,7 +83,7 @@ public extension ChatLoomDrawnCard {
 extension ChatCompactAttachmentParameters: ChatDrawnAttachmentParameters {
     public var drawnVoiceTranscription: ChatMediaVoiceLayoutParameters.TranscribeData? { voice?.transcription }
     public var drawnWaveformWidth: CGFloat? { waveformWidth }
-    public var drawnFileThumb: CGImage? { fileThumb }
+    public var drawnFileThumb: LoomPixelImage? { fileThumb }
     public func drawnTranscribeVoice() { voice?.transcribe() }
     public func drawnShowVoicePlayer(_ controller: APController) { voice?.showPlayer(controller) }
 }
@@ -173,8 +174,8 @@ public extension ChatLoomDrawnAudio {
 }
 
 public extension ChatLoomDrawnChrome {
-    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (CGImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
-                        date: ChatHostSelectableText?, state stateIcon: CGImage?, read readIcon: CGImage?, family: ChatLoomBubbleFamilies,
+    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (LoomPixelImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
+                        date: ChatHostSelectableText?, state stateIcon: LoomPixelImage?, read readIcon: LoomPixelImage?, family: ChatLoomBubbleFamilies,
                         share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?,
                         header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
         let interaction = row.chatInteraction
@@ -217,7 +218,7 @@ public extension ChatLoomDrawnChrome {
         if let date = date, let timeFrame {
             time = ChatLoomTextBubble.Text(date, drawingSize: date.layoutSize, origin: timeFrame.origin)
         }
-        func check(_ image: CGImage?, at rect: CGRect?) -> ChatLoomTextBubble.Check? {
+        func check(_ image: LoomPixelImage?, at rect: CGRect?) -> ChatLoomTextBubble.Check? {
             guard let image, let rect else { return nil }
             return ChatLoomTextBubble.Check(image: image, frame: rect.offsetBy(dx: stamp.minX, dy: stamp.minY))
         }

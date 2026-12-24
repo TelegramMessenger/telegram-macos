@@ -130,13 +130,13 @@ enum ChatListLoomRows {
         topicFiles.with { $0[id] }
     }
 
-    private static let communityDropdownCache = Atomic<(key: String, image: CGImage)?>(value: nil)
+    private static let communityDropdownCache = Atomic<(key: String, image: LoomPixelImage)?>(value: nil)
 
     static func communityDropdownKey(_ palette: ColorPalette, scale: CGFloat = System.backingScale) -> String {
         "\(palette.name)|\(palette.isDark)|\(scale)"
     }
 
-    static func communityDropdownImage(palette: ColorPalette, scale: CGFloat = System.backingScale) -> CGImage {
+    static func communityDropdownImage(palette: ColorPalette, scale: CGFloat = System.backingScale) -> LoomPixelImage {
         let key = communityDropdownKey(palette, scale: scale)
         if let cached = communityDropdownCache.with({ $0 }), cached.key == key {
             return cached.image
@@ -419,7 +419,7 @@ enum ChatListLoomRows {
     private static let tags = Atomic(value: LoomMediaCache<Int32, (TagKey, Value)>(capacity: 256))
     private static let folderTagOverflowColor = 7
 
-    private static let rowTokens = Atomic<(palette: ColorPalette, tokens: [String: CGColor])?>(value: nil)
+    private static let rowTokens = Atomic<(palette: ColorPalette, tokens: [String: LoomColor])?>(value: nil)
 
     static func applyRowTheme(_ theme: inout LoomTheme, presentation: TelegramPresentationTheme) {
         theme.nativeFonts["chatListFolderTag"] = presentation.fonts.bold(10)
@@ -428,7 +428,7 @@ enum ChatListLoomRows {
             theme.colors.merge(cached) { _, token in token }
             return
         }
-        var tokens: [String: CGColor] = [:]
+        var tokens: [String: LoomColor] = [:]
         for (tone, fill, ink) in [
             ("constructive", palette.revealAction_constructive_background, palette.revealAction_constructive_foreground),
             ("destructive", palette.revealAction_destructive_background, palette.revealAction_destructive_foreground),
@@ -449,7 +449,7 @@ enum ChatListLoomRows {
         theme.colors.merge(tokens) { _, token in token }
     }
 
-    private static func folderTagAccent(_ index: Int, palette: ColorPalette) -> CGColor {
+    private static func folderTagAccent(_ index: Int, palette: ColorPalette) -> LoomColor {
         (index == folderTagOverflowColor ? palette.grayIcon : palette.peerColors(index).bottom).cgColor
     }
 
@@ -848,7 +848,7 @@ enum ChatListLoomRows {
 
         var online = false
         if let presence = item.presence?._asPresence(), context.peerId != renderedPeer.peerId, renderedPeer.peerId != servicePeerId {
-            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+            let timestamp = Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970
             if case .online = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp))) {
                 online = true
             }

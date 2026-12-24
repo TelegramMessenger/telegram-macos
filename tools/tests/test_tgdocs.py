@@ -5,6 +5,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 
@@ -12,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TGDOCS = ROOT / "tools/tgdocs/tgdocs"
 sys.path.insert(0, str(ROOT / "tools/tgdocs"))
 import tgdocs_core
+import tgdocs_modules
+import lint_deps
 
 EVALS = [
     ("search", "where is the chat list row drawn", ["module/ChatListUI", "library/chatList", "FINDING_CODE/common-destinations"]),
@@ -214,6 +217,58 @@ class TgdocsLibraryDeclarationTests(unittest.TestCase):
         self.assertEqual([(f[0], f[5]) for f in library["functions"]], [("first", 4), ("second", 7)])
 
 
+class TgdocsManifestTests(unittest.TestCase):
+    def targets(self, manifest):
+        parsed = tgdocs_modules.parse_manifest(str(ROOT), str(ROOT / "packages/Example/Package.swift"), textwrap.dedent(manifest))
+        self.assertEqual(len({target["name"] for target in parsed["targets"]}), len(parsed["targets"]))
+        return {target["name"]: target for target in parsed["targets"]}
+
+    def test_target_dependencies_follow_conditions_shared_lists_and_labels(self):
+        targets = self.targets("""\
+            #if os(macOS)
+            let deps: [(String, String)] = [("Shared", "../Shared")]
+            let common: [Target.Dependency] = ["Core", .product(name: "LoomUI", package: "Loom")]
+            let package = Package(name: "Example", targets: [
+                .target(name: "Core"),
+                .testTarget(name: "CoreTests", dependencies: ["Core"]),
+                .target(name: "Example", dependencies: common + [
+                    .product(name: "Decoder", package: "Decoder", condition: .when(platforms: [.macOS])),
+                    "Native",
+                ] + deps.map { .product(name: $0.0, package: $0.0) }, path: "Sources/Main"),
+            ])
+            #else
+            let package = Package(name: "Example", targets: [
+                .target(name: "Example", path: "Sources/Portable"),
+                .testTarget(name: "PortableTests", dependencies: ["Example"]),
+            ])
+            #endif
+            """)
+        self.assertEqual({name: target["deps"] for name, target in targets.items()}, {
+            "Core": [], "CoreTests": ["Core"], "Example": ["Core", "LoomUI", "Decoder", "Native", "Shared"], "PortableTests": ["Example"]})
+        self.assertEqual({name: target["path"] for name, target in targets.items()}, {
+            "Core": "packages/Example/Sources/Core", "CoreTests": "packages/Example/Tests/CoreTests",
+            "Example": "packages/Example/Sources/Main", "PortableTests": "packages/Example/Tests/PortableTests"})
+
+    def test_a_manifest_with_a_function_keeps_its_targets(self):
+        targets = self.targets("""\
+            func flags() -> [String] { ["-O"] }
+            let package = Package(name: "Example", targets: [
+                .target(name: "Core"),
+                .testTarget(name: "CoreTests", dependencies: ["Core"]),
+            ])
+            """)
+        self.assertEqual(targets["CoreTests"]["deps"], ["Core"])
+        self.assertEqual(targets["CoreTests"]["path"], "packages/Example/Tests/CoreTests")
+
+    def test_every_package_matches_lint_deps(self):
+        for package in lint_deps.Graph(str(ROOT)).packages.values():
+            found = {target["name"]: target["deps"] for target in tgdocs_modules.parse_manifest(str(ROOT), package.manifest)["targets"]}
+            for target in package.targets.values():
+                if target.kind != "plugin":
+                    with self.subTest(package=package.name, target=target.name):
+                        self.assertEqual(found[target.name], list(dict.fromkeys(dep.name for dep in target.dependencies)))
+
+
 class TgdocsRecipeRankingTests(unittest.TestCase):
     def test_matching_recipe_survives_the_general_candidate_limit(self):
         def section(doc_id, kind, title, text):
@@ -234,6 +289,31 @@ class TgdocsRecipeRankingTests(unittest.TestCase):
         self.assertEqual([doc.split("/")[0] for doc in hits(None)], ["guide"] * 4)
         self.assertEqual(hits(("recipe",)), ["how/recover"])
         self.assertEqual(hits(("library",)), [])
+
+
+class TgdocsWordFormTests(unittest.TestCase):
+    def test_forms_of_a_word_share_a_term(self):
+        for forms in (("setting", "settings"), ("binding", "bindings", "bind"), ("crash", "crashes", "crashed", "crashing"),
+                      ("switch", "switches", "switching"), ("class", "classes"), ("box", "boxes"), ("fix", "fixes"),
+                      ("cache", "caches", "caching"), ("index", "indexes", "indexed"), ("query", "queries"), ("string", "strings")):
+            with self.subTest(forms=forms):
+                self.assertEqual(len({tgdocs_core.stem(form) for form in forms}), 1)
+        for word in ("status", "this", "class", "speed", "address"):
+            self.assertEqual(tgdocs_core.stem(word), word)
+
+    def test_every_stop_word_is_dropped_and_every_synonym_is_reached(self):
+        for word in tgdocs_core.STOP:
+            self.assertEqual(tgdocs_core.query_terms(word)[0], [], word)
+        for word, synonyms in tgdocs_core.SYNONYMS.items():
+            terms, expanded = tgdocs_core.query_terms(word)
+            found = {term for term, _ in terms + expanded}
+            self.assertLessEqual({tgdocs_core.stem(synonym) for synonym in synonyms}, found, word)
+
+    def test_plural_queries_find_the_same_sections(self):
+        index = tgdocs_core.load_index()
+        for one, many in (("crash", "crashes"), ("setting", "settings"), ("binding", "bindings")):
+            first, second = ([doc for _, doc in tgdocs_core.score_sections(index, query, limit=5)[0]] for query in (one, many))
+            self.assertGreaterEqual(len(set(first) & set(second)), 4, (one, many))
 
 
 class TgdocsEvalTests(unittest.TestCase):
@@ -597,6 +677,7 @@ class TgdocsNestedDocsCacheTests(unittest.TestCase):
             (root / "AGENTS.md").write_text("# Test repository\n", encoding="utf-8")
             tool = root / "tools" / "tgdocs"
             shutil.copytree(TGDOCS.parent, tool)
+            shutil.copy(TGDOCS.parents[1] / "lint_deps_manifest.py", tool.parent)
             cases = (
                 ("packages/Loom/docs/nested/guide.md", "loom-repo/nested/guide", "quartzvesper"),
                 ("tools/agent-harness/docs/nested/guide.md", "dictator/nested/guide", "saffronpiper"),
@@ -638,6 +719,48 @@ class TgdocsGrepTests(unittest.TestCase):
                 started = time.monotonic()
                 self.assertEqual(tgdocs_where.collect([(process, 1, "")]), [([], False)])
                 self.assertLess(time.monotonic() - started, 5)
+
+
+class TgdocsImplementationTests(unittest.TestCase):
+    def implementations(self, function):
+        import tgdocs_modules as modules
+        import tgdocs_where
+
+        catalog = [{"name": "library", "summary": "test", "functions": [
+            {"name": "read", "kind": "source", "access": "app", "summary": "shared", "appData": "libraryRead"},
+            {"name": "openRow", "kind": "action", "access": "app", "summary": "screen", "appData": "libraryRow", "host": "library.screen"},
+            {"name": "colors", "kind": "source", "access": "app", "summary": "unhandled", "appData": "colors"},
+        ]}]
+        files = {
+            modules.LIBRARIES_PATH: json.dumps(catalog, indent=1),
+            "packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAccountBackend.swift": "\n".join([
+                "case .other(let id, title: let title), .libraryRead(let peer): read(peer)",
+                "case .libraryReader: break",
+                "case .openColors: hooks.profile?.perform(call, .colors)",
+            ]),
+            "packages/LibraryUI/Sources/LibraryUI/LibrarySession.swift": "case .libraryRow(let id): open(id)\ncase .colors: break\n",
+            "packages/LibraryUI/Tests/LibraryUITests/LibraryTests.swift": 'libraries.implementSource("library.read") { nil }\n',
+        }
+        with tempfile.TemporaryDirectory() as root:
+            for name, text in files.items():
+                path = Path(root) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "add", "."], check=True)
+            data = {"libraries": modules.library_declarations(root)}
+            sections = tgdocs_where.library_result(root, data, "library." + function)
+        return [":".join(line.split(":", 2)[:2]).rsplit("/", 1)[1]
+                for section in sections if section["title"] == "Implementation (Swift)" for line in section["lines"]]
+
+    def test_shared_function_shows_its_backend_case_before_test_doubles(self):
+        self.assertEqual(self.implementations("read"), ["LoomAppDataAccountBackend.swift:1", "LibraryTests.swift:1"])
+
+    def test_screen_function_shows_the_case_in_its_screen_package(self):
+        self.assertEqual(self.implementations("openRow"), ["LibrarySession.swift:1"])
+
+    def test_name_used_outside_the_case_pattern_is_not_an_implementation(self):
+        self.assertEqual(self.implementations("colors"), [])
 
 
 class TgdocsCommandTests(unittest.TestCase):
@@ -724,7 +847,7 @@ class TgdocsCommandTests(unittest.TestCase):
             )
             subprocess.run(["git", "-C", root, "add", "--", source.name], check=True)
             data = {"libraries": {"example": {"functions": [
-                ("accounts", "", "source", "app", "", 1)
+                ("accounts", "", "source", "app", "", 1, "", "")
             ]}}}
             sections = tgdocs_where.library_result(root, data, "example.accounts")
             implementations = next(section["lines"] for section in sections

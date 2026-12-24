@@ -4,7 +4,7 @@ import ImageIO
 @testable import ImageDecodeXPC
 
 final class ImageDecodeSourceIdentityTests: ImageDecodeLiveTestCase {
-    private let thumbnailOptions = [kCGImageSourceThumbnailMaxPixelSize as String: 40 as NSNumber] as CFDictionary
+    private let thumbnailOptions = [kCGImageSourceThumbnailMaxPixelSize as String: 40]
 
     private func png(red: CGFloat) throws -> Data {
         try makeEncodedImage(width: 40, height: 40, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue, red: red, green: 0.2, blue: 0.3)

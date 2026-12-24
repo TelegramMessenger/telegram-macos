@@ -1,6 +1,6 @@
+import TelegramContext
 import Foundation
 import InputDataUI
-import LoomAppKit
 import PlatformServices
 
 public struct MiniAppAgentInfo {
@@ -117,7 +117,7 @@ public enum MiniAppAgentBridge {
     }
 
     static func isFront(_ host: PlatformHost?) -> Bool {
-        guard let window = host?.hostWindow as? Window else { return false }
+        guard let window = host?.hostWindow as? PageWindow else { return false }
         return window.isVisible && (window.isKeyWindow || window.isMainWindow || Platform.current.application.keyWindow == nil)
     }
 }

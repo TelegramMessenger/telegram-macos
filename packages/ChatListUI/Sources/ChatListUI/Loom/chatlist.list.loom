@@ -323,11 +323,11 @@ component ChatBadges(chat, active, unread, dense = false) {
         }
         if chat.badge != "" && dense {
             UnreadCount(variant: .dense, text: chat.badge, state: badgeState(chat, active))
-                .onTap { if chat.canPreview { emit("preview", chat.id) } else { app.activateRow(chat.id, "open") } }
+                .onTap { if chat.canPreview { emit("preview", chat.id) } else { app.activateRow(chat.id, "open") } }.focusable(false)
         } else if chat.badge != "" {
             if chat.canPreview {
                 ZStack { UnreadCount(variant: .row, text: chat.badge, state: badgeState(chat, active), smooth: smoothText) }
-                    .onTap { emit("preview", chat.id) }.pressScale(1.03).pressOpacity(1)
+                    .onTap { emit("preview", chat.id) }.pressScale(1.03).pressOpacity(1).focusable(false)
                     .id("preview-" + chat.id).accessibility(l10n("ChatList.Context.Preview"), role: "button")
             } else { UnreadCount(variant: .row, text: chat.badge, state: badgeState(chat, active), smooth: smoothText) }
         }

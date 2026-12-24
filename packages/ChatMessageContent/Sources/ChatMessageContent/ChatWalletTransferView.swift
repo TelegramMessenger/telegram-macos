@@ -5,7 +5,6 @@ import HostedRows
 import PlatformServices; import FoundationUtils; import Colors
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import InputDataUI
 import InputTextView
 import LoomCore
@@ -15,7 +14,6 @@ import Strings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import SceneEffects
 
 private enum ChatWalletTransferStatus: String {
     case waiting
@@ -385,7 +383,7 @@ public final class ChatWalletTransferSurface {
         return (view.point(target.center, fromHost: nil), hypot(right.x - left.x, right.y - left.y))
     }
 
-    func acceptTransferDiamond(_ diamond: InteractiveDiamondView) {
+    func acceptTransferDiamond(_ diamond: any ChatWalletTransferDiamond) {
         isAwaitingTransferFlight = false
         cardView.acceptTransferDiamond(LoomViewSlot(diamond.slot.view, owner: diamond))
         badge.hidden = false

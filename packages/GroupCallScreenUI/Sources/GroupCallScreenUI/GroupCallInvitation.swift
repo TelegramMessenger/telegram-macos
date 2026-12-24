@@ -6,7 +6,7 @@ import LoomCore
 import LoomTelegram
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
@@ -170,7 +170,7 @@ private func currentRights(_ call: PresentationGroupCall) -> Signal<GroupCallInv
     }
 }
 
-func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: Window) -> Signal<([PeerId], Bool), NoError> {
+func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow) -> Signal<([PeerId], Bool), NoError> {
     guard data.call.isConference else { return groupCallAddmembers(data, window: window, conferenceLimit: nil) }
     return (combineLatest(data.call.members, data.call.invitedPeers) |> take(1) |> deliverOnMainQueue) |> mapToSignal { members, invited in
         let limit: Int32 = data.call.accountContext.appConfiguration.getGeneralValue("conference_call_size_limit", orElse: 10)
@@ -181,7 +181,7 @@ func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: Window) -
     }
 }
 
-private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: Window, conferenceLimit: Int32?) -> Signal<([PeerId], Bool), NoError> {
+private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, conferenceLimit: Int32?) -> Signal<([PeerId], Bool), NoError> {
     let latestAdd = Atomic<GroupCallInvitationFacts?>(value: nil)
     let isAdd = !data.call.isConference && data.call.peer?.isChannel != true
     let purpose = data.call.isConference ? "groupCall.conference" : (data.call.peer?.isChannel == true ? "groupCall.channel" : "groupCall.add")
@@ -195,7 +195,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
         for peerId in peerIds { _ = enqueueMessages(account: account, peerId: peerId, messages: [message]).start() }
     }
 
-    func copyLink(_ index: Int, for window: Window) {
+    func copyLink(_ index: Int, for window: PlatformWindow) {
         if let peer, peer.addressName == nil {
             guard let callPeerId else { return }
             _ = pendingToast(permanentExportedInvitation(context: context, peerId: callPeerId), for: window).start(next: { [weak window] link in

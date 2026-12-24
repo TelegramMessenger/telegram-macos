@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -10,7 +9,7 @@ import InputDataUI
 import CurrencyFormat
 import LoomCore
 import LoomTelegram
-import LoomUI
+import LoomUI; import PlatformServices
 
 public final class GiftResaleAssets: LoomBoundLibrary {
     public typealias OwnedGift = ProfileGiftsContext.State.StarGift
@@ -149,7 +148,7 @@ public final class GiftResaleAssets: LoomBoundLibrary {
         let tileID = "gift." + id
         let view = call.origin as? LoomView
         guard let preview = LoomScreens.modal("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(gift: .unique(listedGift), convertStars: nil, text: nil, entities: nil, nameHidden: false, savedToProfile: false, converted: false, fromProfile: false, upgraded: true, prepaidUpgradeHash: nil, transferStars: nil, canExportDate: nil, reference: nil, sender: nil, saverId: nil, canTransferDate: nil, canResaleDate: nil, dropOriginalDetailsStars: nil, canUpgrade: false, number: nil, isRefunded: false, canCraftAt: nil, craftChancePermille: nil, upgradeStars: nil), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)]) else { return }
-        LoomScreens.present(preview, for: (view?.window as? Window) ?? context.window, source: view.map { .element(tileID, in: $0) } ?? .automatic)
+        LoomScreens.present(preview, for: call.window(in: context), source: view.map { .element(tileID, in: $0) } ?? .automatic)
     }
     public func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }

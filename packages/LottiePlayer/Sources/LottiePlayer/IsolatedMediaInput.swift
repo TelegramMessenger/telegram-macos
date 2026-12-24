@@ -5,6 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import MediaDecodeXPC
+import PlatformServices
 
 private func isolatedMediaSignature(_ info: stat) -> [Int64] {
     #if os(macOS)
@@ -351,7 +352,7 @@ func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Boo
 }
 
 public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
-    MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)?.cgImage
+    MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
 }
 
 private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {

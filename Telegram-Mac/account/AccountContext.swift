@@ -1,13 +1,13 @@
 import Foundation
-import AppKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import ColorPalette
-import LoomAppKit; import Colors; import FoundationUtils
-import InAppSettings
+import Colors; import FoundationUtils; import LoomUI; import PlatformServices
 import ThemeSettings
 #if !SHARE
+import FeatureScreensUI
+import InputDataUI
 import TelegramMedia
 import TelegramContext
 import TelegramTheme
@@ -83,7 +83,7 @@ struct AccountContextInitialData {
 final class AccountContext {
     let sharedContext: SharedAccountContext
     let account: Account
-    let window: Window
+    let hostWindow: PlatformWindow
     
     var bindings: AccountContextBindings = AccountContextBindings()
 
@@ -298,20 +298,15 @@ final class AccountContext {
         return Signal { subscriber in
             let center = NotificationCenter.default
             let update: () -> Void = {
-                let visible = !Platform.current.application.isHidden && NSApp.windows.contains(where: { window in
-                    window.isVisible && !window.isMiniaturized
-                })
+                let visible = !Platform.current.application.isHidden && Platform.current.application.openWindows.contains {
+                    let state = Platform.current.application.windowState($0)
+                    return state.isOrderedIn && !state.isMinimized
+                }
                 subscriber.putNext(visible)
             }
-            let names: [Notification.Name] = [
-                Platform.current.application.notification(.didHide),
-                Platform.current.application.notification(.didUnhide),
-                Platform.current.application.notification(.didBecomeActive),
-                NSWindow.didMiniaturizeNotification,
-                NSWindow.didDeminiaturizeNotification
-            ]
-            let tokens = names.map { name in
-                center.addObserver(forName: name, object: nil, queue: .main) { _ in update() }
+            let events: [PlatformApplicationEvent] = [.didHide, .didUnhide, .didBecomeActive, .windowDidMiniaturize, .windowDidDeminiaturize]
+            let tokens = events.map { event in
+                center.addObserver(forName: Platform.current.application.notification(event), object: nil, queue: .main) { _ in update() }
             }
             Queue.mainQueue().async(update)
             return ActionDisposable {
@@ -363,10 +358,10 @@ final class AccountContext {
 
     private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
 
-    init(sharedContext: SharedAccountContext, window: Window, account: Account, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
+    init(sharedContext: SharedAccountContext, window: PlatformWindow, account: Account, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
         self.sharedContext = sharedContext
         self.account = account
-        self.window = window
+        self.hostWindow = window
         self.engine = TelegramEngine(account: account)
         self.engine.feed.resumeEventReporting()
         self.isSupport = isSupport
@@ -630,8 +625,8 @@ final class AccountContext {
             }).start()
         }))
 
-        NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: NSWindow.didBecomeKeyNotification, object: window)
-        NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: NSWindow.didResignKeyNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: Platform.current.application.notification(.windowDidBecomeKey), object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateKeyWindow), name: Platform.current.application.notification(.windowDidResignKey), object: window)
 
         #if !SHARE
         let freeSpace: Signal<UInt64?, NoError> = deferred { .single(freeSystemGigabytes()) } |> runOn(.concurrentDefaultQueue())
@@ -698,11 +693,13 @@ final class AccountContext {
     #endif
 
     @objc private func updateKeyWindow() {
-        self.isKeyWindowValue.set(window.isKeyWindow)
+        self.isKeyWindowValue.set(hostWindow.isKeyWindow)
     }
     
     func focus() {
+        #if !SHARE
         window.makeKeyAndOrderFront(nil)
+        #endif
     }
     
     func isLite(_ key: LiteModeKey = .any) -> Bool {
@@ -838,7 +835,7 @@ final class AccountContext {
 
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
         #if !SHARE
-        UNUserNotifications.current?.clearNotifies(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
         #endif
         switch location {
         case .peer:

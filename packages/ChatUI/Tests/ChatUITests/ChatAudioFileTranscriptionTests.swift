@@ -1,5 +1,5 @@
 import XCTest
-import SwiftSignalKit
+import SwiftSignalKit; import TelegramCore
 import TelegramMedia
 import OpusBinding
 @testable import ChatInputPanel
@@ -21,49 +21,33 @@ final class ChatAudioFileTranscriptionTests: XCTestCase {
         return try XCTUnwrap(item.data())
     }
 
-    func testPreparedClipKeepsAudioAndMeasuresDuration() throws {
-        let data = try recording(seconds: 3)
+    private func prepared(_ data: Data, trimRange: Range<Double>? = nil) throws -> (audio: Data, duration: Double) {
         let done = expectation(description: "prepared")
-        var duration: Double?
-        let disposable = prepareAudioFileTranscription(data, trimRange: nil).start(next: { audio, value in
-            XCTAssertEqual(audio, data)
-            duration = value
-        }, error: { error in
-            XCTFail("Unexpected error: \(error)")
+        var clip: Result<(audio: Data, duration: Double), Error>?
+        let disposable = prepareAudioFileTranscription(data, trimRange: trimRange).start(next: { clip = .success(($0, $1)) }, error: { error in
+            clip = .failure(error)
             done.fulfill()
         }, completed: { done.fulfill() })
+        defer { disposable.dispose() }
         wait(for: [done], timeout: 5)
-        XCTAssertEqual(try XCTUnwrap(duration), 3, accuracy: 0.03)
-        disposable.dispose()
+        return try XCTUnwrap(clip).get()
+    }
+
+    func testPreparedClipKeepsAudioAndMeasuresDuration() throws {
+        let data = try recording(seconds: 3), clip = try prepared(data)
+        XCTAssertEqual(clip.audio, data)
+        XCTAssertEqual(clip.duration, 3, accuracy: 0.03)
     }
 
     func testTrimmedClipUploadsOnlySelectedRange() throws {
-        let data = try recording(seconds: 4)
-        let done = expectation(description: "trimmed")
-        var duration: Double?
-        let disposable = prepareAudioFileTranscription(data, trimRange: 1 ..< 3).start(next: { audio, value in
-            XCTAssertNotEqual(audio, data)
-            duration = value
-        }, error: { error in
-            XCTFail("Unexpected error: \(error)")
-            done.fulfill()
-        }, completed: { done.fulfill() })
-        wait(for: [done], timeout: 5)
-        XCTAssertEqual(try XCTUnwrap(duration), 2, accuracy: 0.03)
-        disposable.dispose()
+        let data = try recording(seconds: 4), clip = try prepared(data, trimRange: 1 ..< 3)
+        XCTAssertNotEqual(clip.audio, data)
+        XCTAssertEqual(clip.duration, 2, accuracy: 0.03)
     }
 
     func testInvalidAndTooShortClipsFailBeforeUpload() throws {
         for data in [Data("invalid".utf8), try recording(seconds: 0.5)] {
-            let done = expectation(description: "rejected")
-            let disposable = prepareAudioFileTranscription(data, trimRange: nil).start(next: { _ in
-                XCTFail("Invalid audio was accepted")
-            }, error: { error in
-                XCTAssertEqual(error, .invalidAudio)
-                done.fulfill()
-            })
-            wait(for: [done], timeout: 5)
-            disposable.dispose()
+            XCTAssertThrowsError(try prepared(data)) { XCTAssertEqual($0 as? AudioFileTranscriptionError, .invalidAudio) }
         }
     }
 

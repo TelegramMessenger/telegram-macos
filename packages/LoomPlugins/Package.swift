@@ -1,56 +1,101 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+let core: [Target] = [
+    .target(name: "LoomPluginsCore", dependencies: [
+        .product(name: "ContentDigest", package: "BoundedInflate"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomAssetClient", package: "Loom"),
+        .product(name: "LoomAssetWire", package: "Loom"),
+        .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
+        .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+        .product(name: "LoomCompiler", package: "Loom"),
+        .product(name: "LoomTelegram", package: "LoomTelegram"),
+        .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC"),
+        .product(name: "LoomUI", package: "Loom"),
+        .product(name: "LoomModelPayload", package: "Loom"),
+        .product(name: "LoomAudioPayload", package: "Loom"),
+        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+    ]),
+    .target(name: "LoomPluginsTestSupport", dependencies: [
+        "LoomPluginsCore",
+        .product(name: "LoomAssetCore", package: "Loom")
+    ], path: "Tests/LoomPluginsTestSupport"),
+    .testTarget(name: "LoomPluginsCoreTests", dependencies: [
+        "LoomPluginsCore",
+        "LoomPluginsTestSupport",
+        .product(name: "ContentDigest", package: "BoundedInflate"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "LoomAssetClient", package: "Loom"),
+        .product(name: "LoomAssetCore", package: "Loom"),
+        .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
+        .product(name: "LoomAssetWire", package: "Loom"),
+        .product(name: "LoomCompiler", package: "Loom"),
+        .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+        .product(name: "LoomAudioPayload", package: "Loom"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "LoomUI", package: "Loom")
+    ])
+]
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let package = Package(
     name: "LoomPlugins",
     platforms: [.macOS(.v10_13)],
-    products: [
+    products: portableOnly ? [] : [
         .library(name: "LoomPlugins", targets: ["LoomPlugins"]),
         .executable(name: "loom-plugin-publish", targets: ["LoomPluginPublish"])
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(path: "../Loom"),
         .package(path: "../LoomTelegram"),
-        .package(path: "../LoomCompilerXPC"),
+        .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI")
+    ] + (portableOnly ? [] : [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(path: "../LoomStore"),
-        .package(path: "../LoomTelegramAPI"),
         .package(path: "../TelegramXPC")
-    ],
-    targets: [
+    ]),
+    targets: core + (portableOnly ? [] : [
         .target(name: "LoomPlugins", dependencies: [
-            .product(name: "ContentDigest", package: "BoundedInflate"),
+            "LoomPluginsCore",
             .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),
-            .product(name: "LoomAssetClient", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
-            .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC"),
             .product(name: "LoomUI", package: "Loom"),
-            .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "LoomAudioPayload", package: "Loom"),
             .product(name: "LoomStore", package: "LoomStore"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(name: "LoomPluginPublishing", dependencies: [
             "LoomPlugins",
             .product(name: "ContentDigest", package: "BoundedInflate"),
-            .product(name: "LoomAssetServer", package: "Loom"),
+            .product(name: "LoomAssetCore", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "AudioDecodeServer", package: "TelegramXPC")
+            .product(name: "AudioDecodeHelperCore", package: "TelegramXPC", condition: .when(platforms: [.linux, .windows, .android])),
+            .product(name: "AudioDecodeServer", package: "TelegramXPC", condition: .when(platforms: [.macOS]))
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),
         .testTarget(name: "LoomPluginsTests", dependencies: [
             .product(name: "ContentDigest", package: "BoundedInflate"),
             "LoomPlugins",
+            "LoomPluginsCore",
+            "LoomPluginsTestSupport",
             "LoomPluginPublishing",
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSHelperServer", package: "LoomCompilerXPC"),
@@ -59,11 +104,10 @@ let package = Package(
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
-            .product(name: "LoomAssetClient", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
             .product(name: "LoomAudioPayload", package: "Loom"),
             .product(name: "LoomAudio", package: "Loom"),
             .product(name: "Loom3D", package: "Loom")
         ])
-    ]
+    ])
 )

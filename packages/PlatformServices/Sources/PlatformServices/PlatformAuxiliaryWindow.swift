@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PlatformAuxiliaryWindowKind { case panel, dialog, window }
+public enum PlatformAuxiliaryWindowKind { case panel, dialog, window, effect, media }
 
 public protocol PlatformAuxiliaryWindow: PlatformWindow {
     var frame: CGRect { get }
@@ -8,6 +8,7 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
     var content: PlatformHost? { get set }
     var minimumContentSize: CGSize { get set }
     var maximumContentSize: CGSize { get set }
+    var aspectRatio: CGSize { get set }
     var isFloating: Bool { get set }
     var owner: PlatformWindow? { get set }
     var onClose: (() -> Void)? { get set }
@@ -17,10 +18,16 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
     func frameRect(forContentRect rect: CGRect) -> CGRect
     func contentRect(forFrameRect rect: CGRect) -> CGRect
     func setFrame(_ frame: CGRect)
+    func glide(to frame: CGRect)
     func show(makingKey: Bool)
     func hide()
     func close()
     func drag(with event: PlatformInputEvent)
+}
+
+public extension PlatformAuxiliaryWindow {
+    var aspectRatio: CGSize { get { CGSize() } set {} }
+    func glide(to frame: CGRect) { setFrame(frame) }
 }
 
 public struct PlatformTypedTextRule: Equatable {

@@ -13,8 +13,12 @@ enum LoomTelegramResources {
         return [source.appendingPathComponent(folder ?? "").appendingPathComponent(name + "." + ext)] + bundled
     }
 
+    static func normalized(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+    }
+
     static func markdown(_ name: String) -> String? {
-        if let url = bundle.url(forResource: name, withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8) { return text }
-        return try? String(contentsOf: source.appendingPathComponent(name + ".md"), encoding: .utf8)
+        if let url = bundle.url(forResource: name, withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8) { return normalized(text) }
+        return (try? String(contentsOf: source.appendingPathComponent(name + ".md"), encoding: .utf8)).map(normalized)
     }
 }

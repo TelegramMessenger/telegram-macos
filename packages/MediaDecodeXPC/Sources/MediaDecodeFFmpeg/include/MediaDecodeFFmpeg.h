@@ -5,7 +5,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <CoreVideo/CoreVideo.h>
-#include <IOSurface/IOSurfaceRef.h>
 
 #ifdef __cplusplus
 extern "C" {

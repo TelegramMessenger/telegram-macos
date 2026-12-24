@@ -261,3 +261,13 @@ public func urlWithoutScheme(from url: URL) -> (url: String, host: String)? {
 
     return (url: urlString, host: host)
 }
+
+public func autologinLink(_ link: String, token: String, domains: [String], isTestServer: Bool) -> String? {
+    guard var components = URLComponents(string: link), let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
+          let host = components.host?.lowercased(), domains.contains(where: { $0.lowercased() == host }),
+          components.user == nil, components.password == nil else { return nil }
+    components.scheme = "https"
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "autologin_token", value: token)] + (isTestServer ? [URLQueryItem(name: "_test", value: "1")] : [])
+    guard let result = components.url, result.scheme == "https" else { return nil }
+    return result.absoluteString
+}

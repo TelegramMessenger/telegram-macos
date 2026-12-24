@@ -6,6 +6,7 @@ import TelegramUtils
 import Localization
 import InputDataUI
 import LoomCore
+import NewsRules
 import SwiftSignalKit
 
 struct NewsEntry: Comparable {

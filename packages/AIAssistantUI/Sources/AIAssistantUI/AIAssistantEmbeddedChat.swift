@@ -1,15 +1,18 @@
 import Foundation
-import LoomAppKit
+import InputDataUI
+import LoomSignalBridge
 import TelegramContext
 import TelegramCore
 import LocalAgent
+
+public typealias AssistantWindow = HandlerWindow & DesktopWindow
 
 public enum AIAssistantEmbeddedChat {
     static func conversationStoreKey(_ key: String, account: Int64) -> String {
         "ai_floating_conversation_\(account)_" + key
     }
 
-    public static func contents(context: any AccountContextProtocol, window: Window, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> AIAssistantChatContents {
+    public static func contents(context: any AccountContextProtocol, window: AssistantWindow, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> AIAssistantChatContents {
         let chats = AIAssistantChats.shared(context: context)
         chats.settleLaunchChat()
         let storeKey = conversationStoreKey(key, account: context.account.id.int64)

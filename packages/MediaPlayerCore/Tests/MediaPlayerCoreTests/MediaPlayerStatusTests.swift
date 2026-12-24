@@ -1,4 +1,3 @@
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
 

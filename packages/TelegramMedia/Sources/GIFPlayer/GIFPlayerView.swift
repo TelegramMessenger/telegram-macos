@@ -5,7 +5,6 @@ import Foundation
 import PlatformServices; import FoundationUtils
 import LoomUI
 import LoomCore
-import AVFoundation
 import SwiftSignalKit
 import ObjcUtils
 import MediaDecodeXPC
@@ -29,18 +28,18 @@ public struct AVGifData : ValueEquatable {
 }
 
 public final class GIFPlayerMirror: LoomLayerProvider {
-    fileprivate let display = AVSampleBufferDisplayLayer()
+    fileprivate let display = LoomEffects.videoLayer()
     public var nativeContent: LoomHostLayer { display }
     public init(protected: Bool) {
         if protected, #available(macOS 10.15, *) { display.preventsCapture = true }
         display.videoGravity = .resizeAspect
     }
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 public final class GIFPlayerSurface {
-    public var layer: AVSampleBufferDisplayLayer { sampleLayer }
-    private let sampleLayer = AVSampleBufferDisplayLayer()
+    public var layer: LoomVideoLayer { sampleLayer }
+    private let sampleLayer = LoomEffects.videoLayer()
     private var link: LoomFrameLink?
     private let ticks: [Int64]
     private let onIndex: ((Int) -> Void)?
@@ -143,7 +142,7 @@ public final class GIFPlayer: LoomLayerProvider {
     public let surface: GIFPlayerSurface
     public let thumbnailLayer = LoomImageLoad()
     
-    public var sampleBufferLayer: AVSampleBufferDisplayLayer {
+    public var sampleBufferLayer: LoomVideoLayer {
         return surface.layer
     }
     
@@ -172,7 +171,7 @@ public final class GIFPlayer: LoomLayerProvider {
         layer.addSublayer(surface.layer)
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         if surface.layer.frame.size != size { resize(size) }
     }
 
@@ -255,7 +254,7 @@ final class GIFRetryGate {
 }
 
 enum GIFFrameOutput {
-    case value(CMSampleBuffer?)
+    case value(AnyObject?)
     case waiting
     case end
     case failed
@@ -291,7 +290,7 @@ extension IsolatedVideoSource: GIFPlaybackSource {
 protocol GIFDisplayTarget: AnyObject {
     var isReadyForMoreMediaData: Bool { get }
     var controlTimebase: CMTimebase? { get set }
-    func enqueue(_ sampleBuffer: CMSampleBuffer)
+    func enqueue(_ sampleBuffer: AnyObject)
     func flush()
     func flushAndRemoveImage()
     func stopRequestingMediaData()
@@ -299,7 +298,11 @@ protocol GIFDisplayTarget: AnyObject {
     func setAffineTransform(_ m: CGAffineTransform)
 }
 
-extension AVSampleBufferDisplayLayer: GIFDisplayTarget {}
+extension LoomVideoLayer: GIFDisplayTarget {
+    func enqueue(_ sampleBuffer: AnyObject) {
+        Platform.current.sampleBuffers?.enqueueSample(sampleBuffer, on: self)
+    }
+}
 
 final class GIFPlaybackState {
     var mirror: (any GIFDisplayTarget)?
@@ -387,7 +390,9 @@ func feedPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, que
                 _ = playback.waitingForData.swap(false)
                 playback.needsRewind = true
                 if let sampleBuffer {
-                    _ = playback.scale?.swap(CMSampleBufferGetPresentationTimeStamp(sampleBuffer).timescale)
+                    if let scale = Platform.current.sampleBuffers?.sampleTimescale(sampleBuffer) {
+                        _ = playback.scale?.swap(scale)
+                    }
                     layer.enqueue(sampleBuffer)
                     if let mirror = playback.mirror, mirror.isReadyForMoreMediaData { mirror.enqueue(sampleBuffer) }
                 }

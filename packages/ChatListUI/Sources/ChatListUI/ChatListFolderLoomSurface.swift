@@ -1,5 +1,4 @@
-import PlatformServices; import Foundation; import LoomAppKit
-import LoomCore
+import PlatformServices; import Foundation; import LoomCore
 import LoomUI
 
 final class ChatListFolderLoomSurface {
@@ -104,7 +103,7 @@ final class ChatListFolderLoomSurface {
         return true
     }
 
-    func snapshot(scale: CGFloat? = nil) -> CGImage? {
+    func snapshot(scale: CGFloat? = nil) -> LoomPixelImage? {
         guard let view, let frame else { return nil }
         let bounds = layer?.bounds ?? CGRect(origin: .zero, size: frame.size)
         let scale = scale ?? max(1, view.window?.backingScaleFactor ?? backings.first?.layer.appKitLayer?.contentsScale ?? 1)
@@ -142,7 +141,7 @@ final class ChatListFolderLoomSurface {
     }
 }
 
-final class ChatListFolderLoomPointer: PointerPlugin {
+final class ChatListFolderLoomPointer: LoomViewPlugin {
     struct Candidate {
         let avatar: ChatListFolderLoomSurface
         let decorations: [ChatListFolderLoomSurface]
@@ -180,10 +179,10 @@ final class ChatListFolderLoomPointer: PointerPlugin {
         }
     }()
 
-    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
+    func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
         invalidate()
         consumed = false
-        guard event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+        guard let event = event as? PlatformInputEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
               let target = view.interactiveElement(at: point), let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
@@ -191,7 +190,7 @@ final class ChatListFolderLoomPointer: PointerPlugin {
         return true
     }
 
-    override func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
+    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
         guard !consumed else { return true }
         guard let press else { return false }
         guard hypot(point.x - press.point.x, point.y - press.point.y) >= 5 else { return true }
@@ -204,7 +203,7 @@ final class ChatListFolderLoomPointer: PointerPlugin {
         return true
     }
 
-    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
+    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         if consumed { return true }
         guard let press else { return false }
         self.press = nil
@@ -215,16 +214,15 @@ final class ChatListFolderLoomPointer: PointerPlugin {
         return true
     }
 
-    override func scrolled(_ view: LoomView) {
-        guard press != nil else { return }
-        press = nil
-        consumed = true
+    func scrollWheel(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
+        if press != nil { (press, consumed) = (nil, true) }
+        return false
     }
 
-    override func didRender(_ view: LoomView) { validate(view) }
-    override func didScroll(_ view: LoomView, _ scroll: Element) { validate(view) }
-    override var blocksScrollFastPath: Bool { press != nil || active != nil }
-    override func detach(_ view: LoomView) { invalidate() }
+    func didRender(_ view: LoomView) { validate(view) }
+    func didScroll(_ view: LoomView, _ scroll: Element) { validate(view) }
+    var blocksScrollFastPath: Bool { press != nil || active != nil }
+    func detach(_ view: LoomView) { invalidate() }
 
     private func validate(_ view: LoomView) {
         if let press, !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil || !press.targetSurface.isCurrent || view.isRevealActive || view.isReordering {
@@ -291,7 +289,7 @@ final class ChatListFolderLoomTargets {
     func contents(_ id: String) -> [ChatListFolderLoomSurface]? { entries[id]?.contents }
     func id(for row: ChatListFolderLoomSurface) -> String? { entries.first(where: { $0.value.row === row })?.key }
 
-    func appearance(_ id: String, make: (String, () -> [CGImage?]) -> ChatListFolderDropAppearance?) -> ChatListFolderDropAppearance? {
+    func appearance(_ id: String, make: (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance?) -> ChatListFolderDropAppearance? {
         guard let entry = entries[id] else { return nil }
         let ids = entry.contentIds
         guard let result = make(id, {

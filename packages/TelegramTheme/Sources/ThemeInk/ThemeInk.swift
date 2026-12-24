@@ -19,6 +19,7 @@ public enum ThemeInk: String, CaseIterable {
     case qrCode = "theme.qr-code"
     case chatPreview = "theme.chat-preview"
     case monochromeIcon = "theme.monochrome-icon"
+    case textPage = "theme.text-page"
 
     private static let lock = NSLock()
     private static var overrides: [ThemeInk: Document] = [:]

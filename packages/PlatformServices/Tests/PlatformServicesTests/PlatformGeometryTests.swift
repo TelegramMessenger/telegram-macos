@@ -15,15 +15,19 @@ final class PlatformGeometryTests: XCTestCase {
         XCTAssertEqual(PlatformTextFragment(range: range, rect: reversed), PlatformTextFragment(range: range, rect: bounds))
     }
 
-    func testAFrameCoversItsNearEdgesOnly() {
-        let frame = NSMakeRect(1000, -10, 100, 50)
-        for (x, y, expected) in [(1050, 10, true), (1000, -10, true), (1100, 10, false), (1050, 40, false), (1050, 500, false), (999, 10, false), (1050, -11, false)] as [(CGFloat, CGFloat, Bool)] {
-            XCTAssertEqual(frame.covers(CGPoint(x: x, y: y)), expected, "\(x) \(y)")
-            XCTAssertEqual(NSMakeRect(1100, 40, -100, -50).covers(CGPoint(x: x, y: y)), expected, "\(x) \(y)")
+    func testARectangleCoversItsNearEdgesOnly() {
+        for rect in [NSMakeRect(20, 5, 10, 8), NSMakeRect(-20, 5, 10, 8), NSMakeRect(5, -20, 10, 8)] {
+            let near = rect.origin, far = CGPoint(x: NSMaxX(rect), y: NSMaxY(rect))
+            let inside = [near, CGPoint(x: far.x - 1, y: near.y), CGPoint(x: near.x, y: far.y - 1)]
+            let outside = [CGPoint(x: near.x - 1, y: near.y), CGPoint(x: near.x, y: near.y - 1), CGPoint(x: far.x, y: near.y), CGPoint(x: near.x, y: far.y)]
+            XCTAssertEqual(inside.map(rect.covers), [true, true, true], "\(rect)")
+            XCTAssertEqual(outside.map(rect.covers), [false, false, false, false], "\(rect)")
+            #if canImport(CoreGraphics)
+            for point in inside + outside { XCTAssertEqual(rect.covers(point), NSPointInRect(point, rect)) }
+            #endif
         }
-        XCTAssertFalse(CGRect.missing.covers(.zero))
-        XCTAssertFalse(CGRect.zero.covers(.zero))
-        XCTAssertTrue(CGRect.unbounded.covers(.zero))
+        XCTAssertFalse(CGRect.missing.covers(CGPoint()))
+        XCTAssertTrue(CGRect.unbounded.covers(CGPoint(x: 20, y: 5)))
     }
 
     func testRectangleOperationsPreserveNullAndInfiniteBounds() {

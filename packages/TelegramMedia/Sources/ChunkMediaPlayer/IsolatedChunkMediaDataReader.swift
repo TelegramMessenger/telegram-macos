@@ -1,7 +1,8 @@
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
-import TelegramMediaPlayer
+import protocol TelegramMediaPlayer.MediaDataReader
+import enum TelegramMediaPlayer.MediaDataReaderReadSampleBufferResult
 import MediaPlayerCore
 import MediaDecodeXPC
 

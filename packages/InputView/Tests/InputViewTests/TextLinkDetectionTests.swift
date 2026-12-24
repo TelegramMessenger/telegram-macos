@@ -1,6 +1,7 @@
 import XCTest
 import LoomAppKit; import Colors
 @testable import InputView
+@testable import ChatInputText
 
 final class TextLinkDetectionTests: XCTestCase {
     func testDetectedTextLinksPreservesPriorityAndNonOverlappingMatches() {

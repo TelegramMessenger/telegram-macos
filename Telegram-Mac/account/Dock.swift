@@ -1,6 +1,7 @@
-import PlatformMac
-import AppKit
+import Foundation
 import ImageDecodeXPC
+import LoomUI
+import PlatformServices
 import Postbox
 
 final class Dock {
@@ -47,7 +48,7 @@ final class Dock {
             return (pendingIcon?.path, generation)
         }
         guard let path else { return }
-        let image = MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0) }.map { NSImage(cgImage: $0, size: .zero) }
+        let image = MediaBoxContent.read(path: path).flatMap { isolatedCGImage(data: $0) }
         DispatchQueue.main.async {
             guard currentGeneration == generation else { return }
             requestLock.withLock { pendingIcon = nil }
@@ -56,14 +57,18 @@ final class Dock {
         }
     }
 
-    private static func apply(image: NSImage?, path: String?) {
-        Platform.current.application.icon = image
+    private static func icon(_ image: ImageDecodeImage?) -> PlatformApplicationIcon? {
+        image.flatMap { LoomImage($0, size: CGSize(width: $0.width, height: $0.height)).identity as? PlatformApplicationIcon }
+    }
+
+    private static func apply(image: ImageDecodeImage?, path: String?) {
+        Platform.current.application.icon = icon(image)
         appliedPath = path
         hasAppliedIcon = true
 
         iconUpdate?.cancel()
         let bundlePath = Bundle.main.bundlePath
-        let persistentImage = image?.copy() as? NSImage
+        let persistentImage = icon(image)
         let update = DispatchWorkItem {
             if !Platform.current.workspace.setIcon(persistentImage, forFile: bundlePath) {
                 NSLog("Failed to persist the custom application icon at %@", bundlePath)

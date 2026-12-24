@@ -21,9 +21,21 @@ final class WindowsFileDialogTests: XCTestCase {
         let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowsMultipleSelection: true), host: .modal)
         let paths = ["\\\\?\\UNC\\server\\\u{301}share\\a%2F.txt", "\\\\?\\D:\\\u{308}file.txt"]
         let urls = try XCTUnwrap(WindowsFileDialogResponse.chosen(paths).files(for: request).value)
-        XCTAssertEqual(urls.map(\.absoluteString), ["file://server/%CC%81share/a%252F.txt", "file:///D:/%CC%88file.txt"])
+        XCTAssertEqual(urls.map(\.absoluteString), ["file:////server/%CC%81share/a%252F.txt", "file:///D:/%CC%88file.txt"])
         for invalid in ["\\\\server\\\u{301}share\\bad\0", "\\\\server\\\\\u{301}file", "\\\\.\\\u{301}share\\file"] {
             XCTAssertNil(WindowsFileDialogResponse.chosen(paths + [invalid]).files(for: request).value)
+        }
+    }
+
+    func testAFileOnAShareAndALongPathKeepEveryPart() throws {
+        let open = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal), save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(), host: .modal)
+        let long = Array(repeating: "folder", count: 50).joined(separator: "/") + "/daily.txt"
+        for path in ["//fileserver/team/daily.txt", "//otherhost/team/daily.txt", "//fileserver/team/" + long, "/C:/" + long] {
+            let chosen = WindowsFileDialogResponse.chosen([String(path.dropFirst(path.hasPrefix("//") ? 0 : 1)).replacingOccurrences(of: "/", with: "\\")])
+            for url in try [XCTUnwrap(chosen.files(for: open).value?.first), XCTUnwrap(chosen.file(for: save).value)] {
+                XCTAssertEqual(url.absoluteString, "file://" + path)
+                XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.path, path)
+            }
         }
     }
 
@@ -236,7 +248,7 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(extended?.map(\.absoluteString), ["file:///C:/Users/Alice/%D0%9E%D1%82%D1%87%D1%91%D1%82%20%E2%84%961.txt"])
 
         let unc = WindowsFileDialogResponse.chosen(["\\\\?\\UNC\\fileserver\\share\\a b.txt", "\\\\fileserver\\share\\c.txt"]).files(for: many).value
-        XCTAssertEqual(unc?.map(\.absoluteString), ["file://fileserver/share/a%20b.txt", "file://fileserver/share/c.txt"])
+        XCTAssertEqual(unc?.map(\.absoluteString), ["file:////fileserver/share/a%20b.txt", "file:////fileserver/share/c.txt"])
 
         let chosenFolder = WindowsFileDialogResponse.chosen(["C:\\Users\\Alice\\Docs"]).files(for: folder).value
         XCTAssertEqual(chosenFolder?.count, 1)

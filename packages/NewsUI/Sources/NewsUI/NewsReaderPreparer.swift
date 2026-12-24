@@ -1,4 +1,5 @@
 import Foundation
+import NewsRules
 import SwiftSignalKit
 import TelegramTheme
 

@@ -3,11 +3,14 @@ import PlatformServices
 public struct MediaFileSavingHooks {
     public let savePanel: (String, String, PlatformWindow, String?) -> Void
     public let showSavedPathSuccess: (String) -> Void
+    public let activeWindow: () -> PlatformWindow?
 
     public init(savePanel: @escaping (String, String, PlatformWindow, String?) -> Void = { _, _, _, _ in },
-                showSavedPathSuccess: @escaping (String) -> Void = { _ in }) {
+                showSavedPathSuccess: @escaping (String) -> Void = { _ in },
+                activeWindow: @escaping () -> PlatformWindow? = { nil }) {
         self.savePanel = savePanel
         self.showSavedPathSuccess = showSavedPathSuccess
+        self.activeWindow = activeWindow
     }
 
     private static var installed: MediaFileSavingHooks?

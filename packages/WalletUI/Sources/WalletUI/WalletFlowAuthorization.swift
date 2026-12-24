@@ -1,5 +1,5 @@
 import LoomCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
@@ -23,7 +23,7 @@ public final class WalletSigning {
     }
 
     @available(macOS 10.15, *)
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: @escaping () -> Window, registered: @escaping (String) -> Void) {
+    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: @escaping () -> PlatformWindow, registered: @escaping (String) -> Void) {
         self.registered = registered
         authorize = { done in
             walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window(), cancelled: { done(false) }, next: { done(true) })
@@ -38,7 +38,7 @@ public final class WalletKeyCreation {
     private let pending = MetaDisposable()
 
     @available(macOS 10.15, *)
-    init(context: any AccountContextProtocol, wallet: WalletContext, window: Window) {
+    init(context: any AccountContextProtocol, wallet: WalletContext, window: PlatformWindow) {
         let flow = WalletFlowAuthorization(walletContext: wallet, reason: walletConfirmAccessFlowReason)
         var busy = false
         authorize = { [pending] reply in
@@ -133,7 +133,7 @@ final class WalletFlowAuthorization {
 }
 
 @available(macOS 10.15, *)
-func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: WalletContext.WalletError, window: Window, retry: @escaping () -> Void, cancel: @escaping () -> Void) {
+func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: WalletContext.WalletError, window: PlatformWindow, retry: @escaping () -> Void, cancel: @escaping () -> Void) {
     guard error != .authorizationCancelled else {
         cancel()
         return
@@ -147,7 +147,7 @@ func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: Wallet
 func walletRestoreSigningAccess(
     context: any AccountContextProtocol,
     environment: WalletUIEnvironment,
-    window: Window,
+    window: PlatformWindow,
     walletContext: WalletContext,
     authorization: WalletFlowAuthorization,
     progress: LoomSpinnerBinding? = nil,
@@ -190,7 +190,7 @@ func walletRestoreSigningAccess(
 }
 
 @available(macOS 10.15, *)
-public func walletEnsureSigningAccess(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, window: Window, cancelled: (() -> Void)? = nil, next: @escaping () -> Void) {
+public func walletEnsureSigningAccess(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, window: PlatformWindow, cancelled: (() -> Void)? = nil, next: @escaping () -> Void) {
     guard case let .wallet(info) = walletContext.stateValue.phase, !info.canSign else {
         next()
         return

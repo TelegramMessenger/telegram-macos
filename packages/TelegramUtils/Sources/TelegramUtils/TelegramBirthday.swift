@@ -28,5 +28,12 @@ public extension TelegramBirthday {
     }
 
     var isEligble: Bool { isToday || isTomorrow() || isYesterday() }
-    var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
+}
+
+public extension Date {
+    var birthday: TelegramBirthday {
+        let calendar = Calendar(identifier: .gregorian)
+        let year = calendar.component(.year, from: self)
+        return TelegramBirthday(day: Int32(calendar.component(.day, from: self)), month: Int32(calendar.component(.month, from: self)), year: [1, TelegramBirthday.yearForNoYear].contains(year) ? nil : Int32(year))
+    }
 }

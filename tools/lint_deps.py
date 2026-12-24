@@ -66,6 +66,12 @@ class Dependency:
         self.package = None
         self.modules = set()
 
+    @property
+    def is_on_mac(self):
+        condition = self.elem.value.arg("condition") if isinstance(self.elem.value, Call) else None
+        platforms = _elems_values(condition.arg("platforms")) if isinstance(condition, Call) else []
+        return not platforms or any(isinstance(platform, Call) and platform.name == "macOS" for platform in platforms)
+
 
 class Target:
     def __init__(self, package, call):
@@ -397,7 +403,7 @@ class Graph:
         target = self.targets.get(module)
         if target is not None:
             for dep in target.dependencies:
-                for m in dep.modules:
+                for m in dep.modules if dep.is_on_mac else ():
                     result |= self.provided(m)
                     result |= self.closure(m)
         return result

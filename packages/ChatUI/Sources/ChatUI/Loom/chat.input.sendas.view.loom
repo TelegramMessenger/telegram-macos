@@ -30,7 +30,7 @@ component ChatInputSendAsPartBody(key, st) {
     let s = st.s
     ZStack(alignment: .topLeading) {
         for it in s.items key it.key {
-            Picture(name: it.avatar)
+            Picture(name: key == "" || it.avatar == "" ? it.avatar : "composer|" + it.avatar)
                 .frame(width: it.side, height: it.side)
                 .scale(it.scale)
                 .keyframes(scale: it.ks, times: it.kt, duration: s.d, curve: "linear", since: it.since)

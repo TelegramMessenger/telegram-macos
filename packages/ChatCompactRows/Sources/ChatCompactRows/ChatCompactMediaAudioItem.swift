@@ -28,9 +28,9 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     public private(set) var listHeader: ChatCompactChrome.List.Header?
     public let parameters: ChatMediaLayoutParameters
     public let compactReply: ChatCompactReply?
-    private let stateIcon: CGImage?
+    private let stateIcon: LoomPixelImage?
     public let statusLook: ChatHistoryStatus.Look
-    private let readIcon: CGImage?
+    private let readIcon: LoomPixelImage?
     private let isRead: Bool
     public let sending: Bool
     public let isFailed: Bool
@@ -318,7 +318,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     }
 
 
-    public var bubbleMask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
+    public var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
     public var backdrop: ChatLoomBubbleBackdrop? {
         guard hasBubble else { return nil }
         let (mask, insets) = bubbleMask

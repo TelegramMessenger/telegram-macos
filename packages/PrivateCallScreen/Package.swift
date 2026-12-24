@@ -39,8 +39,9 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
+        .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         // Targets are the basic building blocks of a package. A target can define a module or a test suite.
@@ -53,7 +54,7 @@ let package = Package(
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "LoomTelegram", package: "LoomTelegram"),
                            .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
-                           .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit")],
+                           .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil)],
             path: "Sources/",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
@@ -65,7 +66,8 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
-                .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "CallEngine", package: "TelegramCallsCore"),
+                .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/PrivateCallScreenTests",
             linkerSettings: [

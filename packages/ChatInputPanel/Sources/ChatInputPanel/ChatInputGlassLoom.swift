@@ -30,8 +30,8 @@ public final class ChatInputRootGlassLoomHost {
 
     public static func tint(_ chatTheme: TelegramPresentationTheme) -> Value { tintValue(chatTheme.colors.background.withAlphaComponent(0.4).cgColor) }
 
-    public static func tintValue(_ color: CGColor) -> Value {
-        let rgb = CGColorSpace(name: CGColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) }
+    public static func tintValue(_ color: LoomColor) -> Value {
+        let rgb = LoomColorSpace(name: LoomColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) }
         return .list((rgb ?? color).components?.map { loomD($0) } ?? [])
     }
 
@@ -56,12 +56,19 @@ public final class ChatInputRootGlassLoomHost {
     func apply(_ event: String, _ input: Value) {
         guard let document else { return }
         document.planningRuntime.handle("composerGlass", [.string(event), input])
-        document.glassChanged(immediate: event == "start")
+        document.glassChanged(immediate: false)
     }
 
-    func start(_ frames: [Slot: NSRect]) {
-        for slot in frames.keys { stopAnimations(slot) }
-        apply("start", .list(Slot.allCases.map { frames[$0].map(ChatInputRootPlanner.rectValue) ?? .null }))
+    func start() {
+        stopAnimations()
+        document?.glassChanged(immediate: true)
+    }
+
+    var visibleFrames: Value {
+        guard let document, visibleFrame(.text, in: document.view) != nil else { return .null }
+        return .list([Slot.attach, .text, .voice].map { slot in
+            visibleFrame(slot, in: document.view).map { ChatInputRootPlanner.rectValue(document.composerRect(forCanvas: $0)) } ?? .null
+        })
     }
 
     public func stopAnimations() { for slot in Slot.allCases { stopAnimations(slot) } }

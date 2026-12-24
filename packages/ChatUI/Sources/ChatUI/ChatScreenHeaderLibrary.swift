@@ -20,7 +20,7 @@ struct ChatHeaderFacts: LoomEncodableRecord {
     struct Topic: Encodable { var closed, owned: Bool }
     struct Call: Encodable { var participants: Int?; var joined, scheduled: Bool }
     struct Pin: Encodable { var dismissed, restricted: Bool }
-    var width: CGFloat; var sidebar: Bool; var mode: String; var layout: String?; var peerId, accountId: String
+    var width: CGFloat; var mode: String; var layout: String?; var peerId, accountId: String
     var messages: Int?; var peer, mainPeer, bot: Bool; var premium: Bool?
     var blocked, restricted, search, reporting, hidePin, photo, promo, translate, fee: Bool
     var tags: Int?; var requests: Int32?; var requesters: Int?
@@ -64,7 +64,7 @@ enum ChatScreenHeaderLibrary {
         let width: CGFloat
     }
 
-    static func panel(_ interfaceState: ChatPresentationInterfaceState, chatInteraction: ChatInteraction, search: ChatSearchInteractions, topics: ChatHeaderState.MonoforumData?, sidebar: Bool, width: CGFloat, layout: ChatScreenLoomLayout) -> Panel? {
+    static func panel(_ interfaceState: ChatPresentationInterfaceState, chatInteraction: ChatInteraction, search: ChatSearchInteractions, topics: ChatHeaderState.MonoforumData?, width: CGFloat, layout: ChatScreenLoomLayout) -> Panel? {
         let settings = interfaceState.peerStatus?.peerStatusSettings
         let fee = settings?.paidMessageStars ?? interfaceState.removePaidMessageFeeData?.amount
         let channel = interfaceState.peer as? TelegramChannel
@@ -77,7 +77,7 @@ enum ChatScreenHeaderLibrary {
             promo = nil
         }
         let facts = ChatHeaderFacts(
-            width: width, sidebar: sidebar, mode: ChatModePolicy.modeName(interfaceState.chatMode), layout: interfaceState.monoforumState.map { "\($0)" },
+            width: width, mode: ChatModePolicy.modeName(interfaceState.chatMode), layout: interfaceState.monoforumState.map { "\($0)" },
             peerId: "\(chatInteraction.peerId.toInt64())", accountId: "\(chatInteraction.interactionContext.peerId.toInt64())",
             messages: interfaceState.historyCount, peer: interfaceState.peer != nil, mainPeer: interfaceState.mainPeer != nil,
             bot: interfaceState.mainPeer?.isBot == true, premium: interfaceState.accountPeer?.isPremium, blocked: interfaceState.isBlocked == true,
@@ -184,34 +184,22 @@ enum ChatScreenHeaderLibrary {
 }
 
 extension ChatControllerView {
-    var headerState: ChatHeaderState {
-        return header.state
+    var panelsHeight: CGFloat {
+        guard case let .record(placed)? = view.runtime.value(of: "laidOut") else { return 0 }
+        return placed.number("headerHeight")
     }
 
     func updateHeader(_ interfaceState:ChatPresentationInterfaceState, _ animated:Bool) {
         let animated = animated && window != nil
 
-        guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, sidebar: forumSidebarMode, width: frame.width, layout: screenLayout) else { return }
+        guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, layout: screenLayout) else { return }
         let state = panel.state
-        state.measure(panel.width)
         header.updateState(state, animated: animated, width: panel.width)
-        bubblesView.hasInlinePinnedMessage = state.canDisplayPinnedInline
         if view.superview != nil {
             updateLayout(transition: panelTransition(animated: animated))
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen, animated: animated)
         }
-    }
-
-    func handleForumSidebar(dismiss: Bool) {
-        guard let plan = screenLayout?.request("sidebar", [.bool(forumSidebarOpen), .bool(dismiss)]) else { return }
-        setForumSidebarOpen(plan["open"]?.isTruthy == true)
-    }
-
-    private func setForumSidebarOpen(_ open: Bool) {
-        guard forumSidebarOpen != open else { return }
-        forumSidebarOpen = open
-        onForumSidebarToggle?(open)
     }
 
     @discardableResult
@@ -220,18 +208,6 @@ extension ChatControllerView {
                                    layout: state.map { "\($0)" })
         guard let plan = screenLayout?.request("topics", [facts.loomValue]) else { return false }
         let animated = plan["animate"]?.isTruthy == true
-        forumSidebarMode = plan["sidebar"]?.isTruthy == true
-        bubblesView.showsForumSidebarButton = forumSidebarMode
-        if forumSidebarMode {
-            bubblesView.forumSidebarHandler = { [weak self] in
-                self?.handleForumSidebar(dismiss: false)
-            }
-        } else {
-            bubblesView.forumSidebarHandler = nil
-        }
-        if plan["close"]?.isTruthy == true {
-            setForumSidebarOpen(false)
-        }
         monoforumHorizontalData = plan["strip"]?.isTruthy == true ? .init(items: items, selected: threadId) : nil
         if plan["column"]?.isTruthy == true {
             showTopics(.init(items: items, selected: threadId), animated: animated && topicTabs != nil)
@@ -240,9 +216,7 @@ extension ChatControllerView {
         }
         updateLayout(transition: panelTransition(animated: animated))
         let restore = plan["restore"]?.isTruthy == true
-        if restore {
-            setForumSidebarOpen(true)
-        }
+        if restore { screenHost.update("sidebar", .bool(true)) }
         return restore
     }
 
@@ -251,12 +225,8 @@ extension ChatControllerView {
     }
 
     func mountHeader(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
-        guard let bar = screen.rect("bar"), let headerFrame = screen.rect("header") else { return }
-        bubblesView.updateLayout(frame: bar, transition: transition)
-
-        if header.hasDocumentContent {
-            header.measure(headerFrame.width)
-            header.updateLayout(size: headerFrame.size, containerFrame: headerFrame, inlinePinnedFrame: screen.rect("pinned"), transition: header.hasLayout ? transition : .immediate)
-        }
+        guard let bar = screen.rect("bar") else { return }
+        bubblesView.updateLayout(frame: bar, plan: screen.record("head"))
+        header.updateLayout(screen["widths"]?.asList ?? [], transition: transition)
     }
 }

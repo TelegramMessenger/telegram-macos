@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomUI; import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -37,11 +37,11 @@ public enum ConferenceCallJoinResult {
     case success(any GroupCallContextProtocol), fail, samePeer(any GroupCallContextProtocol)
 }
 
-public extension AppAction where Input == (Window, String, Set<PeerId>), Output == Signal<[PeerId], NoError> {
+public extension AppAction where Input == (PlatformWindow, String, Set<PeerId>), Output == Signal<[PeerId], NoError> {
     static var phoneCallSelectModalPeers: Self { .init("phoneCall.selectModalPeers") }
 }
 
-public extension AppAction where Input == (Window, Int32, String, () -> Void), Output == Signal<[PeerId], NoError> {
+public extension AppAction where Input == (PlatformWindow, Int32, String, () -> Void), Output == Signal<[PeerId], NoError> {
     static var phoneCallSelectNewCallPeers: Self { .init("phoneCall.selectNewCallPeers") }
 }
 
@@ -68,7 +68,7 @@ public struct PhoneCallUIHooks {
     public static func install(_ hooks: PhoneCallUIHooks) { box.install(hooks) }
 }
 
-public func callActionBlockedByPasscodeLock(_ window: Window?) -> Bool {
+public func callActionBlockedByPasscodeLock(_ window: PlatformWindow?) -> Bool {
     guard PhoneCallUIHooks.isInstalled, PhoneCallUIHooks.shared.isPasscodeLocked() else { return false }
     if let window { CallNotices.show("passcodeLocked", for: window) }
     return true

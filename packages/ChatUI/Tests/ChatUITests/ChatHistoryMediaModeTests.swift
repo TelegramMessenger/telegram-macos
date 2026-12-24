@@ -37,10 +37,9 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        ChatHistoryModelHooks.install(.placeholder)
         ChatMediaUIHooks.install(.placeholder)
         if !ChatInputUIHooks.isInstalled { ChatInputUIHooks.install(.placeholder) }
-        LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
+        LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
     }
 
@@ -517,7 +516,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     lazy var reactions = Reactions(engine)
     var activeSessionsContext: ActiveSessionsContext { fatalError() }
-    var blockedPeersContext: BlockedPeersContext { fatalError() }
+    lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
     var webSessions: WebSessionsContext { fatalError() }
     var isKeyWindow: Signal<Bool, NoError> { .single(playbackWindow?.isKeyWindow == true) }
     private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []

@@ -1,5 +1,4 @@
 import Foundation
-import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -78,7 +77,7 @@ private struct ChatAccessoryTextSource {
 
 public struct ChatAccessoryPlate: Equatable {
     private static let evaluator = LoomDocumentEvaluator(id: "chat.history.accessory",
-        document: try? LoomScreenSource.bundled(id: "chat.history.accessory", bundle: .module).bundledDocument(),
+        document: LoomArtwork.document("chat.history.accessory", bundle: .module),
         trust: .app, memoizePureResults: 512)
 
     public static func plan(_ handler: String, _ facts: [Value]) -> LoomRecord {

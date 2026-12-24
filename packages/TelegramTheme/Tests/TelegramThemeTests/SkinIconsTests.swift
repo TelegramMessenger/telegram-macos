@@ -5,7 +5,7 @@ import LoomCore
 import LoomUI
 @testable import TelegramTheme
 import TelegramIconsTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import ThemeSettings
 import XCTest
 

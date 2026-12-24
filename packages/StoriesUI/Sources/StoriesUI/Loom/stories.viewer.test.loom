@@ -650,6 +650,14 @@ test "pulling up without a story closes reactions, leaves the reply, focuses it 
     expectCall("ui.publish", args: [["haptic"]], count: 0)
 }
 
+test "Tab skips the hidden story preview inside the previous button" {
+    set(data: ["viewportWidth": 760, "viewportHeight": 600, "contentWidth": 360, "hasPrevSlice": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"]], hoveredNav: "prev")
+    focus("prevButton")
+    key("tab")
+    key("return")
+    expectCall("ui.publish", args: [["openPage", "storyViewer:page:2", true]], count: 0)
+}
+
 test "a hovered peer preview opens its group and disappears below the side width threshold" {
     set(data: ["viewportWidth": 760, "viewportHeight": 600, "contentWidth": 360, "hasPrevSlice": true, "prevPreview": ["avatar": "peer:1", "mediaKey": "", "title": "Alice"]], hoveredPreview: "prev")
     expect(element("prevPreview").frame.height == 150)

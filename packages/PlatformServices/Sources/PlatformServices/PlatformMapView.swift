@@ -13,3 +13,21 @@ public protocol PlatformMapView: AnyObject {
     func zoom(by factor: Double)
     func coordinate(at point: CGPoint) -> PlatformCoordinate?
 }
+
+public struct PlatformMapPin {
+    public typealias AvatarLoader = (_ scale: CGFloat, _ show: @escaping (PlatformImage?) -> Void) -> PlatformObservation
+    public enum Artwork { case icon(PlatformImage), avatar(AvatarLoader?) }
+    public let artwork: Artwork, accessibilityLabel: String?, press: (() -> Void)?
+
+    public init(_ artwork: Artwork, accessibilityLabel: String? = nil, press: (() -> Void)? = nil) {
+        (self.artwork, self.accessibilityLabel, self.press) = (artwork, accessibilityLabel, press)
+    }
+}
+
+public protocol PlatformPreviewMap: PlatformMapView {
+    var movesUnderPointer: Bool { get }
+    func setAccessibilityLabel(_ label: String)
+    func setAppearance(isDark: Bool)
+    func roundCorners(_ radius: CGFloat)
+    func setPin(_ pin: PlatformMapPin, at coordinate: PlatformCoordinate)
+}

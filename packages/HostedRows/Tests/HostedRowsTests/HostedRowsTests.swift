@@ -1,9 +1,8 @@
 import AppKit
 import XCTest
 import LoomCore
-import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
-import LoomUI
-@testable import LoomAppKit
+import FoundationUtils; import TelegramTheme; import Colors
+import LoomUI; import PlatformServices
 @testable import HostedRows
 
 private final class RecordingOwner: HostedRowOwner {

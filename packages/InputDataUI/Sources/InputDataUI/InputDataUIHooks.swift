@@ -2,6 +2,7 @@ import Foundation
 import LoomAppKit; import Colors
 import InputView
 import TelegramTheme
+import TelegramUtils
 
 public protocol LoomMutableTextInput: AnyObject {
     var allowsTextMutation: (() -> Bool)? { get set }
@@ -37,4 +38,9 @@ public struct InputDataUIHooks {
         precondition(Thread.isMainThread)
         installed = hooks
     }
+}
+
+public extension LinkHooks {
+    static var executor: TextViewInteractions { InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions() }
+    func globalLinkExecutor() -> TextViewInteractions { Self.executor }
 }

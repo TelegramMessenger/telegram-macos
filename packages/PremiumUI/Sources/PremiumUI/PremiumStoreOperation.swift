@@ -58,7 +58,7 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
         guard operation.isActive else { return }
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        if let lockModal { LoomScreens.present(lockModal, for: context.window) }
+        if let lockModal { LoomScreens.present(lockModal, for: context.hostWindow) }
     })
 
     let closeLock = { operation.finish { lockModal?.close() } }
@@ -76,8 +76,8 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
                 paid()
                 delay(0.2, closure: {
                     defer { feedback.end() }
-                    PlayConfetti(for: context.window)
-                    LoomAppUI.toast(L.premium.boardingAppStoreSuccess, for: context.window)
+                    PlayConfetti(for: context.hostWindow)
+                    LoomAppUI.toast(L.premium.boardingAppStoreSuccess, for: context.hostWindow)
                     _ = updatePremiumPromoConfigurationOnce(account: context.account).start()
                 })
             }
@@ -93,7 +93,7 @@ func premiumStorePurchase(context: any AccountContextProtocol, product: InAppPur
                 case .cantMakePayments: text = L.premium.purchaseErrorCantMakePayments
                 case .cancelled: text = L.premium.boardingAppStoreCancelled
                 }
-                LoomAppUI.toast(text, for: context.window)
+                LoomAppUI.toast(text, for: context.hostWindow)
             }
         }, completed: closeLock)
     }, completed: {
@@ -107,9 +107,9 @@ func premiumStoreRestore(context: any AccountContextProtocol, analyticsContext: 
         DispatchQueue.main.async {
             operation.finish {
                 switch result {
-                case let .succeed(value) where value: LoomAppUI.toast(L.premium.restoreSuccess, for: context.window)
+                case let .succeed(value) where value: LoomAppUI.toast(L.premium.restoreSuccess, for: context.hostWindow)
                 case .succeed: break
-                case .failed: LoomAppUI.toast(L.premium.restoreErrorUnknown, for: context.window)
+                case .failed: LoomAppUI.toast(L.premium.restoreErrorUnknown, for: context.hostWindow)
                 }
             }
         }

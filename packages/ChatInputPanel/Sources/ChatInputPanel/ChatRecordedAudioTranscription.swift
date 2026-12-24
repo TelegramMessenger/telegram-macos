@@ -3,7 +3,6 @@ import Foundation
 import InputDataUI
 import LoomCore; import PlatformServices
 import SwiftSignalKit
-import TelegramCallsCore
 import TelegramCore
 import TelegramUtils
 

@@ -5,6 +5,7 @@ import LoomUI
 @testable import ChatUI
 @testable import ChatModeTypes
 @testable import InlineStickerLayer
+@testable import InlineText
 import InputView
 import InputTextView
 import LoomAppKit; import FoundationUtils; import Colors

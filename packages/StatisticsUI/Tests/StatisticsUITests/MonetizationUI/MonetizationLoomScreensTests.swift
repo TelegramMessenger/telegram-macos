@@ -5,7 +5,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Colors
 import TelegramContext
 @testable import StatisticsUI
 final class MonetizationLoomScreensTests: XCTestCase {

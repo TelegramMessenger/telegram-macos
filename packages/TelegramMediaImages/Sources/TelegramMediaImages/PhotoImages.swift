@@ -2,7 +2,7 @@ import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
+import FastBlur
 import Postbox
 import LoomCore; import LoomUI; import Colors
 import RangeSet
@@ -299,7 +299,7 @@ private func chatMessageWebFilePhotoDatas(account: Account, photo: TelegramMedia
     return signal
 }
 
-private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: CGFloat) -> CGImage? {
+private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: CGFloat) -> LoomPixelImage? {
     guard var options = ImageDecodeOptions(displayThumbnail: maxPixelSize, colorSpace: currentDisplayColorSpace(.viewer) ?? deviceColorSpace) else {
         return nil
     }
@@ -307,10 +307,8 @@ private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: C
     return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
-func drawGalleryPhoto(_ image: CGImage?, size: CGSize, drawChessboard: Bool) -> CGImage? {
-    if !drawChessboard, let image, image.size == size, currentDisplayColorSpace(.viewer) == nil,
-       let space = image.colorSpace, CFEqual(space, deviceColorSpace), image.bitsPerComponent == 8,
-       image.bitmapInfo == CGBitmapInfo(rawValue: LoomBitmap.bgra) {
+func drawGalleryPhoto(_ image: LoomPixelImage?, size: CGSize, drawChessboard: Bool) -> LoomPixelImage? {
+    if !drawChessboard, let image, image.size == size, currentDisplayColorSpace(.viewer) == nil, image.isDeviceBGRA {
         return image
     }
     guard size.width > 0, size.height > 0 else { return nil }
@@ -320,7 +318,7 @@ func drawGalleryPhoto(_ image: CGImage?, size: CGSize, drawChessboard: Bool) -> 
     return drawing.render()?.displayImage(target: .viewer)
 }
 
-public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> CGImage?, NoError> {
+public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize: NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale: CGFloat, synchronousLoad: Bool = false, drawChessboard: Bool = true) -> Signal<(TransformImageArguments) -> LoomPixelImage?, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, synchronousLoad: synchronousLoad, peer: peer)
     return signal |> map { data in
         return { arguments in
@@ -328,7 +326,7 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
             if let fullSizeData = data.fullSizeData {
                 let maxPixelSize = min(max(fittedSize.width * scale, fittedSize.height * scale), CGFloat(ImageDecodeLimits.maximumSide))
                 let decoded = galleryViewerImage(fullSizeData, identity: data.fullSizeIdentity, maxPixelSize: maxPixelSize)
-                if let decoded, isOpaque(decoded) { return decoded }
+                if let decoded, decoded.isOpaque { return decoded }
                 if let image = decoded ?? decodeMediaImage(fullSizeData, identity: data.fullSizeIdentity, complete: true, maxPixelSize: maxPixelSize, transform: true) {
                     return drawGalleryPhoto(image, size: image.size, drawChessboard: drawChessboard)
                 }
@@ -371,10 +369,10 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
 func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     let size = arguments.mediaSize
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
-    let covered = data.fullSizeComplete && image.map(isOpaque) == true
+    let covered = data.fullSizeComplete && image.map(\.isOpaque) == true
     let thumbnail = covered && !arguments.blursBackground ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
     guard image != nil || thumbnail != nil else { return nil }
-    let blurred = covered ? nil : thumbnail.flatMap { thumbnail -> CGImage? in
+    let blurred = covered ? nil : thumbnail.flatMap { thumbnail -> LoomPixelImage? in
         let small = thumbnail.size.aspectFitted(size.fitted(CGSize(width: 90, height: 90)))
         let side = max(150, floor(arguments.drawingSize.width * 0.5))
         let blurred = blurredMediaImage(thumbnail, size: small, strong: true, quality: .automatic)
@@ -463,7 +461,7 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
     var size = arguments.mediaSize
     let image = decodeDisplayImage(data, fitting: size, scale: scale, transform: data.fullSizeComplete && applyOrientation)
     if let image, arguments.resizeMode == .none { size = image.backingSize.aspectFilled(arguments.boundingSize) }
-    let covered = data.fullSizeComplete && image.map(isOpaque) == true && !arguments.blursBackground
+    let covered = data.fullSizeComplete && image.map(\.isOpaque) == true && !arguments.blursBackground
     let thumbnail = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
     let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }
     return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
@@ -496,7 +494,7 @@ func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRe
     assert(!Thread.isMainThread)
     let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
-    let covered = data.fullSizeComplete && image.map(isOpaque) == true
+    let covered = data.fullSizeComplete && image.map(\.isOpaque) == true
     let blurred = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity).flatMap { blurredMediaThumbnail($0, strong: true) }
     guard drawsPlaceholder || image != nil || blurred != nil else { return nil }
     return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
@@ -521,7 +519,7 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
                               size: snappedToBoundingSize(arguments.imageSize, arguments), arguments: arguments, scale: scale)
 }
 
-func drawConcealedMedia(_ image: CGImage?, size: CGSize, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
+func drawConcealedMedia(_ image: LoomPixelImage?, size: CGSize, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
     arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: image, image: nil, isHighQuality: true) { drawing in
         if arguments.underfills { drawing.fill(arguments.drawingRect, blend: .copy) }
     }
@@ -621,31 +619,31 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
 
 func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     let image = data.fullSizeComplete ? data.fullSizeData.flatMap { decodeFullMediaImage($0, identity: data.fullSizeIdentity) } : nil
-    let covered = image.map(isOpaque) == true
+    let covered = image.map(\.isOpaque) == true
     let thumbnail = covered ? nil : data.thumbnailData.flatMap { decodeFullMediaImage($0, identity: data.thumbnailIdentity) }
     guard image != nil || thumbnail != nil else { return nil }
     return drawMediaThumbnail(thumbnail, image: image, isHighQuality: image != nil, coversThumbnail: covered && data.thumbnailData != nil, arguments: arguments, scale: scale)
 }
 
-public func drawMediaThumbnail(_ thumbnail: CGImage?, image: CGImage?, isHighQuality: Bool, coversThumbnail: Bool = false, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
+public func drawMediaThumbnail(_ thumbnail: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, coversThumbnail: Bool = false, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
     arguments.layered(scale: scale, rect: arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale),
                       blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }, image: image, isHighQuality: isHighQuality, coversThumbnail: coversThumbnail) { drawing in
         if arguments.underfills { drawing.fill(arguments.drawingRect, blend: .copy) }
     }
 }
 
-func blurredMediaImage(_ image: CGImage, size: CGSize, strong: Bool, quality: LoomPictureDrawing.Quality = .none) -> CGImage? {
+func blurredMediaImage(_ image: LoomPixelImage, size: CGSize, strong: Bool, quality: LoomPictureDrawing.Quality = .none) -> LoomPixelImage? {
     var drawing = LoomPictureDrawing(size: size)
     drawing.draw(image, in: size.bounds, quality: quality)
     let blur = strong ? telegramFastBlurMore : telegramFastBlur
     return drawing.image { pixels, _, _, bytesPerRow in blur(Int32(size.width), Int32(size.height), Int32(bytesPerRow), &pixels) }
 }
 
-func blurredMediaThumbnail(_ image: CGImage, strong: Bool) -> CGImage? {
+func blurredMediaThumbnail(_ image: LoomPixelImage, strong: Bool) -> LoomPixelImage? {
     blurredMediaImage(image, size: image.size.aspectFitted(CGSize(width: 150, height: 150)), strong: strong)
 }
 
-func concealedMediaImage(_ data: Data?, identity: String? = nil) -> CGImage? {
+func concealedMediaImage(_ data: Data?, identity: String? = nil) -> LoomPixelImage? {
     guard let image = data.flatMap({ decodeFullMediaImage($0, identity: identity) }) else { return nil }
     return blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
         .flatMap { blurredMediaImage($0, size: image.size.aspectFitted(CGSize(width: 100, height: 100)), strong: false) }
@@ -681,7 +679,7 @@ public extension TransformImageArguments {
         return drawing.render()
     }
 
-    func layered(scale: CGFloat, rect: CGRect, blurred: CGImage?, image: CGImage?, isHighQuality: Bool, quality: LoomPictureDrawing.Quality = .medium, coversThumbnail: Bool = false,
+    func layered(scale: CGFloat, rect: CGRect, blurred: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, quality: LoomPictureDrawing.Quality = .medium, coversThumbnail: Bool = false,
                  blend: LoomPictureDrawing.Blend = .copy, background: (inout LoomPictureDrawing) -> Void) -> LoomPicture? {
         picture(scale: scale, isHighQuality: isHighQuality) { drawing in
             background(&drawing)
@@ -690,7 +688,7 @@ public extension TransformImageArguments {
         }
     }
 
-    func drawBackdrop(_ source: CGImage?, strong: Bool = true, fallback: LoomColor? = nil, in drawing: inout LoomPictureDrawing) {
+    func drawBackdrop(_ source: LoomPixelImage?, strong: Bool = true, fallback: LoomColor? = nil, in drawing: inout LoomPictureDrawing) {
         guard fillsBackdrop else { return }
         switch resizeMode {
         case .blurBackground:

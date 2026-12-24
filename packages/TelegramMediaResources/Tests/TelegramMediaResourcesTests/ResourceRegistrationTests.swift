@@ -6,6 +6,15 @@ import TelegramCore
 import XCTest
 
 final class ResourceRegistrationTests: XCTestCase {
+    func testAnExportedAnimationIsWrittenOnceToAnOwnedDirectory() throws {
+        let name = UUID().uuidString
+        let path = try XCTUnwrap(LocalBundleResources.export(name: name, ext: "tgs", data: Data([1, 2])))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data([1, 2]))
+        XCTAssertEqual(LocalBundleResources.export(name: name, ext: "tgs", data: Data([3])), path)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data([1, 2]))
+    }
+
     func testRegisteredResourcesDecodeAfterRepeatedRegistration() throws {
         registerTelegramMediaResources(); registerTelegramMediaResources()
         let resources: [any TelegramMediaResource] = [

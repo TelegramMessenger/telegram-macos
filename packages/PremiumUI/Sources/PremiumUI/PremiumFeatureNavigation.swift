@@ -13,7 +13,7 @@ public extension PremiumAppActions {
             LoomScreens.open("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.profile(peerId)])
         }
         AppActions.register(.featureShowSavedTagsPremiumBoarding) { context, input in
-            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "savedTags", "openFeatures": .bool(true)], native: ["analytics": input.0 as Any]), for: context.window, morphSource: input.1)
+            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "savedTags", "openFeatures": .bool(true)], native: ["analytics": input.0 as Any]), for: context.hostWindow, morphSource: input.1)
         }
     }
 
@@ -28,7 +28,7 @@ public extension PremiumAppActions {
                 controller.analyticsContext = analyticsContext
                 let onDeinit = controller.onDeinit
                 controller.onDeinit = { onDeinit?(); presentation.end() }
-                LoomScreens.present(controller, for: context.window)
+                LoomScreens.present(controller, for: context.hostWindow)
             } else {
                 presentation.end()
             }

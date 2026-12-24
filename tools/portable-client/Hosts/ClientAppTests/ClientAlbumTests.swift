@@ -1,5 +1,6 @@
 @testable import ClientApp
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -122,6 +123,36 @@ final class ClientAlbumTests: XCTestCase {
         let second = Int(messages[3].stableId)
         XCTAssertFalse(try menu(second, 1).contains("saveAllPhotos"))
         XCTAssertFalse(try menu(second, 2).contains("saveImage"))
+    }
+
+    func testTheMenuCopiesAPhotoButNeitherAVideoNorAProtectedPhoto() throws {
+        let sample = try SampleApp(self), photo = try photo(sample, "photo.jpg"), title = sample.app.strings.localized("Chat.Context.CopyMedia")
+        let (history, key, messages) = try openPairs(sample, [photo, try video(sample), photo], groupSize: 3, protected: [2]), window = try XCTUnwrap(sample.app.window)
+        let media = try XCTUnwrap(sample.app.main).media
+        for tile in [1, 2, 0] {
+            XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", .int(tile)]), true)
+            sample.draw()
+            XCTAssertEqual(try XCTUnwrap(window.value("menu").asList).contains { $0.fields?["id"]?.asString == "copyMedia" }, tile == 0)
+            XCTAssertEqual(media.item(messages[tile]).flatMap(media.photo) != nil, tile == 0)
+            if tile > 0 { _ = window.emitted?("menuClosed", []) }
+        }
+        let pasteboard = Platform.current.pasteboard
+        try sample.tap(title)
+        try sample.settle("the photo") { pasteboard.filePaths != nil }
+        let copy = URL(fileURLWithPath: try XCTUnwrap(pasteboard.filePaths?.first)), path = sample.account.postbox.mediaBox.completedResourcePath(try resource(sample, "photo.jpg"))
+        XCTAssertEqual(copy.pathExtension, "jpg")
+        XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: URL(fileURLWithPath: XCTUnwrap(path))))
+    }
+
+    func testTheLargestDownloadedSizeOfAPhotoIsCopied() throws {
+        let sample = try SampleApp(self), small = try photo(sample, "photo.jpg"), large = try photo(sample, "photo.png")
+        let (_, _, messages) = try openPairs(sample, [small, small]), message = try XCTUnwrap(messages.first), media = try XCTUnwrap(sample.app.main).media
+        let missing = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 2560, height: 1600), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)
+        for (sizes, file) in [(large.representations, "photo.png"), ([missing], "photo.jpg")] {
+            let image = TelegramMediaImage(imageId: small.imageId, representations: small.representations + sizes, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let item = try XCTUnwrap(media.item(message.withUpdatedMedia([image])))
+            XCTAssertEqual(media.photo(item), sample.account.postbox.mediaBox.completedResourcePath(try resource(sample, file)))
+        }
     }
 
     func testMenuInTheGutterStillTargetsOneTile() {

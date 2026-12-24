@@ -108,6 +108,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/c/123/45/", username: "_private_123", post: 45)
     }
 
+    func testAnEmojiBeforeTheHostIsNotATelegramLink() {
+        for value in ["tg:🚀t.me/durov", "tg://🚀t.me/durov", "tg://🚀telegram.me/durov", "🚀t.me/durov", "https://🚀t.me/durov"] {
+            if case .followResolvedName = parse(value) { XCTFail("Opened a chat: \(value)") }
+        }
+        assertPeer("tg://t.me/durov", username: "durov")
+        assertPeer("https://t.me/durov", username: "durov")
+    }
+
     func testTelegramHostIgnoresCase() {
         for value in ["T.me/Alice", "T.ME/Alice", "https://T.me/Alice", "HTTPS://T.ME/Alice", "Telegram.me/Alice", "https://Telegram.Dog/Alice", "Alice.T.me", "https://Alice.T.Me"] {
             assertPeer(value, username: "Alice")
@@ -322,6 +330,16 @@ final class LinkParsingTests: XCTestCase {
         }
         for name in ["direct", "livestream", "startattach", "startapp"] {
             assertPeer("https://t.me/" + name, username: name)
+        }
+    }
+
+    func testStartingABotTakesPrecedenceOverADraftInAnyOrder() {
+        let start = ParsedChatLinkAction.start(parameter: "abc", behavior: .none)
+        for index in 0 ..< 32 {
+            for query in ["start=abc&text=hi", "text=hi&start=abc"] {
+                assertPeer("tg://resolve?domain=alice&\(query)&x\(index)=1", username: "alice", action: start)
+                assertPeer("https://t.me/alice?\(query)&x\(index)=1", username: "alice", action: start)
+            }
         }
     }
 
@@ -853,6 +871,28 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/boosty/123", username: "boosty", post: 123)
         assertPeer("https://t.me/boostchannel/45", username: "boostchannel", post: 45)
         assertPeer("https://t.me/boost_news/7?single", username: "boost_news", post: 7)
+    }
+
+    func testWebQueryCommandsDoNotCaptureOrdinaryPeerLinks() {
+        let proxyQuery = "?server=example.org&port=1080&secret=" + String(repeating: "01", count: 16)
+        let phoneQuery = "?phone=123&hash=abc"
+        for (name, query) in [("socks_news", proxyQuery), ("proxy_news", proxyQuery), ("confirmphone_news", phoneQuery)] {
+            assertPeer("https://t.me/" + name + query, username: name)
+            assertPeer("https://t.me/" + name + "/42" + query, username: name, post: 42)
+        }
+        for suffix in ["", "/"] {
+            guard case let .socks(_, socksSettings) = parse("https://t.me/socks" + suffix + proxyQuery),
+                  case .socks5 = socksSettings.connection else {
+                return XCTFail("Expected SOCKS5 proxy")
+            }
+            guard case let .socks(_, settings) = parse("https://t.me/proxy" + suffix + proxyQuery),
+                  case .mtp = settings.connection else {
+                return XCTFail("Expected MTProto proxy")
+            }
+            guard case .confirmPhone(_, "123", "abc") = parse("https://t.me/confirmphone" + suffix + phoneQuery) else {
+                return XCTFail("Expected phone confirmation")
+            }
+        }
     }
 
     func testFeatureRoutePayloads() {

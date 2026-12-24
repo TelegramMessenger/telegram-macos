@@ -9,16 +9,6 @@ final class PeerCallVideoFrames: LoomImageSource {
         let isIncoming: Bool
     }
 
-    struct Frame: Encodable {
-        struct Resolution: Encodable {
-            let width, height: CGFloat
-        }
-        let id, source: String
-        let incoming, mirrored: Bool
-        let turns: Int
-        let resolution: Resolution
-    }
-
     private static let prefix = "peerCall:video:"
 
     private let photos: (any LoomImageSource)?
@@ -39,7 +29,7 @@ final class PeerCallVideoFrames: LoomImageSource {
         }
     }
 
-    func bind(_ videos: [Video]) -> [Frame] {
+    func bind(_ videos: [Video]) -> [CallVideoRecord] {
         streams = [:]
         let shown = videos.filter { $0.view.videoMetrics != nil }
         ids = ids.filter { id in shown.contains { ObjectIdentifier($0.view) == id.key } }
@@ -53,7 +43,7 @@ final class PeerCallVideoFrames: LoomImageSource {
             guard let id = ids[key] else { return nil }
             let source = "\(Self.prefix)\(id):\(metrics.turns)\(metrics.isMirrored ? "m" : "")", size = metrics.displayResolution
             streams[source] = video.view
-            return Frame(id: id, source: source, incoming: video.isIncoming, mirrored: metrics.isMirrored, turns: metrics.turns,
+            return CallVideoRecord(id: id, source: source, incoming: video.isIncoming, mirrored: metrics.isMirrored, turns: metrics.turns,
                          resolution: .init(width: size.width, height: size.height))
         }
     }

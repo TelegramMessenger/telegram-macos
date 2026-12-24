@@ -91,7 +91,7 @@ final class StoryViewerImages: LoomScreenLibrary {
             })
             StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, readGlobally: true, emptyCallback: nil, analyticsContext: analytics, waiting: nil)
         case "openPremium":
-            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.window, .storyViewers, true, presentation, analyticsContext: analytics)
+            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.hostWindow, .storyViewers, true, presentation, analyticsContext: analytics)
         default: break
         }
     }

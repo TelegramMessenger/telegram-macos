@@ -1,5 +1,6 @@
 import Foundation
 import ContentDigest
+import PlatformServices
 
 func remoteAnimationSha256(_ data: Data) -> String {
     SHA256Digest.hexadecimal(SHA256Digest.hash(data))
@@ -16,47 +17,14 @@ final class RemoteAnimationsCache {
         return (self.directory as NSString).appendingPathComponent("\(sha256).tgs")
     }
 
-    static func readRegularFile(_ path: String, maximumSize: Int64) -> Data? {
-        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else {
-            return nil
-        }
-        defer {
-            close(descriptor)
-        }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size >= 0, Int64(info.st_size) <= maximumSize else {
-            return nil
-        }
-        let capacity = Int(maximumSize) + 1
-        var buffer: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: min(capacity, 1 << 16))
-        while buffer.count < capacity {
-            let wanted = min(chunk.count, capacity - buffer.count)
-            let count = Darwin.read(descriptor, &chunk, wanted)
-            if count < 0 || count > wanted {
-                return nil
-            }
-            if count == 0 {
-                break
-            }
-            buffer.append(contentsOf: chunk[0 ..< count])
-        }
-        guard Int64(buffer.count) <= maximumSize else {
-            return nil
-        }
-        return Data(buffer)
-    }
-
     static func verified(_ data: Data, size: Int64, sha256: String) -> Bool {
         return Int64(data.count) == size && remoteAnimationSha256(data) == sha256
     }
 
     func read(size: Int64, sha256: String) -> Data? {
-        guard let data = RemoteAnimationsCache.readRegularFile(self.path(sha256: sha256), maximumSize: size), RemoteAnimationsCache.verified(data, size: size, sha256: sha256) else {
-            return nil
-        }
-        return data
+        guard let file = Platform.current.regularFiles.readFile(URL(fileURLWithPath: path(sha256: sha256)), maximumBytes: Int(size)) else { return nil }
+        let data = Data(file.bytes)
+        return RemoteAnimationsCache.verified(data, size: size, sha256: sha256) ? data : nil
     }
 
     func prepareDirectory() -> Bool {

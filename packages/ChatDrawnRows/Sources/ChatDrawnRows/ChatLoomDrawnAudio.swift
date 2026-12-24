@@ -1,11 +1,12 @@
 import Foundation
+import PlatformServices
 import ChatCore
 import InputTextView
 import LoomCore
 import LoomUI
 import Postbox
 import TelegramCore
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -28,11 +29,11 @@ public struct ChatLoomDrawnAudio {
 
     public indirect enum Field {
         case number(CGFloat), string(String), bool(Bool), null
-        case image(CGImage), text(String)
+        case image(LoomPixelImage), text(String)
         case record([String: Field]), list([Field]), value(Value)
     }
 
-    static func resolve(_ fields: [String: Field], images: ChatLoomBubbleImages, prefix: [CGImage] = [], spans: [String: Value] = [:]) -> (fields: [String: Value], names: [String])? {
+    static func resolve(_ fields: [String: Field], images: ChatLoomBubbleImages, prefix: [LoomPixelImage] = [], spans: [String: Value] = [:]) -> (fields: [String: Value], names: [String])? {
         var pictures = prefix
         let ordered = fields.sorted(by: { $0.key < $1.key })
         func collect(_ field: Field) {
@@ -421,7 +422,7 @@ public struct ChatLoomDrawnAudio {
         guard batch.count == entries.count else { return .unsupported }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
-            var pictures: [CGImage] = []
+            var pictures: [LoomPixelImage] = []
             if let backdrop {
                 guard let pair = backdrop.images else { return .unsupported }
                 pictures += [pair.fill, pair.mask]

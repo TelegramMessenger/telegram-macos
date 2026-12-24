@@ -24,9 +24,9 @@ package = Package(
         .library(name: "ChatDrawnRules", targets: ["ChatDrawnRules"]),
     ],
     dependencies: [
-        .package(path: "../Loom"), .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
+        .package(path: "../Loom"),
         .package(path: "../LoomTelegram"), .package(path: "../SharedCore"), .package(path: "../ChatCore"), .package(path: "../TelegramHelpers"),
-        .package(path: "../TelegramMedia"), .package(path: "../ChatHistoryModel"), .package(path: "../ChatModeTypes"),
+        .package(path: "../TelegramMedia"), .package(path: "../OnDeviceSpeech"), .package(path: "../ChatHistoryModel"), .package(path: "../ChatModeTypes"),
         .package(path: "../DocumentXPC"), .package(path: "../HostedRows"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
         .package(path: "../InputTextView"), .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"),
         .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
@@ -35,10 +35,10 @@ package = Package(
     ],
     targets: drawnTargets + [
         .target(name: "ChatDrawnRows", dependencies: [
-            "ChatDrawnRules", "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "ChatHistoryModel", "ChatModeTypes",
+            "ChatDrawnRules", "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatModeTypes",
             "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
             "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground", .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"), .product(name: "InputView", package: "InputView"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
         ]),
     ]
 )

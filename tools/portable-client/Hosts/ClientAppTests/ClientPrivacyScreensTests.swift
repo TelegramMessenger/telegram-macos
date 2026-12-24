@@ -12,12 +12,12 @@ final class ClientPrivacyScreensTests: XCTestCase {
 
         _ = sample.page?.send("logout", ["401"])
         try sample.settle("revoke dialog") { !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("session 401 removed") { !sample.shows("session-401") && sample.shows("session-402") }
 
         try sample.tap("logoutAll")
         try sample.settle("revoke all dialog") { !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("returns to privacy") { sample.title == "Privacy and Security" }
         try sample.settle("webSessions hidden") { !sample.shows("webSessions") }
     }
@@ -30,7 +30,7 @@ final class ClientPrivacyScreensTests: XCTestCase {
 
         try sample.tap("86400")
         try sample.settle("confirm timer") { !sample.dialog.isEmpty }
-        try sample.tap("dialog-ok")
+        try sample.tap("primary")
         try sample.settle("dialog dismissed") { sample.dialog.isEmpty }
         XCTAssertEqual(sample.page?.value("selectedSeconds").asInt, 86400)
 

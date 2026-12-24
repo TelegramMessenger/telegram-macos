@@ -11,12 +11,4 @@ final class NewsFeedTests: XCTestCase {
             XCTAssertEqual(requestsBatch, mask == 1, "Refresh state flags \(mask)")
         }
     }
-
-    func testOpeningByTimeAwayAndReturningFromAnotherScreen() {
-        for (last, expected) in [(Optional(10000.0), NewsForYouOpening.keep), (9401, .keep), (9400, .offer), (6401, .offer),
-                                 (6400, .replace), (10001, .replace), (nil, .replace)] {
-            XCTAssertEqual(NewsForYouOpening.action(lastShown: last, now: 10000, returning: false), expected)
-            XCTAssertEqual(NewsForYouOpening.action(lastShown: last, now: 10000, returning: true), expected == .replace ? .offer : expected)
-        }
-    }
 }

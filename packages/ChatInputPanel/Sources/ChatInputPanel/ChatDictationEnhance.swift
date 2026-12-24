@@ -230,7 +230,7 @@ final class ChatDictationEnhancer {
         }
         hideToken += 1
         view.startWorking()
-        let impact = view.flowContainer.flatMap { landingSpot(in: $0) }
+        let impact = view.container.flatMap { landingSpot(in: $0) }
         let animated = effect?.canAnimate == true
         let landing = view.flow(into: animated ? impact?.rect : nil)
         if let impact, landing > 0 {
@@ -270,7 +270,7 @@ final class ChatDictationEnhancer {
         }
         guard let first, let union else { return nil }
         let line = container.rect(editor.windowRect(fromEditor: first), fromHost: nil)
-        let x = min(max(view.frameInContainer.midX, line.minX + 6), line.maxX - 6)
+        let x = min(max(view.midX, line.minX + 6), line.maxX - 6)
         let point = editor.editorPoint(fromWindow: container.point(NSMakePoint(x, line.midY), toHost: nil))
         let index = editor.characterIndex(at: point)
         return (container.rect(editor.windowRect(fromEditor: union), fromHost: nil), min(max(index, range.location), NSMaxRange(range) - 1))

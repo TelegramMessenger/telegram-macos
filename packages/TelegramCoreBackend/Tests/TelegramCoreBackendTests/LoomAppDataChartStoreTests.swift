@@ -2,7 +2,7 @@ import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomAppDataChartStoreTests: XCTestCase {
     func testRevenueChartsDoNotOfferADayZoom() {

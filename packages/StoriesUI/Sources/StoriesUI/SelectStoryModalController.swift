@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import LoomAppKit; import LoomCore; import LoomUI
+import LoomCore; import LoomUI
 import TelegramMediaImages
 import TelegramCore
 import Postbox
@@ -13,7 +13,7 @@ final class StoryAlbumPicker: LoomScreenLibrary {
     private let lifetime: StorySourceLifetime
     private weak var window: PlatformWindow?
 
-    init(context: any AccountContextProtocol, window: Window, folderId: Int64, peerId: PeerId, listContext: PeerStoryListContext?, albumContext: PeerStoryListContext?, callback: @escaping ([EngineStoryItem], [EngineStoryItem]) -> Void) {
+    init(context: any AccountContextProtocol, window: PlatformWindow, folderId: Int64, peerId: PeerId, listContext: PeerStoryListContext?, albumContext: PeerStoryListContext?, callback: @escaping ([EngineStoryItem], [EngineStoryItem]) -> Void) {
         let thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails)
         source = StoriesHooks.shared.storyAlbum?(context, StoryAlbumInput(peerId: peerId, folderId: folderId, list: listContext, album: albumContext, tiles: tiles.update, submit: callback))

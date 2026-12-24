@@ -35,7 +35,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "InputView", path: "../InputView"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "PlatformMac", path: "../PlatformMac"),
     ],
     targets: [
         chatTranslation,
@@ -54,7 +54,8 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
-                .product(name: "InputDataUI", package: "InputDataUI", condition: nil), .product(name: "InputView", package: "InputView"),
+                .product(name: "ChatInputText", package: "InputView"),
+                .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],

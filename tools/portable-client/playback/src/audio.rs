@@ -5,12 +5,12 @@ use crate::{
     store::{Reader, Store},
     video::micros,
 };
-use re_mp4::{Mp4, Sample, StsdBoxContent};
+use re_mp4::{Mp4, Sample, StsdBoxContent, TrakBox};
 use symphonia::core::{
     audio::{Channels, Position as Speaker},
     codecs::audio::{AudioCodecParameters, AudioDecoder, well_known},
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
+    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint, well_known::FORMAT_ID_ISOMP4},
     io::{MediaSource, MediaSourceStream},
     packet::Packet,
     units::{Duration, Time, TimeBase, Timestamp},
@@ -23,6 +23,7 @@ const READ_AHEAD: u64 = 128 << 10;
 const MAX_SAMPLE: u64 = 1 << 20;
 const COMPACT_THRESHOLD: usize = 4096;
 const MAX_GAP: i64 = 60_000_000;
+const MAX_TRACK_RATE: u32 = 384_000;
 
 impl MediaSource for Reader {
     fn is_seekable(&self) -> bool {
@@ -40,7 +41,7 @@ enum Input {
 }
 
 enum Coder {
-    Plain(Box<dyn AudioDecoder>, Vec<i16>),
+    Plain { decoder: Box<dyn AudioDecoder>, scratch: Vec<i16>, weights: Option<(usize, Vec<[f32; 2]>)> },
     Opus(Opus),
 }
 
@@ -76,33 +77,60 @@ pub enum Step {
 
 impl Audio {
     pub fn track(mp4: &Mp4) -> Option<Self> {
-        for (id, track) in mp4.tracks() {
+        for id in mp4.tracks().keys() {
             let Some(trak) = mp4.moov.traks.iter().find(|trak| trak.tkhd.track_id == *id) else { continue };
             let StsdBoxContent::Mp4a(sound) = &trak.mdia.minf.stbl.stsd.contents else { continue };
             let Some(config) = sound.esds.as_ref().map(|esds| &esds.es_desc.dec_config.dec_specific) else { continue };
             let bits = 2u16 << 11 | u16::from(config.freq_index & 15) << 7 | u16::from(config.chan_conf & 15) << 3;
             let mut params = AudioCodecParameters::new();
             params.for_codec(well_known::CODEC_ID_AAC).with_extra_data(Box::new(bits.to_be_bytes()));
-            let Ok(coder) = symphonia::default::get_codecs().make_audio_decoder(&params, &Default::default()) else { continue };
-            let track = edited(mp4, trak, &track.samples);
-            let end = track.samples.last().map_or(0, |last| micros(last.decode_timestamp.saturating_add_unsigned(last.duration), last.timescale));
-            let duration = end.clamp(0, track.visible.end) as u64;
-            return Some(Self::new(Input::Samples { samples: track.samples, begin: track.visible.start as u64, next: 0 }, Coder::Plain(coder, Vec::new()), duration));
+            if let Some(audio) = Self::samples(mp4, trak, &params) {
+                return Some(audio);
+            }
         }
         None
     }
 
-    pub fn file(store: &Store) -> Option<Self> {
+    fn samples(mp4: &Mp4, trak: &TrakBox, params: &AudioCodecParameters) -> Option<Self> {
+        let coder = symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?;
+        let track = edited(mp4, trak, &mp4.tracks().get(&trak.tkhd.track_id)?.samples);
+        let end = track.samples.last().map_or(0, |last| micros(last.decode_timestamp.saturating_add_unsigned(last.duration), last.timescale));
+        let duration = end.clamp(0, track.visible.end) as u64;
+        Some(Self::new(Input::Samples { samples: track.samples, begin: track.visible.start as u64, next: 0 }, Coder::Plain { decoder: coder, scratch: Vec::new(), weights: None }, duration))
+    }
+
+    pub fn alac(mp4: &Mp4, store: &Store) -> Option<Self> {
+        let trak = mp4.moov.traks.iter().find(|trak| {
+            matches!(&trak.mdia.minf.stbl.stsd.contents, StsdBoxContent::Unknown(code) if u32::from(code) == u32::from_be_bytes(*b"alac"))
+        })?;
+        let (_, reader) = Self::probe(store)?;
+        let track = reader.tracks().iter().find(|track| track.id == trak.tkhd.track_id)?;
+        let params = track.codec_params.as_ref()?.audio()?;
+        if params.codec != well_known::CODEC_ID_ALAC {
+            return None;
+        }
+        Self::samples(mp4, trak, params)
+    }
+
+    fn probe(store: &Store) -> Option<(Reader, Box<dyn FormatReader>)> {
         let source = Reader::new(store);
         let stream = MediaSourceStream::new(Box::new(source.clone()), Default::default());
         let reader = symphonia::default::get_probe().probe(&Hint::new(), stream, Default::default(), Default::default()).ok()?;
+        Some((source, reader))
+    }
+
+    pub fn file(store: &Store) -> Option<Self> {
+        let (source, reader) = Self::probe(store)?;
+        if reader.format_info().format == FORMAT_ID_ISOMP4 {
+            return None;
+        }
         let track = reader.default_track(TrackType::Audio)?;
         let params = track.codec_params.as_ref()?.audio()?;
         let base = track.time_base?;
         let coder = if params.codec == well_known::CODEC_ID_OPUS {
             Coder::Opus(Opus::open(params.extra_data.as_deref()?)?)
         } else {
-            Coder::Plain(symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?, Vec::new())
+            Coder::Plain { decoder: symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?, scratch: Vec::new(), weights: None }
         };
         let length = track.duration.or(track.num_frames.map(Duration::new)).and_then(|duration| base.calc_duration(duration));
         let id = track.id;
@@ -133,12 +161,13 @@ impl Audio {
         self.position = Position::Unknown;
         self.ended = false;
         match &mut self.coder {
-            Coder::Plain(decoder, _) => decoder.reset(),
+            Coder::Plain { decoder, .. } => decoder.reset(),
             Coder::Opus(decoder) => decoder.reset(),
         }
         match &mut self.input {
             Input::Samples { samples, next, .. } => {
-                *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= time as i64).saturating_sub(2);
+                let target = i64::try_from(time).unwrap_or(i64::MAX);
+                *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= target).saturating_sub(2);
                 true
             }
             Input::Format { reader, track, mp3, .. } => {
@@ -234,7 +263,7 @@ impl Audio {
         let count = self.available().min(frames * self.channels);
         let remaining = self.available() - count;
         let ended = self.ended && remaining == 0;
-        self.position = Position::Playing(start + (count / self.channels) as u64 * 1_000_000 / u64::from(self.rate));
+        self.position = Position::Playing(start.saturating_add((count / self.channels) as u64 * 1_000_000 / u64::from(self.rate)));
         let mut out = start_reply(32 + count * 2);
         put(&mut out, start);
         put(&mut out, ended.into());
@@ -272,10 +301,10 @@ impl Audio {
                 (self.rate, self.channels) = (opus::RATE, decoder.channels);
                 append_decoded(&mut self.pending, &mut self.position, self.rate, self.channels, &decoder.samples, time, begin);
             }
-            Coder::Plain(decoder, scratch) => {
+            Coder::Plain { decoder, scratch, weights } => {
                 let Ok(buffer) = decoder.decode(packet) else { return };
                 let (rate, raw_channels) = (buffer.spec().rate(), buffer.spec().channels().count());
-                if rate == 0 || raw_channels == 0 {
+                if rate == 0 || raw_channels == 0 || (begin.is_some() && rate > MAX_TRACK_RATE) {
                     return;
                 }
                 let out_channels = raw_channels.min(2);
@@ -290,13 +319,19 @@ impl Audio {
                 buffer.copy_to_vec_interleaved(scratch);
                 if raw_channels > 2 {
                     let frame_count = scratch.len() / raw_channels;
-                    let weights = match buffer.spec().channels() {
-                        Channels::Positioned(speakers) => stereo_weights(speakers.iter()),
-                        _ => vec![[1., 0.], [0., 1.]],
+                    let cached = match weights {
+                        Some((cached_channels, list)) if *cached_channels == raw_channels => list.as_slice(),
+                        _ => {
+                            let computed = match buffer.spec().channels() {
+                                Channels::Positioned(speakers) => stereo_weights(speakers.iter()),
+                                _ => vec![[1., 0.], [0., 1.]],
+                            };
+                            &weights.insert((raw_channels, computed)).1
+                        }
                     };
                     for index in 0..frame_count {
                         let frame = &scratch[index * raw_channels..][..raw_channels];
-                        let mixed = [0, 1].map(|side| frame.iter().zip(&weights).map(|(sample, weight)| f32::from(*sample) * weight[side]).sum::<f32>().round() as i16);
+                        let mixed = [0, 1].map(|side| frame.iter().zip(cached).map(|(sample, weight)| f32::from(*sample) * weight[side]).sum::<f32>().round() as i16);
                         scratch[index * 2..index * 2 + 2].copy_from_slice(&mixed);
                     }
                     scratch.truncate(frame_count * 2);
@@ -325,14 +360,15 @@ pub fn stereo_weights(speakers: impl Iterator<Item = Speaker>) -> Vec<[f32; 2]> 
 fn append_decoded(pending: &mut Vec<i16>, position: &mut Position, rate: u32, channels: usize, samples: &[i16], time: i64, begin: Option<u64>) {
     let frames = |micros: i64| ((micros * i64::from(rate) + 500_000) / 1_000_000) as usize;
     if let Position::Seeking(target) = *position {
-        let first = begin.map_or(target, |begin| begin.max(target)) as i64;
+        let target_i64 = i64::try_from(target).unwrap_or(i64::MAX);
+        let first = i64::try_from(begin.map_or(target, |begin| begin.max(target))).unwrap_or(i64::MAX);
         let early = frames(first.saturating_sub(time).clamp(0, MAX_GAP)).min(samples.len() / channels);
         if early * channels == samples.len() {
             return;
         }
-        let silence = begin.map_or(0, |_| (time.max(first) - target as i64).min(MAX_GAP));
+        let silence = begin.map_or(0, |_| time.max(first).saturating_sub(target_i64).clamp(0, MAX_GAP));
         pending.resize(pending.len() + frames(silence) * channels, 0);
-        *position = Position::Playing((time.max(first) - silence) as u64);
+        *position = Position::Playing(time.max(first).saturating_sub(silence).max(0) as u64);
         pending.extend_from_slice(&samples[early * channels..]);
     } else {
         pending.extend_from_slice(samples);
@@ -375,7 +411,7 @@ mod tests {
     fn bulk_pcm_serialization_matches_le_bytes() {
         let data = include_bytes!("../tests/media/tone.mp4");
         let store = store_for(data);
-        let mp4 = Mp4::read(Reader::new(&store), store.size()).unwrap();
+        let mp4 = crate::store::movie(&store, &mut Default::default()).unwrap();
         let mut audio = Audio::track(&mp4).unwrap();
         let Step::Reply(reply) = audio.write_chunk(&store, 0, 513) else { panic!("expected reply") };
         let channels = u64::from_le_bytes(reply[32..40].try_into().unwrap()) as usize;

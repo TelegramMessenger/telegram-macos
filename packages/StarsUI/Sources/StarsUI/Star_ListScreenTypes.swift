@@ -1,9 +1,9 @@
+import PlatformServices
 import InputDataUI
 import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit
 
 public enum Star_ListScreenSource: Equatable {
     case buy(suffix: String?, amount: Int64?)
@@ -44,7 +44,7 @@ func starsSpendTopupInvoiceDisabled(context: any AccountContextProtocol, source:
     return source.spendPurposePeerId != nil && context.appConfiguration.getBoolValue("stars_spend_topup_invoice_disabled", orElse: false)
 }
 
-public func showStarsTopup(context: any AccountContextProtocol, currency: CurrencyAmount.Currency = .stars, source: Star_ListScreenSource, for window: Window) {
+public func showStarsTopup(context: any AccountContextProtocol, currency: CurrencyAmount.Currency = .stars, source: Star_ListScreenSource, for window: PlatformWindow) {
     #if !APP_STORE
     if starsSpendTopupInvoiceDisabled(context: context, source: source) {
         LoomAppUI.info(L.star.listSpendTopupUnavailable, for: window)

@@ -195,19 +195,17 @@ final class ChatInputGlassDrag {
 }
 
 public final class ChatInputDocumentHost {
-    public let screen: LoomEmbeddedScreen
+    public let view: LoomView
     public var fieldView: LoomView { fieldControl.surface }
     private let fieldControl: ChatInputDocumentTextControl
-    private let images: ChatInputDocumentImages
-    private var mountedSize: NSSize
+    private let scene: ChatComposerScene
     private var registered: [ChatInputPartScreen] = []
-    private var layerSources: [LoomHostedLayerFactory] = []
 
     private static let stackRoles: Set<String> = ["accessory", "chips", "staged", "expand"]
     private var exits: [String: Double] = [:]
     private var keyCounter = 0
     private var lastPlacements: [Value?] = []
-    private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.input")
+    private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.screen")
     private var skinObserver: NSObjectProtocol?
     weak var rootGlass: ChatInputRootGlassLoomHost?
     public private(set) var syncScheduled = false
@@ -217,129 +215,64 @@ public final class ChatInputDocumentHost {
     var extraSlots: (() -> Value)?
     var onStage: ((Bool) -> Void)?
     public var onPartsChange: (() -> Void)?
-    private var requestedOverhang: CGFloat = 0
-    private var documentHeight: CGFloat = 0
-    private var reservedRootHeight: CGFloat?
-    public private(set) var overhang: CGFloat = 0
+    public var overhang: CGFloat = 0
     var onBoost: ((Int32) -> Void)?
     var onEffectMenu: ((String, Bool) -> Void)?
-    var planningRuntime: LoomRuntime { screen.view.runtime }
+    var planningRuntime: LoomRuntime { view.runtime }
     var textLock: LoomRecord? { didSet { if textLock != oldValue { scheduleSync() } } }
-    public var view: LoomView { screen.view }
+    public var composerFrame: NSRect
 
-    public var composerBounds: NSRect { NSRect(origin: .zero, size: mountedSize) }
-
-    public var composerFrame: NSRect {
-        let frame = view.frame
-        let y = view.superview?.isFlipped != false ? frame.maxY - mountedSize.height : frame.minY
-        return NSRect(origin: NSPoint(x: frame.minX, y: y), size: mountedSize)
-    }
-
-    public var composerCanvasBounds: NSRect { NSRect(x: 0, y: overhang, width: composerBounds.width, height: composerBounds.height) }
+    public var composerBounds: NSRect { composerFrame.size.bounds }
 
     public func canvasRect(forComposer rect: NSRect) -> NSRect {
-        NSRect(x: rect.minX, y: composerCanvasBounds.maxY - rect.maxY, width: rect.width, height: rect.height)
+        NSRect(x: rect.minX, y: composerFrame.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
 
     func composerRect(forCanvas rect: NSRect) -> NSRect { canvasRect(forComposer: rect) }
 
-    private func canvasFrame(forComposer frame: NSRect) -> NSRect {
-        let flipped = view.superview?.isFlipped != false
-        return NSRect(x: frame.minX, y: flipped ? frame.maxY - documentHeight : frame.minY,
-                      width: frame.width, height: documentHeight)
-    }
-
-    private var canvasFrame: NSRect { canvasFrame(forComposer: composerFrame) }
-
-    public func placeComposer(frame: NSRect, transition: ContainedViewLayoutTransition) {
-        mountedSize = frame.size
-        reserveDocumentHeight()
-        let target = canvasFrame(forComposer: frame)
-        if view.frame != target { transition.updateFrame(view: view, frame: target) }
-    }
     private var canvas: LoomRecord {
-        ["w": loomD(mountedSize.width), "h": loomD(documentHeight), "top": loomD(overhang), "tint": rootGlass?.tint ?? .null,
+        ["w": loomD(composerFrame.width), "h": loomD(composerFrame.maxY), "top": loomD(composerFrame.minY), "tint": rootGlass?.tint ?? .null,
          "appearance": .string(rootGlass?.appearance ?? ""), "extra": extraSlots?() ?? .null, "lock": textLock.map(Value.record) ?? .null]
     }
 
     func placement(_ role: String) -> LoomRecord? {
-        guard case let .record(placements)? = planningRuntime.value(of: "placements"), case let .record(placement)? = placements[role] else { return nil }
-        return placement
+        for name in ["placements", "overlays"] {
+            if case let .record(roles)? = planningRuntime.value(of: name), case let .record(placement)? = roles[role] { return placement }
+        }
+        return nil
     }
 
     var composerFieldFrame: NSRect? { placement("field").map { $0.inputFrame("frame") } }
 
-    private func syncFieldFrame() {
-        if let field = composerFieldFrame { fieldView.frame = physical(field.offsetBy(dx: 0, dy: overhang)) }
-    }
-
     private func skinChanged() {
-        let next = LoomSkinHost.chatMetrics(for: "chat.input")
+        let next = LoomSkinHost.chatMetrics(for: "chat.screen")
         guard next != stripMetrics else { return }
         stripMetrics = next
         ChatInputRootPlanner.shared.invalidate()
         planningRuntime.set("stripMetrics", next)
     }
 
-    @discardableResult
-    private func reserveDocumentHeight() -> Bool {
-        let viewportHeight = view.window?.contentView?.bounds.height ?? view.superview?.bounds.height ?? 0
-        let height = composerBounds.height
-        let composerKeptHeight = reservedRootHeight == height
-        reservedRootHeight = height
-        documentHeight = max(height + requestedOverhang, viewportHeight)
-        let next = documentHeight - height
-        guard next != overhang else { return false }
-        overhang = next
-        if composerKeptHeight { moveCanvas() }
-        return true
-    }
-
-    private func moveCanvas() {
-        syncFieldFrame()
-        guard rendered else { return }
-        inCATransaction(animated: false) {
-            planningRuntime.handle("composerShift", [.record(canvas)])
-            screen.view.frame = canvasFrame
-            screen.view.updateNow()
-            planningRuntime.handle("composerSettle")
-            screen.view.updateNow()
-        }
-    }
-
-    public convenience init?(context: any AccountContextProtocol, frame: NSRect, textView: InputEditingSession) {
-        guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        self.init(environment: base, frame: frame, textView: textView)
-    }
-
-    public init?(environment base: LoomUIEnvironment, frame: NSRect, textView: InputEditingSession) {
+    public init?(scene: ChatComposerScene, frame: NSRect, textView: InputEditingSession) {
         guard ChatInputDocumentKinds.hasRequiredDocuments(),
               let fieldControl = ChatInputDocumentTextControl(editor: textView) else { return nil }
-        let environment = LoomUIEnvironment(overrides: base.resolver.directory, signer: base.resolver.signer, requireSignatures: base.resolver.requireSignatures, overrideTrust: base.resolver.overrideTrust) { [weak fieldControl] in
-            var context = base.tracksTheme ? base.refreshTheme() : base.context
-            ChatInputDocumentHost.wrap(&context, control: fieldControl)
-            return context
-        }
-        let images = ChatInputDocumentImages()
-        weak var owner: ChatInputDocumentHost?
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.input", bundle: ChatInputPanelBundle.bundle), environment: environment, account: nil, frame: frame, state: [:], images: images, layers: { element in
-            owner?.layerSources.lazy.compactMap { $0(element) }.first
-        }, rendersInitially: false) else { return nil }
-        self.screen = screen
-        self.images = images
+        self.scene = scene
         self.fieldControl = fieldControl
-        self.mountedSize = frame.size
-        owner = self
-        screen.view.keepsLayoutOnResize = true
-        screen.view.acceptsFocus = false
-        screen.view.onUpdate = { [weak self] _ in self?.notifyRenderedParts() }
-        screen.view.externalGlassPress = { [weak self] element, transform, motion in
-            self?.pressGlass(from: element, transform: transform, motion: motion) ?? false
+        view = scene.view
+        composerFrame = frame
+        scene.sources.field = fieldControl
+        let updated = view.onUpdate, pressed = view.externalGlassPress, forward = view.onEmit
+        view.onUpdate = { [weak self] metrics in
+            updated?(metrics)
+            self?.notifyRenderedParts()
         }
-        screen.view.addSubview(fieldView)
+        view.externalGlassPress = { [weak self] element, transform, motion in
+            self?.pressGlass(from: element, transform: transform, motion: motion) == true || pressed?(element, transform, motion) == true
+        }
         if stripMetrics != .record(LoomRecord()) { planningRuntime.set("stripMetrics", stripMetrics) }
-        screen.onEvent = { [weak self] name, args in
-            if name == "boost" {
+        view.onEmit = { [weak self] name, args in
+            if name == "composerResult" {
+                ChatInputRootPlanner.shared.receive(name, args)
+            } else if name == "boost" {
                 if let count = args.first?.asInt.flatMap(Int32.init(exactly:)) { self?.onBoost?(count) }
             } else if name.hasPrefix("part"), let key = args.first?.asString {
                 self?.registered.first { $0.key == key }?.onEvent?(name, args)
@@ -348,7 +281,7 @@ public final class ChatInputDocumentHost {
             } else if name == "composerStaged" {
                 self?.onStage?(args.first == .bool(true))
             } else {
-                ChatInputRootPlanner.shared.receive(name, args)
+                forward?(name, args)
             }
         }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
@@ -357,20 +290,6 @@ public final class ChatInputDocumentHost {
     }
 
     deinit { if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) } }
-
-    static func wrap(_ context: inout LoomUIContext, control: ChatInputDocumentTextControl?) {
-        let make = context.makeNativeControl, measure = context.measureNativeControl, preview = context.previewNativeControl
-        context.nativeControls.insert(.textField)
-        context.makeNativeControl = { [weak control] element, changed in
-            element.kind == .textField && element.style.id == "chat.input.text" ? control : make?(element, changed)
-        }
-        context.measureNativeControl = { [weak control] element, width in
-            element.kind == .textField && element.style.id == "chat.input.text" ? control?.surface.frame.size : measure?(element, width)
-        }
-        context.previewNativeControl = { element, size, scale in
-            element.kind == .textField && element.style.id == "chat.input.text" ? nil : preview?(element, size, scale)
-        }
-    }
 
     public func updateTextEditor(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
         fieldControl.updateEditor(frame: frame, textHeight: textHeight, transition: transition)
@@ -384,31 +303,18 @@ public final class ChatInputDocumentHost {
             if changed { scheduleSync() }
             return
         }
-        reserveDocumentHeight()
         if let field = placement("field") {
             if let layer = fieldView.layer {
                 if layer.cornerRadius != field.length("radius") { layer.cornerRadius = field.length("radius") }
                 if !layer.masksToBounds { layer.masksToBounds = true }
             }
-            let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: overhang))
+            let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY))
             if fieldView.frame != target {
                 if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
                 fieldView.dropStaleMoves()
             }
         }
         sync(transition: transition)
-    }
-
-    public func viewportChanged() {
-        guard reserveDocumentHeight() else { return }
-        syncFieldFrame()
-        scheduleSync()
-    }
-
-    public func setOverhang(_ value: CGFloat) {
-        guard requestedOverhang != value else { return }
-        requestedOverhang = value
-        viewportChanged()
     }
 
     public func hasPart(kind: String) -> Bool { registered.contains { $0.kind == kind } }
@@ -440,8 +346,8 @@ public final class ChatInputDocumentHost {
     }
 
     private func registrationChanged() {
-        images.sources = registered.compactMap(\.images)
-        layerSources = registered.compactMap(\.layers)
+        scene.sources.images = registered.compactMap(\.images)
+        scene.sources.layers = registered.compactMap(\.layers)
         scheduleSync()
     }
 
@@ -474,14 +380,11 @@ public final class ChatInputDocumentHost {
     }
 
     private func flush() {
-        let view = screen.view
-        let frame = canvasFrame
-        if view.frame != frame { view.frame = frame }
         if view.hasPendingUpdate { view.updateNow() }
     }
 
     func row(_ part: ChatInputPartScreen) -> LoomRecord? {
-        planningRuntime.value(of: "parts")?.asList?.lazy.compactMap { value -> LoomRecord? in
+        planningRuntime.value(of: "composerParts")?.asList?.lazy.compactMap { value -> LoomRecord? in
             guard case let .record(row) = value, row["key"]?.asString == part.key else { return nil }
             return row
         }.first
@@ -503,7 +406,6 @@ public final class ChatInputDocumentHost {
             return
         }
         guard !syncing else { return }
-        if reserveDocumentHeight() { syncFieldFrame() }
         syncScheduled = false
         syncing = true
         defer { syncing = false; enqueueSync() }
@@ -552,7 +454,7 @@ public final class ChatInputDocumentHost {
 
     fileprivate func partChanged(_ part: ChatInputPartScreen, timing: ChatInputPartUpdateTiming) {
         guard !syncing, timing == .immediate || (batchDepth == 0 && !syncScheduled),
-              planningRuntime.applyListOps("parts", [.patch(key: .string(part.key), fields: ["st": part.value])]) else { return scheduleSync() }
+              planningRuntime.applyListOps("composerParts", [.patch(key: .string(part.key), fields: ["st": part.value])]) else { return scheduleSync() }
         if timing != .coalesced { flush() }
     }
 
@@ -580,30 +482,26 @@ public final class ChatInputDocumentHost {
 
     public func pressContent(roles: Set<String>, transform: GlassTransform?, motion: LoomGlassPressMotion) {
         for part in registered where part.role.map(roles.contains) == true {
-            screen.view.pressGlass(id: part.prefix + "icon", transform: transform, motion: motion)
+            view.pressGlass(id: part.prefix + "icon", transform: transform, motion: motion)
         }
     }
 
-    func allowsHit(at point: NSPoint, viewport: NSRect?) -> Bool {
-        if let viewport, let parent = view.superview,
-           !parent.isMousePoint(view.convert(point, to: parent), in: viewport) { return false }
-        if composerCanvasBounds.contains(point) { return true }
-        return liveCanvasBounds.contains(point) && view.interactiveElement(at: point) != nil
-    }
+    public var isHidden: Bool { planningRuntime.value(of: "composerOff")?.isTruthy == true }
 
-    private var liveCanvasBounds: NSRect {
-        NSRect(x: 0, y: overhang - requestedOverhang, width: composerBounds.width,
-               height: composerBounds.height + requestedOverhang)
+    public func claims(_ point: NSPoint) -> Bool {
+        guard !isHidden, scene.viewport().contains(point) else { return false }
+        if composerFrame.contains(point) { return true }
+        let reach = NSRect(x: composerFrame.minX, y: composerFrame.minY - overhang, width: composerFrame.width, height: overhang)
+        return reach.contains(point) && view.interactiveElement(at: point) != nil
     }
 
     private func physical(_ rect: NSRect) -> NSRect {
-        let view = screen.view
         guard view.userInterfaceLayoutDirection == .rightToLeft else { return rect }
         return NSRect(x: view.bounds.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
 
     public func fieldContains(_ local: NSPoint) -> Bool {
-        guard !fieldView.isHidden else { return false }
+        guard !isHidden, !fieldView.isHidden else { return false }
         return fieldView.frame.contains(local)
     }
 }

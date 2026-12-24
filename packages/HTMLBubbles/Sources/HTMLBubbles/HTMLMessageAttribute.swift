@@ -1,6 +1,7 @@
+import ChatModeTypes
 import Postbox
 
-final class HTMLMessageAttribute: MessageAttribute {
+final class HTMLMessageAttribute: HTMLContentAttribute {
     let state: HTMLBubbleState
 
     init(state: HTMLBubbleState) {
