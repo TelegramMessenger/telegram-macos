@@ -80,3 +80,26 @@ let package = Package(
         ]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    package.dependencies = []
+    package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
+    package.targets.removeAll { !["ImageDecodeValidation", "ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests", "ImageDecodeValidationTests"].contains($0.name) }
+    package.targets += [
+        .target(name: "ImageDecodeTransport", exclude: [
+            "ImageDecodeImageIOPolicy.swift", "ImageDecodeIsolatedService.swift", "ImageDecodeOptions.swift",
+            "ImageDecodeReply.swift", "ImageDecodeRequest.swift",
+        ]),
+        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport"], exclude: [
+            "ImageDecodeClient.swift", "ImageDecodeConsumer.swift", "ImageDecodeMainDelivery.swift", "ImageDecodeRedraw.swift",
+            "ImageDecodeTask.swift", "ImageDecodeWords.swift", "LocalImageImport.swift", "RemoteImageSource.swift", "ShareAttachmentLoader.swift",
+        ]),
+        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeXPC"], path: "Tests/ImageDecodeXPCTests/Cache"),
+    ]
+}
