@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 26 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 713 | Legend | 11 | 5 | 9 |
-| 28 | [@Breakdownx](https://github.com/Breakdownx) | 704 | Legend | 17 | 9 | 3 |
+| 28 | [@Breakdownx](https://github.com/Breakdownx) | 707 | Legend | 17 | 9 | 6 |
 | 29 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
 | 30 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 31 | [@linkoln-1](https://github.com/linkoln-1) | 674 | Legend | 14 | 7 | – |
