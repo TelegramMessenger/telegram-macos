@@ -185,8 +185,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 146 | [@aaaa24](https://github.com/aaaa24) | 26 | Newcomer | 4 | 0 | – |
 | 147 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 148 | [@voropaevv](https://github.com/voropaevv) | 25 | Newcomer | 1 | 0 | – |
-| 149 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 150 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 22 | Newcomer | 5 | 0 | – |
+| 149 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 25 | Newcomer | 6 | 0 | – |
+| 150 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 151 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 152 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 153 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 18 | Newcomer | 2 | 0 | – |
