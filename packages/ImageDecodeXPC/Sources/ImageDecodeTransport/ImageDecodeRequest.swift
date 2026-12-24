@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(IOSurface)
+#if canImport(CoreGraphics)
 import IsolatedBulk
 #endif
 import PlatformServices

@@ -131,7 +131,7 @@ struct ImageDecodeLayout {
         } else {
             bitsPerComponent = sourceColorSpace?.bitsPerComponent ?? 8
         }
-        #if canImport(IOSurface)
+        #if canImport(CoreGraphics)
         if let surface = reply.surface {
             guard bytesPerPixel == 4, ImageDecodeLimits.validSurface(surface), surface.width <= maximumPixelSize, surface.height <= maximumPixelSize else { return nil }
         }
