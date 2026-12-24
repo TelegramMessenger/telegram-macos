@@ -19,6 +19,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "ZipArchiveTests", "submodules": [], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},

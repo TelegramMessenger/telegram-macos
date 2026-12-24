@@ -1,6 +1,6 @@
 import Foundation
 import Strings
-import Zip
+import ZipArchive
 import SwiftSignalKit
 import TelegramMediaResources
 
@@ -79,9 +79,9 @@ private final class Archiver {
             let contents = source.contents
             if !contents.isEmpty {
                 do {
-                    try Zip.zipFiles(paths: contents, zipFilePath: destination, password: nil, compression: ZipCompression.BestCompression, progress: { progress in
+                    try ZipArchive.write(contents, to: destination, progress: { progress in
                         status.set(.progress(progress))
-                    }, cancel: cancelToken)
+                    }, isCancelled: cancelToken)
                    status.set(.done(destination))
                 } catch {
                     if let error = error as? ZipError {

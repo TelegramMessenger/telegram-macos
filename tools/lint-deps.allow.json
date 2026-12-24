@@ -144,7 +144,7 @@
   "AuthUI -> TelegramHelpers": "Uses phone number and QR code helpers in authentication flows.",
   "ChatCore -> TelegramHelpers": "Uses phone number helpers in ChatHistoryUIHooks.",
   "SettingsUI -> TelegramHelpers": "Proxy settings share proxy links as QR codes.",
-  "TelegramHelpers -> Zip": "Reads archive metadata in ArchiveUtils.",
+  "TelegramHelpers -> ZipArchive": "Archives picked folders and files before they are sent.",
   "AvatarEditorUI -> MediaDecodeXPC": "Checks the duration and video track of downloaded avatar media in the isolated service.",
   "AvatarEditorUI -> TelegramMedia": "Uses wallpaper image signals and the shared image writer for avatar covers.",
   "BroadcastPlayback -> HLSPlayback": "Broadcasts use shared adaptive streaming bitrate selection and bandwidth estimates in HLSPlayback.",

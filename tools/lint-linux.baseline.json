@@ -1,5 +1,5 @@
 {
-  "total": 264,
+  "total": 266,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -63,7 +63,7 @@
     "ApiCredentials": ["ApiCredentials"],
     "AppAnalytics": ["AppAnalytics"],
     "AssistantStudio": ["StudioCore"],
-    "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
+    "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "ZipArchive", "ZipDeflate", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
     "ChatCompactRows": ["ChatCompactRules"],

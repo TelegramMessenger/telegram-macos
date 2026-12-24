@@ -342,7 +342,6 @@
 		2795578E2AB86A65007EC996 /* libsharpyuv.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2795578D2AB86A5C007EC996 /* libsharpyuv.a */; };
 		2796FF0D274249B000DA653C /* RingBuffer in Frameworks */ = {isa = PBXBuildFile; productRef = 2796FF0C274249B000DA653C /* RingBuffer */; };
 		279737C52FA0E651006E25B4 /* SwiftMath in Frameworks */ = {isa = PBXBuildFile; productRef = 279737C42FA0E651006E25B4 /* SwiftMath */; };
-		279FD2A7273C1251004F08A1 /* Zip in Frameworks */ = {isa = PBXBuildFile; productRef = 279FD2A6273C1251004F08A1 /* Zip */; };
 		279FD2AD273C1291004F08A1 /* TgVoipWebrtc in Frameworks */ = {isa = PBXBuildFile; productRef = 279FD2AC273C1291004F08A1 /* TgVoipWebrtc */; };
 		27A01AEA2BA07ACF00C59661 /* fragment.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27A01AE92BA07ACF00C59661 /* fragment.tgs */; };
 		27A35BDB2F03C73E0001B63D /* TelegramShare.appex in CopyFiles */ = {isa = PBXBuildFile; fileRef = C232EA911E1D07E700C4D38C /* TelegramShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -1417,9 +1416,7 @@
 		279BD40B29B71FA200A8B640 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
 		279BD40D29BB283700A8B640 /* menu_atsign.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_atsign.tgs; sourceTree = "<group>"; };
 		279DF45C2B99A29200E644A7 /* fragment_username.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = fragment_username.tgs; sourceTree = "<group>"; };
-		279FD29C273C106C004F08A1 /* minizip */ = {isa = PBXFileReference; lastKnownFileType = folder; name = minizip; path = submodules/minizip; sourceTree = "<group>"; };
 		279FD29E273C10AD004F08A1 /* BuildConfig */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BuildConfig; path = submodules/BuildConfig; sourceTree = "<group>"; };
-		279FD2A5273C124B004F08A1 /* Zip */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Zip; path = submodules/Zip; sourceTree = "<group>"; };
 		279FD2AB273C1287004F08A1 /* tgcalls */ = {isa = PBXFileReference; lastKnownFileType = folder; name = tgcalls; path = submodules/tgcalls; sourceTree = "<group>"; };
 		27A01AD22B9AF40800C59661 /* menu_search.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_search.tgs; sourceTree = "<group>"; };
 		27A01AE92BA07ACF00C59661 /* fragment.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = fragment.tgs; sourceTree = "<group>"; };
@@ -2146,7 +2143,6 @@
 				2700B222273ADC94003E4018 /* HotKey in Frameworks */,
 				862490BB1C10403C81783E13 /* RichTextEditorViews in Frameworks */,
 				273C04032C2B75E400AF2751 /* TelegramMediaPlayer in Frameworks */,
-				279FD2A7273C1251004F08A1 /* Zip in Frameworks */,
 				27D43DA82791771D006968A6 /* libwebpdecoder.a in Frameworks */,
 				271D4F3427689DF0004FD034 /* WebKit.framework in Frameworks */,
 				27B6AFB42B557BEE001D0983 /* CallVideoLayer in Frameworks */,
@@ -2830,9 +2826,7 @@
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,
 				27A6978B273D191C00B33415 /* libphonenumber */,
 				279FD2AB273C1287004F08A1 /* tgcalls */,
-				279FD2A5273C124B004F08A1 /* Zip */,
 				279FD29E273C10AD004F08A1 /* BuildConfig */,
-				279FD29C273C106C004F08A1 /* minizip */,
 				2700B21F273ADC08003E4018 /* HotKey */,
 				27B6D0452739379900C785C7 /* Postbox */,
 				27E5C3BE27397C5200C52BA0 /* sqlcipher */,
@@ -3894,7 +3888,6 @@
 				D0A1B2C3D4E5F60000000004 /* WalletContext */,
 				27B6D05427393A3D00C785C7 /* GraphCore */,
 				2700B221273ADC94003E4018 /* HotKey */,
-				279FD2A6273C1251004F08A1 /* Zip */,
 				279FD2AC273C1291004F08A1 /* TgVoipWebrtc */,
 				27A6978F273D1DE900B33415 /* FFMpegBinding */,
 				27A69792273D210400B33415 /* OpusBinding */,
@@ -7467,10 +7460,6 @@
 		279737C42FA0E651006E25B4 /* SwiftMath */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SwiftMath;
-		};
-		279FD2A6273C1251004F08A1 /* Zip */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = Zip;
 		};
 		279FD2AC273C1291004F08A1 /* TgVoipWebrtc */ = {
 			isa = XCSwiftPackageProductDependency;

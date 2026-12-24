@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "BoundedInflateNative", targets: ["BoundedInflateNative"]),
         .library(name: "BoundedMemory", targets: ["BoundedMemory"]),
         .library(name: "ContentDigest", targets: ["ContentDigest"]),
+        .library(name: "ZipArchive", targets: ["ZipArchive"]),
     ],
     targets: [
         .target(name: "BoundedInflate"),
@@ -28,9 +29,12 @@ let package = Package(
         .target(name: "BoundedMemoryNative", linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface")]),
         .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))], swiftSettings: memorySettings),
         .target(name: "ContentDigest"),
+        .target(name: "ZipArchive", dependencies: ["ZipDeflate"]),
+        .target(name: "ZipDeflate", linkerSettings: [.linkedLibrary("z")]),
         .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux]))]),
         .testTarget(name: "BoundedMemoryTests", dependencies: ["BoundedMemory"], swiftSettings: memorySettings),
         .testTarget(name: "ContentDigestTests", dependencies: ["ContentDigest"]),
+        .testTarget(name: "ZipArchiveTests", dependencies: ["ZipArchive", .target(name: "BoundedInflate")]),
         .target(name: "Zlib", path: "Sources/zlib", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z", .when(platforms: [.linux]))]),
     ]
 )

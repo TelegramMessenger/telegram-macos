@@ -13,7 +13,6 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "Zip", path: "../../submodules/Zip"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
     targets: [
@@ -23,8 +22,8 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "Zip", package: "Zip", condition: nil),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "ZipArchive", package: "BoundedInflate"),
             ],
             path: "Sources/TelegramHelpers"),
         .testTarget(
