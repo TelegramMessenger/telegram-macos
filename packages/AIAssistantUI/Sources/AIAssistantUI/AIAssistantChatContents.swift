@@ -164,8 +164,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var listingTurns = false
     private var restoredHistory = false
     private var restoringTurns: Bool { !resumes.isEmpty }
-    private var fileRetry: String?
-    private var failedFile: String?
     private var nativeTurns: [Int: String] = [:]
     private var checkingDelivery = false
     private var deliveryRetryScheduled = false
@@ -400,7 +398,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 self.retryStatus(waiting)
             }
             if connection.isOnline {
-                if !wasOnline { self.fileRetry = nil }
+                if !wasOnline { self.outbox.reconnected() }
                 self.recoverTurns()
                 self.drainOutbox()
             }
@@ -3413,48 +3411,43 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         return records
     }
 
+    private var offerParent: String? {
+        guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
+              stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value,
+              chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false else { return nil }
+        return parent
+    }
+
     private func drainOutbox() {
-        guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, outbox.active == nil,
-              connection.isOnline, history.isStorageAvailable, let head = outbox.first else { return }
-        if let changed = outbox.queued.first(where: { $0.delivery?.native?.change != nil }), let native = changed.delivery?.native {
-            if let turn = native.turn, let change = native.change {
-                applyNativeChange(changed.id, turn: turn, change: change)
-            } else {
-                offerToDictator(changed, after: native.after)
-            }
-            return
-        }
-        guard compactingId == nil else { return }
-        if pending > 0 {
-            guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
-                  stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value else { return }
-            if chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false, let offer = outbox.nextNativeOffer(after: parent) {
-                offerToDictator(offer.record, after: offer.after)
-            }
-            return
-        }
-        guard fileRetry != head.token else { return }
-        if head.attempted, group == nil, attachment?.turnHandler == nil {
+        guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, connection.isOnline else { return }
+        switch outbox.step(compacting: compactingId != nil, answering: pending > 0, checksTurns: group == nil && attachment?.turnHandler == nil, parent: { offerParent }) {
+        case .wait:
+            break
+        case let .change(record, turn, change):
+            applyNativeChange(record.id, turn: turn, change: change)
+        case let .offer(record, after):
+            offerToDictator(record, after: after)
+        case let .check(head):
             let chat = chatKey
             checkQueuedDelivery({ $0.turns(chat: chat) }, next: { contents, listed in
-                guard contents.outbox.first?.token == head.token else {
+                switch contents.outbox.recover(head, listed: listed) {
+                case .restart:
                     contents.drainOutbox()
-                    return
-                }
-                if let known = listed.first(where: { $0.clientTurn == head.token }) {
-                    if known.state == "queued", head.native != nil {
-                        contents.updateNativeTurn(head.token, turn: known.id)
-                        contents.scheduleDeliveryRetry()
-                    } else {
-                        contents.adoptTurn(known, token: head.token)
-                    }
-                } else if let record = contents.history.records.first(where: { $0.delivery?.token == head.token }), let native = record.delivery?.native {
-                    contents.offerToDictator(record, after: native.after)
-                } else {
+                case let .queued(turn):
+                    contents.outbox.accept(head.token, turn: turn)
+                    contents.scheduleDeliveryRetry()
+                case let .delivered(turn):
+                    contents.completeDelivery(head.token)
+                    contents.acknowledgeQueuedTurn(turn)
+                case let .adopt(turn):
+                    contents.adoptTurn(turn, token: head.token)
+                case let .offer(record, after):
+                    contents.offerToDictator(record, after: after)
+                case .deliver:
                     contents.beginDelivery()
                 }
             })
-        } else {
+        case .deliver:
             beginDelivery()
         }
     }
@@ -3473,18 +3466,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }))
     }
 
-    private func updateNativeTurn(_ token: String, turn: String) {
-        guard let record = history.records.first(where: { $0.delivery?.token == token }), record.delivery?.native?.turn != turn else { return }
-        history.update(id: record.id) { $0.delivery?.native?.turn = turn }
-        history.flush()
-    }
-
     private func adoptTurn(_ turn: LocalAgentTurnInfo, token: String) {
-        if turn.delivered == "message" {
-            completeDelivery(token)
-            acknowledgeQueuedTurn(turn.id)
-            return
-        }
         guard outbox.claim(token) else { return }
         request({ client, onTranscript, onProgress, onDelta in
             client.attach(turn: turn.id, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
@@ -3506,14 +3488,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func offerToDictator(_ record: AIAssistantRecord, after: String) {
         guard let delivery = record.delivery else { return }
-        if delivery.native == nil {
-            history.update(id: record.id) {
-                $0.delivery?.attempted = true
-                $0.delivery?.native = .init(after: after)
-            }
-        }
-        history.flush()
-        guard !history.hasUnsavedRecords else {
+        guard outbox.offer(record, after: after) else {
             scheduleDeliveryRetry()
             return
         }
@@ -3527,7 +3502,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             client.queueTurn(chat: chat, after: after, clientTurn: delivery.token, text: record.text, own: delivery.typed ?? record.text, prefix: prefix, suffix: suffix(), agent: agent, history: past, title: title)
         }, next: { contents, turn in
             if let turn {
-                contents.updateNativeTurn(delivery.token, turn: turn.id)
+                contents.outbox.accept(delivery.token, turn: turn.id)
             } else {
                 contents.returnToLocalQueue(record.id)
             }
@@ -3536,11 +3511,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func returnToLocalQueue(_ id: Int32) {
-        if let change = record(withId: id)?.delivery?.native?.change {
-            outbox.resolveChange(id, change: change, applied: true)
-        }
-        history.update(id: id) { $0.delivery?.native = nil }
-        history.flush()
+        outbox.returnToLocal(id)
         bumpAndPublish(id)
     }
 
@@ -3586,7 +3557,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard let token else { return }
         let records = history.records.filter { $0.delivery?.token == token }
         guard !records.isEmpty else { return }
-        if failedFile == token { failedFile = nil }
         outbox.finish(token)
         for record in records {
             bump(record.id)
@@ -3606,16 +3576,18 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func retryDelivery(_ token: String?, error: LocalAgentError) -> Bool {
-        guard let token, outbox.active == token else { return false }
-        if !Self.canReconnect(error), history.isStorageAvailable {
+        switch outbox.fail(token, canReconnect: Self.canReconnect(error)) {
+        case .unrelated:
+            return false
+        case .final:
             completeDelivery(token)
             return false
+        case .retry:
+            for record in history.records where record.delivery?.token == token { bump(record.id) }
+            scheduleDeliveryRetry()
+            publish()
+            return true
         }
-        for record in history.records where record.delivery?.token == token { bump(record.id) }
-        outbox.release(token)
-        scheduleDeliveryRetry()
-        publish()
-        return true
     }
 
     private func deliverText(_ record: AIAssistantRecord, delivery: AIAssistantRecord.Delivery) {
@@ -3876,16 +3848,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func fileDeliveryFailed(_ token: String, message: String) {
         guard outbox.active == token else { return }
         for record in history.records where record.delivery?.token == token { bump(record.id) }
-        outbox.release(token)
+        let isNew = outbox.holdFiles(token)
         publish()
-        if failedFile != token {
-            failedFile = token
-            appendError(message)
-        }
-        fileRetry = token
+        if isNew { appendError(message) }
         Queue.mainQueue().after(30) { [weak self] in
-            guard let self, self.fileRetry == token else { return }
-            self.fileRetry = nil
+            guard let self, self.outbox.resumeFiles(token) else { return }
             self.drainOutbox()
         }
     }
