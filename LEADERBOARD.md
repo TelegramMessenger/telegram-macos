@@ -119,8 +119,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@synt2x](https://github.com/synt2x) | 241 | Regular | 22 | 0 | 3 |
 | 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 241 | Regular | 10 | 1 | – |
 | 82 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
-| 83 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 84 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 203 | Regular | 6 | 2 | – |
+| 83 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
+| 84 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 85 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 86 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 87 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
