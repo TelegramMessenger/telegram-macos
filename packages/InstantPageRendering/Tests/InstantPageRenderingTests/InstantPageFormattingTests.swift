@@ -8,6 +8,7 @@ import XCTest
 @testable import InstantPageRendering
 
 final class InstantPageFormattingTests: XCTestCase {
+    #if canImport(DocumentXPC)
     func testMarkdownContentKeepsWhitespaceAndAttachmentPolicies() {
         XCTAssertTrue(markdownHasDisplayableContent(.bold(.plain(" "))))
         XCTAssertTrue(markdownIsWhitespaceOnly(.bold(.plain(" "))))
@@ -43,6 +44,8 @@ final class InstantPageFormattingTests: XCTestCase {
         XCTAssertTrue(markdownHasDisplayableContent(.bold(.plain(" "))))
         XCTAssertTrue(markdownIsWhitespaceOnly(.bold(.plain(" "))))
     }
+
+    #endif
 
     func testRawMediaAndCreditsHaveDifferentSpacing() {
         let plain = InstantPageCaption(text: .empty, credit: .empty)

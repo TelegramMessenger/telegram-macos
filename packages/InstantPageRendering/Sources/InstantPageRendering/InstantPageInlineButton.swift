@@ -1,9 +1,9 @@
 import LoomCore; import Foundation
 import TelegramCore
 import LoomUI; import PlatformServices; import FoundationUtils
-import Emoji
+import Colors
+import Strings
 import TelegramTheme
-import TelegramUtils
 import ChatInputText
 
 public enum InstantPageButtonUIIcon {
