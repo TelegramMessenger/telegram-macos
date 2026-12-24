@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6918 | Legend | 340 | 82 | 1309 |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 6061 | Legend | 661 | 59 | 70 |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 6136 | Legend | 662 | 60 | 70 |
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3491 | Legend | 76 | 27 | 2133 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 2632 | Legend | 99 | 19 | 614 |
@@ -48,15 +48,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@Stognushenko12](https://github.com/Stognushenko12) | 2072 | Legend | 64 | 23 | – |
 | 10 | [@set-night](https://github.com/set-night) | 1850 | Legend | 61 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 12 | [@markovvii](https://github.com/markovvii) | 1541 | Legend | 37 | 13 | 121 |
-| 13 | [@lexeler](https://github.com/lexeler) | 1520 | Legend | 21 | 16 | 6 |
+| 12 | [@lexeler](https://github.com/lexeler) | 1673 | Legend | 24 | 18 | 6 |
+| 13 | [@markovvii](https://github.com/markovvii) | 1541 | Legend | 37 | 13 | 121 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1515 | Legend | 51 | 9 | 108 |
 | 15 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 16 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 17 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
 | 18 | [@savvax](https://github.com/savvax) | 1355 | Legend | 36 | 11 | 93 |
 | 19 | [@null00x](https://github.com/null00x) | 1170 | Legend | 24 | 11 | 353 |
-| 20 | [@CBEPX](https://github.com/CBEPX) | 1041 | Legend | 17 | 9 | 9 |
+| 20 | [@CBEPX](https://github.com/CBEPX) | 1116 | Legend | 18 | 10 | 9 |
 | 21 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 22 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 23 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
