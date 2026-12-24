@@ -29,7 +29,9 @@ let package = Package(
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "MediaRecorder",
-            dependencies: ["VoiceRecording", .product(name: "LoomCore", package: "Loom")] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+        .target(name: "VideoMessageRules"),
+        .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
@@ -52,7 +54,7 @@ let portableOnly = true
 if portableOnly {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets.removeAll { !["VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
+package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
 }
 
 #if os(Windows)

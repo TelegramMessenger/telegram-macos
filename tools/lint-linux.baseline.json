@@ -1,5 +1,5 @@
 {
-  "total": 244,
+  "total": 245,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -112,7 +112,7 @@
     "LottiePlayer": ["LottieFrameStorage", "LottiePlayer"],
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
-    "MediaRecorder": ["AppTooltips", "VoiceRecording"],
+    "MediaRecorder": ["AppTooltips", "VideoMessageRules", "VoiceRecording"],
     "ModelPreviewUI": ["ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules"],

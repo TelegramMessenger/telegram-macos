@@ -1,5 +1,5 @@
 import XCTest
-@testable import MediaRecorder
+import VideoMessageRules
 
 final class VideoMessageMachineTests: XCTestCase {
     private typealias Machine = VideoMessageMachine
