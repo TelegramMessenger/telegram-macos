@@ -7,40 +7,20 @@ import MediaDecodeXPC
 import BoundedMemory
 
 enum MediaDecodeThumbnail {
-    static func outputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
-        if let source, MacVideoImages.thumbnailColorSpaceID(source) != nil { return source }
-        return CGColorSpace(name: CGColorSpace.sRGB)!
-    }
-
-    static func surface(_ image: CGImage, colorSpace: CGColorSpace) -> IOSurface? {
-        var buffer: CVPixelBuffer?
-        let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-        guard image.width > 0, image.height > 0, image.width <= 2048, image.height <= 2048,
-              CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer) == kCVReturnSuccess,
-              let buffer else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              let context = SurfaceBytes.context(surface, width: image.width, height: image.height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        context.interpolationQuality = .none
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return surface
-    }
-
-    static func renderFirstFrame(decoder: OpaquePointer, maximumSize: CGSize, colorSpace: (CGColorSpace, CGSize) -> Void) -> IOSurface? {
+    static func renderFirstFrame(decoder: OpaquePointer, maximumSize: CGSize, colorSpace: (Int64, CGSize) -> Void) -> MediaDecodeSurface? {
         var frame = MDDecodedFrame()
         defer { MDDecodedFrameRelease(&frame) }
         let status = MDDecoderRead(decoder, &frame)
         let info = MDDecoderGetInfo(decoder)
         MDDecoderClose(decoder)
         guard status == MDDecodeFrame, let buffer = frame.pixelBuffer?.takeUnretainedValue() else { return nil }
-        guard let image = MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY), aspect: info.sampleAspectRatio, maximumSize: maximumSize) else { return nil }
-        let outputSpace = outputColorSpace(image.colorSpace)
         let transform = CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY)
+        guard let image = MediaDecodeImages.firstFrameImage(buffer, transform: transform, aspect: info.sampleAspectRatio, maximumSize: maximumSize),
+              let (surface, colorSpaceID) = MacVideoImages.thumbnailSurface(image) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)).applying(CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1).concatenating(transform))
         guard let sourceSize = MediaDecodeFirstFrame.validatedSourceSize(bounds.size) else { return nil }
-        colorSpace(outputSpace, sourceSize)
-        return surface(image, colorSpace: outputSpace)
+        colorSpace(colorSpaceID, sourceSize)
+        return surface
     }
 }
 

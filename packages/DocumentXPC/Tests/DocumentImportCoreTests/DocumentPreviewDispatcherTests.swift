@@ -53,11 +53,18 @@ final class DocumentPreviewDispatcherTests: XCTestCase {
 
     func testPreparedCommandsAndPageBounds() throws {
         let header = Data([1, 0, 0, 0, 1, 0, 0, 0])
-        XCTAssertTrue(DocumentSVGPreflight.validPreparedSVG(header + [3, 7]))
-        XCTAssertFalse(DocumentSVGPreflight.validPreparedSVG(header + [6, 0, 0]))
-        XCTAssertFalse(DocumentSVGPreflight.validPreparedSVG(header + [4, 0, 0, 128, 127, 0, 0, 0, 0]))
-        dispatcher.preparedSVG = { _ in XCTFail(); return nil }
-        rejected(dispatcher.reply(to: .native(.preparedSVG), data: try input(header + [6, 0, 0])))
+        let truncated = header + [6, 0, 0]
+        var checked = false
+        dispatcher.preparedSVG = (validate: { data in
+            checked = true
+            XCTAssertEqual(data, truncated)
+            return false
+        }, render: { _ in
+            XCTFail()
+            return nil
+        })
+        rejected(dispatcher.reply(to: .native(.preparedSVG), data: try input(truncated)))
+        XCTAssertTrue(checked)
         let pdf = Data("%PDF-1.7\n".utf8)
         dispatcher.receivedPDF = { bytes, reject in
             XCTAssertEqual(bytes, pdf)

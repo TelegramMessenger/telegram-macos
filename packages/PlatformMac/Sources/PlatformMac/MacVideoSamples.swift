@@ -2,26 +2,37 @@ import CoreMedia
 import CoreVideo
 import PlatformServices
 
+extension PlatformSampleTime {
+    var coreMediaTime: CMTime {
+        timescale > 0 ? CMTime(value: value, timescale: timescale, flags: .valid, epoch: epoch) : .invalid
+    }
+
+    init(_ time: CMTime) {
+        if time.isNumeric {
+            self.init(value: time.value, timescale: time.timescale, epoch: time.epoch)
+        } else {
+            self.init(value: 0, timescale: 0, epoch: 0)
+        }
+    }
+}
+
 extension MacPlatform: PlatformVideoSamples {
-    public func makeVideoSample<Time, Sample: AnyObject>(pixelBuffer: AnyObject, position: Time, duration: Time, offset: Time, as type: Sample.Type) -> Sample? {
-        guard type == CMSampleBuffer.self, CFGetTypeID(pixelBuffer) == CVPixelBufferGetTypeID(),
-              let position = position as? CMTime, let duration = duration as? CMTime, let offset = offset as? CMTime else { return nil }
+    public func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime, offset: PlatformSampleTime) -> AnyObject? {
+        guard CFGetTypeID(pixelBuffer) == CVPixelBufferGetTypeID() else { return nil }
         let image = pixelBuffer as! CVPixelBuffer
         var format: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &format) == noErr,
               let format else { return nil }
-        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: CMTimeAdd(position, offset), decodeTimeStamp: .invalid)
+        var timing = CMSampleTimingInfo(duration: duration.coreMediaTime, presentationTimeStamp: CMTimeAdd(position.coreMediaTime, offset.coreMediaTime), decodeTimeStamp: .invalid)
         var sample: CMSampleBuffer?
         guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescription: format,
                                                        sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
-        return sample as? Sample
+        return sample
     }
 
-    public func videoSampleTiming<Time>(of sample: AnyObject, as type: Time.Type) -> (position: Time, duration: Time)? {
+    public func videoSampleTiming(of sample: AnyObject) -> (position: PlatformSampleTime, duration: PlatformSampleTime)? {
         guard CFGetTypeID(sample) == CMSampleBufferGetTypeID() else { return nil }
         let buffer = sample as! CMSampleBuffer
-        guard let position = CMSampleBufferGetPresentationTimeStamp(buffer) as? Time,
-              let duration = CMSampleBufferGetDuration(buffer) as? Time else { return nil }
-        return (position, duration)
+        return (PlatformSampleTime(CMSampleBufferGetPresentationTimeStamp(buffer)), PlatformSampleTime(CMSampleBufferGetDuration(buffer)))
     }
 }

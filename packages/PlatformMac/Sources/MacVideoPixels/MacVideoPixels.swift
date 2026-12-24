@@ -7,6 +7,8 @@ import MacVideoNative
 import PlatformServices
 
 public final class MacVideoPixels: PlatformVideoPixels {
+    public typealias Surface = IOSurface
+    public typealias FrameBuffer = CVPixelBuffer
     public static let packedFormat = kCVPixelFormatType_32BGRA
     public static let alphaPlanarFormat: OSType = 0x76306138
     public static let planarFormats: Set<OSType> = [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, alphaPlanarFormat, 0x78343230, 0x78663230]
@@ -21,7 +23,7 @@ public final class MacVideoPixels: PlatformVideoPixels {
 
     public init?(surface: IOSurface) {
         IOSurfaceRemoveAllValues(surface)
-        guard let buffer = SurfaceBytes.pixelBuffer(surface) else { return nil }
+        guard let buffer = BMPixelBufferCreateWithSurface(surface, nil) else { return nil }
         self.buffer = buffer
     }
 

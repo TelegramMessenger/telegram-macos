@@ -71,6 +71,16 @@ private extension PlatformPixelLayout {
     }
 }
 
+public struct MacRawSurfaceSource {
+    public let bits: Int
+    public let pixelBits: Int
+    public let info: UInt32
+    public let bytesPerRow: Int
+    public let colorIndex: Int?
+    public let profileFingerprint: Data
+    public let pixels: NSData
+}
+
 public extension PlatformImage {
     init(_ image: CGImage, scale: CGFloat = 1) {
         self.init(width: image.width, height: image.height, scale: scale, storage: MacImage(image))
@@ -78,6 +88,16 @@ public extension PlatformImage {
 
     init?(surface: IOSurface, layout: PlatformPixelLayout) {
         guard layout.offset == 0, let count = layout.byteCount, let image = layout.image(SurfaceBytes.dataProvider(surface, count: count, useCount: true)) else { return nil }
+        self.init(image)
+    }
+
+    init?(surface: SurfaceBytes.Buffer, colorSpace: PlatformColorSpace = .deviceRGB) {
+        guard let space = MacColorSpaces.native(colorSpace), let image = MacRaster.image(surface: surface, space: space) else { return nil }
+        self.init(image)
+    }
+
+    init?(pixels: NSData, offset: Int = 0, width: Int, height: Int, bytesPerRow: Int, bgra: Bool = false, colorSpace: PlatformColorSpace = .deviceRGB) {
+        guard let space = MacColorSpaces.native(colorSpace), let image = MacRaster.image(pixels: pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra, space: space) else { return nil }
         self.init(image)
     }
 
@@ -107,6 +127,51 @@ public extension PlatformImage {
     func draw(in surface: IOSurface, colorSpace: PlatformColorSpace) -> Bool {
         guard let image = cgImage, let space = colorSpace.cgColorSpace else { return false }
         return SurfaceBytes.draw(image, in: surface, space: space, surface.pixelFormat == 0x42475241 ? .bgra : .rgba)
+    }
+
+    func appendRows(rowBytes row: Int, to data: inout Data) -> Bool {
+        guard let image = cgImage else { return false }
+        let stride = image.bytesPerRow, height = image.height
+        guard row > 0, height > 0, stride >= row, let source = image.dataProvider?.data, stride <= CFDataGetLength(source) / height,
+              let rows = HeapBytes.rows(of: source, sourceRow: stride, rowBytes: row, rows: height, prefix: data) else { return false }
+        data = rows
+        return true
+    }
+
+    func srgbBGRABytes(prefix: Data, limit: Int) -> Data? {
+        guard let image = cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        if image.colorSpace == space, image.bitmapInfo.rawValue == MacRasterLayout.bgra.info, image.bitsPerComponent == 8, image.bitsPerPixel == 32 {
+            var data = prefix
+            if appendRows(rowBytes: image.width * 4, to: &data) { return data }
+        }
+        return image.bytes(in: space, .bgra, prefix: prefix, limit: limit)
+    }
+
+    func convertedToSRGBBGRA() -> PlatformImage? {
+        guard let image = cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return MacRaster.image(width: image.width, height: image.height, space: space, .bgra, bytesPerRow: image.width * 4) { context in
+            context.setBlendMode(.copy)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }.map { PlatformImage($0) }
+    }
+
+    func rawSurfaceSource(colorSpaces: [PlatformColorSpace]) -> MacRawSurfaceSource? {
+        guard let image = cgImage, image.decode == nil, !image.isMask, image.height > 0,
+              image.bytesPerRow >= image.width * image.bitsPerPixel / 8,
+              let space = image.colorSpace else { return nil }
+        let colorIndex: Int?
+        let fingerprint: Data
+        if let index = PlatformColorSpace(space).flatMap(colorSpaces.firstIndex(of:)) {
+            colorIndex = index
+            fingerprint = Data()
+        } else if let display = MacDisplayProfile.current(matching: space), display.native == space {
+            colorIndex = nil
+            fingerprint = display.fingerprint
+        } else {
+            return nil
+        }
+        guard let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { return nil }
+        return MacRawSurfaceSource(bits: image.bitsPerComponent, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, bytesPerRow: image.bytesPerRow, colorIndex: colorIndex, profileFingerprint: fingerprint, pixels: source as NSData)
     }
 
     var png: Data? {

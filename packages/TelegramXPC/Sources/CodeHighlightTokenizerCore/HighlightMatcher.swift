@@ -18,21 +18,23 @@ struct HighlightTables {
     }
 }
 
-struct HighlightProgram {
+final class HighlightProgram {
     fileprivate enum Kind: UInt8 {
         case accept, byte, set, open, close, reference, lineStart, lineEnd, textStart, textEnd, wordEdge, wordInside
-        case choice, run, lazyRun, enter, loop, lazyLoop, look, lookAway, whole
+        case choice, pick, run, lazyRun, enter, loop, lazyLoop, look, lookAway, whole, peek
     }
 
     fileprivate struct Step {
         let kind: Kind
+        let cost: UInt8
         let firstAtEnd: Bool
+        let firstAtStart: Bool
         let otherAtEnd: Bool
         private let nextStep, firstTable, setTable, leaveTable, fewest, mostTimes, slotIndex: Int32
         private var otherStep: Int32
 
-        init(_ kind: Kind, next: Int = 0, first: Int = 0, firstAtEnd: Bool = false, other: Int = 0, table: Int = 0, otherTable: Int = 0, otherAtEnd: Bool = false, least: Int = 0, most: Int = 0, slot: Int = 0) {
-            (self.kind, self.firstAtEnd, self.otherAtEnd) = (kind, firstAtEnd, otherAtEnd)
+        init(_ kind: Kind, cost: UInt8 = 1, next: Int = 0, first: Int = 0, firstAtEnd: Bool = false, firstAtStart: Bool = false, other: Int = 0, table: Int = 0, otherTable: Int = 0, otherAtEnd: Bool = false, least: Int = 0, most: Int = 0, slot: Int = 0) {
+            (self.kind, self.cost, self.firstAtEnd, self.firstAtStart, self.otherAtEnd) = (kind, cost, firstAtEnd, firstAtStart, otherAtEnd)
             (nextStep, firstTable, setTable, leaveTable) = (Int32(next), Int32(first), Int32(table), Int32(otherTable))
             (fewest, mostTimes, slotIndex, otherStep) = (Int32(least), Int32(clamping: most), Int32(slot), Int32(other))
         }
@@ -47,92 +49,90 @@ struct HighlightProgram {
         var slot: Int { Int(slotIndex) }
     }
 
-    fileprivate struct First {
-        var set: ByteSet
-        var atEnd: Bool
+    fileprivate let steps: [Step]
+    fileprivate let picks: [Int32]
+    fileprivate let entry: Int
+    fileprivate let start: HighlightFirst
+    fileprivate let openings: HighlightOpenings
+    fileprivate let needs: [ByteSet]
+    fileprivate let gapTable: Int
+    fileprivate let lineTable: Int
+    fileprivate let startsText: Bool
+    fileprivate let startsWord: Bool
+    fileprivate let slots: Int
+    fileprivate let loops: Int
+    fileprivate let lead: Int?
+    fileprivate let leadingRun: Int
+    let pattern: HighlightGrammars.Pattern
 
-        static let anything = First(set: .all, atEnd: true)
-
-        static func | (left: First, right: First) -> First { First(set: left.set | right.set, atEnd: left.atEnd || right.atEnd) }
-    }
-
-    fileprivate var steps: [Step] = []
-    fileprivate var entry = 0
-    fileprivate var start = First.anything
-    fileprivate var gapTable = 0
-    fileprivate var lineTable = -1
-    fileprivate var startsText = false
-    fileprivate var slots = 0
-    fileprivate var loops = 0
-    fileprivate var lead: Int?
-    fileprivate var leadingRun = -1
-    let ignoresCase: Bool
-    private var groups: [Int: Int] = [:]
-
-    init(_ source: [UInt8], ignoresCase: Bool, isMultiline: Bool, keepsLead: Bool, tables: inout HighlightTables) throws {
-        self.ignoresCase = ignoresCase
-        var parser = HighlightPatternParser(source, ignoresCase: ignoresCase, isMultiline: isMultiline)
-        let node = try parser.parse()
-        for group in parser.references.union(keepsLead && parser.groups > 0 ? [1] : []).sorted() {
-            groups[group] = slots
-            slots += 1
-        }
-        if keepsLead { lead = groups[1] }
-        steps = [Step(.accept)]
-        (entry, start) = emit(node, 0, .anything, &tables)
+    init(_ pattern: HighlightGrammars.Pattern, tables: inout HighlightTables) throws {
+        let keepsLead = pattern.keepsLead
+        var parser = HighlightPatternParser(pattern.source, ignoresCase: pattern.ignoresCase, isMultiline: pattern.isMultiline)
+        let node = try parser.parse().simplified, kept = parser.references.union(keepsLead && parser.groups > 0 ? [1] : []).sorted()
+        var writer = HighlightProgramWriter(groups: Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($1, $0) }))
+        (entry, start) = writer.emit(node, 0, .anything, &tables)
+        (steps, picks, loops, slots) = (writer.steps, writer.picks, writer.loops, kept.count)
+        lead = keepsLead ? writer.groups[1] : nil
+        openings = HighlightOpenings(node, canStartText: writer.steps.contains { $0.kind == .textStart })
+        needs = Array(Set(node.needs))
         gapTable = tables.place(start.set.inverted)
-        switch firstCheck() {
-        case .lineStart: lineTable = tables.place(ByteSet.separators.inverted)
-        case .textStart: startsText = true
-        default: break
-        }
-        if parser.references.isEmpty { leadingRun = findLeadingRun() }
+        let first = writer.firstCheck(entry)
+        lineTable = first == .lineStart ? tables.place(ByteSet.separators.inverted) : -1
+        startsText = first == .textStart
+        startsWord = first == .wordEdge && !start.atEnd && start.set & .words == start.set
+        leadingRun = parser.references.isEmpty ? writer.findLeadingRun(entry) : -1
+        self.pattern = pattern
     }
 
-    func canMatch(_ present: ByteSet) -> Bool { start.atEnd || start.set & present != .empty }
+    func canMatch(_ present: ByteSet) -> Bool { (start.atEnd || start.set & present != .empty) && needs.allSatisfy { $0 & present != .empty } }
+}
 
-    private func firstCheck() -> Kind {
+private struct HighlightProgramWriter {
+    typealias First = HighlightFirst
+    typealias Step = HighlightProgram.Step
+
+    private static let fewestPicked = 5
+
+    let groups: [Int: Int]
+    private(set) var steps = [Step(.accept)]
+    private(set) var picks: [Int32] = []
+    private(set) var loops = 0
+
+    init(groups: [Int: Int]) { self.groups = groups }
+
+    func firstCheck(_ entry: Int) -> HighlightProgram.Kind {
         var index = entry
         while steps[index].kind == .open { index = steps[index].next }
         return steps[index].kind
     }
 
-    private func findLeadingRun() -> Int {
+    func findLeadingRun(_ entry: Int) -> Int {
         var index = entry
         while true {
             switch steps[index].kind {
-            case .open, .look, .lookAway, .textStart, .textEnd, .lineStart, .lineEnd, .wordEdge, .wordInside: index = steps[index].next
+            case .open, .look, .lookAway, .peek, .textStart, .textEnd, .lineStart, .lineEnd, .wordEdge, .wordInside: index = steps[index].next
             case .run: return index
             default: return -1
             }
         }
     }
 
-    private static func first(_ node: HighlightNode, _ follow: First) -> First {
-        switch node {
-        case let .bytes(set): return First(set: set, atEnd: false)
-        case let .sequence(items): return items.reversed().reduce(follow) { first($1, $0) }
-        case let .choice(items): return items.reduce(First(set: .empty, atEnd: false)) { $0 | first($1, follow) }
-        case let .group(_, body), let .whole(body): return first(body, follow)
-        case let .loop(body, least, _, _): return least > 0 ? first(body, follow) : first(body, follow) | follow
-        case let .look(body, isNegative):
-            guard !isNegative else { return follow }
-            let inner = first(body, .anything)
-            return First(set: inner.set & follow.set, atEnd: inner.atEnd && follow.atEnd)
-        case .reference: return .anything
-        case .textEnd: return First(set: .empty, atEnd: follow.atEnd)
-        case .lineEnd: return First(set: follow.set & .separators, atEnd: follow.atEnd)
-        case .textStart, .lineStart, .wordEdge, .wordInside: return follow
+    private static func sureBytes(_ body: HighlightNode, _ follow: First) -> ByteSet {
+        guard case let .choice(items, _) = body else { return .empty }
+        return items.indices.reduce(.empty) { result, index in
+            guard case let .bytes(set) = items[index] else { return result }
+            let others = items.indices.filter { $0 != index }.reduce(follow.set) { $0 | items[$1].first(before: follow).set }
+            return result | set & others.inverted
         }
     }
 
-    private static func sureBytes(_ body: HighlightNode, _ follow: First) -> ByteSet {
-        guard case let .choice(items) = body else { return .empty }
-        return items.indices.reduce(.empty) { result, index in
-            guard case let .bytes(set) = items[index] else { return result }
-            let others = items.indices.filter { $0 != index }.reduce(follow.set) { $0 | first(items[$1], follow).set }
-            return result | set & others.inverted
-        }
+    private func opensGroup(since start: Int) -> Bool { steps[start...].contains { $0.kind == .open } }
+
+    private func pickTable(_ first: First, _ entry: Int, _ table: [Int32]) -> [Int32] {
+        var table = table
+        for byte in UInt8.min ... .max where first.set[byte] { table[Int(byte)] = Int32(entry) }
+        if first.atEnd { table[256] = Int32(entry) }
+        return table
     }
 
     private mutating func add(_ step: Step) -> Int {
@@ -140,50 +140,61 @@ struct HighlightProgram {
         return steps.count - 1
     }
 
-    private mutating func emit(_ node: HighlightNode, _ next: Int, _ follow: First, _ tables: inout HighlightTables) -> (Int, First) {
-        let first = Self.first(node, follow)
+    mutating func emit(_ node: HighlightNode, _ next: Int, _ follow: First, _ tables: inout HighlightTables) -> (Int, First) {
         switch node {
         case let .bytes(set):
+            let first = First(set: set, atEnd: false)
             if let byte = set.only { return (add(Step(.byte, next: next, slot: Int(byte))), first) }
             return (add(Step(.set, next: next, table: tables.place(set))), first)
         case let .sequence(items):
             return items.reversed().reduce((next, follow)) { emit($1, $0.0, $0.1, &tables) }
-        case let .choice(items):
+        case let .choice(items, isShared):
             var (entry, first) = emit(items[items.count - 1], next, follow, &tables)
-            for item in items.dropLast().reversed() {
+            var pick = items.count < Self.fewestPicked ? [] : pickTable(first, entry, [Int32](repeating: -1, count: 257))
+            for (index, item) in items.enumerated().dropLast().reversed() {
                 let (other, start) = emit(item, next, follow, &tables)
-                entry = add(Step(.choice, next: other, first: tables.place(start.set), firstAtEnd: start.atEnd, other: entry, otherTable: tables.place(first.set), otherAtEnd: first.atEnd))
+                entry = add(Step(.choice, cost: isShared && index == 0 ? 0 : 1, next: other, first: tables.place(start.set), firstAtEnd: start.atEnd, firstAtStart: steps[other].kind == .textStart, other: entry, otherTable: tables.place(first.set), otherAtEnd: first.atEnd))
                 first = first | start
+                if !pick.isEmpty { pick = pickTable(start, entry, pick) }
+            }
+            if !pick.isEmpty {
+                picks += pick
+                entry = add(Step(.pick, cost: 0, slot: picks.count - pick.count))
             }
             return (entry, first)
         case let .group(group, body):
             guard let slot = groups[group] else { return emit(body, next, follow, &tables) }
             let close = add(Step(.close, next: next, slot: slot))
-            return (add(Step(.open, next: emit(body, close, follow, &tables).0, slot: slot)), first)
+            let (entry, first) = emit(body, close, follow, &tables)
+            return (add(Step(.open, next: entry, slot: slot)), first)
+        case let .look(.bytes(set), isNegative):
+            return (add(Step(.peek, next: next, table: tables.place(isNegative ? set.inverted : set), otherAtEnd: isNegative)), node.first(before: follow))
         case let .look(body, isNegative):
-            return (add(Step(isNegative ? .lookAway : .look, next: next, other: emit(body, 0, .anything, &tables).0)), first)
+            let start = steps.count, (other, _) = emit(body, 0, .anything, &tables)
+            return (add(Step(isNegative ? .lookAway : .look, next: next, other: other, slot: opensGroup(since: start) ? 1 : 0)), node.first(before: follow))
         case let .whole(body):
-            return (add(Step(.whole, next: next, other: emit(body, 0, .anything, &tables).0)), first)
+            let start = steps.count, (other, _) = emit(body, 0, .anything, &tables)
+            return (add(Step(.whole, next: next, other: other, slot: opensGroup(since: start) ? 1 : 0)), body.first(before: follow))
         case let .loop(body, least, most, isGreedy):
-            let leave = tables.place(follow.set)
+            let first = node.first(before: follow), leave = tables.place(follow.set)
             if case let .bytes(set) = body {
                 let inner = tables.place(isGreedy ? follow.set.inverted : set & follow.set.inverted)
                 return (add(Step(isGreedy ? .run : .lazyRun, next: next, first: inner, table: tables.place(set), otherTable: leave, otherAtEnd: follow.atEnd, least: least, most: most)), first)
             }
-            let slot = loops, start = Self.first(body, Self.first(body, follow) | follow)
+            let slot = loops, start = body.first(before: body.first(before: follow) | follow)
             loops += 1
             let sure = isGreedy && most == .max ? Self.sureBytes(body, follow) : .empty
             let loop = add(Step(isGreedy ? .loop : .lazyLoop, next: next, first: tables.place(start.set), firstAtEnd: start.atEnd, table: sure == .empty ? -1 : tables.place(sure), otherTable: leave, otherAtEnd: follow.atEnd, least: least, most: most, slot: slot))
             steps[loop].other = emit(body, loop, start | follow, &tables).0
             return (add(Step(.enter, next: loop, slot: slot)), first)
         case let .reference(group):
-            return (add(Step(.reference, next: next, slot: groups[group] ?? 0)), first)
-        case .textStart: return (add(Step(.textStart, next: next)), first)
-        case .textEnd: return (add(Step(.textEnd, next: next)), first)
-        case .lineStart: return (add(Step(.lineStart, next: next)), first)
-        case .lineEnd: return (add(Step(.lineEnd, next: next)), first)
-        case .wordEdge: return (add(Step(.wordEdge, next: next)), first)
-        case .wordInside: return (add(Step(.wordInside, next: next)), first)
+            return (add(Step(.reference, next: next, slot: groups[group] ?? 0)), .anything)
+        case .textStart: return (add(Step(.textStart, next: next)), follow)
+        case .textEnd: return (add(Step(.textEnd, next: next)), node.first(before: follow))
+        case .lineStart: return (add(Step(.lineStart, next: next)), follow)
+        case .lineEnd: return (add(Step(.lineEnd, next: next)), node.first(before: follow))
+        case .wordEdge: return (add(Step(.wordEdge, next: next)), follow)
+        case .wordInside: return (add(Step(.wordInside, next: next)), follow)
         }
     }
 }
@@ -220,29 +231,38 @@ struct HighlightMatcher {
         }
         if known.count < tables.count >> 8 { known += repeatElement(0 ..< 0, count: tables.count >> 8 - known.count) }
         if !trail.isEmpty { trail.removeAll(keepingCapacity: true) }
-        var position = range.lowerBound
+        let openings = program.openings, start = range.lowerBound, end = range.upperBound, isAnchored = program.startsText || program.lineTable >= 0
+        var position = start
         while true {
             budget -= 1
             guard budget > 0 else { throw HighlightError.limit }
-            if program.startsText, position > range.lowerBound { return nil }
-            if program.lineTable >= 0, position > range.lowerBound {
-                let line = pass(program.lineTable, tables, text, position - 1, range.upperBound) + 1
-                guard line <= range.upperBound else { return nil }
-                position = line
-                if line < range.upperBound, tables[program.gapTable + Int(text[line])] {
-                    position += 1
-                    if position > last { return nil }
-                    continue
+            if isAnchored {
+                if position > start {
+                    if program.startsText { return nil }
+                    position = pass(program.lineTable, tables, text, position - 1, end) + 1
+                    if position > end { return nil }
                 }
+            } else {
+                if position > start || !openings.changesAtStart { position = openings.skip(text, position, min(end - 2, last + 1, position + 32)) }
+                if position < end, tables[program.gapTable + Int(text[position])] { position = pass(program.gapTable, tables, text, position, end) }
             }
-            position = pass(program.gapTable, tables, text, position, range.upperBound)
-            if position > last || position == range.upperBound && !program.start.atEnd { return nil }
+            if position > last || position == end && !program.start.atEnd { return nil }
+            if program.startsWord, position > start, tables[Int(text[position - 1])] {
+                position = pass(0, tables, text, position, end)
+                if position > last { return nil }
+                continue
+            }
+            guard openings.canStart(text, position, end, isAtStart: position == start) else {
+                position += 1
+                if position > last { return nil }
+                continue
+            }
             for slot in 0 ..< program.slots { (opened[slot], closed[slot]) = (0, -1) }
             skipped = position
-            let end = try run(program, tables, text, range, program.entry, position)
-            if end >= 0 {
+            let stop = try run(program, tables, text, range, program.entry, position)
+            if stop >= 0 {
                 let lead = program.lead.flatMap { closed[$0] < opened[$0] ? nil : opened[$0] ..< closed[$0] }
-                return HighlightMatch(range: position ..< end, lead: lead)
+                return HighlightMatch(range: position ..< stop, lead: lead)
             }
             position = skipped + 1
             if position > last { return nil }
@@ -284,34 +304,33 @@ struct HighlightMatcher {
         func isSeparator(_ index: Int) -> Bool { text[index] == 10 || text[index] == 13 || text[index] == 12 }
         func splitsLineEnd(_ index: Int) -> Bool { text[index - 1] == 13 && text[index] == 10 }
         while true {
-            budget -= 1
+            budget -= Int(steps[current].cost)
             guard budget > 0 else { throw HighlightError.limit }
-            let step = steps[current]
             var isMatched = false
-            switch step.kind {
+            switch steps[current].kind {
             case .accept:
                 return position
             case .byte:
-                if position < end, Int(text[position]) == step.slot {
+                if position < end, Int(text[position]) == steps[current].slot {
                     position += 1
                     isMatched = true
                 }
             case .set:
-                if position < end, tables[step.table + Int(text[position])] {
+                if position < end, tables[steps[current].table + Int(text[position])] {
                     position += 1
                     isMatched = true
                 }
             case .open, .close:
-                trail.append(.slot(step.slot, from: opened[step.slot], to: closed[step.slot]))
-                if step.kind == .open { opened[step.slot] = position } else { closed[step.slot] = position }
+                if !trail.isEmpty { trail.append(.slot(steps[current].slot, from: opened[steps[current].slot], to: closed[steps[current].slot])) }
+                if steps[current].kind == .open { opened[steps[current].slot] = position } else { closed[steps[current].slot] = position }
                 isMatched = true
             case .reference:
-                let from = opened[step.slot], length = closed[step.slot] - from
-                if closed[step.slot] >= 0, length >= 0, length <= end - position {
+                let from = opened[steps[current].slot], length = closed[steps[current].slot] - from
+                if closed[steps[current].slot] >= 0, length >= 0, length <= end - position {
                     budget -= length >> 4
                     isMatched = (0 ..< length).allSatisfy {
                         let left = text[from + $0], right = text[position + $0]
-                        return left == right || program.ignoresCase && ByteSet.lowered(left) == ByteSet.lowered(right)
+                        return left == right || program.pattern.ignoresCase && ByteSet.lowered(left) == ByteSet.lowered(right)
                     }
                     if isMatched { position += length }
                 }
@@ -322,66 +341,73 @@ struct HighlightMatcher {
             case .wordEdge: isMatched = isWord(position - 1) != isWord(position)
             case .wordInside: isMatched = isWord(position - 1) == isWord(position)
             case .choice:
-                let takesFirst = position < end ? tables[step.first + Int(text[position])] : step.firstAtEnd
-                let takesOther = position < end ? tables[step.otherTable + Int(text[position])] : step.otherAtEnd
+                let takesFirst = (position < end ? tables[steps[current].first + Int(text[position])] : steps[current].firstAtEnd) && (!steps[current].firstAtStart || position == range.lowerBound)
+                let takesOther = position < end ? tables[steps[current].otherTable + Int(text[position])] : steps[current].otherAtEnd
                 if takesFirst {
-                    if takesOther { trail.append(.step(step.other, at: position)) }
+                    if takesOther { trail.append(.step(steps[current].other, at: position)) }
                     isMatched = true
                 } else if takesOther {
-                    current = step.other
+                    current = steps[current].other
+                    continue
+                }
+            case .pick:
+                let entry = Int(program.picks[steps[current].slot + (position < end ? Int(text[position]) : 256)])
+                if entry >= 0 {
+                    current = entry
                     continue
                 }
             case .run:
                 let from = position
-                position = pass(step.table, tables, text, from, step.most < end - from ? from + step.most : end)
-                if position - from >= step.least {
-                    if current == program.leadingRun, position - from < step.most { skipped = position }
-                    if position - from > step.least { trail.append(.run(current, from: from + step.least, to: position)) }
-                    isMatched = position < end ? tables[step.otherTable + Int(text[position])] : step.otherAtEnd
+                position = pass(steps[current].table, tables, text, from, steps[current].most < end - from ? from + steps[current].most : end)
+                if position - from >= steps[current].least {
+                    if current == program.leadingRun, position - from < steps[current].most { skipped = position }
+                    if position - from > steps[current].least { trail.append(.run(current, from: from + steps[current].least, to: position)) }
+                    isMatched = position < end ? tables[steps[current].otherTable + Int(text[position])] : steps[current].otherAtEnd
                 }
             case .lazyRun:
                 var count = 0
-                while count < step.least, position < end, tables[step.table + Int(text[position])] { (count, position) = (count + 1, position + 1) }
+                while count < steps[current].least, position < end, tables[steps[current].table + Int(text[position])] { (count, position) = (count + 1, position + 1) }
                 budget -= count >> 4
-                if count == step.least { isMatched = resume(step, current, tables, text, end, &position, count) }
+                if count == steps[current].least { isMatched = resume(steps[current], current, tables, text, end, &position, count) }
             case .enter:
-                trail.append(.loop(step.slot, count: counts[step.slot], start: starts[step.slot]))
-                (counts[step.slot], starts[step.slot]) = (0, -1)
+                if !trail.isEmpty { trail.append(.loop(steps[current].slot, count: counts[steps[current].slot], start: starts[steps[current].slot])) }
+                (counts[steps[current].slot], starts[steps[current].slot]) = (0, -1)
                 isMatched = true
             case .loop, .lazyLoop:
                 budget -= 1
-                if step.table >= 0, position < end, tables[step.table + Int(text[position])] {
+                if steps[current].table >= 0, position < end, tables[steps[current].table + Int(text[position])] {
                     let from = position
-                    position = pass(step.table, tables, text, from, end)
-                    trail.append(.loop(step.slot, count: counts[step.slot], start: starts[step.slot]))
-                    (counts[step.slot], starts[step.slot]) = (counts[step.slot] + position - from, position - 1)
+                    position = pass(steps[current].table, tables, text, from, end)
+                    trail.append(.loop(steps[current].slot, count: counts[steps[current].slot], start: starts[steps[current].slot]))
+                    (counts[steps[current].slot], starts[steps[current].slot]) = (counts[steps[current].slot] + position - from, position - 1)
                 }
-                let count = counts[step.slot], isStuck = count > 0 && starts[step.slot] == position
-                let canRepeat = !isStuck && count < step.most && (position < end ? tables[step.first + Int(text[position])] : step.firstAtEnd)
-                let canLeave = (isStuck || count >= step.least) && (position < end ? tables[step.otherTable + Int(text[position])] : step.otherAtEnd)
-                if canLeave, step.kind == .lazyLoop || !canRepeat {
+                let count = counts[steps[current].slot], isStuck = count > 0 && starts[steps[current].slot] == position
+                let canRepeat = !isStuck && count < steps[current].most && (position < end ? tables[steps[current].first + Int(text[position])] : steps[current].firstAtEnd)
+                let canLeave = (isStuck || count >= steps[current].least) && (position < end ? tables[steps[current].otherTable + Int(text[position])] : steps[current].otherAtEnd)
+                if canLeave, steps[current].kind == .lazyLoop || !canRepeat {
                     if canRepeat { trail.append(.lazyLoop(current, at: position)) }
                     isMatched = true
                 } else if canRepeat {
-                    if canLeave { trail.append(.step(step.next, at: position)) }
-                    trail.append(.loop(step.slot, count: count, start: starts[step.slot]))
-                    (counts[step.slot], starts[step.slot]) = (count + 1, position)
-                    current = step.other
+                    if canLeave { trail.append(.step(steps[current].next, at: position)) }
+                    trail.append(.loop(steps[current].slot, count: count, start: starts[steps[current].slot]))
+                    (counts[steps[current].slot], starts[steps[current].slot]) = (count + 1, position)
+                    current = steps[current].other
                     continue
                 }
+            case .peek: isMatched = position < end ? tables[steps[current].table + Int(text[position])] : steps[current].otherAtEnd
             case .look, .lookAway, .whole:
                 budget -= 3
-                for slot in 0 ..< program.slots { trail.append(.slot(slot, from: opened[slot], to: closed[slot])) }
-                let mark = trail.count, found = try run(program, tables, text, range, step.other, position)
-                trail.removeLast(trail.count - mark)
-                isMatched = (found >= 0) == (step.kind != .lookAway)
-                if step.kind == .whole, found >= 0 { position = found }
+                for slot in 0 ..< (steps[current].slot > 0 ? program.slots : 0) { trail.append(.slot(slot, from: opened[slot], to: closed[slot])) }
+                let mark = trail.count, found = try run(program, tables, text, range, steps[current].other, position)
+                if trail.count > mark { trail.removeLast(trail.count - mark) }
+                isMatched = (found >= 0) == (steps[current].kind != .lookAway)
+                if steps[current].kind == .whole, found >= 0 { position = found }
             }
             if isMatched {
-                current = step.next
+                current = steps[current].next
                 continue
             }
-            guard back(steps, tables, text, end, bottom, &current, &position) else { return -1 }
+            guard trail.count > bottom, back(steps, tables, text, end, bottom, &current, &position) else { return -1 }
         }
     }
 

@@ -4,6 +4,7 @@ import DocumentImportCore
 import DocumentNative
 import BoundedMemory
 import PlatformDocumentMac
+import PlatformServices
 
 @available(macOS 14.0, *)
 extension MacSubjectReader: @retroactive DocumentSubjectReader {}
@@ -12,11 +13,12 @@ extension MacSubjectReader: @retroactive DocumentSubjectReader {}
 enum DocumentSubjectLifting {
     struct Output {
         let subject: DocumentSubject
-        let surface: IOSurface
+        let surface: DocumentSurface
     }
 
-    static func lift(image: CGImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
-        DocumentSubjectLift.lift(MacSubjectReader(image: image, byte: document_pixel_buffer_byte), at: point, register: register) { subject, rgba in
+    static func lift(image: PlatformImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> Output?? {
+        guard let reader = MacSubjectReader(image: image, byte: document_pixel_buffer_byte) else { return nil }
+        return DocumentSubjectLift.lift(reader, at: point, register: register) { subject, rgba in
             let row = subject.width * 4
             guard let surface = DocumentLimits.makeSurface(width: subject.width, height: subject.height, clear: true),
                   SurfaceBytes.writeRows(rgba, from: 0, sourceRow: row, rowBytes: row, rows: subject.height, to: surface, at: 0, targetRow: surface.bytesPerRow) else { return nil }
@@ -24,7 +26,7 @@ enum DocumentSubjectLifting {
         }
     }
 
-    static func reply(surface: IOSurface, colorSpace: CGColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: IOSurface?)? {
+    static func reply(surface: DocumentSurface, colorSpace: PlatformColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: DocumentSurface?)? {
         guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace) else { return nil }
         switch lift(image: image, point: point, register: register) {
         case .none:

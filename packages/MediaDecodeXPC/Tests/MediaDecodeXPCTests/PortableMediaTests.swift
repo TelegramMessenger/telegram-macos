@@ -18,7 +18,7 @@ final class PortableMediaTests: XCTestCase {
                 XCTAssertEqual((portable.0 - portable.1).seconds, (native.0 - native.1).seconds, accuracy: 1e-8)
                 XCTAssertEqual(portable.0 < portable.1, native.0 < native.1)
                 XCTAssertEqual(portable.0 == portable.1, native.0 == native.1)
-                XCTAssertEqual(portable.0.roundedUp(timescale: right.1), native.0.roundedUp(timescale: right.1), "\(left) to \(right.1)")
+                XCTAssertEqual(portable.0.roundedUp(timescale: right.1), native.0.convertScale(right.1, method: .roundTowardPositiveInfinity).value, "\(left) to \(right.1)")
             }
         }
     }

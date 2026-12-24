@@ -1,5 +1,5 @@
 {
-  "total": 264,
+  "total": 265,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -59,7 +59,7 @@
     "WalletEngine"
   ],
   "modules": {
-    "AIAssistantUI": ["AssistantMotion", "WidgetHTMLCompiler"],
+    "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
     "ApiCredentials": ["ApiCredentials"],
     "AppAnalytics": ["AppAnalytics"],
     "AssistantStudio": ["StudioCore"],
@@ -116,7 +116,7 @@
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
     "MediaRecorder": ["AppTooltips", "VideoMessageRules", "VoiceRecording"],
-    "ModelPreviewUI": ["ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy"],
+    "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules"],
     "NumberPluralization": ["NumberPluralization"],

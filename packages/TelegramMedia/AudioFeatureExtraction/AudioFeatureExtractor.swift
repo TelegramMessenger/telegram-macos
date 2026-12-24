@@ -49,8 +49,7 @@ public final class AudioFeatureExtractor {
         guard channels > 0 else { return [] }
         let scale = 1 / (32768 * Float(channels))
         var sum: Float = 0, channel = 0
-        pending.reserveCapacity(pending.count + samples.count / channels)
-        for sample in samples {
+        for sample in Array(samples) {
             sum += Float(sample)
             channel += 1
             if channel == channels {
@@ -83,8 +82,12 @@ public final class AudioFeatureExtractor {
     private func frame(at time: Double) -> AudioFeatureFrame {
         spectrum.transform(pending, from: consumed, window: Self.window)
         var low: Float = 0, all: Float = 0, rise: Float = 0
-        for bin in 1 ... topBin {
-            let power = spectrum.power(bin)
+        var powers = SIMD8<Float>()
+        for bin in 0 ... topBin {
+            let lane = bin % 8
+            if lane == 0 { powers = spectrum.powers(bin / 8) }
+            if bin == 0 { continue }
+            let power = powers[AudioSpectrum.lanes[lane]]
             all += power
             if bassBins.contains(bin) { low += power }
             let level = log1p(power.squareRoot())
@@ -96,43 +99,97 @@ public final class AudioFeatureExtractor {
 }
 
 private struct AudioSpectrum {
+    private struct Row {
+        var x = SIMD8<Float>(), y = SIMD8<Float>()
+
+        @inline(__always) func turned(_ turn: Row) -> Row { Row(x: x * turn.x - y * turn.y, y: x * turn.y + y * turn.x) }
+        static func + (a: Row, b: Row) -> Row { Row(x: a.x + b.x, y: a.y + b.y) }
+        static func - (a: Row, b: Row) -> Row { Row(x: a.x - b.x, y: a.y - b.y) }
+    }
+
+    static let lanes = [0, 4, 2, 6, 1, 5, 3, 7]
     private let half: Int
-    private let order: [Int]
-    private let turns: [SIMD2<Float>]
-    private var values: [SIMD2<Float>]
+    private let steps: [Row]
+    private var rows: [Row]
+    private var next: [Row]
 
     init(half: Int) {
         self.half = half
-        let bits = half.trailingZeroBitCount
-        order = (0 ..< half).map { index in (0 ..< bits).reduce(0) { $0 | (index >> $1 & 1) << (bits - 1 - $1) } }
-        turns = (0 ..< half).map { SIMD2(Float(cos(.pi * Double($0) / Double(half))), Float(-sin(.pi * Double($0) / Double(half)))) }
-        values = [SIMD2<Float>](repeating: .zero, count: half)
-    }
-
-    private static func product(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> SIMD2<Float> { SIMD2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x) }
-
-    mutating func transform(_ samples: [Float], from start: Int, window: [Float]) {
-        for index in 0 ..< half {
-            values[order[index]] = SIMD2(samples[start + index * 2] * window[index * 2], samples[start + index * 2 + 1] * window[index * 2 + 1])
+        let turns = (0 ..< half).map { index -> SIMD2<Float> in
+            let angle = .pi * Double(index) / Double(half)
+            return SIMD2(Float(cos(angle)), Float(-sin(angle)))
         }
+        var steps = [Row]()
         var size = 1
-        while size < half {
-            let step = half / size
-            for block in stride(from: 0, to: half, by: size * 2) {
-                for index in 0 ..< size {
-                    let first = values[block + index], second = Self.product(values[block + index + size], turns[index * step])
-                    values[block + index] = first + second
-                    values[block + index + size] = first - second
+        while size <= half {
+            for row in 0 ..< max(size / 8, 1) {
+                var step = Row()
+                for lane in 0 ..< 8 {
+                    let index = row * 8 + Self.lanes[lane] * min(size, 8) / 8
+                    let turn = turns[index * (half / size)]
+                    (step.x[lane], step.y[lane]) = (turn.x, turn.y)
                 }
+                steps.append(step)
             }
             size *= 2
         }
+        self.steps = steps
+        rows = [Row](repeating: Row(), count: half / 8)
+        next = rows
     }
 
-    func power(_ bin: Int) -> Float {
-        let value = values[bin], mirror = values[half - bin] * SIMD2(1, -1)
-        let even = value + mirror, odd = Self.product(value - mirror, turns[bin])
-        let result = SIMD2(even.x + odd.y, even.y - odd.x)
-        return (result * result).sum()
+    mutating func transform(_ samples: [Float], from start: Int, window: [Float]) {
+        for row in 0 ..< half / 8 {
+            var x = SIMD8<Float>(), y = SIMD8<Float>()
+            for lane in 0 ..< 8 {
+                let index = row * 16 + lane * 2
+                x[lane] = samples[start + index] * window[index]
+                y[lane] = samples[start + index + 1] * window[index + 1]
+            }
+            rows[row] = Row(x: x, y: y)
+        }
+        let middle = half / 16
+        var size = 1, base = 0
+        while size < 8 {
+            for index in 0 ..< middle {
+                let first = rows[index], second = rows[index + middle].turned(steps[base])
+                let sum = first + second, difference = first - second
+                var low = Row(), high = Row()
+                (low.x.evenHalf, low.x.oddHalf) = (sum.x.lowHalf, difference.x.lowHalf)
+                (low.y.evenHalf, low.y.oddHalf) = (sum.y.lowHalf, difference.y.lowHalf)
+                (high.x.evenHalf, high.x.oddHalf) = (sum.x.highHalf, difference.x.highHalf)
+                (high.y.evenHalf, high.y.oddHalf) = (sum.y.highHalf, difference.y.highHalf)
+                (next[index * 2], next[index * 2 + 1]) = (low, high)
+            }
+            swap(&rows, &next)
+            (size, base) = (size * 2, base + 1)
+        }
+        while size < half {
+            let width = size / 8
+            for block in stride(from: 0, to: middle, by: width) {
+                for index in 0 ..< width {
+                    let first = rows[block + index], second = rows[block + index + middle].turned(steps[base + index])
+                    next[block * 2 + index] = first + second
+                    next[block * 2 + index + width] = first - second
+                }
+            }
+            swap(&rows, &next)
+            (size, base) = (size * 2, base + width)
+        }
+    }
+
+    private func mirrored(_ index: Int) -> Row {
+        let edge = rows[(half / 8 - index) % rows.count], row = rows[half / 8 - 1 - index]
+        return Row(
+            x: SIMD8(edge.x[0], row.x[1], row.x[3], row.x[2], row.x[7], row.x[6], row.x[5], row.x[4]),
+            y: -SIMD8(edge.y[0], row.y[1], row.y[3], row.y[2], row.y[7], row.y[6], row.y[5], row.y[4])
+        )
+    }
+
+    func powers(_ index: Int) -> SIMD8<Float> {
+        let row = rows[index], other = mirrored(index), turn = steps[steps.count - half / 8 + index]
+        let even = row + other, odd = (row - other).turned(turn)
+        let x = even.x + odd.y, y = even.y - odd.x
+        return x * x + y * y
     }
 }

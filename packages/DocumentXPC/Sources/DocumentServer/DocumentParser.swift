@@ -43,36 +43,35 @@ enum DocumentParser {
         }
         previews.naturalPDF = renderNaturalReply
         previews.favicon = { renderFavicon($0, imageSize: $1) }
-        previews.preparedSVG = { input in
+        previews.preparedSVG = (validate: { data in
+            validatePreparedSvg(data) { $0 <= 4096 && $1 <= 4096 }
+        }, render: { input in
             guard let raster = createPreparedSvgImage(input.data, input.size, .clear, input.scale) else { return nil }
             return DocumentImagePreview(image: PlatformImage(raster), size: CGSize(width: raster.width, height: raster.height))
-        }
+        })
         previews.wallpaper = wallpaperSVG
         previews.boundedImage = renderBoundedReply
         if #available(macOS 14.0, *) {
             previews.liftSubject = { surface, data, point, register in
-                guard let space = DocumentSubjectWire.decode(data).flatMap(MacColorSpaces.native) else { return nil }
+                guard let space = DocumentSubjectWire.decode(data) else { return nil }
                 return DocumentSubjectLifting.reply(surface: surface, colorSpace: space, point: point, register: register)
             }
         }
         return previews
     }()
 
-    static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    static func renderReceivedPDFSurface(data: Data, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
         guard let (metadata, image) = pictures.receivedPDF(data) else { rejected(); return nil }
         return receivedPDFSurface(metadata: metadata, image: image, rejected: rejected)
     }
 
-    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: PlatformImage, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
         var needsConversion = false
         if let result = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image, rejected: { needsConversion = true }) { return result }
         guard needsConversion else { return nil }
         guard metadata.isValid, metadata.renderedSize == CGSize(width: image.width, height: image.height),
               DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4),
-              let converted = MacRaster.image(width: image.width, height: image.height, space: CGColorSpace(name: CGColorSpace.sRGB)!, .bgra, bytesPerRow: image.width * 4, draw: { context in
-                  context.setBlendMode(.copy)
-                  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-              }) else { rejected(); return nil }
+              let converted = image.convertedToSRGBBGRA() else { rejected(); return nil }
         return DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: converted, rejected: rejected)
     }
 
@@ -84,12 +83,12 @@ enum DocumentParser {
         pictures.bounded(input).flatMap(DocumentNaturalWire.encode)
     }
 
-    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true) -> (DocumentPDFMetadata, CGImage)? {
+    static func renderPDFNaturalImage(data: Data, page: Int, includeText: Bool = true) -> (DocumentPDFMetadata, PlatformImage)? {
         pictures.page(page, of: data, includeText: includeText)
     }
 
     static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil, bitmapOnly: Bool = false) -> DocumentImagePreview? {
-        pictures.icon(input, fitting: imageSize, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: PlatformImage($0.image), size: $0.size) }
+        pictures.icon(input, fitting: imageSize, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: $0.image, size: $0.size) }
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> MacDocumentPicture? {
@@ -102,20 +101,21 @@ enum DocumentParser {
 
     static func importText(data: Data, format: DocumentTextFormat) -> DocumentAttributedText? {
         DocumentRichTextImport.text(data, format: format, read: MacRichText.init, attach: { bytes, filename in
-            pictures.attachment(bytes, filename: filename, isImageExtension: { document_extension_is_image($0 as CFString) }, isBitmap: MacDocumentPicture.isBitmap, pixels: { PlatformImage($0).deviceRGBA(limit: DocumentTextAttachment.maximumBytes) })
+            pictures.attachment(bytes, filename: filename, isImageExtension: { document_extension_is_image($0 as CFString) }, isBitmap: MacDocumentPicture.isBitmap, pixels: { $0.deviceRGBA(limit: DocumentTextAttachment.maximumBytes) })
         })
     }
 
     @available(macOS 10.15, *)
-    static func recognize(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
-        try recognizer.recognize(preferred: { DocumentSurfaceImage.make(surface).map(MacDocumentReader.Picture.image) },
-                                 fallback: { DocumentSurfaceImage.makePixelBuffer(surface).map(MacDocumentReader.Picture.buffer) },
+    static func recognize(surface: DocumentSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
+        try recognizer.recognize(preferred: { DocumentLimits.validSurface(surface) ? MacDocumentReader.Picture.makeSurfaceImage(surface) : nil },
+                                 fallback: { DocumentLimits.validSurface(surface) ? MacDocumentReader.Picture.makeSurfaceBuffer(surface) : nil },
                                  mode: mode, progress: progress, register: register, readers: { runtime ?? DocumentRecognitionRuntime() })
     }
 
     @available(macOS 10.15, *)
-    static func recognize(image: CGImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
-        try? recognizer.recognize(MacDocumentReader.Picture.image(image), mode: mode, readers: runtime ?? DocumentRecognitionRuntime())
+    static func recognize(image: PlatformImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
+        guard let picture = MacDocumentReader.Picture.makeImage(image) else { return nil }
+        return try? recognizer.recognize(picture, mode: mode, readers: runtime ?? DocumentRecognitionRuntime())
     }
 }
 

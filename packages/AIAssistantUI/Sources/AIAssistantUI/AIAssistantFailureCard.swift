@@ -6,27 +6,13 @@ import LoomCore
 import LoomUI
 import TelegramContext
 
-final class AIAssistantFailureCard: ChatEmbeddedCard {
+final class AIAssistantFailureCard: ChatEmbeddedCard, AssistantFailureRules {
     static let screenId = "ai.failure.card"
     static let continueCommand = "/continue"
 
-    enum Action {
-        case resume
-        case retry
-    }
-
-    enum RetryCommand: Equatable {
-        case run(Int32, Action)
-        case ignore
-        case pass
-    }
-
-    struct Facts: Equatable {
-        var failure: LocalAgentTurnFailure
-        var canRetry: Bool
-        var spent: Bool
-        var running: Bool
-    }
+    typealias Action = AssistantFailureAction
+    typealias RetryCommand = AssistantRetryCommand
+    typealias Facts = AssistantFailureFacts<LocalAgentTurnFailure>
 
     private(set) var facts: Facts
     private(set) var revision = 0
@@ -57,35 +43,6 @@ final class AIAssistantFailureCard: ChatEmbeddedCard {
             "running": .bool(facts.running),
             "revision": .int(revision),
         ])
-    }
-
-    static func action(_ facts: Facts) -> Action? {
-        facts.failure.canContinue ? .resume : facts.canRetry ? .retry : nil
-    }
-
-    static func keepsRetry(_ record: AIAssistantRecord) -> Bool {
-        record.failure?.canContinue == false
-    }
-
-    static func live(in records: [AIAssistantRecord], before id: Int32? = nil) -> AIAssistantRecord? {
-        let end = id.flatMap { id in records.firstIndex { $0.id == id } } ?? records.endIndex
-        for record in records[..<end].reversed() {
-            if record.failure != nil { return record }
-            if record.outgoing { return nil }
-        }
-        return nil
-    }
-
-    static func followed(_ id: Int32, in records: [AIAssistantRecord]) -> Bool {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return false }
-        return records[(index + 1)...].contains { $0.outgoing }
-    }
-
-    static func retryCommand(_ records: [AIAssistantRecord], before id: Int32? = nil, canRetry: (Int32) -> Bool, ran: (Int32) -> Bool) -> RetryCommand {
-        guard let card = live(in: records, before: id), let failure = card.failure else { return .pass }
-        if ran(card.id) { return .ignore }
-        if failure.canContinue { return .run(card.id, .resume) }
-        return canRetry(card.id) ? .run(card.id, .retry) : .pass
     }
 
     func update(_ facts: Facts, force: Bool = false) {

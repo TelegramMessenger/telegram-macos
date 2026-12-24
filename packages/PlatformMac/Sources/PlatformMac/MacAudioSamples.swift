@@ -3,9 +3,8 @@ import AudioToolbox
 import PlatformServices
 
 extension MacPlatform: PlatformAudioSamples {
-    public func makeAudioSample<Time, Sample: AnyObject>(pcm: Data, sampleCount: Int, position: Time, as type: Sample.Type) -> Sample? {
-        guard type == CMSampleBuffer.self, !pcm.isEmpty, sampleCount > 0, pcm.count / 4 == sampleCount, pcm.count % 4 == 0,
-              let position = position as? CMTime,
+    public func makeAudioSample(pcm: Data, sampleCount: Int, position: PlatformSampleTime) -> AnyObject? {
+        guard !pcm.isEmpty, sampleCount > 0, pcm.count / 4 == sampleCount, pcm.count % 4 == 0,
               let format = isolatedAudioFormat ?? makeIsolatedAudioFormat() else { return nil }
         var block: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: pcm.count, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: pcm.count, flags: 0, blockBufferOut: &block) == noErr, let block else { return nil }
@@ -13,8 +12,8 @@ extension MacPlatform: PlatformAudioSamples {
             CMBlockBufferReplaceDataBytes(with: bytes.baseAddress!, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
         var sample: CMSampleBuffer?
-        guard status == noErr, CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: sampleCount, presentationTimeStamp: position, packetDescriptions: nil, sampleBufferOut: &sample) == noErr else { return nil }
-        return sample as? Sample
+        guard status == noErr, CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: sampleCount, presentationTimeStamp: position.coreMediaTime, packetDescriptions: nil, sampleBufferOut: &sample) == noErr else { return nil }
+        return sample
     }
 }
 
