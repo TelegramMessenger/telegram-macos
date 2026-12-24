@@ -72,9 +72,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@linkoln-1](https://github.com/linkoln-1) | 599 | Core | 13 | 6 | – |
 | 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 35 | [@CBEPX](https://github.com/CBEPX) | 584 | Core | 7 | 5 | 9 |
-| 36 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
-| 37 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 38 | [@Jevga22](https://github.com/Jevga22) | 544 | Core | 18 | 6 | 57 |
+| 36 | [@Jevga22](https://github.com/Jevga22) | 582 | Core | 19 | 6 | 57 |
+| 37 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
+| 38 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 39 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 40 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 41 | [@egoritak](https://github.com/egoritak) | 523 | Core | 12 | 6 | – |
