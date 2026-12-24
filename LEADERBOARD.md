@@ -79,11 +79,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 41 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
 | 42 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 43 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 44 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 45 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 46 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 47 | [@adirov](https://github.com/adirov) | 491 | Core | 7 | 5 | 3 |
+| 43 | [@adirov](https://github.com/adirov) | 566 | Core | 8 | 6 | 3 |
+| 44 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
+| 45 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 46 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 47 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 48 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 49 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 50 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
