@@ -64,10 +64,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 851 | Legend | 21 | 10 | 12 |
 | 26 | [@Jevga22](https://github.com/Jevga22) | 794 | Legend | 24 | 8 | 57 |
 | 27 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 28 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
-| 29 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
-| 30 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 31 | [@linkoln-1](https://github.com/linkoln-1) | 699 | Legend | 15 | 7 | – |
+| 28 | [@linkoln-1](https://github.com/linkoln-1) | 774 | Legend | 16 | 8 | – |
+| 29 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
+| 30 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
+| 31 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 32 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 33 | [@egoritak](https://github.com/egoritak) | 673 | Legend | 14 | 8 | – |
 | 34 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
