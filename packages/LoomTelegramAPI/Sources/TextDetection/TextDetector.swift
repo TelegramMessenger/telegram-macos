@@ -79,8 +79,9 @@ public enum TextDetector {
 
     static func systemMatches(in text: String, links: Bool, phoneNumbers: Bool, until isOver: () -> Bool) -> [DetectedText] {
         guard let detector = detector(links: links, phoneNumbers: phoneNumbers) else { return [] }
+        let units = Array(text.utf16)
         var found: [DetectedText] = []
-        detector.enumerateMatches(in: text, options: .reportProgress, range: NSRange(location: 0, length: text.utf16.count)) { result, _, stop in
+        detector.enumerateMatches(in: String(utf16CodeUnits: units, count: units.count), options: .reportProgress, range: NSRange(location: 0, length: units.count)) { result, _, stop in
             if let match = result.flatMap(detected) { found.append(match) }
             if isOver() { stop.pointee = true }
         }

@@ -43,6 +43,14 @@ final class TextDetectorTests: XCTestCase {
         XCTAssertEqual(TextDetector.portableMatches(in: text, links: links, phoneNumbers: false).count, 2)
     }
 
+    func testRangesCountUTF16UnitsInEveryScript() {
+        for before in ["", "Смотри ", "中文 ", "😀👩🏽‍💻 ", "e\u{301} "] {
+            let start = before.utf16.count
+            XCTAssertEqual(TextDetector.matches(in: before + "https://example.com", links: true, phoneNumbers: false).map(\.range), [start ..< start + 19], before)
+            XCTAssertEqual(TextDetector.matches(in: before + "+1 415 555 0132", links: true, phoneNumbers: true).map(\.range), [start ..< start + 15], before)
+        }
+    }
+
     #if canImport(Darwin)
     func testASearchThatIsStoppedKeepsEveryMatchSoFar() throws {
         let text = String(repeating: "See https://example.com/docs or call +7 999 123 45 67.\n", count: 3) + "Some words before example.com"
