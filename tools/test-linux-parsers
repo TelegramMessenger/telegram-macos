@@ -147,6 +147,7 @@ SUITES = [
     {"package": "PreviewSenderUI", "suite": "PreviewSenderRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "BoundedMemoryTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
