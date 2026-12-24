@@ -8,7 +8,6 @@ import LoomTelegram
 import LoomUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -308,7 +307,7 @@ final class PeerMediaChatRowsDriver {
             if !self.restoringScroll, y < previousY, y <= height { send(config.scrollTopEvent, []) }
         }
 
-        let window = (historyView?.window as? Window) ?? context.window
+        let window: HandlerWindow = historyView?.handlerWindow ?? context.window
         rows.attach(
             window: window,
             vote: { [weak self] id, options, submit in
