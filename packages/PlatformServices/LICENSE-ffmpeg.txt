@@ -1,4 +1,4 @@
-VideoExportFile.swift and VideoExportHeader.swift in Sources/CanvasMetrics write the same MP4
+VideoExportFile.swift and VideoExportHeader.swift in Sources/PlatformServices write the same MP4
 files as FFmpeg 8.1.4 (https://ffmpeg.org) did for the export of edited videos, apart from the
 box that names the program. They are written in Swift, after the format and after files that
 FFmpeg wrote. These parts follow existing code:
