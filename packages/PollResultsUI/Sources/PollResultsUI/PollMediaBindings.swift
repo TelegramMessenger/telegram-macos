@@ -359,18 +359,6 @@ final class PollMediaBindings: LoomScreenLibrary {
         let explanationText = fields["explanation"]?.asString ?? ""
         let explanationInput = richTextInputState(explanationText, fields["explanationEntities"])
 
-        let anonymous = fields["isAnonymous"]?.isTruthy ?? true
-        let modeName = fields["mode"]?.asString ?? "normal"
-        let mode: NewPollMode
-        switch modeName {
-        case "quiz":
-            mode = .quiz(anonymous: anonymous)
-        case "multiple":
-            mode = .multiple(anonymous: anonymous)
-        default:
-            mode = .normal(anonymous: anonymous)
-        }
-
         let options: [NewPollOption] = (fields["options"]?.asList ?? []).compactMap { item in
             guard case let .record(of) = item else { return nil }
             let id = of["id"]?.asString ?? ""
@@ -385,7 +373,7 @@ final class PollMediaBindings: LoomScreenLibrary {
 
         return NewPollState(
             options: options,
-            mode: mode,
+            mode: NewPollMode(editorMode: fields["mode"]?.asString, anonymous: fields["isAnonymous"]?.isTruthy ?? true),
             quizExplanation: explanationInput.textInputState(),
             textState: questionInput.textInputState(),
             descriptionState: descriptionInput.textInputState(),

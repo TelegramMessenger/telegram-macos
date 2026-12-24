@@ -14,13 +14,12 @@ final class AnonymousPollOptionsTests: XCTestCase {
     }
 
     private func state(mode: NewPollMode = .normal(anonymous: true), allowAddingOptions: Bool = false) -> NewPollState {
-        return NewPollState(
+        NewPollState(
             options: [
                 NewPollOption(identifier: "first", textState: .init(string: "First"), selected: false),
                 NewPollOption(identifier: "second", textState: .init(string: "Second"), selected: false),
             ],
             mode: mode,
-            quizExplanation: .init(),
             textState: .init(string: "Question"),
             allowAddingOptions: allowAddingOptions
         )
@@ -36,25 +35,27 @@ final class AnonymousPollOptionsTests: XCTestCase {
         XCTAssertEqual(poll.options.map { $0.text }, ["First", "Second"])
     }
 
-    func testPublicPollWithAddingOptionsKeepsItsPayload() {
-        for mode in modes(anonymous: false) {
+    func testOpenAnswersRespectPollPublicity() {
+        for mode in modes(anonymous: false) + modes(anonymous: true) {
             let current = state(mode: mode, allowAddingOptions: true)
             let poll = current.media(accountPeerId: accountId)
-            XCTAssertEqual(poll.publicity, .public)
-            XCTAssertTrue(poll.openAnswers)
+            XCTAssertEqual(poll.publicity, mode.isAnonymous ? .anonymous : .public)
+            XCTAssertEqual(poll.openAnswers, !mode.isAnonymous)
             XCTAssertEqual(poll.kind, mode.kind)
             XCTAssertEqual(poll.options.map { $0.addedBy }, [accountId, accountId])
         }
     }
 
-    func testInvalidAnonymousStateCannotExportOpenAnswers() {
-        for mode in modes(anonymous: true) {
-            let invalid = state(mode: mode, allowAddingOptions: true)
-            let poll = invalid.media(accountPeerId: accountId)
-            XCTAssertEqual(poll.publicity, .anonymous)
-            XCTAssertFalse(poll.openAnswers)
-            XCTAssertEqual(poll.kind, mode.kind)
+    func testQuizKeepsOriginalOptionIndicesAndDoesNotSubmitAnEmptyFirstOption() {
+        var draft = state(mode: .quiz(anonymous: true), allowAddingOptions: true)
+        draft.options = ["   ", "  First ", "Second", "   "].enumerated().map { index, text in
+            NewPollOption(identifier: String(index), textState: .init(string: text), selected: true)
         }
+        let poll = draft.media(accountPeerId: accountId)
+        XCTAssertEqual(poll.options.map(\.text), ["First", "Second"])
+        XCTAssertEqual(poll.options.map(\.opaqueIdentifier), [Data("1".utf8), Data("2".utf8)])
+        XCTAssertEqual(poll.correctAnswers, [Data("2".utf8)])
+        XCTAssertNil(draft.addedOption(existingOptionCount: 4, accountPeerId: accountId, timestamp: 100, isPremium: false))
     }
 
     func testDurationDisabledOmitsDeadlineAndHiddenResultsAcrossPrivacyModes() {

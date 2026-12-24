@@ -1,5 +1,5 @@
 {
-  "total": 171,
+  "total": 173,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -85,6 +85,7 @@
     "PeerInfoUI": ["PeerInfoLayout"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],
+    "PollResultsUI": ["PollDraftRules"],
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
