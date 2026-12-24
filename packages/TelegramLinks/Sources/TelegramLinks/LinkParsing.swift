@@ -167,11 +167,11 @@ private func parseQueryChatAction(
                 action = .inputText(text: escape(with: value, addPercent: false), behavior: .automatic)
             }
             if isResolve { break loop }
-        case "album" where isResolve:
+        case "album":
             if let album = vars["album"]?.nsstring.intValue {
                 action = .album(album: album, mode: .stories)
             }
-        case "collection" where isResolve:
+        case "collection":
             if let collection = vars["collection"]?.nsstring.intValue {
                 action = .album(album: collection, mode: .gifts)
             }
@@ -316,7 +316,7 @@ private let slugRoutes: [(command: String, web: String, externalFallback: Bool, 
 ]
 
 private let webSlugRoutes = Dictionary(uniqueKeysWithValues: slugRoutes.map { ($0.web, $0) })
-private let webCommandsWithoutQuery = Set(webSlugRoutes.keys).union(["joinchat", "addstickers", "addemoji", "setlanguage", "boost"])
+private let webCommandsWithoutQuery = Set(webSlugRoutes.keys).union(["joinchat", "addstickers", "addemoji", "setlanguage", "boost", "login"])
 
 private func parseWebAction(_ link: String, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
     var string = link
@@ -348,6 +348,9 @@ private func parseWebAction(_ link: String, urlString: String, options: InAppLin
     }
     if let value = dropPrefix(string, "setlanguage/") {
         return options.hasContext && !value.isEmpty ? .applyLocalization(link: urlString, value: value) : nil
+    }
+    if let code = dropPrefix(string, "login/"), !code.isEmpty, !code.contains("/") {
+        return .loginCode(link: urlString, code: code)
     }
     if let value = dropPrefix(string, "bg/") {
         guard !value.isEmpty, options.hasContext else { return .external(link: urlString, false) }
@@ -481,7 +484,7 @@ private func parseTelegramWebLink(_ link: String, urlString: String, options: In
     let queryStart = string.firstIndex(of: "?")
     let (vars, flags) = queryStart.map { urlVars(with: String(string[$0...])) } ?? ([:], [])
     var parts = String(string[..<(queryStart ?? string.endIndex)]).components(separatedBy: "/")
-    if parts[0] == "share", queryStart != nil || parts.count > 1 {
+    if (parts[0] == "share" && (queryStart != nil || parts.count > 1)) || parts.starts(with: ["msg", "url"]) {
         guard options.hasOpenInfo else { return nil }
         return parseShareUrl(link: urlString, vars: urlVars(with: urlString, formEncoded: true).0, options: options) ?? .external(link: urlString, false)
     }
@@ -499,8 +502,9 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     }
     guard options.hasOpenInfo else { return nil }
     guard let username = vars[keyURLUsername] else {
+        let attach = vars["attach"].map { ParsedChatLinkAction.attachBot($0, vars["startattach"], splitPlusList($0)) }
         let draft = vars["text"].flatMap { $0.isEmpty ? nil : ParsedChatLinkAction.inputText(text: escape(with: $0, addPercent: false), behavior: .automatic) }
-        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: draft) : nil }
+        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: attach ?? draft) : nil }
     }
 
     let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyVars, username: username, urlString: urlString, options: options, inviteBehavior: .none, isResolve: true)
