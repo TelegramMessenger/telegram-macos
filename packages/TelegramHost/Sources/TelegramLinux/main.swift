@@ -22,12 +22,13 @@ let screen = take("--open")
 let sample = take("--sample")
 let production = takeFlag("--production")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
+let links = TelegramStart.takeLinks(from: &arguments)
 
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
-    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, warn: report)
+    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen ?? "settings.general", sample: sample)
     } else if let screen {
@@ -38,6 +39,8 @@ do {
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
     exit(finished ? 0 : 1)
+} catch is TelegramStart.LinksHandedOver {
+    exit(0)
 } catch {
     report("\(error)")
     exit(1)

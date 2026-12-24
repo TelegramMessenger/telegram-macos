@@ -16,10 +16,11 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     let appEncryptionValue: AppEncryptionParameters
     let hasActiveCall = false
     private let lock: PlatformFileLock
+    private let listener: AnyObject?
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
 
-    init(accountManager: AccountManager<TelegramAccountManagerTypes>, key: AppEncryptionParameters, lock: PlatformFileLock) {
-        (appEncryptionValue, self.lock) = (key, lock)
+    init(accountManager: AccountManager<TelegramAccountManagerTypes>, key: AppEncryptionParameters, lock: PlatformFileLock, listener: AnyObject?) {
+        (appEncryptionValue, self.lock, self.listener) = (key, lock, listener)
         super.init(accountManager: accountManager)
     }
 
