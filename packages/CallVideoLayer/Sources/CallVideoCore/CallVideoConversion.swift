@@ -1,4 +1,10 @@
 import Foundation
+import PlatformServices
+
+public enum CallVideoColor: Equatable {
+    case callFrame
+    case portable(PlatformVideoFrame.Look)
+}
 
 public struct CallVideoBitmap: Equatable {
     public enum Order: Equatable { case bgra, rgba }
@@ -10,13 +16,13 @@ public struct CallVideoBitmap: Equatable {
 }
 
 public extension CallVideoFrame {
-    func bitmap(_ pixels: Pixels, size: CallVideoPictureSize? = nil, order: CallVideoBitmap.Order = .bgra) -> CallVideoBitmap? {
+    func bitmap(_ pixels: Pixels, size: CallVideoPictureSize? = nil, order: CallVideoBitmap.Order = .bgra, color: CallVideoColor = .callFrame) -> CallVideoBitmap? {
         guard var planes = CallVideoPlanes(self, pixels), let turn = CallVideoTurn(rotationAngle, mirrorDirection) else { return nil }
         if let size {
             guard (1 ... planes.width).contains(size.width), (1 ... planes.height).contains(size.height) else { return nil }
             planes = planes.reduced(toWidth: size.width, height: size.height)
         }
-        return turn.apply(to: CallVideoBitmap(width: planes.width, height: planes.height, order: order, bytes: planes.pixels(order)))
+        return turn.apply(to: CallVideoBitmap(width: planes.width, height: planes.height, order: order, bytes: planes.pixels(order, color)))
     }
 }
 
@@ -74,7 +80,14 @@ struct CallVideoPlanes {
         return result
     }
 
-    func pixels(_ order: CallVideoBitmap.Order) -> [UInt8] {
+    func pixels(_ order: CallVideoBitmap.Order, _ color: CallVideoColor) -> [UInt8] {
+        switch color {
+        case .callFrame: return callFramePixels(order)
+        case let .portable(look): return portablePixels(order, look)
+        }
+    }
+
+    private func callFramePixels(_ order: CallVideoBitmap.Order) -> [UInt8] {
         let tables = CallVideoColorTables.shared
         let red = order == .bgra ? 2 : 0, blue = 2 - red
         var result = [UInt8](repeating: 255, count: width * height * 4)
@@ -92,6 +105,52 @@ struct CallVideoPlanes {
         }
         return result
     }
+
+    private func portablePixels(_ order: CallVideoBitmap.Order, _ look: PlatformVideoFrame.Look) -> [UInt8] {
+        let weights = CallVideoFixedWeights(look)
+        let red = order == .bgra ? 2 : 0, blue = 2 - red
+        var result = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0 ..< height {
+            let lumaBase = row * strideY, uBase = row / 2 * strideU, vBase = row / 2 * strideV
+            var target = row * width * 4
+            for x in 0 ..< width {
+                let u = Int(self.u[uBase + x / 2]), v = Int(self.v[vBase + x / 2])
+                let luma = (Int(y[lumaBase + x]) - weights.base) * weights.gain
+                result[target + red] = CallVideoFixedWeights.byte(luma + weights.redV[v])
+                result[target + 1] = CallVideoFixedWeights.byte(luma - weights.greenV[v] - weights.greenU[u])
+                result[target + blue] = CallVideoFixedWeights.byte(luma + weights.blueU[u])
+                target += 4
+            }
+        }
+        return result
+    }
+}
+
+struct CallVideoFixedWeights {
+    let base: Int
+    let gain: Int
+    let redV: [Int]
+    let greenV: [Int]
+    let greenU: [Int]
+    let blueU: [Int]
+
+    init(_ look: PlatformVideoFrame.Look) {
+        let (red, blue) = look.matrix == .bt709 ? (0.2126, 0.0722) : (0.299, 0.114)
+        let green = 1 - red - blue
+        let (luma, chroma, base) = look.isFullRange ? (1.0, 1.0, 0) : (219.0 / 255, 224.0 / 255, 16)
+        func fixed(_ value: Double) -> Int { Int((value * 65536).rounded()) }
+        let factors = (red: fixed(2 * (1 - red) / chroma), blue: fixed(2 * (1 - blue) / chroma),
+                       greenRed: fixed(2 * (1 - red) * red / green / chroma), greenBlue: fixed(2 * (1 - blue) * blue / green / chroma))
+        self.base = base
+        gain = fixed(1 / luma)
+        redV = (0 ..< 256).map { ($0 - 128) * factors.red }
+        greenV = (0 ..< 256).map { ($0 - 128) * factors.greenRed }
+        greenU = (0 ..< 256).map { ($0 - 128) * factors.greenBlue }
+        blueU = (0 ..< 256).map { ($0 - 128) * factors.blue }
+    }
+
+    @inline(__always)
+    static func byte(_ value: Int) -> UInt8 { UInt8(min(255, max(0, (value + 32768) >> 16))) }
 }
 
 struct CallVideoColorTables {

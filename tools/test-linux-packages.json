@@ -3,6 +3,7 @@
     "ApiCredentials",
     "BoundedInflate",
     "BroadcastPlayback",
+    "CallVideoLayer",
     "ChatHistoryPosition",
     "ColorPalette",
     "CurrencyFormat",

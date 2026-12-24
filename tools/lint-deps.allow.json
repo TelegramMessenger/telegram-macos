@@ -155,6 +155,8 @@
   "SettingsUI -> TelegramMedia": "Plays notification sound previews directly without reaching SoundEffects through TelegramMediaUtils.",
   "CCallEngine -> TgVoipWebrtc": "Links tgcalls, whose C++ engine the C call API drives.",
   "CallEngine -> PlatformServices": "Hands decoded call frames out as PlatformVideoFrame.",
+  "CallPictures -> CallEngine": "Takes the frames of a one-to-one call and turns them into pictures (moved out of CallVideoLayer).",
+  "CallPictures -> LoomCore": "Gives the pictures of a call to Loom as LoomPixelImage (moved out of CallVideoLayer).",
   "CallVideoLayer -> CallEngine": "Turns the frames of a one-to-one call into pictures.",
   "TelegramCallsCore -> BroadcastPlayback": "Uses broadcast playback controller for group call streams.",
   "CallSessions -> BroadcastPlayback": "Plays the broadcast parts of a group call.",

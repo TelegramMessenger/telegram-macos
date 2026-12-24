@@ -1,5 +1,5 @@
 {
-  "total": 275,
+  "total": 276,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -66,6 +66,7 @@
     "AssistantStudio": ["StudioCore"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
+    "CallVideoLayer": ["CallVideoCore"],
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
     "ChatCompactRows": ["ChatCompactRules", "ReactionsLayout"],
     "ChatCore": ["AlbumGeometry", "ChatMessageRules", "DraftSaves", "HistoryPointer"],
