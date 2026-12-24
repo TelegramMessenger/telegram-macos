@@ -232,6 +232,18 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertNil(font([139, 10, 14]))
     }
 
+    func testABoxReachesTheTurnsOfACurveAndLinesInEveryDirection() {
+        func box(_ numbers: [Int], _ command: UInt8) -> CGRect? {
+            font([139, 139, 21] + numbers.map { UInt8(139 + $0) } + [command, 14])?.metrics(of: 0, size: 1000).bounds
+        }
+        XCTAssertEqual(box([0, 100, 100, 0, 0, -100], 8), CGRect(x: 0, y: 0, width: 100, height: 75))
+        XCTAssertEqual(box([0, -100, 100, 0, 0, 100], 8), CGRect(x: 0, y: -75, width: 100, height: 75))
+        XCTAssertEqual(box([10, 20, 30, 40, 50, 60], 8), CGRect(x: 0, y: 0, width: 90, height: 120))
+        XCTAssertEqual(box([-10, 20, 30, -40], 5), CGRect(x: -10, y: -20, width: 30, height: 40))
+        XCTAssertEqual(box([-10, 20, 30, -40], 6), CGRect(x: -10, y: -20, width: 30, height: 40))
+        XCTAssertEqual(box([-10, 20, 30, -40], 7), CGRect(x: 0, y: -10, width: 20, height: 30).union(CGRect(x: -20, y: 20, width: 40, height: 0)))
+    }
+
     func testOperandsAreLimited() {
         XCTAssertNotNil(font([UInt8](repeating: 139, count: 48) + [5, 14]))
         XCTAssertNil(font([UInt8](repeating: 139, count: 49) + [6, 14]))
