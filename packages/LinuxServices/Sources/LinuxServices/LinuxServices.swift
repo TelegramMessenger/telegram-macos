@@ -12,17 +12,19 @@ public enum LinuxServices {
         public var sharing: DesktopShareTransport?
         public var hyprland: ((String) -> String)?
         public var network: PlatformNetwork?
+        public var passkeys: PlatformPasskeys?
         public var captureDevices: PlatformCaptureDevices?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, captureDevices: PlatformCaptureDevices? = nil) {
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil) {
             self.geocoder = geocoder
             self.transport = transport
             self.glass = glass
             self.sharing = sharing
             self.hyprland = hyprland
             self.network = network
+            self.passkeys = passkeys
             self.captureDevices = captureDevices
         }
     }
@@ -31,6 +33,7 @@ public enum LinuxServices {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
             network: options.network,
+            passkeys: options.passkeys,
             captureDevices: options.captureDevices ?? HeadlessCaptureDevices(),
             fonts: LinuxFonts(),
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
@@ -43,8 +46,11 @@ public enum LinuxServices {
         { base(isolatedHelpers: $0, options: options) }
     }
 
-    public static func install(directory: URL? = nil, options: Options = Options()) {
+    @discardableResult
+    public static func install(directory: URL? = nil, options: Options = Options()) -> Bool {
+        guard Platform.isHeadless else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
+        return true
     }
 }
 #endif

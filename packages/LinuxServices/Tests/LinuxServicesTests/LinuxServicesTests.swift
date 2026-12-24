@@ -39,6 +39,34 @@ final class LinuxServicesTests: XCTestCase {
         func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
+    private final class Passkeys: PlatformPasskeys {
+        func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
+    }
+
+    private final class Elsewhere: PlatformServicing {
+        let base = Platform.headless()
+        var workspace: PlatformWorkspace { base.workspace }
+        var accessibility: PlatformAccessibility { base.accessibility }
+        var pasteboard: PlatformPasteboard { base.pasteboard }
+        var screens: PlatformScreens { base.screens }
+        var cursor: PlatformCursor { base.cursor }
+        var haptics: PlatformHaptics { base.haptics }
+        var sounds: PlatformSounds { base.sounds }
+        var notifications: PlatformNotifications { base.notifications }
+        var filePanels: PlatformFilePanels { base.filePanels }
+        var sharing: PlatformSharing { base.sharing }
+        var mediaControls: PlatformMediaControls { base.mediaControls }
+        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
+        var location: PlatformLocation { base.location }
+        var userVerification: PlatformUserVerification { base.userVerification }
+        var application: PlatformApplication { base.application }
+        var input: PlatformInput { base.input }
+        var glass: PlatformGlassFactory { base.glass }
+        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
+        var compositor: PlatformCompositor { base.compositor }
+        func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    }
+
     private final class GlassHost: LinuxGlassHost {
         func makeSurface(_ style: PlatformGlassStyle, mode: LinuxGlassMode) -> PlatformGlassSurface? { nil }
         func makeGroup(flipped: Bool, spacing: CGFloat, mode: LinuxGlassMode) -> PlatformGlassGroup? { nil }
@@ -107,10 +135,11 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(blurOnly.glass.blurEnabled)
     }
 
-    func testTheNetworkAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
-        let network = Network(), devices = HeadlessCaptureDevices()
-        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, captureDevices: devices))
+    func testTheNetworkPasskeysAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
+        let network = Network(), devices = HeadlessCaptureDevices(), passkeys = Passkeys()
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, passkeys: passkeys, captureDevices: devices))
         XCTAssertTrue(platform.network === network)
+        XCTAssertTrue(platform.passkeys === passkeys)
         XCTAssertTrue(platform.captureDevices === devices)
         XCTAssertFalse(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).network === network)
     }
@@ -130,6 +159,18 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertEqual(backends, 1)
         XCTAssertTrue(Platform.current.fonts is LinuxFonts)
         lookup(coordinate) { Platform.current.geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+    }
+
+    func testInstallLeavesAPlatformThatWasSetBeforeAlone() {
+        let before = Elsewhere()
+        Platform.install(before)
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint)))
+        XCTAssertTrue(Platform.current === before)
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint)))
+        XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs))
+        XCTAssertFalse(Platform.current.geocoder is LinuxGeocoder)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {
