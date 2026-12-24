@@ -1,6 +1,7 @@
 import BoundedMemory
 import CoreMedia
 import IOSurface
+import MacVideoPixels
 import MediaDecodeTransport
 @testable import MediaDecodeXPC
 import XCTest
@@ -17,7 +18,7 @@ final class PortableMediaTests: XCTestCase {
                 XCTAssertEqual((portable.0 - portable.1).seconds, (native.0 - native.1).seconds, accuracy: 1e-8)
                 XCTAssertEqual(portable.0 < portable.1, native.0 < native.1)
                 XCTAssertEqual(portable.0 == portable.1, native.0 == native.1)
-                XCTAssertEqual(portable.0.roundedUp(timescale: right.1), native.0.roundedUp(timescale: right.1), "\(left) to \(right.1)")
+                XCTAssertEqual(portable.0.roundedUp(timescale: right.1), native.0.convertScale(right.1, method: .roundTowardPositiveInfinity).value, "\(left) to \(right.1)")
             }
         }
     }
@@ -47,7 +48,7 @@ final class PortableMediaTests: XCTestCase {
                 let count = surface.bytesPerRowOfPlane(at: plane) * surface.heightOfPlane(at: plane)
                 XCTAssertTrue(SurfaceBytes.write(Data((0 ..< count).map { bytes[$0 % bytes.count] }), to: surface, at: Int(MDSurfacePlaneOffset(surface, plane))))
             }
-            let expected = [UInt8](try XCTUnwrap(MediaDecodePixels.webm(target, width: width, height: height, bytesPerRow: width * 4, unpremultiply: false)))
+            let expected = [UInt8](try XCTUnwrap(MacVideoPixels.webm(target, width: width, height: height, bytesPerRow: width * 4, unpremultiply: false)))
             let converted = planes.bgra()
             XCTAssertEqual(converted.count, expected.count)
             for (index, pair) in zip(converted, expected).enumerated() { XCTAssertEqual(Int(pair.0), Int(pair.1), accuracy: 2, "\(format) byte \(index)") }

@@ -4,29 +4,66 @@ import WalletContext
 import SceneEffects
 import LoomCore
 import LoomUI
+import InputDataUI
+
+extension LoomScreenArguments {
+    var diamondScene: (Element) -> PremiumScene? {
+        let environment = environment
+        weak var account = account
+        return { element in
+            guard let environment, let account else { return nil }
+            return PremiumScene("diamond", document: "diamond", element: element, environment: environment, account: account)
+        }
+    }
+}
 
 @available(macOS 10.15, *)
 final class WalletAmountHeroLoom {
+    private let scene: (Element) -> PremiumScene?
+    #if arch(arm64)
+    private weak var diamond: PremiumScene?
+    private var element: Element?
+    #else
     private weak var diamond: WalletAmountDiamondControl?
+    #endif
+
+    init(_ arguments: LoomScreenArguments) {
+        scene = arguments.diamondScene
+    }
 
     func implement(_ libraries: LoomLibraries) {
         libraries.bindAction("walletAmount.replayDiamond") { [weak self] _ in
-            self?.diamond?.hero.replay()
+            self?.replay()
         }
         libraries.bindAction("walletAmount.spinDiamond") { [weak self] (velocity: Double, decay: Double, _: LoomCall) in
-            self?.diamond?.hero.spin(velocity, decay: decay)
+            #if arch(arm64)
+            self?.diamond?.handle(event: "spin", arguments: [.double(velocity), .double(decay)])
+            #endif
         }
     }
 
+    private func replay() {
+        #if arch(arm64)
+        diamond?.handle(event: "replay", arguments: [])
+        #else
+        diamond?.hero.replay()
+        #endif
+    }
+
     func layers(_ libraries: LoomLibraries) -> LoomHostedLayerFactory {
-        libraries.bind.app.diamondTap { [self] _, _ in diamond?.hero.replay() }
+        libraries.bind.app.diamondTap { [self] _, _ in replay() }
         return { element in element.style.image.hasPrefix("walletStakingOk:") ? WalletLottieLayer() : nil }
     }
 
     var media: LoomNativeControlFactory {
         return { [self] element, _ in
+            #if arch(arm64)
+            guard element.style.image == "walletAmount.diamond", let control = scene(element) else { return nil }
+            self.element = element
+            #else
             guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
             let control = WalletAmountDiamondControl()
+            #endif
             diamond = control
             return control
         }
@@ -34,32 +71,26 @@ final class WalletAmountHeroLoom {
 
     #if arch(arm64)
     func takeTransferDiamond(beforeRelease: () -> Void = {}) -> WalletSendTransferAnimationSource? {
-        return diamond?.takeTransferDiamond(beforeRelease: beforeRelease)
+        guard let diamond, let element, case let .record(playback) = element.style.playback,
+              let source = WalletSendTransferAnimationSource.capture(scene: diamond, width: CGFloat(playback["width"]?.asDouble ?? 0)) else { return nil }
+        beforeRelease()
+        let loomView = sequence(first: (diamond.nativeHost as? PlatformHost)?.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
+        _ = loomView?.releaseNativeControl(for: element)
+        return source
     }
     #endif
 }
 
+#if !arch(arm64)
 @available(macOS 10.15, *)
 private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomHostProvider {
     let hero = WalletDiamondHeroView()
-    private var element: Element?
 
-    var nativeHost: LoomHost {
-        #if arch(arm64)
-        return hero.diamondView.slot.view
-        #else
-        return hero.animationView
-        #endif
-    }
-
+    var nativeHost: LoomHost { hero.animationView }
     var hitPolicy: LoomNativeHitPolicy { .none }
     var followsAncestorOpacity: Bool { true }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        self.element = element
-        hero.isDark = theme.isDark
-        if case let .record(playback) = element.style.playback { hero.diamondWidth = CGFloat(playback["width"]?.asDouble ?? 0) }
-    }
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 
     func frame(for rect: CGRect) -> CGRect {
         hero.layout(rect.size)
@@ -69,16 +100,5 @@ private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomH
     func setPlayable(_ playable: Bool) {
         hero.setPlayable(playable)
     }
-
-    #if arch(arm64)
-    func takeTransferDiamond(beforeRelease: () -> Void = {}) -> WalletSendTransferAnimationSource? {
-        let loomView = sequence(first: view.superview, next: { $0?.superview }).compactMap { $0 as? LoomView }.first
-        guard let source = hero.takeTransferDiamond() else { return nil }
-        beforeRelease()
-        if let element, let loomView {
-            loomView.releaseNative(for: element)
-        }
-        return source
-    }
-    #endif
 }
+#endif

@@ -1,11 +1,11 @@
 import XCTest
+@testable import MacVideoPixels
 import AVFoundation
 import CoreImage
 import CoreMedia
 import CoreVideo
 import MediaDecodeFFmpeg
-import PlatformMac
-import PlatformServices
+@testable import MediaDecodeServer
 @testable import MediaDecodeXPC
 
 final class MediaDecodeVideoColorTests: XCTestCase {
@@ -35,11 +35,6 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertNotNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size))
         XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: .identity, aspect: .infinity, maximumSize: size))
         XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: CGAffineTransform(translationX: .nan, y: 1), aspect: 1, maximumSize: size))
-    }
-
-    override class func setUp() {
-        super.setUp()
-        MacPlatform.install()
     }
 
     private let grays: [CGFloat] = [0, 0.099, 0.25, 0.5, 0.75, 1]
@@ -124,17 +119,17 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         for (label, format, matrix, matrixWire, primariesWire) in cases {
             let buffer = try frame(format: format, matrix: matrix)
             appleDecoderAttachments(buffer)
-            XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: matrixWire, primaries: primariesWire, transfer: 1, to: buffer))
+            XCTAssertTrue(MacVideoColor.attach(matrix: matrixWire, primaries: primariesWire, transfer: 1, to: buffer))
             let attachments = try XCTUnwrap(CVBufferGetAttachments(buffer, .shouldPropagate) as? [String: Any])
             XCTAssertEqual(attachments[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_sRGB as String, label)
-            XCTAssertNotNil(MediaDecodeImages.thumbnailColorSpaceID(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace), label)
+            XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace), label)
             var description: CMVideoFormatDescription?
             XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &description), noErr)
             XCTAssertEqual(CMFormatDescriptionGetExtension(try XCTUnwrap(description), extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String, kCVImageBufferTransferFunction_sRGB as String, label)
             let played = renderPixels(CIImage(cvPixelBuffer: buffer))
             assertGrays(played, label + " playback")
             if primariesWire == 1 { assertColors(played, tolerance: 3, label + " playback") }
-            let scrub = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: buffer, pts: .zero, duration: CMTime(value: 1, timescale: 30)), info: info, maximumSize: CGSize(width: width, height: height))?.cgImage)
+            let scrub = try XCTUnwrap(MediaDecodeVideoFrame(pixels: MacVideoPixels(buffer), pts: .zero, duration: MediaTime(value: 1, timescale: 30)).nativeImage(info: info, maximumSize: CGSize(width: width, height: height)))
             let scrubbed = renderPixels(CIImage(cgImage: scrub))
             assertGrays(scrubbed, label + " scrub")
             if primariesWire == 1 { assertColors(scrubbed, tolerance: 3, label + " scrub") }
@@ -143,30 +138,30 @@ final class MediaDecodeVideoColorTests: XCTestCase {
 
     func testUntaggedSoftwareHDRDisplaySpacesAndHostileSurfaceValues() throws {
         let tagged = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
-        appleDecoderAttachments(tagged); XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: tagged))
+        appleDecoderAttachments(tagged); XCTAssertTrue(MacVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: tagged))
         let untagged = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: untagged))
+        XCTAssertTrue(MacVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: untagged))
         let unspecified = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 0, transfer: 0, to: unspecified))
+        XCTAssertTrue(MacVideoColor.attach(matrix: 2, primaries: 0, transfer: 0, to: unspecified))
         let reference = renderPixels(CIImage(cvPixelBuffer: tagged))
         assertGrays(reference, "tagged")
         XCTAssertEqual(renderPixels(CIImage(cvPixelBuffer: untagged)), reference)
         XCTAssertEqual(renderPixels(CIImage(cvPixelBuffer: unspecified)), reference)
 
         let hdr = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_2020)
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 3, primaries: 3, transfer: 3, to: hdr))
+        XCTAssertTrue(MacVideoColor.attach(matrix: 3, primaries: 3, transfer: 3, to: hdr))
         let hdrAtt = try XCTUnwrap(CVBufferGetAttachments(hdr, .shouldPropagate) as? [String: Any])
         XCTAssertEqual(hdrAtt[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String)
-        XCTAssertTrue((hdrAtt[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace) === MediaDecodeImages.videoColorSpace(primaries: 2, transfer: 2))
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 3, primaries: 3, transfer: 4, to: hdr))
+        XCTAssertTrue((hdrAtt[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace) === MacVideoImages.videoColorSpace(primaries: 2, transfer: 2))
+        XCTAssertTrue(MacVideoColor.attach(matrix: 3, primaries: 3, transfer: 4, to: hdr))
         XCTAssertEqual(CVBufferGetAttachments(hdr, .shouldPropagate).flatMap { ($0 as? [String: Any])?[kCVImageBufferTransferFunctionKey as String] as? String }, kCVImageBufferTransferFunction_ITU_R_2100_HLG as String)
-        XCTAssertFalse(MediaDecodeVideoColor.attach(matrix: 4, primaries: 1, transfer: 1, to: hdr))
-        XCTAssertFalse(MediaDecodeVideoColor.attach(matrix: 1, primaries: 1, transfer: 5, to: hdr))
+        XCTAssertFalse(MacVideoColor.attach(matrix: 4, primaries: 1, transfer: 1, to: hdr))
+        XCTAssertFalse(MacVideoColor.attach(matrix: 1, primaries: 1, transfer: 5, to: hdr))
 
-        let display = MediaDecodeVideoColor.displayColorSpace(replacing: try XCTUnwrap(MediaDecodeImages.videoColorSpace(primaries: 0, transfer: 0)))
-        XCTAssertEqual(MediaDecodeImages.videoColorSpaceIndex(display)?.transfer, 1)
-        let pq = try XCTUnwrap(MediaDecodeImages.videoColorSpace(primaries: 2, transfer: 2))
-        XCTAssertTrue(MediaDecodeVideoColor.displayColorSpace(replacing: pq) === pq)
+        let display = MacVideoColor.displayColorSpace(replacing: try XCTUnwrap(MacVideoImages.videoColorSpace(primaries: 0, transfer: 0)))
+        XCTAssertEqual(MacVideoImages.videoColorSpaceIndex(display)?.transfer, 1)
+        let pq = try XCTUnwrap(MacVideoImages.videoColorSpace(primaries: 2, transfer: 2))
+        XCTAssertTrue(MacVideoColor.displayColorSpace(replacing: pq) === pq)
         XCTAssertEqual(Double(CGColor(colorSpace: display, components: [0.099, 0.099, 0.099, 1])!.converted(to: sRGB, intent: .defaultIntent, options: nil)!.components![0]), 0.099, accuracy: 0.5 / 255)
 
         let producer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
@@ -175,10 +170,10 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile); IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
         IOSurfaceSetValue(surface, "IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2)
         IOSurfaceSetValue(surface, "IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4)
-        let clean = try XCTUnwrap(MediaDecodeLimits.pixelBuffer(surface))
+        let clean = try XCTUnwrap(MediaDecodeLimits.pixels(surface)?.buffer)
         for key in [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceTransferFunction" as CFString, "IOSurfaceYCbCrMatrix" as CFString] { XCTAssertNil(IOSurfaceCopyValue(surface, key)) }
         XCTAssertEqual((CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any] ?? [:]) as NSDictionary, system as NSDictionary)
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: clean))
+        XCTAssertTrue(MacVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: clean))
         XCTAssertEqual(Set((try XCTUnwrap(CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any])).keys), Set([kCVImageBufferYCbCrMatrixKey, kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferCGColorSpaceKey].map { $0 as String }).union(system.keys))
     }
 
@@ -186,8 +181,8 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         let buffer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_4444AYpCbCr8)
         appleDecoderAttachments(buffer)
         raw.render(patchImage(patchSize: patch, bottomAlpha: 0.5), to: buffer, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
-        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height)))
-        XCTAssertEqual(image.colorSpace.flatMap { MediaDecodeImages.videoColorSpaceIndex($0)?.transfer }, MediaDecodeVideoColor.displayTransferIndex)
+        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
+        XCTAssertEqual(image.colorSpace.flatMap { MacVideoImages.videoColorSpaceIndex($0)?.transfer }, MacVideoColor.displayTransferIndex)
         let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
         XCTAssertEqual(bytes[3], 255)
         let index = (height - 1) * image.bytesPerRow
@@ -198,16 +193,16 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         for format in [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] {
             let buffer = try frame(format: format, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
             appleDecoderAttachments(buffer)
-            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height)))
-            XCTAssertNotNil(still.colorSpace.flatMap { MediaDecodeImages.thumbnailColorSpaceID($0) })
+            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
+            XCTAssertNotNil(still.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: still)), "first frame \(format)")
-            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2)))
+            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2))?.cgImage)
             XCTAssertEqual(downscaled.width, width / 2); XCTAssertEqual(downscaled.height, height / 2)
-            XCTAssertNotNil(downscaled.colorSpace.flatMap { MediaDecodeImages.thumbnailColorSpaceID($0) })
+            XCTAssertNotNil(downscaled.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: downscaled).transformed(by: CGAffineTransform(scaleX: 2, y: 2))), tolerance: 2, "downscaled \(format)")
-            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width)))
+            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width))?.cgImage)
             XCTAssertEqual(rotated.width, height); XCTAssertEqual(rotated.height, width)
-            XCTAssertNotNil(rotated.colorSpace.flatMap { MediaDecodeImages.thumbnailColorSpaceID($0) })
+            XCTAssertNotNil(rotated.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
         }
     }
 
@@ -247,8 +242,8 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertTrue(MDDecoderRead(decoder, &frame) == MDDecodeFrame)
         defer { MDDecodedFrameRelease(&frame) }
         let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(try XCTUnwrap(frame.pixelBuffer?.takeUnretainedValue()))?.takeUnretainedValue())
-        let delivered = try XCTUnwrap(MediaDecodeLimits.pixelBuffer(surface))
-        XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), chromaLeft: frame.hardwareAccelerated, to: delivered))
+        let delivered = try XCTUnwrap(MediaDecodeLimits.pixels(surface)?.buffer)
+        XCTAssertTrue(MacVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), chromaLeft: frame.hardwareAccelerated, to: delivered))
         return (delivered, frame)
     }
 
@@ -284,9 +279,9 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         let bounds = CGRect(x: 0, y: 0, width: 16, height: 8)
         let image = CIImage(color: CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5))
         raw.render(image.cropped(to: bounds), to: buffer, bounds: bounds, colorSpace: nil)
-        XCTAssertNil(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: false))
+        XCTAssertNil(MacVideoPixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: false))
         for unpremultiply in [false, true] {
-            let pixels = try XCTUnwrap(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: unpremultiply, softwareVP9: true))
+            let pixels = try XCTUnwrap(MacVideoPixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: unpremultiply, softwareVP9: true))
             XCTAssertEqual(pixels.count, 48 * 4)
             for row in 0 ..< 4 {
                 for (offset, value) in [128, 26, 51, 102].enumerated() {
@@ -305,42 +300,40 @@ final class MediaDecodeVideoColorTests: XCTestCase {
             raw.render(CIImage(color: color).cropped(to: CGRect(x: 0, y: 0, width: w, height: h)), to: buf, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: nil)
             return buf
         }
-        let dark = try XCTUnwrap(MediaDecodePixels.webm(try renderColor(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CIColor(red: 0.04, green: 0.04, blue: 0.04, alpha: 1)), width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
-        let bright = try XCTUnwrap(MediaDecodePixels.webm(try renderColor(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CIColor(red: 0.94, green: 0.94, blue: 0.94, alpha: 1)), width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
+        let dark = try XCTUnwrap(MacVideoPixels.webm(try renderColor(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CIColor(red: 0.04, green: 0.04, blue: 0.04, alpha: 1)), width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
+        let bright = try XCTUnwrap(MacVideoPixels.webm(try renderColor(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, CIColor(red: 0.94, green: 0.94, blue: 0.94, alpha: 1)), width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
         XCTAssertEqual(Int(dark[0]), 10, accuracy: 3); XCTAssertEqual(Int(bright[0]), 240, accuracy: 3); XCTAssertEqual(dark[3], 255); XCTAssertEqual(bright[3], 255)
 
         let opaque = try renderColor(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
-        let opaquePremul = try XCTUnwrap(MediaDecodePixels.webm(opaque, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
-        let opaqueUnpremul = try XCTUnwrap(MediaDecodePixels.webm(opaque, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: true))
+        let opaquePremul = try XCTUnwrap(MacVideoPixels.webm(opaque, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
+        let opaqueUnpremul = try XCTUnwrap(MacVideoPixels.webm(opaque, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: true))
         XCTAssertEqual(opaquePremul, opaqueUnpremul)
         XCTAssertEqual(Int(opaquePremul[0]), 204, accuracy: 6); XCTAssertEqual(Int(opaquePremul[1]), 102, accuracy: 6); XCTAssertEqual(Int(opaquePremul[2]), 51, accuracy: 6); XCTAssertEqual(opaquePremul[3], 255)
 
-        let alpha = try renderColor(MediaDecodePixels.alphaPlanarFormat, CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5), matrix: nil)
-        let alphaPremul = try XCTUnwrap(MediaDecodePixels.webm(alpha, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
-        let alphaUnpremul = try XCTUnwrap(MediaDecodePixels.webm(alpha, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: true))
+        let alpha = try renderColor(MacVideoPixels.alphaPlanarFormat, CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5), matrix: nil)
+        let alphaPremul = try XCTUnwrap(MacVideoPixels.webm(alpha, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: false))
+        let alphaUnpremul = try XCTUnwrap(MacVideoPixels.webm(alpha, width: w, height: h, bytesPerRow: rowBytes, unpremultiply: true))
         XCTAssertEqual(alphaPremul.count, rowBytes * h); XCTAssertEqual(alphaUnpremul.count, rowBytes * h); XCTAssertEqual(alphaPremul[3], alphaUnpremul[3])
     }
 
     func testGeometryTransformsAlphaPlanarAndInvalidTransforms() throws {
-        let pictures = Platform.current.pictures, red = pictures.color(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1)), blue = pictures.color(PlatformColor(red: 0, green: 0, blue: 1, alpha: 1))
-        let rect20x10 = red.cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
+        let rect20x10 = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 20, height: 10))
         let reflected = try XCTUnwrap(transformInfo([-1, 0, 0, 1, 20, 0]))
         XCTAssertEqual(reflected.displayTransform.a, -1); XCTAssertEqual(reflected.displayTransform.d, 1)
-        XCTAssertEqual(MediaDecodeImages.preparedImage(rect20x10, info: reflected, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 20, height: 10))
+        XCTAssertEqual(MacVideoImages.preparedImage(rect20x10, transform: reflected.displayTransform, aspect: reflected.sampleAspectRatio, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 20, height: 10))
 
         let rotated = try XCTUnwrap(transformInfo([0, -1, -1, 0, 10, 20]))
         XCTAssertEqual(rotated.displayTransform.b, -1); XCTAssertEqual(rotated.displayTransform.c, -1)
-        XCTAssertEqual(MediaDecodeImages.preparedImage(rect20x10, info: rotated, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 10, height: 20))
+        XCTAssertEqual(MacVideoImages.preparedImage(rect20x10, transform: rotated.displayTransform, aspect: rotated.sampleAspectRatio, maximumSize: CGSize(width: 100, height: 100))?.extent, CGRect(x: 0, y: 0, width: 10, height: 20))
 
-        let pair = red.cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)).composited(over: blue.cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1)))
-        let flipped = try XCTUnwrap(MediaDecodeImages.preparedImage(pair, info: try XCTUnwrap(transformInfo([-1, 0, 0, 1, 2, 0])), maximumSize: CGSize(width: 2, height: 1)))
-        func pixels(_ picture: PlatformPicture) throws -> [UInt8] { renderPixels(CIImage(cgImage: try XCTUnwrap(pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.cgImage)), width: 2, height: 1) }
-        if try pixels(pair) == [255, 0, 0, 255, 0, 0, 255, 255] {
-            XCTAssertEqual(try pixels(flipped), [0, 0, 255, 255, 255, 0, 0, 255])
+        let pair = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1)).composited(over: CIImage(color: .blue).cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1)))
+        let flipped = try XCTUnwrap(MacVideoImages.preparedImage(pair, transform: try XCTUnwrap(transformInfo([-1, 0, 0, 1, 2, 0])).displayTransform, aspect: 1, maximumSize: CGSize(width: 2, height: 1)))
+        if renderPixels(pair, width: 2, height: 1) == [255, 0, 0, 255, 0, 0, 255, 255] {
+            XCTAssertEqual(renderPixels(flipped, width: 2, height: 1), [0, 0, 255, 255, 255, 0, 0, 255])
         }
 
-        let alphaBuf = try makePixelBuffer(width: 100, height: 100, format: MediaDecodePixels.alphaPlanarFormat)
-        let alphaImg = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: alphaBuf, pts: .zero, duration: .zero), info: try XCTUnwrap(transformInfo([1, 0, 0, 1, 0, 0])), maximumSize: CGSize(width: 40, height: 40))?.cgImage)
+        let alphaBuf = try makePixelBuffer(width: 100, height: 100, format: MacVideoPixels.alphaPlanarFormat)
+        let alphaImg = try XCTUnwrap(MediaDecodeVideoFrame(pixels: MacVideoPixels(alphaBuf), pts: .zero, duration: .zero).nativeImage(info: try XCTUnwrap(transformInfo([1, 0, 0, 1, 0, 0])), maximumSize: CGSize(width: 40, height: 40)))
         XCTAssertEqual(alphaImg.width, 40); XCTAssertEqual(alphaImg.height, 40)
         XCTAssertFalse([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(alphaImg.alphaInfo))
         let alphaPixels = renderPixels(CIImage(cgImage: alphaImg), width: 40, height: 40)

@@ -168,7 +168,7 @@ struct CallVideoPixels {
 
     var software: CallVideoFrame.Pixels? {
         guard case let .planes(buffer) = source.pixels else { return nil }
-        return .i420(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
+        return .init(y: Array(buffer.y), strideY: buffer.strideY, u: Array(buffer.u), strideU: buffer.strideU, v: Array(buffer.v), strideV: buffer.strideV)
     }
 }
 

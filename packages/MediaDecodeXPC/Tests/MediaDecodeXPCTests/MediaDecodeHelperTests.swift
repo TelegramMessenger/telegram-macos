@@ -1,3 +1,4 @@
+@testable import MacVideoPixels
 import AVFoundation
 import CoreMedia
 import CoreVideo
@@ -44,16 +45,16 @@ final class MediaDecodeHelperTests: XCTestCase {
                 defer { stream.close() }
                 var times: [Double] = []
                 while let frame = try readVideo(stream) {
-                    XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), stream.info.width); XCTAssertEqual(CVPixelBufferGetHeight(frame.pixelBuffer), stream.info.height)
+                    XCTAssertEqual(CVPixelBufferGetWidth(frame.nativeBuffer), stream.info.width); XCTAssertEqual(CVPixelBufferGetHeight(frame.nativeBuffer), stream.info.height)
                     times.append(frame.pts.seconds)
                 }
                 let expected = try timestamps(fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4"), .video)
                 XCTAssertEqual(times.count, expected.count, name)
                 for (time, reference) in zip(times, expected) { XCTAssertEqual(time, reference, accuracy: 0.001, name) }
                 XCTAssertNil(try readVideo(stream))
-                XCTAssertTrue(try seekStream(stream, to: CMTime(value: 1, timescale: 1)))
+                XCTAssertTrue(try seekStream(stream, to: MediaTime(value: 1, timescale: 1)))
                 let sought = try XCTUnwrap(readVideo(stream))
-                XCTAssertGreaterThan(CMTimeAdd(sought.pts, sought.duration).seconds, 1); XCTAssertLessThanOrEqual(sought.pts.seconds, 1.001)
+                XCTAssertGreaterThan((sought.pts + sought.duration).seconds, 1); XCTAssertLessThanOrEqual(sought.pts.seconds, 1.001)
             }
         }
     }
@@ -64,10 +65,10 @@ final class MediaDecodeHelperTests: XCTestCase {
             let url = fixtureURL("packages/PlatformMac/Tests/PlatformMacTests/AudioFixtures/\(name).m4a"), data = try Data(contentsOf: url)
             let stream = try openStream(client, MediaInput(data), size: Int64(data.count), identity: name, audio: true)
             defer { stream.close() }
-            var samples = 0, end = CMTime.zero
+            var samples = 0, end = MediaTime.zero
             while let frame = try readAudio(stream) {
                 XCTAssertEqual(frame.sampleRate, stream.info.sampleRate); XCTAssertEqual(frame.data.count, frame.sampleCount * frame.channels * 2)
-                samples += frame.sampleCount; end = CMTimeAdd(frame.pts, frame.duration)
+                samples += frame.sampleCount; end = frame.pts + frame.duration
             }
             let duration = AVURLAsset(url: url).duration.seconds
             XCTAssertEqual(end.seconds, duration, accuracy: 0.05); XCTAssertEqual(Double(samples) / Double(stream.info.sampleRate), duration, accuracy: 0.1)
@@ -81,13 +82,13 @@ final class MediaDecodeHelperTests: XCTestCase {
         let client = client()
         for name in ["h264", "hevc", "h264-rotated"] {
             let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4"), data = try fixture(name)
-            let picture: Result<CVPixelBuffer, MediaDecodeError> = try awaitValue {
+            let picture: Result<MediaDecodeFirstFrame, MediaDecodeError> = try awaitValue {
                 client.firstFrame(input: MediaInput(data), size: Int64(data.count), identity: name, maximumSize: CGSize(width: 800, height: 800), completion: $0)
             }
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 800, height: 800)
-            let reference = try generator.copyCGImage(at: .zero, actualTime: nil), image = try XCTUnwrap(MediaDecodeImages.thumbnailImage(picture.get()))
+            let reference = try generator.copyCGImage(at: .zero, actualTime: nil), image = try XCTUnwrap(picture.get().image.cgImage)
             XCTAssertEqual(image.width, reference.width); XCTAssertEqual(image.height, reference.height)
             func raster(_ image: CGImage) throws -> [UInt8] {
                 let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

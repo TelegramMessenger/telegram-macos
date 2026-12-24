@@ -52,7 +52,7 @@ extension ChatControllerView {
             shadowX: -frame.minX, shadowWidth: view.superview?.frame.width ?? width,
             overflow: navigationOverflow, barHeight: ChatHeaderBubblesView.totalHeight,
             inset: currentHeaderInset, border: .borderSize, panels: header.facts.panels, animated: header.facts.animated,
-            inputHeight: inputView.height(for: width), chipsHeight: actionChipsHeight,
+            inputHeight: inputView.height(for: width),
             hasHistory: (presentation.historyCount ?? 0) > 0,
             selecting: presentation.state == .selecting,
             assistant: chatInteraction.assistantLayout && presentation.selectionState != nil, recording: presentation.recordingState != nil,

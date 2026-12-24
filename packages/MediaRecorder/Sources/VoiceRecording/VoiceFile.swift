@@ -8,6 +8,7 @@ import Musl
 public final class VoiceFile {
     public let path: String
     public private(set) var data: Data
+    public private(set) var isStored = true
 
     public init(path: String, data: Data = Data()) {
         self.path = path
@@ -15,36 +16,40 @@ public final class VoiceFile {
     }
 
     public func replace(with data: Data) -> Bool {
-        do {
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        } catch {
-            return false
-        }
-        self.data = data
-        return true
+        isStored = (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil
+        if isStored { self.data = data }
+        return isStored
     }
 
     public func append(_ chunk: Data) {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = FileManager.default.createFile(atPath: path, contents: data, attributes: nil)
-        }
-        write([UInt8](chunk))
         data.append(chunk)
+        _ = store()
+    }
+
+    public func store() -> Bool {
+        if !FileManager.default.fileExists(atPath: path) {
+            _ = FileManager.default.createFile(atPath: path, contents: nil, attributes: nil)
+        }
+        isStored = writeMissing()
+        return isStored
     }
 
     #if os(Windows)
-    private func write(_ bytes: [UInt8]) {
-        guard let file = FileHandle(forWritingAtPath: path) else { return }
+    private func writeMissing() -> Bool {
+        guard let file = FileHandle(forWritingAtPath: path) else { return false }
         defer { try? file.close() }
-        guard (try? file.seekToEnd()) != nil, (try? file.write(contentsOf: Data(bytes))) != nil else { return }
+        guard let end = try? file.seekToEnd(), (try? file.write(contentsOf: data.dropFirst(Int(end)))) != nil else { return false }
         try? file.synchronize()
+        return true
     }
     #else
-    private func write(_ bytes: [UInt8]) {
+    private func writeMissing() -> Bool {
         let descriptor = open(path, O_WRONLY | O_APPEND)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
-        var pending = bytes[...]
+        let end = lseek(descriptor, 0, SEEK_END)
+        guard end >= 0 else { return false }
+        var pending = [UInt8](data.dropFirst(Int(end)))[...]
         while !pending.isEmpty {
             let written = writeBytes(descriptor, Array(pending))
             if written > 0 {
@@ -54,6 +59,7 @@ public final class VoiceFile {
             }
         }
         fsync(descriptor)
+        return pending.isEmpty
     }
 
     private func writeBytes(_ descriptor: Int32, _ bytes: [UInt8]) -> Int {

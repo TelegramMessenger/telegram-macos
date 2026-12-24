@@ -555,7 +555,7 @@ final class ChatExportHtmlWriter {
                 object["type"] = "mention_name"
                 object["user_id"] = chatExportPeerId(peerId)
             case .Hashtag:
-                object["type"] = "hashtag"
+                object["type"] = (text as NSString).character(at: max(0, entity.range.lowerBound)) == 0x24 ? "cashtag" : "hashtag"
             case .BotCommand:
                 object["type"] = "bot_command"
             case .BankCard:
@@ -999,8 +999,9 @@ final class ChatExportHtmlWriter {
             case .TextMention:
                 wrap("<a onclick=\"return ShowMentionName()\" href=\"#\">", "</a>")
             case .Hashtag:
-                let tag = whole(entity, dropping: "#")
-                wrap("<a onclick=\"return ShowHashtag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
+                let isCashtag = whole(entity).hasPrefix("$")
+                let tag = whole(entity, dropping: isCashtag ? "$" : "#")
+                wrap("<a onclick=\"return Show\(isCashtag ? "Cash" : "Hash")tag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
             case .BotCommand:
                 let command = whole(entity, dropping: "/")
                 wrap("<a onclick=\"return ShowBotCommand('\(escapeAttribute(escapeJavaScriptString(command)))')\" href=\"#\">", "</a>")

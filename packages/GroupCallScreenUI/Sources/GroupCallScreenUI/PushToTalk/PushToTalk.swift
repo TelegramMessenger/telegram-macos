@@ -5,6 +5,18 @@ import InAppSettings
 import Strings
 import TelegramCallsCore
 
+private extension PushToTalkValue {
+    var portableBinding: PushToTalkBinding {
+        PushToTalkBinding(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+}
+
+private extension PushToTalkBinding {
+    var inAppSettingsValue: PushToTalkValue {
+        PushToTalkValue(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+}
+
 final class KeyboardGlobalHandler {
     static func hasPermission(askPermission: Bool = true) -> Bool {
         let input = Platform.current.input
@@ -16,7 +28,7 @@ final class KeyboardGlobalHandler {
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []
 
-    private var binding: PushToTalkValue?
+    private var binding: PushToTalkBinding?
     private var handler: ((PushToTalkHold.Change) -> Void)?
     private var hold = PushToTalkHold()
 
@@ -86,12 +98,12 @@ final class KeyboardGlobalHandler {
     func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
         setHandler(nil) { change in
             guard case let .ended(value, isCancelled) = change else { return }
-            completion(isCancelled ? nil : value)
+            completion(isCancelled ? nil : value.inAppSettingsValue)
         }
     }
 
     func setHandler(_ binding: PushToTalkValue?, _ handler: ((PushToTalkHold.Change) -> Void)?) {
-        self.binding = binding
+        self.binding = binding?.portableBinding
         self.handler = handler
         hold = PushToTalkHold()
     }

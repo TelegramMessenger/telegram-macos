@@ -53,6 +53,12 @@ public final class PassThroughWindow: Window {
         return below.accessibilityHitTest(point)
     }
 
+    public func keyDownInFirstResponder(_ event: PlatformInputEvent) -> Bool {
+        guard let responder = firstResponder, let event = event as? NSEvent else { return false }
+        responder.keyDown(with: event)
+        return true
+    }
+
     public override func close() {
         guard let closeRequest else { return super.close() }
         closeRequest()

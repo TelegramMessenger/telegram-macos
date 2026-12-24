@@ -21,21 +21,30 @@ let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package:
 let isolation: [Target.Dependency] = []
 #endif
 
+let bulk: [Target.Dependency] = portableOnly ? [] : [.product(name: "IsolatedBulk", package: "PlatformMac")]
+#if os(Windows)
+let posixSources = ["ModelPreviewFailurePolicy.swift", "ModelPreviewHelper.swift", "ModelPreviewRemote.swift"]
+let posixTests = ["ModelPreviewAdmissionTests.swift", "ModelPreviewBytesTests.swift", "ModelPreviewRemoteTests.swift"]
+#else
+let posixSources: [String] = []
+let posixTests: [String] = []
+#endif
+
 let package = Package(
     name: "ModelPreviewUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
+        .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
     ] + (portableOnly ? [] : [
         .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
-        .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
         .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
     ]),
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ] + (portableOnly ? [] : [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+    ] + (portableOnly ? [] : [
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
     ] + deps.map { .package(name: $0.0, path: $0.1) }),
@@ -51,18 +60,15 @@ let package = Package(
             "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", services, .product(name: "Loom3D", package: "Loom"),
         ] + isolation),
         .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
+        .target(name: "ModelPreviewCore", dependencies: [
+            "ModelPreviewPolicy", "ModelPreviewMessages", services,
+            .product(name: "ContentDigest", package: "BoundedInflate"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+        ] + bulk, exclude: posixSources),
+        .testTarget(name: "ModelPreviewClientTests", dependencies: [
+            "ModelPreviewCore", services,
+        ] + bulk, exclude: posixTests),
     ] + (portableOnly ? [] : [
-        .target(
-            name: "ModelPreviewCore",
-            dependencies: [
-                "ModelPreviewPolicy",
-                "ModelPreviewMessages",
-                .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomModelPayload", package: "Loom"),
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
-            path: "Sources/ModelPreviewCore"),
         .target(
             name: "ModelPreviewImport",
             dependencies: [
@@ -93,7 +99,7 @@ let package = Package(
             path: "Tests/ModelPreviewUITests"),
         .testTarget(
             name: "ModelPreviewCoreTests",
-            dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
+            dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
             path: "Tests/ModelPreviewCoreTests",
             exclude: ["Fixtures"]),
     ])

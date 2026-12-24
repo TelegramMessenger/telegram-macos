@@ -13,7 +13,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -34,21 +33,45 @@ let package = Package(
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
-            .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
+            .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices")
         ], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),
-        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
+        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ],
     cxxLanguageStandard: .cxx20
 )
 
+#if os(Linux) || os(Windows)
+let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
+let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
+package.dependencies.removeAll { ["PlatformMac", "Svg", "SwiftMath", "libphonenumber"].contains($0.name) }
+package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.targets.removeAll { macOnly.contains($0.name) }
+for target in package.targets where target.name == "DocumentXPC" {
+    target.linkerSettings = nil
+    target.dependencies.removeAll {
+        switch $0 {
+        case let .productItem(_, package, _, _): return package == "PlatformMac"
+        case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
+        @unknown default: return false
+        }
+    }
+}
+package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentXPC", platform]))
+package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
+package.products += services.map { .executable(name: $0, targets: [$0]) }
+package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
+#else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -60,3 +83,4 @@ if portableOnly {
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }
+#endif

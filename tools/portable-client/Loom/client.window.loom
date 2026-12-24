@@ -211,14 +211,17 @@ component AttachedFiles() {
 
 component SheetFrame(part, sheet) {
     let width = sheet.width ?? 440
-    let height = min(sheet.content == nil ? sheet.height ?? 560 : sheet.content + modalHeaderHeight + (sheet.button == "" ? 0 : modalFooterHeight), viewport.height - 40)
+    let headed = sheet.closes != false || sheet.title != ""
+    let height = min(sheet.content == nil ? sheet.height ?? 560 : sheet.content + (headed ? modalHeaderHeight : 0) + (sheet.button == "" ? 0 : modalFooterHeight), viewport.height - 40)
     ZStack {
         ZStack { ModalChromeDim() }.fillWidth().fillHeight().id(part + "-outside").onTap { emit("modalClosed", part) }
         VStack(spacing: 0, alignment: .center) {
             ModalChromeBox(corner: modalCorner) {
                 ModalChromeClip(width: width, height: height, corner: modalCorner) {
                     VStack(spacing: 0) {
-                        ModalChromeHeader(header: sheet.closes != false ? modalHeader(sheet.title) : dialogHeader(sheet.title), height: modalHeaderHeight, titleOpacity: 1)
+                        if headed {
+                            ModalChromeHeader(header: sheet.closes != false ? modalHeader(sheet.title) : dialogHeader(sheet.title), height: modalHeaderHeight, titleOpacity: 1)
+                        }
                         if (sheet.notice ?? "") != "" {
                             Label(text: sheet.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id(part + "-notice")
                         }
@@ -443,14 +446,6 @@ ZStack(alignment: .topLeading) {
             }
         }.fillWidth().fillHeight()
     }
-    if toast != "" {
-        VStack(alignment: .center) {
-            Toast(title: "", text: toast).id("toast")
-        }.padding(leading: 301, bottom: 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
-    }
-    if modal != nil {
-        SheetFrame(part: "modal", sheet: modal)
-    }
     if calling() {
         ZStack(alignment: .topLeading) {
             Media("screen:call").fillWidth().fillHeight().id("call")
@@ -459,6 +454,14 @@ ZStack(alignment: .topLeading) {
             }.frame(width: 32, height: 32).margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("call-hide")
                 .onTap { emit("callHidden") }
         }.fillWidth().fillHeight()
+    }
+    if modal != nil {
+        SheetFrame(part: "modal", sheet: modal)
+    }
+    if toast != "" {
+        VStack(alignment: .center) {
+            Toast(title: "", text: toast).id("toast")
+        }.padding(leading: calling() ? 0 : 301, bottom: calling() ? 130 : 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
     }
     if sheet != nil {
         SheetFrame(part: "sheet", sheet: sheet)

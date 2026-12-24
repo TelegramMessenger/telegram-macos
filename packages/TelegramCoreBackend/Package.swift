@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
+        .library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),

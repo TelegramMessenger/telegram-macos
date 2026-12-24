@@ -63,61 +63,18 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
-    func makeVideoSample<Time, Sample: AnyObject>(pixelBuffer: AnyObject, position: Time, duration: Time, offset: Time, as type: Sample.Type) -> Sample? {
-        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset, as: type)
+    func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime, offset: PlatformSampleTime) -> AnyObject? {
+        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset)
     }
 
-    func videoSampleTiming<Time>(of sample: AnyObject, as type: Time.Type) -> (position: Time, duration: Time)? { videoSamples?.videoSampleTiming(of: sample, as: type) }
+    func videoSampleTiming(of sample: AnyObject) -> (position: PlatformSampleTime, duration: PlatformSampleTime)? {
+        videoSamples?.videoSampleTiming(of: sample)
+    }
 
     var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
 
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
         (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay)
-    }
-
-    func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
-
-    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? {
-        image(nativeImage)?.pixels?.averageColor(in: space)
-    }
-
-    func pngData(_ nativeImage: AnyObject) -> Data? {
-        guard let image = image(nativeImage), let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
-        return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels)
-    }
-
-    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
-        jpegData(nativeImage, quality: quality, preservingColorProfile: false)
-    }
-
-    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
-        guard (0...1).contains(quality), let image = image(nativeImage),
-              let pixels = preservingColorProfile ? image.pixels : image.pixels?.converted(to: .sRGB) else { return nil }
-        return PlatformJPEG.encode(width: image.width, height: image.height, pixels: pixels, quality: Double(quality), tagged: preservingColorProfile)
-    }
-
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
-        guard (0...1).contains(quality), maximumPixelSize > 0, let image = image(nativeImage),
-              image.width <= (16 << 20) / image.height else { return nil }
-        let ratio = min(1, Double(maximumPixelSize) / Double(max(image.width, image.height)))
-        let width = max(1, Int((Double(image.width) * ratio).rounded()))
-        let height = max(1, Int((Double(image.height) * ratio).rounded()))
-        guard let pixels = ratio == 1 ? image.pixels : image.pixels(width: width, height: height) else { return nil }
-        return PlatformJPEG.encode(width: width, height: height, pixels: pixels, quality: quality, tagged: true)
-    }
-
-    func tiffData(_ nativeImage: AnyObject) -> Data? {
-        guard let image = image(nativeImage), let pixels = image.pixels else { return nil }
-        return PlatformTIFF.encode(width: image.width, height: image.height, pixels: pixels)
-    }
-
-    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? {
-        switch typeIdentifier {
-        case "public.png": return pngData(nativeImage)
-        case "public.jpeg": return jpegData(nativeImage, quality: 0.9, preservingColorProfile: true)
-        case "public.tiff": return tiffData(nativeImage)
-        default: return nil
-        }
     }
 
     func pasteboard(named name: String) -> PlatformPasteboard {

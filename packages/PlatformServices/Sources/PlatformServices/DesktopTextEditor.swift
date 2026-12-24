@@ -80,14 +80,14 @@ public final class DesktopTextEditor: PlatformTextEditing {
             let continues = stroke != nil && run?.stroke == stroke && run?.caret == selection && isAtCaret(edit.range) && (stroke == .deleting || edit.range.length == 0)
             if !continues { compose(wanted.marked != nil) }
             splice(edit.range, NSAttributedString(string: edit.text, attributes: isAtCaret(edit.range) ? typingAttributes : inherited(at: NSRange(location: edit.range.location, length: 0))))
-            settle(selection: wanted.selection, marked: wanted.marked)
+            settle(selection: wanted.selection, marked: wanted.marked, fromWindow: true)
             if stroke == .deleting { inheritTyping() }
             run = stroke.map { ($0, selection) }
             host?.editorTextChanged()
         } else {
             if wanted.marked != nil { compose(true) }
             let previous = selection
-            settle(selection: wanted.selection, marked: wanted.marked)
+            settle(selection: wanted.selection, marked: wanted.marked, fromWindow: true)
             if selection != previous {
                 run = nil
                 inheritTyping()
@@ -204,13 +204,13 @@ public final class DesktopTextEditor: PlatformTextEditing {
         return true
     }
 
-    private func settle(selection wanted: NSRange, marked: NSRange?) {
+    private func settle(selection wanted: NSRange, marked: NSRange?, fromWindow: Bool = false) {
         self.marked = marked
         let previous = selection
         selection = marked == nil ? filtered(wanted.clamped(to: storage.length)) : wanted.clamped(to: storage.length)
         if marked == nil, let started = composed {
             composed = nil
-            if !started.text.string.utf16.elementsEqual(string.utf16) { record(.moment(started)) }
+            if !started.text.string.utf16.elementsEqual(string.utf16) { record(.moment(started)) } else if fromWindow { storage.setAttributedString(started.text) }
         }
         if selection != previous { host?.editorSelectionChanged() }
     }

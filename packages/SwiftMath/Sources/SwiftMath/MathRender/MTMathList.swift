@@ -415,11 +415,36 @@ public class MTLargeOperator: MTMathAtom {
      then the limits (if present) are displayed like a regular subscript/superscript.
      */
     public var limits: Bool = false
+    var base: MTMathList?
+    var spacing: CGFloat = 0
     
     init(_ op:MTLargeOperator?) {
         super.init(op)
         self.type = .largeOperator
         self.limits = op!.limits
+        self.base = op!.base.flatMap { MTMathList($0) }
+        self.spacing = op!.spacing
+    }
+
+    init(base: MTMathList, spacing: CGFloat) {
+        super.init(type: .largeOperator, value: "")
+        self.limits = true
+        if spacing > 0 {
+            base.atoms.forEach { $0.type = .ordinary }
+            base.insert(MTMathSpace(space: spacing), at: 0)
+        }
+        self.base = base
+        self.spacing = spacing
+    }
+
+    public override var finalized: MTMathAtom {
+        let newOperator = super.finalized as! MTLargeOperator
+        newOperator.base = newOperator.base?.finalized
+        return newOperator
+    }
+
+    func placesLimits(in style: MTLineStyle) -> Bool {
+        limits && (base != nil || style == .display || style == .text)
     }
     
     init(value: String, limits: Bool) {
@@ -513,6 +538,7 @@ class MTOverLine: MTMathAtom {
 /** An atom with a line under the contained math list. */
 class MTUnderLine: MTMathAtom {
     var innerList:  MTMathList?
+    var isBoxed = false
     
     override var finalized: MTMathAtom {
         let newUnderline = super.finalized as! MTUnderLine
@@ -524,6 +550,7 @@ class MTUnderLine: MTMathAtom {
         super.init(under)
         self.type = .underline
         self.innerList = MTMathList(under?.innerList)
+        self.isBoxed = under?.isBoxed ?? false
     }
     
     override init() {

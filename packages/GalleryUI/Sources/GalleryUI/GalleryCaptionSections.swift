@@ -6,80 +6,18 @@ import LoomUI
 import TelegramContext
 import TelegramTheme
 
-struct GalleryCaptionSectionLayout {
-    let text: LoomHostTextLayout?
-    let headers: [(rect: CGRect, firstLine: NSRange)]
-    let dates: [String: TextViewFormattedDateData]
-    let links: [String: LoomCaptionContent.Link]
+typealias GalleryCaptionSectionLayout = LoomCaptionSectionLayout
 
-    static func linkTarget(serial: Int, _ target: String) -> String {
-        "s\(serial).\(target)"
-    }
-
-    static func dateTarget(serial: Int, _ index: Int) -> String {
-        "d\(serial).\(index)"
-    }
-
+extension LoomCaptionSectionLayout {
     init(_ section: GalleryMessageCaption.Section, serial: Int, tint: LoomColor, spoilerColor: LoomColor,
          emojis: inout [String: InlineStickerItem], onReveal: @escaping () -> Void) {
-        let content = section.content
-        let shape = section.shape
         let paint = LoomCaptionSurface.Presentation()
         paint.spoilersVisible = true
         paint.hasSelection = section.presentation.hasSelection
-        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: paint, drawsBlockChrome: !section.canDisclose)
-        headers = section.canDisclose ? [] : surface.codeHeaders
-
-        var links: [String: LoomCaptionContent.Link] = [:]
-        for (index, link) in content.links.enumerated() {
-            links[Self.linkTarget(serial: serial, String(index))] = link
-        }
-        self.links = links
-        var hits = content.hitLinks.map { (range: $0.range, target: Self.linkTarget(serial: serial, $0.target)) }
-        var dates: [String: TextViewFormattedDateData] = [:]
-        for (range, date) in content.formattedDates {
-            let target = Self.dateTarget(serial: serial, dates.count)
-            dates[target] = date
-            hits.append((range, target))
-        }
-        self.dates = dates
-
-        guard let hosted = surface.hosted, content.shaped.length > 0 else {
-            text = nil
-            return
-        }
-        var placed: [(range: NSRange, id: String, rect: CGRect)] = []
-        if !content.marks.isEmpty {
-            let layout = shape.blocks.isEmpty ? hosted : Self.markerLayout(content: content, shape: shape)
-            for mark in content.marks {
-                guard let item = mark.value as? InlineStickerItem, item.customEmojiAttribute != nil,
-                      let rect = layout?.embeddedRect(for: mark.range)?.toScreenPixel, rect.width > 10 else { continue }
-                let id = "galleryCaption.emoji.\(serial).\(placed.count)"
-                emojis[id] = item
-                placed.append((mark.range, id, rect))
-            }
-        }
-
-        let spoilers: [(range: NSRange, rect: CGRect)]
-        if section.presentation.spoilersVisible {
-            spoilers = []
-        } else {
-            let ranges = shape.lines.flatMap { line in content.spoilers.compactMap { $0.intersection(line.range) } }
-            spoilers = Array(zip(ranges, surface.spoilerRects)).map { (range: $0.0, rect: $0.1) }
-        }
-
-        text = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
-                                  string: content.shaped.string, paletteIdentity: 0, supported: true, links: hits, fills: hosted.fills,
-                                  spoilers: spoilers, spoilerColor: spoilerColor, emojis: placed, decoration: hosted.decoration,
-                                  inlineMediaTint: tint, onSpoilerReveal: onReveal)
-    }
-
-    private static func markerLayout(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> LoomHostTextLayout? {
-        let origins = shape.lines.map { line in
-            CGPoint(x: line.line.penOffset(flush: line.flush, width: shape.size.width) + line.frame.minX, y: line.frame.minY)
-        }
-        return LoomHostTextLayout(lines: shape.lines.map(\.line), origins: origins, size: shape.size, lineHeight: shape.lineHeight,
-                                  string: content.shaped.string, paletteIdentity: 0, supported: true)
+        let surface = LoomCaptionSurface(content: section.content, shape: section.shape, presentation: paint, drawsBlockChrome: !section.canDisclose)
+        self.init(section, surface: surface, serial: serial, tint: tint, spoilerColor: spoilerColor, ruler: .native, snap: { $0.toScreenPixel },
+                  isEmoji: { ($0 as? InlineStickerItem)?.customEmojiAttribute != nil }, onReveal: onReveal)
+        for emoji in self.emojis { emojis[emoji.id] = emoji.value as? InlineStickerItem }
     }
 }
 

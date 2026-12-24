@@ -23,7 +23,7 @@ extension ArraySlice where Element == UInt8 {
 
     func range(of word: String) -> Range<Int>? {
         let word = Array(word.utf8)
-        return indices.first { starts(word, at: $0, ignoresCase: true) }.map { $0 ..< $0 + word.count }
+        return indices.first { self[$0] | 32 == word[0] | 32 && starts(word, at: $0, ignoresCase: true) }.map { $0 ..< $0 + word.count }
     }
 
     func contains(_ word: String) -> Bool {
@@ -88,6 +88,22 @@ extension ArraySlice where Element == UInt8 {
             digits()
         }
         return self[start ..< index].prefix(63)
+    }
+
+    func nextValue(_ index: inout Int) -> Double {
+        var place = index, value: Int64 = 0, power = 1.0, count = 0
+        let isNegative = byte(place) == UInt8(ascii: "-")
+        if isNegative || byte(place) == UInt8(ascii: "+") { place += 1 }
+        while count < 18, svgIsDigit(byte(place)) { (value, place, count) = (value * 10 + Int64(self[place] - 48), place + 1, count + 1) }
+        var result = Double(value)
+        if byte(place) == UInt8(ascii: ".") {
+            (value, place) = (0, place + 1)
+            while count < 18, svgIsDigit(byte(place)) { (value, place, count, power) = (value * 10 + Int64(self[place] - 48), place + 1, count + 1, power * 10) }
+            result += Double(value) / power
+        }
+        guard count > 0, count < 18, byte(place) | 32 != UInt8(ascii: "e") else { return nextNumber(&index).number }
+        index = place
+        return isNegative ? -result : result
     }
 
     func startsNumber(at index: Int) -> Bool {

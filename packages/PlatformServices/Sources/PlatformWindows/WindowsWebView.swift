@@ -177,8 +177,12 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     }
 
     private func matches(_ url: URL, _ address: String) -> Bool {
-        let text = url.absoluteString
-        return text == address || text + "/" == address || URL(string: address) == url
+        var text = url.absoluteString
+        if text == address || URL(string: address) == url { return true }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return text + "/" == address }
+        guard url.host?.isEmpty == false, URLComponents(url: url, resolvingAgainstBaseURL: true)?.percentEncodedPath.isEmpty == true else { return false }
+        text.insert("/", at: text.firstIndex { $0 == "?" || $0 == "#" } ?? text.endIndex)
+        return text == address
     }
 
     func allows(_ navigation: WindowsWebNavigation) -> Bool {

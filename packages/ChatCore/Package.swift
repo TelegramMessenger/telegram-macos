@@ -9,6 +9,11 @@ let albumTargets: [Target] = [
     .testTarget(name: "DraftSavesTests", dependencies: ["DraftSaves"]),
 ]
 
+let messageRules: [Target.Dependency] = [
+    "SharedCore", "TelegramContext", "TelegramLinks",
+    .product(name: "LoomCore", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"),
+]
+
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -36,8 +41,9 @@ package = Package(
     ],
     targets: albumTargets + [
         .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
+        .target(name: "ChatMessageRules", dependencies: messageRules), .testTarget(name: "ChatMessageRulesTests", dependencies: ["ChatMessageRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(name: "ChatCore", dependencies: [
-            "AlbumGeometry",
+            "AlbumGeometry", "ChatMessageRules",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
             "FeatureNavigation", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "TelegramHelpers", "TelegramContext",
@@ -52,8 +58,13 @@ package = Package(
     ]
 )
 } else {
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
-                      dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
+                      dependencies: [.package(path: "../PlatformServices")] + (hasEngine ? [
+    .package(path: "../Loom"), .package(path: "../LoomTelegramAPI"), .package(path: "../SharedCore"), .package(path: "../TelegramContext"), .package(path: "../TelegramLinks"),
+] : []), targets: albumTargets + [
     .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
-])
+] + (hasEngine ? [
+    .target(name: "ChatMessageRules", dependencies: messageRules), .testTarget(name: "ChatMessageRulesTests", dependencies: ["ChatMessageRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
+] : []))
 }

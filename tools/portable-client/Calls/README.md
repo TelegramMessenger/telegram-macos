@@ -46,14 +46,14 @@ apt-get install -y --no-install-recommends qemu-user-static $(for name in libstd
 
 | Path below `<folder>/<arch>` | What it is |
 |---|---|
-| `lib` | `libcall_engine.so`, which holds everything below it and exports only the functions of [call_engine.h](../../../packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h), and `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
+| `lib` | `libcall_engine.so`, which holds everything below it and exports only the functions of [call_engine.h](../../../packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h), `libcall_parts.so`, the FFmpeg reader of broadcast parts that only the helper `CallPartsService` loads ([call_parts.h](../../../packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h)), and `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
 | `SHA256SUMS` | The checksums of `lib` |
 | `sources`, `include` | The headers the libraries were built with: `sources` has the submodules with `Patches/calls.patch` applied |
 | `build` | Work files and a log for every library. `include` links to the headers in it |
 
 The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program needs: the definitions and include folders of `tg_owt` and the order of the libraries.
 
-The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, sources in `core-xprojects`, `calls.py`, `Calls/`, `Patches/calls.patch`, `packages/TelegramCallsCore/Sources/CCallEngine` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
+The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, sources in `core-xprojects`, `calls.py`, `Calls/`, `Patches/calls.patch`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation/Sources/CCallParts` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
 
 ## Only Opus
 
@@ -107,5 +107,5 @@ Everything is compiled by clang 18 in release mode against libstdc++, which the 
 - tgcalls has no sound device of its own on Linux. `systemAudio` in `call_engine.cpp` hands it PulseAudio (also the PulseAudio server of PipeWire), or ALSA when that doesn't start, or a silent device when the machine has no sound. It has to be one that starts: otherwise WebRTC tries PulseAudio once more by itself and ends the process.
 - WebRTC names sound devices on Linux but gives them no ids, so a call always uses the system's default microphone and speakers.
 - WebRTC's threads keep running after a call, and a program that exits while they work can crash in OpenSSL or tgcalls. Call `call_engine_prepare_to_quit` before `exit`; no call works after it.
-- `VideoCaptureInterface` opens cameras through V4L2 and screens through the desktop portal and PipeWire. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet.
+- `VideoCaptureInterface` opens cameras through V4L2 and screens through the desktop portal and PipeWire. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses. The client shares a screen as `desktop_capturer_pipewire`: the desktop asks which one, and a session without the portal can't share.
 - ALSA, PulseAudio and PipeWire are loaded when they are used, so the client also starts on a machine without them. GLib, GBM, DRM and zlib are linked dynamically.

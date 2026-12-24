@@ -111,8 +111,8 @@ public extension PlatformColor {
     func darker(amount: CGFloat = 0.15) -> PlatformColor { lighter(amount: -amount) }
 
     func blended(withFraction fraction: CGFloat, of color: PlatformColor) -> PlatformColor {
-        let mixed = zip(calibrated + [alpha], color.calibrated + [color.alpha]).map { $0 + ($1 - $0) * fraction }
-        return PlatformColor(space: CalibratedRGB.space, components: mixed)
+        if color.space == space && color.components == components { return self }
+        return PlatformColor(space: CalibratedRGB.space, components: zip(calibrated + [alpha], color.calibrated + [color.alpha]).map { $0 + ($1 - $0) * fraction })
     }
 
     private var calibrated: [CGFloat] { space == CalibratedRGB.space ? channels : CalibratedRGB.encode(sRGB.channels) }

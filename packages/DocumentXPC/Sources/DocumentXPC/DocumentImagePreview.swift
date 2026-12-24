@@ -1,24 +1,19 @@
-#if canImport(CoreGraphics)
-import Foundation
-import PlatformRasterMac
 import DocumentRecords
+import Foundation
+#if canImport(CoreGraphics)
+import MacPixels
+#endif
+import PlatformServices
 
 extension DocumentImagePreview {
-    public init?(image: CGImage, size: CGSize) {
-        guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), image.width * image.height * 4 <= DocumentTextAttachment.maximumBytes,
-              let pixels = Self.pixels(of: image) else { return nil }
+    public init?(image: PlatformImage, size: CGSize) {
+        guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), let pixels = image.deviceRGBA(limit: DocumentTextAttachment.maximumBytes) else { return nil }
         self.init(data: pixels, width: image.width, height: image.height, size: size)
         guard isValid else { return nil }
     }
 
-    public static func pixels(of image: CGImage) -> Data? {
-        image.bytes(in: CGColorSpaceCreateDeviceRGB(), limit: DocumentTextAttachment.maximumBytes)
-    }
-
-    public func makeImage() -> CGImage? {
-        guard isValid, let provider = CGDataProvider(data: data as CFData) else { return nil }
-        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    public func makeImage() -> PlatformImage? {
+        guard isValid else { return nil }
+        return PlatformImage(data: data, layout: PlatformPixelLayout(width: width, height: height, bytesPerRow: width * 4, format: .rgba8, colorSpace: .deviceRGB), scale: size.width > 0 ? CGFloat(width) / size.width : 1)
     }
 }
-#endif

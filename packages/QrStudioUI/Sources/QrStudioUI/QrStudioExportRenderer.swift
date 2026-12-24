@@ -16,6 +16,7 @@ struct QrStudioExportPatternItem {
     var side: CGFloat
     var degrees: Double
     var hash: Double
+    var opacity: Double = 1.0
 }
 
 struct QrStudioExportScene {
@@ -76,12 +77,12 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         images[key] = picture
         let side = item.side * k * scale
         sprites.append(QrStudioExportSprite(id: sprites.count, image: key, x: point.x - side * 0.5, y: point.y - side * 0.5, side: side, angle: item.degrees,
-                                            veil: String(format: "#FFFFFF%02X", Int((min(1.0, alpha) * 255.0).rounded()))))
+                                            veil: String(format: "#FFFFFF%02X", Int((min(1.0, alpha * item.opacity) * 255.0).rounded()))))
     }
 
     func mesh(_ colors: [QrStudioColor]) {
-        let pixels = qrStudioMeshPixels(colors: colors, width: 72, height: 128, circularMask: false)
-        images["backdrop"] = qrStudioPixelsImage(pixels, width: 72, height: 128, premultipliedAlpha: false)
+        images["backdrop"] = qrStudioMeshImage(colors: colors, size: size)
+        backdrop = qrStudioMeshFrame(size, at: 0.0)
     }
 
     switch scene.background {

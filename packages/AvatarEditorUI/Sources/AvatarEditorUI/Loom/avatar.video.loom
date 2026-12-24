@@ -186,11 +186,9 @@ on timelinePointer(pointer) {
                     var left = rangeStart
                     var right = currentEnd
                     if kind == "left" {
-                        let proposed = rangeStart + delta
-                        if proposed >= 0 && proposed <= 1 && currentEnd - proposed >= minimumTrim() && currentEnd - proposed <= maximumTrim() { left = proposed }
+                        left = bound(rangeStart + delta, max(0, currentEnd - maximumTrim()), max(0, currentEnd - minimumTrim()))
                     } else if kind == "right" {
-                        let proposed = bound(currentEnd + delta, 0, 1)
-                        if proposed - rangeStart >= minimumTrim() && proposed - rangeStart <= maximumTrim() { right = proposed }
+                        right = bound(currentEnd + delta, min(1, rangeStart + minimumTrim()), min(1, rangeStart + maximumTrim()))
                     } else {
                         let distance = currentEnd - rangeStart
                         left = bound(rangeStart + delta, 0, 1 - distance)

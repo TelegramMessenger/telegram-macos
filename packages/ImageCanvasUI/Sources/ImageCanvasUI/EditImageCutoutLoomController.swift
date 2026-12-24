@@ -7,6 +7,12 @@ import SwiftSignalKit
 import FoundationUtils
 import OnDeviceSpeech
 
+#if os(macOS)
+var canLiftSubjects: Bool { if #available(macOS 14.0, *) { return true } else { return false } }
+#else
+let canLiftSubjects = false
+#endif
+
 @available(macOS 14.0, *)
 public final class ImageCutout: LoomScreenLibrary {
     private struct Previews {

@@ -6,10 +6,11 @@ let geometry: Target.Dependency = .product(name: "LoomGeometry", package: "Loom"
 let simulations: [Target] = [
     .target(name: "SceneSimulation", dependencies: [geometry], path: "Simulation"),
     .target(name: "RadialDust", dependencies: ["SceneSimulation", geometry], path: "Sources/DustLayer/RadialDust"),
+    .target(name: "SceneEffectsCore", dependencies: [geometry]),
+    .testTarget(name: "SceneEffectsCoreTests", dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
 ]
-let models: [Target.Dependency] = ["RadialDust", "SceneSimulation"]
-let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust"]
-let excluded = ["DustLayer/RadialDust", "Loom"]
+let models: [Target.Dependency] = ["RadialDust", "SceneSimulation", "SceneEffectsCore"]
+let excluded = ["DustLayer/RadialDust", "Loom", "SceneEffectsCore"]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -60,7 +61,7 @@ package = Package(
             ]),
         .testTarget(
             name: "SceneEffectsTests",
-            dependencies: tests + [
+            dependencies: ["SceneEffects",
                 .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
@@ -81,10 +82,6 @@ package = Package(
             "InteractiveDiamond/DiamondRenderer.swift",
             "InteractiveDiamond/GramDiamond.metal",
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
-        ]),
-        .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [
-            "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "PremiumSceneTests.swift", "SceneEffectsShaderLibraryTests.swift",
-            "ThemeDissolveCoverTests.swift", "ThemeDissolveTests.swift",
         ]),
     ]
 )

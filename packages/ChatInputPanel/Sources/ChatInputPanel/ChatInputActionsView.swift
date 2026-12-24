@@ -48,7 +48,7 @@ final class ChatInputActionsModel {
         let custom, hasSidebar, hasClosedKeyboard, canSetTimer, hasTimer, secretChat, emoji, keyboardClosed, muted: Bool, timerDuration: Int32?
     }
     private struct Popover: LoomEncodableRecord {
-        let width, buttonRight, buttonWidth: CGFloat, above: CGFloat?, windowHeight: CGFloat, hover, hidden, custom, sidebar: Bool
+        let above: CGFloat?, windowHeight: CGFloat, hover, hidden, custom, sidebar: Bool
     }
 
     let chatInteraction: ChatInteraction
@@ -57,8 +57,6 @@ final class ChatInputActionsModel {
     private var document: ChatInputDocumentHost? { screen.documentHost }
     private var entertainmentPopover: LoomPopoverHandle?
     private let hover = MetaDisposable()
-    private var size: NSSize = .zero
-    private(set) var visibleWidth: CGFloat = 0
 
     var window: PlatformWindow? { screen.hostWindow }
     func showTooltip(_ text: String, button: String) { screen.tooltip(text, at: "tap." + button) }
@@ -130,10 +128,10 @@ final class ChatInputActionsModel {
 
     func attach(to document: ChatInputDocumentHost) {
         screen.attach(to: document, role: "fieldbuttons")
-        updateLayout(size: size, transition: .immediate)
+        refresh()
     }
 
-    func updateLocalizationAndTheme() { updateLayout(size: size, transition: .immediate) }
+    func updateLocalizationAndTheme() { refresh() }
 
     func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
         if ChatInputActionsShared.needsUpdate(value, oldValue, animated: animated, document: document) {
@@ -146,27 +144,24 @@ final class ChatInputActionsModel {
                 timer: chatInteraction.hasSetDestructiveTimer, effect: value.interfaceState.messageEffect != nil, secret: chatInteraction.peer?.isSecretChat,
                 assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
             ).loomValue])
-            updateLayout(size: size, transition: .immediate, animated: animated && window != nil)
+            refresh(animated: animated && window != nil)
         } else if value.isEmojiSection != oldValue.isEmojiSection {
-            updateLayout(size: size, transition: .immediate)
+            refresh()
         }
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition, animated: Bool = false) {
-        self.size = size
+    func refresh(animated: Bool = false) { document?.drive("fieldButtonsLayout", [settings, .bool(animated), composerNow]) }
+
+    var settings: Value {
         let presentation = chatInteraction.presentation
-        let settings = Settings(
+        return Settings(
             assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, language: ObjectIdentifier(appCurrentLanguage).hashValue,
             theme: screen.theme?.identity, custom: chatInteraction.mode.customChatContents != nil, hasSidebar: ChatInputUIHooks.shared.isEntertainmentSidebarAvailable(window),
             hasClosedKeyboard: presentation.interfaceState.messageActionsState.closedButtonKeyboardMessageId != nil, canSetTimer: chatInteraction.hasSetDestructiveTimer,
             hasTimer: presentation.messageSecretTimeout != nil, secretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat,
             emoji: presentation.isEmojiSection || presentation.state == .editing, keyboardClosed: ChatInputActionsShared.keyboardClosed(presentation),
             muted: FastSettings.isChannelMessagesMuted(chatInteraction.peerId), timerDuration: presentation.messageSecretTimeout?.timeout?.effectiveValue
-        )
-        let plan = document?.drive("fieldButtonsLayout", [
-            loomD(size.width), loomD(size.height), settings.loomValue, ChatInputButtonsLoomMotion.record(transition), .bool(animated), composerNow
-        ])
-        visibleWidth = plan?.length("width") ?? 0
+        ).loomValue
     }
 
     private func shown(_ id: String) -> LoomRecord? {
@@ -192,18 +187,18 @@ final class ChatInputActionsModel {
     }
 
     func refreshMute() {
-        updateLayout(size: size, transition: .immediate)
+        refresh()
         onPlaceholderUpdate?()
     }
 
     func showEntertainment(hovering: Bool = false) {
-        guard let button = shown("entertainments")?.inputFrame("frame"), let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
+        guard shown("entertainments") != nil, let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
         let anchor = region.view.convert(region.rect, to: nil)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
-            width: size.width, buttonRight: button.maxX, buttonWidth: button.width, above: window?.contentHost.map { $0.bounds.height - anchor.maxY },
+            above: window?.contentHost.map { $0.bounds.height - anchor.maxY },
             windowHeight: chatInteraction.interactionContext.window.frame.height, hover: hovering, hidden: isHidden,
             custom: chatInteraction.mode.customChatContents != nil, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
-        ).loomValue], document: document)
+        ).loomValue], document: document, cache: false)
         guard case let .record(popover)? = plan["popover"], let frame = ChatInputRootPlanner.rect(popover["frame"]),
               let x = popover["insetX"]?.asDouble, let y = popover["insetY"]?.asDouble else { return }
         let context = chatInteraction.context

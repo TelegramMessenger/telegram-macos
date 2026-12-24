@@ -103,36 +103,7 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
         caption.spoilersVisible = true
         let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption,
                                          usesNativeBlockArtwork: true, includesLinks: true)
-        guard let hosted = surface.hosted else { return (nil, []) }
-        let size = hosted.size
-        let bounds = CGRect(origin: .zero, size: size)
-        let spoilerBounds = CGRect(x: 0, y: 0, width: size.width + 4, height: size.height + 6)
-        let headers: [CodeHeader] = surface.codeHeaders.compactMap { header in
-            let frame = header.rect.intersection(bounds)
-            guard !frame.isEmpty else { return nil }
-            return (frame, content.codeText(from: header.firstLine))
-        }
-        let spoilerRanges = shape.lines.flatMap { line in
-            content.spoilers.compactMap { $0.intersection(line.range) }
-        }
-        let spoilers = zip(spoilerRanges, surface.spoilerRects).compactMap { range, rect -> (range: NSRange, rect: CGRect)? in
-            return rect.isEmpty ? nil : (range, rect)
-        }
-        let layout = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins,
-            size: size, lineHeight: hosted.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
-            links: hosted.links, fills: hosted.fills,
-            spoilers: spoilers, decoration: hosted.decoration, spoilerMaskBounds: spoilerBounds)
-        let emojis: [(range: NSRange, id: String, rect: CGRect)] = content.marks.compactMap { mark in
-            guard let id = InlineStickerItem.loomEmojiId(mark.value),
-                  let rect = layout?.embeddedRect(for: mark.range), rect.width > 10 else { return nil }
-            return (mark.range, id, rect)
-        }
-        guard let layout, !emojis.isEmpty else { return (layout, headers) }
-        let marked = LoomHostTextLayout(lines: layout.lines, origins: layout.origins, size: layout.size, lineHeight: layout.lineHeight,
-                                        string: content.shaped.string, paletteIdentity: 0, supported: true, links: layout.links,
-                                        fills: layout.fills, spoilers: spoilers, emojis: emojis,
-                                        decoration: layout.decoration, spoilerMaskBounds: spoilerBounds)
-        return (marked, headers)
+        return surface.value(content, shape: shape, emojiId: InlineStickerItem.loomEmojiId)
     }
 }
 

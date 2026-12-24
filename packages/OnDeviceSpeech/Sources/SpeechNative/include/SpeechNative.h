@@ -32,7 +32,9 @@ const char *tinylid_language(const TinylidModel *, uint32_t);
 int32_t tinylid_predict(const TinylidModel *, const float *, size_t, uint32_t, int32_t, float *);
 
 bool telegram_speech_validate_vad(const uint8_t *, size_t);
+#ifndef _WIN32
 bool telegram_speech_unpack(const char *source, const char *destination, size_t maximum_size);
+#endif
 tinyasr_models *telegram_speech_load_recognizer(const char *model_path, const char *vad_path);
 TinylidModel *telegram_speech_load_language_model(const char *path);
 bool telegram_speech_validate_vad_file(const char *path);

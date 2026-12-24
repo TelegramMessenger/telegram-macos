@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -9,6 +10,8 @@ let package = Package(
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
         .library(name: "AssetBytes", targets: ["AssetBytes"]),
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
+        .library(name: "MacPixels", targets: ["MacPixels"]),
+        .library(name: "MacVideoPixels", targets: ["MacVideoPixels"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformAudioMac", targets: ["PlatformAudioMac"]),
@@ -35,7 +38,7 @@ let package = Package(
         .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
-        .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
+        .target(name: "PlatformDocumentMac", dependencies: ["MacPixels", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(
             name: "PlatformModelMac",
@@ -57,6 +60,14 @@ let package = Package(
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
+        .target(
+            name: "MacPixels",
+            dependencies: ["PlatformColorMac", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "MacVideoNative", linkerSettings: [.linkedFramework("Accelerate"), .linkedFramework("CoreVideo")]),
+        .target(
+            name: "MacVideoPixels",
+            dependencies: ["MacPixels", "MacVideoNative", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
+            linkerSettings: [.linkedFramework("CoreImage")]),
         .target(
             name: "IsolatedXPC",
             dependencies: [
@@ -102,12 +113,14 @@ let package = Package(
             name: "PlatformMac",
             dependencies: [
                 "IsolatedXPC",
+                "MacPixels",
                 "PlatformMacSystem",
                 "AssetBytes",
                 "MacKeyboardLayout",
                 "PlatformColorMac",
                 "PlatformFormulaMac",
                 "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),
@@ -118,6 +131,7 @@ let package = Package(
                 .product(name: "LoomGlassHosting", package: "Loom"),
             ]),
         .target(name: "ServiceSandbox", linkerSettings: [.linkedFramework("Security")]),
+        .testTarget(name: "MacVideoPixelsTests", dependencies: ["MacPixels", "MacVideoNative", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "ServiceSandboxTests", dependencies: ["ServiceSandbox"]),
         .testTarget(
             name: "IsolatedXPCTests",
@@ -139,3 +153,13 @@ let package = Package(
             resources: [.copy("AudioFixtures")]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+package.targets.first { $0.name == "PlatformLoom" }?.dependencies = ["PlatformMac"]
+}

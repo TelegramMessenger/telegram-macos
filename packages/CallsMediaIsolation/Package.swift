@@ -33,12 +33,37 @@ let webrtcDefines: KeyValuePairs<String, String> = [
 ]
 let settings: [CXXSetting] = [.unsafeFlags(headers.flatMap { ["-I", root + "/" + $0] })] + webrtcDefines.map { .define($0.key, to: $0.value) }
 
+#if os(macOS)
+let isPortable = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let isPortable = true
+#endif
+let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let projects = root + "/core-xprojects/"
+let libraries = ["ffmpeg/build/ffmpeg/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib", "libvpx/build/libvpx/lib"].flatMap { ["-L", projects + $0] }
+
 let package = Package(
     name: "CallsMediaIsolation",
     platforms: [.macOS(.v10_13)],
-    products: [.library(name: "CallsRemoteVideoClient", targets: ["CallsRemoteVideoClient"])],
+    products: [.library(name: "CallParts", targets: ["CallParts"])] + (isPortable ? [] : [
+        .library(name: "CallsRemoteVideoClient", targets: ["CallsRemoteVideoClient"]),
+        .library(name: "CallPartsServer", targets: ["CallPartsServer"]),
+        .library(name: "CCallParts", targets: ["CCallParts"]),
+        .library(name: "PartSamples", targets: ["PartSamples"]),
+    ]),
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (isPortable ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
-        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/Playout.mm", "audio/Mixer.mm", "audio/Proxy.mm", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")])
-    ],
+        .target(name: "CallParts", dependencies: [services]),
+    ] + (isPortable ? [] : [
+        .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I", projects + "ffmpeg/build/ffmpeg/include"])], linkerSettings: [
+            .unsafeFlags(libraries), .linkedLibrary("avformat"), .linkedLibrary("avcodec"), .linkedLibrary("swresample"), .linkedLibrary("avutil"), .linkedLibrary("opus"), .linkedLibrary("dav1d"), .linkedLibrary("vpx"),
+            .linkedLibrary("z"), .linkedLibrary("bz2"), .linkedLibrary("iconv"), .linkedLibrary("c++"),
+            .linkedFramework("VideoToolbox"), .linkedFramework("AudioToolbox"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("Security"),
+        ]),
+        .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", .product(name: "IsolatedXPC", package: "PlatformMac"), services]),
+        .testTarget(name: "CallPartsTests", dependencies: ["CallParts", "CallPartsServer", "PartSamples", services], path: "tests/CallPartsTests"),
+        .target(name: "PartSamples", path: "tests/PartSamples", cxxSettings: [.unsafeFlags(["-I", projects + "libopus/build/libopus/include"])], linkerSettings: [.unsafeFlags(libraries), .linkedLibrary("opus"), .linkedLibrary("c++"), .linkedFramework("AVFoundation")]),
+        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/Playout.mm", "audio/Mixer.mm", "audio/Proxy.mm", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
+    ]),
     cxxLanguageStandard: .cxx20
 )

@@ -25,7 +25,14 @@ class MTMathAtomFactory {
         "to" : "rightarrow",
         "iff" : "Longleftrightarrow",
         "AA" : "angstrom",
-        "dots" : "ldots", "dotsc" : "ldots", "dotso" : "ldots", "dotsb" : "cdots", "dotsm" : "cdots"
+        "dots" : "ldots", "dotsc" : "ldots", "dotso" : "ldots", "dotsb" : "cdots", "dotsm" : "cdots",
+        "owns" : "ni", "impliedby" : "Longleftarrow", "thicksim" : "sim", "thickapprox" : "approx",
+        "varpropto" : "propto", "shortmid" : "mid", "shortparallel" : "parallel", "Join" : "bowtie",
+        "dag" : "dagger", "ddag" : "ddagger", "smallsetminus" : "setminus", "vartriangleleft" : "lhd",
+        "vartriangleright" : "rhd", "trianglelefteq" : "unlhd", "trianglerighteq" : "unrhd", "vartriangle" : "triangle",
+        "Diamond" : "lozenge", "hslash" : "hbar", "restriction" : "upharpoonright", "Doteq" : "doteqdot",
+        "leadsto" : "rightsquigarrow", "hdots" : "ldots", "mathellipsis" : "ldots",
+        "dotsi" : "cdots"
     ]
     
     static let delimiters = [
@@ -81,6 +88,8 @@ class MTMathAtomFactory {
         "breve" :  "\u{0306}",
         "dot" :  "\u{0307}",
         "ddot" :  "\u{0308}",
+        "dddot" :  "\u{20DB}",
+        "mathring" :  "\u{030A}",
         "check" :  "\u{030C}",
         "vec" :  "\u{20D7}",
         "widehat" :  "\u{0302}",
@@ -145,6 +154,7 @@ class MTMathAtomFactory {
             ("subset", "\u{2282}"), ("supset", "\u{2283}"), ("subseteq", "\u{2286}"), ("supseteq", "\u{2287}"),
             ("sqsubset", "\u{228F}"), ("sqsupset", "\u{2290}"), ("sqsubseteq", "\u{2291}"), ("sqsupseteq", "\u{2292}"),
             ("models", "\u{22A7}"), ("vdash", "\u{22A2}"), ("dashv", "\u{22A3}"), ("bowtie", "\u{22C8}"),
+            ("lt", "<"), ("gt", ">"),
             ("perp", "\u{27C2}"), ("implies", "\u{27F9}"), ("therefore", "\u{2234}"), ("because", "\u{2235}"),
         ])
         add(.relation, [
@@ -162,6 +172,28 @@ class MTMathAtomFactory {
             ("ntrianglelefteq", "\u{22EC}"), ("ntrianglerighteq", "\u{22ED}"), ("nvdash", "\u{22AC}"), ("nvDash", "\u{22AD}"),
             ("nVdash", "\u{22AE}"), ("nVDash", "\u{22AF}"), ("nsqsubseteq", "\u{22E2}"), ("nsqsupseteq", "\u{22E3}"),
         ])
+        add(.relation, [
+            ("lesssim", "\u{2272}"), ("gtrsim", "\u{2273}"), ("lessapprox", "\u{2A85}"), ("gtrapprox", "\u{2A86}"),
+            ("approxeq", "\u{224A}"), ("rightleftharpoons", "\u{21CC}"), ("leftrightharpoons", "\u{21CB}"), ("rightharpoonup", "\u{21C0}"),
+            ("rightharpoondown", "\u{21C1}"), ("leftharpoonup", "\u{21BC}"), ("leftharpoondown", "\u{21BD}"), ("twoheadrightarrow", "\u{21A0}"),
+            ("twoheadleftarrow", "\u{219E}"), ("rightarrowtail", "\u{21A3}"), ("leftarrowtail", "\u{21A2}"), ("rightsquigarrow", "\u{21DD}"),
+            ("leftrightsquigarrow", "\u{21AD}"), ("leftleftarrows", "\u{21C7}"), ("rightrightarrows", "\u{21C9}"), ("upuparrows", "\u{21C8}"),
+            ("downdownarrows", "\u{21CA}"), ("leftrightarrows", "\u{21C6}"), ("rightleftarrows", "\u{21C4}"), ("upharpoonright", "\u{21BE}"),
+            ("upharpoonleft", "\u{21BF}"), ("downharpoonright", "\u{21C2}"), ("downharpoonleft", "\u{21C3}"), ("circlearrowleft", "\u{21BA}"),
+            ("circlearrowright", "\u{21BB}"), ("curvearrowleft", "\u{21B6}"), ("curvearrowright", "\u{21B7}"), ("looparrowleft", "\u{21AB}"),
+            ("looparrowright", "\u{21AC}"), ("Lsh", "\u{21B0}"), ("Rsh", "\u{21B1}"), ("Lleftarrow", "\u{21DA}"),
+            ("Rrightarrow", "\u{21DB}"), ("multimap", "\u{22B8}"), ("nleftarrow", "\u{219A}"), ("nrightarrow", "\u{219B}"),
+            ("nLeftarrow", "\u{21CD}"), ("nRightarrow", "\u{21CF}"), ("nleftrightarrow", "\u{21AE}"), ("nLeftrightarrow", "\u{21CE}"),
+            ("vDash", "\u{22A8}"), ("Vdash", "\u{22A9}"), ("Vvdash", "\u{22AA}"), ("smile", "\u{2323}"),
+            ("frown", "\u{2322}"), ("triangleq", "\u{225C}"), ("coloneqq", "\u{2254}"), ("eqqcolon", "\u{2255}"),
+            ("lll", "\u{22D8}"), ("ggg", "\u{22D9}"), ("leqq", "\u{2266}"), ("geqq", "\u{2267}"),
+            ("Subset", "\u{22D0}"), ("Supset", "\u{22D1}"), ("backsim", "\u{223D}"), ("backsimeq", "\u{22CD}"),
+            ("eqsim", "\u{2242}"), ("precsim", "\u{227E}"), ("succsim", "\u{227F}"), ("preccurlyeq", "\u{227C}"),
+            ("succcurlyeq", "\u{227D}"), ("gtrless", "\u{2277}"), ("lessgtr", "\u{2276}"), ("between", "\u{226C}"),
+            ("eqcirc", "\u{2256}"), ("circeq", "\u{2257}"), ("risingdotseq", "\u{2253}"), ("fallingdotseq", "\u{2252}"),
+            ("doteqdot", "\u{2251}"), ("bumpeq", "\u{224F}"), ("Bumpeq", "\u{224E}"), ("nsubset", "\u{2284}"),
+            ("nsupset", "\u{2285}"),
+        ])
         map["times"] = MTMathAtomFactory.times()
         map["div"] = MTMathAtomFactory.divide()
         add(.binaryOperator, [
@@ -177,6 +209,10 @@ class MTMathAtomFactory {
             ("lhd", "\u{22B2}"), ("rhd", "\u{22B3}"), ("unlhd", "\u{22B4}"), ("unrhd", "\u{22B5}"),
             ("intercal", "\u{22BA}"), ("barwedge", "\u{22BC}"), ("veebar", "\u{22BB}"), ("curlywedge", "\u{22CF}"),
             ("curlyvee", "\u{22CE}"), ("doublebarwedge", "\u{2A5E}"), ("centerdot", "\u{22C5}"),
+        ])
+        add(.binaryOperator, [
+            ("bigcirc", "\u{25EF}"), ("bigtriangleup", "\u{25B3}"), ("bigtriangledown", "\u{25BD}"), ("triangleleft", "\u{25C1}"),
+            ("triangleright", "\u{25B7}"), ("leftthreetimes", "\u{22CB}"), ("rightthreetimes", "\u{22CC}"),
         ])
         addOperators(false, [
             ("log", "log"), ("lg", "lg"), ("ln", "ln"), ("sin", "sin"),
@@ -220,10 +256,22 @@ class MTMathAtomFactory {
             ("Box", "\u{25A1}"), ("imath", "\u{0001D6A4}"), ("jmath", "\u{0001D6A5}"), ("upquote", "\u{0027}"),
             ("partial", "\u{0001D715}"),
         ])
+        add(.ordinary, [
+            ("blacksquare", "\u{25A0}"), ("sphericalangle", "\u{2222}"), ("complement", "\u{2201}"), ("eth", "\u{00F0}"),
+            ("lozenge", "\u{25CA}"), ("triangledown", "\u{25BD}"), ("blacktriangle", "\u{25B2}"), ("blacktriangledown", "\u{25BC}"),
+            ("S", "\u{00A7}"), ("P", "\u{00B6}"), ("copyright", "\u{00A9}"), ("pounds", "\u{00A3}"),
+            ("yen", "\u{00A5}"), ("backprime", "\u{2035}"), ("surd", "\u{221A}"), ("circledR", "\u{00AE}"),
+            ("Bbbk", "\u{0001D55C}"),
+        ])
         map[","] = MTMathSpace(space: 3)
         map[">"] = MTMathSpace(space: 4)
         map[";"] = MTMathSpace(space: 5)
         map["!"] = MTMathSpace(space: -3)
+        map["thinspace"] = MTMathSpace(space: 3)
+        map["medspace"] = MTMathSpace(space: 4)
+        map["thickspace"] = MTMathSpace(space: 5)
+        map["negthinspace"] = MTMathSpace(space: -3)
+        map["enspace"] = MTMathSpace(space: 9)
         map["quad"] = MTMathSpace(space: 18)
         map["qquad"] = MTMathSpace(space: 36)
         map["displaystyle"] = MTMathStyle(style: .display)
@@ -466,6 +514,7 @@ class MTMathAtomFactory {
 
     static let matrixEnvs = [
         "matrix": [],
+        "array": [],
         "pmatrix": ["(", ")"],
         "bmatrix": ["[", "]"],
         "Bmatrix": ["{", "}"],
@@ -578,7 +627,7 @@ class MTMathAtomFactory {
                 }
 
                 return table
-            } else if env == "displaylines" || env == "gather" || env == "gather*" {
+            } else if ["displaylines", "gather", "gather*", "equation", "equation*"].contains(env) {
                 if table.numColumns != 1 {
                     let message = "\(env) environment can only have 1 column"
                     if error == nil {

@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors; import LoomSignalBridge
 import TelegramContext
 import TelegramTheme
 import LocalAgent
@@ -195,8 +195,8 @@ public final class AIFloatingAssistant {
     }
 
     private let context: any AccountContextProtocol
-    private weak var window: Window?
-    private var overlay: PassThroughWindow?
+    private weak var window: AssistantWindow?
+    private var overlay: FloatingOverlayWindow?
     private var passThroughTimer: Foundation.Timer?
     private var viewSubscriptions: [Disposable] = []
     private var refreshSubscriptions: [Disposable] = []
@@ -300,7 +300,7 @@ public final class AIFloatingAssistant {
     private static let shortcutKeyCode: UInt16 = 38
     private let contextDropController = AIFloatingContextDropController()
 
-    public init(context: any AccountContextProtocol, window: Window) {
+    public init(context: any AccountContextProtocol, window: AssistantWindow) {
         self.context = context
         self.window = window
         AIFloatingAssistant.instances.add(self)
@@ -534,9 +534,9 @@ public final class AIFloatingAssistant {
         return AIFloatingPlacement.screen(in: Platform.current.screens, saved: stored?.uint32Value, near: window?.frame)
     }
 
-    private func makeOverlay(on screen: PlatformScreen) -> PassThroughWindow {
+    private func makeOverlay(on screen: PlatformScreen) -> FloatingOverlayWindow {
         let rect = AIFloatingPlacement.space(on: screen)
-        let overlay = PassThroughWindow(frame: rect, title: AIAssistantChatContents.title)
+        let overlay = makeFloatingOverlay(frame: rect, title: AIAssistantChatContents.title)
         overlay.closeRequest = { [weak self] in self?.close(animated: true, reason: "window close request") }
         overlay.passesAccessibility = { [weak self] point in self?.accessibilityPasses(at: point) ?? true }
         overlay.scrollRoute = { [weak self] event in self?.routeScroll(event) ?? false }
@@ -1152,7 +1152,7 @@ public final class AIFloatingAssistant {
             return adapted
         }
         let key = dropTarget.id
-        let hostView: PlatformHost = dropTarget.view ?? dropTarget.window?.contentHost ?? host ?? View(frame: .zero)
+        let hostView: PlatformHost = dropTarget.view ?? dropTarget.window?.contentHost ?? host ?? LoomHostView(frame: .zero)
         let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.rect(hostView.bounds, toHost: nil) : dropTarget.highlightRectInWindow
         return AIFloatingWindowTarget(
             key: key,
@@ -1218,7 +1218,7 @@ public final class AIFloatingAssistant {
     }
 
     private func topModalScreenTarget(in window: PlatformWindow, at point: NSPoint) -> AssistantDropTarget? {
-        guard !AIFloatingAssistant.isLocked, let window = window as? Window,
+        guard !AIFloatingAssistant.isLocked, let window = window as? AssistantWindow,
               let provider = LoomModals.controllers(in: window).last as? AssistantContextProviding else {
             return nil
         }
@@ -1774,7 +1774,7 @@ public final class AIFloatingAssistant {
         updateHints()
     }
 
-    private func presentPanel(_ panel: AIFloatingPanelView, overlay: Window, host: PlatformHost?, chat: LoomScreenHost?, embedding: PlatformHost? = nil) {
+    private func presentPanel(_ panel: AIFloatingPanelView, overlay: AssistantWindow, host: PlatformHost?, chat: LoomScreenHost?, embedding: PlatformHost? = nil) {
         self.panel = panel
         contents?.floatingWindow = overlay
         contents?.screenContext = { LocalAgentActionService.shared.screenContext() }
@@ -2129,7 +2129,7 @@ public final class AIFloatingAssistant {
         let bounds = panel.sheets.bounds
         let front = forward ? incoming.view : old.view
         let back = forward ? old.view : incoming.view
-        let clicked = overlay.map { front.convert($0.mouseLocationOutsideOfEventStream, from: nil) } ?? NSPoint(x: bounds.midX, y: bounds.midY)
+        let clicked = overlay.map { front.point($0.pointerLocation, fromHost: nil) } ?? NSPoint(x: bounds.midX, y: bounds.midY)
         let timeline = makeSwapTimeline()?.view
         let reveal = SwapReveal(x: Double(clicked.x), y: Double(clicked.y), width: Double(bounds.width), height: Double(bounds.height), forward: forward).loomValue
         var finished = false
@@ -2187,7 +2187,7 @@ public final class AIFloatingAssistant {
         guard let responder = inner?.firstResponder() ?? chat?.firstResponder() else { return }
         overlay?.makeFirstResponder(responder)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.panel != nil, self.overlay?.firstResponder !== responder else { return }
+            guard let self, self.panel != nil, self.overlay?.focusTarget !== responder else { return }
             self.overlay?.makeFirstResponder(responder)
         }
     }
@@ -2207,7 +2207,7 @@ public final class AIFloatingAssistant {
 
     private static let navigationKeys: Set<UInt16> = [115, 116, 119, 121, 123, 124]
 
-    private func modalWindow(for window: Window) -> Window {
+    private func modalWindow(for window: AssistantWindow) -> AssistantWindow {
         guard panel != nil, let overlay, overlay.isVisible, window === self.window, overlay.isKeyWindow || Platform.current.application.keyWindow === overlay else { return window }
         return overlay
     }
@@ -2217,7 +2217,7 @@ public final class AIFloatingAssistant {
     private func installMonitor() {
         removeMonitor()
         LoomModalView.windowRedirect = { [weak self] window in
-            (window as? Window).flatMap { self?.modalWindow(for: $0) } ?? window
+            (window as? AssistantWindow).flatMap { sameKind(self?.modalWindow(for: $0), as: window) } ?? window
         }
         LoomModalView.parentViewRedirect = { [weak self] window in
             guard let self, let panel = self.panel, panel.isAttached, window === self.overlay else { return nil }
@@ -2228,7 +2228,7 @@ public final class AIFloatingAssistant {
                 return
             }
             let point = Platform.current.input.mouseLocation
-            let modal = !overlay.sheets.isEmpty || LoomModals.has(in: overlay)
+            let modal = overlay.hasSheet || LoomModals.has(in: overlay)
             _ = self.apply(self.decide(.otherApp, at: point, hitsPanel: false, modal: modal), source: .otherApp, event: event, point: point)
         }
         moveMonitor = Platform.current.input.monitorLocal([.mouseMoved]) { [weak self] event in
@@ -2251,7 +2251,7 @@ public final class AIFloatingAssistant {
                     return event
                 }
                 let point = window.convertPoint(toScreen: event.locationInWindow)
-                let modal = !window.sheets.isEmpty || LoomModals.has(in: window) || Platform.current.application.hasModalWindow
+                let modal = window.hasSheet || LoomModals.has(in: window) || Platform.current.application.hasModalWindow
                 return self.apply(self.decide(.mainWindow, at: point, hitsPanel: false, modal: modal), source: .mainWindow, event: event, point: point)
             }
             guard event.hostWindow === overlay else {
@@ -2271,7 +2271,7 @@ public final class AIFloatingAssistant {
                 self.beginHeaderPress(event, panel: panel)
             }
             if event.kind == .keyDown, event.keyPress == 53 {
-                if !overlay.sheets.isEmpty || LoomModals.has(in: overlay) {
+                if overlay.hasSheet || LoomModals.has(in: overlay) {
                     return event
                 }
                 let inner = (self.chat as? LoomNavigationHost)?.controller ?? self.chat
@@ -2285,15 +2285,14 @@ public final class AIFloatingAssistant {
                     return nil
                 }
             }
-            if event.kind == .keyDown, let key = event.keyPress, AIFloatingAssistant.navigationKeys.contains(key), overlay.sheets.isEmpty, !LoomModals.has(in: overlay), let responder = overlay.firstResponder, overlay.hasFocus(in: panel.content) {
-                responder.keyDown(with: event)
+            if event.kind == .keyDown, let key = event.keyPress, AIFloatingAssistant.navigationKeys.contains(key), !overlay.hasSheet, !LoomModals.has(in: overlay), overlay.hasFocus(in: panel.content), overlay.keyDownInFirstResponder(event) {
                 return nil
             }
             if event.kind == .mouseDown, let host = self.host {
                 let local = host.point(event.locationInWindow, fromHost: nil)
-                let inside = overlay.contentView?.superview?.hitTest(event.locationInWindow)?.isDescendant(of: panel.content) ?? false
+                let inside = overlay.host(at: event.locationInWindow)?.isWithin(panel.content) ?? false
                 let point = overlay.convertPoint(toScreen: event.locationInWindow)
-                let modal = !overlay.sheets.isEmpty || LoomModals.has(in: overlay)
+                let modal = overlay.hasSheet || LoomModals.has(in: overlay)
                 return self.apply(self.decide(.overlay, at: point, hitsPanel: inside || self.isOverlayAbove(panel, at: local), modal: modal), source: .overlay, event: event, point: point)
             }
             return event
@@ -2483,7 +2482,7 @@ public final class AIFloatingAssistant {
         }
     }
 
-    private func forward(_ event: PlatformInputEvent, from window: Window, panel: AIFloatingPanelView) {
+    private func forward(_ event: PlatformInputEvent, from window: AssistantWindow, panel: AIFloatingPanelView) {
         guard let overlay else {
             forwardingPress = false
             return
@@ -2641,15 +2640,19 @@ public final class AIFloatingAssistant {
             overlay._canBecomeMain = false
             let previous = previousApp
             previousApp = nil
-            let host = window.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
-            if overlay.isMainWindow, let host { host.makeMain() }
+            let host = window.flatMap { $0.isVisible && ($0 as? MainCapableWindow)?.isMiniaturized != true ? $0 : nil }
+            if overlay.isMainWindow, let host { (host as? MainCapableWindow)?.makeMain() }
             if overlay.isKeyWindow, let previous, !previous.isTerminated, !previous.isCurrent {
                 overlay.resignKey()
                 previous.activate()
             } else if overlay.isKeyWindow, let host {
-                host.makeKey()
+                (host as? MainCapableWindow)?.makeKey()
             }
         }
         if animated { morph(panel, opening: false) } else { finishClose() }
     }
+}
+
+private func sameKind<T>(_ value: AnyObject?, as sample: T?) -> T? {
+    value as? T
 }

@@ -16,6 +16,25 @@ public struct PeerListHiddenItems : Equatable {
     }
 }
 
+extension PeerListMode {
+    public var location: ChatListControllerLocation {
+        switch self {
+        case .plain:
+            return .chatList(groupId: .root)
+        case let .folder(group):
+            return .chatList(groupId: group._asGroup())
+        case let .forum(peerId, _, _):
+            return .forum(peerId: peerId)
+        case let .filter(filterId):
+            return .chatList(groupId: .group(filterId))
+        case let .savedMessagesChats(peerId):
+            return .savedMessagesChats(peerId: peerId)
+        case .community:
+            return .chatList(groupId: .root)
+        }
+    }
+}
+
 public struct PeerListState : Equatable {
 
     public enum SelectedSearchTag : Int32 {
@@ -65,6 +84,10 @@ public struct PeerListState : Equatable {
             }
         }
         public var activities: [PeerActivitySpace: [Activity]]
+
+        func inChats(_ ids: Set<PeerId>) -> InputActivities {
+            InputActivities(activities: activities.filter { $0.key.category == .global && ids.contains($0.key.peerId) })
+        }
     }
     public struct ForumData : Equatable {
         public static func == (lhs: PeerListState.ForumData, rhs: PeerListState.ForumData) -> Bool {
@@ -123,61 +146,6 @@ public struct PeerListState : Equatable {
     public static func initialize(_ isContacts: Bool) -> PeerListState {
         return .init(proxySettings: .defaultSettings, connectionStatus: .waitingForNetwork, splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: isContacts, filterData: FilterData(), presentation: theme)
 
-    }
-}
-
-public enum PeerListMode : Equatable {
-    case plain
-    case folder(EngineChatList.Group)
-    case filter(Int32)
-    case forum(PeerId, Bool, Bool)
-    case savedMessagesChats(peerId: PeerId)
-    case community(PeerId)
-
-    public var isCommunity: Bool { communityId != nil }
-    public var communityId: PeerId? {
-        if case let .community(id) = self { return id }
-        return nil
-    }
-
-    public var isForumLike: Bool { isForum || isSavedMessages }
-    public var isPlain: Bool { self == .plain || isForumLike || groupId == .archive }
-
-    public var groupId: EngineChatList.Group {
-        if case let .folder(group) = self { return group }
-        return .root
-    }
-
-    public var isSavedMessages: Bool {
-        if case .savedMessagesChats = self { return true }
-        return false
-    }
-
-    public var isForum: Bool {
-        if case .forum = self { return true }
-        return false
-    }
-
-    public var isFullForum: Bool {
-        if case .forum(_, true, _) = self { return true }
-        return false
-    }
-
-    public var location: ChatListControllerLocation {
-        switch self {
-        case .plain:
-            return .chatList(groupId: .root)
-        case let .folder(group):
-            return .chatList(groupId: group._asGroup())
-        case let .forum(peerId, _, _):
-            return .forum(peerId: peerId)
-        case let .filter(filterId):
-            return .chatList(groupId: .group(filterId))
-        case let .savedMessagesChats(peerId):
-            return .savedMessagesChats(peerId: peerId)
-        case .community:
-            return .chatList(groupId: .root)
-        }
     }
 }
 

@@ -20,6 +20,7 @@ struct LinuxThemeFiles {
         let settings = values(in: ["kdeglobals"])
         let isDark = settings["[Colors:Window]BackgroundNormal"].flatMap(Self.isDarkColor) ?? settings["[General]ColorScheme"].map(Self.isDarkName)
         return PortalAppearanceSnapshot(colorScheme: isDark.map { $0 ? 1 : 2 },
+                                        accentColor: settings["[Colors:Selection]BackgroundNormal"].flatMap(Self.selectionColor),
                                         enableAnimations: settings["[KDE]AnimationDurationFactor"].flatMap(Double.init).map { $0 > 0 })
     }
 
@@ -66,6 +67,18 @@ struct LinuxThemeFiles {
 
     private static func isDarkName(_ name: String) -> Bool {
         name.lowercased().split { !$0.isLetter }.contains { $0.hasSuffix("dark") }
+    }
+
+    private static func selectionColor(_ color: String) -> PortalRGB? {
+        let fields = color.split(separator: ",", maxSplits: 4, omittingEmptySubsequences: false)
+        guard fields.count == 3 || fields.count == 4 else { return nil }
+        var components: [Double] = []
+        for field in fields {
+            let value = field.trimmingCharacters(in: .whitespaces)
+            guard value.utf8.allSatisfy((48...57).contains), let byte = UInt8(value) else { return nil }
+            components.append(Double(byte) / 255)
+        }
+        return PortalRGB(red: components[0], green: components[1], blue: components[2])
     }
 
     private static func isDarkColor(_ color: String) -> Bool? {

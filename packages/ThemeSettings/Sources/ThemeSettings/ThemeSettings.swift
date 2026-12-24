@@ -724,13 +724,10 @@ public struct LocalWallapper : Equatable, Codable {
     }
     
     public func isEqual(to other: ColorPalette) -> Bool {
-        if self.name != other.parent {
+        guard self.cloud == nil, self.name == other.parent else {
             return false
         }
-        if self.accentColor != 0 {
-            return self.accentColor == other.accent.argb
-        }
-        return self.cloud == nil
+        return self.accentColor == 0 || self.accentColor == other.accent.argb
     }
 
     

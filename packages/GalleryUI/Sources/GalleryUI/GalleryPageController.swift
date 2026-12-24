@@ -164,10 +164,6 @@ enum GalleryControlsOverlayLayout {
     }
 }
 
-func shouldRemoveGalleryCaptionAfterFade(completed: Bool, fadeGeneration: Int, currentGeneration: Int) -> Bool {
-    completed && fadeGeneration == currentGeneration
-}
-
 public final class GalleryPageController: PageStripSource {
     private let controller = pageStrip()
     private let interactionPolicy = GalleryInteractionPolicy()
@@ -403,20 +399,6 @@ public final class GalleryPageController: PageStripSource {
     public func exitFullScreen() { selectedItem?.toggleFullScreen() }
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
 
-    static func insertItems<Item>(_ inserted: [(Int, Item)], into items: inout [Item], removed: [Item], id: (Item) -> AnyHashable, register: (Item) -> Void) {
-        items.reserveCapacity(items.count + inserted.count)
-        var byId = [AnyHashable: Item](minimumCapacity: items.count + inserted.count)
-        for item in removed.reversed() { byId[id(item)] = item }
-        for item in items.reversed() { byId[id(item)] = item }
-        for (index, candidate) in inserted {
-            let key = id(candidate)
-            let item = byId[key] ?? candidate
-            byId[key] = item
-            register(item)
-            items.insert(item, at: min(index, items.count))
-        }
-    }
-
     public func enqueueTransitions() -> Bool {
         guard !lockedTransition else { return false }
         let wasInited = !controller.arrangedObjects.isEmpty
@@ -434,7 +416,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if transition.inserted.count > 1 && transition.inserted.count >= items.count {
                 identifiers.reserveCapacity(identifiers.count + transition.inserted.count)
-                Self.insertItems(transition.inserted, into: &items, removed: removedItems, id: \.stableId) { identifiers[$0.identifier] = $0 }
+                GalleryPages.insertItems(transition.inserted, into: &items, removed: removedItems, id: \.stableId) { identifiers[$0.identifier] = $0 }
             } else {
                 for (index, candidate) in transition.inserted {
                     let id = candidate.stableId
@@ -516,13 +498,6 @@ public final class GalleryPageController: PageStripSource {
         })
     }
 
-    static func requestNeighbors(in items: [Any], selectedIndex: Int, including requestedIndex: Int? = nil, request: (Any) -> Void) {
-        guard items.count > 1 else { return }
-        request(items[min(max(selectedIndex - 1, 0), items.count - 1)])
-        if let requestedIndex { request(items[requestedIndex]) }
-        request(items[min(max(selectedIndex + 1, 0), items.count - 1)])
-    }
-
     public func set(index: Int, animated: Bool) {
         _ = enqueueTransitions()
         guard queuedTransitions.isEmpty, !controller.arrangedObjects.isEmpty else { return }
@@ -541,7 +516,7 @@ public final class GalleryPageController: PageStripSource {
             currentPage = selectedMagnifyView
         }
         if hasInited {
-            Self.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex, including: index) {
+            GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex, including: index) {
                 self.item(for: $0).request()
             }
         }
@@ -562,7 +537,7 @@ public final class GalleryPageController: PageStripSource {
         lockedTransition = true
         captionPanel?.view._change(opacity: 0)
         startItem = selectedItem
-        Self.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
+        GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
         }
     }

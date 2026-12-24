@@ -8,6 +8,17 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
+let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let layoutTargets: [Target] = [
+    .target(name: "RichTextPasteCore"),
+    .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    .target(name: "CaptionText", dependencies: loomText),
+    .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
+    .target(name: "MessageSelection", dependencies: [platformServices] + loomText),
+    .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
+]
+
 let package: Package
 if !portableOnly {
 package = Package(
@@ -29,15 +40,16 @@ package = Package(
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "RichTextPasteCore"),
-        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    targets: layoutTargets + [
         .target(
             name: "InputTextView",
             dependencies: [
+                "CaptionText",
+                "MessageSelection",
                 "RichTextPasteCore",
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
@@ -74,9 +86,7 @@ package = Package(
 } else {
 package = Package(
     name: "InputTextView",
-    targets: [
-        .target(name: "RichTextPasteCore"),
-        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    ]
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")],
+    targets: layoutTargets
 )
 }

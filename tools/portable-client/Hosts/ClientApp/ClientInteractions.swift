@@ -3,6 +3,7 @@ import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientReplyKeyboard {
     let message: Message
@@ -54,10 +55,10 @@ extension ClientMain {
     func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message) {
         guard message.id.namespace == Namespaces.Message.Cloud, reaction != .stars else { return }
         let isTags = message.areReactionsTags(accountPeerId: account.peerId), current = message.effectiveReactions(isTags: isTags) ?? []
-        let chosen = ClientReactions.toggled(reaction, in: current, limit: reactionLimit)
-        let allowed = ClientReactions.offered(nil, settings: history.reactions, present: current, isPremium: true)
+        let chosen = ReactionRules.toggled(reaction, in: current, limit: reactionLimit)
+        let allowed = ReactionRules.offered(nil, settings: history.reactions, present: current, isPremium: true)
         if case .limited? = history.reactions?.allowedReactions, chosen.contains(reaction), !allowed.contains(reaction), !current.contains(where: { $0.value == reaction }) { return }
-        let _ = updateMessageReactionsInteractively(account: account, messageIds: [message.id], reactions: chosen.map(ClientReactions.update), isLarge: false, storeAsRecentlyUsed: true).start()
+        let _ = updateMessageReactionsInteractively(account: account, messageIds: [message.id], reactions: chosen.map(ReactionRules.update), isLarge: false, storeAsRecentlyUsed: true).start()
     }
 
     func vote(_ answers: [Data], _ message: Message, _ failed: @escaping (RequestMessageSelectPollOptionError) -> Void) {

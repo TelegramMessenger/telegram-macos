@@ -106,7 +106,11 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
         switch isolatedImportFile(data: imageData, compress: compress, fallbackTypeIdentifier: typeIdentifier ?? (isTIFF ? "public.tiff" : nil)) {
         case let .original(type):
             output = (imageData, type)
-        case let .decoded(image, type):
+        case let .decoded(raster, type):
+            guard let image = raster.cgImage else {
+                output = nil
+                break
+            }
             if compress {
                 output = compressImageToJPEG(image, quality: 0.83).map { ($0, "public.jpeg") }
             } else {

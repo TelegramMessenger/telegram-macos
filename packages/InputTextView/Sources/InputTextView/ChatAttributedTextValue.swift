@@ -1,6 +1,7 @@
 import Foundation
 import InlineStickerLayer
 import InputView
+import MessageSelection
 import LoomUI; import PlatformServices; import FoundationUtils
 
 public struct ChatAttributedTextValue: ChatTextValue {
@@ -146,67 +147,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
 }
 
 extension ChatTextValue {
-    public func doubleClick(at index: Int) -> NSRange {
-        NSAttributedString(string: string).doubleClick(at: index)
-    }
-
-    public func paragraphRange(at index: Int) -> NSRange {
-        let text = string as NSString
-        let length = text.length
-        var first = index, last = index
-        var firstFound = false, lastFound = false
-        if let block = quoteRange(at: index) {
-            first = block.location - 1
-            last = NSMaxRange(block) + 1
-            firstFound = true
-            lastFound = true
-        }
-        while (first > 0 && !firstFound) || (last < length - 1 && !lastFound) {
-            firstFound = text.substring(with: NSMakeRange(first, 1)) == "\n"
-            lastFound = text.substring(with: NSMakeRange(last, 1)) == "\n"
-            if first > 0, !firstFound { first -= 1 }
-            if last < length - 1, !lastFound { last += 1 }
-        }
-        if lastFound { last = max(min(last, length - 1) - 1, 0) }
-        if firstFound { first = min(first + 1, length - 1) }
-        let location = max(0, min(first, length))
-        return NSMakeRange(location, max(0, min(last + 1 - first, length - location)))
-    }
-
-    public func wordRange(at startIndex: Int) -> NSRange? {
-        let text = string as NSString
-        let length = text.length
-        var prev = startIndex
-        var next = startIndex
-        var range = NSMakeRange(startIndex, 1)
-        if let link = link(at: startIndex), link.range.location != NSNotFound {
-            return link.range
-        }
-        let char = text.substring(with: range) as NSString
-        if char == "" { return nil }
-        let tidyChar = char.trimmingCharacters(in: .alphanumerics)
-        let valid = tidyChar == "" || tidyChar == "_" || tidyChar == "\u{FFFD}"
-        if let block = quoteRange(at: startIndex) {
-            range = block
-        } else {
-            while valid {
-                let tidyPrev = text.substring(with: NSMakeRange(prev, 1)).trimmingCharacters(in: .alphanumerics)
-                let tidyNext = text.substring(with: NSMakeRange(next, 1)).trimmingCharacters(in: .alphanumerics)
-                var prevValid = (tidyPrev == "" || tidyPrev == "_" || tidyPrev == "\u{FFFD}") && quoteRange(at: prev) == nil
-                var nextValid = (tidyNext == "" || tidyNext == "_" || tidyNext == "\u{FFFD}") && quoteRange(at: next) == nil
-                if prevValid && prev > 0 { prev -= 1 }
-                if nextValid && next < length - 1 { next += 1 }
-                range.location = prevValid ? prev : prev + 1
-                range.length = next - range.location
-                if prev == 0 { prevValid = false }
-                if next == length - 1 {
-                    nextValid = false
-                    let nextTidy = text.substring(with: NSMakeRange(next, 1)).trimmingCharacters(in: .alphanumerics)
-                    if nextTidy == "" || nextTidy == "_" || nextTidy == "\u{FFFD}" { range.length += 1 }
-                }
-                if !prevValid && !nextValid { break }
-            }
-        }
-        return NSMakeRange(max(range.location, 0), min(max(range.length, 0), length))
+    var selectionUnits: SelectionUnits {
+        SelectionUnits(string, link: { link(at: $0)?.range }, quote: quoteRange(at:), doubleClick: { NSAttributedString(string: string).doubleClick(at: $0) })
     }
 }

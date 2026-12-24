@@ -144,7 +144,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         let whole = try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, surface.allocationSize) as Data?)
         XCTAssertEqual(ImageDecodeDataStorageIdentity(whole), ImageDecodeDataStorageIdentity(try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, 64) as Data?)))
         XCTAssertEqual(whole.prefix(64), Data(repeating: 7, count: 64))
-        XCTAssertEqual(try XCTUnwrap(ImageDecodeLimits.image(surface: surface)).dataProvider?.data.map { ($0 as Data).prefix(64) }, Data(repeating: 7, count: 64))
+        XCTAssertEqual(try XCTUnwrap(ImageDecodeLimits.image(surface: surface)?.cgImage).dataProvider?.data.map { ($0 as Data).prefix(64) }, Data(repeating: 7, count: 64))
 
         let payload = Data(repeating: 1, count: 4096)
         XCTAssertEqual(ImageDecodeDataStorageIdentity(payload), ImageDecodeDataStorageIdentity(payload))
@@ -322,6 +322,9 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         for malformed in [Data(), Data([1, 2, 3]), Data([32, 0, 0, 0, 24, 0, 0, 0, 6, 0])] { XCTAssertNil(remote(malformed, options: svgOpt)) }
         let header = Data([32, 0, 0, 0, 24, 0, 0, 0])
         XCTAssertTrue(ImageDecodeEngine.validPreparedSVG(header))
+        XCTAssertTrue(ImageDecodeEngine.validPreparedSVG(Data([0, 0, 1, 0, 1, 0, 0, 0])))
+        XCTAssertFalse(ImageDecodeEngine.validPreparedSVG(Data([1, 0, 1, 0, 1, 0, 0, 0])))
+        XCTAssertFalse(ImageDecodeEngine.validPreparedSVG(Data([0, 64, 0, 0, 0, 64, 0, 0])))
         for command in UInt8(0) ... UInt8(255) { XCTAssertEqual(ImageDecodeEngine.validPreparedSVG(header + Data([command])), [3, 7, 8, 9, 10].contains(command)) }
     }
 

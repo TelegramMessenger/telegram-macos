@@ -380,7 +380,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         if lhs === rhs {
             return true
         }
-        return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && (lhs.inputText as NSString).isEqual(to: rhs.inputText)
+        return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && lhs.inputText.utf16.elementsEqual(rhs.inputText.utf16)
     }
 
     public let inputText: String

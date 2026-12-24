@@ -7,7 +7,6 @@ import Postbox
 import LoomCore
 import LoomUI
 
-import TgVoipWebrtc
 import TelegramContext
 import TelegramUtils
 
@@ -17,11 +16,6 @@ public enum PresentationCallConferenceState {
 }
 
 public enum ScreenCaptureLaunchError {
-}
-
-func mutedAfterScreenCapturePicker(mutedAtOpen: Bool, isMuted: Bool, wantsToSpeak: Bool) -> Bool {
-    let changedInPicker = wantsToSpeak == mutedAtOpen
-    return changedInPicker ? !wantsToSpeak : isMuted
 }
 
 public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
@@ -45,7 +39,6 @@ public func getPrivateCallSessionData(_ account: Account, accountManager: Accoun
 }
 
 public class PCallSession {
-    
     public struct InitialData {
         public let peer: Peer?
         public let voiceSettings: VoiceCallSettings
@@ -71,10 +64,8 @@ public class PCallSession {
     public var canEnableLiveCaptions: Bool {
         guard !hangUpRequested else { return false }
         switch sessionState?.state {
-        case .terminated, .dropping:
-            return false
-        default:
-            return true
+        case .terminated, .dropping: return false
+        default: return true
         }
     }
 
@@ -83,8 +74,7 @@ public class PCallSession {
     private var ongoingContextStateDisposable: Disposable?
     private var reception: Int32?
     private var receptionDisposable: Disposable?
-    
-    
+
     private let proxyServer: ProxyServerSettings?
     
     private let devicesDisposable = MetaDisposable()
@@ -93,13 +83,9 @@ public class PCallSession {
     
     private let statePromise:ValuePromise<CallState> = ValuePromise()
     private var presentationState: CallState? = nil
-    public var state:Signal<CallState, NoError> {
-        return statePromise.get()
-    }
+    public var state:Signal<CallState, NoError> { statePromise.get() }
     private let audioLevelPromise: Promise<Float> = Promise(0)
-    public var audioLevel:Signal<Float, NoError> {
-        return audioLevelPromise.get()
-    }
+    public var audioLevel:Signal<Float, NoError> { audioLevelPromise.get() }
     
     private let canBeRemovedPromise = Promise<Bool>(false)
     private var didSetCanBeRemoved = false {
@@ -109,19 +95,15 @@ public class PCallSession {
             }
         }
     }
-    public var canBeRemoved: Signal<Bool, NoError> {
-        return self.canBeRemovedPromise.get()
-    }
+    public var canBeRemoved: Signal<Bool, NoError> { self.canBeRemovedPromise.get() }
     
     private var activeTimestamp: Double?
-    
-    
+
     private var player: (path: String, sound: PlatformSound?)? = nil
     
     private var hangUpRequested: Bool = false
     private let requestMicroAccessDisposable = MetaDisposable()
-    
-    
+
     private let callSessionManager: CallSessionManager
     
     private var videoCapturer: CallCamera?
@@ -132,27 +114,19 @@ public class PCallSession {
     private let isVideoAvailable: Bool
     private var videoIsForceDisabled: Bool
     public private(set) var isScreenCapture: Bool
-    private var screenCaptureSource: VideoSourceMac?
+    private var screenCaptureSource: String?
     
     private let incomingConferenceSource: EngineMessage.Id?
     private let conferenceStableId: Int64?
-    
-    
+
     public weak var window: PlatformWindow?
 
-    
-    public var isIncomingConference: Bool {
-        return incomingConferenceSource != nil
-    }
+    public var isIncomingConference: Bool { incomingConferenceSource != nil }
 
     private var incomingParticipants: [EnginePeer]
     
     private var previousVideoState: CallState.VideoState?
-    
-    
-    
-    private var incomingRingingTimer: SwiftSignalKit.Timer?
-    
+
     private var remoteAspectRatio: Float = 0
     private var remoteBatteryLevel: CallState.RemoteBatteryLevel = .normal
     private var remoteAudioState: CallState.RemoteAudioState = .active
@@ -161,23 +135,15 @@ public class PCallSession {
     public let engine: TelegramEngine
     public let sharedContext: (any SharedAccountContextProtocol)
     
-    public var accountContext: (any AccountContextProtocol)? {
-        return CallsCoreHooks.shared.accountContext(account.id)
-    }
+    public var accountContext: (any AccountContextProtocol)? { CallsCoreHooks.shared.accountContext(account.id) }
     
-    private var alertWindow: PlatformWindow? {
-        return self.window ?? CallsCoreHooks.shared.activeWindow()
-    }
-    
-    
+    private var alertWindow: PlatformWindow? { self.window ?? CallsCoreHooks.shared.activeWindow() }
+
     private weak var conferenceCallImpl: PresentationGroupCall?
-    public var conferenceCall: PresentationGroupCall? {
-        return self.conferenceCallImpl
-    }
+    public var conferenceCall: PresentationGroupCall? { self.conferenceCallImpl }
     private var conferenceCallDisposable: Disposable?
     private var upgradedToConferenceCompletions = Bag<(PresentationGroupCall) -> Void>()
 
-    
     private var isAcceptingIncomingConference: Bool = false
     private var waitForConferenceCallReadyDisposable: Disposable?
     public private(set) var conferenceStateValue: PresentationCallConferenceState?
@@ -188,7 +154,6 @@ public class PCallSession {
     private let devicesListDisposable = MetaDisposable()
     
     public init(sharedContext: (any SharedAccountContextProtocol), account: Account, isOutgoing: Bool, incomingConferenceSource: EngineMessage.Id?, incomingParticipants: [EnginePeer], peerId:PeerId, id: CallSessionInternalId, initialState:CallSession?, startWithVideo: Bool, isVideoPossible: Bool, data: PCallSession.InitialData) {
-        
         self.account = account
         self.engine = TelegramEngine(account: account)
         self.sharedContext = sharedContext
@@ -213,8 +178,7 @@ public class PCallSession {
         self.videoIsForceDisabled = !isVideoPossible
         
         self.isVideoAvailable = Platform.current.capturePermissions.status(of: .video) != .denied
-        
-        
+
         self.proxyServer = data.proxyServerSettings
         self.peer = data.peer
         self.devicesContext = CallsCoreHooks.shared.devicesContext(sharedContext)
@@ -238,25 +202,13 @@ public class PCallSession {
             }
         }))
         
-        if let timeout = incomingRingingTimeout(isIncomingConference: !isOutgoing && incomingConferenceSource != nil) {
-            let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
-                self?.incomingRingingTimedOut()
-            }, queue: Queue.mainQueue())
-            self.incomingRingingTimer = timer
-            timer.start()
-        }
-
         if let incomingConferenceSource = incomingConferenceSource {
-            self.sessionStateDisposable.set((self.engine.data.subscribe(
-                TelegramEngine.EngineData.Item.Messages.Message(id: incomingConferenceSource)
-            )
-            |> deliverOnMainQueue).startStrict(next: { [weak self] message in
-                guard let self else {
-                    return
+            self.sessionStateDisposable.set(conferenceInvitationStates(self.engine, incomingConferenceSource).startStrict(next: { [weak self] state in
+                guard let self else { return }
+                if case .terminated(_, .ended(.missed), _) = state {
+                    guard self.isStillRinging else { return }
+                    self.drop(.missed)
                 }
-
-                let status = ConferenceInvitationStatus(media: message?.media ?? [])
-                let state: CallSessionState = status == .ended ? .terminated(id: nil, reason: .ended(.hungUp), options: []) : .ringing
                 self.updateConferenceInvitation(state)
             }))
         } else {
@@ -287,17 +239,7 @@ public class PCallSession {
         return false
     }
 
-    private func incomingRingingTimedOut() {
-        incomingRingingTimer = nil
-        guard !isAcceptingIncomingConference, isStillRinging else { return }
-        sessionStateDisposable.dispose()
-        drop(.missed)
-        updateConferenceInvitation(.terminated(id: nil, reason: .ended(.missed), options: []))
-    }
-
     private func acceptAfterAccess() {
-        incomingRingingTimer?.invalidate()
-        incomingRingingTimer = nil
         if self.incomingConferenceSource != nil {
             self.conferenceStateValue = .preparing
             self.isAcceptingIncomingConference = true
@@ -335,11 +277,8 @@ public class PCallSession {
                 self?.drop(.hangUp)
             }
         }))
-        
     }
-    
-    
-    
+
     private var isOutgoingVideoPaused: Bool = false
     private var isMuted: Bool = false
     
@@ -393,8 +332,7 @@ public class PCallSession {
         self.sessionState = sessionState
         self.callContextState = callContextState
         self.reception = reception
-        
-        
+
         let step = CallStep(from: previous?.state, to: sessionState.state, engine: callContextState?.state, reception: reception,
                             startedAt: self.activeTimestamp ?? CFAbsoluteTimeGetCurrent(), hangUpRequested: self.hangUpRequested)
         switch step.state {
@@ -451,15 +389,12 @@ public class PCallSession {
             }
         }
 
-        
         if let conferenceCallData {
             if self.conferenceCallDisposable == nil {
                 let conferenceCallSignal = self.engine.calls.getCurrentGroupCall(reference: conferenceCallData)
                 self.conferenceCallDisposable = (conferenceCallSignal
                 |> deliverOnMainQueue).startStrict(next: { [weak self] groupCall in
-                    guard let self else {
-                        return
-                    }
+                    guard let self else { return }
                     let keyPair: TelegramKeyPair? = makeCallKeyPair()
                     guard let keyPair, let groupCall, let accountContext = self.accountContext else {
                         self.updateConferenceInvitation(.terminated(id: nil, reason: .ended(.switchedToConference(slug: "")), options: []), type: .audio)
@@ -470,7 +405,7 @@ public class PCallSession {
                     
                     if self.videoCapturer != nil {
                         if let screenCaptureSource {
-                            initialOutput.screencast = screenCaptureSource.deviceIdKey()
+                            initialOutput.screencast = screenCaptureSource
                         } else {
                             initialOutput.video = self.devices.camera.first(where: { self.devicesContext.currentCameraId == $0.uniqueID })?.uniqueID
                         }
@@ -506,10 +441,7 @@ public class PCallSession {
                     for peerId in self.pendingInviteToConferencePeerIds {
                         let _ = conferenceCall.invitePeer(peerId)
                     }
-                    
-                    
-                    
-                    
+
                     self.conferenceStateValue = .preparing
                     
                     self.waitForConferenceCallReadyDisposable?.dispose()
@@ -520,9 +452,7 @@ public class PCallSession {
                     |> map { _, _ in () }
                     |> take(1)
                     |> timeout(10.0, queue: .mainQueue(), alternate: .single(Void()))).start(next: { [weak self] _ in
-                        guard let self else {
-                            return
-                        }
+                        guard let self else { return }
                         
                         self.ongoingContextStateDisposable?.dispose()
                         
@@ -534,24 +464,17 @@ public class PCallSession {
                             f(conferenceCall)
                         }
                         
-                        guard let window else {
-                            return
-                        }
+                        guard let window else { return }
                         
                         AppActions.perform(.callsCorePresentUpgradedConferenceCall, accountContext, (self.sharedContext, conferenceCall, window))
-                        
                     })
                 }, error: { [weak self] _ in
-                    guard let self else {
-                        return
-                    }
+                    guard let self else { return }
                     self.updateConferenceInvitation(.terminated(id: nil, reason: .error(.generic), options: []), type: .audio)
                 })
             }
         }
 
-        
-        
         switch step.engine {
         case .keep:
             break
@@ -598,7 +521,6 @@ public class PCallSession {
                         self.reception = reception
                     }
                 })
-                
             }
         case .stop:
             var id: CallId?
@@ -621,7 +543,6 @@ public class PCallSession {
             self.presentationState = presentationState
             self.updateTone(presentationState, callContextState: callContextState, previous: previous)
         }
-        
     }
     
     private func updateTone(_ state: CallState, callContextState: OngoingCallContextState?, previous: CallSession?) {
@@ -634,7 +555,6 @@ public class PCallSession {
     }
 
     deinit {
-        incomingRingingTimer?.invalidate()
         drop(.disconnect)
         sessionStateDisposable.dispose()
         ongoingContextStateDisposable?.dispose()
@@ -643,8 +563,7 @@ public class PCallSession {
         devicesListDisposable.dispose()
         conferenceCallDisposable?.dispose()
     }
-    
-    
+
     public func requestVideo() {
         if isVideoAvailable {
             let requestVideo: Bool = self.videoCapturer == nil
@@ -667,10 +586,7 @@ public class PCallSession {
         }
     }
     
-    public func enableScreenCapture(_ source: VideoSourceMac) {
-        
-        let id = source.deviceIdKey()
-        
+    public func enableScreenCapture(_ id: String) {
         let requestVideo: Bool = self.videoCapturer == nil
         if self.videoCapturer == nil {
             let videoCapturer = CallCamera(id)
@@ -680,7 +596,7 @@ public class PCallSession {
         
         self.isOutgoingVideoPaused = true
         self.isScreenCapture = true
-        self.screenCaptureSource = source
+        self.screenCaptureSource = id
         
         if let videoCapturer = self.videoCapturer, requestVideo {
             self.ongoingContext?.requestVideo(videoCapturer)
@@ -788,12 +704,9 @@ public class PCallSession {
         
         return ActionDisposable { [weak self] in
             Queue.mainQueue().async {
-                guard let self else {
-                    return
-                }
+                guard let self else { return }
                 self.upgradedToConferenceCompletions.remove(index)
             }
         }
     }
-    
 }

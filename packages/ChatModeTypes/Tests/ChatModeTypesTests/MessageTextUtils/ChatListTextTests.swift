@@ -1,4 +1,5 @@
 import Foundation
+import Postbox
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -34,6 +35,33 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(preview.marks.map(\.location), [0])
         preview.replace([(NSRange(location: 0, length: 2), "ab")], keeping: { _ in false })
         XCTAssertTrue(preview.marks.isEmpty)
+    }
+
+    func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
+        let option = Data([1])
+        let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch 😀?", textEntities: emoji(6, 1),
+                                     options: [TelegramMediaPollOption(text: "🍎 Apple", entities: emoji(0, 2), opaqueIdentifier: option, date: nil, addedBy: nil)],
+                                     correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
+                                     isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        let todo = TelegramMediaTodo(flags: [], text: "Shop 😀", textEntities: emoji(5, 3), items: [.init(text: "a 🍎", entities: emoji(2, 4), id: 1), .init(text: "🍎 b", entities: emoji(0, 5), id: 2)],
+                                     completions: [.init(id: 1, date: 1, completedBy: peerId)])
+        func check(_ media: Media, _ subject: EngineMessageReplyInnerSubject?, folder: Bool = false, _ text: String, _ id: Int64, _ original: String, line: UInt = #line) {
+            let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: [media], peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let preview = chatListPreviewText(accountPeerId: peerId, for: message, folder: folder, isReplied: !folder, innerSubject: subject)
+            XCTAssertEqual(preview.text, text, line: line)
+            let marks = preview.marks.filter { if case .emoji = $0.style { return true } else { return false } }
+            XCTAssertEqual(marks, [.init(location: (text as NSString).range(of: ChatListPreviewText.clown).location, length: 2, style: .emoji(fileId: id, text: original, file: nil))], line: line)
+        }
+        check(poll, nil, "📊 Lunch 🤡?", 1, "😀")
+        check(poll, .pollOption(option), "📊 🤡 Apple", 2, "🍎")
+        check(todo, nil, "☑️ Shop 🤡", 3, "😀")
+        check(todo, .todoItem(1), "✅ a 🤡", 4, "🍎")
+        check(todo, .todoItem(2), "☑️ 🤡 b", 5, "🍎")
+        check(poll, nil, folder: true, "Ada\r📊 Lunch 🤡?", 1, "😀")
+        check(todo, nil, folder: true, "Ada\r☑️ Shop 🤡", 3, "😀")
     }
 
     func testManyEmojiKeepTheirTextStyleAndOrder() {

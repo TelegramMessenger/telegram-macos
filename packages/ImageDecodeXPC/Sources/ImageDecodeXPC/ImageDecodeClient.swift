@@ -354,12 +354,16 @@ public final class ImageDecodeClient {
         set { instanceLog = newValue }
     }
 
-    public init(cachesResults: Bool = true, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.imageDecode) }) {
+    public convenience init(cachesResults: Bool = true, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.imageDecode) }) {
+        self.init(cachesResults: cachesResults, cacheClock: { ProcessInfo.processInfo.systemUptime }, service: service)
+    }
+
+    init(cachesResults: Bool, cacheClock: @escaping () -> TimeInterval, service: @escaping () -> IsolatedService) {
         self.service = service
         self.cachesResults = cachesResults
         let identityIndex = IdentityIndex()
         self.identityIndex = identityIndex
-        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, onRemove: { identityIndex.remove($0) })
+        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, clock: cacheClock, onRemove: { identityIndex.remove($0) })
         admission.onRelease = { [weak self] in
             self?.queue.async { [weak self] in self?.admitWaiters() }
         }
@@ -680,7 +684,7 @@ public final class ImageDecodeClient {
             payloadKey = cached.payloadKey
             guard !session.contains(key: cached.payloadKey) else { return .terminalFailure }
             if ImageDecodeRedraw.isActive {
-                ImageDecodeRedraw.record(self, data: data, options: options, image: cached.result.image)
+                ImageDecodeRedraw.record(self, data: data, options: options, image: cached.result.raster)
             }
             return .success(cached.result)
         }
@@ -713,7 +717,7 @@ public final class ImageDecodeClient {
         let outcome = result
         lock.unlock()
         if case let .success(decoded) = outcome, ImageDecodeRedraw.isActive {
-            ImageDecodeRedraw.record(self, data: data, options: options, image: decoded.image)
+            ImageDecodeRedraw.record(self, data: data, options: options, image: decoded.raster)
         }
         return outcome
     }
@@ -721,7 +725,7 @@ public final class ImageDecodeClient {
     func releaseDrawn(_ drawn: ImageDecodeRedraw.Drawn) -> Bool {
         guard cachesResults else { return false }
         let image = drawn.image
-        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: OptionsKey(drawn.options), identity: drawn.options.sourceIdentity)) { $0.result.image === image }
+        return cache.removeValue(forKey: CacheKey(data: drawn.data, options: OptionsKey(drawn.options), identity: drawn.options.sourceIdentity)) { $0.result.raster?.storage === image }
     }
 
     private func schedulePump() {
@@ -816,7 +820,7 @@ public final class ImageDecodeClient {
         let poisoned = session.contains(key: request.key)
         let result = poisoned ? nil : result
         if cachesResults, let result = result, let sentOptionsKey = request.sentOptionsKey {
-            let cost = request.data.count + (result.image.map { $0.bytesPerRow * $0.height } ?? 0) + request.options.svgSlots.reduce(0) { $0 + $1.pixels.count } + (request.options.displayColorSpace?.profile.count ?? 0)
+            let cost = request.data.count + ((result.raster?.storage as? PlatformPixelBuffer)?.bytes.count ?? 0) + request.options.svgSlots.reduce(0) { $0 + $1.pixels.count } + (request.options.displayColorSpace?.profile.count ?? 0)
             if cost <= 32 * 1024 * 1024 {
                 let cacheKey = CacheKey(data: request.data, options: sentOptionsKey, identity: request.options.sourceIdentity)
                 let indexed = request.options.sourceIdentity == nil && request.data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && request.options.svgSlots.isEmpty

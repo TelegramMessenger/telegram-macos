@@ -51,6 +51,10 @@ public extension PlatformImageStorage {
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? { nil }
 }
 
+public protocol PlatformImageSource: AnyObject {
+    var platformImage: PlatformImage { get }
+}
+
 public struct PlatformImage: Equatable {
     public let width: Int
     public let height: Int
@@ -62,16 +66,26 @@ public struct PlatformImage: Equatable {
     }
 
     init?(memory source: AnyObject) {
-        guard let storage = source as? MemoryImage else { return nil }
-        self = storage.image
+        if let buffer = source as? PlatformPixelBuffer {
+            self = buffer.image
+        } else if let source = source as? PlatformImageSource {
+            self = source.platformImage
+        } else {
+            return nil
+        }
     }
 
-    public static let empty = MemoryImage(PlatformPixels(premultipliedRGBA: Data(count: 4)), width: 1, height: 1, scale: 1).image
+    public static let empty = PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data(count: 4)))!
 
     public init?(width: Int, height: Int, scale: CGFloat = 1, pixels: PlatformPixels) {
-        let row = width.multipliedReportingOverflow(by: 4), size = row.partialValue.multipliedReportingOverflow(by: height)
-        guard width > 0, height > 0, scale > 0, !row.overflow, !size.overflow, pixels.premultipliedRGBA.count == size.partialValue else { return nil }
-        self.init(width: width, height: height, scale: scale, storage: MemoryImage(pixels, width: width, height: height, scale: scale))
+        let layout = PlatformPixelLayout(width: width, height: height, bytesPerRow: width.multipliedReportingOverflow(by: 4).partialValue, format: .rgba8, colorSpace: pixels.colorSpace)
+        guard layout.byteCount == pixels.premultipliedRGBA.count else { return nil }
+        self.init(data: pixels.premultipliedRGBA, layout: layout, scale: scale)
+    }
+
+    public init?(data: Data, layout: PlatformPixelLayout, scale: CGFloat = 1) {
+        guard scale > 0, let buffer = PlatformPixelBuffer(data: data, layout: layout, scale: scale) else { return nil }
+        self = buffer.image
     }
 
     public static func == (lhs: PlatformImage, rhs: PlatformImage) -> Bool {
@@ -93,46 +107,4 @@ public struct PlatformImage: Equatable {
         pixels(width: width, height: height).flatMap { PlatformImage(width: width, height: height, pixels: $0) }
     }
     public var size: CGSize { CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale) }
-}
-
-private final class MemoryImage: PlatformImageStorage {
-    private let width, height: Int
-    private let scale: CGFloat
-    private let value: PlatformPixels
-
-    init(_ value: PlatformPixels, width: Int, height: Int, scale: CGFloat) {
-        (self.value, self.width, self.height, self.scale) = (value, width, height, scale)
-    }
-
-    var image: PlatformImage { PlatformImage(width: width, height: height, scale: scale, storage: self) }
-    func pixels() -> PlatformPixels? { value }
-
-    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
-        let source = value.premultipliedRGBA
-        guard opacity.isFinite, source.count <= PlatformPixels.byteLimit else { return nil }
-        let alpha = Int((Float(min(1, max(0, opacity))) * 255).rounded())
-        if alpha == 0 && !asMask { return image }
-        func product(_ x: Int, _ y: Int) -> Int { (x * y + 127) / 255 }
-        var result = Data(capacity: source.count)
-        let batchSize = 16_384 * 4
-        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
-            let length = min(batchSize, source.endIndex - start)
-            var bytes = Array(source[start ..< start + length])
-            for i in stride(from: 0, to: length, by: 4) {
-                let coverage = Int(bytes[i + 3])
-                if asMask {
-                    let fill = alpha == 255 ? coverage * coverage / 255 : product(coverage, product(coverage, alpha))
-                    bytes[i] = 0
-                    bytes[i + 1] = 0
-                    bytes[i + 2] = 0
-                    bytes[i + 3] = UInt8(255 - coverage + fill)
-                } else {
-                    for c in i ..< i + 3 { bytes[c] = UInt8(product(Int(bytes[c]), 255 - alpha)) }
-                    bytes[i + 3] = UInt8(alpha + product(coverage, 255 - alpha))
-                }
-            }
-            result.append(contentsOf: bytes)
-        }
-        return PlatformImage(width: width, height: height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: result, colorSpace: value.colorSpace))
-    }
 }

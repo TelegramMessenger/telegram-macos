@@ -1,3 +1,5 @@
+import PlatformServices
+import MacPixels
 import XCTest
 import AppKit
 import CoreVideo
@@ -29,10 +31,10 @@ final class DocumentVisionSurfaceTests: XCTestCase {
             source.fill(CGRect(x: 0, y: y, width: width / 2, height: 1))
         }
         let image = try XCTUnwrap(source.makeImage())
-        let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(image), space: .deviceRGB))
         let staged = try bitmap(surface)
-        let canonical = try XCTUnwrap(DocumentDigest.pixels(image, prefix: "vision:71:197"))
-        XCTAssertEqual(DocumentDigest.pixels(try XCTUnwrap(staged.makeImage()), prefix: "vision:71:197"), canonical)
+        let canonical = try XCTUnwrap(DocumentDigest.pixels(PlatformImage(image), prefix: "vision:71:197"))
+        XCTAssertEqual(DocumentDigest.pixels(PlatformImage(try XCTUnwrap(staged.makeImage())), prefix: "vision:71:197"), canonical)
         let bytes = try XCTUnwrap(staged.makeImage()?.dataProvider?.data) as Data
         for y in 0 ..< height {
             for x in width * 4 ..< staged.bytesPerRow { XCTAssertEqual(bytes[y * staged.bytesPerRow + x], 0) }
@@ -43,7 +45,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
     @available(macOS 10.15, *)
     func testVisionWrapsTheIOSurfaceWithoutCopyingPixels() throws {
         guard let surface = DocumentLimits.makeSurface(width: 256, height: 128, bgra: true) else { throw XCTSkip("IOSurface is unavailable") }
-        let image = try XCTUnwrap(DocumentSurfaceImage.make(surface))
+        let image = try XCTUnwrap(DocumentSurfaceImage.make(surface)?.cgImage)
         XCTAssertEqual(image.width, surface.width)
         XCTAssertEqual(image.height, surface.height)
         XCTAssertEqual(image.bytesPerRow, surface.bytesPerRow)

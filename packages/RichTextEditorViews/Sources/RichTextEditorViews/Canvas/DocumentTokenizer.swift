@@ -2,8 +2,8 @@ import Foundation
 
 @available(macOS 12, *)
 final class DocumentTokenizer {
-    private unowned let canvas: DocumentCanvasSession
-    init(canvas: DocumentCanvasSession) { self.canvas = canvas }
+    private unowned let canvas: DocumentEditor
+    init(canvas: DocumentEditor) { self.canvas = canvas }
 
     func wordBoundary(fromGlobal pos0: Int, forward fwd: Bool) -> Int {
         wordBoundary(from: canvas.clampGlobal(pos0), forward: fwd)
@@ -25,14 +25,6 @@ final class DocumentTokenizer {
         enclosingRegion(at: canvas.clampGlobal(pos))
     }
 
-    private func wordRanges(_ s: NSString) -> [NSRange] {
-        var ranges: [NSRange] = []
-        s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [.byWords, .substringNotRequired]) { _, r, _, _ in
-            ranges.append(r)
-        }
-        return ranges
-    }
-
     private func wordBoundary(from pos: Int, forward fwd: Bool) -> Int {
         guard let (r, local) = canvas.leafRegion(containingGlobal: pos) else {
             if canvas.isGapPosition(pos) {
@@ -41,7 +33,7 @@ final class DocumentTokenizer {
             return canvas.snapToRenderable(pos, forward: fwd)
         }
         let s = r.layout.attributedString.string as NSString
-        let ranges = wordRanges(s)
+        let ranges = wordRanges(in: s)
         if fwd {
             if let end = ranges.map({ $0.location + $0.length }).filter({ $0 > local }).min() {
                 return r.globalStart + end
@@ -63,14 +55,8 @@ final class DocumentTokenizer {
     private func enclosingWord(at pos: Int) -> (Int, Int)? {
         guard let (r, local) = canvas.leafRegion(containingGlobal: pos) else { return nil }
         let s = r.layout.attributedString.string as NSString
-        var result: (Int, Int)?
-        s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [.byWords, .substringNotRequired]) { _, range, _, stop in
-            if local >= range.location && local <= range.location + range.length {
-                result = (r.globalStart + range.location, r.globalStart + range.location + range.length)
-                stop.pointee = true
-            }
-        }
-        return result
+        return wordRanges(in: s).first { local >= $0.location && local <= $0.location + $0.length }
+            .map { (r.globalStart + $0.location, r.globalStart + $0.location + $0.length) }
     }
 
     private func enclosingRegion(at pos: Int) -> (Int, Int)? {

@@ -23,7 +23,7 @@ int main() {
     expect("leaving while joining", earlyExits());
     expect("broadcast with the custom engine", listener(false));
     expect("broadcast with the reference engine", listener(true));
-    expect("broken broadcast parts", badParts());
+    expect("broken broadcasts", badBroadcasts());
     if (failures == 0) {
         std::cout << "group calls, conference calls and broadcasts work through libcall_engine.so" << std::endl;
     }

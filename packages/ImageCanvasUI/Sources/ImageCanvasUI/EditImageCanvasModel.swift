@@ -1,127 +1,42 @@
-import LoomCore; import Colors; import CanvasMetrics
+import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
 import Foundation
 import TelegramCore
 import TelegramTheme
 
-public struct EditImageCanvasColor: Hashable, Codable {
-    public var red: CGFloat
-    public var green: CGFloat
-    public var blue: CGFloat
-    public var alpha: CGFloat
+public typealias EditImageCanvasColor = CanvasColor
 
-    public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1.0) {
-        self.red = red
-        self.green = green
-        self.blue = blue
-        self.alpha = alpha
-    }
-
-    public init(rgb: UInt32, alpha: CGFloat = 1.0) {
-        self.init(red: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: alpha)
-    }
-
-    public init(_ color: PlatformColor) {
+extension CanvasColor {
+    init(_ color: PlatformColor) {
         let converted = color.sRGB
         self.init(red: converted.redComponent, green: converted.greenComponent, blue: converted.blueComponent, alpha: converted.alphaComponent)
     }
 
-    public var platformColor: PlatformColor {
-        return PlatformColor(red: red, green: green, blue: blue, alpha: alpha)
-    }
-
-    public var cgColor: LoomColor {
-        return platformColor.cgColor
-    }
-
-    public var lightness: CGFloat {
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    }
-
-    public var rgb: UInt32 {
-        let r = UInt32(max(0, min(255, (red * 255.0).rounded())))
-        let g = UInt32(max(0, min(255, (green * 255.0).rounded())))
-        let b = UInt32(max(0, min(255, (blue * 255.0).rounded())))
-        return (r << 16) | (g << 8) | b
-    }
-
-    public var hexString: String {
-        return String(format: "%06X", rgb)
-    }
-
-    public func withAlpha(_ alpha: CGFloat) -> EditImageCanvasColor {
-        return EditImageCanvasColor(red: red, green: green, blue: blue, alpha: alpha)
-    }
-
-    public func mixed(with other: EditImageCanvasColor, fraction: CGFloat) -> EditImageCanvasColor {
-        let f = max(0, min(1, fraction))
-        return EditImageCanvasColor(red: red + (other.red - red) * f, green: green + (other.green - green) * f, blue: blue + (other.blue - blue) * f, alpha: alpha + (other.alpha - alpha) * f)
-    }
-
-    public static let white = EditImageCanvasColor(rgb: 0xffffff)
-    public static let black = EditImageCanvasColor(rgb: 0x000000)
+    var platformColor: PlatformColor { PlatformColor(red: red, green: green, blue: blue, alpha: alpha) }
+    var cgColor: LoomColor { platformColor.cgColor }
 }
 
-enum EditImageCanvasTool: Int, CaseIterable {
-    case pen
-    case arrow
-    case marker
-    case neon
-    case blur
-    case eraser
-
+extension CanvasTool {
     private static let actions: [EditImageDrawTouch.Action] = [.draw, .drawArrow, .marker, .neon, .blur, .clear]
-
     var action: EditImageDrawTouch.Action { Self.actions[rawValue] }
-    var hasColor: Bool { self != .blur && self != .eraser }
-    var filterDistance: CGFloat { self == .marker || self == .neon ? 3 : 2 }
 }
 
-struct EditImageCanvasToolState: Equatable {
-    var color: EditImageCanvasColor
-    var size: CGFloat
-}
-
-enum EditImageCanvasToolSettings {
+extension CanvasToolSettings {
     private static let toolsKey = "editImageCanvasTools"
     private static let selectedKey = "editImageCanvasSelectedTool"
 
-    static func defaults() -> [EditImageCanvasTool: EditImageCanvasToolState] {
-        return [
-            .pen: EditImageCanvasToolState(color: EditImageCanvasColor(rgb: 0xFF453A), size: 0.23),
-            .arrow: EditImageCanvasToolState(color: EditImageCanvasColor(rgb: 0xFF8A00), size: 0.23),
-            .marker: EditImageCanvasToolState(color: EditImageCanvasColor(rgb: 0xFFD60A), size: 0.75),
-            .neon: EditImageCanvasToolState(color: EditImageCanvasColor(rgb: 0x34C759), size: 0.4),
-            .blur: EditImageCanvasToolState(color: .white, size: 0.5),
-            .eraser: EditImageCanvasToolState(color: .white, size: 0.5)
-        ]
+    static func load() -> CanvasToolSettings {
+        let defaults = UserDefaults.standard
+        return CanvasToolSettings(savedStates: defaults.dictionary(forKey: toolsKey) ?? [:], savedTool: defaults.integer(forKey: selectedKey))
     }
 
-    static func load() -> (tools: [EditImageCanvasTool: EditImageCanvasToolState], selected: EditImageCanvasTool) {
-        var result = defaults()
-        if let stored = UserDefaults.standard.dictionary(forKey: toolsKey) {
-            for tool in EditImageCanvasTool.allCases {
-                if let values = stored["\(tool.rawValue)"] as? [Double], values.count == 5 {
-                    let color = EditImageCanvasColor(red: CGFloat(values[0]), green: CGFloat(values[1]), blue: CGFloat(values[2]), alpha: CGFloat(values[3]))
-                    result[tool] = EditImageCanvasToolState(color: color, size: max(0, min(1, CGFloat(values[4]))))
-                }
-            }
-        }
-        let selected = EditImageCanvasTool(rawValue: UserDefaults.standard.integer(forKey: selectedKey)) ?? .pen
-        return (result, selected)
-    }
-
-    static func save(_ tools: [EditImageCanvasTool: EditImageCanvasToolState], selected: EditImageCanvasTool) {
-        var stored: [String: [Double]] = [:]
-        for (tool, state) in tools {
-            stored["\(tool.rawValue)"] = [Double(state.color.red), Double(state.color.green), Double(state.color.blue), Double(state.color.alpha), Double(state.size)]
-        }
-        UserDefaults.standard.set(stored, forKey: toolsKey)
-        UserDefaults.standard.set(selected.rawValue, forKey: selectedKey)
+    func save() {
+        UserDefaults.standard.set(savedStates, forKey: Self.toolsKey)
+        UserDefaults.standard.set(tool.rawValue, forKey: Self.selectedKey)
     }
 }
 
 enum EditImageCanvasMetrics {
-    static func strokeWidth(tool: EditImageCanvasTool, size: CGFloat, canvasSize: CGSize) -> CGFloat {
+    static func strokeWidth(tool: CanvasTool, size: CGFloat, canvasSize: CGSize) -> CGFloat {
         CanvasMetrics.strokeWidth(tool == .marker ? .marker : .pen, normalized: size, width: canvasSize.width, height: canvasSize.height)
     }
 
@@ -134,7 +49,7 @@ enum EditImageCanvasMetrics {
     }
 }
 
-public struct EditImageCanvasEntity: Equatable, Codable {
+public struct EditImageCanvasEntity: CanvasElement, Codable {
     public enum TextStyle: Int, CaseIterable, Codable {
         case regular
         case filled
@@ -343,12 +258,8 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         return false
     }
 
-    var isText: Bool {
-        if case .text = content {
-            return true
-        }
-        return false
-    }
+    var isText: Bool { text != nil }
+    public var typedText: String? { text?.string }
 
     var text: Text? {
         if case let .text(text) = content {
@@ -441,7 +352,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    var color: EditImageCanvasColor? {
+    public var color: EditImageCanvasColor? {
         switch content {
         case let .text(value): return value.color
         case let .location(value): return value.color
@@ -461,7 +372,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         return wrap(payload)
     }
 
-    mutating func setColor(_ color: EditImageCanvasColor) {
+    public mutating func setColor(_ color: EditImageCanvasColor) {
         switch content {
         case let .text(value): content = Self.replacing(value, \.color, with: color, wrap: Content.text)
         case let .location(value): content = Self.replacing(value, \.color, with: color, wrap: Content.location)
@@ -474,7 +385,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    var sizeValue: CGFloat? {
+    public var sizeValue: CGFloat? {
         switch content {
         case let .text(value): return value.fontSize
         case let .shape(value): return value.drawType == .stroke ? value.lineWidth : nil
@@ -484,7 +395,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    mutating func setSizeValue(_ size: CGFloat) {
+    public mutating func setSizeValue(_ size: CGFloat) {
         let size = max(0, min(1, size))
         switch content {
         case let .text(value): content = Self.replacing(value, \.fontSize, with: size, wrap: Content.text)

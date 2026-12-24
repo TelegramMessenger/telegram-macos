@@ -8,23 +8,22 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TgVoipWebrtc
 
 public final class PresentationCallVideoView {
     public let holder: AnyObject
-    public let view: NSView
+    public let view: LoomHost
     public let setVideoContentMode: (VideoGravity) -> Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
-    public let renderToSize: (NSSize, Bool) -> Void
+    public let renderToSize: (CGSize, Bool) -> Void
 
     public init(
         holder: AnyObject,
-        view: NSView,
+        view: LoomHost,
         setVideoContentMode: @escaping (VideoGravity) -> Void,
         setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void,
         setIsPaused: @escaping(Bool)->Void,
-        renderToSize: @escaping(NSSize, Bool) -> Void
+        renderToSize: @escaping(CGSize, Bool) -> Void
     ) {
         self.holder = holder
         self.view = view
@@ -44,6 +43,7 @@ public final class PresentationGroupCall: GroupCallSession {
                 joinAsPeerId: PeerId?, initialInfo: GroupCallInfo?, isStream: Bool, streamPeerId: PeerId?, keyPair: TelegramKeyPair?, conferenceSourceId: CallSessionInternalId?, isConference: Bool, initialOutput: GroupCallInitialOutput, isLiveStream: Bool) {
         accountContext = context
         let devices = CallsCoreHooks.shared.devicesContext(context.sharedContext)
+        let streamPlayer = CallsCoreHooks.shared.streamPlayer
         super.init(platform: GroupCallPlatform(
             engine: context.engine, configuration: { context.appConfiguration }, contexts: AppActions.perform(.callsCoreCachedGroupCallContexts, context),
             devices: { (devices.currentMicroId, devices.currentOutputId) }, deviceChanges: devices.updater() |> map { ($0.input, $0.output) },
@@ -56,7 +56,7 @@ public final class PresentationGroupCall: GroupCallSession {
                 }
             },
             joinFailed: { CallsCoreHooks.shared.notice(context.hostWindow, "groupJoinFailed", [$0], { _ in }) },
-            makePlayer: { GroupCallStreamPlayer(account: context.account, rejoin: $0) }
+            makePlayer: streamPlayer.map { type in { GroupCallStreamPlayer(account: context.account, playerType: type, rejoin: $0) } }
         ), initialCall: initialCall, internalId: internalId, peerId: peerId, isChannel: isChannel, invite: invite, joinAsPeerId: joinAsPeerId, initialInfo: initialInfo, isStream: isStream, streamPeerId: streamPeerId, keyPair: keyPair,
                    conferenceSourceId: conferenceSourceId, isConference: isConference, initialOutput: initialOutput, isLiveStream: isLiveStream)
     }
@@ -88,12 +88,9 @@ public final class PresentationGroupCall: GroupCallSession {
         return source
     }
     
-    public func makeVideoView(endpointId: String, videoMode: GroupCallVideoMode, completion: @escaping (PresentationCallVideoView?) -> Void) {
-        if endpointId == "unified", let streamPlayer = self.streamPlayer as? GroupCallStreamPlayer {
-            completion(streamPlayer.makeVideoView())
-            return
-        }
+    public func makeVideoView(endpointId: String, videoMode: GroupCallVideoMode) -> PresentationCallVideoView? {
+        if endpointId == "unified", let streamPlayer = self.streamPlayer as? GroupCallStreamPlayer { return streamPlayer.makeVideoView() }
         let context = videoMode == .video ? self.genericCallContext : self.screencastCallContext
-        completion(context.flatMap { self.sharedVideoSource(context: $0, endpointId: endpointId, videoMode: videoMode) }.flatMap { LoomNativeSlots.slot("call.video", $0)?.owner as? PresentationCallVideoView })
+        return context.flatMap { self.sharedVideoSource(context: $0, endpointId: endpointId, videoMode: videoMode) }.flatMap { LoomNativeSlots.slot("call.video", $0)?.owner as? PresentationCallVideoView }
     }
 }

@@ -6,6 +6,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
 let mac: TargetDependencyCondition = .when(platforms: [.macOS])
+let others: TargetDependencyCondition = .when(platforms: [.linux, .windows, .android])
 
 let package = Package(
     name: "ImageDecodeXPC",
@@ -18,9 +19,10 @@ let package = Package(
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "Loom", path: "../Loom"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
+        .package(name: "Loom", path: "../Loom"),
+        .package(name: "Strings", path: "../Strings"),
     ],
     targets: [
         .target(name: "ImageDecodeValidation"),
@@ -29,11 +31,14 @@ let package = Package(
             "ImageDecodeValidation",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
-            .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
-            .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
+            .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .target(name: "ImageDecodeXPC", dependencies: [
+            .product(name: "Colors", package: "Strings", condition: others),
+            .product(name: "LoomCore", package: "Loom", condition: others),
+            .product(name: "MacPixels", package: "PlatformMac", condition: mac),
+            .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeTransport",
             .target(name: "ImageDecodeTransportNative", condition: mac),
@@ -58,6 +63,7 @@ let package = Package(
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
             .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "MacPixels", package: "PlatformMac"),
             .product(name: "PlatformRasterMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "Svg", package: "Svg"),
@@ -80,6 +86,7 @@ let package = Package(
             "ImageDecodeNative",
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
+            .product(name: "MacPixels", package: "PlatformMac"),
             .product(name: "libwebp", package: "libwebp"),
         ]),
     ]
@@ -93,10 +100,17 @@ let portableOnly = true
 if portableOnly {
     let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
-    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom")]
-    package.targets = [
-        .target(name: "ImageDecodeValidation"),
-        .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services, .product(name: "LoomCore", package: "Loom")]),
-        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services]),
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
+    let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests"] : []
+    let kept = Set(["ImageDecodeValidation", "ImageDecodeValidationTests"] + libwebp)
+    package.targets = package.targets.filter { kept.contains($0.name) } + [
+        .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
+        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services], exclude: [
+            "ImageDecodeColorSpaceTests.swift", "ImageDecodeDownsamplingTests.swift", "ImageDecodeHostileMessageTests.swift", "ImageDecodeLockdownTests.swift",
+            "ImageDecodeMainRunLoopTests.swift", "ImageDecodePDFResourceTests.swift", "ImageDecodeResourceAttackTests.swift",
+            "ImageDecodeServiceSchedulingTests.swift", "ImageDecodeSourceIdentityTests.swift", "ImageDecodeTests.swift", "LocalImageImportTests.swift",
+            "RemoteImageSourceTests.swift", "ShareAttachmentLoaderTests.swift", "Support.swift", "WebPSessionAvailabilityTests.swift",
+        ]),
     ]
 }

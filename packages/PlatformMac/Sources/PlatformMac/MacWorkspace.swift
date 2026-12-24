@@ -69,6 +69,12 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         workspace.recycle(urls, completionHandler: { moved, error in completion?(moved, error) })
     }
 
+    func trash(_ item: URL) throws -> URL? {
+        var trashed: NSURL?
+        try FileManager.default.trashItem(at: item, resultingItemURL: &trashed)
+        return trashed as URL?
+    }
+
     func markDownloaded(_ file: URL) {
         var file = URL(fileURLWithPath: file.path)
         var properties: [String: Any] = [

@@ -2,15 +2,18 @@ import Foundation
 import AppAnalytics
 import SwiftSignalKit
 import ChatModeTypes
+import TelegramContext
 
 public struct MediaRecorderHooks {
     public let setPendingRecording: (Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void
     public let clearRecordingState: (Any) -> Void
+    public let recordingNotStored: (any AccountContextProtocol) -> Void
 
     public init(setPendingRecording: @escaping (Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void,
-                clearRecordingState: @escaping (Any) -> Void) {
+                clearRecordingState: @escaping (Any) -> Void, recordingNotStored: @escaping (any AccountContextProtocol) -> Void = { _ in }) {
         self.setPendingRecording = setPendingRecording
         self.clearRecordingState = clearRecordingState
+        self.recordingNotStored = recordingNotStored
     }
 
     private static var value: MediaRecorderHooks?

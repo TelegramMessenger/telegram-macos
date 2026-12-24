@@ -124,6 +124,9 @@ fn is_repeat(frame: &[u8]) -> bool {
     frame.first().is_some_and(|first| first >> 3 == 0b10001)
 }
 
+const SYNC_CODE: u64 = 0x49_83_42;
+const RGB: u64 = 7;
+
 fn declared_pixels(frame: &[u8]) -> Option<u64> {
     if is_repeat(frame) {
         return Some(0);
@@ -134,12 +137,18 @@ fn declared_pixels(frame: &[u8]) -> Option<u64> {
     }
     let (is_inter, is_shown, is_resilient) = (bits.read(1)? == 1, bits.read(1)? == 1, bits.read(1)? == 1);
     if !is_inter {
-        bits.read(28)?;
+        if bits.read(24)? != SYNC_CODE || bits.read(3)? == RGB {
+            return None;
+        }
+        bits.read(1)?;
     } else {
         let is_intra_only = !is_shown && bits.read(1)? == 1;
         bits.read(if is_resilient { 0 } else { 2 })?;
         if is_intra_only {
-            bits.read(32)?;
+            if bits.read(24)? != SYNC_CODE {
+                return None;
+            }
+            bits.read(8)?;
         } else {
             bits.read(20)?;
             for _ in 0..3 {
@@ -355,5 +364,27 @@ mod tests {
         let rest = webm.write_frames(333_000, crate::Batch::new(20, bytes)).unwrap();
         assert_eq!(u64::from_le_bytes(rest[16..24].try_into().unwrap()), 20);
         assert_eq!(webm.remaining(0), 30);
+    }
+
+    #[test]
+    fn an_intra_only_frame_made_by_libvpx_declares_its_size() {
+        let mut frame = [0x84, 0xc9, 0x30, 0x68, 0x40, 0x20, 0x2b, 0xe0, 0x23, 0xe8, 0x18, 0x70, 0x48, 0x38];
+        assert_eq!(declared_pixels(&frame), Some(352 * 288));
+        frame[6..8].copy_from_slice(&[0xff, 0xff]);
+        assert_eq!(declared_pixels(&frame), None);
+        frame[6..8].copy_from_slice(&[0x2b, 0xe0]);
+        frame[2] ^= 1;
+        assert_eq!(declared_pixels(&frame), None);
+    }
+
+    #[test]
+    fn a_key_frame_without_the_sync_code_or_with_rgb_is_refused() {
+        let frame = [0x82, 0x49, 0x83, 0x42, 0x00, 0x1f, 0xf0, 0x0f, 0xf0];
+        assert_eq!(declared_pixels(&frame), Some(512 * 256));
+        for (byte, value) in [(1, 0x48), (3, 0x43), (4, 0xe0)] {
+            let mut frame = frame;
+            frame[byte] = value;
+            assert_eq!(declared_pixels(&frame), None);
+        }
     }
 }

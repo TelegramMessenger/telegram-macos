@@ -18,12 +18,14 @@ import LoomCompilerXPC
 import LoomCore
 import LottieRenderCore
 import LottieRenderXPC
+import MacPixels
 import MediaDecodeXPC
 import ModelPreviewCore
 import PlatformMac
 import WidgetEngineXPC
 import WidgetRenderXPC
 import WidgetSandbox
+import PlatformServices
 
 typealias Outcome = Result<Data, IsolatedServiceError>
 
@@ -523,8 +525,8 @@ func media() {
             check(value { stream?.seek(to: CMTime(value: 1, timescale: 1), completion: $0) } == true && stream.flatMap(next)?.end ?? 0 > 1, "\(name): \(file) seeks")
             stream?.close()
         }
-        let picture: Result<CVPixelBuffer, MediaDecodeError>? = value { client.firstFrame(input: MediaBytes(bytes(file)), size: Int64(bytes(file).count), identity: file, maximumSize: CGSize(width: 320, height: 320), completion: $0) }
-        check((try? picture?.get()).map { CVPixelBufferGetWidth($0) } == 128, "\(name): \(file) has a first frame")
+        let picture: Result<MediaDecodeFirstFrame, MediaDecodeError>? = value { client.firstFrame(input: MediaBytes(bytes(file)), size: Int64(bytes(file).count), identity: file, maximumSize: CGSize(width: 320, height: 320), completion: $0) }
+        check((try? picture?.get())?.image.width == 128, "\(name): \(file) has a first frame")
         let timing: Result<MediaDecodeTiming, MediaDecodeError>? = value { client.timing(path: resource(file).path, completion: $0) }
         check((try? timing?.get())?.video?.duration ?? 0 > 2.9, "\(name): \(file) has timing")
         let metadata: Result<MediaDecodeMetadata, MediaDecodeError>? = value { client.metadata(path: resource(file).path, completion: $0) }
@@ -609,11 +611,11 @@ func documents() {
     }
     let shared = DocumentClient.shared, fast = DocumentClient.fast
     let received = answer { _ = shared.renderReceivedPDFPreview(data: pdf(200), completion: $0) } as DocumentPDFPage?
-    check(received?.imageSize == CGSize(width: 200, height: 200), "DocumentService: a received PDF is drawn (\(received?.image.width ?? 0) px)")
+    check(received?.imageSize == CGSize(width: 200, height: 200), "DocumentService: a received PDF is drawn (\(received?.raster.width ?? 0) px)")
     let pages = answer { _ = shared.renderPDFNatural(data: pdf(300, pages: 3), page: 2, completion: $0) } as DocumentPDFPage?
-    check(pages?.pageCount == 3 && pages?.image.width ?? 0 >= 300, "DocumentService: page 3 of 3 is drawn")
+    check(pages?.pageCount == 3 && pages?.raster.width ?? 0 >= 300, "DocumentService: page 3 of 3 is drawn")
     let large = answer { _ = shared.renderPDFNatural(data: pdf(4200), includeText: false, completion: $0) } as DocumentPDFPage?
-    let largeBytes = (large?.image.width ?? 0) * (large?.image.height ?? 0) * 4
+    let largeBytes = (large?.raster.width ?? 0) * (large?.raster.height ?? 0) * 4
     check(largeBytes > 64 << 20, "DocumentService: a page of \(largeBytes >> 20) MB comes back")
     check((answer { _ = shared.renderReceivedPDFPreview(data: Data("%PDF-broken".utf8), completion: $0) } as DocumentPDFPage?) == nil, "DocumentService: a broken PDF is refused")
     let rtf = Data("{\\rtf1\\ansi hello \\b world}".utf8)
@@ -621,7 +623,7 @@ func documents() {
     check((answer { _ = fast.importSanitizedText(data: Data("<p>web <b>page</b></p>".utf8), format: .html, completion: $0) } as DocumentAttributedText?)?.text.contains("web page") == true, "DocumentFastService: HTML is imported")
     let markdown = Data(("**bold** " + String(repeating: "text ", count: 60_000)).utf8)
     check((answer { _ = fast.importInlineMarkdown(data: markdown, completion: $0) } as DocumentInlineMarkdown?)?.text.hasPrefix("bold text") == true, "DocumentFastService: \(markdown.count >> 10) KB of Markdown is formatted")
-    let sign = written("TELEGRAM 2026"), progress = Answers<Double>()
+    let sign = PlatformImage(written("TELEGRAM 2026")), progress = Answers<Double>()
     let started = Date()
     let words = answer(seconds: 110) { _ = shared.recognize(image: sign, mode: .text, progress: progress.add, completion: $0) } as [DocumentRecognition]?
     check(words?.contains { $0.text.contains("2026") } == true, "DocumentRecognitionService: text is recognized \(words?.map(\.text) ?? []) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s, cold")

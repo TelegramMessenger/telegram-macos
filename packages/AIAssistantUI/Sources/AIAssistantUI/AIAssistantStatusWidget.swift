@@ -1,35 +1,17 @@
 import Foundation
 import LocalAgent
 
-enum AIAssistantStatusWidget {
-    enum State: String {
-        case offline
-        case opening
-        case retrying
-        case queued
-        case checking
-        case replaying
-        case answered
-        case superseded
-
-        var card: AIAssistantStatusCard {
-            switch self {
-            case .offline, .opening, .retrying:
-                return .offline
-            case .queued, .checking, .replaying:
-                return .queued
-            case .answered, .superseded:
-                return .settled
-            }
+extension AIAssistantStatusWidget.State {
+    var card: AIAssistantStatusCard {
+        switch stage {
+        case .offline: return .offline
+        case .queued: return .queued
+        case .settled: return .settled
         }
     }
+}
 
-    struct Card {
-        let state: State
-        let after: Int32?
-        var detail: String? = nil
-    }
-
+extension AIAssistantStatusWidget {
     static func isStatus(_ html: String) -> Bool {
         return html == self.html
     }
@@ -39,23 +21,12 @@ enum AIAssistantStatusWidget {
     }
 
     static func queuedDetail(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix(LocalAgentClient.queuedReplyPrefix) else {
-            return nil
-        }
-        let rest = trimmed.dropFirst(LocalAgentClient.queuedReplyPrefix.count)
-        guard rest.hasPrefix(":") else {
-            return nil
-        }
-        let detail = rest.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-        return detail.isEmpty ? nil : detail
+        return queuedDetail(text, prefix: LocalAgentClient.queuedReplyPrefix)
     }
 
     static func card(_ record: AIAssistantRecord) -> Card? {
-        guard let widget = record.widget, isStatus(widget.html), let data = widget.data?.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let state = (object["state"] as? String).flatMap(State.init) else {
-            return nil
-        }
-        return Card(state: state, after: (object["after"] as? NSNumber).map { $0.int32Value }, detail: object["detail"] as? String)
+        guard let widget = record.widget, isStatus(widget.html) else { return nil }
+        return widget.data.flatMap(Card.init(data:))
     }
 
     static func widget(_ state: State, after: Int32?, detail: String? = nil) -> AIAssistantRecord.Widget {
@@ -64,18 +35,7 @@ enum AIAssistantStatusWidget {
 
     static func data(_ state: State, after: Int32?, detail: String? = nil) -> String {
         let text = self.text(state)
-        var object: [String: Any] = ["state": state.rawValue, "title": text.title, "text": text.text, "kicker": text.kicker]
-        if let detail, state.card == .queued {
-            object["detail"] = detail
-            if state == .queued {
-                object["title"] = L.aiAssistant.statusWidgetWaitingForModel
-                object["text"] = detail
-            }
-        }
-        if let after {
-            object["after"] = Int(after)
-        }
-        return AIAssistantWidgetData.sortedJSON(object)
+        return AIAssistantWidgetData.sortedJSON(Card(state: state, after: after, detail: detail).object(title: text.title, kicker: text.kicker, text: text.text, waitingTitle: L.aiAssistant.statusWidgetWaitingForModel))
     }
 
     private static func text(_ state: State) -> (title: String, kicker: String, text: String) {

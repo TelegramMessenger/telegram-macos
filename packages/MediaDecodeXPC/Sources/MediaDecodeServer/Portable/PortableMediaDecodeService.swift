@@ -1,93 +1,97 @@
 import Foundation
 import IsolatedProcess
-import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
 import PlatformServices
 
 public final class PortableMediaDecodeService {
-    private let streams: MediaDecodeStreamBudget
+    private let budget: MediaDecodeStreamBudget
     private let previews = MediaDecodeStreamBudget(maximum: 8)
     private let video = MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
     private let audio = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
-    private var active: [Int64: PortableMediaStream] = [:]
+    private let lock = NSLock()
+    private var streams: [Int64: PortableMediaStream] = [:]
 
     init(maximum: Int = MediaDecodeLimits.maximumStreams, reservedForAudio: Int = MediaDecodeLimits.audioReservedStreams) {
-        streams = MediaDecodeStreamBudget(maximum: maximum, reservedForAudio: reservedForAudio)
+        budget = MediaDecodeStreamBudget(maximum: maximum, reservedForAudio: reservedForAudio)
     }
 
-    deinit {
-        for stream in active.values { stream.close() }
-    }
+    deinit { streams.values.forEach { $0.close() } }
 
     public static func run() -> Never {
-        ProcessIsolatedHelper.run(.portableMediaDecode, work: PortableMediaDecodeService().answer)
+        ProcessIsolatedHelper.run(.mediaDecode, work: PortableMediaDecodeService().answer)
     }
 
-    func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
-        guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodePortableCommand(kind, request.payload) else {
-            return .failure(.malformedInput)
-        }
-        return perform(command, isCancelled: isCancelled).map(\.data)
+    func answer(_ request: IsolatedHelperRequest, isCancelled _: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodePortableCommand(kind, request.payload) else { return .failure(.malformedInput) }
+        let answer = perform(command)
+        return .success(MediaDecodeFrames.message(answer.reply, answer.surface).data)
     }
 
-    private func perform(_ command: MediaDecodePortableCommand, isCancelled: () -> Bool) -> Result<MediaDecodePortableReply, IsolatedFailureCode> {
-        let id: Int64
-        let step: MediaDecodePortableReply
+    private func perform(_ command: MediaDecodePortableCommand) -> MediaDecodeAnswer {
         switch command {
-        case .session(.warmUp): return .success(.init(.done))
-        case let .session(.close(stream)):
-            close(stream)
-            return .success(.init(.done))
-        case let .session(.open(stream, size, sound, _, ignoreEditList)):
-            id = stream
-            guard active[id] == nil else { return .success(.init(.rejected)) }
-            guard streams.reserve(audio: sound) else { return .success(.init(.busy)) }
-            let item = PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video)
-            active[id] = item
-            step = item.open(ignoreEditList: ignoreEditList)
-        case let .session(.firstFrame(stream, size, _, _)), let .probe(stream, size, _):
-            id = stream
-            guard active[id] == nil else { return .success(.init(.rejected)) }
-            guard previews.reserve() else { return .success(.init(.busy)) }
-            let kind: PortableMediaStream.Kind
-            if case let .session(.firstFrame(_, _, width, height)) = command {
-                kind = .picture(Int(width), Int(height))
-            } else {
-                kind = .probe(timing: command.kind == .timing)
+        case .session(.warmUp): return MediaDecodeAnswer(.done)
+        case let .session(.open(id, size, sound, _, ignoreEditList)):
+            return start(id, PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video), ignoreEditList: ignoreEditList)
+        case let .session(.firstFrame(id, size, width, height)):
+            return start(id, PortableMediaStream(size: size, kind: .picture(Int(width), Int(height)), budget: video))
+        case let .probe(id, size, timing, fragment): return start(id, PortableMediaStream(size: size, kind: .probe(timing: timing, fragment: fragment), budget: video))
+        case let .session(.read(id, released)):
+            return with(id) {
+                $0.release(released)
+                return $0.read()
             }
-            let item = PortableMediaStream(size: size, kind: kind, budget: video)
-            active[id] = item
-            step = item.open(ignoreEditList: false)
-        case let .session(.supply(stream, offset, bytes)):
-            id = stream
-            guard let item = active[id] else { return .success(.init(.unknownStream)) }
-            step = item.supply(offset: offset, bytes: bytes)
-        case let .session(.read(stream, frames)), let .session(.seek(stream, _, _, frames)), let .session(.release(stream, frames)):
-            id = stream
-            guard let item = active[id], item.release(frames) else { return .failure(.malformedInput) }
-            switch command {
-            case .session(.release): return .success(.init(.done))
-            case let .session(.seek(_, value, timescale, _)): step = item.seek(value, timescale: timescale)
-            default: step = item.read()
+        case let .session(.supply(id, offset, bytes)): return with(id) { settle(id, $0, $0.supply(offset: offset, bytes: bytes)) }
+        case let .session(.seek(id, value, timescale, released)):
+            return with(id) {
+                $0.release(released)
+                return $0.seek(value, timescale: timescale)
             }
-        case .session(.timing), .session(.metadata): return .failure(.unsupportedInput)
-        }
-        if isCancelled() {
+        case let .session(.release(id, frames)):
+            lock.withLock { streams[id] }?.release(frames)
+            return MediaDecodeAnswer(.done)
+        case let .session(.close(id)):
             close(id)
-            return .failure(.cancelled)
+            return MediaDecodeAnswer(.done)
+        case .session(.timing), .session(.metadata): return MediaDecodeAnswer(.rejected)
         }
-        if step.reply.need == nil && (active[id]?.isOpen != true || step.reply.status == .rejected) { close(id) }
-        return .success(step)
+    }
+
+    private func start(_ id: Int64, _ stream: PortableMediaStream, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
+        guard admit(stream.kind) else { return MediaDecodeAnswer(.busy) }
+        let isNew = lock.withLock { () -> Bool in
+            guard streams[id] == nil else { return false }
+            streams[id] = stream
+            return true
+        }
+        guard isNew else {
+            releaseAdmission(of: stream.kind)
+            return MediaDecodeAnswer(.rejected)
+        }
+        return settle(id, stream, stream.open(ignoreEditList: ignoreEditList))
+    }
+
+    private func admit(_ kind: PortableMediaStream.Kind) -> Bool {
+        if case let .playback(audio) = kind { return budget.reserve(audio: audio) }
+        return previews.reserve()
+    }
+
+    private func releaseAdmission(of kind: PortableMediaStream.Kind) {
+        if case let .playback(audio) = kind { budget.release(audio: audio) } else { previews.release() }
+    }
+
+    private func with(_ id: Int64, _ body: (PortableMediaStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer {
+        lock.withLock { streams[id] }.map(body) ?? MediaDecodeAnswer(.unknownStream)
+    }
+
+    private func settle(_ id: Int64, _ stream: PortableMediaStream, _ answer: MediaDecodeAnswer) -> MediaDecodeAnswer {
+        if answer.reply.need == nil, !stream.isOpen { close(id) }
+        return answer
     }
 
     private func close(_ id: Int64) {
-        guard let item = active.removeValue(forKey: id) else { return }
-        item.close()
-        if case let .playback(sound) = item.kind { streams.release(audio: sound) } else { previews.release() }
+        guard let stream = lock.withLock({ streams.removeValue(forKey: id) }) else { return }
+        stream.close()
+        releaseAdmission(of: stream.kind)
     }
-}
-
-extension MediaDecodePortableReply {
-    init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
 }

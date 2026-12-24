@@ -61,7 +61,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerPr
         visibilityChanged()
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         isCovered = element.style.value > 0
     }
 
@@ -126,7 +126,6 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerPr
         }
         guard videoLayer.video === output else { return }
         updateBlurVisibility()
-        notifyFirstFrameIfReady()
         renderIfVisible()
         if !wantsFrames { subscription.stop() }
     }

@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/StarsUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "StarsRulesTests"
+               BuildableName = "StarsRulesTests"
+               BlueprintName = "StarsRulesTests"
+               ReferencedContainer = "container:packages/StarsUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -47,8 +47,44 @@ final class CryptoVectorTests: XCTestCase {
         )
     }
 
-    func testArgon2idRejectsShortSalt() {
-        XCTAssertThrowsError(try argon2id(password: Data("password".utf8), salt: Data("short".utf8), parameters: HiddenSpaceKDFParameters(memoryKiB: 64, iterations: 1, lanes: 1)))
+    func testArgon2idMatchesTheReferenceCodeForOtherShapesOfInput() throws {
+        func bytes(_ count: Int, from first: Int) -> [UInt8] { (0 ..< count).map { UInt8(truncatingIfNeeded: first + $0 * 7) } }
+        let recorded: [(memoryKiB: UInt32, iterations: UInt32, lanes: UInt32, password: Int, salt: Int, secret: Int, data: Int, length: Int, ends: String)] = [
+            (8, 1, 1, 0, 8, 0, 0, 4, "0bd45f48 0bd45f48"),
+            (8, 2, 1, 7, 9, 1, 0, 63, "d7547344952ebfb6 d970440dab3badbc"),
+            (37, 3, 3, 129, 128, 0, 5, 64, "7dfaaed1145d9e0e 1e1376896c71fb7c"),
+            (47, 2, 1, 128, 60, 32, 129, 65, "fe6c514ab10fd3a0 b29095f62ee0b6b9"),
+            (600, 1, 1, 300, 16, 0, 0, 96, "dc62f3be7c7d9b49 f44507ca49386e46"),
+            (2100, 2, 4, 1, 256, 64, 33, 97, "75c20bf89226c647 ddaa2fb205580655"),
+            (1024, 4, 2, 13, 32, 0, 0, 1024, "a48b6226b581f81b a211019d78918165"),
+        ]
+        for input in recorded {
+            let output = try HiddenSpaceKDF.argon2id(password: bytes(input.password, from: 1), salt: bytes(input.salt, from: 2), secret: bytes(input.secret, from: 3),
+                                                     associatedData: bytes(input.data, from: 4),
+                                                     parameters: HiddenSpaceKDFParameters(memoryKiB: input.memoryKiB, iterations: input.iterations, lanes: input.lanes), length: input.length)
+            XCTAssertEqual(output.count, input.length)
+            XCTAssertEqual(output.copyData().prefix(8) + output.copyData().suffix(8), hexData(input.ends), "\(input)")
+        }
+    }
+
+    func testArgon2idRefusesInputOutsideTheStandard() {
+        func isAccepted(memoryKiB: UInt32 = 16, iterations: UInt32 = 1, lanes: UInt32 = 2, salt: Int = 8, length: Int = 4) throws -> Bool {
+            do {
+                let parameters = HiddenSpaceKDFParameters(memoryKiB: memoryKiB, iterations: iterations, lanes: lanes)
+                return try HiddenSpaceKDF.argon2id(password: [], salt: [UInt8](repeating: 1, count: salt), parameters: parameters, length: length).count == length
+            } catch HiddenSpaceError.kdfFailed {
+                return false
+            }
+        }
+        XCTAssertTrue(try isAccepted())
+        XCTAssertFalse(try isAccepted(memoryKiB: 15))
+        XCTAssertFalse(try isAccepted(memoryKiB: 0, lanes: 0))
+        XCTAssertFalse(try isAccepted(lanes: 0))
+        XCTAssertFalse(try isAccepted(lanes: .max))
+        XCTAssertFalse(try isAccepted(memoryKiB: 1 << 27, lanes: 1 << 24))
+        XCTAssertFalse(try isAccepted(iterations: 0))
+        XCTAssertFalse(try isAccepted(salt: 7))
+        XCTAssertFalse(try isAccepted(length: 3))
     }
 
     func testHKDFRFC5869Vectors() {

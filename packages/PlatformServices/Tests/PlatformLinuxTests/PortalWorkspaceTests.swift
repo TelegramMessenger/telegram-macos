@@ -118,6 +118,20 @@ final class PortalWorkspaceTests: XCTestCase {
         wait(for: [finished], timeout: 5)
     }
 
+    func testTrashAnswersBeforeItReturns() throws {
+        let root = file.resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let item = root.appendingPathComponent("item")
+        try Data("one".utf8).write(to: item)
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace, thumbnails: nil, dataDirectory: root.path)
+        let moved = try XCTUnwrap(workspace.trash(item))
+        XCTAssertEqual(moved, root.appendingPathComponent("Trash/files/item"))
+        XCTAssertEqual(try Data(contentsOf: moved), Data("one".utf8))
+        XCTAssertThrowsError(try workspace.trash(item)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile) }
+        XCTAssertThrowsError(try Platform.headless().workspace.trash(moved)) { XCTAssertEqual(($0 as? CocoaError)?.code, .featureUnsupported) }
+    }
+
     func testRecycleQueuesMovesWithoutCompletionAndReportsPartialFailure() throws {
         let root = file.resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

@@ -237,6 +237,9 @@ test "caption text belongs to the selected banner" {
     expect(state("caption").title == "Add Chats")
     handle("describe", args: ["buyStars", ["amount": 5, "names": ["Grace"]]])
     expect(contains(state("caption").title, "Grace"))
+    handle("describe", args: ["frozen", [:]])
+    expect(state("caption").title == "Your account was frozen")
+    expect(state("caption").info == "Click to view details")
 }
 
 test "scroll button follows folder and scroll position except in Contacts" {

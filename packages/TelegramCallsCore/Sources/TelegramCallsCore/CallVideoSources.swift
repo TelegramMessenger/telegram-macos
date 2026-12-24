@@ -1,17 +1,8 @@
 import Foundation
 import PlatformServices
 import Strings
-import TgVoipWebrtc
 
-public final class CameraCaptureDevice : VideoSourceMac, ValueEquatable {
-    public func isEqual(_ another: Any) -> Bool {
-        if let another = another as? VideoSourceMac {
-            return another.uniqueKey() == self.uniqueKey()
-        } else {
-            return false
-        }
-    }
-    
+public final class CameraCaptureDevice: ValueEquatable {
     public let device: PlatformCaptureInput
     public init(_ device: PlatformCaptureInput) {
         self.device = device
@@ -29,3 +20,17 @@ public final class CameraCaptureDevice : VideoSourceMac, ValueEquatable {
         return self.device.uniqueID == rhs.device.uniqueID
     }
 }
+
+#if canImport(TgVoipWebrtc)
+import TgVoipWebrtc
+
+extension CameraCaptureDevice: VideoSourceMac {
+    public func isEqual(_ another: Any) -> Bool {
+        if let another = another as? VideoSourceMac {
+            return another.uniqueKey() == self.uniqueKey()
+        } else {
+            return false
+        }
+    }
+}
+#endif

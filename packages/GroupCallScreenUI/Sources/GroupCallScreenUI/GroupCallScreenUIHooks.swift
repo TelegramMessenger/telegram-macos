@@ -30,7 +30,6 @@ public extension AppAction where Input == (String, [MessageTextEntity], Int), Ou
     static var groupCallMessageLink: Self { .init("groupCall.messageLink") }
 }
 
-
 public protocol GroupCallRichInput: AnyObject {
     var focusTarget: LoomFocusTarget? { get }
     func applyTransform(_ reason: InputViewTransformReason)
@@ -53,7 +52,6 @@ public struct GroupCallScreenUIHooks {
     public let updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void
     public let showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void
     public let groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError>
-    public var emojiesReactions: (any AccountContextProtocol, Int) -> Signal<ItemCollectionsView, NoError> = { _, _ in .complete() }
     public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }

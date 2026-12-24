@@ -309,6 +309,12 @@ private final class Picture: PlatformPicture {
                 PictureSpace.decode(min(1, max(0, curve.value(PictureSpace.encode(c)))))
             }
             return mapped(inSRGB: true) { c, _ in Ink(adjust(c.x), adjust(c.y), adjust(c.z), 1) }
+        case .adjustments(let values):
+            if values.isNeutral { return self }
+            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
+                guard let filter = PictureAdjustmentFilter(extent: extent, values), let source = prepare(space) else { return nil }
+                return { x, y in filter.apply(source(x, y), x, y) }
+            }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }
@@ -519,8 +525,6 @@ final class HeadlessPictures: PlatformPictures {
             }
         }
     }
-
-    func program(_ source: String) -> PlatformPictureProgram? { nil }
 
     func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer {
         PictureRenderer(output: .sRGB, linear: managesColor)

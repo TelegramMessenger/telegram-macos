@@ -17,8 +17,8 @@ enum PhoneNumberScanner {
     880 881 882 883 886 888 960 961 962 963 964 965 966 967 968 970 971 972 973 974 975 976 977 979 992 993 994 995 996 998
     """.split(separator: " ").compactMap { Int($0) })
     private static let nationalLengths = [
-        1: 10, 7: 10, 33: 9, 34: 9, 48: 9, 86: 11, 90: 10, 91: 10, 374: 8, 375: 9, 380: 9,
-        992: 9, 993: 8, 994: 9, 995: 9, 996: 9, 998: 9,
+        1: 10 ... 10, 7: 10 ... 10, 33: 9 ... 9, 34: 9 ... 9, 48: 9 ... 9, 86: 10 ... 11, 90: 10 ... 10, 91: 10 ... 10,
+        374: 8 ... 8, 375: 9 ... 9, 380: 9 ... 9, 992: 9 ... 9, 993: 8 ... 8, 994: 9 ... 9, 995: 9 ... 9, 996: 9 ... 9, 998: 9 ... 9,
     ]
 
     static func ranges(in text: String) -> [Range<Int>] {
@@ -80,11 +80,14 @@ enum PhoneNumberScanner {
     private static func numberEnd(_ units: [UInt16], _ candidate: Candidate) -> Int? {
         let count = candidate.groups.count
         if candidate.hasPlus {
+            let hasTrunkZero = candidate.parenthesized == 1 && units[candidate.groups[1]].elementsEqual([0x30])
             for kept in stride(from: min(count, maximumGroups), to: 0, by: -1) {
                 let isWhole = kept == count
                 guard isWhole || isSpace(candidate.separators[kept - 1]) else { continue }
                 let end = isWhole ? candidate.end : candidate.groups[kept - 1].upperBound + (candidate.parenthesized == kept - 1 ? 1 : 0)
-                if isInternational(digits(units, candidate.groups[..<kept])), !isWhole || endsCleanly(units, at: end) { return end }
+                var number = digits(units, candidate.groups[..<kept])
+                if hasTrunkZero, kept > 1 { number.remove(at: candidate.groups[0].count) }
+                if isInternational(number), !isWhole || endsCleanly(units, at: end) { return end }
             }
             return nil
         }
@@ -100,7 +103,7 @@ enum PhoneNumberScanner {
             guard countryCodes.contains(code) else { continue }
             let national = digits.count - length
             guard code != 1 || (digits[1] >= 2 && digits.count > 4 && digits[4] >= 2) else { return false }
-            return nationalLengths[code].map { $0 == national } ?? (national >= 5)
+            return nationalLengths[code].map { $0.contains(national) } ?? (national >= 5)
         }
         return false
     }

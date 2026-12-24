@@ -113,22 +113,22 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
     private var selectsOnShake = true
     private var placeholder: String?
     private struct Palette: Equatable {
-        var text: CGColor?
-        var card: CGColor?
-        var foreground: CGColor?
-        var placeholder: CGColor?
-        var surface: CGColor?
-        var caret: CGColor?
-        var link: CGColor?
-        var selection: CGColor?
-        var emoji: CGColor?
+        var text: LoomColor?
+        var card: LoomColor?
+        var foreground: LoomColor?
+        var placeholder: LoomColor?
+        var surface: LoomColor?
+        var caret: LoomColor?
+        var link: LoomColor?
+        var selection: LoomColor?
+        var emoji: LoomColor?
     }
 
     private var paletteKey: Palette?
     private var applying = false
     private var fieldHeight: CGFloat = 16
     private var fitsPlaceholder = false
-    private var surfaceEmoji: (image: CGImage, size: CGSize)?
+    private var surfaceEmoji: (image: LoomPixelImage, size: CGSize)?
     private var surfaceEmojiRevision = 0
     private var fieldId = ""
     private var reactions = false
@@ -500,7 +500,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             textView.interactions.allowedLinkHosts = []
         }
         resolveContext()
-        func fieldColor(_ key: String) -> CGColor? {
+        func fieldColor(_ key: String) -> LoomColor? {
             loomTheme.colorOrNil(options[key].flatMap { ColorRef($0) })
         }
         let palette = Palette(

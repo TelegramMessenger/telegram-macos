@@ -1,8 +1,9 @@
 import AppKit
 import LoomAssetWire
+import PlatformServices
+import PlatformMac
 import XCTest
 import BoundedMemory
-import PlatformServices
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
@@ -97,7 +98,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         spinMain(until: condition, timeout: timeout)
     }
 
-    private func opaquePixels(_ image: NSImage?) -> Int {
+    private func opaquePixels(_ image: PlatformServices.PlatformImage?) -> Int {
         opaquePixelCount(image)
     }
 
@@ -131,8 +132,8 @@ final class WidgetRenderXPCTests: XCTestCase {
     </style></head><body><div id="box"></div></body></html>
     """
 
-    private func colorCounts(_ image: NSImage?) -> (red: Int, gray: Int) {
-        guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+    private func colorCounts(_ image: PlatformServices.PlatformImage?) -> (red: Int, gray: Int) {
+        guard let cgImage = image?.cgImage else {
             return (0, 0)
         }
         let bitmap = NSBitmapImageRep(cgImage: cgImage)
@@ -213,8 +214,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         host.destroy()
     }
 
-    private func pixel(_ image: NSImage?, x: Int, y: Int) -> (red: UInt8, alpha: UInt8)? {
-        guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = cgImage.dataProvider?.data, x < cgImage.width, y < cgImage.height else {
+    private func pixel(_ image: PlatformServices.PlatformImage?, x: Int, y: Int) -> (red: UInt8, alpha: UInt8)? {
+        guard let cgImage = image?.cgImage, let data = cgImage.dataProvider?.data, x < cgImage.width, y < cgImage.height else {
             return nil
         }
         let bytes = [UInt8](data as Data)
@@ -719,7 +720,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(spin(until: { (self.pixel(renderer.snapshot(), x: 100, y: 40)?.red ?? 0) == 255 }), "the light box never showed")
         host.setTheme("dark")
         XCTAssertTrue(spin(until: {
-            guard let image = renderer.snapshot(), let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = cgImage.dataProvider?.data else {
+            guard let image = renderer.snapshot(), let cgImage = image.cgImage, let data = cgImage.dataProvider?.data else {
                 return false
             }
             let bytes = [UInt8](data as Data)
@@ -785,11 +786,9 @@ final class WidgetRenderXPCTests: XCTestCase {
         guard row >= 0, row < surface.height else {
             return nil
         }
-        surface.lock(options: .readOnly, seed: nil)
-        defer { surface.unlock(options: .readOnly, seed: nil) }
         guard surface.width > 40, WidgetSurfaceAllocation.acceptable(surface) else { return nil }
         let offset = row * surface.bytesPerRow + 40 * 4
-        guard let bytes = SurfaceBytes.copy(surface, offset: offset, count: 4).map(Array.init) else { return nil }
+        guard let bytes = surface.copyBytes(offset: offset, count: 4).map(Array.init) else { return nil }
         return (bytes[2], bytes[1], bytes[0], bytes[3])
     }
 
@@ -921,8 +920,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         let renderer = RemoteWidgetRenderer(channels: stub.rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         let window = try XCTUnwrap(self.window)
-        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
-        window.contentView?.addSubview(view)
+        let surfacesLayer = try XCTUnwrap(renderer.remoteHost.surfacesContainer.nativeLayer)
+        window.contentView?.addSubview(renderer.view)
         var requests: [String] = []
         var layouts: [CGSize] = []
         var active: [Bool] = []
@@ -951,7 +950,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         autoreleasepool {
             send([item, item, WidgetRemoteSurface(token: "2", rect: item.rect, active: true)])
             XCTAssertEqual(renderer.hostedSurfaces, [item])
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfacesLayer)
             XCTAssertEqual(hosted?.zPosition, 0)
             XCTAssertEqual(hosted?.contentsScale, window.backingScaleFactor)
             item.x = 6
@@ -962,7 +961,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             XCTAssertEqual(active, [true, true, false, true])
             renderer.receiver.reset()
             XCTAssertTrue(spinMain(until: { renderer.surfaceResets == 1 }, timeout: 1))
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfacesLayer)
             XCTAssertEqual(requests, ["1", "2"])
             send([])
             XCTAssertNil(hosted?.superlayer)
@@ -977,7 +976,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         renderer.surfaceLayer = nil
         XCTAssertEqual(layouts.last, .zero)
         XCTAssertTrue(renderer.hostedSurfaces.isEmpty)
-        XCTAssertTrue(view.surfaces.sublayers?.isEmpty ?? true)
+        XCTAssertTrue(surfacesLayer.sublayers?.isEmpty ?? true)
         renderer.surfaceLayer = factory
         send([item])
         let count = layouts.count
@@ -1006,7 +1005,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             return token == "5" ? made : nil
         }
         XCTAssertTrue(spin(until: { renderer.hostedSurfaces.first?.rect == CGRect(x: 30, y: 40, width: 200, height: 100) }), "the service never reported the surface: \(renderer.hostedSurfaces)")
-        XCTAssertTrue(made.superlayer === (renderer.view as? RemoteWidgetView)?.surfaces, "the app's own layer hosts the surface")
+        XCTAssertTrue(made.superlayer === renderer.remoteHost.surfacesContainer.nativeLayer, "the app's own layer hosts the surface")
         XCTAssertEqual(made.frame, CGRect(x: 30, y: 40, width: 200, height: 100))
         XCTAssertTrue(layouts.contains { $0.token == "5" && $0.size == CGSize(width: 200, height: 100) && $0.active })
 

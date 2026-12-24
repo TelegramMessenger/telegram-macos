@@ -29,7 +29,8 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
            "~/Library/org.swift.swiftpm/swift-sdks, or set LINUX_SWIFT_TOOLCHAIN and LINUX_SWIFT_SDK to their folders")
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
-HOST_VIEW = {"packages/Loom"}
+MODULE_TYPES = (*CHECKED, "system", "binary")
+HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
@@ -119,10 +120,10 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
-def dump(folder, linux, cache):
+def dump(folder, linux, cache, *, macos=False):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux or "TELEGRAM_ENGINE" in source:
+    if linux or macos or "TELEGRAM_ENGINE" in source:
         source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
@@ -187,6 +188,7 @@ class Graph:
             links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
             manifest["links"] = {name: os.path.join(root, "packages", os.path.basename(path)) for name, path in links if path}
             packages.append(engine)
+        self.packages = {self.label(folder): folder for folder in packages}
         for folder in packages:
             self.add(folder, manifests[folder])
         if engine:
@@ -207,9 +209,26 @@ class Graph:
     def recordable(self, module):
         return self.ours(module.folder) and module.kind in CHECKED and "Tests" not in os.path.relpath(module.path, module.folder).split(os.sep)
 
+    def check_allowlist(self, cache):
+        known = {f"{module.package}/{module.name}" for module in self.modules.values()}
+        missing_mac = set(self.mac) - known
+        missing_by_package = {}
+        for entry in missing_mac:
+            package, _, name = entry.rpartition("/")
+            missing_by_package.setdefault(package, set()).add(name)
+        confirmed = set()
+        for package in sorted(missing_by_package.keys() & self.packages.keys()):
+            manifest = dump(self.packages[package], False, cache, macos=True)
+            targets = {target["name"] for target in manifest["targets"] if target["type"] in MODULE_TYPES}
+            confirmed.update(f"{package}/{name}" for name in missing_by_package[package] & targets)
+        gone = (missing_mac - confirmed) | (self.libraries.keys() - known)
+        if gone:
+            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        return confirmed
+
     def add(self, folder, manifest):
         for record in manifest["targets"]:
-            if record["type"] in (*CHECKED, "system", "binary"):
+            if record["type"] in MODULE_TYPES:
                 module = Module(self.label(folder), folder, record, manifest)
                 module.mac = module.mac or f"{module.package}/{module.name}" in self.mac
                 self.modules[folder, module.name] = module
@@ -343,7 +362,12 @@ class Checker:
         if os.path.isfile(stored):
             os.utime(output)
             with open(stored, encoding="utf-8") as handle:
-                return json.load(handle)
+                result = json.load(handle)
+            if not swift and result["state"] == "passed" and not all(os.path.isdir(flag[2:]) for flag in result["flags"] if flag.startswith("-I")):
+                result["flags"] = self.clang_module(module, output)
+                with open(stored, "w", encoding="utf-8") as handle:
+                    json.dump(result, handle)
+            return result
         shutil.rmtree(output, ignore_errors=True)
         os.makedirs(output)
         includes = [flag for need in needs for flag in self.results[need].get("flags", [])]
@@ -400,7 +424,7 @@ class Checker:
         done = subprocess.run([sys.executable, "-X", "utf8", "-B", os.path.join(self.graph.root, "tools/loom-bindings"), "--app-data", catalog, target], capture_output=True, text=True)
         return [target] if not done.returncode else "loom-bindings: " + done.stderr.strip()[-300:]
 
-    def compile_clang(self, module, files, includes, output):
+    def clang_module(self, module, output):
         folder = module.path if module.kind == "system" else os.path.join(module.path, module.record.get("publicHeadersPath") or "include")
         modulemap = os.path.join(folder, "module.modulemap")
         if not os.path.isfile(modulemap):
@@ -409,6 +433,10 @@ class Checker:
             modulemap = os.path.join(output, "module.modulemap")
             with open(modulemap, "w", encoding="utf-8") as handle:
                 handle.write(f"module {module.identifier} {{\n    {umbrella}\n    export *\n}}\n")
+        return ["-Xcc", "-fmodule-map-file=" + modulemap, "-I" + folder]
+
+    def compile_clang(self, module, files, includes, output):
+        flags = self.clang_module(module, output)
         search = [flag for flag in includes if flag.startswith("-I")]
         failures = []
         for path in files:
@@ -416,13 +444,13 @@ class Checker:
                 continue
             language = "cxx" if path.endswith((".cpp", ".cc", ".cxx", ".mm")) else "c"
             own = module.settings(language) + (["-std=" + module.standards[language]] if module.standards[language] else [])
-            done = subprocess.run([self.toolchain.clang, *self.toolchain.clang_flags, "-fsyntax-only", "-w", "-fblocks", "-DSWIFT_PACKAGE=1", "-I" + folder, *own, *search, path],
+            done = subprocess.run([self.toolchain.clang, *self.toolchain.clang_flags, "-fsyntax-only", "-w", "-fblocks", "-DSWIFT_PACKAGE=1", flags[-1], *own, *search, path],
                                   capture_output=True, text=True, errors="replace")
             if done.returncode:
                 failures += self.errors(done.stderr, module)
         if failures:
             return {"state": "failed", "errors": failures}
-        return {"state": "passed", "flags": ["-Xcc", "-fmodule-map-file=" + modulemap, "-I" + folder]}
+        return {"state": "passed", "flags": flags}
 
     def errors(self, text, module):
         found = []
@@ -531,12 +559,14 @@ def main(argv):
         mac, libraries = load_allowed(root)
         toolchain = Toolchain(args.arch)
         graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None, mac, libraries)
-        gone = {*mac, *libraries} - {f"{module.package}/{module.name}" for module in graph.modules.values()}
-        if gone:
-            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        hidden_mac = graph.check_allowlist(args.cache)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 2
+    recorded_mac = sorted(f"{package}/{name}" for package, names in recorded.items() for name in names if f"{package}/{name}" in hidden_mac)
+    if recorded_mac:
+        print(f"error: recorded Linux modules are Mac only: {', '.join(recorded_mac)}")
+        return 1
     known = {(module.package, module.name): key for key, module in graph.modules.items() if graph.recordable(module)}
     kept = [(package, name) for package, names in recorded.items() for name in names if (package, name) in known]
     if args.names:

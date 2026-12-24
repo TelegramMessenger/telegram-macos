@@ -23,7 +23,7 @@ final class EditableSpoilerPresentation {
         }
     }
 
-    func resize(_ frame: CGRect, color: CGColor) {
+    func resize(_ frame: CGRect, color: LoomColor) {
         for layer in layers {
             layer.resize(frame.size, color: color)
         }
@@ -39,7 +39,7 @@ final class EditableSpoilerPresentation {
         }
     }
 
-    func update(spans: [[CGRect]], origin: CGPoint, frame: CGRect, color: CGColor) {
+    func update(spans: [[CGRect]], origin: CGPoint, frame: CGRect, color: LoomColor) {
         let previousCount = layers.count
         runtime.handle("reset")
         let position: [Value] = [.double(origin.x), .double(origin.y)]
@@ -110,16 +110,16 @@ private final class EditableSpoilerLayer: LoomLayerProvider {
     func setPlayable(_ playable: Bool) { SpoilerDust.freeze(particles, !playable) }
     private(set) var words: [CGRect] = []
     private var size: CGSize?
-    private var color: CGColor?
+    private var color: LoomColor?
     private var rate: Float = 0
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 
-    func resize(_ size: CGSize, color: CGColor) {
+    func resize(_ size: CGSize, color: LoomColor) {
         update(size: size, color: color, words: words, rate: rate)
     }
 
-    func update(size: CGSize, color: CGColor, words: [CGRect], rate: Float) {
+    func update(size: CGSize, color: LoomColor, words: [CGRect], rate: Float) {
         guard self.size != size || self.color != color || self.words != words || self.rate != rate else { return }
         self.size = size
         self.color = color

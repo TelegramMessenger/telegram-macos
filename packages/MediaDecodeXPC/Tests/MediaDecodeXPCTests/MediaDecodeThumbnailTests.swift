@@ -1,3 +1,4 @@
+@testable import MacVideoPixels
 import XCTest
 import AVFoundation
 import CoreVideo
@@ -10,22 +11,22 @@ final class MediaDecodeThumbnailTests: XCTestCase {
     func testThumbnailColorSpaceValidationRoundTripsAndWhitelisting() throws {
         let attachments: [CFString: CFString] = [kCVImageBufferColorPrimariesKey: kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferTransferFunctionKey: kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferYCbCrMatrixKey: kCVImageBufferYCbCrMatrix_ITU_R_709_2]
         let color = try XCTUnwrap(CVImageBufferCreateColorSpaceFromAttachments(attachments as CFDictionary)?.takeRetainedValue())
-        let id = try XCTUnwrap(MediaDecodeImages.thumbnailColorSpaceID(color))
-        XCTAssertEqual(MediaDecodeImages.thumbnailColorSpace(id), color)
-        XCTAssertEqual(MediaDecodeThumbnail.outputColorSpace(color), color)
+        let id = try XCTUnwrap(MacVideoImages.thumbnailColorSpaceID(color))
+        XCTAssertEqual(MacVideoImages.thumbnailColorSpace(id), color)
+        XCTAssertEqual(MacVideoImages.thumbnailOutputColorSpace(color), color)
 
         let calibrated = try XCTUnwrap(CGColorSpace(calibratedRGBWhitePoint: [0.95047, 1, 1.08883], blackPoint: [0, 0, 0], gamma: [2.2, 2.2, 2.2], matrix: [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505]))
-        XCTAssertNotEqual(MediaDecodeImages.thumbnailColorSpaceID(calibrated), 0)
-        XCTAssertNotNil(MediaDecodeImages.thumbnailColorSpaceID(MediaDecodeThumbnail.outputColorSpace(calibrated)))
+        XCTAssertNotEqual(MacVideoImages.thumbnailColorSpaceID(calibrated), 0)
+        XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(MacVideoImages.thumbnailOutputColorSpace(calibrated)))
 
         let iccDecoded = try XCTUnwrap(CGColorSpace(iccData: try XCTUnwrap(try XCTUnwrap(CGColorSpace(name: CGColorSpace.itur_709)).copyICCData())))
-        XCTAssertNotNil(MediaDecodeImages.thumbnailColorSpaceID(iccDecoded))
+        XCTAssertNotNil(MacVideoImages.thumbnailColorSpaceID(iccDecoded))
 
         for name in [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.itur_709, CGColorSpace.itur_2020] {
             let space = try XCTUnwrap(CGColorSpace(name: name))
-            XCTAssertEqual(MediaDecodeImages.thumbnailColorSpace(try XCTUnwrap(MediaDecodeImages.thumbnailColorSpaceID(space)))?.name, name)
+            XCTAssertEqual(MacVideoImages.thumbnailColorSpace(try XCTUnwrap(MacVideoImages.thumbnailColorSpaceID(space)))?.name, name)
         }
-        for identifier in [Int64.min, -1, 10, Int64.max] { XCTAssertNil(MediaDecodeImages.thumbnailColorSpace(identifier)) }
+        for identifier in [Int64.min, -1, 10, Int64.max] { XCTAssertNil(MacVideoImages.thumbnailColorSpace(identifier)) }
     }
 
     func testThumbnailPixelImageColorSpaceSurfaceBackingRetentionAndPadding() throws {
@@ -33,7 +34,7 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         let color = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
         CVBufferSetAttachment(try XCTUnwrap(retainedBuf), kCVImageBufferCGColorSpaceKey, color, .shouldPropagate)
         weak var weakBuf = retainedBuf
-        var image: CGImage? = try XCTUnwrap(MediaDecodeImages.thumbnailImage(try XCTUnwrap(retainedBuf)))
+        var image: CGImage? = try XCTUnwrap(MacVideoImages.thumbnailImage(try XCTUnwrap(retainedBuf)))
         XCTAssertEqual(image?.colorSpace?.name, color.name)
         retainedBuf = nil
         XCTAssertNotNil(weakBuf, "Thumbnail materialization copied and released shared pixels")
@@ -43,9 +44,9 @@ final class MediaDecodeThumbnailTests: XCTestCase {
 
         for (width, height) in [(1, 1), (17, 13), (64, 3)] {
             let surface = try XCTUnwrap(IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]))
-            let buffer = try XCTUnwrap(MediaDecodeLimits.pixelBuffer(surface))
+            let buffer = try XCTUnwrap(MediaDecodeLimits.pixels(surface)?.buffer)
             XCTAssertGreaterThanOrEqual(CVPixelBufferGetDataSize(buffer), CVPixelBufferGetBytesPerRow(buffer) * height)
-            let img = try XCTUnwrap(MediaDecodeImages.thumbnailImage(buffer))
+            let img = try XCTUnwrap(MacVideoImages.thumbnailImage(buffer))
             XCTAssertEqual(img.width, width); XCTAssertEqual(img.height, height); XCTAssertEqual(img.bytesPerRow, surface.bytesPerRow)
             XCTAssertGreaterThanOrEqual((img.dataProvider?.data as Data?)?.count ?? 0, surface.bytesPerRow * height)
         }
@@ -59,7 +60,7 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         CVBufferSetAttachment(padded, kCVImageBufferCGColorSpaceKey, color, .shouldPropagate)
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
         let baseline = try XCTUnwrap(try XCTUnwrap(SurfaceBytes.context(surface, width: 17, height: 13, bytesPerRow: bpr, space: color, bitmapInfo: bitmapInfo)).makeImage())
-        let actual = try XCTUnwrap(MediaDecodeImages.thumbnailImage(padded))
+        let actual = try XCTUnwrap(MacVideoImages.thumbnailImage(padded))
         func raster(_ img: CGImage) -> Data {
             let ctx = CGContext(data: nil, width: 17, height: 13, bitsPerComponent: 8, bytesPerRow: 17 * 4, space: color, bitmapInfo: bitmapInfo)!
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: 17, height: 13))

@@ -77,6 +77,88 @@ final class LinuxThemeFilesTests: XCTestCase {
         }
     }
 
+    func testPlasmaSelectionColorUsesTheFirstConfiguredByteTriple() throws {
+        let selection = "[Colors:Selection]\nBackgroundNormal="
+        try write("[General]\nAccentColor=1,2,3\n[Colors:Window]\nBackgroundNormal=4,5,6\n", to: ".config/kdeglobals")
+        XCTAssertNil(files("KDE")?.read().accentColor)
+        try write(selection + "0,255,0", to: "system/kdeglobals")
+        XCTAssertEqual(files("KDE")?.read().accentColor, PortalRGB(red: 0, green: 1, blue: 0))
+        try write(selection + " 51, 102,153 , 42\n", to: ".config/kdeglobals")
+        XCTAssertEqual(files("KDE")?.read().accentColor, PortalRGB(red: 0.2, green: 0.4, blue: 0.6))
+        XCTAssertNil(files("sway")?.read().accentColor)
+        for value in ["", "1,2", "1,,2,3", "1,2,3,", "1,2,3,4,5", "1,2,+3", "-1,2,3", "1,2,x", "256,0,0", "1,2,3,256", "1,2,3,x"] {
+            try write(selection + value, to: ".config/kdeglobals")
+            XCTAssertNil(files("KDE")?.read().accentColor, value)
+        }
+    }
+
+    func testPlasmaAccentTracksFileChangesWhenThePortalHasNoValidColor() throws {
+        let selection = "[Colors:Selection]\nBackgroundNormal="
+        let path = ".config/kdeglobals"
+        try write(selection + "51,102,153,0", to: path)
+        let bus = Bus()
+        var poll: (() -> Void)?
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        var changes = 0, displayChanges = 0
+        let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
+        defer { tokens.forEach { $0.cancel() } }
+        let first = PortalRGB(red: 0.2, green: 0.4, blue: 0.6)
+        XCTAssertEqual(appearance.accentColorValue, first)
+        XCTAssertEqual(appearance.platformAccentColor?.alpha, 1)
+        try write(selection + "51,102,153,255", to: path)
+        poll?()
+        bus.snapshot = PortalAppearanceSnapshot(accentColor: first)
+        bus.changed?(.changed)
+        XCTAssertEqual(changes, 0)
+
+        let portal = PortalRGB(red: 1, green: 0, blue: 0)
+        bus.snapshot = PortalAppearanceSnapshot(accentColor: portal)
+        bus.changed?(.changed)
+        try write(selection + "0,0,255", to: path)
+        poll?()
+        XCTAssertEqual(appearance.accentColorValue, portal)
+        XCTAssertEqual(changes, 1)
+
+        for red in [Double.nan, .infinity, -1, 2] {
+            bus.snapshot = PortalAppearanceSnapshot(accentColor: PortalRGB(red: red, green: 0, blue: 0))
+            bus.changed?(.changed)
+            XCTAssertEqual(appearance.accentColorValue, PortalRGB(red: 0, green: 0, blue: 1))
+            XCTAssertEqual(changes, 2)
+        }
+        bus.snapshot = PortalAppearanceSnapshot()
+        bus.changed?(.changed)
+        bus.snapshot = nil
+        bus.changed?(.invalidated)
+        XCTAssertEqual(changes, 2)
+        try write(selection + "0,255,0", to: path)
+        poll?()
+        poll?()
+        XCTAssertEqual(appearance.platformAccentColor?.green, 1)
+        XCTAssertEqual(changes, 3)
+        try FileManager.default.removeItem(at: root.appendingPathComponent(path))
+        poll?()
+        XCTAssertNil(appearance.platformAccentColor)
+        XCTAssertEqual([changes, displayChanges], [4, 0])
+    }
+
+    func testPortalSwitchToLightUsesOnlyTheAvailablePlasmaAccent() throws {
+        for hasColor in [false, true] {
+            if hasColor { try write("[Colors:Selection]\nBackgroundNormal=0,0,255", to: ".config/kdeglobals") }
+            let bus = Bus()
+            bus.snapshot = PortalAppearanceSnapshot(colorScheme: 1, accentColor: PortalRGB(red: 0.25, green: 0.5, blue: 1), enableAnimations: false)
+            let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), schedule: { _ in PlatformBlockObservation {} }, deliver: { $0() })
+            var changes = 0, displayChanges = 0
+            let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
+            defer { tokens.forEach { $0.cancel() } }
+            bus.snapshot = PortalAppearanceSnapshot(colorScheme: 2)
+            bus.changed?(.changed)
+            XCTAssertEqual(appearance.effectiveAppearance, .light)
+            XCTAssertEqual(appearance.accentColorValue, hasColor ? PortalRGB(red: 0, green: 0, blue: 1) : nil)
+            XCTAssertFalse(appearance.reduceMotion)
+            XCTAssertEqual([changes, displayChanges], [1, 1])
+        }
+    }
+
     func testDesktopsWithTheirOwnSchemeIgnoreTheFiles() {
         for desktop in ["GNOME", "ubuntu:GNOME", "X-Cinnamon", "MATE", "Budgie", "Unity:Unity7:ubuntu", "Pantheon", "COSMIC"] { XCTAssertNil(files(desktop), desktop) }
     }

@@ -1,4 +1,6 @@
 import Foundation
+import MacPixels
+import PlatformServices
 import Svg
 import XCTest
 @testable import DocumentServer
@@ -17,11 +19,11 @@ final class DocumentPatternWallpaperTests: XCTestCase {
 
     private func favicon(_ data: Data, size: CGSize) throws -> CGImage {
         let input = DocumentFaviconInput(data: data, size: size, scale: 1, allowSVG: true)
-        return try XCTUnwrap(DocumentParser.renderFaviconSVG(input)?.raster()?.image)
+        return try XCTUnwrap(DocumentParser.renderFaviconSVG(input)?.raster()?.image.cgImage)
     }
 
     private func alpha(_ image: CGImage) throws -> [UInt8] {
-        let pixels = [UInt8](try XCTUnwrap(DocumentImagePreview.pixels(of: image)))
+        let pixels = [UInt8](try XCTUnwrap(PlatformImage(image).pixels?.premultipliedRGBA))
         return stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
     }
 
@@ -39,8 +41,8 @@ final class DocumentPatternWallpaperTests: XCTestCase {
             let full = svg("0 0 \(width) \(height)", "<rect width=\"\(width)\" height=\"\(height)\"/>")
             let mark = svg("0 0 \(width) \(height)", "<rect x=\"\((width - side) / 2)\" y=\"\((height - side) / 2)\" width=\"\(side)\" height=\"\(side)\"/>")
             let renderers: [(String, CGFloat, (Data) throws -> CGImage)] = [
-                ("wallpaper", 1, { try XCTUnwrap(self.wallpaper($0)?.image?.makeImage()) }),
-                ("wallpaper at 2x", 2, { try XCTUnwrap(self.wallpaper($0, scale: 2)?.image?.makeImage()) }),
+                ("wallpaper", 1, { try XCTUnwrap(self.wallpaper($0)?.image?.makeImage()?.cgImage) }),
+                ("wallpaper at 2x", 2, { try XCTUnwrap(self.wallpaper($0, scale: 2)?.image?.makeImage()?.cgImage) }),
                 ("prepared", 1, { try self.favicon($0, size: self.canvas) }),
                 ("tinted", 1, { try XCTUnwrap(createSvgImage($0, self.canvas, nil, nil, 1, false)) }),
             ]
@@ -59,7 +61,7 @@ final class DocumentPatternWallpaperTests: XCTestCase {
             let frame = "x=\"\(width / 2)\" y=\"\(height / 4)\" width=\"\(width / 10)\" height=\"\(width / 10)\""
             let data = svg("0 0 \(width) \(height)", "<g id=\"GiftPatterns\"><rect \(frame) fill=\"#ff00ff\"/></g><rect \(frame)/>")
             let slot = try XCTUnwrap(wallpaper(data, render: false)?.metadata?.slots.first).pixel
-            let rect = try drawnRect(XCTUnwrap(wallpaper(data)?.image?.makeImage()))
+            let rect = try drawnRect(XCTUnwrap(wallpaper(data)?.image?.makeImage()?.cgImage))
             XCTAssertEqual(rect.minX, slot.x, accuracy: 1.5, "\(width)x\(height)")
             XCTAssertEqual(canvas.height - rect.maxY, slot.y, accuracy: 1.5, "\(width)x\(height)")
             XCTAssertEqual(rect.width, slot.w, accuracy: 1.5, "\(width)x\(height)")

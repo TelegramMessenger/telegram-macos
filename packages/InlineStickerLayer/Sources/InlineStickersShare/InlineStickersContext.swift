@@ -1,1 +1,1 @@
-../InlineStickerLayer/InlineStickers/InlineStickersContext.swift
+../InlineStickers/InlineStickersContext.swift

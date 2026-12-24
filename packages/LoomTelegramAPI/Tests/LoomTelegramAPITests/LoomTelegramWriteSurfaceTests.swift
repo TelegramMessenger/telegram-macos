@@ -118,6 +118,98 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
         XCTAssertNil(session.engine.topics["peer:2:42"]?[tid])
     }
 
+    private final class LiveList {
+        private(set) var rows: [Value] = []
+        private(set) var deltas: [[LoomListOp]] = []
+        private var stop: (() -> Void)?
+
+        init(_ engine: TelegramMockEngine, _ peer: String) throws {
+            let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, [.string(peer), .int(30)]))
+            stop = engine.startIncremental(.chatsLastMessages, arguments: arguments, emitSnapshot: { [weak self] in self?.rows = $0.asList ?? [] },
+                                           emitDelta: { [weak self] in self?.apply($0.ops) }, complete: {})
+        }
+
+        deinit { stop?() }
+
+        func take() -> [[LoomListOp]] {
+            defer { deltas = [] }
+            return deltas
+        }
+
+        private func apply(_ ops: [LoomListOp]) {
+            deltas.append(ops)
+            for op in ops {
+                switch op {
+                case let .insert(index, record): rows.insert(record, at: index)
+                case let .remove(key, index?):
+                    XCTAssertEqual(key, Self.id(rows[index]))
+                    rows.remove(at: index)
+                case let .patch(key, fields, index?):
+                    XCTAssertEqual(key, Self.id(rows[index]))
+                    guard case let .record(record) = rows[index] else { return XCTFail("record") }
+                    rows[index] = .record(Dictionary(uniqueKeysWithValues: record.map { ($0.key, fields[$0.key] ?? $0.value) }))
+                default: XCTFail("\(op)")
+                }
+            }
+        }
+
+        private static func id(_ row: Value) -> Value? {
+            guard case let .record(fields) = row else { return nil }
+            return fields["id"]
+        }
+    }
+
+    func testEveryMessageWriteAndItsUndoKeepsTheLiveListCurrent() throws {
+        let session = Session(), peer = "peer:2:42", linked = "message:2:42:0:8", own = "message:2:42:0:6"
+        let live = try LiveList(session.engine, peer)
+        func check(_ name: String, _ outcome: Outcome, _ count: Int, line: UInt = #line) {
+            XCTAssertNil(outcome.errorCode, name, line: line)
+            let deltas = live.take()
+            XCTAssertEqual(deltas.map(\.count), count == 0 ? [] : [count], name, line: line)
+            XCTAssertEqual(live.rows, session.engine.messages(in: peer).map(\.value), name, line: line)
+        }
+        let writes: [(TelegramWriteOperation, [Value], Int)] = [
+            (.sendText, [.string(peer), .string("one")], 1),
+            (.reply, [.string(peer), .string(linked), .string("two")], 1),
+            (.forward, [.string(peer), .list([.string(linked), .string(own)]), .string(peer)], 2),
+            (.createPoll, [.string(peer), .string("Which?"), .list([.string("a"), .string("b")])], 1),
+            (.react, [.string(own), .string("🔥")], 1),
+            (.pin, [.string(peer), .string(linked)], 1),
+            (.editMessage, [.string(own), .string("Edited")], 1),
+        ]
+        for (operation, values, count) in writes {
+            let outcome = session.run(operation, values)
+            check(operation.rawValue, outcome, count)
+            check("undo \(operation.rawValue)", session.undo(outcome), count)
+        }
+        for (operation, values) in [(TelegramWriteOperation.react, [.string(own), .string("🔥")]), (.pin, [.string(peer), .string(linked)]),
+                                    (.editMessage, [.string(own), .string("Edited")]), (.unpin, [.string(peer), .string(linked)])] as [(TelegramWriteOperation, [Value])] {
+            check(operation.rawValue, session.run(operation, values), 1)
+            check("repeated \(operation.rawValue)", session.run(operation, values), 0)
+        }
+        session.engine.pushIncrementalInsert(peerId: peer, message: TelegramMockEngine.StoredMessage(
+            id: "message:2:42:0:900", peerId: peer, authorId: nil, author: .null, text: "new", timestamp: 1_795_500_000, isIncoming: true, isRead: false))
+        _ = live.take()
+        check("markRead", session.run(.markRead, [.string(peer)]), 1)
+        check("repeated markRead", session.run(.markRead, [.string(peer)]), 0)
+        check("unpinAllMessages", session.run(.unpinAllMessages, [.string(peer)]), 1)
+        check("repeated unpinAllMessages", session.run(.unpinAllMessages, [.string(peer)]), 0)
+    }
+
+    func testDeltasOfWritesArriveInTheOrderOfServerUpdates() throws {
+        let peer = "peer:2:42", written = Session(), served = TelegramMockFixtures.standard()
+        let writes = try LiveList(written.engine, peer), updates = try LiveList(served, peer)
+        for text in ["one", "two"] { XCTAssertNil(written.run(.sendText, [.string(peer), .string(text)]).errorCode) }
+        let (first, second) = (written.engine.messages(in: peer)[1], written.engine.messages(in: peer)[0])
+        XCTAssertNil(written.run(.pin, [.string(peer), .string(first.id)]).errorCode)
+        XCTAssertNil(written.run(.deleteMessages, [.string(peer), .list([.string(second.id)])]).errorCode)
+        for message in [first, second] { served.pushIncrementalInsert(peerId: peer, message: message) }
+        served.pushIncrementalPatch(peerId: peer, messageId: first.id, fields: ["isPinned": .bool(true)])
+        served.pushIncrementalRemove(peerId: peer, messageId: second.id)
+        XCTAssertEqual(writes.take(), updates.take())
+        XCTAssertEqual(writes.rows, updates.rows)
+    }
+
     func testPermissionsBackgroundCancelledAndSecretRefusals() {
         let messagesOnly = Session(grants: [TelegramWritePermission.messagesWrite])
         XCTAssertEqual(messagesOnly.run(.addContact, ["peer:0:9", "Avery"]).errorCode, TelegramAPIErrorCode.permissionDenied.rawValue)

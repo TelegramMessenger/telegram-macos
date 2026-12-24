@@ -14,6 +14,8 @@ let loopTargets: [Target] = [
     .testTarget(name: "AudioFeatureExtractionTests", dependencies: ["AudioFeatureExtraction"]),
 ]
 
+let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -50,11 +52,14 @@ package = Package(
     targets: loopTargets + [
         .target(name: "InlineResultRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")], path: "InlineResultRules"),
         .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules", .product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
+        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "SharedCore", package: "SharedCore")] + loom),
         .target(
             name: "TelegramMedia",
             dependencies: [
                 "GIFTiming", "InlineResultRules", "VideoTrimCore", "WallpaperCacheCore",
                 "AudioFeatureExtraction",
+                "VideoTrimming",
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "AssetBytes", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "HLSPlayback", package: "HLSPlayback"),
@@ -95,6 +100,24 @@ package = Package(
 let platform: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
+let engineDependencies: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "Strings", path: "../Strings"), .package(name: "Loom", path: "../Loom"), .package(name: "TelegramEngine", path: engine)]
+let playbackTargets: [Target] = [
+    .target(name: "MediaPlaybackControls", dependencies: [platform],
+            path: "Sources/AudioPlayerCore",
+            exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
+            sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+    .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform],
+                path: "Tests/TelegramMediaTests/AudioPlayerCore",
+                exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
+                sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+]
+let engineTargets: [Target] = engine.isEmpty ? [] : [
+    .target(name: "InlineResultRules", dependencies: engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")], path: "InlineResultRules"),
+    .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
+    .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform, signals] + loom, path: "VideoTrimming"),
+    .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", signals] + loom),
+]
 package = Package(
     name: "TelegramMedia",
     products: [
@@ -103,19 +126,6 @@ package = Package(
         .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
         .library(name: "MediaPlaybackControls", targets: ["MediaPlaybackControls"]),
     ],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")]
-        + (engine.isEmpty ? [] : [.package(name: "Strings", path: "../Strings"), .package(name: "TelegramEngine", path: engine)]),
-    targets: loopTargets + [
-        .target(name: "MediaPlaybackControls", dependencies: [platform],
-                path: "Sources/AudioPlayerCore",
-                exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
-                sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-        .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform],
-                    path: "Tests/TelegramMediaTests/AudioPlayerCore",
-                    exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
-                    sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-    ] + (engine.isEmpty ? [] : [
-        .target(name: "InlineResultRules", dependencies: engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")], path: "InlineResultRules"),
-        .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
-    ]))
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + engineDependencies,
+    targets: loopTargets + playbackTargets + engineTargets)
 }

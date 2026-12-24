@@ -1,15 +1,12 @@
 use crate::{edits::edited, pictures::fit, store::Store};
-use openh264::{
-    OpenH264API,
-    decoder::{DecodedYUV, Decoder, DecoderConfig, Flush},
-    formats::YUVSource,
-};
+use client_h264::{Decoder, Picture};
 use re_mp4::{Mp4, Sample, StsdBoxContent};
-use std::{cmp::Reverse, collections::BinaryHeap, collections::VecDeque, ops::Range};
+use std::{collections::BTreeMap, ops::Range};
 
 const MAX_SAMPLE: u64 = 8 << 20;
 const MAX_EDGE: usize = 4096;
 const SKIP_AHEAD: u64 = 3_000_000;
+const MAX_WAITING: usize = 16;
 
 #[derive(Clone)]
 pub struct Frame {
@@ -36,16 +33,17 @@ pub struct Video {
     sample: Vec<u8>,
     unit: Vec<u8>,
     queue: Queue,
-    flushed: bool,
+    later: Vec<i64>,
+    skip_before: Option<i64>,
+    is_jump: bool,
     failures: usize,
 }
 
 struct Queue {
-    interval: u64,
-    visible: Range<i64>,
-    times: BinaryHeap<Reverse<i64>>,
-    ready: VecDeque<Frame>,
+    times: Vec<i64>,
+    waiting: BTreeMap<u64, Vec<u8>>,
     shown: Option<u64>,
+    passed: Option<u64>,
     y_scratch: PlaneScratch,
     uv_scratch: PlaneScratch,
 }
@@ -114,10 +112,6 @@ pub fn halves(size: (u32, u32)) -> (u32, u32) {
     (size.0.div_ceil(2), size.1.div_ceil(2))
 }
 
-fn decoder() -> Option<Decoder> {
-    Decoder::with_api_config(OpenH264API::from_source(), DecoderConfig::new().flush_after_decode(Flush::NoFlush)).ok()
-}
-
 fn rewrite_avcc4_in_place(buf: &mut [u8]) -> usize {
     let len = buf.len();
     let mut pos = 0;
@@ -129,6 +123,30 @@ fn rewrite_avcc4_in_place(buf: &mut [u8]) -> usize {
         pos += take;
     }
     pos
+}
+
+fn shown_times(times: &[i64], visible: Range<i64>, interval: i64) -> Vec<i64> {
+    let mut times: Vec<_> = times.iter().copied().filter(|time| visible.contains(time)).collect();
+    times.sort_unstable();
+    let mut shown = None;
+    times.retain(|time| {
+        let is_shown = shown.is_none_or(|shown| time + 2000 >= shown + interval);
+        shown = if is_shown { Some(*time) } else { shown };
+        is_shown
+    });
+    times
+}
+
+fn has_key_picture(mut sample: &[u8], prefix: usize) -> bool {
+    while sample.len() > prefix {
+        let length = sample[..prefix].iter().fold(0usize, |sum, byte| sum << 8 | usize::from(*byte));
+        sample = &sample[prefix..];
+        if sample[0] & 31 == 5 {
+            return true;
+        }
+        sample = &sample[length.min(sample.len())..];
+    }
+    false
 }
 
 impl Video {
@@ -147,6 +165,11 @@ impl Video {
             }
             let track = edited(mp4, trak, &track.samples);
             let end = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
+            let times: Vec<_> = track.samples.iter().map(|sample| micros(sample.composition_timestamp, sample.timescale)).collect();
+            let mut later = vec![i64::MAX; times.len() + 1];
+            for index in (0..times.len()).rev() {
+                later[index] = times[index].min(later[index + 1]);
+            }
             return Some(Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
                 turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
@@ -155,20 +178,21 @@ impl Video {
                 samples: track.samples,
                 headers,
                 prefix: usize::from(config.length_size_minus_one & 3) + 1,
-                decoder: decoder()?,
+                decoder: Decoder::new()?,
                 next: 0,
                 sample: Vec::new(),
                 unit: Vec::new(),
                 queue: Queue {
-                    interval: 1_000_000 / u64::from(fps.max(1)),
-                    visible: track.visible,
-                    times: BinaryHeap::new(),
-                    ready: VecDeque::new(),
+                    times: shown_times(&times, track.visible, 1_000_000 / i64::from(fps.max(1))),
+                    waiting: BTreeMap::new(),
                     shown: None,
+                    passed: None,
                     y_scratch: PlaneScratch::default(),
                     uv_scratch: PlaneScratch::default(),
                 },
-                flushed: false,
+                later,
+                skip_before: None,
+                is_jump: true,
                 failures: 0,
             });
         }
@@ -179,37 +203,39 @@ impl Video {
         let (in_sample, unit_len) = self.unit(store)?;
         let size = self.size;
         let hd = self.is_hd;
-        let draw = |frame: &DecodedYUV<'_>| {
-            let dimensions = frame.dimensions();
+        let draw = |frame: &Picture<'_>| {
+            let dimensions = frame.size;
             if dimensions != (original.0 as usize, original.1 as usize) {
                 return None;
             }
-            let (sy, su, sv) = frame.strides();
+            let ([sy, su, sv], [y, u, v]) = (frame.strides, frame.planes);
             let mut scratch = PlaneScratch::default();
-            let luma = Plane::with_scratch(frame.y(), sy, dimensions, size, &mut scratch)?;
+            let luma = Plane::with_scratch(y, sy, dimensions, size, &mut scratch)?;
             let mut pixels = Vec::new();
-            rgba(luma, None, [(frame.u(), su), (frame.v(), sv)], hd, false, &mut pixels, &mut ChromaScratch::default())?;
+            rgba(luma, None, [(u, su), (v, sv)], hd, false, &mut pixels, &mut ChromaScratch::default())?;
             Some(pixels)
         };
         let bytes = if in_sample { &self.sample[..unit_len] } else { &self.unit[..unit_len] };
-        match self.decoder.decode(bytes).ok()? {
-            Some(frame) => draw(&frame),
-            None => draw(self.decoder.flush_remaining().ok()?.first()?),
-        }
+        draw(&self.decoder.decode(bytes, true).ok()??)
     }
 
     fn time(&self, index: usize) -> i64 {
         micros(self.samples[index].composition_timestamp, self.samples[index].timescale)
     }
 
-    fn seek(&mut self, time: u64) -> Option<()> {
+    fn key(&self, time: u64) -> usize {
         let target = i64::try_from(time).unwrap_or(i64::MAX);
-        self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= target).unwrap_or(0);
-        self.decoder = decoder()?;
-        self.queue.times.clear();
-        self.queue.ready.clear();
+        (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= target).unwrap_or(0)
+    }
+
+    fn seek(&mut self, time: u64) -> Option<()> {
+        self.next = self.key(time);
+        self.decoder = Decoder::new()?;
+        self.queue.waiting.clear();
         self.queue.shown = None;
-        self.flushed = false;
+        self.queue.passed = None;
+        self.skip_before = None;
+        self.is_jump = true;
         Some(())
     }
 
@@ -253,27 +279,27 @@ impl Video {
 
     pub fn write_frames(&mut self, store: &Store, from: u64, mut batch: crate::Batch) -> Step {
         let count = batch.limit;
-        let reached = self.queue.shown.unwrap_or(0);
-        let behind = self.queue.ready.front().map_or(self.queue.shown.is_some_and(|shown| from < shown), |frame| from < frame.start);
-        if (behind || from > reached + SKIP_AHEAD) && self.seek(from).is_none() {
+        let (before, passed) = (self.queue.shown, self.queue.passed);
+        let place = self.queue.times.partition_point(|time| *time as u64 <= from).saturating_sub(1);
+        let current = self.queue.times.get(place).map_or(0, |time| *time as u64);
+        let is_behind = before > Some(from) || (passed > before && passed >= Some(current));
+        let is_far_ahead = from > before.max(passed).unwrap_or(0).saturating_add(SKIP_AHEAD);
+        if (is_behind || is_far_ahead && self.key(from) > self.next) && self.seek(from).is_none() {
             return Step::Failed;
         }
-        while self.queue.ready.len() > 1 && self.queue.ready[1].start <= from {
-            self.queue.ready.pop_front();
-        }
-        let take = self.queue.ready.len().min(count);
-        for frame in self.queue.ready.drain(..take) {
-            batch.push(frame.start).extend_from_slice(&frame.pixels);
-        }
-        while batch.count < count && !self.flushed {
-            if self.next == self.samples.len() {
-                self.flushed = true;
-                if let Ok(rest) = self.decoder.flush_remaining() {
-                    for picture in rest {
-                        self.queue.keep(&picture, self.size, from, &mut batch);
-                    }
-                }
+        let waiting = self.queue.waiting.split_off(&current);
+        let dropped = std::mem::replace(&mut self.queue.waiting, waiting).pop_last();
+        self.queue.passed = self.queue.passed.max(dropped.map(|(start, _)| start));
+        loop {
+            self.queue.release(self.later[self.next], &mut batch);
+            if batch.count == count || self.next == self.samples.len() {
                 break;
+            }
+            let time = self.time(self.next);
+            if self.skip_before.is_some_and(|key| time < key) {
+                self.next += 1;
+                self.is_jump = true;
+                continue;
             }
             let Some((in_sample, unit_len)) = self.unit(store) else {
                 if batch.count == 0 {
@@ -281,74 +307,72 @@ impl Video {
                 }
                 return Step::Frames(batch.finish(false));
             };
-            let time = self.time(self.next);
-            self.queue.times.push(Reverse(time));
+            if self.is_jump && self.skip_before.is_none() && self.samples[self.next].is_sync {
+                self.skip_before = Some(if has_key_picture(self.sample.get(..self.samples[self.next].size as usize).unwrap_or_default(), self.prefix) { i64::MIN } else { time });
+            }
             self.next += 1;
             let bytes = if in_sample { &self.sample[..unit_len] } else { &self.unit[..unit_len] };
-            match self.decoder.decode(bytes) {
-                Ok(Some(picture)) => self.queue.keep(&picture, self.size, from, &mut batch),
+            match self.decoder.decode(bytes, std::mem::take(&mut self.is_jump)) {
+                Ok(Some(picture)) => self.queue.keep(&picture, self.size, (time, self.later[self.next]), from, &mut batch),
                 Ok(None) => {}
                 Err(_) => {
-                    self.queue.times.retain(|kept| kept.0 != time);
                     self.failures += 1;
                     if self.failures > 60 {
                         let (header, pixels) = batch.out.split_at(24 + batch.limit * 8);
                         for (time, plane) in header[24..].as_chunks::<8>().0.iter().zip(pixels.chunks_exact(batch.bytes)) {
-                            self.queue.ready.push_back(Frame { start: u64::from_le_bytes(*time), pixels: plane.to_vec() });
+                            self.queue.waiting.insert(u64::from_le_bytes(*time), plane.to_vec());
                         }
+                        self.queue.shown = before;
                         return Step::Failed;
                     }
                 }
             }
         }
-        Step::Frames(batch.finish(self.flushed && self.queue.ready.is_empty()))
+        Step::Frames(batch.finish(self.next == self.samples.len() && self.queue.waiting.is_empty()))
     }
 }
 
 impl Queue {
-    fn wanted(&self, from: u64) -> bool {
-        let Some(Reverse(start)) = self.times.peek() else { return false };
-        if !self.visible.contains(start) {
-            return false;
+    fn release(&mut self, later: i64, batch: &mut crate::Batch) {
+        while batch.count < batch.limit
+            && self.waiting.keys().next().is_some_and(|start| *start as i64 <= later || self.waiting.len() > MAX_WAITING)
+            && let Some((start, pixels)) = self.waiting.pop_first()
+        {
+            self.shown = Some(start);
+            batch.push(start).extend_from_slice(&pixels);
         }
-        let next = self.times.iter().map(|time| time.0).filter(|time| time > start).min().unwrap_or(start.saturating_add(1));
-        let target = i64::try_from(from).unwrap_or(i64::MAX);
-        next > target && self.shown.is_none_or(|shown| (*start as u64).saturating_add(2000) >= shown.saturating_add(self.interval))
     }
 
-    fn keep(&mut self, picture: &DecodedYUV<'_>, size: (u32, u32), from: u64, batch: &mut crate::Batch) {
-        let wanted = self.wanted(from);
-        let Some(Reverse(start)) = self.times.pop() else { return };
-        if !wanted {
+    fn keep(&mut self, picture: &Picture<'_>, size: (u32, u32), (time, later): (i64, i64), from: u64, batch: &mut crate::Batch) {
+        let Ok(place) = self.times.binary_search(&time) else { return };
+        let start = time as u64;
+        if self.times.get(place + 1).is_some_and(|next| *next as u64 <= from) {
+            self.passed = self.passed.max(Some(start));
             return;
         }
-        let start = start as u64;
-        let (width, height) = picture.dimensions();
+        if self.shown.is_some_and(|shown| start <= shown) {
+            return;
+        }
+        let (width, height) = picture.size;
         if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
             return;
         }
-        let (sy, su, sv) = picture.strides();
+        let [sy, su, sv] = picture.strides;
         let half = (width.div_ceil(2), height.div_ceil(2));
         let uv_size = halves(size);
-        let y_data = picture.y();
-        let u_data = picture.u();
-        let v_data = picture.v();
+        let [y_data, u_data, v_data] = picture.planes;
         if !plane_valid(y_data, sy, (width, height))
             || !plane_valid(u_data, su, half)
             || !plane_valid(v_data, sv, half)
         {
             return;
         }
-        if start <= from {
-            self.ready.clear();
-            batch.clear();
-        }
-        self.shown = Some(start);
-        let out = if batch.count < batch.limit {
+        let out = if batch.count < batch.limit && time <= later && self.waiting.keys().next().is_none_or(|first| start < *first) {
+            self.shown = Some(start);
             batch.push(start)
         } else {
-            self.ready.push_back(Frame { start, pixels: Vec::with_capacity(batch.bytes) });
-            &mut self.ready.back_mut().unwrap().pixels
+            self.waiting.insert(start, Vec::with_capacity(batch.bytes));
+            self.waiting.get_mut(&start).unwrap()
         };
         if let Some(y) = Plane::with_scratch(y_data, sy, (width, height), size, &mut self.y_scratch) {
             y.average_into(out);
@@ -995,19 +1019,16 @@ mod tests {
     }
 
     #[test]
-    fn buffered_ready_frames_are_not_dropped_when_ready_exceeds_count() {
+    fn waiting_frames_are_not_dropped_when_there_are_more_than_asked_for() {
         let data = include_bytes!("../tests/media/tone.mp4");
         let store = Store::new(data.len() as u64);
         store.provide(0, data);
-        let mp4 = crate::store::movie(&store, &mut Default::default()).unwrap();
+        let mp4 = crate::store::movie(&store, &mut Default::default(), &mut Vec::new()).unwrap();
         let mut video = Video::open(&mp4, 160, 30).unwrap();
         let bytes = video.size.0 as usize * video.size.1 as usize
             + halves(video.size).0 as usize * halves(video.size).1 as usize * 2;
-        video.flushed = true;
-        video.queue.shown = Some(90_000);
-        video.queue.ready.push_back(Frame { start: 30_000, pixels: vec![1; bytes] });
-        video.queue.ready.push_back(Frame { start: 60_000, pixels: vec![2; bytes] });
-        video.queue.ready.push_back(Frame { start: 90_000, pixels: vec![3; bytes] });
+        video.next = video.samples.len();
+        video.queue.waiting.extend([(30_000, vec![1; bytes]), (60_000, vec![2; bytes]), (90_000, vec![3; bytes])]);
 
         let mut starts = Vec::new();
         let mut tags = Vec::new();
@@ -1021,7 +1042,7 @@ mod tests {
         }
         assert_eq!(starts, vec![30_000, 60_000, 90_000]);
         assert_eq!(tags, vec![1, 2, 3]);
-        assert!(video.queue.ready.is_empty());
+        assert!(video.queue.waiting.is_empty());
     }
 
     #[test]
@@ -1029,7 +1050,7 @@ mod tests {
         let data = include_bytes!("../tests/media/tone.mp4");
         let store = Store::new(data.len() as u64);
         store.provide(0, data);
-        let mp4 = crate::store::movie(&store, &mut Default::default()).unwrap();
+        let mp4 = crate::store::movie(&store, &mut Default::default(), &mut Vec::new()).unwrap();
         let mut video = Video::open(&mp4, 160, 30).unwrap();
         let bytes = video.size.0 as usize * video.size.1 as usize
             + halves(video.size).0 as usize * halves(video.size).1 as usize * 2;
@@ -1037,7 +1058,7 @@ mod tests {
             panic!("expected ended reply");
         };
         assert_eq!(u64::from_le_bytes(out[8..16].try_into().unwrap()), 1);
-        assert_eq!(u64::from_le_bytes(out[16..24].try_into().unwrap()), 0);
+        assert_eq!(u64::from_le_bytes(out[16..24].try_into().unwrap()), 1);
     }
 
     #[test]

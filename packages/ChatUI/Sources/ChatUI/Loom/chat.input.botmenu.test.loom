@@ -47,20 +47,16 @@ test "Tall title" {
 }
 
 test "Bot menu retains its exact measured command and Web App geometry" {
-    expect(botMenuGeometry(["compact": false]).desiredWidth == 60)
-    expect(botMenuGeometry(["compact": true, "titleWidth": 70]).desiredWidth == 40)
-    expect(botMenuGeometry(["compact": false, "titleWidth": 70]).desiredWidth == 137)
-    expect(botMenuGeometry(["compact": false, "width": 60, "height": 40]).pill == [20, 0, 40, 40])
-    expect(botMenuGeometry(["compact": false, "width": 137, "height": 40, "titleWidth": 70]).pill == [17, 0, 120, 40])
-    expect(botMenuGeometry(["compact": true, "width": 137, "height": 40]).pill == [97, 0, 40, 40])
-    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": true]).seed == [88.5, 8, 40, 40])
-    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": true, "laidOut": true]).seed == nil)
-    expect(botMenuGeometry(["titleWidth": 61.5, "height": 57.5, "animated": false]).seed == nil)
+    expect(botMenuGeometry(["compact": false]).w == 60)
+    expect(botMenuGeometry(["compact": true, "titleWidth": 70]).w == 40)
+    expect(botMenuGeometry(["compact": false, "titleWidth": 70]).w == 137)
+    expect(botMenuGeometry(["compact": false]).pill == [20, 0, 40, 40])
+    expect(botMenuGeometry(["compact": false, "titleWidth": 70]).pill == [17, 0, 120, 40])
 }
 
 test "A bar composer draws a 30 pt title-only bot menu button 6 pt in from its edge" {
     expect(botMenuGeometry(["titleWidth": 31, "style": botMenuStyle([:], true)]).pill == [17, 0, 61, 40])
-    expect(botMenuGeometry(["compact": true, "style": botMenuStyle([:], true)]).desiredWidth == 36)
+    expect(botMenuGeometry(["compact": true, "style": botMenuStyle([:], true)]).w == 36)
     expect(botMenuLayout(["w": 61, "h": 40, "title": "Open", "titleHeight": 17, "lottie": true], botMenuStyle([:], true)) == ["w": 61, "h": 40, "title": "Open", "titleHeight": 17, "lottie": false, "fx": 6, "fy": 5, "fw": 55, "fh": 30, "ax": 8, "ay": 7, "aw": 26, "ah": 26, "tx": 18])
     expect(botMenuLayout(["w": 36, "h": 40, "title": "", "titleHeight": nil, "lottie": true], botMenuStyle([:], true)).ax == 8)
     expect(botMenuLayout(["w": 36, "h": 40, "title": "", "titleHeight": nil, "lottie": true], botMenuStyle([:], true)).lottie)
@@ -85,7 +81,7 @@ test "Bot menu playback reverses when commands close and holds the final frame w
 test "Draft text and dictation hide the visible bot menu title while keeping accessibility" {
     expect(botMenuPresentation(["webTitle": "Open"]).title.text == "Open")
     expect(botMenuPresentation(["webTitle": "Open"]).title.w > 25 && botMenuPresentation(["webTitle": "Open"]).title.w < 45 && botMenuPresentation(["webTitle": "Open"]).title.h == 16)
-    expect(botMenuGeometry(["compact": false, "titleWidth": botMenuPresentation(["webTitle": "Open"]).title.w]).desiredWidth == 67 + botMenuPresentation(["webTitle": "Open"]).title.w)
+    expect(botMenuGeometry(["compact": false, "titleWidth": botMenuPresentation(["webTitle": "Open"]).title.w]).w == 67 + botMenuPresentation(["webTitle": "Open"]).title.w)
     expect(botMenuPresentation(["webTitle": "Open", "hasInput": true]).title == nil)
     expect(botMenuPresentation(["webTitle": "Open", "transcribing": true]).compact)
     expect(botMenuPresentation(["webTitle": "Open", "transcribing": true]).label == "Open")

@@ -1,6 +1,3 @@
-#if canImport(CoreMedia)
-import CoreMedia
-#endif
 import Foundation
 import LottiePlayer
 import SwiftSignalKit
@@ -11,11 +8,7 @@ import PlatformServices
 
 private let traceEvents = false
 
-#if canImport(CoreMedia)
-public typealias MediaPlayerClock = CMTimebase
-#else
-public typealias MediaPlayerClock = PlatformMediaClock
-#endif
+public typealias MediaPlayerClock = AnyObject
 
 struct MediaPlayerControlTimebase {
     let clock: PlatformMediaClock

@@ -312,7 +312,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -335,7 +335,7 @@ Several side flags and objects also encode lifecycle:
 |---|---|---|---|
 | init, outgoing | – | presentation `.waiting`; subscribe to `callSessionManager.callState` | `PCallSession.swift:549-551, 631-644` |
 | init, incoming 1:1 | – | `.ringing`; subscribe to session state | `:549-551, 631-644` |
-| init, incoming conference invite | – | subscribe to the invite message; `.ringing`, or `.terminated` if missed/ended | `:585-629` |
+| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. The portable client rings with the same signal through `ConferenceInvitation` | `:585-629` |
 | init (any) | – | Register the new session synchronously on main. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift) |
 | `acceptCallSession` + mic granted, 1:1 | ringing | `callSessionManager.accept` → `accepting` → presentation `.connecting(nil)` | `:668-689, 691-708, 855-857` |
 | `acceptCallSession` + mic granted, conference invite | ringing | dispose the message subscription, set `isAcceptingIncomingConference = true`, **republish `.ringing`**, start the conference join | `:671-684, 909-913, 924-1046` |
@@ -357,7 +357,7 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallToneTests.swift`.
+- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
@@ -394,7 +394,7 @@ Files:
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
 #### CALL-M3. `GroupCallSession`: join lifecycle
-File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCall.swift`
+File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swift`
 
 **States.**
 - `InternalState` is `requesting`, `active(GroupCallInfo)` (scheduled or not) or `established(info, connectionMode, …, localSsrc)` (`:570-585`).
@@ -519,7 +519,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `TelegramCallsCoreTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -554,7 +554,7 @@ The same thing happens for the global custom key when Input Monitoring permissio
 #### CALL-B3. PTT release during a network reconnect is dropped, so the mic stays open after reconnect
 **Impact: Medium–High.** Hot mic, triggered by a network flap. **Status: FIXED.**
 
-**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `TelegramCallsCore/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
+**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `CallRules/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
 
 Evidence:
 1. The PTT reducer is rebuilt on every `(state, isMuted, canBeRemoved)` emission and captures `state.networkState` (`GroupCallController.swift:2136, 2160`).
@@ -755,6 +755,23 @@ Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfa
 | Any | Decoder destroyed | Cancel queued work; keep attribution for up to 200 ms if native work is running. |
 
 Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer).
+
+### Broadcast parts (CallPartsService)
+
+A listener of a large call gets one-second parts: Ogg Opus with a map of speakers, and MP4 films. The app never opens them. `GroupCallMedia` loads a part and asks `CallPart.read`, which submits it to `CallPartsService` (`IsolatedHelper.callParts`, two requests at a time). FFmpeg runs only there.
+
+| State | Event | Transition and effects |
+|---|---|---|
+| Loading | Bytes arrived | Submit them: at most 4 MiB of sound or 32 MiB of film. |
+| Reading | Sound answered | Validate milliseconds, video channels (32) and voices (256, together at most 8 MiB and each within one second of 48 kHz mono); the part counts as loaded. |
+| Reading | Film answered | Validate codec, size (4096 per side), at most 512 frames of at most 8 MiB, times up to 60 s. The encoded frames wait in the app. |
+| Reading | Refused, 2 s time limit, 5 s timeout, helper died | The part counts as loaded without sound or picture; the stream goes on with the next part, which starts the helper again. |
+| Playing | A film's segment starts within 150 ms | Its first frames are decoded ahead, by VideoToolbox (H.264, HEVC) or `CallsMediaHelper` (VP8, VP9, AV1). |
+| Any | Broadcast stops | Everything loaded is dropped; the helper ends after 90 idle seconds. |
+
+Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
+
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`.
 
 ## Media playback and recording
 
@@ -1009,7 +1026,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 #### MEDIA-M7. `VideoMessageMachine` (video message recording)
 **Files:**
-- `packages/MediaRecorder/Sources/MediaRecorder/PCM/VideoMessageMachine.swift`: the pure machine, without a clock, files or a camera. `handle(event)` returns the effects.
+- `packages/MediaRecorder/Sources/VideoMessageRules/VideoMessageMachine.swift`: the pure machine, without a clock, files or a camera. `handle(event)` returns the effects.
 - `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`: runs the effects on `VideoRecorderPipeline.queue` and publishes `VideoRecordingStatus`.
 - `PlatformVideoMessageCapture` in `packages/PlatformServices`: camera, microphone, picture and movie file. `packages/PlatformMac` implements it with `MacVideoMessageCapture`, `MacVideoMessageRenderer` (Metal, Core Image on Macs without Metal) and `MacVideoMessageWriter`.
 
@@ -1078,7 +1095,7 @@ Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synt
 - `ManagedAudioSession` is vestigial on macOS.
 
 #### MEDIA-M10. Gallery item player retention
-**Files:** `packages/GalleryUI/Sources/GalleryUI/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
+**Files:** `packages/GalleryUI/Sources/GalleryRules/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
 
 `GalleryPageController.releaseDistantItems` calls `releaseResources()` on every item more than one page from the selected one, and entering picture-in-picture calls it on every item except the PiP one. A played item then drops its player and decoded state. A video swaps its player view for a no-op `ReleasedVideoContentView` that reports the paused position, so the controls, `status` and `bufferingStatus` (both now `Promise`s that follow the current player) stay valid and no call can reach a missing player. A GIF or live photo gets a fresh `.empty` `MediaPlayer` and a fresh `MediaPlayerView`, so the old context's teardown never touches the new view. The item keeps the thumbnail path: `request()` re-sets the preview image and the new player is transparent until its first frame.
 
@@ -1194,7 +1211,7 @@ Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synt
 **Status: FIXED.** `VideoMessageMachine` keeps the end of a segment until the writer reports `prepared`, and drops a segment without frames. A pause while the first segment prepares is ignored, because nothing has been recorded yet. Regression test: `VideoMessageMachineTests.testPausesAndStopsWaitForTheWriter`.
 
 #### MEDIA-B7. PIP is never resumed after the gallery closes: the condition in `playPipIfNeeded` is inverted
-**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryUITests`.
+**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryRulesTests`.
 
 **Impact: Low-Medium (UX).** Opening a video in the gallery pauses a playing PIP video. Closing the gallery should resume it but does not. `forcePaused` also stays set.
 
@@ -2097,7 +2114,7 @@ Account changes replace the network settings subscription in `ApplicationService
 
 - Page (`WebpageModalController.swift`): `inProgress` (placeholder visible, webview opacity 0) set `true` on load (`:754-758`, `:1436`, `:1447`, `:1457`), cleared only by `didFinish` (`:1265-1267`) and `web_app_ready` (`:2922-2925`). Published `WebpageModalState` has `isLoading`/`error` (`:931-1003`), but `error` is never assigned anywhere in the controller. `needCloseConfirmation` gates close (`:1124-1133`, `:3090-3103`); `keepAliveSignal` termination closes the page (`:1448-1454`).
 - Browser window (`WebappBrowser.swift`): `isHidden`, `markAsDeinit` (terminal), `visibilityGeneration` (stale-animation guard) — `show` `:1939-1946`, `hide` `:2020-2057`. Tabs state with `loadingState` + `external` (`:1564-1568`, `:2221-2234`); container shows `ErrorLoadingView` from `loadingState == .error` or `external.error` (`:1612-1660`).
-- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `ValuePromise<WebappsState>(ignoreRepeated: true)` (`:270-271`), cancellable open with privacy confirmation (`:446-518`).
+- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `BrowserRecentApps` of the portable target `WebAppState`, cancellable open with privacy confirmation (`:446-518`).
 
 Invariants: W1 every navigation ends in loaded or failed (never "loading forever"); W2 after `markAsDeinit` no show/add; W3 recently-used store publishes every content change. W2 is well guarded (generation counter + `markAsDeinit` checks in every closure). W1 and W3 fail (APP-B5, APP-B9).
 
@@ -2690,7 +2707,7 @@ Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, 
 | Worker sees `cancelled` | Running | returns without finalizing; no `index.html` or overview pages are written (fixed PAY-B4) | `ChatExportRun.run`, `FullExportRun` |
 
 #### PAY-M6. FetchManager download entry (queue, pause, resume, cancel)
-File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
+File: `packages/TelegramMediaResources/Sources/TelegramMediaResources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
 
 **State:**
 - Per entry: `references` (Bag), `userInitiated`, `userInitiatedPriorityIndices`, `isPaused` (`:31-73`)
@@ -2704,7 +2721,7 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 | Queued | Entry exists, not top, no active context |
 | Active | Entry is top and has an active context with a fetch disposable |
 | Paused | `isPaused`, no active context |
-| Done | Entry removed; status `.Local` (completed) or removed (cancelled) |
+| Done | Entry removed; status `.Local` (completed) or `.Remote` (cancelled or failed) |
 
 **Invariants:**
 - I1: `isPaused` implies no active context and no running fetch.
@@ -2717,10 +2734,11 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 |---|---|---|---|
 | `interactivelyFetched` (new) | (none) | Queued, or Active if it has the best key | `:760-797`, `:163-196`, `:310-446` |
 | `interactivelyFetched` on a paused entry | Paused | Queued/Active (`isPaused = false`) | `:777-778` |
-| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled) | `:513-560`, `:869-878` |
+| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled), for every entry of the same file | `toggleEntryPaused`, `toggleInteractiveFetchPaused` |
 | `toggleEntryPaused(false)` | Paused | Queued/Active | `:513-560` |
 | Fetch completed | Active | Done(`.Local`) | `:716-724`, `:457-511` |
-| Cancel | any | Done | `:839-867`, `:457-511` |
+| Fetch failed | Active | Done(`.Remote`), the next queued entry becomes Active. The queue does not retry: a new `interactivelyFetched` does (`FetchManagerTests`) | `entryFinished`, `cancelEntry` |
+| Cancel | any | Done, together with every other entry of the same file, because `mediaBox` cancels by file (`FetchManagerTests`) | `cancelInteractiveFetches`, `entryIds` |
 | Fetch signal disposed (reference removed) | any | key recomputed in `withEntry`: **a paused entry can become top and get activated** (bug PAY-B6) | `:800-829`, `:183-196`, `:310-446` |
 
 #### Machines reviewed, no reachable invalid transition found
@@ -2737,7 +2755,7 @@ Ordered by impact.
 
 #### PAY-B1. Sending a star gift can buy it twice; a failed purchase shows no error
 - **Impact: High.** Each click creates a **new** payment form, so the server cannot dedupe. Stars are bought with real money. With `count > 1`, a mid-batch failure gives no feedback, and the user then retries.
-- **Status: FIXED.** Sending a star gift now goes through `starGiftPurchaseSignal` (`StarsUI/StarGiftPurchase.swift`), gated by the controller's `StarPurchaseSession`: a second Send while a purchase is in flight is refused, a failure releases the gate and shows an alert (and reloads the profile's gift list, since earlier gifts of a batch may have gone through), and a completed purchase closes the session. Regression tests: `StarGiftPurchaseTests` (new `StarsUITests` target and scheme). The auction bid (`Star_AuctionBidController`) goes through the same gate with its own session, which stays open after a placed bid so the bid can be raised; the top-up path now completes instead of returning `.never()`, so it releases the gate (`testSecondBidWhileABidIsInFlightIsRefused`, `testPlacedBidLeavesTheSessionOpenForARaise`, `testBidThatOpensTheTopUpScreenReleasesTheSession`). A gift transfer (`GiftingController`, and the same fire-and-forget shape in `StarGift_Nft_Controller`, `PeerMediaGiftsController` and `Star_Transaction`) now goes through `starGiftTransferOutcome` (`StarGiftTransfer.swift`): the success modal appears only after the transfer completes, and a failure shows an alert (`StarGiftTransferTests`).
+- **Status: FIXED.** Sending a star gift now goes through `starGiftPurchaseSignal` (`StarsRules/StarGiftPurchase.swift`), gated by the controller's `StarPurchaseSession`: a second Send while a purchase is in flight is refused, a failure releases the gate and shows an alert (and reloads the profile's gift list, since earlier gifts of a batch may have gone through), and a completed purchase closes the session. Regression tests: `StarGiftPurchaseTests` (new `StarsUITests` target and scheme). The auction bid (`Star_AuctionBidController`) goes through the same gate with its own session, which stays open after a placed bid so the bid can be raised; the top-up path now completes instead of returning `.never()`, so it releases the gate (`testSecondBidWhileABidIsInFlightIsRefused`, `testPlacedBidLeavesTheSessionOpenForARaise`, `testBidThatOpensTheTopUpScreenReleasesTheSession`). A gift transfer (`GiftingController`, and the same fire-and-forget shape in `StarGift_Nft_Controller`, `PeerMediaGiftsController` and `Star_Transaction`) now goes through `starGiftTransferOutcome` (`StarGiftTransfer.swift`): the success modal appears only after the transfer completes, and a failure shows an alert (`StarGiftTransferTests`).
 - **Evidence, double purchase:**
   1. The Send button is `ModalInteractions(accept: { controller?.returnKeyAction() })` (`packages/StarsUI/Sources/StarsUI/PreviewStarGiftController.swift:1642-1643`). It goes to `validateInput`, then `validateData` (PAY-F2: no debounce).
   2. `validateData` (`:1564`) for `.starGift`: the balance check `starsState.balance.value < option.totalStars(...)` (`:1582`) uses the cached balance, which does not change until the first payment completes, so it passes again.
@@ -2754,7 +2772,7 @@ Ordered by impact.
 #### PAY-B2. Checkout can submit the same payment twice, and can report "cancelled" for a paid invoice
 - **Impact: Medium-High.** Either way the caller can get the wrong terminal outcome: a WebApp receives `invoice_closed` with status `cancelled` or `failed` for an invoice that was paid. The duplicate submission itself is probably rejected server-side, because it reuses the same `formId`.
 - **Confidence: CONFIRMED** (client side). The server's handling of the duplicate request is unknown.
-- **Status: FIXED for bot checkout.** `PaymentsCheckoutController` holds a `CheckoutPaymentSubmission` (`PaymentsUI/CheckoutPaymentSubmission.swift`): the request step refuses a second submission while one is in flight, the gate is released when the result or error arrives, and closing the checkout while a payment is in flight no longer reports `.cancelled`; the request's own result then reports `.paid` or `.failed`. Regression tests: `CheckoutPaymentSubmissionTests` (new `PaymentsUITests` target and scheme).
+- **Status: FIXED for bot checkout.** `PaymentsCheckoutController` holds a `CheckoutPaymentSubmission` (`StarsRules/CheckoutPaymentSubmission.swift`): the request step refuses a second submission while one is in flight, the gate is released when the result or error arrives, and closing the checkout while a payment is in flight no longer reports `.cancelled`; the request's own result then reports `.paid` or `.failed`. Regression tests: `CheckoutPaymentSubmissionTests` (new `PaymentsUITests` target and scheme).
 - **Status: FIXED for Stars in-app purchase.** `Star_PurchaseInApp` marks the attempt with `StarPurchaseSession.markPaying` before it sends `sendStarsPaymentForm`. Dismissing the sheet then closes the session as `.detached`: the payment request is not disposed and `.cancelled` is not reported, and the request's own result reports `.paid` or `.failed`; the failure toast is skipped once the sheet is gone. Dismissing before payment (idle or during a top-up) still closes as `.cancelled`, disposes the request and reports `.cancelled`. Regression tests: `StarPurchaseSessionTests`. The sheet wiring needs an AccountContext and has no unit test.
 - **Evidence, double submit:**
   1. Pay is `returnKeyAction` (`packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift:847-849`). It reaches `validateData`, then `.doSomething { arguments.pay(nil) }` (`:842-844`). There is no in-flight check.
@@ -2859,7 +2877,7 @@ Each instance reads the device key at most once per operation (an unavailable re
 | Older unprotected v3 copied back over a newer protected one | Same device key | Opens without the passcode; closed by step 2, which rotates the database key on every passcode set or change, so an old envelope then holds only the previous key |
 | `finishRotation` (owner, verified credentials, previous present) | | Reseal the current 48 bytes only, keeping the flags: `beginRotation` already cleared rotation requested, so it is set afterwards only if a passcode change requested a rotation during this one |
 
-`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryptionWithPath:` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
+`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryption(withPath:status:)` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
 
 The public default key is never a user passcode: every unlock surface rejects it before verification. Its derived key is public, so the process caches it per exact envelope bytes; a protected envelope (header byte 12) never runs the default-key derivation, which keeps `AppEncryptionParameters(path:)`, `hasPasscode()` and the AccountManager access-challenge resolver free of PBKDF2. A verified unlock hands its instance to the app (`adoptCredentials(from:)`) instead of deriving again, and the in-app lock screen verifies off the main thread. A first database key may be generated beside an `accounts-metadata` directory (it holds no data encrypted with this key), never beside `account-*` data.
 
@@ -2886,7 +2904,7 @@ Nonempty legacy passcode metadata is preserved until the wrapper is protected an
 
 The Keychain marker binds the pending envelope digest. The original and pending files never store passcodes. The runtime encryption object retains derived credentials bound to exact envelope bytes and a verified migration candidate when needed, rather than the user’s passphrase. Legacy SHA-512 material is retained only while needed to finish migration of a legacy encrypted key; modern profiles retain none. Wrong credentials invalidate prior authorization; every access rereads and authenticates the authoritative envelope. An unavailable transaction marker defers recovery: either verified candidate opens the database read-only, another change is refused, and `hasPasscode` stays true; committed and aborted candidates invalidate the corresponding stale credentials once the marker is readable. AccountManager reconciles its lock metadata from the recovered envelope after a restart. File staging is flushed with `F_FULLFSYNC` (falling back to `fsync`) before rename, and the directory after rename. This is a crash-recovery protocol, not a guarantee against storage hardware failure. Downgrading to an app that only understands the legacy envelope is unsupported after migration. The directory guard makes the known old startup code refuse access instead of replacing the database key; the separate v2 file remains intact. The regression runner compiles that old implementation and checks the behavior.
 
-Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
+Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key), `DatabaseKeyCompatibilityTests.swift` beside it (also outside the Mac: files written by the earlier Objective-C module still open, and damaged ones are refused) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
 
 ### Device-key retry recovery
 
@@ -2929,7 +2947,7 @@ Regressions: `DeviceKeyRecoveryTests` uses a controlled clock to verify the exac
 
 `Telegram-Mac/account/DatabaseKeyRotation.swift` (Telegram and TelegramShare; the launch check, migration and finisher are not compiled into the Share extension), the decisions and the cold-start flow in `AccountManagerSetup.swift` (`accountsMetadataAccess`, `databaseEnvelopeVerifiesDeviceKey`, `databaseKeyAfterUnlock`, `ColdStartLaunchFlow`), and `AppDelegate.launchInterface`/`launchAfterUnlock`. Every `ValueBoxEncryptionParameters` built from the envelope goes through `databaseEncryptionParameters`, which carries the envelope's previous key and salt as `previous` (launch, Share extension, `SharedAccountContext`, `DeveloperAppResetBackupStore`, Developer > Reset App), and the assistant storage is configured with the previous key while one exists. An owner `SqliteValueBox` handed keys that do not open its database recreates it, so no path hands Postbox a key that has not been shown to open the database or does not come with the right `previous`.
 
-Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryptionWithPath:`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
+Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryption(withPath:status:)`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
 
 | Device key | Probes (both databases) | Access |
 |---|---|---|
@@ -2941,7 +2959,7 @@ Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the 
 | unavailable / missing / damaged | every state missing or plaintext | Open without a key |
 | unavailable / missing / damaged | anything else | Blocked: deviceKeyUnavailable (Try Again) / deviceKeyMissing (Log out) / deviceKeyDamaged (Log out) |
 
-`AppEncryptionStatusDatabaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
+`AppEncryptionStatus.databaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
 
 `SqliteValueBox.probeDatabaseKeyCodes` never writes and reads without waiting for the owner. Plaintext is a read of the main file alone (`immutable=1`); a key is first checked by page 1's HMAC on a one-page copy (`cipher_integrity_check`), then by a read of the main file alone. When one of these fails while a non-empty `db_sqlite-wal` sits beside the file, a read-only connection that sees the WAL confirms it: page 1 failing its HMAC (torn by a crash) with that key, the main file failing after page 1 passed (a crash mid-checkpoint wrote page 1 and not the pages after it) with that key, and, only once every candidate is unreadable, without a key (a plaintext database left so). A wrong key fails every page's HMAC wherever the page is read from, so none of these lets it through; a transient result of the confirmation is reported as unavailable.
 
@@ -3096,7 +3114,7 @@ The canvas is the AppKit text-input client. It owns the marked range and selecti
 | Composing | Insert committed text or unmark | Input client completes the run | Editing | Finish with the resulting text and release the original snapshot. |
 | Composing | Undo or document replacement | A different model is installed | Editing | End marked state and load the replacement model. |
 
-[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
+[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentEditor%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
 
 ### Quote selection and reply
 
@@ -3226,6 +3244,23 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 | Saving | Another save | Saving; the answer of the older one is `ignored` |
 | Any open state | Another choice | Same state; answers of older choices are no longer current |
 | Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
+
+### Steps of the drawing canvas
+
+`CanvasEditing` in the same target owns what is drawn, the chosen tool, the selection and the history. `EditImageCanvasSession` keeps one and publishes it after each change. A step stores the canvas as it was before the change, without the text that is being typed. At most 100 steps are kept, and a new step drops the redone ones.
+
+| State | Event | Transition |
+|---|---|---|
+| Idle | Stroke, or an element is added, changed, moved to the front or deleted, or everything is cleared | Idle, one step |
+| Idle | Color or size of the selected element, not final | Continuous change, one step |
+| Continuous change | Color or size | Same step; the final value returns to Idle |
+| Continuous change | The color picker opens or closes, or the eyedropper opens | Idle; the next value is a new step |
+| Idle | Color without a selected element that has one, or size without a selected element | The setting of the tool changes, no step |
+| Idle | Undo or redo | The stored canvas; the selection stays while its element exists |
+| Idle | A text is added or opened | Typing; undo, redo and Delete are refused |
+| Typing | Text, color, size or style | Typing, no step |
+| Typing | Commit | Idle; one step if the text changed, and an empty text is removed |
+| Typing | Cancel | Idle; the text returns to what it was, a new one is removed |
 
 ## Isolated image wallpaper preparation
 

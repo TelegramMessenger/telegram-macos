@@ -87,16 +87,7 @@ public extension String {
     }
     
     static func durationTransformed(elapsed: Double) -> String {
-        let elapsed = Int(elapsed)
-        let h = elapsed / 3600
-        let m = (elapsed / 60) % 60
-        let s = elapsed % 60
-        
-        if h > 0 {
-            return String.init(format: "%d:%02d:%02d", h, m, s)
-        } else {
-            return String.init(format: "%02d:%02d", m, s)
-        }
+        durationTransformed(elapsed: elapsed.wholeSeconds)
     }
 }
 
@@ -196,6 +187,24 @@ public extension String {
         return string
     }
 
+}
+
+public extension Sequence where Element == UnicodeScalar {
+    var isOnlyEmoji: Bool {
+        var isEmpty = true
+        var needsVariationSelector = false
+        for scalar in self {
+            isEmpty = false
+            if needsVariationSelector {
+                guard scalar == UnicodeScalar.VariationSelector else { return false }
+                needsVariationSelector = false
+            } else if !scalar.isEmoji, scalar != UnicodeScalar.ZeroWidthJoiner {
+                guard scalar.maybeEmoji else { return false }
+                needsVariationSelector = true
+            }
+        }
+        return !isEmpty && !needsVariationSelector
+    }
 }
 
 public extension UnicodeScalar {

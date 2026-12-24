@@ -36,6 +36,7 @@ final class CanvasIndentCaretTests: AppKitTestCase {
                        "two indents move the empty quote-child caret right by 2×24pt")
     }
 
+    #if os(macOS)
     func test_indentOnEmptyTrailingSoftLine_caretSitsAtIndent() {
         let (v, _) = host([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "hello\n")])])
         v.setCaret(global: v.boxes[0].textStart + 6)
@@ -44,4 +45,5 @@ final class CanvasIndentCaretTests: AppKitTestCase {
         XCTAssertEqual(after.minX, v.boxes[0].textOrigin.x + 24, accuracy: 0.5,
                        "the caret on the trailing soft line honors the paragraph indent")
     }
+    #endif
 }

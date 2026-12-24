@@ -23,6 +23,18 @@ test "recent chats come first under their header, without duplicates" {
     expect(highlighted == "1")
 }
 
+test "a peer found twice is listed once, where it comes first" {
+    expect(distinctPeers([["peerId": "2", "title": "Bob"], ["peerId": "1", "title": "Ann"], ["peerId": "2", "title": "Bob again"], ["title": "No id"], ["peerId": "", "title": "Empty id"], ["title": "No id again"], ["peerId": "3", "title": "Cat"], ["peerId": "", "title": "Empty id again"]])
+        == [["peerId": "2", "title": "Bob"], ["peerId": "1", "title": "Ann"], ["title": "No id"], ["peerId": "", "title": "Empty id"], ["peerId": "3", "title": "Cat"]])
+    expect(distinctPeers([]) == [])
+}
+
+test "thousands of found peers are all listed" {
+    set(list: [...list, "recent": [], "peers": jsonParse("[{\"peerId\":\"" + join(range(3000), "\"},{\"peerId\":\"") + "\"}]") + [["peerId": "0"]]])
+    expect(count(listItems()) == 3000)
+    expect(listItems()[2999].peerId == "2999")
+}
+
 test "saved messages leads the search results when its name starts with the query" {
     set(query: "SAV")
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [],

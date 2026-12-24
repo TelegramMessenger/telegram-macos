@@ -1,83 +1,14 @@
-#if canImport(CoreGraphics)
+#if canImport(IsolatedBulk)
 import BoundedMemory
 import Foundation
-import IOSurface
 import IsolatedBulk
-import PlatformRasterMac
+import MacPixels
 import PlatformServices
 
-public typealias ImageDecodeImage = CGImage
-public typealias ImageDecodeNativeColorSpace = CGColorSpace
-
-public struct ImageDecodeColorSpace: Hashable {
-    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.profile == rhs.profile }
-    public func hash(into hasher: inout Hasher) { hasher.combine(profile) }
-
-    public let colorSpace: CGColorSpace
-    public let profile: Data
-
-    public init?(_ colorSpace: CGColorSpace) {
-        guard colorSpace.model == .rgb, colorSpace.numberOfComponents == 3,
-              let profile = colorSpace.copyICCData() as Data?, !profile.isEmpty,
-              profile.count <= ImageDecodeLimits.maximumColorSpaceBytes else { return nil }
-        self.colorSpace = colorSpace
-        self.profile = profile
-    }
-
-    public init?(iccData: Data) {
-        guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes,
-              let colorSpace = CGColorSpace(iccData: iccData as CFData),
-              colorSpace.model == .rgb, colorSpace.numberOfComponents == 3 else { return nil }
-        self.colorSpace = colorSpace
-        self.profile = iccData
-    }
-
-    public static let displayP3 = ImageDecodeColorSpace(ImageDecodeNamedColorSpace.displayP3.colorSpace)!
-}
-
-public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
-    case sRGB = 1
-    case displayP3
-    case adobeRGB1998
-    case itur2020
-    case extendedLinearSRGB
-
-    public var colorSpace: CGColorSpace {
-        let name: CFString
-        switch self {
-        case .sRGB: name = CGColorSpace.sRGB
-        case .displayP3: name = CGColorSpace.displayP3
-        case .adobeRGB1998: name = CGColorSpace.adobeRGB1998
-        case .itur2020: name = CGColorSpace.itur_2020
-        case .extendedLinearSRGB: name = CGColorSpace.extendedLinearSRGB
-        }
-        return CGColorSpace(name: name)!
-    }
-
-    public var bitsPerComponent: Int { self == .sRGB ? 8 : 16 }
-    public var bytesPerPixel: Int { self == .sRGB ? 4 : 8 }
-    public var bitmapInfo: UInt32 {
-        if self == .sRGB { return ImageDecodeLimits.bitmapInfo }
-        return CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue | (self == .extendedLinearSRGB ? CGBitmapInfo.floatComponents.rawValue : 0)
-    }
-
-    public static func preserving(_ space: CGColorSpace?) -> ImageDecodeNamedColorSpace {
-        guard let space = space, space.model == .rgb else { return .sRGB }
-        return allCases.first { CFEqual($0.colorSpace, space) } ?? .extendedLinearSRGB
-    }
-}
-
-public extension ImageDecodeSVGSlot {
-    init?(image: CGImage, pattern: Bool) {
-        guard ImageDecodeLimits.validOutput(width: image.width, height: image.height), image.width * image.height * 4 <= Self.maximumBytes else { return nil }
-        let count = image.width * image.height * 4
-        guard let pixels = image.bytes(in: ImageDecodeLimits.colorSpace, MacRasterLayout(bits: 8, info: ImageDecodeLimits.bitmapInfo), limit: count) else { return nil }
-        self.init(pixels: pixels, width: image.width, height: image.height, pattern: pattern)
-    }
-}
+typealias ImageDecodeBulkMessage = IsolatedBulkMessage
 
 struct ImageDecodeAttachments {
-    var surface: IOSurface?
+    var surface: SurfaceBytes.Buffer?
     private var carried: IsolatedBulkMessage?
 
     static func read(_ message: IsolatedMessage) -> (Data, Self)? {
@@ -98,7 +29,7 @@ struct ImageDecodeAttachments {
 }
 
 extension ImageDecodeReply {
-    public var surface: IOSurface? {
+    public var surface: SurfaceBytes.Buffer? {
         get { attachments.surface }
         set { attachments.surface = newValue }
     }
@@ -106,48 +37,48 @@ extension ImageDecodeReply {
     var hasPixels: Bool { surface != nil || pixelCount != nil }
     var hasOneCarrier: Bool { surface == nil || pixelCount == nil }
 
-    func image(_ layout: ImageDecodeLayout, colorSpace: CGColorSpace) -> CGImage? {
+    func hasValidSurface(bytesPerPixel: Int, maximumPixelSize: Int) -> Bool {
+        guard let surface else { return true }
+        let metrics = SurfaceBytes.metrics(of: surface)
+        return bytesPerPixel == 4 && ImageDecodeLimits.validSurface(surface) && metrics.width <= maximumPixelSize && metrics.height <= maximumPixelSize
+    }
+
+    func raster(_ layout: ImageDecodeLayout, colorSpace: PlatformColorSpace) -> PlatformImage? {
+        var raster: PlatformImage?
         if let surface {
-            IOSurfaceRemoveAllValues(surface)
-            return ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: opaque)
+            SurfaceBytes.removeAllValues(surface)
+            raster = ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: opaque)
+        } else {
+            raster = carriedRaster(layout, colorSpace: colorSpace)
         }
-        let bits = layout.bitsPerComponent
-        guard let pixels = copyPixels(), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
-        return CGImage(width: pixelWidth, height: pixelHeight, bitsPerComponent: bits, bitsPerPixel: layout.bytesPerPixel * 8, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeLimits.imageBitmapInfo(opaque: opaque, namedColorSpace: bits == 8 ? nil : layout.sourceColorSpace)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return raster?.cgImage == nil ? nil : raster
     }
 }
 
 extension ImageDecodeRequest {
-    static func source(of parts: IsolatedBulkMessage) -> Data? {
-        parts.carrier.map { BMSurfaceCreateReadOnlyBytes($0, parts.count) as Data? } ?? parts.copyBytes()
+    static func source(of parts: ImageDecodeBulkMessage) -> Data? {
+        parts.carrier.map { SurfaceBytes.readOnlyBytes($0, count: parts.count) } ?? parts.copyBytes()
     }
 
-    static func hasOnlyBytes(_ parts: IsolatedBulkMessage) -> Bool { parts.surface == nil }
+    static func hasOnlyBytes(_ parts: ImageDecodeBulkMessage) -> Bool { parts.surface == nil }
+    static func bulkMessage(head: Data, bulk: Data) -> IsolatedMessage { IsolatedMessage(head: head, bulk: bulk) }
 }
 
 extension ImageDecodeLimits {
-    public static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-    public static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    static func alignedRow(_ bytes: Int) -> Int { SurfaceBytes.alignedRow(bytes) }
+    static func acceptsProfile(_ profile: Data) -> Bool { MacColorSpaces.isRGB(.profile(profile)) }
 
-    public static func imageBitmapInfo(opaque: Bool, namedColorSpace: ImageDecodeNamedColorSpace? = nil) -> UInt32 {
-        let value = namedColorSpace?.bitmapInfo ?? bitmapInfo
-        guard opaque else { return value }
-        let alpha: CGImageAlphaInfo = (namedColorSpace?.bytesPerPixel ?? 4) == 4 ? .noneSkipFirst : .noneSkipLast
-        return (value & ~CGBitmapInfo.alphaInfoMask.rawValue) | alpha.rawValue
+    public static func validSurface(_ surface: SurfaceBytes.Buffer) -> Bool {
+        let metrics = SurfaceBytes.metrics(of: surface)
+        return validSurface(width: metrics.width, height: metrics.height, pixelFormat: metrics.pixelFormat,
+                            bytesPerElement: metrics.bytesPerElement, planeCount: metrics.planeCount,
+                            rowBytes: metrics.bytesPerRow, allocationSize: metrics.allocationSize)
     }
 
-    static func alignedRow(_ bytes: Int) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, bytes) }
-
-    public static func validSurface(_ surface: IOSurface) -> Bool {
-        validSurface(width: surface.width, height: surface.height, pixelFormat: surface.pixelFormat,
-                     bytesPerElement: surface.bytesPerElement, planeCount: surface.planeCount,
-                     rowBytes: surface.bytesPerRow, allocationSize: surface.allocationSize)
-    }
-
-    public static func image(surface: IOSurface, colorSpace: CGColorSpace = ImageDecodeLimits.colorSpace, opaque: Bool = false) -> CGImage? {
-        guard validSurface(surface), let pixels = BMSurfaceCreateReadOnlyBytes(surface, surface.bytesPerRow * surface.height) else { return nil }
-        guard let provider = CGDataProvider(data: pixels) else { return nil }
-        return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: imageBitmapInfo(opaque: opaque)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    public static func image(surface: SurfaceBytes.Buffer, colorSpace: PlatformColorSpace = .sRGB, opaque: Bool = false) -> PlatformImage? {
+        let metrics = SurfaceBytes.metrics(of: surface)
+        guard validSurface(surface), let pixels = SurfaceBytes.readOnlyBytes(surface, count: metrics.bytesPerRow * metrics.height) else { return nil }
+        return PlatformImage(data: pixels, layout: PlatformPixelLayout(width: metrics.width, height: metrics.height, bytesPerRow: metrics.bytesPerRow, format: .bgra8, isOpaque: opaque, colorSpace: colorSpace))
     }
 }
 #endif

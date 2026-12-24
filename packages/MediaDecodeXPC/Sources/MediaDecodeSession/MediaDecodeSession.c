@@ -145,7 +145,8 @@ static const AVCodec *select_decoder(enum AVCodecID id, const MDSessionPlatform 
         const AVCodec *native = hardware ? hardware->hardwareAV1Decoder() : NULL;
         return native ? native : avcodec_find_decoder_by_name("libdav1d");
     }
-    return avcodec_find_decoder(id);
+    const AVCodec *transparent = id == AV_CODEC_ID_VP9 ? avcodec_find_decoder_by_name("libvpx-vp9") : NULL;
+    return transparent ? transparent : avcodec_find_decoder(id);
 }
 
 static bool hardware_frame(const AVFrame *frame) {
@@ -286,6 +287,26 @@ static bool header_has_stream_info(AVFormatContext *format) {
     return true;
 }
 
+void MDReadDisplay(AVFormatContext *format, AVStream *stream, MDMediaInfo *info) {
+    AVRational aspect = av_guess_sample_aspect_ratio(format, stream, NULL);
+    info->sampleAspectRatio = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1.0;
+    info->transformA = 1;
+    info->transformD = 1;
+    const AVPacketSideData *matrix = av_packet_side_data_get(stream->codecpar->coded_side_data, stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (matrix && matrix->size >= 9 * sizeof(int32_t)) {
+        const int32_t *values = (const int32_t *)matrix->data;
+        info->transformA = values[0] / 65536.0;
+        info->transformB = values[1] / 65536.0;
+        info->transformC = values[3] / 65536.0;
+        info->transformD = values[4] / 65536.0;
+        info->transformTX = values[6] / 65536.0;
+        info->transformTY = values[7] / 65536.0;
+        if (values[2] != 0 || values[5] != 0 || values[8] != 1073741824) info->transformA = NAN;
+        double angle = -av_display_rotation_get(values) * (3.14159265358979323846 / 180.0);
+        info->rotationRadians = isfinite(angle) ? angle : 0;
+    }
+}
+
 static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead read, const MDSessionOptions *options, bool thumbnail, MDThumbnailReserve reserve) {
     MDSession *session = calloc(1, sizeof(*session));
     if (!session) return NULL;
@@ -384,23 +405,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         session->info.durationTimescale = AV_TIME_BASE;
         AVRational rate = stream->avg_frame_rate.num != 0 && stream->avg_frame_rate.den != 0 ? stream->avg_frame_rate : stream->r_frame_rate;
         session->info.frameRate = video ? (rate.num != 0 && rate.den != 0 ? av_q2d(rate) : 1.0 / 24.0) : 0;
-        AVRational aspect = av_guess_sample_aspect_ratio(session->format, stream, NULL);
-        session->info.sampleAspectRatio = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1.0;
-        session->info.transformA = 1;
-        session->info.transformD = 1;
-        const AVPacketSideData *matrix = av_packet_side_data_get(stream->codecpar->coded_side_data, stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
-        if (matrix && matrix->size >= 9 * sizeof(int32_t)) {
-            const int32_t *values = (const int32_t *)matrix->data;
-            session->info.transformA = values[0] / 65536.0;
-            session->info.transformB = values[1] / 65536.0;
-            session->info.transformC = values[3] / 65536.0;
-            session->info.transformD = values[4] / 65536.0;
-            session->info.transformTX = values[6] / 65536.0;
-            session->info.transformTY = values[7] / 65536.0;
-            if (values[2] != 0 || values[5] != 0 || values[8] != 1073741824) session->info.transformA = NAN;
-            double angle = -av_display_rotation_get(values) * (3.14159265358979323846 / 180.0);
-            session->info.rotationRadians = isfinite(angle) ? angle : 0;
-        }
+        MDReadDisplay(session->format, stream, &session->info);
         break;
     }
     if (session->stream < 0) { MDMissingTrack = !foundTrack; goto failed; }

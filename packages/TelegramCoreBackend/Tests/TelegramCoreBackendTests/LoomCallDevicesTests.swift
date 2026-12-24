@@ -17,7 +17,7 @@ final class LoomCallDevicesTests: XCTestCase {
         return AccountManager(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
                               accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
     }()
-    private lazy var devices = LoomAppDataCallDevices(manager, source: source, offersCameras: false)
+    private lazy var devices = LoomAppDataCallDevices(manager, source: source, cameras: nil)
 
     private let platform = Platform.current
 
@@ -61,6 +61,21 @@ final class LoomCallDevicesTests: XCTestCase {
         wait("the headset") { inputs == ["built-in", "headset"] }
         source.unplug("headset")
         wait("the default again") { inputs == ["built-in", "headset", "built-in"] }
+        watching.dispose()
+    }
+
+    func testCamerasComeFromTheirOwnServiceAndTheChosenOneIsUsed() {
+        let cameras = HeadlessCaptureDevices()
+        cameras.cameras = ["built-in", "usb"].map { HeadlessMicrophoneInput(uniqueID: $0) }
+        let devices = LoomAppDataCallDevices(manager, source: source, cameras: cameras)
+        var seen: [String?] = []
+        let watching = devices.chosen.start(next: { seen.append($0.camera) })
+        wait("the default") { seen == ["built-in"] }
+        _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedCameraInputDeviceId("usb") }.start()
+        wait("the chosen one") { seen == ["built-in", "usb"] }
+        cameras.cameras = []
+        cameras.makeDefault("built-in")
+        wait("none") { seen == ["built-in", "usb", nil] }
         watching.dispose()
     }
 

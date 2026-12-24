@@ -25,14 +25,8 @@ func botMenuGeometry(g) {
     let hasTitle = g.titleWidth != nil && !g.compact
     let compactWidth = b.inset + b.height + b.gap
     let pillWidth = hasTitle ? b.inset + b.padding + b.gap + g.titleWidth : compactWidth
-    let desiredWidth = g.compact ? compactWidth : pillWidth + (hasTitle ? 17 : 20)
-    let width = g.width ?? desiredWidth
-    let height = g.height ?? 40
-    let y = floor((height - 40) / 2)
-    return [
-        "desiredWidth": desiredWidth, "pill": [width - pillWidth, y, pillWidth, 40],
-        "seed": !g.laidOut && g.animated && hasTitle ? [width - compactWidth, y, compactWidth, 40] : nil
-    ]
+    let width = g.compact ? compactWidth : pillWidth + (hasTitle ? 17 : 20)
+    return ["w": width, "h": 40, "pill": [width - pillWidth, 0, pillWidth, 40]]
 }
 func botMenuLayout(s, b) {
     let titled = s.titleHeight != nil

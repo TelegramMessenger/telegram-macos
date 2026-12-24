@@ -8,6 +8,8 @@ import XCTest
 @testable import TelegramMedia
 
 final class TGGifConverterTests: XCTestCase {
+    private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let bgra = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     private var xpc: TestImageDecodeXPC!
     private var dir: URL!
 
@@ -21,7 +23,7 @@ final class TGGifConverterTests: XCTestCase {
     override func tearDownWithError() throws { xpc?.invalidate(); xpc = nil; try FileManager.default.removeItem(at: dir) }
 
     private func bitmap(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
-        makeSolidCGImage(width: 32, height: 32, red: r, green: g, blue: b, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo)
+        makeSolidCGImage(width: 32, height: 32, red: r, green: g, blue: b, space: Self.sRGB, bitmapInfo: Self.bgra)
     }
 
     private func animatedGif() -> Data {
@@ -64,7 +66,7 @@ final class TGGifConverterTests: XCTestCase {
 
         let refSource = CGImageSourceCreateWithData(data as CFData, nil)!
         let refs = (0 ..< 3).map { i -> Data in
-            let ctx = CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: ImageDecodeLimits.colorSpace, bitmapInfo: ImageDecodeLimits.bitmapInfo)!
+            let ctx = CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: Self.sRGB, bitmapInfo: Self.bgra)!
             ctx.interpolationQuality = .high; ctx.draw(CGImageSourceCreateImageAtIndex(refSource, i, nil)!, in: CGRect(x: 0, y: 0, width: 32, height: 32))
             return ctx.makeImage()!.dataProvider!.data! as Data
         }

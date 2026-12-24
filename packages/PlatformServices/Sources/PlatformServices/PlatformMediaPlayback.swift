@@ -9,6 +9,8 @@ public protocol PlatformMediaPlayer: AnyObject {
     var isMuted: Bool { get set }
     var volume: Float { get set }
     func load(_ source: PlatformMediaSource)
+    func setAspectFill(_ fill: Bool)
+    func setVideoComposition(_ composition: PlatformVideoComposition?)
     func clear()
     func play()
     func pause()

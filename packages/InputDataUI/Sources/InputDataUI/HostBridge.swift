@@ -46,6 +46,39 @@ public extension HandlerWindow {
     }
 }
 
+public protocol FirstMouseWindow: AnyObject {
+    var acceptFirstMouse: Bool { get }
+}
+
+public protocol MainCapableWindow: AnyObject {
+    var isMiniaturized: Bool { get }
+    func makeMain()
+    func makeKey()
+}
+
+extension Window: FirstMouseWindow, MainCapableWindow {}
+
+public protocol FloatingOverlayWindow: HandlerWindow, DesktopWindow, FirstMouseWindow, MainCapableWindow {
+    var closeRequest: (() -> Void)? { get set }
+    var passesAccessibility: ((CGPoint) -> Bool)? { get set }
+    var scrollRoute: ((PlatformInputEvent) -> Bool)? { get set }
+    var displayFrame: CGRect? { get }
+    var displayRate: Int? { get }
+    var _canBecomeKey: Bool { get set }
+    var _canBecomeMain: Bool { get set }
+    func follow(_ appearance: PlatformAppearance)
+    func place(_ frame: CGRect, contentOrigin: CGPoint, display: Bool)
+    func resignKey()
+    func close()
+    func keyDownInFirstResponder(_ event: PlatformInputEvent) -> Bool
+}
+
+extension PassThroughWindow: FloatingOverlayWindow {}
+
+public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow {
+    PassThroughWindow(frame: frame, title: title)
+}
+
 public typealias GlassTransform = LoomAppKit.CATransform3D
 public typealias WindowSource = LoomAppKit.LoomWindowSource
 
@@ -205,7 +238,7 @@ public func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> 
 public func windowControlsInset() -> CGFloat { Window.controlsInset }
 public func controlClickHandled() { Window.lastHandledControlClickTimestamp = PlatformClock.now }
 
-public func symbolImage(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight = .medium) -> CGImage? {
+public func symbolImage(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight = .medium) -> LoomPixelImage? {
     guard #available(macOS 11.0, *) else { return nil }
     return LoomImage(symbol: name, size: size, weight: weight)?.precomposed(color.cgColor)
 }
@@ -217,7 +250,7 @@ public extension LoomView {
     func pointerHandler<Handler: PointerHandler>(_: Handler.Type) -> Handler? { plugin(HandlerPlugin.self)?.handler as? Handler }
     func tooltip(_ rects: [CGRect], text: @escaping () -> String) -> AnyObject { HoverTooltip(rects, in: self, text: text) }
     func trackHover(moved: ((CGPoint?) -> Void)? = nil, exited: @escaping () -> Void = {}) -> AnyObject { HoverTracker(self, moved: moved, exited: exited) }
-    func dragFile(_ path: String, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: CGImage, ended: @escaping () -> Void) -> AnyObject {
+    func dragFile(_ path: String, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject {
         let session = DragSession(owner: owner, leavesApp: true) { _, _ in ended() }
         session.begin(.file(path), from: self, event: event, frame: frame, image: image, size: frame.size)
         return session
@@ -245,7 +278,7 @@ public extension LoomHost {
 public extension Array where Element == LoomHostLayer {
     func conceal(key: String, safety: TimeInterval) { LoomLayerConceal.hide(compactMap(\.appKitLayer), key: key, safety: safety) }
     func reveal(key: String) { LoomLayerConceal.show(compactMap(\.appKitLayer), key: key) }
-    func displayed(_ frame: CGRect, in root: LoomView) -> (windowFrame: CGRect, image: CGImage)? {
+    func displayed(_ frame: CGRect, in root: LoomView) -> (windowFrame: CGRect, image: LoomPixelImage)? {
         let layers = compactMap(\.appKitLayer)
         guard let window = root.window, let rootLayer = root.layer,
               let reference = layers.first(where: { LoomLayerSnapshot.opacity(of: $0, relativeTo: rootLayer) > 0 }) else { return nil }

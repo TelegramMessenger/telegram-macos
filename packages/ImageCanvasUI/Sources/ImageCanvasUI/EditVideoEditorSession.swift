@@ -1,6 +1,5 @@
 import Foundation
 import AppAnalytics
-import AVFoundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -13,14 +12,14 @@ import TelegramTheme
 import FoundationUtils
 
 final class EditVideoEditorSurfaceView: LoomHostView {
-    let playerLayer = AVPlayerLayer()
+    var playerLayer: LoomHostLayer? {
+        didSet { (playerLayer as? LoomPlatformLayer).map { layer?.addSublayer($0) } }
+    }
     var onWindowChange: ((HandlerWindow?) -> Void)?
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isEventLess = true
-        playerLayer.videoGravity = .resizeAspect
-        layer?.addSublayer(playerLayer)
     }
 
     required convenience init?(coder: NSCoder) {
@@ -29,7 +28,7 @@ final class EditVideoEditorSurfaceView: LoomHostView {
 
     override func layout() {
         super.layout()
-        withoutLayerActions { playerLayer.frame = bounds }
+        withoutLayerActions { playerLayer?.frame = bounds }
     }
 
     override func viewDidMoveToWindow() {
@@ -40,7 +39,6 @@ final class EditVideoEditorSurfaceView: LoomHostView {
 
 final class EditVideoEditorSession: LoomScreenLibrary {
     private let context: (any AccountContextProtocol)?
-    private let asset: AVURLAsset
     let duration: Double
     let hasAudio: Bool
     private let displaySize: NSSize
@@ -50,9 +48,8 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     private let completion: (URL, EditedVideoData?) -> Void
     private let onCancelled: (() -> Void)?
     var analyticsContext: AnalyticsContext?
-    private let item: AVPlayerItem
-    private let player: AVPlayer
-    private var endObserver: NSObjectProtocol?
+    private let player: PlatformMediaPlayer?
+    private var endObserver: PlatformObservation?
     let timeline = VideoTrimTimeline(id: "scrubber")
     private(set) lazy var trimBinding = VideoTrimLoomBinding(timelines: [timeline])
     private var playbackSync: VideoTrimPlaybackSync?
@@ -67,14 +64,12 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
         let originalUrl = edited?.originalUrl ?? url
-        let asset = AVURLAsset(url: originalUrl)
-        let seconds = CMTimeGetSeconds(asset.duration)
-        let duration = seconds.isFinite ? max(0, seconds) : 0
+        let info = Platform.current.mediaEditing?.inspect(url: originalUrl)
+        let duration = info?.duration ?? 0
         self.context = context
-        self.asset = asset
         self.duration = duration
-        self.hasAudio = !asset.tracks(withMediaType: .audio).isEmpty
-        self.displaySize = EditVideoExport.displaySize(of: originalUrl)
+        self.hasAudio = info?.hasAudio == true
+        self.displaySize = EditVideoExport.displaySize(info)
         self.initialData = edited
         var data = edited ?? EditedVideoData(originalUrl: originalUrl, trimStart: 0, trimEnd: duration)
         data.trimStart = min(duration, max(0, data.trimStart))
@@ -83,33 +78,31 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             data.trimEnd = duration
         }
         self.data = data
-        self.item = AVPlayerItem(asset: asset)
-        self.player = AVPlayer(playerItem: item)
+        self.player = Platform.current.makeMediaPlayer()
         self.completion = completion
         self.onCancelled = onCancelled
-        player.isMuted = data.isMuted
-        player.actionAtItemEnd = .pause
+        player?.setAspectFill(false)
+        player?.load(.url(originalUrl))
+        player?.isMuted = data.isMuted
         renderOverlay()
         applyRange()
         seekExact(data.trimStart)
         configureTimeline()
-        playbackSync = VideoTrimPlaybackSync(player: player, timeline: timeline, time: { [weak self] in
-            return self?.currentTime ?? 0
-        }, isActive: { [weak self] in
-            guard let self else { return false }
-            return self.presentationActive && !self.isClosing && !self.isSeeking
-        })
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            self?.handlePlaybackEnd()
+        if let player {
+            playbackSync = VideoTrimPlaybackSync(player: player.underlyingPlayer, timeline: timeline, time: { [weak self] in
+                self?.currentTime ?? 0
+            }, isActive: { [weak self] in
+                guard let self else { return false }
+                return self.presentationActive && !self.isClosing && !self.isSeeking
+            })
+            endObserver = player.observeDidPlayToEnd { [weak self] in self?.handlePlaybackEnd() }
         }
         videoSize = EditVideoRenderer.croppedSize(display: displaySize, spec: spec(includeQuality: false))
         publish()
     }
 
     deinit {
-        if let endObserver = endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-        }
+        endObserver?.cancel()
         detach()
     }
 
@@ -118,12 +111,11 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     private var isPlaying: Bool {
-        return player.rate != 0
+        return player?.isPlaying == true
     }
 
     private var currentTime: Double {
-        let seconds = CMTimeGetSeconds(player.currentTime())
-        return seconds.isFinite ? seconds : data.trimStart
+        player?.currentTime ?? data.trimStart
     }
 
     private func publish() {
@@ -156,12 +148,8 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         return EditVideoRenderSpec(url: data.originalUrl, trimStart: data.trimStart, trimEnd: data.trimEnd, isMuted: isGif, tools: data.tools, tint: data.tint, orientation: data.orientation, crop: data.crop, overlay: overlay, quality: includeQuality ? data.quality : nil)
     }
 
-    private func time(_ seconds: Double) -> CMTime {
-        return CMTime(seconds: seconds, preferredTimescale: 600)
-    }
-
     private func seekExact(_ seconds: Double) {
-        player.seek(to: time(seconds), toleranceBefore: .zero, toleranceAfter: .zero)
+        player?.seek(to: seconds, tolerance: 0, completion: nil)
     }
 
     private func renderOverlay() {
@@ -176,12 +164,9 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     private func refreshPreview(seekTo seconds: Double? = nil) {
         let preview = spec(includeQuality: false)
-        if preview.needsRender {
-            item.videoComposition = EditVideoRenderer.videoComposition(for: asset, spec: preview, outputSize: nil, enhanceAt: data.trimStart)
-        } else {
-            item.videoComposition = nil
-        }
         videoSize = EditVideoRenderer.croppedSize(display: displaySize, spec: preview)
+        let composition = preview.needsRender ? EditVideoRenderer.videoComposition(for: .url(data.originalUrl), spec: preview, renderSize: videoSize, preview: true) : nil
+        player?.setVideoComposition(composition)
         if !isPlaying {
             seekExact(seconds ?? currentTime)
         }
@@ -197,12 +182,12 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             seekExact(data.trimStart)
             timeline.setPosition(data.trimStart)
         }
-        player.play()
+        player?.play()
         publish()
     }
 
     private func pause() {
-        player.pause()
+        player?.pause()
         publish()
     }
 
@@ -220,14 +205,14 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     private func applyRange() {
-        item.forwardPlaybackEndTime = data.trimEnd < duration - 0.01 ? time(data.trimEnd) : .invalid
+        player?.setForwardEndTime(data.trimEnd < duration - 0.01 ? data.trimEnd : nil)
     }
 
     private func handlePlaybackEnd() {
         guard presentationActive, !isClosing else { return }
         if isGif {
             seekExact(data.trimStart)
-            player.play()
+            player?.play()
         } else {
             pause()
             seekExact(data.trimStart)
@@ -237,7 +222,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     func toggleMute() {
         data.isMuted.toggle()
-        player.isMuted = data.isMuted
+        player?.isMuted = data.isMuted
         if data.isMuted {
             play()
         }
@@ -255,7 +240,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     private func open(_ id: String, context: (any AccountContextProtocol)? = nil, state: (CGSize) -> [String: Value], _ host: (LoomPixelImage) -> LoomScreenLibrary) {
-        guard let window = windowAttachment.window, let still = EditVideoExport.still(asset, at: currentTime) else { return }
+        guard let window = windowAttachment.window, let still = EditVideoExport.still(data.originalUrl, at: currentTime) else { return }
         pause()
         let size = EditVideoWindowAttachment.size(for: window) ?? NSMakeSize(720, 600)
         guard let editor = makeMediaEditor(id, context: context, state: state(size), host: host(still), analytics: editorAnalytics) as? LoomScreenModal else { return }
@@ -295,8 +280,9 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     private func updateThumbnailsIfNeeded() {
         guard presentationActive, !isClosing, duration.isFinite, duration > 0 else { return }
+        let path = data.originalUrl.path
         timeline.requestThumbnails(displaySize: displaySize, scale: System.backingScale) { size, count in
-            generateVideoScrubberThumbs(for: asset, composition: nil, size: size, count: count, gradually: true, blur: true)
+            videoFileScrubberThumbs(path: path, size: size, count: count)
             |> map { images, _ in images.map { PlatformImage($0) } }
         }
     }
@@ -313,7 +299,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         }
         let spec = self.spec(includeQuality: true)
         let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max)).mp4")
-        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.tracks(withMediaType: .audio).isEmpty == false, frame: {
+        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, frame: {
             return EditVideoExport.frame(spec, maxSide: 800).flatMap { Platform.current.jpegData($0, quality: 0.6) }
         })
         let useStreamingWriter = context?.appConfiguration.data?["macos_killswitch_disable_chat_streaming_video_writer"] == nil
@@ -332,7 +318,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     func makeSurface() -> EditVideoEditorSurfaceView {
         let surface = EditVideoEditorSurfaceView(frame: .zero)
-        surface.playerLayer.player = player
+        surface.playerLayer = player?.videoLayer as? LoomHostLayer
         surface.onWindowChange = { [weak self] window in
             self?.attach(window)
         }
@@ -398,7 +384,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             }
             self.isSeeking = false
             if self.resumeAfterSeek {
-                self.player.play()
+                self.player?.play()
                 self.publish()
             }
         }

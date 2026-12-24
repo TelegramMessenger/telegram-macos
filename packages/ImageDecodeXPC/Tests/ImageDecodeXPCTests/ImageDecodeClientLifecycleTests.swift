@@ -87,7 +87,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         }
     }
 
-    func testPoisonedImportsPersistenceWarmSourceSiblingAndWebPPlayback() throws {
+    func testPoisonedImportsPersistenceWarmSourceSiblingAndWebPPlayback() {
         fixture(.poisonFrame(0)) { client, service in
             onBackground(timeout: 5) {
                 let data = Data([91])
@@ -109,7 +109,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
                 XCTAssertEqual(service.callCount, 2)
             }
         }
-        let pdf = try makeSimplePDF()
+        let pdf = Data("%PDF-1.4\n".utf8)
         fixture(.poisonFrame(0)) { client, service in
             let done = expectation(description: "poisoned pdf"); done.expectedFulfillmentCount = 2
             isolatedImage(data: pdf, client: client) { image in
@@ -270,7 +270,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             wait(for: [sent, done], timeout: 3)
         }
         fixture(.delayed(0.02)) { client, service in
-            let first = (0 ..< 18).map { (Data(repeating: UInt8($0 + 1), count: (18 - $0) / 2 + 10), ImageDecodeOptions()) }
+            let first = (0 ..< 18).map { (index: Int) -> (Data, ImageDecodeOptions) in (Data(repeating: UInt8(index + 1), count: (18 - index) / 2 + 10), ImageDecodeOptions()) }
             let second = [(Data([19]), ImageDecodeOptions()), (Data([20]), ImageDecodeOptions())]
             let done = expectation(description: "ordered"); done.expectedFulfillmentCount = 2
             for values in [first, second] { client.decodeBatch(values, onResult: { i, r in XCTAssertNotNil(r?.image); XCTAssertEqual(r?.properties["input"] as? Int, Int(values[i].0.first!)) }, completion: { done.fulfill() }) }
@@ -350,9 +350,9 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             let filled = expectation(description: "cache filled")
             client.decodeBatch((0 ..< 128).map { (payload(UInt32($0)), ImageDecodeOptions()) }) { XCTAssertTrue($0.allSatisfy { $0 != nil }); filled.fulfill() }
             wait(for: [filled], timeout: 15); XCTAssertNotNil(client.decodeSynchronously(payload(5)))
-            let misses = (1000 ..< 1060).map { payload(UInt32($0)) }, s = ProcessInfo.processInfo.systemUptime
+            let misses = (1000 ..< 1060).map { payload(UInt32($0)) }, s = DispatchTime.now().uptimeNanoseconds
             for data in misses { XCTAssertNil(client.decodeSynchronously(data)) }
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - s, 0.002)
+            XCTAssertLessThan(DispatchTime.now().uptimeNanoseconds - s, 2_000_000)
         }
         fixture(.delayed(1000)) { client, _ in
             client.synchronousTimeout = 0.3
@@ -368,16 +368,17 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertGreaterThan(service.callCount, 0); XCTAssertEqual(client.admittedRequestCount, 0)
         }
         withFakeClient(FakeImageDecodeService(workers: 1, holding: true)) { client, service in
-            let first = client.decodeWithRetry(Data([1])) { _ in }
-            waitUntil { service.callCount == 1 }
+            let occupying = (0 ..< 2).map { client.decodeWithRetry(Data([1, UInt8($0)])) { _ in } }
+            waitUntil { service.callCount == 2 }
             let tasks = (0 ..< 16).map { i -> ImageDecodeTask in
                 let task = client.decodeWithRetry(Data([2, UInt8(i)])) { XCTAssertNil($0) }
                 task.cancel()
                 return task
             }
+            waitUntil { client.admittedRequestCount == 2 }; XCTAssertEqual(client.admittedRequestCount, 2)
             service.releaseHeld()
-            XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 9])
-            withExtendedLifetime((first, tasks)) {}
+            XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 1, 9])
+            withExtendedLifetime((occupying, tasks)) {}
         }
 
         let stuck = StuckBackend(closes: true).client(), total = ImageDecodeLimits.maximumQueued + 4

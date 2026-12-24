@@ -54,24 +54,39 @@ public final class IsolatedChannel {
 
     public func callAndWait(_ kind: UInt16, _ body: Data = Data(), timeout: TimeInterval? = nil) -> Data? {
         let done = DispatchSemaphore(value: 0), answerLock = NSLock()
-        var answer: Data?
-        start(kind, body) { data in
-            answerLock.withLock { answer = data }
-            done.signal()
+        var answer: Data?, hasTimedOut = false
+        let call = start(kind, body) { data in
+            answerLock.withLock {
+                guard !hasTimedOut else { return }
+                answer = data
+                done.signal()
+            }
         }
-        if let timeout { _ = done.wait(timeout: .now() + timeout) } else { done.wait() }
+        let didTimeOut: Bool
+        if let timeout {
+            didTimeOut = done.wait(timeout: .now() + timeout) == .timedOut
+        } else {
+            done.wait()
+            didTimeOut = false
+        }
+        if didTimeOut {
+            answerLock.withLock { hasTimedOut = true }
+            if let call { lock.withLock { calls.removeValue(forKey: call) } }
+        }
         return answerLock.withLock { answer }
     }
 
-    private func start(_ kind: UInt16, _ body: Data, completion: @escaping (Data?) -> Void) {
+    @discardableResult
+    private func start(_ kind: UInt16, _ body: Data, completion: @escaping (Data?) -> Void) -> UInt32? {
         let call = lock.withLock { () -> UInt32? in
             guard !hasEnded, calls.count < Self.maximumBacklogMessages else { return nil }
             repeat { lastCall = lastCall == .max ? 1 : lastCall + 1 } while calls[lastCall] != nil
             calls[lastCall] = completion
             return lastCall
         }
-        guard let call else { return completion(nil) }
+        guard let call else { completion(nil); return nil }
         if !table.post(.call, self, kind: kind, call: call, body: body) { lock.withLock { calls.removeValue(forKey: call) }?(nil) }
+        return call
     }
 
     public func close() {

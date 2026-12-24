@@ -1,101 +1,79 @@
 import Foundation
-#if canImport(CoreVideo)
-import BoundedMemory
-import CoreMedia
-import IOSurface
-import MediaDecodeTransport
-import PlatformServices
-#else
-import LoomGeometry
-#endif
 @_exported import MediaDecodeValidation
+import PlatformServices
 
 public protocol MediaDecodeInputSource: AnyObject {
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void)
 }
 
-#if canImport(CoreVideo)
-extension MediaDecodeLimits {
-    public static func pixelBuffer(_ surface: IOSurface) -> CVPixelBuffer? {
-        guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return nil }
-        switch surface.pixelFormat {
-        case kCVPixelFormatType_32BGRA:
-            guard surface.planeCount == 0, surface.bytesPerElement == 4, surface.elementWidth == 1, surface.elementHeight == 1,
-                  validPlane(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, bytesPerElement: 4, offset: 0, allocationSize: surface.allocationSize) else { return nil }
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, 0x76306138, 0x78343230, 0x78663230:
-            let alpha = surface.pixelFormat == 0x76306138
-            let elementBytes = surface.pixelFormat == 0x78343230 || surface.pixelFormat == 0x78663230 ? 2 : 1
-            guard surface.planeCount == (alpha ? 3 : 2) else { return nil }
-            var planes: [MediaDecodePlane] = []
-            for index in 0 ..< surface.planeCount {
-                guard surface.elementWidthOfPlane(at: index) == 1, surface.elementHeightOfPlane(at: index) == 1,
-                      let offset = Int(exactly: MDSurfacePlaneOffset(surface, index)) else { return nil }
-                planes.append(MediaDecodePlane(width: surface.widthOfPlane(at: index), height: surface.heightOfPlane(at: index), bytesPerRow: surface.bytesPerRowOfPlane(at: index), bytesPerElement: surface.bytesPerElementOfPlane(at: index), offset: offset))
-            }
-            guard validPlanes(planes, width: surface.width, height: surface.height, alpha: alpha, bytesPerSample: elementBytes, allocationSize: surface.allocationSize) else { return nil }
-        default:
-            return nil
-        }
-        IOSurfaceRemoveAllValues(surface)
-        return SurfaceBytes.pixelBuffer(surface)
-    }
-}
-#endif
-
 extension MediaDecodeInfo {
     public var duration: MediaTime {
         MediaTime(value: durationValue, timescale: durationTimescale)
     }
+}
 
-    public var displayTransform: CGAffineTransform {
-        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
-        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
+private extension MediaTime {
+    var sampleTime: PlatformSampleTime {
+        isNumeric ? PlatformSampleTime(value: value, timescale: timescale) : PlatformSampleTime(value: 0, timescale: 0)
+    }
+
+    init(_ time: PlatformSampleTime) {
+        self.init(value: time.value, timescale: time.timescale)
     }
 }
 
-#if canImport(CoreVideo)
 extension MediaDecodeTimestamp {
-    public init?(_ time: CMTime) {
+    public init?(_ time: MediaTime) {
         guard time.isNumeric else { return nil }
+        self.init(value: time.value, timescale: time.timescale)
+    }
+
+    init?(_ time: PlatformSampleTime) {
         self.init(value: time.value, timescale: time.timescale, epoch: time.epoch)
     }
 
-    fileprivate var coreMediaTime: CMTime { CMTime(value: value, timescale: timescale, flags: .valid, epoch: epoch) }
+    var mediaTime: MediaTime { MediaTime(value: value, timescale: timescale) }
+    var sampleTime: PlatformSampleTime { PlatformSampleTime(value: value, timescale: timescale, epoch: epoch) }
 
     public func adding(_ time: Self) -> Self? {
-        Self(CMTimeAdd(coreMediaTime, time.coreMediaTime))
+        let sum = mediaTime + time.mediaTime
+        guard sum.isNumeric else { return nil }
+        return Self(value: sum.value, timescale: sum.timescale, epoch: max(epoch, time.epoch))
     }
 }
 
 extension MediaDecodeStream {
     public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
-        seek(to: time?.coreMediaTime ?? .invalid, completion: completion)
+        seek(to: time?.mediaTime ?? .invalid, completion: completion)
     }
 }
 
+extension MediaDecodeVideoFrame {
+    public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
+}
+
+#if canImport(MacVideoPixels)
 public struct MediaDecodeVideoSampleTiming {
     public let position: MediaDecodeTimestamp?
     public let duration: MediaDecodeTimestamp?
     public let endSeconds: Double
 
     public static func times(of sample: AnyObject) -> (position: MediaTime, duration: MediaTime)? {
-        (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
+        guard let timing = (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample) else { return nil }
+        return (MediaTime(timing.position), MediaTime(timing.duration))
     }
 
     public init(_ sample: AnyObject) {
-        let timing = Self.times(of: sample)
+        let timing = (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample)
         position = timing.flatMap { MediaDecodeTimestamp($0.position) }
         duration = timing.flatMap { MediaDecodeTimestamp($0.duration) }
-        endSeconds = timing.map { $0.position.seconds + $0.duration.seconds } ?? .nan
+        endSeconds = timing.map { MediaTime($0.position).seconds + MediaTime($0.duration).seconds } ?? .nan
     }
 }
 
 extension MediaDecodeVideoFrame {
-    public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
-
-    public func displaySample<Sample: AnyObject>(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> Sample? {
-        let samples = Platform.current as? PlatformVideoSamples
-        return samples?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts, duration: duration, offset: offset.coreMediaTime, as: Sample.self)
+    public func displaySample(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> MediaDecodeSampleBuffer? {
+        (Platform.current as? PlatformVideoSamples)?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts.sampleTime, duration: duration.sampleTime, offset: offset.sampleTime)
     }
 }
 #endif
@@ -105,22 +83,38 @@ public enum MediaDecodeStreamState {
 }
 
 public struct MediaDecodeVideoFrame {
-    public let pixelBuffer: MediaPixelBuffer
+    public let pixels: PlatformVideoPixels
     public let pts: MediaTime
     public let duration: MediaTime
 
-    public init(pixelBuffer: MediaPixelBuffer, pts: MediaTime, duration: MediaTime) {
-        self.pixelBuffer = pixelBuffer
+    public init(pixels: PlatformVideoPixels, pts: MediaTime, duration: MediaTime) {
+        self.pixels = pixels
         self.pts = pts
         self.duration = duration
     }
+
+    public func image(info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> PlatformImage? {
+        MediaDecodeFrames.image(pixels, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
+    }
 }
 
-#if canImport(CoreVideo)
+public struct MediaDecodeFirstFrame {
+    public let image: PlatformImage
+    public let sourceSize: CGSize
+
+    public static func validatedSourceSize(_ size: CGSize) -> CGSize? {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              size.width <= 131072, size.height <= 131072 else { return nil }
+        return size
+    }
+}
+
+#if canImport(MacVideoPixels)
+public typealias MediaDecodeSampleBuffer = AnyObject
+
 public extension MediaDecodeAudioFrame {
-    func playbackSample<Sample: AnyObject>() -> Sample? {
-        let samples = Platform.current as? PlatformAudioSamples
-        return samples?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts, as: Sample.self)
+    func playbackSample() -> MediaDecodeSampleBuffer? {
+        (Platform.current as? PlatformAudioSamples)?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts.sampleTime)
     }
 }
 #endif
