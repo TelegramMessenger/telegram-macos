@@ -32,6 +32,10 @@ public extension PlatformApplication {
     }
 }
 
+package func mediaFileExtensions(for parent: String) -> [String] {
+    mediaTypes.filter { $0.parent == parent }.flatMap(\.extensions)
+}
+
 private let mediaTypes: [(identifier: String, parent: String, extensions: [String])] = [
     ("public.image", "public.data", []),
     ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe"]),
