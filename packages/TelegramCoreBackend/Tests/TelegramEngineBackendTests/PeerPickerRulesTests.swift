@@ -70,6 +70,7 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertFalse(PeerPickerRules.matchesBotRequest(anna, request))
         let needs = PeerPickerRules.botRequirements(request) { "\($0.rawValue)" }
         XCTAssertTrue(needs.hasHeader)
-        XCTAssertEqual(needs.record["adminRights"], .list([TelegramChatAdminRightsFlags.canPostMessages, .canPinMessages].map { .string("\($0.rawValue)") }))
+        guard case let .record(record) = needs.record else { return XCTFail("Expected a record") }
+        XCTAssertEqual(record["adminRights"], .list([TelegramChatAdminRightsFlags.canPostMessages, .canPinMessages].map { .string("\($0.rawValue)") }))
     }
 }
