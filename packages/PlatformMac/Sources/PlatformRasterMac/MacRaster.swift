@@ -17,7 +17,21 @@ public struct MacRasterLayout {
 }
 
 public enum MacRaster {
+    public typealias Image = CGImage
+    public typealias Color = CGColor
+    public typealias ColorSpace = CGColorSpace
+
     public static let readableImageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
+
+    public static func sRGBColor(components: [CGFloat]) -> Color? {
+        CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: components)
+    }
+
+    public static func image(pixels: Data, width: Int, height: Int, bytesPerRow: Int, space: ColorSpace, _ layout: MacRasterLayout = .bgra) -> Image? {
+        guard width > 0, height > 0, bytesPerRow >= width * (layout.bits / 2), bytesPerRow <= pixels.count / height,
+              let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: layout.bits, bitsPerPixel: layout.bits * 4, bytesPerRow: bytesPerRow, space: space, bitmapInfo: CGBitmapInfo(rawValue: layout.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
 
     public static func restrictImageFormats(to types: [String]) -> Bool {
         guard #available(macOS 14.2, *) else { return false }
