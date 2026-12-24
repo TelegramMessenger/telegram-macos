@@ -82,9 +82,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
 | 44 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 45 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
-| 46 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 47 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 48 | [@bozzhik](https://github.com/bozzhik) | 591 | Core | 13 | 6 | 3 |
+| 46 | [@bozzhik](https://github.com/bozzhik) | 616 | Legend | 14 | 6 | 3 |
+| 47 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 48 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 49 | [@ded-achtung](https://github.com/ded-achtung) | 557 | Core | 21 | 6 | – |
 | 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
 | 51 | [@apolovenckov](https://github.com/apolovenckov) | 536 | Core | 28 | 1 | – |
