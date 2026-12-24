@@ -5,6 +5,7 @@ final class HeadlessPlatform: PlatformServicing {
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard
     let screens: PlatformScreens
+    let fonts: PlatformFonts
     let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
@@ -35,7 +36,7 @@ final class HeadlessPlatform: PlatformServicing {
          notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, fonts: PlatformFonts? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -47,6 +48,7 @@ final class HeadlessPlatform: PlatformServicing {
         self.cameraSession = cameraSession
         self.speech = speech
         self.webViews = webViews
+        self.fonts = fonts ?? HeadlessFonts()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application

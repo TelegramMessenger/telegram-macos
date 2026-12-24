@@ -187,10 +187,10 @@ public enum Platform {
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
                                 appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil,
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) -> PlatformServicing {
+                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, fonts: PlatformFonts? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, filePanels: filePanels, appearance: appearance, input: input, network: network,
-                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession)
+                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, fonts: fonts)
     }
 
     public static func install(_ services: PlatformServicing) {

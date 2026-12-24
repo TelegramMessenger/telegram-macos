@@ -45,7 +45,7 @@ enum ClientServices {
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
                                  appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) }, captureDevices: LinuxCaptureDevices(microphone: microphone))
+                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) }, captureDevices: LinuxCaptureDevices(microphone: microphone), fonts: LinuxFonts())
     }
     #elseif os(Windows)
     static let secrets: PlatformSecrets? = nil
