@@ -1,7 +1,9 @@
 import Foundation
-import IsolatedXPC
-@_exported import ModelPreviewPolicy
-@_exported import ModelPreviewMessages
+#if canImport(IsolatedBulk)
+import IsolatedBulk
+#endif
+import ModelPreviewMessages
+import ModelPreviewPolicy
 import PlatformServices
 
 extension ModelPreviewTrust {

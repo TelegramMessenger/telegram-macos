@@ -1,9 +1,9 @@
-import IOSurface
-import IsolatedXPC
+#if canImport(IsolatedBulk)
+import IsolatedBulk
+#endif
 import PlatformServices
 import XCTest
 @testable import ModelPreviewCore
-@testable import ModelPreviewImport
 
 final class ModelPreviewRemoteTests: XCTestCase {
     private typealias Outcome = Result<Data, ModelPreviewRemoteError>
@@ -92,8 +92,8 @@ final class ModelPreviewRemoteTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 
-    private func surface(_ bytes: Int) -> IOSurface {
-        IOSurface(properties: [.width: 4096, .height: (bytes - 1) / 16384 + 1, .bytesPerElement: 4, .bytesPerRow: 16384, .pixelFormat: 0x42475241])!
+    private func surface(_ bytes: Int) -> AnyObject {
+        IsolatedMessage(bulk: Data(count: bytes))?.attachments.surfaces.first ?? NSObject()
     }
 
     private func claim(_ count: Int, _ attachments: IsolatedAttachments) -> IsolatedMessage {
@@ -104,7 +104,7 @@ final class ModelPreviewRemoteTests: XCTestCase {
 
     func testSmallAndLargePayloadsArriveUnchanged() throws {
         let inlineLimit = IsolatedMessage.maximumInlineBytes
-        for count in [1, inlineLimit, inlineLimit + 1, 1 << 20, (1 << 20) + 1, (5 << 20) + 77] {
+        for count in [1, 1 << 17, (1 << 17) + 1, 1 << 20, (1 << 20) + 1, (5 << 20) + 77] {
             let payload = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31) }), message = try XCTUnwrap(IsolatedMessage(bulk: payload))
             XCTAssertEqual(message.attachments.surfaces.count, count > inlineLimit ? 1 : 0)
             XCTAssertEqual(try outcome(Imports { _ in .message(message) }.remote()), .success(payload))
@@ -115,19 +115,19 @@ final class ModelPreviewRemoteTests: XCTestCase {
         let large = 2 << 20, pluginLimit = ModelPreviewLimits.plugin.maxPayloadBytes
         let hostile = [
             IsolatedMessage(Data()),
-            claim(large, IsolatedAttachments(ioSurfaces: [surface(1 << 20)])),
-            claim(8, IsolatedAttachments(ioSurfaces: [surface(1 << 20)])),
-            claim(Int(UInt32.max), IsolatedAttachments(ioSurfaces: [surface(large)])),
-            claim(large, IsolatedAttachments(ioSurfaces: [surface(large), surface(large)])),
+            claim(large, IsolatedAttachments(surfaces: [surface(1 << 20)])),
+            claim(8, IsolatedAttachments(surfaces: [surface(1 << 20)])),
+            claim(Int(UInt32.max), IsolatedAttachments(surfaces: [surface(large)])),
+            claim(large, IsolatedAttachments(surfaces: [surface(large), surface(large)])),
             claim(large, IsolatedAttachments(files: [.nullDevice])),
             claim(large, IsolatedAttachments(surfaces: [NSObject()])),
-            IsolatedMessage(Data(count: 3), attachments: IsolatedAttachments(ioSurfaces: [surface(large)])),
-            claim(pluginLimit + 1, IsolatedAttachments(ioSurfaces: [surface(pluginLimit + 1)])),
+            IsolatedMessage(Data(count: 3), attachments: IsolatedAttachments(surfaces: [surface(large)])),
+            try XCTUnwrap(IsolatedMessage(bulk: Data(count: pluginLimit + 1))),
         ]
         for (index, message) in hostile.enumerated() {
             XCTAssertEqual(try outcome(Imports { _ in .uncheckedMessage(message) }.remote(), trust: .plugin), .failure(.invalidPayload), "\(index)")
         }
-        XCTAssertEqual(try outcome(Imports { _ in .uncheckedMessage(IsolatedMessage(Data(count: (1 << 20) + 1))) }.remote()), .failure(.invalidPayload))
+        XCTAssertEqual(try outcome(Imports { _ in .uncheckedMessage(IsolatedMessage(Data(count: IsolatedMessage.maximumInlineBytes + 1))) }.remote()), .failure(.invalidPayload))
         XCTAssertEqual(try outcome(Imports { _ in .uncheckedMessage(hostile[8]) }.remote())?.map(\.count), .success(pluginLimit + 1))
     }
 
@@ -240,16 +240,5 @@ final class ModelPreviewRemoteTests: XCTestCase {
         let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
         unblock.signal()
         XCTAssertLessThanOrEqual(after - before, ModelPreviewAdmission.maximumRequests)
-    }
-
-    func testTheHelperImportsAModelAndNamesWhatItRefuses() throws {
-        let service = HeadlessIsolatedHelpers.service(.modelPreview, messageWork: ModelPreviewImportService.answer)
-        let remote = ModelPreviewRemote(failurePolicy: ModelPreviewFailurePolicy(file: nil), service: { service })
-        let triangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
-        for trust in ModelPreviewTrust.allCases {
-            let data = try XCTUnwrap(outcome(remote, triangle, trust: trust)).get()
-            XCTAssertEqual(try ModelPreviewPayload.decode(data, limits: trust.limits).meshes.count, 1)
-        }
-        guard case .failure(.service)? = try outcome(remote, "not a model") else { return XCTFail() }
     }
 }

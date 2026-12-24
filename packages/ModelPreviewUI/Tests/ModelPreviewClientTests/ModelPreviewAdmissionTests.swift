@@ -1,6 +1,5 @@
 import XCTest
 @testable import ModelPreviewCore
-@testable import ModelPreviewImport
 
 final class ModelPreviewAdmissionTests: XCTestCase {
     func testEightFailedConnectionsStopRestartsUntilTheWindowExpires() {
