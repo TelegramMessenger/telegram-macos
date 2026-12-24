@@ -94,7 +94,7 @@ LOOM_FILL(giftCraftAnvilPull) {
         float tension = (state < -2.0005 && state > -2.5) ? clamp((-2.0 - state) / 0.4, 0.0, 1.0) : 0.0;
         float2 c = rides ? fly.xy : float2(i % 2 == 0 ? -106.0 : 106.0, i < 2 ? -44.0 : 44.0) + off;
         float halfSide = rides ? fly.z : 33.0;
-        float3 base = ap_unpack(u.args[2][i] * 32.0);
+        float3 base = ap_unpack(u.args[2][i]);
         float3 col = ap_tint(base);
         float3 hot = mix(col, float3(1.0), 0.6);
         float2 rel = q - c;
@@ -165,7 +165,7 @@ LOOM_FILL(giftCraftAnvilPull) {
         float state = on[i];
         if (state > -1.5 && state < -0.5) { continue; }
         float2 c = float2(i % 2 == 0 ? -106.0 : 106.0, i < 2 ? -44.0 : 44.0);
-        float3 base = ap_unpack(u.args[2][i] * 32.0);
+        float3 base = ap_unpack(u.args[2][i]);
         float3 col = ap_tint(base);
         float w = 0.15 + pow(max(dot(sdir, normalize(c)), 0.0), 1.5);
         auraColor += col * w;
@@ -353,7 +353,7 @@ LOOM_FILL(giftCraftAnvilSkin) {
         float state = on[i];
         if (state > -1.5 && state < -0.5) { continue; }
         float2 c = float2(i % 2 == 0 ? -106.0 : 106.0, i < 2 ? -44.0 : 44.0);
-        float3 base = as_unpack(u.args[2][i] * 32.0);
+        float3 base = as_unpack(u.args[2][i]);
         float3 tint = as_tint(base);
         float w = 0.1 + pow(max(dot(sdir, normalize(c)), 0.0), 1.5);
         col += tint * w;
@@ -1038,7 +1038,7 @@ func sceneBox(c, s) = [c[0] * 400 / (4 - c[2]), 0 - c[1] * 400 / (4 - c[2]), 132
 func flyInfo() = flyGift() == nil ? [0, 0, 0] : sceneBox(v.add(flyGift().p, v.qrotate(flyGift().q, [0, 0, 0.046 * flyGift().s])), flyGift().s)
 func slotRGB(i) = has(i) ? giftList[i].rgb : [1, 1, 1]
 func packRGB(c) = round(clamp01(c[0]) * 255) * 65536 + round(clamp01(c[1]) * 255) * 256 + round(clamp01(c[2]) * 255)
-func auraColors() = [packRGB(slotRGB(0)) / 32, packRGB(slotRGB(1)) / 32, packRGB(slotRGB(2)) / 32, packRGB(slotRGB(3)) / 32]
+func auraColors() = [packRGB(slotRGB(0)), packRGB(slotRGB(1)), packRGB(slotRGB(2)), packRGB(slotRGB(3))]
 func auraMisc() = [suckK, flyInfo()[0], flyInfo()[1], flyInfo()[2]]
 func offA() = [offs[0][0], offs[0][1], offs[1][0], offs[1][1]]
 func offB() = [offs[2][0], offs[2][1], offs[3][0], offs[3][1]]
