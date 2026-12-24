@@ -4,15 +4,8 @@ import TelegramCore
 import Postbox
 import HLSPlayback
 
-struct HLSNativeQualityFile {
-    let level: Int
-    let file: FileMediaReference
-    let playlistFile: FileMediaReference
-    let size: Int64
-}
-
-final class HLSNativePlaylistLoader {
-    private let engine: TelegramEngine
+public final class HLSNativePlaylistLoader {
+    private let mediaBox: MediaBox
     private let userLocation: MediaResourceUserLocation
     private let files: [HLSNativeQualityFile]
     private let startLevel: Int
@@ -27,13 +20,13 @@ final class HLSNativePlaylistLoader {
     private var isCancelled = false
     private var startTime: Double = 0.0
 
-    var onPlaylist: ((_ level: Int, _ playlist: HLSMediaPlaylist) -> Void)?
-    var onPlaylistUnavailable: ((_ level: Int) -> Void)?
-    var onPlaylistRejected: ((_ level: Int) -> Void)?
-    var onLog: ((String) -> Void)?
+    public var onPlaylist: ((_ level: Int, _ playlist: HLSMediaPlaylist) -> Void)?
+    public var onPlaylistUnavailable: ((_ level: Int) -> Void)?
+    public var onPlaylistRejected: ((_ level: Int) -> Void)?
+    public var onLog: ((String) -> Void)?
 
-    init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], startLevel: Int) {
-        self.engine = engine
+    public init(mediaBox: MediaBox, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], startLevel: Int) {
+        self.mediaBox = mediaBox
         self.userLocation = userLocation
         self.files = files
         self.startLevel = startLevel
@@ -43,17 +36,17 @@ final class HLSNativePlaylistLoader {
         self.cancel()
     }
 
-    func start() {
-        self.startTime = CFAbsoluteTimeGetCurrent()
+    public func start() {
+        self.startTime = ProcessInfo.processInfo.systemUptime
         let ordered = self.files.filter({ $0.level == self.startLevel }) + self.files.filter({ $0.level != self.startLevel })
         for file in ordered {
             let level = file.level
-            self.dataDisposables.add((self.engine.resources.data(resource: EngineMediaResource(file.playlistFile.media.resource))
+            self.dataDisposables.add((self.mediaBox.resourceData(file.playlistFile.media.resource)
             |> deliverOnMainQueue).startStrict(next: { [weak self] data in
                 guard let self, !self.isCancelled else {
                     return
                 }
-                if data.isComplete {
+                if data.complete {
                     self.fetchDisposables.removeValue(forKey: level)?.dispose()
                     self.parse(level: level, file: file, path: data.storagePath)
                 } else {
@@ -64,7 +57,7 @@ final class HLSNativePlaylistLoader {
         }
     }
 
-    func cancel() {
+    public func cancel() {
         self.isCancelled = true
         self.dataDisposables.dispose()
         self.fetchDisposables.values.forEach { $0.dispose() }
@@ -79,11 +72,11 @@ final class HLSNativePlaylistLoader {
             return
         }
         let playlistFile = file.playlistFile
-        self.fetchDisposables[level] = (self.engine.resources.fetch(
-            reference: playlistFile.resourceReference(playlistFile.media.resource),
+        self.fetchDisposables[level] = (fetchedMediaResource(
+            mediaBox: self.mediaBox,
             userLocation: self.userLocation,
             userContentType: MediaResourceUserContentType(file: playlistFile.media),
-            range: nil,
+            reference: playlistFile.resourceReference(playlistFile.media.resource),
             preferBackgroundReferenceRevalidation: true,
             continueInBackground: true
         )
@@ -157,7 +150,7 @@ final class HLSNativePlaylistLoader {
             return
         }
         self.delivered.insert(level)
-        self.onLog?("playlist level=\(level) ms=\(Int((CFAbsoluteTimeGetCurrent() - self.startTime) * 1000.0))")
+        self.onLog?("playlist level=\(level) ms=\(Int((ProcessInfo.processInfo.systemUptime - self.startTime) * 1000.0))")
         self.onPlaylist?(level, playlist)
     }
 }

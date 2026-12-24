@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import HLSPlayback
+import TelegramMedia
 import MediaDecodeXPC
 
 final class VideoCaptionsAudioSource {
@@ -169,7 +170,7 @@ final class VideoCaptionsAudioSource {
         let result = Box<HLSMediaPlaylist>()
         let semaphore = DispatchSemaphore(value: 0)
         let quality = HLSNativeQualityFile(level: 0, file: hls.file, playlistFile: hls.playlist, size: size)
-        let loader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: [quality], startLevel: 0)
+        let loader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: [quality], startLevel: 0)
         cancellation.set(semaphore)
         DispatchQueue.main.async {
             guard !cancellation.isCancelled else { return }

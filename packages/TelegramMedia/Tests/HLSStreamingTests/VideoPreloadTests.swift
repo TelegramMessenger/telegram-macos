@@ -1,7 +1,7 @@
 import Postbox
 import TelegramCore
 import XCTest
-@testable import TelegramMedia
+@testable import HLSStreaming
 
 final class VideoPreloadTests: XCTestCase {
     private func video(_ id: Int64, _ w: Int32, _ h: Int32, codec: String?) -> TelegramMediaFile {

@@ -1,10 +1,16 @@
 import Foundation
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import RangeSet
 import HLSPlayback
 
-final class HLSNativeEnvironment: HLSPlaybackEnvironment {
+public protocol HLSNativePartMaker: AnyObject {
+    func makePart(level: Int, request: HLSAppendRequest, completion: @escaping (HLSAppendOutcome) -> Void)
+    func remove(keys: [HLSSegmentKey])
+}
+
+public final class HLSNativeEnvironment: HLSPlaybackEnvironment {
     private final class Cancellable: HLSCancellable {
         private var action: (() -> Void)?
 
@@ -47,21 +53,21 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         let statusDisposable = MetaDisposable()
     }
 
-    private let engine: TelegramEngine
+    private let mediaBox: MediaBox
     private let userLocation: MediaResourceUserLocation
     private let files: [HLSNativeQualityFile]
-    private let partStore: HLSNativePartStore
+    private let partStore: HLSNativePartMaker
     private let levelStates: [LevelState]
     private var nextWaiterId = 0
 
-    var onDiskStateKnown: (() -> Void)?
+    public var onDiskStateKnown: (() -> Void)?
 
-    var isDiskStateKnown: Bool {
+    public var isDiskStateKnown: Bool {
         return self.levelStates.allSatisfy({ $0.ranges != nil })
     }
 
-    init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], partStore: HLSNativePartStore) {
-        self.engine = engine
+    public init(mediaBox: MediaBox, userLocation: MediaResourceUserLocation, files: [HLSNativeQualityFile], partStore: HLSNativePartMaker) {
+        self.mediaBox = mediaBox
         self.userLocation = userLocation
         self.files = files
         self.partStore = partStore
@@ -71,7 +77,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         for file in files {
             let level = file.level
             self.subscribeToRanges(level: level)
-            self.levelStates[level].statusDisposable.set((engine.resources.status(resource: EngineMediaResource(file.file.media.resource))
+            self.levelStates[level].statusDisposable.set((mediaBox.resourceStatus(file.file.media.resource)
             |> deliverOnMainQueue).startStrict(next: { [weak self] status in
                 guard let self else {
                     return
@@ -91,7 +97,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
 
     private func subscribeToRanges(level: Int) {
         let file = self.files[level]
-        self.levelStates[level].rangesDisposable.set((self.engine.resources.resourceRangesStatus(resource: EngineMediaResource(file.file.media.resource))
+        self.levelStates[level].rangesDisposable.set((self.mediaBox.resourceRangesStatus(file.file.media.resource)
         |> deliverOnMainQueue).startStrict(next: { [weak self] ranges in
             self?.rangesUpdated(level: level, ranges: ranges)
         }, completed: { [weak self] in
@@ -103,11 +109,11 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         }))
     }
 
-    var now: Double {
+    public var now: Double {
         return ProcessInfo.processInfo.systemUptime
     }
 
-    func schedule(after delay: Double, _ action: @escaping () -> Void) -> HLSCancellable {
+    public func schedule(after delay: Double, _ action: @escaping () -> Void) -> HLSCancellable {
         var isCancelled = false
         Queue.mainQueue().after(max(0.0, delay), {
             if !isCancelled {
@@ -117,7 +123,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         return Cancellable { isCancelled = true }
     }
 
-    func missingBytes(level: Int, range: Range<Int64>) -> Int64 {
+    public func missingBytes(level: Int, range: Range<Int64>) -> Int64 {
         if range.isEmpty {
             return 0
         }
@@ -127,7 +133,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         return RangeSet(range).subtracting(ranges).ranges.reduce(Int64(0), { $0 + Int64($1.count) })
     }
 
-    func load(level: Int, range: Range<Int64>, priority: HLSLoadPriority, progress: @escaping (Int64) -> Void, completion: @escaping (HLSLoadOutcome) -> Void) -> HLSCancellable {
+    public func load(level: Int, range: Range<Int64>, priority: HLSLoadPriority, progress: @escaping (Int64) -> Void, completion: @escaping (HLSLoadOutcome) -> Void) -> HLSCancellable {
         guard level >= 0 && level < self.levelStates.count else {
             DispatchQueue.main.async {
                 completion(.failed)
@@ -150,10 +156,11 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
             }
         } else {
             let file = self.files[level].file
-            waiter.fetch = (self.engine.resources.fetch(
-                reference: file.resourceReference(file.media.resource),
+            waiter.fetch = (fetchedMediaResource(
+                mediaBox: self.mediaBox,
                 userLocation: self.userLocation,
                 userContentType: .video,
+                reference: file.resourceReference(file.media.resource),
                 range: (range, priority == .playback ? .elevated : .default),
                 statsCategory: .video,
                 preferBackgroundReferenceRevalidation: true,
@@ -181,7 +188,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         }
     }
 
-    func append(level: Int, request: HLSAppendRequest, completion: @escaping (HLSAppendOutcome) -> Void) {
+    public func append(level: Int, request: HLSAppendRequest, completion: @escaping (HLSAppendOutcome) -> Void) {
         self.partStore.makePart(level: level, request: request, completion: { [weak self] outcome in
             if case .failed = outcome, let self, level >= 0, level < self.levelStates.count {
                 self.subscribeToRanges(level: level)
@@ -190,7 +197,7 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         })
     }
 
-    func remove(keys: [HLSSegmentKey]) {
+    public func remove(keys: [HLSSegmentKey]) {
         self.partStore.remove(keys: keys)
     }
 

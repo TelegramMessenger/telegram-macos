@@ -31,7 +31,7 @@ private func hlsPartFileError() -> NSError {
     return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
 }
 
-func writeHLSNativePart(initialization: Data, segment: Data, to url: URL) throws {
+public func writeHLSNativePart(initialization: Data, segment: Data, to url: URL) throws {
     if #available(macOS 10.15.4, *), segment.count >= 1024 * 1024, !initialization.isEmpty,
        !FileManager.default.fileExists(atPath: url.path),
        (try? writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: false)) != nil {

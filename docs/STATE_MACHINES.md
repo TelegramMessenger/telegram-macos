@@ -825,7 +825,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativeEnvironment.swift`, `HLSNativePartStore.swift`, `HLSNativePlayerSource.swift`, `HLSNativePlaylistLoader.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:

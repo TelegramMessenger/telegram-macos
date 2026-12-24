@@ -1,7 +1,7 @@
 import RangeSet
 import HLSPlayback
 
-func hlsBufferingStatus(parts: [HLSBufferedPart], duration: Double?) -> (RangeSet<Int64>, Int64)? {
+public func hlsBufferingStatus(parts: [HLSBufferedPart], duration: Double?) -> (RangeSet<Int64>, Int64)? {
     guard let duration, duration.isFinite, duration >= 0.0, duration * 1000.0 < Double(Int64.max) else {
         return nil
     }

@@ -46,6 +46,8 @@ package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: loopTargets + [
+        .target(name: "HLSStreaming", dependencies: [.product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")], path: "HLSStreaming"),
+        .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
         .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
         .target(
@@ -78,7 +80,7 @@ package = Package(
         .target(
             name: "TelegramMedia",
             dependencies: [
-                "GIFTiming", "VideoTrimCore", "WallpaperCacheCore",
+                "GIFTiming", "VideoTrimCore", "WallpaperCacheCore", "HLSStreaming",
                 "AudioFeatureExtraction",
                 "InAppVideoServices",
                 "TGGifConverter",
@@ -86,7 +88,6 @@ package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "AssetBytes", package: "PlatformMac"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
-                .product(name: "HLSPlayback", package: "HLSPlayback"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -122,6 +123,8 @@ package = Package(
 )
 } else {
 let platform: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore", "SwiftSignalKit", "RangeSet"].map { .product(name: $0, package: "TelegramEngine") }
 package = Package(
     name: "TelegramMedia",
     products: [
@@ -129,7 +132,8 @@ package = Package(
         .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
         .library(name: "MediaPlaybackControls", targets: ["MediaPlaybackControls"]),
     ],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")]
+        + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(path: "../HLSPlayback"), .package(path: "../InAppSettings")]),
     targets: loopTargets + [
         .target(name: "MediaPlaybackControls", dependencies: [platform],
                 path: "Sources/AudioPlayerCore",
@@ -139,6 +143,9 @@ package = Package(
                     path: "Tests/TelegramMediaTests/AudioPlayerCore",
                     exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
                     sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-    ]
+    ] + (engine.isEmpty ? [] : [
+        .target(name: "HLSStreaming", dependencies: ["HLSPlayback", "InAppSettings"] + engineModules, path: "HLSStreaming"),
+        .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", "HLSPlayback"] + engineModules),
+    ])
 )
 }
