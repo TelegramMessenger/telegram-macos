@@ -219,6 +219,12 @@ extension ChatHistoryMediaModeTests {
                             func click(_ point: CGPoint) -> Bool { ChatLoomDrawnRegionActions.activateAnchor(target: target, local: point, pressed: point, clickCount: 1) }
                             XCTAssertTrue(anchors.allSatisfy { click(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }, name)
                             XCTAssertFalse(click(CGPoint(x: geometry.media.midX, y: geometry.media.midY)), name)
+                            XCTAssertTrue(anchors.allSatisfy { !target.allowsDoubleAction(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY), host: nil) }, name)
+                            XCTAssertTrue(target.allowsDoubleAction(at: CGPoint(x: geometry.media.midX, y: geometry.media.midY), host: nil), name)
+                            XCTAssertTrue(target.allowsDoubleAction(at: CGPoint(x: first.frame.midX, y: first.frame.minY - 1), host: nil), name)
+                            var rich = target
+                            rich.anchors = [(id: ChatLoomDrawnRichText.buttonAnchorId(0), frame: first.frame)]
+                            XCTAssertFalse(rich.allowsDoubleAction(at: CGPoint(x: first.frame.midX, y: first.frame.midY), host: nil), name)
                             XCTAssertEqual(clicked, Array(0 ..< data), name)
                             clicked = []
                             let spoken = item.accessibilityCustomActions ?? []

@@ -146,6 +146,7 @@ public struct ChatLoomDrawnRowTarget {
         if host?.drawnVisualRegion(key: key, local: local) != nil { return false }
         if let time, time.contains(local) { return false }
         if region(at: local) != nil { return false }
+        if anchors.contains(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) || ChatLoomDrawnRichText.buttonAnchor(at: local, in: anchors) != nil { return false }
         return canReplyMessage(message, peerId: item.chatInteraction.peerId, chatLocation: item.chatInteraction.chatLocation, mode: item.chatInteraction.mode)
     }
 
