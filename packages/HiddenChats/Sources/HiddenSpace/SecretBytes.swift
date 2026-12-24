@@ -46,10 +46,6 @@ final class SecretBytes {
     }
 
     static func wipe(_ bytes: inout [UInt8]) {
-        let count = bytes.count
-        guard count > 0 else {
-            return
-        }
-        hidden_space_wipe(&bytes, count)
+        wipeMemory(&bytes)
     }
 }

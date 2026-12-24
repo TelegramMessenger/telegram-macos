@@ -16,27 +16,10 @@ public struct HiddenSpaceKDFParameters: Equatable {
 
 enum HiddenSpaceKDF {
     static func argon2id(password: [UInt8], salt: [UInt8], secret: [UInt8] = [], associatedData: [UInt8] = [], parameters: HiddenSpaceKDFParameters, length: Int) throws -> SecretBytes {
-        let output = SecretBytes(count: length)
-        let result: Int32 = output.withMutableBytes { destination in
-            hidden_space_argon2id(
-                &destination,
-                UInt32(length),
-                password,
-                UInt32(password.count),
-                salt,
-                UInt32(salt.count),
-                secret,
-                UInt32(secret.count),
-                associatedData,
-                UInt32(associatedData.count),
-                parameters.iterations,
-                parameters.memoryKiB,
-                parameters.lanes
-            )
+        guard let output = Argon2id.hash(password: password, salt: salt, secret: secret, associatedData: associatedData, memoryKiB: parameters.memoryKiB,
+                                         iterations: parameters.iterations, lanes: parameters.lanes, length: UInt32(length)) else {
+            throw HiddenSpaceError.kdfFailed
         }
-        guard result == ARGON2_OK.rawValue else {
-            throw HiddenSpaceError.kdfFailed(result)
-        }
-        return output
+        return SecretBytes(taking: output)
     }
 }
