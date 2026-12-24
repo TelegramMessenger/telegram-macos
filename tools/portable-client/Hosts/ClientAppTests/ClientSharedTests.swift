@@ -101,6 +101,14 @@ final class ClientSharedTests: XCTestCase {
         XCTAssertEqual(ClientSharedRow.links(message(1, "a.b", [], [(0 ..< 90, .Url), (40 ..< 60, .Url)])), ["a.b"])
     }
 
+    func testALinkWithoutASchemeMayHoldAnotherAddress() {
+        for link in ["web.archive.org/web/2020/https://example.org", "example.org/?u=https://example.com", "localhost:3000/a", "example.org"] {
+            XCTAssertEqual(ClientLink.address(link), "https://" + link)
+        }
+        for link in ["https://example.org/?u=http://example.com", "HTTP://example.org", "tg://resolve?domain=durov"] { XCTAssertEqual(ClientLink.address(link), link) }
+        XCTAssertEqual(ClientSharedRow.host("example.org/?u=https://example.com"), "example.org")
+    }
+
     func testALinkRowPrefersThePreviewOfThePage() {
         let page = TelegramMediaWebpageLoadedContent(url: "https://example.org/knots", displayUrl: "", hash: 0, type: nil, websiteName: "Example", title: nil, text: "How to tie", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
                                                      author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: file([], previews: [picture(300)]), story: nil, attributes: [], instantPage: nil)

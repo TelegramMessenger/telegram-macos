@@ -98,7 +98,7 @@ enum ClientSharedRow {
     }
 
     static func host(_ link: String) -> String {
-        let host = URL(string: link.contains("://") ? link : "https://" + link)?.host ?? link
+        let host = URL(string: ClientLink.address(link))?.host ?? link
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
