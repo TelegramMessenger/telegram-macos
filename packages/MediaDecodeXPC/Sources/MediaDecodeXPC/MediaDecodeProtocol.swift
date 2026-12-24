@@ -1,14 +1,20 @@
 import Foundation
-import CoreMedia
-import MediaDecodeTransport
+#if canImport(CoreVideo)
 import BoundedMemory
+import CoreMedia
+import IOSurface
+import MediaDecodeTransport
 import PlatformServices
+#else
+import LoomGeometry
+#endif
 @_exported import MediaDecodeValidation
 
 public protocol MediaDecodeInputSource: AnyObject {
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void)
 }
 
+#if canImport(CoreVideo)
 extension MediaDecodeLimits {
     public static func pixelBuffer(_ surface: IOSurface) -> CVPixelBuffer? {
         guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return nil }
@@ -34,10 +40,11 @@ extension MediaDecodeLimits {
         return SurfaceBytes.pixelBuffer(surface)
     }
 }
+#endif
 
 extension MediaDecodeInfo {
-    public var duration: CMTime {
-        CMTime(value: durationValue, timescale: durationTimescale)
+    public var duration: MediaTime {
+        MediaTime(value: durationValue, timescale: durationTimescale)
     }
 
     public var displayTransform: CGAffineTransform {
@@ -46,6 +53,7 @@ extension MediaDecodeInfo {
     }
 }
 
+#if canImport(CoreVideo)
 extension MediaDecodeTimestamp {
     public init?(_ time: CMTime) {
         guard time.isNumeric else { return nil }
@@ -70,29 +78,19 @@ public struct MediaDecodeVideoSampleTiming {
     public let duration: MediaDecodeTimestamp?
     public let endSeconds: Double
 
+    public static func times(of sample: AnyObject) -> (position: MediaTime, duration: MediaTime)? {
+        (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
+    }
+
     public init(_ sample: AnyObject) {
-        let timing = (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
+        let timing = Self.times(of: sample)
         position = timing.flatMap { MediaDecodeTimestamp($0.position) }
         duration = timing.flatMap { MediaDecodeTimestamp($0.duration) }
         endSeconds = timing.map { $0.position.seconds + $0.duration.seconds } ?? .nan
     }
 }
 
-public enum MediaDecodeStreamState {
-    case ready, recovering, failed(MediaDecodeError)
-}
-
-public struct MediaDecodeVideoFrame {
-    public let pixelBuffer: CVPixelBuffer
-    public let pts: CMTime
-    public let duration: CMTime
-
-    public init(pixelBuffer: CVPixelBuffer, pts: CMTime, duration: CMTime) {
-        self.pixelBuffer = pixelBuffer
-        self.pts = pts
-        self.duration = duration
-    }
-
+extension MediaDecodeVideoFrame {
     public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
 
     public func displaySample<Sample: AnyObject>(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> Sample? {
@@ -100,16 +98,42 @@ public struct MediaDecodeVideoFrame {
         return samples?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts, duration: duration, offset: offset.coreMediaTime, as: Sample.self)
     }
 }
+#endif
+
+public enum MediaDecodeStreamState {
+    case ready, recovering, failed(MediaDecodeError)
+}
+
+public struct MediaDecodeVideoFrame {
+    public let pixelBuffer: MediaPixelBuffer
+    public let pts: MediaTime
+    public let duration: MediaTime
+
+    public init(pixelBuffer: MediaPixelBuffer, pts: MediaTime, duration: MediaTime) {
+        self.pixelBuffer = pixelBuffer
+        self.pts = pts
+        self.duration = duration
+    }
+}
+
+#if canImport(CoreVideo)
+public extension MediaDecodeAudioFrame {
+    func playbackSample<Sample: AnyObject>() -> Sample? {
+        let samples = Platform.current as? PlatformAudioSamples
+        return samples?.makeAudioSample(pcm: data, sampleCount: sampleCount, position: pts, as: Sample.self)
+    }
+}
+#endif
 
 public struct MediaDecodeAudioFrame {
     public let data: Data
     public let sampleCount: Int
     public let sampleRate: Int
     public let channels: Int
-    public let pts: CMTime
-    public let duration: CMTime
+    public let pts: MediaTime
+    public let duration: MediaTime
 
-    public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: CMTime, duration: CMTime) {
+    public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: MediaTime, duration: MediaTime) {
         self.data = data; self.sampleCount = sampleCount; self.sampleRate = sampleRate; self.channels = channels
         self.pts = pts; self.duration = duration
     }
@@ -117,10 +141,10 @@ public struct MediaDecodeAudioFrame {
 
 public struct MediaDecodeAudioRecord {
     public let data: Data
-    public let pts: CMTime
+    public let pts: MediaTime
     public let sampleCount: Int
 
-    public init(data: Data, pts: CMTime, sampleCount: Int) {
+    public init(data: Data, pts: MediaTime, sampleCount: Int) {
         self.data = data; self.pts = pts; self.sampleCount = sampleCount
     }
 }
@@ -137,15 +161,15 @@ extension MediaDecodeAudioBatch {
     public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
         decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
             MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,
-                                  pts: CMTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
-                                  duration: CMTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
+                                  pts: MediaTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
+                                  duration: MediaTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
         }
     }
 }
 
-extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == CMTime {
+extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == MediaTime {
     convenience init() {
-        self.init(position: .zero) { CMTimeAdd($0.pts, $0.duration) }
+        self.init(position: .zero) { $0.pts + $0.duration }
     }
 }
 

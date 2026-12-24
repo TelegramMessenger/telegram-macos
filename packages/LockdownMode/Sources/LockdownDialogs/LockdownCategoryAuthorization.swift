@@ -1,7 +1,7 @@
 import InputDataUI
 import LockdownMode
+import PlatformServices
 import SwiftSignalKit
-import LoomAppKit
 
 public func confirmLockdownCategory(for window: PlatformWindow, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, useLoomCaption _: Bool = true, completion: @escaping (Bool) -> Void) {
     LockdownMode.authorize(category, scope: scope, confirm: { answer in

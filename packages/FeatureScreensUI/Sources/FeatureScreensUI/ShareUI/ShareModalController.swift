@@ -6,7 +6,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomTelegramAPI
 import LoomUI
 import Postbox
@@ -128,7 +128,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
 
     var shareHasFolders: Bool { share.hasFolders }
     var shareHasLink: Bool { share.hasLink }
-    var shareIsSelectCallback: Bool { share is ShareSelectCallbackObject }
+    var shareIsSelectCallback: Bool { share is SelectCallbackObject }
     var shareIsDelivery: Bool { share is ShareDeliveryProviding }
     var shareDefaultSelectedIds: [Int64] { share.defaultSelectedIds.map { $0.toInt64() } }
     var shareExcludedPeerIds: Set<Int64> { Set(share.excludePeerIds.map { $0.toInt64() }) }

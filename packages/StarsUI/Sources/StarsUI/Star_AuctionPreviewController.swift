@@ -1,19 +1,19 @@
+import PlatformServices
 import InputDataUI
-import LoomAppKit
 import LoomCore
 import TelegramContext
 import TelegramCore
 
-public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContextProtocol, preparesSelfGift: Bool = false, window: Window, onResult: @escaping (Value) -> Void) {
+public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContextProtocol, preparesSelfGift: Bool = false, window: PlatformWindow, onResult: @escaping (Value) -> Void) {
     var prepared: LoomScreenModal?
     let preview = GiftUpgradePreview(id: gift.giftId) { attributes in
         prepared = giftSelfAuction(gift, attributes, context: context)
         return prepared != nil
     }
-    LoomScreens.open("stars.auctionpreview", context: context, state: ["giftId": .int(Int(gift.giftId)), "prepareSelfGift": .bool(preparesSelfGift)], native: ["preview": preview], window: window) { result in
-        if result == "prepared", let prepared { LoomScreens.present(prepared, for: context.window) }
+    LoomScreens.present("stars.auctionpreview", context: context, state: ["giftId": .int(Int(gift.giftId)), "prepareSelfGift": .bool(preparesSelfGift)], native: ["preview": preview], window: window, onResult: { result in
+        if result == "prepared", let prepared { LoomScreens.present(prepared, for: context.hostWindow) }
         onResult(result)
-    }
+    })
 }
 
 public final class GiftUpgradePreview: LoomScreenLibrary {

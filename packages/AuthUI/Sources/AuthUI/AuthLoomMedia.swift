@@ -1,9 +1,9 @@
 import FeatureNavigation
 import Foundation
 import ImageDecodeXPC
-import LoomAppKit
+import PlatformServices
 import LottiePlayer
-import TelegramHelpers
+import TelegramUtils
 import TelegramMediaResources
 import TelegramTheme
 import ColorPalette

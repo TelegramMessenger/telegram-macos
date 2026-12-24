@@ -1,4 +1,6 @@
-import LoomAppKit
+import Foundation
+import LoomCore
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -20,7 +22,7 @@ public extension AppAction where Input == Void, Output == Bool {
     static var groupCallIsExternalChatOpen: Self { .init("groupCall.isExternalChatOpen") }
 }
 
-public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, Window?, StickerFrameSource), Output == Void {
+public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, PlatformWindow?, StickerFrameSource), Output == Void {
     static var groupCallShowReactionsWindow: Self { .init("groupCall.showReactionsWindow") }
 }
 
@@ -30,25 +32,21 @@ public extension AppAction where Input == (String, [MessageTextEntity], Int), Ou
 
 
 public protocol GroupCallRichInput: AnyObject {
-    var responder: NSResponder? { get }
+    var focusTarget: LoomFocusTarget? { get }
     func applyTransform(_ reason: InputViewTransformReason)
     func insertRichText(_ text: Updated_ChatTextInputState)
 }
 
 public protocol GroupCallDesktopCapturerPicker: AnyObject {
     var mode: VideoSourceMacMode { get }
-    var windowLevel: NSWindow.Level { get set }
+    func matchLevel(of window: PlatformWindow)
     func orderFrontPicker()
     func orderOutPicker()
     func updateDefaultMuted(_ muted: Bool)
 }
 
-public typealias CallRoomBinding = (
-    key: String, close: () -> Void, invited: ([PeerId]) -> Signal<[PeerId: Peer], NoError>, peer: (PeerId) -> Signal<PeerView, NoError>
-)
-
 public struct GroupCallScreenUIHooks {
-    public var callRoom: ((any AccountContextProtocol, GroupCallLoomSession) -> CallRoomBinding?)?
+    public var callRoom: ((any AccountContextProtocol) -> GroupCallRoom.Register?)?
     public var settingsSession: ((any AccountContextProtocol, GroupCallSettingsInput) -> (key: String, close: () -> Void)?)?
     public let forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void
     public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext?
@@ -59,9 +57,9 @@ public struct GroupCallScreenUIHooks {
     public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
-    public var isCallActionBlockedByPasscodeLock: (Window) -> Bool = { _ in true }
+    public var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }
     public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (VideoSourceMac, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
-    public var findRichInput: (NSView, String) -> (any GroupCallRichInput)? = { _, _ in nil }
+    public var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 
     public init(forceUpdateStatusBarIconByDockTile: @escaping (any SharedAccountContextProtocol) -> Void,
                 getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> GroupCallContext?,

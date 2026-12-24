@@ -1,4 +1,4 @@
-import LoomAppKit
+import PlatformServices
 import Foundation
 import LoomUI
 
@@ -77,6 +77,6 @@ final class VideoCaptionTiming {
     }
 }
 
-private func captionLine(_ text: String, fontSize: CGFloat) -> TextLine {
+private func captionLine(_ text: String, fontSize: CGFloat) -> PlatformTextLine {
     LoomCoreTextBackend.line(text, font: .boldSystemFont(ofSize: fontSize))
 }

@@ -1,0 +1,3 @@
+component WalletDiamond(height, id = "") {
+    Media("scene:diamond").tint("background").playback(["interactive": true]).frame(height: height).fillWidth().accessibility(role: "none").id(id)
+}

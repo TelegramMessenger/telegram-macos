@@ -1,6 +1,6 @@
 import ChatCore; import PlatformServices; import AppAnalytics
 import FoundationUtils; import Colors
-import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings
+import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
 import AppTooltips; import InputDataUI; import MediaRecorder
 import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
@@ -8,7 +8,7 @@ enum ChatRecordingOverlayState: String { case voice, video, fixed }
 
 public struct ChatDictationButtonOrigin {
     public let screenFrame: CGRect
-    public let icon: CGImage?
+    public let icon: LoomPixelImage?
 }
 
 struct ChatRecordingConvertTooltip {
@@ -26,7 +26,7 @@ struct ChatRecordingConvertTooltip {
     }
 }
 
-final class ChatInputRecordingPanel: ChatInputMorphPanel {
+final class ChatInputRecordingPanel {
     private struct PanelFacts: LoomEncodableRecord {
         let w, h, width, scale, statusWidth, iw, ih: CGFloat, m, tm, icon: Value
         let hold, transcribing, canTranscribe, attached: Bool
@@ -74,12 +74,11 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
     private var previewGeneration = UUID()
     private var isResuming = false
     private var blinks = 1
-    private var morphGlassHidden = false
     private var controlsFade: Double = 0, controlsFadeGeneration = 0
 
     private var videoPath: String?
-    private var videoPlaceholder: CGImage?
-    private var thumbnails: [CGImage] = []
+    private var videoPlaceholder: LoomPixelImage?
+    private var thumbnails: [LoomPixelImage] = []
     private var thumbnailsRequest: (path: String, count: Int, size: NSSize)?
     private var thumbnailsGeneration = UUID()
 
@@ -215,18 +214,7 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
 
     var glass: Value {
         ["geometry": .record(layout), "motion": glassMotion.record,
-         "transcribing": .bool(isTranscribing), "hidden": .bool(morphGlassHidden)]
-    }
-
-    var morphSlots: ChatInputGlassSlots? {
-        let plan = layout
-        guard let attach = ChatInputRootPlanner.rect(plan["morphAttach"]), let text = ChatInputRootPlanner.rect(plan["glass"]) else { return nil }
-        return ChatInputGlassSlots(attach: attach, text: text, voice: ChatInputRootPlanner.rect(plan["voice"]))
-    }
-
-    func setMorphGlassHidden(_ hidden: Bool) {
-        morphGlassHidden = hidden
-        screen.documentHost?.scheduleSync()
+         "transcribing": .bool(isTranscribing)]
     }
 
     private func updateDescription(_ hold: Bool) {
@@ -326,7 +314,7 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
         }))
     }
 
-    private func setVideo(path: String?, placeholder: CGImage?) {
+    private func setVideo(path: String?, placeholder: LoomPixelImage?) {
         thumbnailsGeneration = UUID()
         thumbnailsDisposable.set(nil)
         thumbnailsRequest = nil
@@ -381,7 +369,7 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
         pushOverlay(transition: didUpdateSendButtonCenter ? transition : .immediate)
     }
 
-    private var stateGlyph: CGImage? {
+    private var stateGlyph: LoomPixelImage? {
         switch state {
         case .voice: return theme.icons[.chatOverlayVoiceRecording]
         case .video: return theme.icons[.chatOverlayVideoRecording]
@@ -674,13 +662,11 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
         guard includeNavigation || isTranscribing, let parent else { return false }
         let point = parent.pointerLocation
         if includeNavigation, ChatInputPanelHooks.shared.isRecordingNavigationHit(parent, point) { return true }
-        guard isTranscribing else { return false }
+        guard isTranscribing, let document = screen.documentHost, document.fieldContains(document.view.convert(point, from: nil)) else { return false }
         var view = parent.host(at: point)
-        while let current = view {
-            if let input = ChatInputView.owner(of: current) { return input.document == nil || input.fieldContains(windowPoint: point) }
-            view = current.parentHost
-        }
-        return false
+        if view === document.view { return true }
+        while let current = view, current !== document.fieldView { view = current.parentHost }
+        return view != nil
     }
 
     private func showPauseTooltip() {

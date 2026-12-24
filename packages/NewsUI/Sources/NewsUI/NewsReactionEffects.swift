@@ -1,8 +1,8 @@
 import Foundation
 import LoomUI
-import PlatformMac
 import PlatformServices
 import InlineStickerLayer
+import InputDataUI
 import LocalAnimations
 import SceneEffects
 import SwiftSignalKit
@@ -10,21 +10,21 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 public enum NewsReactionEffects {
     public static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
-        guard let window = landing.window as? Window,
+        guard let window = landing.window as? HandlerWindow,
               let flight = NewsReactionGeometry.flight(from: landing.from, to: landing.icon, reduced: NewsMorphMotion.reducesMotion,
-                                                        sameWindow: window === context.window, convert: { window.convertFromScreen(context.window.convertToScreen($0)) }),
+                                                        sameWindow: window === context.hostWindow, convert: { window.convertFromScreen(context.hostWindow.convertToScreen($0)) }),
               let layer = flightLayer(context: context, reaction: landing.reaction, side: landing.icon.width) else {
             land(context: context, landing: landing, flew: false)
             return
         }
         landing.conceal(true)
-        LoomParabola.animate(layer, fromPoint: flight.start, toPoint: flight.end, in: window, completion: { _ in
+        _ = window.fly(layer, from: flight.start, to: flight.end) { _ in
             land(context: context, landing: landing, flew: true)
-        }, duration: 0.2)
+        }
     }
 
     private static func flightLayer(context: any AccountContextProtocol, reaction: MessageReaction.Reaction, side: CGFloat) -> InlineStickerItemLayer? {

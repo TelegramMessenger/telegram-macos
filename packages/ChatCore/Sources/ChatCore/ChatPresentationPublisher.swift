@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramContext
 import ChatHistoryModel
-import InputView
+import ChatInputText
 
 public struct ChatPresentationSliceUpdate<T: Equatable>: Equatable {
     public let value: T

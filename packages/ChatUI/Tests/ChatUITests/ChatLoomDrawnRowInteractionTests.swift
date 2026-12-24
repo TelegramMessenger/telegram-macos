@@ -83,7 +83,7 @@ final class ChatLoomDrawnRowInteractionTests: XCTestCase {
         let opened = expectation(description: "Link preview opened")
         var previews: [(value: String?, view: NSView)] = []
         body.interactions.longHoverOnLink = { value, view in
-            previews.append((value as? String, view))
+            if let view = view as? NSView { previews.append((value as? String, view)) }
             opened.fulfill()
             return nil
         }

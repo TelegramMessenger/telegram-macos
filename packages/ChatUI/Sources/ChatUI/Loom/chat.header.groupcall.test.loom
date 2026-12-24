@@ -17,7 +17,7 @@ test "missing participant data uses the zero count label" {
 
 test "a negative participant count keeps its sign" {
     scenario("negativeCount")
-    expect(element("open").text == "Video Chat - 1  participants")
+    expect(element("open").text == "Video Chat - 1  participant")
     expect(!element("timer").exists)
     expect(element("join").frame.x == 325)
     expect(element("join").frame.y == 8)
@@ -41,7 +41,7 @@ test "an empty call offers to join" {
 
 test "one participant at a fractional width below the avatar threshold" {
     scenario("oneNarrow")
-    expect(element("open").text == "Video Chat 1  participants")
+    expect(element("open").text == "Video Chat 1  participant")
     expect(!element("timer").exists)
     expect(element("join").frame.x == 244.5)
     expect(element("join").frame.y == 8)
@@ -51,7 +51,7 @@ test "one participant at a fractional width below the avatar threshold" {
 
 test "one participant at the avatar threshold" {
     scenario("oneAtThreshold")
-    expect(element("open").text == "Video Chat 1  participants")
+    expect(element("open").text == "Video Chat 1  participant")
     expect(!element("timer").exists)
     expect(element("join").frame.x == 245)
     expect(element("join").frame.y == 8)
@@ -111,7 +111,7 @@ test "an expired scheduled call shows a signed countdown" {
 
 test "a scheduled call with participants uses the join button" {
     scenario("scheduledWithMembers")
-    expect(element("open").text == "Scheduled Video Chat 1  participants")
+    expect(element("open").text == "Scheduled Video Chat 1  participant")
     expect(!element("timer").exists)
     expect(element("join").frame.x == 325)
     expect(element("join").frame.y == 8)

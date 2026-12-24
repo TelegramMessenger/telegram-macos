@@ -6,7 +6,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import ChatHistoryModel
-import TelegramCallsCore
 
 public protocol ChatInterfaceController: AnyObject {
     var navigationController: LoomNavigationHost? { get }

@@ -28,7 +28,7 @@ public class APController: Equatable {
     public let ready = Promise<Bool>()
     public var messageFilter: ((Message) -> Bool)?
     public private(set) var currentState: ProfileSavedMusicContext.State?
-    public private(set) var timebase: CMTimebase?
+    public private(set) var timebase: MediaPlayerClock?
     private let source: APPlaylistSource
     private let streamable: Bool
     private let center = MediaPlaybackControlCenter()

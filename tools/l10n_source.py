@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import json
 import re
@@ -359,7 +359,7 @@ def _manifest_targets(manifest: Path) -> list[Target]:
             if start + 2 < end and _words(tokens, start + 1, ":"):
                 fields[tokens[start].text] = tokens[start + 2:end]
         name = fields.get("name", [])
-        if len(name) != 1 or name[0].kind != "string":
+        if "condition" in fields or len(name) != 1 or name[0].kind != "string":
             continue
         name = name[0].text
         if path := fields.get("path"):
@@ -392,7 +392,16 @@ def _manifest_targets(manifest: Path) -> list[Target]:
         sources = _target_sources(swift_dir, swift_paths, loom_paths, excluded, swift_dir / f"Strings+{name}.swift")
         if sources:
             targets.append(Target(name, swift_dir, sources, package_dir, manifest, explicit_sources))
-    return targets
+    merged = {}
+    for target in targets:
+        key = (target.name, target.swift_dir)
+        if other := merged.get(key):
+            target = replace(
+                other, sources=tuple(sorted(set(other.sources) | set(target.sources))),
+                explicit_sources=other.explicit_sources and target.explicit_sources,
+            )
+        merged[key] = target
+    return list(merged.values())
 
 
 def _pbx_field(body: str, name: str) -> str | None:

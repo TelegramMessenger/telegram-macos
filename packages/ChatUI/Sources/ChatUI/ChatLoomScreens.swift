@@ -1,3 +1,4 @@
+import ChatCore
 import RichTextEditorCore
 import InstantPageRendering
 import LoomTelegram
@@ -61,7 +62,7 @@ public enum ChatLoomScreens {
             ChatUIHooks.shared.navigateToChatWithFocus(context, input.0, input.1, input.2)
         }
         AppActions.register(.chatRemoveThreadInteractively) { context, input in
-            ChatUIHooks.shared.removeChatInteractively(context, input.0, input.1, input.2)
+            removeChatInteractively(context: context, peerId: input.0, threadId: input.1, offerDeleteForAll: true)
         }
         AppActions.register(.chatCloseDeletedSavedChat) { context, threadId in
             closeDeletedSavedChat(context: context, threadId: threadId)
@@ -204,7 +205,7 @@ public enum ChatLoomScreens {
         FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
             PlayConfetti(for: window, playEffect: playEffect, stars: stars)
         }
-        AppActions.register(.chatMakeEventLogHistory) { context, peer in
+        AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
             interaction.update { $0.updatingHeader { $0.peer = peer } }
             return LoomChatRows(interaction: interaction).eventLog

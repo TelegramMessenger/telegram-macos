@@ -13,32 +13,68 @@ final class PortalFilePanelsTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let sources = ["мой кадр.JPG", "clip.mov"].map { folder.appendingPathComponent($0) }
+        let sources = ["мой кадр.JPG", "clip.mov", "a.M4V", "b.mkv", "c.WebM", "d.avi"].map { folder.appendingPathComponent($0) }
         for (index, url) in sources.enumerated() { try Data([UInt8(index)]).write(to: url) }
+        let extra = folder.appendingPathComponent("extra.png")
+        try Data([99]).write(to: extra)
 
         let service: PlatformFilePanels = panels
         var photos: [PlatformPhoto] = []
         let window = Window()
-        _ = try XCTUnwrap(service.choosePhotos(limit: 2, in: window) { photos = $0 })
+        _ = try XCTUnwrap(service.choosePhotos(limit: sources.count, in: window) { photos = $0 })
         XCTAssertEqual(bus.sent.last?.parent, window.portalIdentifier)
         XCTAssertEqual(bus.sent.last?.options["multiple"], .flag(true))
         XCTAssertEqual(bus.sent.last?.options["filters"], .filters([PortalFileFilter(name: "image/*, video/*", rules: [.mimeType("image/*"), .mimeType("video/*")])]))
         bus.reply()
-        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a.pdf"] + sources.map(\.absoluteString) + ["file:///extra.png"]))
-        XCTAssertEqual(photos.count, 2)
-        for (photo, source) in zip(photos, sources) {
+        let selection = [folder.appendingPathComponent("skip.pdf")] + sources + [extra]
+        bus.respond(PortalFileChooserResponse(code: 0, uris: selection.map(\.absoluteString)))
+        XCTAssertEqual(photos.count, sources.count)
+        for (index, (photo, source)) in zip(photos, sources).enumerated() {
+            let expected = Data([UInt8(index)])
             let copied = expectation(description: source.lastPathComponent)
             _ = photo.copy(into: folder) { url in
                 defer { copied.fulfill() }
                 guard let url else { return XCTFail("Missing copy") }
                 XCTAssertNotEqual(url, source)
                 XCTAssertEqual(url.pathExtension, source.pathExtension)
-                XCTAssertEqual(try? Data(contentsOf: url), try? Data(contentsOf: source))
+                XCTAssertEqual(try? Data(contentsOf: url), expected)
             }
             wait(for: [copied], timeout: 5)
+            XCTAssertEqual(try Data(contentsOf: source), expected)
         }
     }
+
+    func testALinkedPhotoCopiesItsFileAndAFolderIsRefused() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let named = folder.appendingPathComponent("folder.png")
+        try FileManager.default.createDirectory(at: named, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("source.jpg"), link = folder.appendingPathComponent("link.jpg")
+        try Data([7]).write(to: source)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        var photos: [PlatformPhoto] = []
+        _ = panels.choosePhotos(limit: 0, in: Window()) { photos = $0 }
+        bus.reply()
+        bus.respond(PortalFileChooserResponse(code: 0, uris: [link, named].map(\.absoluteString)))
+        XCTAssertEqual(photos.count, 2)
+        var copies: [URL?] = []
+        for photo in photos {
+            let copied = expectation(description: "copy")
+            _ = photo.copy(into: folder) { copies.append($0); copied.fulfill() }
+            wait(for: [copied], timeout: 5)
+        }
+        let copy = try XCTUnwrap(copies.first ?? nil)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: copy.path)[.type] as? FileAttributeType, .typeRegular)
+        XCTAssertEqual(try Data(contentsOf: copy), Data([7]))
+        XCTAssertNil(try XCTUnwrap(copies.last))
+    }
     #endif
+
+    func testTypeQueriesReachTheLookups() {
+        let service: PlatformFilePanels = PortalFilePanels(bus: bus, deliver: { $0() }, mimeType: { $0 + "/type" }, filenameExtension: { $0 + ".ext" })
+        XCTAssertEqual(service.mimeType(forExtension: "a"), "a/type")
+        XCTAssertEqual(service.filenameExtension(forMIMEType: "b"), "b.ext")
+    }
 
     func testSinglePhotoCancellationClosesThePortal() throws {
         let window = Window()
@@ -129,52 +165,6 @@ final class PortalFilePanelsTests: XCTestCase {
     @discardableResult private func open(_ request: PlatformOpenPanelRequest = PlatformOpenPanelRequest()) -> PlatformPanel {
         panels.open(request, host: .modal) { [self] in results.append(describe($0) { $0.map(\.path).joined(separator: ",") }) }
     }
-    #if !os(Windows)
-    func testMIMEQueriesUseLinuxFilePanels() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let home = root.appendingPathComponent("home")
-        let fallback = root.appendingPathComponent("fallback")
-        try FileManager.default.createDirectory(at: home.appendingPathComponent("mime"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: fallback.appendingPathComponent("mime"), withIntermediateDirectories: true)
-        let globs = """
-        50:application/pdf:*.pdf
-        50:application/xml:*.xml
-        50:audio/mpeg:*.mp3
-        50:audio/mpeg:*.mpga
-        60:application/x-compressed-tar:*.tar.gz
-        50:application/gzip:*.gz
-        50:text/cs:*.C:cs
-        50:text/plain:*.txt
-        50:text/plain:*.asc
-        50:text/first:*.shared
-        50:application/second:*.shared
-        50:text/home:*.priority
-        50:text/blocked:__NOGLOBS__
-        """
-        try Data(globs.utf8).write(to: home.appendingPathComponent("mime/globs2"))
-        try Data("50:text/fallback:*.priority\n50:text/blocked:*.blocked\n".utf8).write(to: fallback.appendingPathComponent("mime/globs2"))
-        try Data("application/x-pdf application/pdf\ntext/xml application/xml\n".utf8).write(to: home.appendingPathComponent("mime/aliases"))
-        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": home.path, "XDG_DATA_DIRS": fallback.path], home: "/none")
-        let service: PlatformFilePanels = PortalFilePanels(bus: FakeBus(), deliver: { $0() },
-                                                            mimeType: database.mimeType(forExtension:),
-                                                            filenameExtension: database.filenameExtension(forMIMEType:))
-        XCTAssertEqual(service.mimeType(forExtension: "tar.gz"), "application/x-compressed-tar")
-        XCTAssertEqual(service.mimeType(forExtension: ".C"), "text/cs")
-        XCTAssertNil(service.mimeType(forExtension: "shared"))
-        XCTAssertEqual(service.mimeType(forExtension: "priority"), "text/home")
-        XCTAssertNil(service.mimeType(forExtension: "blocked"))
-        XCTAssertNil(service.mimeType(forExtension: ""))
-        XCTAssertNil(service.mimeType(forExtension: "a/b"))
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "audio/mpeg"), "mp3")
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "application/x-pdf"), "pdf")
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "text/xml"), "xml")
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "text/plain"), "txt")
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "text/cs"), "C")
-        XCTAssertNil(service.filenameExtension(forMIMEType: "image/png; charset=binary"))
-        XCTAssertNil(service.filenameExtension(forMIMEType: "application/unknown"))
-    }
-    #endif
 }
 
 private func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String) -> String {

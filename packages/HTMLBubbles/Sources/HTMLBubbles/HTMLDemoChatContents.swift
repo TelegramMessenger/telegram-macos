@@ -72,6 +72,8 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         return chat.peer
     }
 
+    public var menuCommands: (bot: Peer, commands: [BotCommand])? { (botPeer, botCommands) }
+
     public var botCommands: [BotCommand] {
         if multiplayerClient != nil {
             return [

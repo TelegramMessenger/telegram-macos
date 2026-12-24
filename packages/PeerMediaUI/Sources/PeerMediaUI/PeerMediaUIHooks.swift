@@ -1,7 +1,8 @@
 import AppAnalytics
 import Foundation
 import InAppSettings
-import LoomAppKit
+import LoomUI
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -71,8 +72,8 @@ public struct PeerMediaInAppLink {
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
     var configuration: LoomScreenConfiguration? { get }
-    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void)
-    func detach(window: Window?)
+    func attach(window: PlatformWindow, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void)
+    func detach(window: PlatformWindow?)
     func updateMainPeer(_ peer: Peer?)
     func update(_ entries: [ChatHistoryEntry]) -> [Value]
     func givePollVoteFeedback(_ message: Message)
@@ -83,8 +84,8 @@ private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
     var referencePresentation: TelegramPresentationTheme?
     var configuration: LoomScreenConfiguration? { nil }
 
-    func attach(window: Window, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void) {}
-    func detach(window: Window?) {}
+    func attach(window: PlatformWindow, vote: @escaping (MessageId, [Data], Bool) -> Void, closePoll: @escaping (MessageId) -> Void, revealMedia: @escaping (Message) -> Void) {}
+    func detach(window: PlatformWindow?) {}
     func updateMainPeer(_ peer: Peer?) {}
     func update(_ entries: [ChatHistoryEntry]) -> [Value] { [] }
     func givePollVoteFeedback(_ message: Message) {}

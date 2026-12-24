@@ -435,10 +435,7 @@ ZStack(alignment: .top) {
                     } else if platform?.arch == "x86_64" {
                         DiamondHero(source: "scene:diamondSticker", height: 150, square: true, id: "balance-sticker", balance: true)
                     } else {
-                        DiamondHero(source: "scene:diamond", height: 150, square: false, id: "balance-diamond", balance: true)
-                            .id("diamond-gesture")
-                            .onTap { app.diamondTap(x) }
-                            .onDrag { app.diamondDrag(dx, dy, vx, vy, began, ended) }
+                        StarsScene(role: "tonBalance", id: "balance-diamond")
                     }
                     if data.giftAvatar != "" {
                         Avatar(image: data.giftAvatar, size: 80).margin(top: 30).accessibility(role: "none").aboveNatives().id("gift-avatar")

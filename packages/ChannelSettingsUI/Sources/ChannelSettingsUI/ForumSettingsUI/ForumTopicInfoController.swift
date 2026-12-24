@@ -4,7 +4,7 @@ import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -115,24 +115,7 @@ final class ForumTopicSession: LoomBoundLibrary {
         guard let view = screen?.loomView, let icon = view.element(id: "topicIcon"), let window = view.window,
               size.width > 0, size.height > 0, size.width <= window.frame.width, size.height <= window.frame.height else { return }
         Platform.current.haptics.perform(.levelChange, performanceTime: .default)
-        let target = view.convert(view.rect(of: icon), to: nil)
-        let frame = CGRect(x: target.midX - size.width / 2, y: target.midY - size.height / 2, width: size.width, height: size.height)
-        let panel = Window(contentRect: window.convertToScreen(frame), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        panel._canBecomeMain = false
-        panel._canBecomeKey = false
-        panel.ignoresMouseEvents = true
-        panel.level = .popUpMenu
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: size.bounds, context: context, fileId: fileId, onFinish: { [weak panel] in
-            if let panel {
-                panel.parent?.removeChildWindow(panel)
-                panel.orderOut(nil)
-            }
-        })?.view else { return }
-        panel.contentView?.addSubview(player)
-        window.addChildWindow(panel, ordered: .above)
+        FeatureSceneEffectsHooks.playReaction(fileId, size: size, over: view.convert(view.rect(of: icon), to: nil), in: window, context: context)
     }
 }
 
@@ -155,7 +138,7 @@ private enum ForumTopicIconSpec: Equatable {
         }
     }
 
-    func file(context: any AccountContextProtocol, tint: CGColor?) -> TelegramMediaFile? {
+    func file(context: any AccountContextProtocol, tint: LoomColor?) -> TelegramMediaFile? {
         switch self {
         case let .letter(color, title): return TelegramUtilsHooks.shared.topicFile?(title, color, false)
         case .general: return tint.flatMap { AppActions.perform(.forumMakeGeneralIconFile, context, PlatformColor($0)) }
@@ -169,7 +152,7 @@ private final class ForumTopicSticker: LoomHostedLayer {
     private let session: ForumTopicSession
     private let spec: ForumTopicIconSpec
     private var sticker: InlineStickerItemLayer?
-    private var tint: CGColor?
+    private var tint: LoomColor?
     private var playable = false
     var playsMedia: Bool { true }
 
@@ -185,7 +168,7 @@ private final class ForumTopicSticker: LoomHostedLayer {
         sticker?.isPlayable = playable
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let tint = element.style.foreground.flatMap { theme.colorOrNil($0) }
         guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
         let context = session.context

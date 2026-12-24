@@ -80,7 +80,7 @@ func auraFrame(old, step, field, reduced) {
     let rings = fresh == [] ? live : slice(live, max(0, count(live) - 3), count(live)) + fresh
     let name = reduced ? "still" : "level\(motion.fr)"
     let known = kept ? old.filaments ?? [] : []
-    let draw = ready && (step.force || motion.level != old.motion.level || count(live) != count(old.rings ?? []))
+    let draw = ready && (step.force || !kept || motion.level != old.motion.level || count(live) != count(old.rings ?? []))
     let missing = draw && first(known, f => f.name == name) == nil
     let filaments = known + (missing ? [["name": name, "paths": auraFilament(outline, pad, motion.fr / 4, reduced)]] : [])
     return ["motion": motion, "flow": motion.flow, "fade": motion.od, "w": field.w, "h": field.h, "outline": outline, "rings": rings, "filaments": filaments,

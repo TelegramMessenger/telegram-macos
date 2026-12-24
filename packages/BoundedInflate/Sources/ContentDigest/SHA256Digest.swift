@@ -48,14 +48,14 @@ public struct SHA256Digest {
             _ = CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
         }
         #else
-        length &+= UInt64(bytes.count)
+        length &+= UInt64(bytes.count); pending.reserveCapacity(Self.blockBytes)
         var offset = 0
         if !pending.isEmpty {
             offset = min(Self.blockBytes - pending.count, bytes.count)
             pending.append(contentsOf: bytes[..<offset])
             guard pending.count == Self.blockBytes else { return }
             compress(pending, from: 0, blocks: 1)
-            pending.removeAll(keepingCapacity: true)
+            Self.clear(&pending); pending.removeAll(keepingCapacity: true)
         }
         let blocks = (bytes.count - offset) / Self.blockBytes
         compress(bytes, from: offset, blocks: blocks)

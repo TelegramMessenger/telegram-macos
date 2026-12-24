@@ -1,14 +1,37 @@
 import ClientSession
 import ClientTestSupport
 import Foundation
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 
+private final class Observation: PlatformObservation {
+    private let end: () -> Void
+
+    init(_ end: @escaping () -> Void) { self.end = end }
+
+    func cancel() { end() }
+}
+
+private final class Shortages: PlatformMemoryPressure {
+    private(set) var handlers: [UUID: (PlatformMemoryPressureLevel) -> Void] = [:]
+
+    func observe(on queue: DispatchQueue, _ handler: @escaping (PlatformMemoryPressureLevel) -> Void) -> PlatformObservation {
+        XCTAssertEqual(queue.label, DispatchQueue.main.label)
+        let id = UUID()
+        handlers[id] = handler
+        return Observation { [weak self] in self?.handlers[id] = nil }
+    }
+
+    func report(_ level: PlatformMemoryPressureLevel) { handlers.values.forEach { $0(level) } }
+}
+
 final class ClientSessionTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let present = ValuePromise(false, ignoreRepeated: true)
+    private let shortages = Shortages()
     private var session: ClientSession!
     private var postboxes: [Postbox] = []
 
@@ -18,7 +41,7 @@ final class ClientSessionTests: XCTestCase {
     }
 
     override func setUpWithError() throws {
-        session = try ClientSession(root: root.path, testing: true, version: "12.0", device: "Test", online: false, present: present.get())
+        session = try ClientSession(root: root.path, testing: true, version: "12.0", device: "Test", online: false, present: present.get(), memory: shortages)
         session.start()
     }
 
@@ -134,6 +157,43 @@ final class ClientSessionTests: XCTestCase {
         try online([true, false])
         present.set(false)
         try online([false, false])
+    }
+
+    func testAShortageEmptiesTheDatabaseCachesOfEveryAccount() throws {
+        final class Known { weak var group: TelegramGroup? }
+        let id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(77))
+        let accounts = [try signIn(1), try signIn(2)]
+        for level in [PlatformMemoryPressureLevel.warning, .critical] {
+            let known = accounts.map { _ in Known() }
+            func title(_ index: Int) throws -> String? {
+                try first(accounts[index].postbox.transaction { transaction in
+                    let group = transaction.getPeer(id) as? TelegramGroup
+                    known[index].group = group
+                    return group?.title
+                })
+            }
+            for (index, account) in accounts.enumerated() {
+                try first(account.postbox.transaction { transaction -> Void in
+                    let group = TelegramGroup(id: id, title: "Group \(index)", photo: [], participantCount: 1, role: .member, membership: .Member, flags: [], defaultBannedRights: nil,
+                                              migrationReference: nil, creationDate: 0, version: 0)
+                    transaction.updatePeersInternal([group]) { $1 }
+                })
+                XCTAssertEqual(try title(index), "Group \(index)")
+            }
+            for account in accounts { try first(account.postbox.transaction { _ in }) }
+            XCTAssertEqual(known.map { $0.group == nil }, [false, false])
+            shortages.report(level)
+            for account in accounts { try first(account.postbox.transaction { _ in }) }
+            XCTAssertEqual(known.map { $0.group == nil }, [true, true])
+            XCTAssertEqual(try accounts.indices.map(title), ["Group 0", "Group 1"])
+        }
+    }
+
+    func testShortagesAreFollowedOnlyWhileTheSessionLives() throws {
+        try signIn(1)
+        XCTAssertEqual(shortages.handlers.count, 1)
+        session = nil
+        XCTAssertTrue(shortages.handlers.isEmpty)
     }
 
     func testUserSelectionWinsOverAutomaticPromotion() throws {

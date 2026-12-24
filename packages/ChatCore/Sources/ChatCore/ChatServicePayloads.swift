@@ -9,7 +9,7 @@ import ChatModeTypes
 import InlineStickerLayer
 import InputTextView
 import PlatformServices; import FoundationUtils
-import InputView
+import ChatInputText
 import Strings
 import TelegramTheme
 import TelegramUtils

@@ -14,7 +14,8 @@ final class ClientMembers {
     private let failed: (ClientFailure) -> Void
     private var peer: Peer?
     private var link: String?
-    private var list = ClientMemberList()
+    private var list = ClientMemberPage()
+    private var loadMore: (() -> Void)?
     private var known: [PeerId: Peer] = [:]
     private var presences: [PeerId: TelegramUserPresence] = [:]
     private var watched: Set<PeerId> = []
@@ -28,8 +29,7 @@ final class ClientMembers {
     }
 
     deinit {
-        paging.dispose()
-        watching.dispose()
+        [paging, watching].forEach { $0.dispose() }
     }
 
     private var rights: ClientRights { ClientRights(peer, account: account) }
@@ -45,22 +45,25 @@ final class ClientMembers {
         let invitation = (view.cachedData as? CachedGroupData)?.exportedInvitation ?? (view.cachedData as? CachedChannelData)?.exportedInvitation
         link = invitation?.link ?? peer?.addressName.map { "https://t.me/" + $0 }
         if peer is TelegramGroup {
-            list.replace(((view.cachedData as? CachedGroupData)?.participants?.participants ?? []).map { ClientMember($0) })
+            list = ClientMemberPage(members: ((view.cachedData as? CachedGroupData)?.participants?.participants ?? []).map { ClientMember($0) }, isLoading: false)
             watch()
-        } else if list.members.isEmpty {
+        } else if loadMore == nil {
             more()
         }
         changed()
     }
 
     func more() {
-        guard rights.listsMembers, let channel = peer as? TelegramChannel, let request = list.next() else { return }
-        paging.set((peers.members(channel.id, after: request.offset) |> deliverOnMainQueue).start(next: { [weak self] page in
-            self?.list.receive(page, for: request)
+        guard rights.listsMembers, let channel = peer as? TelegramChannel else { return }
+        if let loadMore { return loadMore() }
+        loadMore = {}
+        let (watching, more) = peers.members(channel.id) { [weak self] page in
+            self?.list = page
             self?.watch()
             self?.changed()
-        }))
-        changed()
+        }
+        paging.set(watching)
+        loadMore = more
     }
 
     private func watch() {
@@ -78,33 +81,23 @@ final class ClientMembers {
         guard let peer, rights.addsMembers, !isAdding else { return }
         isAdding = true
         changed()
-        let _ = (peers.add(person, to: peer) |> deliverOnMainQueue).start(next: { [weak self] member in
-            if let member { self?.list.add(member) }
-            self?.watch()
-        }, error: { [weak self] error in
-            self?.isAdding = false
-            self?.changed()
-            self?.failed(error)
-        }, completed: { [weak self] in
-            self?.isAdding = false
-            self?.changed()
-        })
+        run(peers.add(person, to: peer)) { $0.isAdding = false }
+    }
+
+    private func run(_ request: Signal<Void, ClientFailure>, _ finish: @escaping (ClientMembers) -> Void) {
+        let ended = { [weak self] (error: ClientFailure?) in
+            guard let self else { return }
+            finish(self)
+            changed()
+            if let error { failed(error) }
+        }
+        let _ = (request |> deliverOnMainQueue).start(error: ended, completed: { ended(nil) })
     }
 
     func change(_ action: ClientMemberAction, _ id: PeerId) {
         guard let peer, let member = list.members.first(where: { $0.id == id }), rights.actions(on: member).contains(action), busy.insert(id).inserted else { return }
         changed()
-        let _ = (peers.change(action, id, in: peer, rights: rights.promotion) |> deliverOnMainQueue).start(next: { [weak self] member in
-            if let member { self?.list.update(member) }
-        }, error: { [weak self] error in
-            self?.busy.remove(id)
-            self?.changed()
-            self?.failed(error)
-        }, completed: { [weak self] in
-            self?.busy.remove(id)
-            if action == .remove { self?.list.remove(id) }
-            self?.changed()
-        })
+        run(peers.change(action, id, in: peer, rights: rights.promotion)) { $0.busy.remove(id) }
     }
 
     var management: Value {

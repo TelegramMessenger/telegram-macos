@@ -2,26 +2,54 @@ import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 
-final class ChatInputDocumentImages: LoomImageSource {
-    var sources: [LoomImageSource] = []
+public struct ChatComposerScene {
+    public let view: LoomView
+    public let sources: ChatComposerSceneSources
+    public let viewport: () -> NSRect
 
-    private func source(for name: String) -> LoomImageSource? { sources.first { $0.handles(name) } }
+    public init(view: LoomView, sources: ChatComposerSceneSources, viewport: @escaping () -> NSRect) {
+        self.view = view
+        self.sources = sources
+        self.viewport = viewport
+    }
+}
 
-    func handles(_ name: String) -> Bool { source(for: name) != nil }
+public final class ChatComposerSceneSources: LoomImageSource {
+    private static let prefix = "composer|"
+    var images: [LoomImageSource] = []
+    var layers: [LoomHostedLayerFactory] = []
+    var field: LoomNativeControl?
+    let scene: LoomImageSource
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(for: name)?.loadImage(name, size: size, scale: scale, update: update)
+    public init(scene: LoomImageSource) { self.scene = scene }
+
+    public static func claims(_ element: Element) -> Bool { element.style.image.hasPrefix("effect:") }
+
+    public func media(_ element: Element) -> LoomNativeControl? { element.style.image == "composer:field" ? field : nil }
+    public func layer(_ element: Element) -> LoomHostedLayer? { layers.lazy.compactMap { $0(element) }.first }
+
+    private func source(_ name: String) -> (source: LoomImageSource, name: String)? {
+        let routed = name.hasPrefix(Self.prefix), local = routed ? String(name.dropFirst(Self.prefix.count)) : name
+        if !routed, scene.handles(name) { return (scene, name) }
+        return images.first { $0.handles(local) }.map { ($0, local) }
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(for: name)?.loadImage(name, size: size, scale: scale, options: options, update: update)
+    public func handles(_ name: String) -> Bool { source(name) != nil }
+
+    public func appliesTransforms(_ name: String) -> Bool { source(name).map { $0.source.appliesTransforms($0.name) } == true }
+
+    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? { source(name).flatMap { $0.source.imageSize($0.name, scale: scale) } }
+
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        source(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, update: update) }
     }
 
-    func appliesTransforms(_ name: String) -> Bool { source(for: name)?.appliesTransforms(name) ?? false }
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        source(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, options: options, update: update) }
+    }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
-        for source in sources { if let media = source.inlineMedia(id, size: size, tint: tint) { return media } }
-        return nil
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
+        ([scene] + images).lazy.compactMap { $0.inlineMedia(id, size: size, tint: tint) }.first
     }
 }
 
@@ -41,6 +69,7 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
         super.init(surface)
         surface.passesThroughUnpainted = true
         surface.keepsLayoutOnResize = true
+        surface.bypassesLoomParentResponder = true
         surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
             guard let self, self.surface.window?.hasFocus(in: self.surface) == true else { return }

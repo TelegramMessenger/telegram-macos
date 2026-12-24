@@ -37,30 +37,6 @@ public extension Message {
         return false
     }
     
-    func translationAttribute(toLang: String) -> TranslationMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? TranslationMessageAttribute, attr.toLang == toLang {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    
-    func hasTranslationAttribute(toLang: String) -> Bool {
-        for attr in attributes {
-            if let attr = attr as? TranslationMessageAttribute, attr.toLang == toLang {
-                if let poll = self.media.first as? TelegramMediaPoll {
-                    if poll.results.solution != nil {
-                        return attr.pollSolution != nil
-                    }
-                }
-                return true
-            }
-        }
-        return false
-    }
-    
     var isMediaSpoilered: Bool {
         for attr in attributes {
             if attr is MediaSpoilerMessageAttribute {
@@ -96,15 +72,6 @@ public extension Message {
     
     var entities:[MessageTextEntity] {
         return self.textEntities?.entities ?? []
-    }
-    
-    var audioTranscription:AudioTranscriptionMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? AudioTranscriptionMessageAttribute {
-                return attr
-            }
-        }
-        return nil
     }
     
     var isImported: Bool {
@@ -307,15 +274,6 @@ public extension Message {
         }
         return nil
     }
-    var summarizeAttribute: SummarizationMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? SummarizationMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
     var publishedSuggestedPostMessageAttribute: PublishedSuggestedPostMessageAttribute? {
         for attr in attributes {
             if let attr = attr as? PublishedSuggestedPostMessageAttribute {
@@ -382,20 +340,6 @@ public extension Message {
             return peer
         }
         return nil
-    }
-    
-    /// The media driving this message in a media-tag-filtered list, matching `predicate`. For a normal
-    /// message this filters `media`; for a rich message (empty `media`, carrying a
-    /// `RichTextMessageAttribute`) the media lives inside the instant page (`effectiveMedia`).
-    func sharedMediaMatching(_ predicate: (Media) -> Bool) -> [Media] {
-        return self.effectiveMedia.filter(predicate)
-    }
-
-    func withUpdatedStableId(_ stableId:UInt32) -> Message {
-        return Message(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
-    }
-    func withUpdatedId(_ messageId:MessageId) -> Message {
-        return Message(stableId: stableId, stableVersion: stableVersion, id: messageId, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
     }
     
     func withUpdatedGroupingKey(_ groupingKey:Int64?) -> Message {

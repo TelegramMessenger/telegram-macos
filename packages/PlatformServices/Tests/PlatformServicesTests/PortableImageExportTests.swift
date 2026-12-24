@@ -1,0 +1,119 @@
+import Foundation
+import XCTest
+@testable import PlatformServices
+
+final class PortableImageExportTests: XCTestCase {
+    private let platform = Platform.headless()
+    private let profileMarker = Data("ICC_PROFILE\0".utf8)
+
+    private func image(_ width: Int, _ height: Int, space: PlatformColorSpace = .sRGB) throws -> AnyObject {
+        var bytes = Data([1, 2, 3])
+        for y in 0..<height {
+            for x in 0..<width {
+                bytes.append(contentsOf: [UInt8(x * 255 / width), UInt8(y * 255 / height), 117, 255])
+            }
+        }
+        let pixels = PlatformPixels(premultipliedRGBA: bytes.dropFirst(3), colorSpace: space)
+        return try XCTUnwrap(PlatformImage(width: width, height: height, scale: 2, pixels: pixels)).storage.identity
+    }
+
+    private func checkJPEG(_ file: Data?, width: Int, height: Int, filePath: StaticString = #filePath, line: UInt = #line) throws {
+        let bytes = try XCTUnwrap(file, file: filePath, line: line)
+        XCTAssertEqual(bytes.prefix(2), Data([255, 216]), file: filePath, line: line)
+        XCTAssertEqual(bytes.suffix(2), Data([255, 217]), file: filePath, line: line)
+        let frame = Data([255, 192, 0, 17, 8, UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255), 3])
+        XCTAssertNotNil(bytes.range(of: frame), file: filePath, line: line)
+    }
+
+    func testJPEGHandlesOddEdgesQualityAndThumbnailSizing() throws {
+        let native = try image(301, 113)
+        let full = try XCTUnwrap(platform.jpegData(native, quality: 1))
+        try checkJPEG(full, width: 301, height: 113)
+        XCTAssertEqual(full, platform.jpegData(native, quality: 1))
+        let compact = try XCTUnwrap(platform.jpegData(native, quality: 0))
+        XCTAssertLessThan(compact.count, full.count)
+        try checkJPEG(platform.jpegData(native, quality: 0.1, maximumPixelSize: 90), width: 90, height: 34)
+        try checkJPEG(platform.jpegData(native, quality: 0.8, maximumPixelSize: 500), width: 301, height: 113)
+        try checkJPEG(platform.jpegData(try image(1, 19), quality: 0.8, maximumPixelSize: 1), width: 1, height: 1)
+        try checkJPEG(platform.imageData(native, typeIdentifier: "public.jpeg"), width: 301, height: 113)
+    }
+
+    func testJPEGPreservesP3WhenRequestedAndConvertsOtherwise() throws {
+        let native = try image(9, 17, space: .displayP3)
+        let p3 = try XCTUnwrap(platform.jpegData(native, quality: 0.7, preservingColorProfile: true))
+        try checkJPEG(p3, width: 9, height: 17)
+        XCTAssertNotNil(p3.range(of: profileMarker))
+        XCTAssertNotNil(p3.range(of: Data("acsp".utf8)))
+        let untagged = try XCTUnwrap(platform.jpegData(native, quality: 0.7))
+        XCTAssertNil(untagged.range(of: profileMarker))
+        let picture = platform.pictures.picture(try XCTUnwrap(platform.image(native)))
+        let srgb = try XCTUnwrap(platform.pictures.renderer(managesColor: true).image(picture, in: picture.extent))
+        XCTAssertEqual(untagged, platform.jpegData(srgb.storage.identity, quality: 0.7))
+    }
+
+    func testJPEGFlattensOnWhiteAndTIFFPreservesAssociatedAlpha() throws {
+        let bytes = Data([0, 0, 0, 0, 99, 20, 5, 128, 1, 2, 3, 255])
+        let native = try XCTUnwrap(PlatformImage(width: 3, height: 1, pixels: PlatformPixels(premultipliedRGBA: bytes))).storage.identity
+        let flat = Data([255, 255, 255, 255, 226, 147, 132, 255, 1, 2, 3, 255])
+        let white = try XCTUnwrap(PlatformImage(width: 3, height: 1, pixels: PlatformPixels(premultipliedRGBA: flat))).storage.identity
+        let encoded = try XCTUnwrap(platform.jpegData(native, quality: 1))
+        XCTAssertEqual(encoded, platform.jpegData(white, quality: 1))
+        let file = try XCTUnwrap(platform.tiffData(native))
+        XCTAssertEqual(file, platform.imageData(native, typeIdentifier: "public.tiff"))
+        XCTAssertEqual(file.prefix(8), Data([77, 77, 0, 42, 0, 0, 0, 8]))
+        XCTAssertNotNil(file.range(of: Data([1, 82, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0])))
+        XCTAssertEqual(file.suffix(bytes.count), bytes)
+    }
+
+    func testConstantBlocksHaveExpectedDCAndEscapedScanBytes() throws {
+        let cases: [(UInt8, [UInt8])] = [
+            (0, [0xff, 0, 0x3f, 0xfa, 0]),
+            (128, [0x28, 0x03]),
+            (255, [0xfe, 0xfe, 0x28, 0x03])
+        ]
+        for (gray, scan) in cases {
+            let pixels = PlatformPixels(premultipliedRGBA: Data([gray, gray, gray, 255]))
+            let native = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels)).storage.identity
+            let file = try XCTUnwrap(platform.jpegData(native, quality: 1))
+            let start = try XCTUnwrap(file.range(of: Data([0xff, 0xda, 0, 12])))
+            XCTAssertEqual(file.dropFirst(start.lowerBound + 14).dropLast(2), Data(scan))
+        }
+    }
+
+    func testEmbeddedProfileSpansJPEGSegmentsAndStaysWholeInTIFF() throws {
+        var bytes = Data(repeating: 0x32, count: 65_519 + 4)
+        bytes.append(contentsOf: [0x10, 0x20, 0x30])
+        let profile = bytes.dropFirst(4)
+        let native = try image(2, 1, space: .profile(profile))
+        let jpeg = try XCTUnwrap(platform.jpegData(native, quality: 0.7, preservingColorProfile: true))
+        var first = Data([0xff, 0xe2, 0xff, 0xff]) + profileMarker + Data([1, 2])
+        first.append(profile.prefix(65_519))
+        let second = Data([0xff, 0xe2, 0, 19]) + profileMarker + Data([2, 2, 0x10, 0x20, 0x30])
+        XCTAssertNotNil(jpeg.range(of: first + second))
+        let tiff = try XCTUnwrap(platform.tiffData(native))
+        XCTAssertEqual(tiff.dropLast(8).suffix(profile.count), profile)
+        XCTAssertNil(platform.jpegData(native, quality: 0.7))
+    }
+
+    func testInvalidParametersDoNotEncode() throws {
+        let native = try image(3, 2)
+        for quality in [-0.1, 1.1, .nan, .infinity, -.infinity] as [Double] {
+            XCTAssertNil(platform.jpegData(native, quality: Float(quality)))
+            XCTAssertNil(platform.jpegData(native, quality: quality, maximumPixelSize: 10))
+        }
+        for size in [0, -1, Int.min] {
+            XCTAssertNil(platform.jpegData(native, quality: 0.8, maximumPixelSize: size))
+        }
+        let unknown = try image(3, 2, space: .named("unknown"))
+        XCTAssertNil(platform.jpegData(unknown, quality: 1))
+        XCTAssertNil(platform.jpegData(unknown, quality: 1, preservingColorProfile: true))
+        XCTAssertNil(platform.tiffData(unknown))
+        let truncated = try image(1, 1, space: .profile(Data(count: 127)))
+        XCTAssertNil(platform.jpegData(truncated, quality: 1, preservingColorProfile: true))
+        XCTAssertNil(platform.tiffData(truncated))
+        let wide = try image(65_501, 1)
+        XCTAssertNil(platform.jpegData(wide, quality: 1))
+        try checkJPEG(platform.jpegData(wide, quality: 1, maximumPixelSize: 16), width: 16, height: 1)
+        XCTAssertNil(platform.imageData(native, typeIdentifier: "public.heic"))
+    }
+}

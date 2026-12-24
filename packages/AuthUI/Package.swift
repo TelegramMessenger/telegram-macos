@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "AuthUI", targets: ["AuthUI"]),
     ],
     dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -33,7 +34,7 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramHelpers", package: "TelegramHelpers"),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AuthUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

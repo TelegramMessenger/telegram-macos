@@ -28,7 +28,7 @@ let package = Package(
         .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
     ],
     targets: [
         .target(name: "InstantPageState"), .testTarget(name: "InstantPageStateTests", dependencies: ["InstantPageState"]),
@@ -50,7 +50,7 @@ let package = Package(
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/InstantPageUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -69,7 +69,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramMedia", package: "TelegramMedia"),
             ],
             path: "Tests/InstantPageUITests"),
     ])

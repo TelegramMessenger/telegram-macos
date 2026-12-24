@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import InlineStickerLayer; import PlatformServices
 import AppAnalytics
 import Foundation
@@ -12,73 +13,29 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import BrowserFind
-
-final class WebappBrowser: Window {
-    private var hostedSize: NSSize = .zero
-    private var onLayoutSize: ((NSSize) -> Void)?
-
-    init(parent: Window) {
-        let windowFrame = parent.frame
-        let screen = Platform.current.screens.main?.frame ?? windowFrame
-        let size = NSMakeSize(420, min(420 + 420 * 0.7, screen.height - 60))
-        let rect = NSRect(origin: NSPoint(x: windowFrame.origin.x + (windowFrame.width - size.width) / 2, y: windowFrame.origin.y + (windowFrame.height - size.height) / 2), size: size)
-        super.init(contentRect: rect, styleMask: [.fullSizeContentView, .titled, .borderless, .resizable], backing: .buffered, defer: true)
-        minSize = rect.size
-        modalInset = 10
-        modalPresentationParent = parent
-        isOpaque = false
-        hasShadow = false
-        backgroundColor = .clear
-        isMovableByWindowBackground = true
-        titlebarAppearsTransparent = true
-        titleVisibility = .hidden
-        isReleasedWhenClosed = false
-    }
-
-    func host(_ screen: LoomScreenController) {
-        onLayoutSize = { [weak screen] in screen?.viewDidResized($0) }
-        let view = screen.view
-        if contentView !== view {
-            view.wantsLayer = true
-            view.allowedTouchTypes = [.direct]
-            contentView = view
-        }
-        hostedSize = view.bounds.size
-        onLayoutSize?(hostedSize)
-    }
-
-
-    override func layoutIfNeeded() {
-        super.layoutIfNeeded()
-        if let size = contentView?.bounds.size, size != hostedSize, let onLayoutSize {
-            hostedSize = size
-            onLayoutSize(size)
-        }
-        for button in [standardWindowButton(.closeButton), standardWindowButton(.miniaturizeButton), standardWindowButton(.zoomButton)] {
-            button?.isHidden = !isFullScreen
-        }
-    }
-}
 
 public final class WebappBrowserController {
     public let context: any AccountContextProtocol
     public private(set) var markAsDeinit: Bool = false
 
-    private var _window: WebappBrowser?
+    private var _window: (BrowserWindow & HandlerWindow)?
     private let screen: LoomScreenController
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
     private var isHidden = true
     private var pendingDismiss: (() -> Void)?
 
-    public var window: Window? { _window }
+    public var window: PageWindow? { _window }
     public var publicState: Signal<[BrowserTabData], NoError> { session.publicState }
 
     init?(context: any AccountContextProtocol, account: WebappBrowserAccount, initialTab: BrowserTabData.Data? = nil, initialUniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext? = nil) {
         let initialOrigin = initialTab.map { account.origin($0, analyticsContext) }
-        let browserWindow = WebappBrowser(parent: context.window)
+        let parent = context.hostWindow.frame, screenHeight = (Platform.current.screens.main?.frame ?? parent).height
+        let size = CGSize(width: 420, height: min(420 + 420 * 0.7, screenHeight - 60))
+        let frame = CGRect(origin: CGPoint(x: parent.origin.x + (parent.width - size.width) / 2, y: parent.origin.y + (parent.height - size.height) / 2), size: size)
+        guard let browserWindow = (context.hostWindow as? PageWindow)?.makeBrowser(frame) as? BrowserWindow & HandlerWindow else { return nil }
         let session = WebappBrowserSession(context: context, account: account, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
         guard let key = session.register(),
               let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
@@ -107,7 +64,7 @@ public final class WebappBrowserController {
         let wasHidden = isHidden
         isHidden = false
         screen.loadViewIfNeeded()
-        browser.host(screen)
+        browser.host(screen.view) { [weak screen] in screen?.viewDidResized($0) }
         if wasHidden { screen.viewWillAppear(true) }
         _ = screen.handle("present")
         browser.makeKeyAndOrderFront(nil)
@@ -214,7 +171,7 @@ final class WebappBrowserSession {
 
     let context: any AccountContextProtocol
     let account: WebappBrowserAccount
-    private var siteImages: [String: CGImage] = [:]
+    private var siteImages: [String: LoomPixelImage] = [:]
     private(set) lazy var images: any LoomPeerAvatarSource = {
         let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, fallbackOptions: .always, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
             update(self?.siteImages[name], false)
@@ -224,7 +181,7 @@ final class WebappBrowserSession {
     }()
     private let toolbarLottieHost: (any BrowserToolbarLottieHost)?
     private var menuApps: [String: EnginePeer] = [:]
-    private weak var window: WebappBrowser?
+    private weak var window: PageWindow?
     private weak var owner: WebappBrowserController?
     private weak var screen: LoomScreenController?
 
@@ -252,7 +209,7 @@ final class WebappBrowserSession {
         }
     }
 
-    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: WebappBrowser?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
+    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
         self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
         self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
@@ -307,11 +264,9 @@ final class WebappBrowserSession {
         let route: (String) -> KeyHandlerResult = { [weak self] name in
             self?.screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
         }
-        window.set(handler: { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }, with: self, for: .G, priority: .medium, modifierFlags: [.command])
-        window.set(handler: { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: self, for: .Return, priority: .modal)
-        window.set(escape: { [weak window] _ in
-            window?.isComposingText == true ? .invokeNext : route("escape")
-        }, with: self, priority: .modal)
+        window.set(.G, [.command], with: self, priority: .medium) { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }
+        window.set(.Return, nil, with: self, priority: .modal) { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }
+        window.set(.Escape, nil, with: self, priority: .modal) { [weak window] _ in window?.isComposingText == true ? .invokeNext : route("escape") }
     }
 
     func start() {
@@ -362,7 +317,7 @@ final class WebappBrowserSession {
     private func checkLockdownAllowed(_ data: BrowserTabData.Data) -> Bool {
         guard LockdownMode.effectiveRule(for: data.lockdownCategory, scope: data.lockdownScope) != .never else {
             let information = data.lockdownCategory == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
-            LoomAppUI.toast(information, for: window ?? context.window)
+            LoomAppUI.toast(information, for: window ?? context.hostWindow)
             return false
         }
         return true

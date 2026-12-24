@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/OnDeviceSpeech">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "TranslationLanguagesTests"
+               BuildableName = "TranslationLanguagesTests"
+               BlueprintName = "TranslationLanguagesTests"
+               ReferencedContainer = "container:packages/OnDeviceSpeech">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

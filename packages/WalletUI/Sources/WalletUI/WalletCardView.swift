@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import SceneEffects
 
 final class WalletCardDiamond: LoomNativeSnapshotControl {

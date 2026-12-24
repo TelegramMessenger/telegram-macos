@@ -4,7 +4,6 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ApiCredentials
-import InAppSettings
 
 enum OfflineAccountSeed {
     private static var started = false

@@ -75,7 +75,7 @@ enum LinuxFileIcons {
         init(_ directories: [String]) {
             var deleted = Set<String>()
             for (index, directory) in directories.enumerated() {
-                guard let data = FileManager.default.contents(atPath: directory + "/mime/globs2") else { continue }
+                guard let data = Database.contents(directory + "/mime/globs2") else { continue }
                 var removed = Set<String>()
                 for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
                     let fields = line.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
@@ -151,7 +151,7 @@ enum LinuxFileIcons {
             let directories = [dataHome.hasPrefix("/") ? dataHome : home + "/.local/share"] + value("XDG_DATA_DIRS", "/usr/local/share:/usr/share").components(separatedBy: ":")
             for directory in directories where directory.hasPrefix("/") && !directory.split(separator: "/").contains("..") {
                 func read(_ file: String, icon: Bool, _ add: (String, String) -> Void) {
-                    guard let data = FileManager.default.contents(atPath: directory + "/mime/" + file) else { return }
+                    guard let data = Self.contents(directory + "/mime/" + file) else { return }
                     for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
                         let row = line.prefix { $0 != "#" }
                         let fields = icon ? row.split(separator: ":", omittingEmptySubsequences: false) : row.split(whereSeparator: \.isWhitespace)
@@ -176,6 +176,15 @@ enum LinuxFileIcons {
                 self.globType = globType
                 self.globExtension = globExtension
             }
+        }
+
+        static func contents(_ path: String, limit: Int = 16 * 1024 * 1024) -> Data? {
+            let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            guard (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeRegular,
+                  let file = FileHandle(forReadingAtPath: path) else { return nil }
+            defer { file.closeFile() }
+            let data = file.readData(ofLength: limit + 1)
+            return data.count <= limit ? data : nil
         }
 
         private static func validName<S: StringProtocol>(_ name: S) -> Bool {

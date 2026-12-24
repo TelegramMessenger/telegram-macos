@@ -5,9 +5,12 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import Localization
+import PlatformLoom
+import PlatformMac
+import PlatformServices
 import TelegramIconsTheme
 @testable import TelegramThemeShare
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomNavigation
 import LoomCore
 import LoomCompiler

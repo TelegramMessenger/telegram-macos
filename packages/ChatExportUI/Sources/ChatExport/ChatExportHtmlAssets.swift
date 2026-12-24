@@ -20,23 +20,41 @@ package struct ExportThemeColors {
 }
 
 enum ExportHTMLAssets {
-    // Goes over Unicode scalars: a mark after a quote joins it into one character, and a search for the quote doesn't find that.
     static func escape(_ string: String, _ replacements: [Unicode.Scalar: String]) -> String {
-        var result = String.UnicodeScalarView()
-        for scalar in string.unicodeScalars {
-            if let replacement = replacements[scalar] {
-                result.append(contentsOf: replacement.unicodeScalars)
-            } else {
-                result.append(scalar)
-            }
+        var source = string
+        source.makeContiguousUTF8()
+        var firstBytes: SIMD4<UInt64> = .zero
+        for scalar in replacements.keys {
+            guard let byte = UTF8.encode(scalar)?.first else { continue }
+            firstBytes[Int(byte >> 6)] |= 1 << UInt64(byte & 63)
         }
-        return String(result)
+        let bytes = source.utf8
+        var result = ""
+        var copied = bytes.startIndex
+        var index = copied
+        while index != bytes.endIndex {
+            let byte = bytes[index]
+            guard firstBytes[Int(byte >> 6)] & 1 << UInt64(byte & 63) != 0, let replacement = replacements[source.unicodeScalars[index]] else {
+                index = bytes.index(after: index)
+                continue
+            }
+            result += source[copied ..< index]
+            result += replacement
+            index = source.unicodeScalars.index(after: index)
+            copied = index
+        }
+        guard copied != bytes.startIndex else { return source }
+        result += source[copied...]
+        return result
     }
 
+    private static let plainReplacements: [Unicode.Scalar: String] = ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"]
+    private static let lineReplacements = plainReplacements.merging(["\n": "<br>"]) { $1 }
+
     static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        let result = escape(string, ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"])
-        guard convertNewlines else { return result }
-        return result.replacingOccurrences(of: "\r\n", with: "\n", options: .literal).replacingOccurrences(of: "\n", with: "<br>", options: .literal)
+        guard convertNewlines else { return escape(string, plainReplacements) }
+        let lines = string.utf8.contains(0x0D) ? string.replacingOccurrences(of: "\r\n", with: "\n", options: .literal) : string
+        return escape(lines, lineReplacements)
     }
 
     static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {

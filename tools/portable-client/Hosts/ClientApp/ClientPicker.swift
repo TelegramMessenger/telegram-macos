@@ -67,23 +67,12 @@ final class ClientPicker {
             }))
             return {}
         }
-        libraries.implementAsync("peers.cache") { _, call in call.reply() }
-        libraries.implementAsync("ui.request") { [self] arguments, call in
-            let command = arguments.first?.asList ?? []
-            switch command.first?.asString {
-            case "search": query.set(command.last?.asString ?? "")
-            case "limitReached": limited(request.limitText)
-            case "confirm" where command.count == 3: call.send(command[1].asString ?? "", [true, command[2]])
-            default: break
-            }
-            call.reply()
-        }
+        libraries.picker(query, limited: { [self] in limited(request.limitText) })
     }
 
     func start(_ screen: Screen) {
         let account = account
         let found = query.get() |> mapToSignal { text -> Signal<[Peer], NoError> in
-            let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard text.isEmpty else { return account.postbox.searchPeers(query: text) |> map { $0.compactMap(\.chatMainPeer) } }
             return account.viewTracker.tailChatListView(groupId: .root, count: Self.recent) |> map { view, _ in
                 view.entries.reversed().compactMap { entry -> Peer? in
@@ -121,6 +110,23 @@ final class ClientPicker {
         let id = String(peer.id.toInt64()), user = peer as? TelegramUser
         return ["id": .string("peer:" + id), "kind": "peer", "index": .int(index), "peerId": .string(id), "title": .string(labels.title(peer)), "shortTitle": .string(isOwn(peer) ? labels.title(peer) : user?.firstName ?? labels.person(peer)), "avatar": .string(avatar(peer)),
                 "enabled": true, "ignoreStatus": true, "actions": [], "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake)]
+    }
+}
+
+extension LoomLibraries {
+    func picker(_ query: ValuePromise<String>, limited: @escaping () -> Void, proceed: @escaping (Value) -> Void = { _ in }) {
+        implementAsync("peers.cache") { _, call in call.reply() }
+        implementAsync("ui.request") { arguments, call in
+            let command = arguments.first?.asList ?? []
+            switch command.first?.asString {
+            case "search": query.set((command.last?.asString ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            case "confirm" where command.count == 3: call.send(command[1].asString ?? "", [true, command[2]])
+            case "limitReached": limited()
+            case "proceed" where command.count == 2: proceed(command[1])
+            default: break
+            }
+            call.reply()
+        }
     }
 }
 

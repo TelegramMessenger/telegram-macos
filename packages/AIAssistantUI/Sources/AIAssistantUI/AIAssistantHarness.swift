@@ -1,6 +1,6 @@
 import InputDataUI
 import Foundation
-import LoomAppKit
+import PlatformServices
 import TelegramUtils
 import LocalAgent
 
@@ -19,7 +19,7 @@ extension AIAssistantService {
         } else if let url = Platform.current.workspace.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) {
             Platform.current.workspace.open(url)
         } else {
-            LoomAppUI.toast(L.aiAssistant.settingsControllerDictatorNotInstalled, for: mainWindow)
+            LoomAppUI.toast(L.aiAssistant.settingsControllerDictatorNotInstalled, for: InputDataUIHooks.shared.mainWindow())
         }
     }
 }

@@ -16,10 +16,7 @@ final class ChatActionChipsLoom {
         guard case let .record(metrics)? = planDocument?.state.first(where: { $0.name == "metrics" })?.initial else { return LoomRecord() }
         return metrics
     }()
-    static let height = CGFloat(metrics["height"]?.asDouble ?? 0)
     static let fadeDuration = metrics["fade"]?.asDouble ?? 0
-    weak var layout: ChatScreenLoomLayout?
-    var overhang: CGFloat = 0
 
     private final class Language: LoomEnvironment {
         func localized(_ key: String) -> String { translate(key: key, []) }
@@ -36,7 +33,6 @@ final class ChatActionChipsLoom {
     private(set) var chips: [ChatCustomActionChip] = []
 
     private let context: any AccountContextProtocol
-    private var fadesIn = false
     private let planner: LoomRuntime
     private let vertical: Bool
     private var records: [LoomRecord] = []
@@ -85,7 +81,7 @@ final class ChatActionChipsLoom {
         let popup = popupPanel(NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2), holding: strip)
         if let strip {
             strip.screen.updateStandaloneFrame(NSRect(origin: NSPoint(x: inset, y: inset), size: size))
-            strip.updateLayout(size: size, transition: .immediate)
+            strip.updateLayout(size: size)
             popup.contentHost?.attachSlot(strip.screen.view, below: nil)
         }
         return popup
@@ -96,46 +92,16 @@ final class ChatActionChipsLoom {
         return CGFloat(metrics["emoji"]?.asDouble ?? 16)
     }
 
-    func frame(field: NSRect) -> NSRect {
-        layout?.chips(field: field, height: Self.height) ?? .zero
-    }
-
-    var fitsWithoutScrolling: Bool {
-        contentSize.width <= size.width
-    }
-
-    func top(in view: PlatformHost) -> CGFloat? {
-        let rect: NSRect
-        if let standalone = screen.standaloneView, let superview = standalone.superview, standalone.frame.size != .zero {
-            rect = view.rect(standalone.frame, fromHost: superview)
-        } else if let presenter = screen.presenter, presenter.view.window != nil, let element = presenter.view.element(id: presenter.prefix + "chips.root") {
-            rect = view.rect(presenter.view.rect(of: element), fromHost: presenter.view)
-        } else {
-            return nil
-        }
-        return view.isFlipped ? rect.minY : rect.maxY
-    }
-
     var isShown: Bool {
-        screen.isAttached || screen.standaloneView?.superview != nil
+        screen.isAttached
     }
 
     func show(in inputView: ChatInputView, animated: Bool) {
-        if let document = inputView.document {
-            screen.attach(to: document, role: "actionchips", animated: animated)
-        } else {
-            fadesIn = animated
-            push()
-            inputView.view.addSubview(screen.view)
-        }
+        screen.attach(to: inputView.document, role: "actionchips", animated: animated)
     }
 
     func remove(animated: Bool) {
-        if screen.isAttached {
-            screen.detach(fade: animated ? Self.fadeDuration : 0)
-        } else if let view = screen.standaloneView {
-            performSubviewRemoval(view, animated: animated)
-        }
+        screen.detach(fade: animated ? Self.fadeDuration : 0)
     }
 
     func update(_ chips: [ChatCustomActionChip], animated: Bool) {
@@ -172,16 +138,9 @@ final class ChatActionChipsLoom {
         return .animated(duration: duration, curve: motion["curve"]?.asString == "spring" ? .spring : .easeOut)
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: NSSize) {
         self.size = size
-        self.transition = transition
         push()
-    }
-
-    func updateLayout(field: NSRect, transition: ContainedViewLayoutTransition) {
-        let frame = self.frame(field: field)
-        screen.updateStandaloneFrame(frame, transition: transition)
-        updateLayout(size: frame.size, transition: transition)
     }
 
     func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)] {
@@ -200,11 +159,10 @@ final class ChatActionChipsLoom {
         }
         let value: Value = .record(LoomRecord([
             "w": .double(Double(size.width)),
-            "h": .double(Double(vertical ? size.height : Self.height)),
+            "h": .double(Double(size.height)),
             "vertical": .bool(vertical),
             "m": ChatInputButtonsLoomMotion.value(transition),
             "glass": .bool(!groupedGlass),
-            "fade": .bool(fadesIn),
             "tint": .null,
             "chips": .list(rows),
         ]))
@@ -242,9 +200,7 @@ extension ChatControllerView {
         let had = actionChipsLoom != nil
         if chips.isEmpty {
             if let current = actionChipsLoom {
-                if current.screen.isAttached {
-                    inputView.reserveActionChipsOverhang(duration: ChatActionChipsLoom.fadeDuration)
-                }
+                inputView.reserveActionChipsOverhang(duration: ChatActionChipsLoom.fadeDuration)
                 current.remove(animated: true)
                 actionChipsLoom = nil
             }
@@ -255,8 +211,6 @@ extension ChatControllerView {
                 current = existing
             } else {
                 guard let created = ChatActionChipsLoom(context: context) else { return }
-                created.layout = screenLayout
-                created.overhang = chipsOverhang
                 created.launch = { [weak self] source in
                     self?.launchChipFlight?(source)
                 }
@@ -268,15 +222,9 @@ extension ChatControllerView {
                 current.show(in: inputView, animated: true)
             }
             current.update(chips, animated: !isNew)
-            layoutActionChipsLoom(transition: .immediate)
         }
         if had != (actionChipsLoom != nil) {
             inputChanged(height: inputView.height(for: frame.width), animated: true)
         }
-    }
-
-    func layoutActionChipsLoom(transition: ContainedViewLayoutTransition) {
-        guard let chips = actionChipsLoom else { return }
-        chips.updateLayout(field: inputView.transcriptionFrame(in: chips.screen.standaloneView?.superview ?? inputView.view), transition: transition)
     }
 }

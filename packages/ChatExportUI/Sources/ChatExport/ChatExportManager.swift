@@ -120,6 +120,21 @@ func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
     }
 }
 
+func chatExportReactionText(_ reaction: MessageReaction.Reaction, media: [MediaId: Media]) -> String {
+    switch reaction {
+    case let .builtin(emoji):
+        return emoji
+    case let .custom(fileId):
+        let file = media[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+        for case let .CustomEmoji(_, _, alt, _) in file?.attributes ?? [] where !alt.isEmpty {
+            return alt
+        }
+        return "\u{1F44B}"
+    case .stars:
+        return "\u{2B50}"
+    }
+}
+
 func chatExportViaBot(_ attributes: [MessageAttribute], peers: SimpleDictionary<PeerId, Peer>) -> String? {
     let peerId = attributes.compactMap { ($0 as? InlineBotMessageAttribute)?.peerId }.first
     return peerId.flatMap { peers[$0]?.addressName }
@@ -532,9 +547,14 @@ package final class ChatExportRun {
         let name = authorPeer.map(context.title) ?? "Unknown"
         let colorIndex = colorIndexFor(authorPeer?.id ?? message.id.peerId)
         let initials = initialsFor(name)
+        let page = message.richText.map { $0.fullInstantPage ?? $0.instantPage }
+        let pageBlocks = page.map { ChatExportHtmlWriter.mediaBlocks($0.blocks) } ?? []
+        let pageMedia = page.map { buildPageMedia($0, blocks: pageBlocks, message: message) } ?? [:]
         let textHtml: String
-        if let richText = message.richText {
-            textHtml = ChatExportHtmlWriter.renderInstantPage(richText.instantPage)
+        if let page {
+            textHtml = !format.includesHtml ? "" : try ChatExportHtmlWriter.renderInstantPage(page) { block in
+                try pageRender(block, media: pageMedia).map { try writer.renderMedia($0.media) } ?? ""
+            }
         } else {
             textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [])
         }
@@ -554,9 +574,7 @@ package final class ChatExportRun {
         var reactions: [(emoji: String, count: Int32)] = []
         if let attribute = message.reactionsAttribute {
             for reaction in attribute.reactions {
-                if case let .builtin(emoji) = reaction.value {
-                    reactions.append((emoji: emoji, count: reaction.count))
-                }
+                reactions.append((emoji: chatExportReactionText(reaction.value, media: message.associatedMedia), count: reaction.count))
             }
         }
 
@@ -568,7 +586,12 @@ package final class ChatExportRun {
             try writer.appendMessage(model)
         }
         if format.includesJson {
-            jsonSink?(buildMessageJson(message, model: model, media: media))
+            var object = buildMessageJson(message, model: model, media: media, page: page)
+            let blocks = pageBlocks.compactMap { block in pageRender(block, media: pageMedia).map { richBlockJson(block, type: $0.type, media: $0.media) } }
+            if let page, !blocks.isEmpty || !page.isComplete {
+                object["rich_message"] = ["part": !page.isComplete, "blocks": blocks] as [String: Any]
+            }
+            jsonSink?(object)
         }
     }
 
@@ -590,8 +613,7 @@ package final class ChatExportRun {
             } else if let file = media as? TelegramMediaFile {
                 result.append(buildFile(file, message: message, index: index))
             } else if let contact = media as? TelegramMediaContact {
-                let composed = [contact.firstName, contact.lastName].filter { !$0.isEmpty }.joined(separator: " ")
-                result.append(.contact(name: composed.isEmpty ? contact.phoneNumber : composed, phone: contact.phoneNumber))
+                result.append(.contact(firstName: contact.firstName, lastName: contact.lastName, phone: contact.phoneNumber))
             } else if let map = media as? TelegramMediaMap {
                 let title = map.venue?.title ?? "Location"
                 result.append(.location(latitude: map.latitude, longitude: map.longitude, title: title, address: map.venue?.address))
@@ -612,6 +634,57 @@ package final class ChatExportRun {
             }
         }
         return result
+    }
+
+    private func buildPageMedia(_ page: InstantPage, blocks: [InstantPageBlock], message: Message) -> [MediaId: ExportMediaRender] {
+        var result: [MediaId: ExportMediaRender] = [:]
+        for block in blocks {
+            guard let id = pageMediaId(block), result[id] == nil, let media = page.media[id]?._asMedia() else {
+                continue
+            }
+            let index = message.media.count + result.count
+            if let image = media as? TelegramMediaImage {
+                result[id] = buildPhoto(image, message: message, index: index)
+            } else if let file = media as? TelegramMediaFile {
+                result[id] = buildFile(file, message: message, index: index)
+            }
+        }
+        return result
+    }
+
+    private func pageMediaId(_ block: InstantPageBlock) -> MediaId? {
+        switch block {
+        case let .image(id, _, _, _, _), let .video(id, _, _, _, _), let .audio(id, _), let .document(id, _):
+            return id
+        default:
+            return nil
+        }
+    }
+
+    private func pageRender(_ block: InstantPageBlock, media: [MediaId: ExportMediaRender]) -> (type: String, media: ExportMediaRender)? {
+        if case let .map(latitude, longitude, _, _, _) = block {
+            return latitude.isFinite && longitude.isFinite ? ("map", .location(latitude: latitude, longitude: longitude, title: "Location", address: nil)) : nil
+        }
+        guard let render = pageMediaId(block).flatMap({ media[$0] }) else {
+            return nil
+        }
+        switch block {
+        case .image:
+            return ("photo", render)
+        case .video:
+            return ("video", render)
+        case .audio:
+            return ("audio", render)
+        default:
+            return ("file", render)
+        }
+    }
+
+    private func richBlockJson(_ block: InstantPageBlock, type: String, media: ExportMediaRender) -> [String: Any] {
+        var object = Self.jsonMedia(media, prefix: jsonMediaPrefix)
+        object["type"] = type
+        object["caption"] = ChatExportHtmlWriter.richCaptionJSON(block)
+        return object
     }
 
     private func buildPhoto(_ image: TelegramMediaImage, message: Message, index: Int) -> ExportMediaRender {
@@ -903,7 +976,7 @@ package final class ChatExportRun {
 
     // MARK: - JSON message model
 
-    private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender]) -> [String: Any] {
+    private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender], page: InstantPage?) -> [String: Any] {
         var object: [String: Any] = [:]
         object["id"] = Int(model.id)
         object["type"] = "message"
@@ -931,8 +1004,8 @@ package final class ChatExportRun {
         if model.editedSuffix != nil {
             object["edited"] = true
         }
-        if let richText = message.richText {
-            object["text"] = ChatExportHtmlWriter.instantPageText(richText.instantPage)
+        if let page {
+            object["text"] = ChatExportHtmlWriter.instantPageText(page)
         } else {
             object["text"] = message.text
             let entities = message.textEntitiesAttribute?.entities ?? []
@@ -940,9 +1013,16 @@ package final class ChatExportRun {
                 object["text_entities"] = ChatExportHtmlWriter.textEntitiesJSON(text: message.text, entities: entities)
             }
         }
-        if !model.reactions.isEmpty {
-            object["reactions"] = model.reactions.map { reaction -> [String: Any] in
-                return ["type": "emoji", "emoji": reaction.emoji, "count": Int(reaction.count)]
+        if let reactions = message.reactionsAttribute?.reactions, !reactions.isEmpty {
+            object["reactions"] = reactions.map { reaction -> [String: Any] in
+                switch reaction.value {
+                case let .builtin(emoji):
+                    return ["type": "emoji", "emoji": emoji, "count": Int(reaction.count)]
+                case let .custom(fileId):
+                    return ["type": "custom_emoji", "document_id": fileId, "count": Int(reaction.count)]
+                case .stars:
+                    return ["type": "paid", "count": Int(reaction.count)]
+                }
             }
         }
         for render in media {
@@ -1006,8 +1086,8 @@ package final class ChatExportRun {
             var d: [String: Any] = ["file": path(src), "file_name": title, "status": status]
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             return d
-        case let .contact(name, phone):
-            return ["contact_information": ["first_name": name, "phone_number": phone]]
+        case let .contact(firstName, lastName, phone):
+            return ["contact_information": ["first_name": firstName, "last_name": lastName, "phone_number": phone]]
         case let .location(latitude, longitude, title, address):
             var loc: [String: Any] = [:]
             if latitude.isFinite { loc["latitude"] = latitude }
@@ -1015,8 +1095,15 @@ package final class ChatExportRun {
             if !title.isEmpty { loc["title"] = title }
             if let address = address { loc["address"] = address }
             return ["location_information": loc]
-        case let .poll(question, options, _, closed, _):
-            return ["poll": ["question": question, "closed": closed, "answers": options.map { ["text": $0] }]]
+        case let .poll(question, options, _, closed, _, results):
+            var answers: [[String: Any]] = options.map { ["text": $0] }
+            for (index, answer) in (results?.answers ?? []).enumerated() where answers.indices.contains(index) {
+                answers[index]["voters"] = Int(answer.votes.count)
+                answers[index]["chosen"] = answer.isChosen
+            }
+            var poll: [String: Any] = ["question": question, "closed": closed, "answers": answers]
+            if let total = results?.total { poll["total_voters"] = Int(total.count) }
+            return ["poll": poll]
         case let .checklist(title, items):
             return ChatExportHtmlWriter.checklistJSON(title: title, items: items)
         case let .webpage(siteName, title, text, url, photo, _):

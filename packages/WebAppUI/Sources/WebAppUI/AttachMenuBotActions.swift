@@ -39,12 +39,12 @@ public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol
         }
         let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: description, ok: L.webBot.accountDisclaimerOK, options: options)
         let decision = BrowserDecision(origin: origin)
-        showModalAlert(for: context.window, data: data, completion: { _ in
+        showModalAlert(for: context.hostWindow, data: data, completion: { _ in
             decision.resolve {
                 _ = origin.preserving(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()
                 installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin.context, completion: { _ in
                     if installBot {
-                        LoomAppUI.toast(L.webApp.attachSuccess(bot.peer._asPeer().displayTitle), for: context.window)
+                        LoomAppUI.toast(L.webApp.attachSuccess(bot.peer._asPeer().displayTitle), for: context.hostWindow)
                     }
                     open()
                 })

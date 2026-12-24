@@ -1,10 +1,10 @@
 import FoundationUtils
 import InAppSettings
-import InputDataUI
-import LoomAppKit
+import Foundation; import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramMedia
@@ -44,7 +44,7 @@ private struct AudioHostFacts: LoomEncodableRecord { let width, scale: Double, x
 final class AudioPlayerLoomLibrary {
     private var player: InlineAudioPlayer, screen: LoomEmbeddedScreen?, observer: AudioPlaybackObserver?
     private weak var navigation: LoomNavigationHost?
-    private weak var heldWindow: Window?
+    private weak var heldWindow: PlatformWindow?
     private var publishFacts, publishHost: LoomEmit?
     private var popovers: [String: LoomPopoverHandle] = [:]
     private let readiness = MetaDisposable()
@@ -68,7 +68,7 @@ final class AudioPlayerLoomLibrary {
             self?.sampleHost()
         }
         view.onWindowWillChange = { [weak self] _ in self?.hold(nil) }
-        resignKey = NotificationCenter.default.addObserver(forName: Window.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in self?.sampleHost() }
+        resignKey = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: nil, queue: .main) { [weak self] _ in self?.sampleHost() }
         view.onWindowChange = { [weak self] in if case .attachment = $0 { self?.windowChanged() } else { self?.sampleHost() } }
         play(player)
     }
@@ -113,11 +113,11 @@ final class AudioPlayerLoomLibrary {
         bind.audioPlayer.dismiss { [weak self] anchor, animated, _ in self?.popovers[anchor]?.close(animated: animated) }
         bind.audioPlayer.sync { [weak self] anchor, value, _ in _ = (self?.popovers[anchor]?.controller as? LoomScreenController)?.handle("sync", [.double(value)]) }
         bind.audioPlayer.setHeight { [weak self] height, realHeight, _ in self?.screen.map { self?.navigation?.showHeader(.audio, view: $0.view, height: height, realHeight: realHeight) } }
-        bind.audioPlayer.holdWindow { [weak self] held, _ in self?.hold(held ? self?.screen?.view.window as? Window : nil) }
+        bind.audioPlayer.holdWindow { [weak self] held, _ in self?.hold(held ? self?.screen?.view.hostWindow : nil) }
     }
 
     private func present(_ id: String, _ anchor: String?, _ state: LoomRecord) {
-        guard let view = screen?.view, let window = view.window as? Window else { return }
+        guard let view = screen?.view, let window = view.hostWindow else { return }
         let controller = player.controller, native = ["player": controller]
         guard let anchor else {
             LoomScreens.present(id, context: controller.context, state: state.dictionary, native: native, window: window)
@@ -137,12 +137,12 @@ final class AudioPlayerLoomLibrary {
 
     private func sampleHost() {
         guard let view = screen?.view else { return }
-        let window = view.window, point = window.map { view.convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+        let window = view.hostWindow, point = window.map { view.convert($0.pointerLocation, from: nil) }
         let facts = AudioHostFacts(width: view.bounds.width, scale: Double(window?.backingScaleFactor ?? System.backingScale), x: point.map { Double($0.x) }, y: point.map { Double($0.y) }, active: window?.isKeyWindow == true)
         view.performPresentationUpdate { publishHost?(facts) }
     }
 
-    private func hold(_ window: Window?) {
+    private func hold(_ window: PlatformWindow?) {
         heldWindow?.isMovable = true
         heldWindow = window?.isMovable == true ? window : nil
         heldWindow?.isMovable = false

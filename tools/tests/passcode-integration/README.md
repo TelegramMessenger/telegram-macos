@@ -18,9 +18,7 @@ user's Keychain, account database, or preferences.
 The suite exercises the actual installed asynchronous callbacks for install,
 change, disable, wrong codes, reserved codes, failures before and after credential
 commit, pending-transaction recovery, legacy wallet adoption, key preservation,
-main-queue completion, and account-challenge reconciliation. It also runs every
-existing WalletPasscodeSetupSubmoduleCompatibilityTests case using the production
-wallet-protection functions and an in-memory credential adapter.
+main-queue completion, and account-challenge reconciliation.
 
 Legacy account challenges remain available until the existing database key is
 successfully protected. Regressions cover both legacy challenge kinds, read-only
@@ -39,8 +37,9 @@ journal is reported as recovery rather than a desync, a credential that can't be
 checked (damaged attempt record, unreadable Keychain) refuses the reset, and a
 cooldown started by the detection itself still allows it. A legacy-unlock migration
 adopts the wallet credential for the migrated code by itself.
-The controller's current passcode-check and disappearance methods run in a small
-UI fixture with deferred metadata delivery. They verify that the public default
+The passcode-check and disappearance methods of `PasscodeLock` and `ColdStartLock` run with the real
+`ColdStartLockModel` and deferred metadata delivery. Which buttons the lock screen shows for a
+recovery reason is the document's rule (`passcode.coldstart.test.loom`). They verify that the public default
 key cannot bypass a legacy challenge and that retry or disappearance cancels
 earlier pending unlock work.
 
@@ -74,7 +73,8 @@ marker cannot be written, the in-app order (marker, shred, server logout with a
 both lock screens. The runner passes the repository root as
 `PASSCODE_INTEGRATION_ROOT` for them.
 
-`ColdStartLockStateTests`, the cold-start and Share controller fixtures and `ProfileDataFormatTests`
+The cold-start and Share controller fixtures and `ProfileDataFormatTests` (with `ColdStartLockStateTests` in the
+`FeatureScreensUITests` scheme, which also runs the model, recovery and Loom bridge tests)
 pin the lock screen to the real passcode state: the passcode field and the log out link
 appear only when the envelope header says a passcode is set; an unreadable device key,
 a lock-file failure or a recovery without a passcode shows "Opening Telegram…" or a
@@ -88,6 +88,7 @@ is opened, also in the Share extension; a FIFO or symlink there never blocks or 
 launch) and the selection of older app copies below build 283507 (same `SOURCE`
 channel only, App Store copies skipped).
 
+`SessionSignals` stands in for the system's wake, unlock and session notifications.
 The AccountManager metadata container and native UI views are not instantiated;
 the resolver/prepare callbacks are the actual app source with lightweight metadata
 types. Full Xcode integration remains a separate check.

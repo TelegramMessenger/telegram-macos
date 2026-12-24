@@ -9,7 +9,7 @@ let simulations: [Target] = [
 ]
 let models: [Target.Dependency] = ["RadialDust", "SceneSimulation"]
 let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust"]
-let excluded = ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom"]
+let excluded = ["DustLayer/RadialDust", "Loom"]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -28,7 +28,7 @@ package = Package(
             targets: ["SceneEffects"]),
     ],
     dependencies: [
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
@@ -50,7 +50,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
             path: "Sources",
@@ -61,7 +61,7 @@ package = Package(
         .testTarget(
             name: "SceneEffectsTests",
             dependencies: tests + [
-                .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
@@ -77,10 +77,9 @@ package = Package(
         .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
             "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
             "PremiumScene.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
-            "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/DustEffectShaders.metal",
-            "DustLayer/ThemeDissolveShaders.metal", "DustLayer/loki.metal",
+            "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/SceneOverlay.swift",
             "InteractiveDiamond/DiamondRenderer.swift",
-            "InteractiveDiamond/GramDiamond.metal", "InteractiveDiamond/InteractiveDiamondHostedLayer.swift",
+            "InteractiveDiamond/GramDiamond.metal",
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),
         .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [

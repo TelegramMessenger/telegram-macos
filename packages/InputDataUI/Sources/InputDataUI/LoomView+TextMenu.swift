@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import LoomAppKit; import Colors
 import InputView
+import TelegramUtils
 import LoomUI
 
 public extension LoomMenuHost {
@@ -29,7 +30,7 @@ public extension TextViewFormattedDateData {
 
 public extension LoomView {
     func showTextMenu(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }) {
-        let executor = InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()
+        let executor = LinkHooks.executor
         let (text, attributed, copyAttributed) = (request.text, request.attributedText, copyAttributedText)
         let link = request.linkValue.map(nativeLink)
         let resolved = link.flatMap { executor.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
@@ -48,7 +49,7 @@ public extension LoomView {
 
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
-        if !(InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions()).copyAttributedString(NSAttributedString(string: text)) { copyPlainText(text) }
+        if !LinkHooks.executor.copyAttributedString(NSAttributedString(string: text)) { copyPlainText(text) }
         return true
     }
 

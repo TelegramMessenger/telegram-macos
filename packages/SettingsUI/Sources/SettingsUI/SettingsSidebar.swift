@@ -3,7 +3,7 @@ import Foundation
 import PlatformServices
 import AppAnalytics
 import InAppSettings
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -261,7 +261,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func updateSearchKeyboard() {
-        guard let window = loomView?.hostWindow as? Window, let field = searchField, field.isResponder else {
+        guard let window = loomView?.handlerWindow, let field = searchField, field.isResponder else {
             searchKeyboard.deactivate()
             return
         }

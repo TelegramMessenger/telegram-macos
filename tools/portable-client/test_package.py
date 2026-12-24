@@ -192,6 +192,17 @@ class ToolTests(unittest.TestCase):
 
 
 class PictureTests(unittest.TestCase):
+    def test_paeth_ties_and_wraparound_in_rgba(self):
+        above = bytes((10, 10, 250, 255, 8, 14, 250, 255))
+        left = bytes((14, 8, 255, 255))
+        rows = b"\0" + above + b"\4" + bytes((4, 254, 5, 0, 0, 0, 2, 0))
+        _, _, pixels = package.picture(png(2, 2, 6, rows, chunk_size=1))
+        self.assertCountEqual(pixels.elements(), [above[:4], above[4:], left, bytes((14, 14, 1, 255))])
+
+    def test_unknown_filter_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "PNG filter 5"):
+            package.picture(png(1, 1, 2, b"\5\0\0\0"))
+
     def test_chunk_boundaries_are_independent_of_scanlines(self):
         red, blue = b"\xff\0\0", b"\0\0\xff"
         row = (red + blue) * 1024

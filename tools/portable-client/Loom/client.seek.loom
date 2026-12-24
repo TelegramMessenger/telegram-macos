@@ -1,0 +1,30 @@
+meta background = "card"
+
+import "./chat.header.part.search.loom"
+
+state width = 380
+state scale = 1
+state seek = ["current": 0, "total": 0, "older": false, "newer": false, "calendar": false]
+state counter = nil
+
+func seekButton(id, size, enabled) = ["id": id, "icon": "client.seek." + id + (enabled ? "" : ".disabled"), "w": size, "h": size, "enabled": enabled]
+
+func seekButtons(seek) = [seekButton("next", 30, seek.newer)] + (seek.calendar ? [seekButton("calendar", 24, true)] : []) + [seekButton("cancel", 24, true)]
+
+func seekPlan(seek, counter, width) = searchRowPlan([
+    "previous": counter, "animated": true, "refresh": false, "width": width, "current": seek.current, "total": seek.total,
+    "buttons": [30] + map(seekButtons(seek), button => button.w)
+])
+
+on found(next) {
+    counter = seekPlan(seek, counter, width).state
+    seek = next
+}
+
+ZStack(alignment: .topLeading) {
+    let plan = seekPlan(seek, counter, width)
+    HeaderSearchRow(p: [
+        "searchWidth": plan.field, "scale": scale, "count": plan.counter, "tokens": [],
+        "leading": [seekButton("prev", 30, seek.older)], "trailing": seekButtons(seek)
+    ], width: width, ns: "")
+}.frame(width: width, height: 40)

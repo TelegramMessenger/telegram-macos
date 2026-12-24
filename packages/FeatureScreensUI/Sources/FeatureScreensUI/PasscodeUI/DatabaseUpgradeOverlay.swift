@@ -1,6 +1,5 @@
-import PlatformMac; import PlatformServices
+import PlatformServices
 import Foundation
-import LoomAppKit
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -9,9 +8,10 @@ import TelegramTheme
 final class DatabaseUpgradeImages: LoomImageSource {
     static let iconName = "app.icon"
     func handles(_ name: String) -> Bool { name == DatabaseUpgradeImages.iconName }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        let icon = handles(name) ? Platform.current.application.icon?.nativeImage : nil
-        update(icon.map { LoomImage($0).precomposed(scale: scale, zoom: (size.width > 0 ? size.width : 84) / $0.size.width) }, false)
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        let side = size.width > 0 ? size.width : 84
+        let icon = handles(name) ? Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side * scale, height: side * scale))?.cgImage : nil
+        update(icon.map { LoomImage($0, size: CGSize(width: side, height: side)).precomposed(scale: scale) }, false)
         return nil
     }
 }
@@ -28,10 +28,10 @@ public final class DatabaseUpgradeOverlay {
         return shown.first { $0.screen.view.window === window }
     }
 
-    public init?(size: NSSize) {
+    public init?(size: CGSize) {
         let source = LoomScreenSource.bundled(id: "passcode.database-upgrade", bundle: .module)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: NSRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
+              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
             return nil
         }
         self.screen = screen
@@ -39,9 +39,9 @@ public final class DatabaseUpgradeOverlay {
         screen.onEvent = { [weak self] name, _ in if name == "dismissed" { self?.remove() } }
     }
     deinit { if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) } }
-    public func show(in window: Window, behindContent: Bool = false) {
-        guard let content = window.contentView else { return }
-        content.addSubview(screen.view, positioned: behindContent ? .below : .above, relativeTo: behindContent ? content.subviews.first : nil)
+    public func show(in window: PlatformWindow, behindContent: Bool = false) {
+        guard let content = window.contentHost else { return }
+        content.attachSlot(screen.view, below: behindContent ? content.subhosts.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }
         if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) }
         backingObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: window, queue: .main) { [weak self] _ in

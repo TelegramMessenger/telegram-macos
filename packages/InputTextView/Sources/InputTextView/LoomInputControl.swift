@@ -6,7 +6,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 
-private enum LoomInputFieldPolicy {
+enum LoomInputFieldPolicy {
     private static let runtime: LoomRuntime = {
         guard let document = try? LoomScreenSource.bundled(id: "input.field.geometry", bundle: .module).bundledDocument() else {
             preconditionFailure("Missing bundled input field geometry")
@@ -143,7 +143,7 @@ final class LoomPlatformInput: LoomHostProvider {
 }
 
 public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, LoomHostProvider, LoomFocusProvider, PlatformInputFieldHost {
-    private let suffixTextHost = LoomHostText(limit: 1, keepsTextForRegistration: true)
+    private let suffixTextHost = LoomHostText(limit: 2, keepsTextForRegistration: true)
     private lazy var container: LoomView = {
         let surface = LoomView(document: LoomInputSuffix.document, media: { [weak self] element, _ in
             guard let self, secure == (element.style.image == "secure") else { return nil }
@@ -156,11 +156,12 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         if #available(macOS 14.0, *) {
             surface.clipsToBounds = false
         }
+        surface.onFrameSizeChange = { [weak self] _, _ in
+            self?.container.updateNow()
+            self?.layoutSuffixView()
+            self?.layoutPlaceholder()
+        }
         if usesHostedSuffix {
-            surface.onFrameSizeChange = { [weak self] _, _ in
-                self?.container.updateNow()
-                self?.layoutSuffixView()
-            }
             surface.onWindowChange = { [weak self] _ in self?.layoutSuffixView() }
             surface.onEmit = { [weak surface] event, _ in
                 guard event == "suffixMenu", let surface, let menuEvent = surface.menuEvent else { return }
@@ -170,7 +171,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         return surface
     }()
     private static let fields = Platform.inputFields!
-    private var native: PlatformInputField?
+    private(set) var native: PlatformInputField?
     private let changed: (Value) -> Void
     private let usesHostedSuffix: Bool
     private var secure = false
@@ -185,14 +186,15 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     private var suffixAccessibilityObserver: NSObjectProtocol?
     private var value = ""
     private var placeholder: String?
+    private(set) var placeholderLabel: LoomCoreTextBackend.Label?
+    private var placedPlaceholder: CGRect?
     private var fieldPlaceholderColor: CGColor?
     static let placeholderColorToken = "fieldPlaceholder"
+    private static let placeholderCellInset: CGFloat = 2
     static let caretColorToken = "fieldCaret"
-    static let linkColorToken = "fieldLink"
 
     private var paletteKey: (ink: CGColor, text: CGColor?, card: CGColor?)?
     private var fieldCaretColor: PlatformColor?
-    private var fieldLinkColor: PlatformColor?
     private var fieldStyle = LoomInputFieldStyle()
     private var applying = false
     private var isSecret = false
@@ -411,7 +413,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let custom = fieldStyle(style, theme: loomTheme)
         if style.secure {
             let placeholder = label(style.placeholder, font: custom.font ?? LoomFont.light(.text), color: placeholderColor, alignment: custom.alignment)
-            fields.drawSecureField(style.text, placeholder: placeholder.bridged, style: .init(font: custom.font ?? .normal(13), alignment: custom.alignment, background: custom.background ?? colors.background, isOpaque: custom.drawsBackground, text: ink, caret: ink, link: ink),
+            fields.drawSecureField(style.text, placeholder: placeholder.bridged, style: .init(font: custom.font ?? .normal(13), alignment: custom.alignment, background: custom.background ?? colors.background, isOpaque: custom.drawsBackground, text: ink, caret: ink),
                                    size: bounds.size, in: ctx)
         } else if !shown.isEmpty {
             ctx.setAllowsAntialiasing(true)
@@ -459,10 +461,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let inkColor = PlatformColor(ink)
         let key = (ink: ink, text: loomTheme.colorOrNil(.token("text")), card: loomTheme.colorOrNil(.token("card")))
         let caret = (style.caretColor.flatMap { loomTheme.colorOrNil($0) } ?? loomTheme.colors[Self.caretColorToken]).map { PlatformColor($0) }
-        let link = loomTheme.colors[Self.linkColorToken].map { PlatformColor($0) }
-        let editingColorsChanged = fieldCaretColor != caret || fieldLinkColor != link
+        let editingColorsChanged = fieldCaretColor != caret
         fieldCaretColor = caret
-        fieldLinkColor = link
         let cap = LoomInputControl.lineCap(style, font: LoomInputControl.fieldStyle(style, theme: nil).font ?? LoomFont.normal(.text))
         let editorChanged = style.secure != secure || native == nil || (cap == nil) != (lineCap == nil)
         let previousFocus = editorChanged ? native?.focusedSelection : nil
@@ -473,6 +473,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
                 if let previousFocus { native?.focus(selecting: previousFocus) }
             }
             updateSuffixView(style.suffix)
+            layoutPlaceholder()
         }
         if editorChanged {
             secure = style.secure
@@ -557,7 +558,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
 
     private func install(textColor: PlatformColor) {
         native?.remove()
-        let field = Self.fields.makeField(isSecure: secure, size: container.bounds.size, maximumHeight: lineCap.map { max(34, $0 + 2) })
+        let field: PlatformInputField = secure ? Self.fields.makeSecureField(size: container.bounds.size)
+            : LoomPlainInputField(size: container.bounds.size, maximumHeight: lineCap.map { max(34, $0 + 2) })
         field.host = self
         native = field
         applyColors(textColor: textColor)
@@ -567,7 +569,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     private func nativeStyle(textColor: PlatformColor) -> PlatformInputFieldStyle {
         let colors = theme.colors
         return .init(font: fieldStyle.font ?? .normal(secure ? 13 : .text), alignment: fieldStyle.alignment, background: fieldStyle.background ?? colors.background,
-                     isOpaque: fieldStyle.drawsBackground, text: textColor, caret: fieldCaretColor ?? colors.indicatorColor, link: fieldLinkColor ?? colors.accent)
+                     isOpaque: fieldStyle.drawsBackground, text: textColor, caret: fieldCaretColor ?? colors.indicatorColor)
     }
 
     private func applyTextColor(_ textColor: PlatformColor) {
@@ -587,7 +589,39 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
 
     private func applyPlaceholder(_ text: String) {
         let font: LoomFont = fieldStyle.font ?? (secure ? .light(.text) : .normal(.text))
-        native?.setPlaceholder(Self.label(text, font: font, color: placeholderColor, alignment: fieldStyle.alignment).bridged)
+        let label = Self.label(text, font: font, color: placeholderColor, alignment: fieldStyle.alignment)
+        native?.setPlaceholder(label.bridged)
+        placeholderLabel = secure || text.isEmpty ? nil : label
+        placedPlaceholder = nil
+        layoutPlaceholder()
+    }
+
+    private func layoutPlaceholder() {
+        guard let label = placeholderLabel, let native, let field = native.surface as? LoomHost else {
+            if placedPlaceholder != nil || container.runtime.value(of: "placeholderShown") == .bool(true) {
+                placedPlaceholder = nil
+                suffixTextHost.unregister("placeholder")
+                container.runtime.set("placeholderShown", .bool(false))
+                container.updateNow()
+            }
+            return
+        }
+        let frame = field.frame
+        let rect = LoomInputFieldPolicy.placeholder(width: frame.width, text: label.size, height: frame.height, alignment: fieldStyle.alignment)
+        let shown = native.text.isEmpty && !native.isComposing
+        let placed = CGRect(x: frame.minX + rect.minX + Self.placeholderCellInset, y: frame.minY + rect.minY, width: rect.width, height: rect.height)
+        guard placedPlaceholder != placed || container.runtime.value(of: "placeholderShown") != .bool(shown) else { return }
+        container.performPresentationUpdate {
+            if placedPlaceholder?.width != placed.width, let layout = label.layout(width: placed.width, lineLimit: 1, alignment: .natural) {
+                let generation = suffixTextHost.register("placeholder", layout.withPaletteIdentity(container.theme.identity))
+                container.runtime.set("placeholderSpans", LoomHostText.spans(id: "placeholder", generation: generation, text: label.string))
+            }
+            placedPlaceholder = placed
+            container.runtime.set("smooth", .bool(container.backingScaleFactor == 1))
+            container.runtime.set("placeholderFrame", .list([placed.minX, placed.minY, placed.width, placed.height].map { .double(Double($0)) }))
+            container.runtime.set("placeholderShown", .bool(shown))
+            container.updateNow()
+        }
     }
 
     public var secretText: String { editable(native?.text ?? "") }
@@ -644,6 +678,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     }
 
     public func fieldTextChanged(_ string: String) {
+        defer { layoutPlaceholder() }
         guard !applying, let native else { return }
         let isAllowed = textMutationAllowed
         let acceptsText = editing.prefixLength == 0 ? isAllowed
@@ -659,6 +694,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     }
 
     public func fieldSelectionChanged(_ range: NSRange) {
+        layoutPlaceholder()
         guard !applying, editing.prefixLength > 0, let native,
               let caret = resolve(native.text.utf16.count, in: native, selection: range).caret else { return }
         native.selection = NSRange(location: caret, length: 0)

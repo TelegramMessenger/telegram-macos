@@ -1,3 +1,4 @@
+import PlatformServices
 import AppAnalytics
 import Foundation
 import LoomCore
@@ -5,13 +6,13 @@ import TelegramUtils
 import FeatureNavigation
 import InputDataUI
 import SwiftSignalKit
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import TelegramContext
 import TelegramCore
 
 func presentGiftTransfer(
     context: any AccountContextProtocol,
-    window: Window,
+    window: PlatformWindow,
     analyticsPeerId: EnginePeer.Id,
     inherited: AnalyticsContext?,
     gift: StarGift.UniqueGift,
@@ -78,7 +79,7 @@ func presentGiftTransfer(
             }
             _ = screen?.handle("transferAccepted")
             if let signal = transfer(starGiftTransferIsPrepaid(transferStars), peer.id) {
-                startStarGiftTransfer(signal, analytics: transferContext, window: { context.window })
+                startStarGiftTransfer(signal, analytics: transferContext, window: { context.hostWindow })
             }
             transferred()
         }

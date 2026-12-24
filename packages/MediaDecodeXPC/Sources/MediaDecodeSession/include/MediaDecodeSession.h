@@ -100,7 +100,23 @@ typedef struct {
     MDWorkingReserve reserveWorking;
     const MDSessionPlatform *platform;
     void *platformContext;
+#if defined(__linux__)
+    bool webMThumbnail;
+#endif
 } MDSessionOptions;
+
+typedef struct {
+    MDMediaTiming timing;
+    double duration;
+    int32_t width;
+    int32_t height;
+    double frameRate;
+} MDMediaFacts;
+
+bool MDProbeInput(void *context, int64_t size, MDInputRead read, MDMediaFacts *result, char *title, char *performer, size_t capacity);
+
+static inline void *MDSessionContext(uintptr_t token) { return (void *)token; }
+static inline uintptr_t MDSessionToken(const void *context) { return (uintptr_t)context; }
 
 int32_t MDInputSinkWriteBytes(MDInputSink *sink, const uint8_t *bytes, int64_t length, int64_t offset, int32_t count);
 bool MDDecoderLastOpenHadNoTrack(void);
@@ -116,6 +132,7 @@ MDMediaInfo MDSessionGetInfo(const MDSession *session);
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *frame);
 bool MDSessionCopyPlane(const MDSession *session, int plane, uint8_t *destination, size_t stride, size_t capacity);
 bool MDSessionCopyAudio(const MDSession *session, uint8_t *destination, size_t capacity);
+void MDSessionReleaseOutput(MDSession *session);
 bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale);
 void MDSessionClose(MDSession *session);
 

@@ -92,6 +92,10 @@ static bool hand(const struct sockaddr_un *address, const char *message) {
     for (int attempt = 0; attempt < 50; attempt++) {
         char answer;
         int peer = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+        if (peer < 0) {
+            usleep(40000);
+            continue;
+        }
         setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
         bool is_open = connect(peer, (const struct sockaddr *)address, sizeof(*address)) == 0;
         bool is_taken = is_open && send(peer, message, strlen(message) + 1, MSG_NOSIGNAL) > 0 && recv(peer, &answer, 1, 0) == 1;
@@ -135,9 +139,12 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
     if (instance >= 0 && bind(instance, (const struct sockaddr *)&address, sizeof(address)) == 0 && chmod(address.sun_path, 0600) == 0 && listen(instance, 8) == 0
         && pthread_create(&thread, NULL, attend, NULL) == 0) {
         pthread_detach(thread);
-    } else if (instance >= 0) {
-        close(instance);
-        instance = -1;
+    } else {
+        if (instance >= 0) {
+            close(instance);
+            instance = -1;
+        }
+        close(guard);
     }
     return false;
 }

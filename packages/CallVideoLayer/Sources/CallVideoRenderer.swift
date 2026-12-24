@@ -1,52 +1,6 @@
 import Foundation
 import PlatformServices
 
-public struct CallVideoViewport: Equatable {
-    public enum Gravity { case aspectFit, aspectFill }
-    public let width: Int
-    public let height: Int
-    public let gravity: Gravity
-
-    public init?(width: Int, height: Int, gravity: Gravity) {
-        guard width > 0, height > 0, width <= 16_777_216 / height else { return nil }
-        self.width = width
-        self.height = height
-        self.gravity = gravity
-    }
-
-    func render(_ image: PlatformImage) -> PlatformImage? {
-        if image.width == width && image.height == height { return image }
-        guard let pixels = image.pixels else { return nil }
-        let sx = Double(width) / Double(image.width), sy = Double(height) / Double(image.height)
-        let scale = gravity == .aspectFit ? min(sx, sy) : max(sx, sy)
-        func indices(_ source: Int, _ target: Int) -> [Int] {
-            let extent = max(1, Int((Double(source) * scale).rounded()))
-            let origin = (target - extent) / 2
-            return (0 ..< target).map { index in
-                let offset = index - origin
-                guard offset >= 0, offset < extent else { return -1 }
-                return min(source - 1, Int((Double(offset) + 0.5) * Double(source) / Double(extent)))
-            }
-        }
-        let columns = indices(image.width, width)
-        let rows = indices(image.height, height)
-        let input = [UInt8](pixels.premultipliedRGBA)
-        var output = [UInt8](repeating: 0, count: width * height * 4)
-        for (y, row) in rows.enumerated() {
-            for (x, column) in columns.enumerated() {
-                let dst = (y * width + x) * 4
-                output[dst + 3] = 255
-                guard row >= 0, column >= 0 else { continue }
-                let src = (row * image.width + column) * 4
-                output[dst] = input[src]
-                output[dst + 1] = input[src + 1]
-                output[dst + 2] = input[src + 2]
-            }
-        }
-        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(output)))
-    }
-}
-
 extension CallVideoFrame {
     public enum Pixels {
         case bgra([UInt8], stride: Int)

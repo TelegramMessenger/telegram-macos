@@ -75,8 +75,8 @@ final class StoryStreamOwnImages: LoomImageSource {
     private weak var context: (any AccountContextProtocol)?
     private let fallback: LoomImageSource?
     private var stickers: [String: (item: InlineStickerItem, color: PlatformColor)] = [:]
-    private var crownImage: CGImage?
-    private var liveImage: CGImage?
+    private var crownImage: LoomPixelImage?
+    private var liveImage: LoomPixelImage?
 
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
         self.context = context
@@ -115,14 +115,14 @@ final class StoryStreamOwnImages: LoomImageSource {
         owns(name) ? nil : fallback?.imageSize(name, scale: scale)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard !owns(name), let fallback else {
             return loadImage(name, size: size, scale: scale, update: update)
         }
         return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard owns(name) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }
@@ -146,7 +146,7 @@ final class StoryStreamOwnImages: LoomImageSource {
         return nil
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard id.hasPrefix(Self.stickerPrefix) else {
             return fallback?.inlineMedia(id, size: size, tint: tint)
         }

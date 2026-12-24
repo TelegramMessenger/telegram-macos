@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -22,21 +22,20 @@ public final class ReactionsWindowController {
     private let emojiPanel: EmojiesPanel
     private let context: any AccountContextProtocol
     
-    private var panel: Window?
+    private var panel: PopupWindow?
     private var popup: ReactionsPopup?
     private var motion: LoomEmbeddedScreen?
     
     private var keyDisposable: Disposable?
     private var panelKeyDisposable: Disposable?
 
-    private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (Window, ReactionsPopup) {
+    private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (PopupWindow, ReactionsPopup) {
         let popup = ReactionsPopup(controller, theme: self.presentation, material: material)
-        let panel = MenuPanelWindow(popup: frame)
-        panel.name = self.name
+        let panel = popupWindow(frame)
         
         popup.panel.bodyRect = popup.panel.bounds.offsetBy(dx: inset, dy: inset)
         popup.panel.clipsContentHitsToReveal = true
-        panel.contentView = popup.panel.view
+        panel.fill(with: popup.panel, named: name)
 
         return (panel, popup)
         
@@ -48,9 +47,9 @@ public final class ReactionsWindowController {
     private let moveTop: Bool
     private let material: String
     
-    private let parentWindow: Window
+    private let parentWindow: HandlerWindow
     private let analyticsScreen: AnalyticsScreen?
-    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, CGRect?)->Void, reactLarge: ((StickerPackItem, CGRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: Window? = nil, orderedTags: [RecentReactionItem]? = nil) {
+    public init<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, selectedItems: [EmojiesSectionRowItem.SelectedItem], react: @escaping(StickerPackItem, CGRect?)->Void, reactLarge: ((StickerPackItem, CGRect?)->Void)? = nil, onClose:(()->Void)? = nil, presentation: TelegramPresentationTheme = theme, name: String = "", moveTop: Bool = false, mode: EmojiesControllerMode = .reactions, parentWindow: HandlerWindow? = nil, orderedTags: [RecentReactionItem]? = nil) {
         self.parentWindow = parentWindow ?? context.window
         self.context = context
         self.presentation = presentation
@@ -113,7 +112,7 @@ public final class ReactionsWindowController {
 
         if let previous = reactions {
             previous.detachInputRouting()
-            previous.panel?.orderOut(nil)
+            previous.panel?.leave(restoring: nil)
             Analytics.shared.screens.hideStandalone(owner: previous)
         }
         reactions = self
@@ -123,9 +122,7 @@ public final class ReactionsWindowController {
         self.motion = motion
         popup.motion = motion
         self.popup = popup
-        panel.makeKeyAndOrderFront(nil)
-        
-        panel.order(.below, relativeTo: initialWindow.windowNumber)
+        panel.show(below: initialWindow)
         
         self.panel = panel
         if let analyticsScreen {
@@ -136,37 +133,37 @@ public final class ReactionsWindowController {
         
         
 
-        panel.set(handler: { [weak self] _ in
+        panel.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             self?.close(animated: true)
             return .invoked
-        }, with: self, for: .Escape, priority: .modal)
+        }
         
-        panel.set(mouseHandler: { [weak popup, weak self] _ in
+        panel.set(.mouseUp, with: self, priority: .supreme) { [weak popup, weak self] _ in
             if popup?.containsMouse == false {
                 self?.close(animated: true)
             }
             return .rejected
-        }, with: self, for: .mouseUp, priority: .supreme)
+        }
         
-        parentWindow.set(handler: { [weak self] _ in
+        parentWindow.set(.Escape, nil, with: self, priority: .supreme) { [weak self] _ in
             self?.close(animated: true)
             return .invoked
-        }, with: self, for: .Escape, priority: .supreme)
+        }
         
         for type: PlatformEventKind in [.mouseDown, .rightMouseDown, .mouseUp, .rightMouseUp] {
-            parentWindow.set(mouseHandler: { [weak self] event in
+            parentWindow.set(type, with: self, priority: .supreme) { [weak self] event in
                 let pressed = event.kind == .mouseDown || event.kind == .rightMouseDown
                 guard geometry.handle("parentPointer", [.bool(pressed)]),
                       case .bool(true)? = geometry.value(of: "dismissFromParent") else { return .rejected }
                 self?.close(animated: true)
                 return .invoked
-            }, with: self, for: type, priority: .supreme)
+            }
         }
 
         var skippedFirst: Bool = false
         
         self.keyDisposable = context.window.keyWindowUpdater.start(next: { [weak self] value in
-            if !value && skippedFirst, self?.panel?._canBecomeKey == false {
+            if !value && skippedFirst, self?.panel?.canBecomeKey == false {
                 self?.close()
             }
             skippedFirst = true
@@ -196,8 +193,7 @@ public final class ReactionsWindowController {
                 return
             }
             if panel.isVisible {
-                panel._canBecomeMain = true
-                panel.makeMain()
+                panel.takeMain()
             }
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
@@ -206,7 +202,7 @@ public final class ReactionsWindowController {
                 }
                 reveal()
                 if raiseBy != 0 {
-                    panel.setFrame(panel.frame.offsetBy(dx: 0, dy: raiseBy), display: false)
+                    panel.raise(by: raiseBy, display: false)
                 }
                 popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
                 emojies.view.layoutSubtreeIfNeeded()
@@ -217,8 +213,8 @@ public final class ReactionsWindowController {
                 emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
 
-            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow as? Window {
-                menu.setFrame(menu.frame.offsetBy(dx: 0, dy: moveMenuBy), display: true, animate: false)
+            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow as? HandlerWindow {
+                menu.raise(by: moveMenuBy, display: true)
             }
             
         })
@@ -251,29 +247,24 @@ public final class ReactionsWindowController {
 
         LoomMenuPresenter.closeAll()
         
-        var panel: Window? = self.panel
+        var panel = self.panel
         let parentWindow = self.parentWindow
-        let orderOut: (Window) -> Void = { window in
-            let wasMain = window.isMainWindow
-            window.orderOut(nil)
-            if wasMain { restoreMainWindow(after: window, preferred: parentWindow) }
-        }
         if animated {
             if let popup = self.popup, !popup.usesGlass {
                 popup.panel.layer?.rasterizationScale = System.backingScale
                 popup.panel.layer?.shouldRasterize = true
             }
-            if let window = panel, let content = window.contentView, let motion, motion.handle("close"),
+            if panel != nil, let content = popup?.panel.view, let motion, motion.handle("close"),
                motion.view.mirrorKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
-                   if let window = panel { orderOut(window) }
+                   panel?.leave(restoring: parentWindow)
                    panel = nil
                }) {
                 motion.view.forgetKeyframeMirrors()
-            } else if let window = panel {
-                orderOut(window)
+            } else {
+                panel?.leave(restoring: parentWindow)
             }
-        } else if let window = self.panel {
-            orderOut(window)
+        } else {
+            panel?.leave(restoring: parentWindow)
         }
         popup = nil
     }

@@ -45,8 +45,6 @@ class ChatHeaderLoomPanelView {
     private(set) var headerState: ChatHeaderState
     let images: LoomImageSource?
     private var language = ObjectIdentifier(appCurrentLanguage)
-    private(set) var layoutMotion = ChatHeaderLoomMotion.none
-    private(set) var layoutSize: CGSize
 
     class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         usesNamedImages ? ChatHeaderClusterImages() : nil
@@ -57,11 +55,10 @@ class ChatHeaderLoomPanelView {
     private(set) weak var document: ChatHeaderDocumentView?
     private(set) var documentKey: String = ""
 
-    required init(_ chatInteraction: ChatInteraction, state: ChatHeaderState, size: CGSize, document: ChatHeaderDocumentView, documentKey: String? = nil) {
+    required init(_ chatInteraction: ChatInteraction, state: ChatHeaderState, document: ChatHeaderDocumentView, documentKey: String? = nil) {
         self.chatInteraction = chatInteraction
         self.headerState = state
         self.images = type(of: self).makeImages(chatInteraction)
-        self.layoutSize = size
         self.document = document
         self.documentKey = document.attach(self, key: documentKey)
         prepare(state, animated: false)
@@ -124,13 +121,9 @@ class ChatHeaderLoomPanelView {
         document?.set(self, .record(fields))
     }
 
-    var loomScreen: LoomEmbeddedScreen? {
-        document?.screen
-    }
-
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
-        guard let view = loomScreen?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
+        guard let view = document?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
               let layer = (child.renderObject as? LoomHostLayer)?.appKitLayer else { return .null }
         let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
@@ -158,7 +151,7 @@ class ChatHeaderLoomPanelView {
     }
 
     func menuEvent() -> PlatformInputEvent? {
-        if let event = loomScreen?.view.menuEvent {
+        if let event = document?.view.menuEvent {
             return event
         }
         let window = menuAnchor?.hostWindow
@@ -173,35 +166,15 @@ class ChatHeaderLoomPanelView {
     }
 
     func stateRecord() -> Value {
-        let sized = layoutSize.width > 0 ? sizeRecord(layoutSize) : nil
-        return sized ?? type(of: self).record(headerState, chatInteraction: chatInteraction)
-    }
-
-    func measure(_ width: CGFloat) {}
-
-    func sizeRecord(_ size: CGSize) -> Value? {
-        nil
-    }
-
-    func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        layoutSize = CGSize(width: max(0, size.width), height: max(0, size.height))
-        layoutMotion = ChatHeaderLoomMotion(transition)
-        if let value = sizeRecord(layoutSize) {
-            push(value)
-        }
-        layoutMotion = .none
+        type(of: self).record(headerState, chatInteraction: chatInteraction)
     }
 }
 
 public enum ChatHeaderLoomPanels {
-    static let externallyDriven: Set<String> = ["chat.header.cluster", "chat.header.back", "chat.header.title", "chat.header.stack", "chat.header.search", "chat.header.searchtags", "chat.header.monoforum"]
+    static let externallyDriven: Set<String> = ["chat.header.cluster", "chat.header.back", "chat.header.title", "chat.header.search", "chat.header.searchtags", "chat.header.monoforum"]
 
     static func followsHeaderState(_ screenId: String) -> Bool {
         !externallyDriven.contains(screenId)
-    }
-
-    public static func environment(_ chatInteraction: ChatInteraction) -> LoomUIEnvironment? {
-        (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomUI
     }
 
     static func loomClass(_ main: ChatHeaderState.Value) -> ChatHeaderLoomPanelView.Type? {
@@ -217,9 +190,8 @@ public enum ChatHeaderLoomPanels {
         }
     }
 
-    static func make<Panel: ChatHeaderLoomPanelView>(_ type: Panel.Type, _ chatInteraction: ChatInteraction, environment: LoomUIEnvironment? = nil, size: CGSize = .zero, document: ChatHeaderDocumentView?, key: String? = nil) -> Panel? {
-        guard let document, (environment ?? self.environment(chatInteraction)) != nil else { return nil }
-        return type.init(chatInteraction, state: .init(main: .none), size: size, document: document, documentKey: key)
+    static func make<Panel: ChatHeaderLoomPanelView>(_ type: Panel.Type, _ chatInteraction: ChatInteraction, document: ChatHeaderDocumentView, key: String? = nil) -> Panel {
+        type.init(chatInteraction, state: .init(main: .none), document: document, documentKey: key)
     }
 
     private static let documentKinds = Dictionary(uniqueKeysWithValues: [
@@ -234,15 +206,6 @@ public enum ChatHeaderLoomPanels {
     static var dismissIcon: Value {
         let size = theme.icons[.chat_header_dismiss].backingSize
         return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "scale": .double(Double(System.backingScale))])
-    }
-}
-
-extension ChatHeaderLoomMotion {
-    init(_ transition: ContainedViewLayoutTransition) {
-        switch transition {
-        case .immediate: self = .none
-        case let .animated(duration, curve): self.init(duration: duration, curve: curve == .spring ? "easeInOut" : curve.loomMotionCurve)
-        }
     }
 }
 
@@ -299,33 +262,24 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         let peers = call.data?.topParticipants.compactMap { $0.peer?._asPeer() } ?? []
         (images as? any LoomPeerAvatarSource)?.update(peers)
         let facts: LoomRecord = [
-            "membersMeasurementWidth": .double(Double(layoutSize.width)),
             "dates": LoomDateSettings.value,
             "now": .double(Date().timeIntervalSince1970),
             "scheduledAt": call.activeCall.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
             "participantCount": call.data.map { .int($0.participantCount) } ?? .null,
             "isLive": .bool(call.isLive),
-            "hasLocalCall": .bool(call.data?.groupCall != nil),
+            "hasLocalCall": .bool(call.data?.isJoined == true),
             "speakerIds": call.data.map { data in .list(data.activeSpeakers.map { .string(String($0.toInt64())) }) } ?? .null,
             "avatars": .list(peers.map { .record(["key": .string(String($0.id.toInt64()))]) }),
             "pulseSeed": .int(pulseSeed),
         ]
         self.facts = facts
-        _ = document?.screen.view.runtime.handle("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
+        _ = document?.view.runtime.handle("groupCallModel", [.string(documentKey), .record(facts), .bool(animated)])
     }
 
-    override func sizeRecord(_ size: CGSize) -> Value? {
-        guard let facts else { return nil }
+    override func initialRecord(_ state: ChatHeaderState) -> Value { stateRecord() }
+    override func stateRecord() -> Value {
         let scale = Value.double(Double(System.backingScale))
-        return .record(facts.merging(["layoutWidth": .double(Double(size.width)), "textBackingScale": scale, "backingScale": scale]))
-    }
-
-    override func initialRecord(_ state: ChatHeaderState) -> Value { sizeRecord(layoutSize) ?? .null }
-    override func stateRecord() -> Value { sizeRecord(layoutSize) ?? .null }
-
-    override func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        _ = document?.screen.view.runtime.handle("groupCallLayout", [.string(documentKey)])
-        super.updateLayout(size: size, transition: transition)
+        return facts.map { .record($0.merging(["textBackingScale": scale, "backingScale": scale])) } ?? .null
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -342,15 +296,6 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.actions" }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        record(state, chatInteraction: chatInteraction, size: CGSize(width: 380, height: 36))
-    }
-
-    override func sizeRecord(_ size: CGSize) -> Value? {
-        guard case .shareInfo = headerState.main else { return nil }
-        return Self.record(headerState, chatInteraction: chatInteraction, size: size)
-    }
-
-    private static func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction, size: CGSize) -> Value {
         var fields: [String: Value] = ["dismissIcon": ChatHeaderLoomPanels.dismissIcon]
         switch state.main {
         case let .addContact(canBlock, autoArchived):
@@ -360,7 +305,6 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
             fields["peerTitle"] = chatInteraction.peer.map { .string($0.compactDisplayTitle) } ?? .null
         case .shareInfo:
             fields["kind"] = .string("share")
-            fields["panelHeight"] = .double(Double(size.height))
         case let .report(autoArchived, status, invitedBot):
             fields["kind"] = .string("report")
             fields["autoArchived"] = .bool(autoArchived)
@@ -404,12 +348,6 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
 final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.translate" }
 
-    private var resize: (size: CGSize, motion: ChatHeaderLoomMotion)?
-
-    static func resizeMotion(previous: (size: CGSize, motion: ChatHeaderLoomMotion)?, size: CGSize, layout: ChatHeaderLoomMotion) -> ChatHeaderLoomMotion {
-        previous?.size == size ? previous!.motion : layout
-    }
-
     static func translation(_ state: ChatPresentationInterfaceState.TranslateState?) -> Value {
         .record([
             "targetKey": state.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
@@ -419,43 +357,19 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        record(state, height: 36)
-    }
-
-    static func record(_ state: ChatHeaderState, height: CGFloat, width: CGFloat = 0, resize: ChatHeaderLoomMotion = .none) -> Value {
         let actions = theme.icons[.chat_header_translate_actions].backingSize
         return .record([
             "translation": translation(state.translate),
             "actionsWidth": .double(Double(actions.width)),
             "actionsHeight": .double(Double(actions.height)),
             "backingScale": .double(Double(System.backingScale)),
-            "height": .double(Double(height)),
-            "width": .double(Double(width)),
-            "resize": .double(resize.duration),
-            "resizeCurve": .string(resize.curve),
         ])
     }
 
-    override func initialRecord(_ state: ChatHeaderState) -> Value {
-        currentRecord(layoutSize)
-    }
-
-    private func currentRecord(_ size: CGSize, motion: ChatHeaderLoomMotion? = nil) -> Value {
-        let resize = motion ?? layoutMotion
-        self.resize = (size, resize)
-        return Self.record(headerState, height: size.height > 0 ? size.height : 36, width: size.width, resize: resize)
-    }
-
     override func update(with state: ChatHeaderState, animated: Bool) {
-        _ = document?.screen.view.runtime.handle("translateUpdate", [.string(documentKey), .bool(state.translate?.translate == true), .bool(animated), .bool(layoutSize.height > 0)])
+        _ = document?.view.runtime.handle("translateUpdate", [.string(documentKey), .bool(state.translate?.translate == true), .bool(animated)])
         super.update(with: state, animated: animated)
     }
-
-    override func sizeRecord(_ size: CGSize) -> Value? {
-        currentRecord(size, motion: Self.resizeMotion(previous: resize, size: size, layout: layoutMotion))
-    }
-
-    override func stateRecord() -> Value { currentRecord(layoutSize) }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
         switch action {

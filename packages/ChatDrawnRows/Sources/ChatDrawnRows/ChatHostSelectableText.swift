@@ -68,7 +68,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
                              mode: LoomTextLineMode = .compact, truncation: LoomTextTruncation = .end,
                              interactions: TextViewInteractions = TextViewInteractions(), mayItems: Bool = false,
                              alwaysStaticItems: Bool = false, selectText: PlatformColor? = nil, strokeLinks: Bool = false, spoilerColor: PlatformColor? = nil,
-                             highlight: (range: NSRange, color: CGColor)? = nil) {
+                             highlight: (range: NSRange, color: LoomColor)? = nil) {
         guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode, truncation: truncation) else { return nil }
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
                                          highlight: highlight)
@@ -104,7 +104,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
         return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
     }
 
-    public func blockMask(color: PlatformColor) -> CGImage? {
+    public func blockMask(color: PlatformColor) -> LoomPixelImage? {
         let lines = zip(host.lines, host.origins).compactMap { line, origin -> (CGRect, CGFloat)? in
             let range = line.stringRange
             if range.length == 1 && host.string.character(at: range.location) == 10 { return nil }

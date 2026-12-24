@@ -187,7 +187,7 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
                 let scale = resting.side * CGFloat(Double(k) * enter * pop)
                 node.layer.position = point
                 node.layer.opacity = Float(alpha)
-                node.layer.transform = qrStudioSpriteTransform(scale: scale, degrees: resting.degrees)
+                node.layer.setAffineTransform(qrStudioSpriteTransform(scale: scale, degrees: resting.degrees))
             }
 
             for (key, node) in self.nodes where !node.isUsed {

@@ -231,17 +231,27 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(symbols(content.layer), 0)
     }
 
-    func testTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
+    func testChipsFollowTheFieldAndTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
         UITestBootstrap.install()
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
-        let glow = try XCTUnwrap(ChatVoiceTranscriptionLoom(context: context))
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 600, height: 420), styleMask: .borderless, backing: .buffered, defer: true)
+        context.playbackWindow = window
+        let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
+        window.contentView = chat.view
+        chat.updateLayout(transition: .immediate)
+        let field = chat.inputView.textFieldContainer
+        chat.setActionChips([.init(id: "sum", title: "Summarize", icon: "", style: .suggested, tap: { _ in })])
+        let chips = try XCTUnwrap(chat.view.element(id: try XCTUnwrap(chat.actionChipsLoom).screen.prefix + "chips.root"))
+        XCTAssertEqual(chat.view.rect(of: chips), NSRect(x: field.frame.minX, y: field.frame.minY - 40, width: field.frame.width, height: 34))
+        chat.setActionChips([])
+        XCTAssertNil(chat.actionChipsLoom)
+        let glow = try XCTUnwrap(chat.showTranscriptionAura(context: context))
         func drawn(_ key: String) -> Value? {
             guard case let .record(aura)? = glow.screen.value(of: "a") else { return nil }
             return aura[key]
         }
-        glow.updateLayout(frame: NSRect(x: 0, y: 0, width: 300, height: 40), transition: .immediate)
         glow.setListening(true, animated: true)
-        XCTAssertEqual(drawn("w")?.asDouble, 360)
+        XCTAssertEqual(drawn("w")?.asDouble, field.frame.width + 60)
         XCTAssertEqual(drawn("o")?.asDouble, 1)
         XCTAssertFalse(drawn("fpaths")?.asList?.first?.asString?.isEmpty ?? true)
         glow.setListening(false, animated: true)

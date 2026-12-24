@@ -2,7 +2,7 @@ import InlineStickerLayer; import InputDataUI
 import PlatformServices
 import ChatCore
 import TelegramHelpers
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import InputTextView
 import LocalAnimations
 import LoomCore
@@ -86,7 +86,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
         let range: NSRange
         let color: PlatformColor
         let origin: CGPoint
-        let image: CGImage
+        let image: LoomPixelImage
     }
 
     private struct TranscribeTransition {
@@ -850,17 +850,17 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
         return fallback?.appliesTransforms(name) ?? false
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if owns(name) { return pipeline.loadImage(name, size: size, scale: scale, update: update) }
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if owns(name) { return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update) }
         return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 }
 
 final class ChatLoomModelPreview: LoomHostedControl {

@@ -91,9 +91,10 @@ final class BirthdayFocusTests: XCTestCase {
         XCTAssertTrue(view.focusField(id: id))
         spin { view.runtime.value(of: "focused") == .string(id) }
         XCTAssertEqual(view.runtime.value(of: "focused"), .string(id))
-        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
-        XCTAssertFalse(editor.isFieldEditor, "the app gives its fields their own text view")
-        editor.setSelectedRange(NSRange(location: 2, length: 3))
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextInputClient)
+        for command in ["moveToBeginningOfDocument:", "moveRight:", "moveRight:"] + Array(repeating: "moveRightAndModifySelection:", count: 3) { editor.doCommand(by: Selector((command))) }
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 3))
+        XCTAssertTrue(window.isEditingText && window.hasTypedText)
     }
 
     func testTheFieldGetsTheKeyboardAndItsSelectionBackAfterTheCalendar() throws {
@@ -114,7 +115,7 @@ final class BirthdayFocusTests: XCTestCase {
             call.send("birthdayClosed", [.bool(false)])
             spin { view.focusedFieldId == "last_name" }
             XCTAssertEqual(view.focusedFieldId, "last_name", "loses the keyboard on press: \(losesKeyboardOnPress)")
-            XCTAssertEqual((window.firstResponder as? NSTextView)?.selectedRange(), NSRange(location: 2, length: 3))
+            XCTAssertEqual((window.firstResponder as? NSTextInputClient)?.selectedRange(), NSRange(location: 2, length: 3))
             tearDown()
             setUp()
         }

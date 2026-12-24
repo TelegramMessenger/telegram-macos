@@ -1,6 +1,6 @@
 import PlatformServices
 import ChatCore
-import TelegramMedia
+import TelegramMedia; import OnDeviceSpeech
 import FoundationUtils
 import LoomCore
 import LoomUI
@@ -21,7 +21,7 @@ public enum ChatLoomDrawnWebpageMedia {
     public static let giftNodeOffset: CGFloat = -28
 
     private static let whatThisLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 16)
-    private static let icons = ChatLoomDrawnCache<String, CGImage>(limit: 32)
+    private static let icons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 32)
     private static var giftSources: [ObjectIdentifier: UniqueGiftLoomImages] = [:]
 
     public static func patternElement(_ id: String, fileId: Int64, start: CGPoint, color: PlatformColor, context: any AccountContextProtocol) -> ChatLoomDrawnElement {
@@ -45,7 +45,7 @@ public enum ChatLoomDrawnWebpageMedia {
         let account = context.account
         let files = context.inlinePacksContext.load(fileId: fileId)
         return ChatLoomDrawnWebpage.store(name, .custom({ _, scale, deliver in
-            let signal = files |> filter { $0 != nil } |> take(1) |> mapToSignal { file -> Signal<CGImage?, NoError> in
+            let signal = files |> filter { $0 != nil } |> take(1) |> mapToSignal { file -> Signal<LoomPixelImage?, NoError> in
                 guard let file else { return .single(nil) }
                 return ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: CGSize(width: 64, height: 64), scale: scale, textColor: .white)
             }
@@ -54,7 +54,7 @@ public enum ChatLoomDrawnWebpageMedia {
         }))
     }
 
-    public static func emojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: PlatformColor, tint: PlatformColor? = nil) -> Signal<CGImage?, NoError> {
+    public static func emojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: PlatformColor, tint: PlatformColor? = nil) -> Signal<LoomPixelImage?, NoError> {
         let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
         let reference: FileMediaReference
         if let pack = file.stickerReference ?? file.emojiReference {
@@ -85,7 +85,7 @@ public enum ChatLoomDrawnWebpageMedia {
         }
     }
 
-    public static func icon(_ key: String, _ make: () -> CGImage?) -> CGImage? {
+    public static func icon(_ key: String, _ make: () -> LoomPixelImage?) -> LoomPixelImage? {
         icons.value(key, make)
     }
 
@@ -118,7 +118,7 @@ public enum ChatLoomDrawnWebpageMedia {
         guard ChatLoomDrawnChrome.valid(rect),
               chrome.element(.rect("wpAdSettings", rect, color: theme.colors.background, radius: rect.width / 2)) else { return false }
         let gray = theme.colors.grayIcon
-        let close: CGImage = TelegramThemeHooks.shared.image(.iconAdHide).precomposed(gray)
+        let close: LoomPixelImage = TelegramThemeHooks.shared.image(.iconAdHide).precomposed(gray)
         let closeSize = close.backingSize
         let closeFrame = CGRect(x: rect.minX + (30 - closeSize.width) / 2, y: rect.minY + (30 - closeSize.height) / 2, width: closeSize.width, height: closeSize.height)
         guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpAdClose", close, closeFrame)) else { return false }
@@ -126,7 +126,7 @@ public enum ChatLoomDrawnWebpageMedia {
         if isFragment {
             let separator = CGRect(x: rect.minX + 6, y: rect.minY + 33, width: rect.width - 12, height: .borderSize)
             guard chrome.element(.rect("wpAdSeparator", separator, color: gray.withAlphaComponent(0.4))) else { return false }
-            let more: CGImage = TelegramThemeHooks.shared.image(.iconAdMore).precomposed(gray)
+            let more: LoomPixelImage = TelegramThemeHooks.shared.image(.iconAdMore).precomposed(gray)
             let moreSize = more.backingSize
             let moreFrame = CGRect(x: rect.minX + (30 - moreSize.width) / 2, y: rect.minY + 36 + (30 - moreSize.height) / 2, width: moreSize.width, height: moreSize.height)
             guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpAdMore", more, moreFrame)) else { return false }
@@ -258,7 +258,7 @@ public enum ChatLoomDrawnWebpageMedia {
         }
     }
 
-    public static func sensitiveIcon() -> CGImage? {
+    public static func sensitiveIcon() -> LoomPixelImage? {
         TelegramThemeHooks.shared.image(.iconMediaSensitiveContent).precomposed(.white)
     }
 
@@ -275,7 +275,7 @@ public enum ChatLoomDrawnWebpageMedia {
         return SensitivePill(frame: frame, icon: icon, text: CGPoint(x: icon.maxX + 5, y: round((sensitiveHeight - textSize.height) / 2)))
     }
 
-    public static func spoilerElement(_ id: String, frame: CGRect, corners: LoomImageOptions, pill: SensitivePill?, icon: CGImage?) -> ChatLoomDrawnElement {
+    public static func spoilerElement(_ id: String, frame: CGRect, corners: LoomImageOptions, pill: SensitivePill?, icon: LoomPixelImage?) -> ChatLoomDrawnElement {
         var element = ChatLoomDrawnElement.rect(id, frame, color: .clear)
         element.corners = .init(corners.topLeft, corners.topRight, corners.bottomLeft, corners.bottomRight)
         element.continuous = false
@@ -296,7 +296,7 @@ public enum ChatLoomDrawnWebpageMedia {
     public static func addSpoiler(rect: CGRect, corners: LoomImageOptions, sensitive: Bool, id: String = "wpSpoiler",
                            anchor: String = "webpage:spoiler", to chrome: inout ChatLoomDrawnChrome) -> Bool {
         var pill: SensitivePill?
-        var icon: CGImage?
+        var icon: LoomPixelImage?
         if sensitive {
             let text = sensitiveLayout()
             guard let image = sensitiveIcon() else { return false }

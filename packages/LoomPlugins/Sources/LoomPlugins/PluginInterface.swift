@@ -1,3 +1,4 @@
+import Foundation
 import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
@@ -1321,9 +1322,15 @@ public final class LoomPluginInterface {
 
     private func launchModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                              closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
-        presentModal.map { $0(request, event, closed) } ?? fallbackModal(request, size: size, event: event, closed: closed)
+        if let presentModal { return presentModal(request, event, closed) }
+        #if canImport(AppKit)
+        return fallbackModal(request, size: size, event: event, closed: closed)
+        #else
+        return nil
+        #endif
     }
 
+    #if canImport(AppKit)
     private func fallbackModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                                closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
         let host = managerWindow?.isVisible == true ? managerWindow?.contentHost : parent?.contentHost
@@ -1340,6 +1347,7 @@ public final class LoomPluginInterface {
         presentation.detach = { [weak view] in view?.onEmit = nil }
         return presentation
     }
+    #endif
 
     public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
         guard let view, view.runtime.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
@@ -1377,8 +1385,10 @@ public final class LoomPluginInterface {
 
     private static func readArchive(_ url: URL) throws -> Data {
         guard url.pathExtension.lowercased() == "loomplugin" else { throw LoomPluginError.invalid("Choose a .loomplugin file") }
+        #if canImport(Darwin)
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        #endif
         return try LoomPluginPackage.readRegularFile(at: url, size: 0...LoomPluginPackage.maxArchive,
                                                      openingError: "Cannot open plugin file", sizeError: "Plugin file is not a bounded archive")
     }

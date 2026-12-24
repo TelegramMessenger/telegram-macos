@@ -152,6 +152,15 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 80)
         try supply("BAT1", "TYPE=Battery", "CHARGE_NOW=200000", "CHARGE_FULL=1000000", "VOLTAGE_MIN_DESIGN=10000000")
         XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 68)
+        try supply("BAT0", "TYPE=Battery", "ENERGY_NOW=30000000", "ENERGY_FULL=40000000", "ENERGY_EMPTY=10000000",
+                   "ENERGY_FULL_DESIGN=50000000", "ENERGY_EMPTY_DESIGN=5000000")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 55)
+        try supply("BAT1", "TYPE=Battery", "CHARGE_NOW=100000", "CHARGE_FULL_DESIGN=1200000",
+                   "CHARGE_EMPTY_DESIGN=200000", "VOLTAGE_MIN_DESIGN=10000000")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 50)
+        try supply("BAT1", "TYPE=Battery", "PRESENT=0")
+        try supply("BAT0", "TYPE=Battery", "ENERGY_NOW=30000000", "ENERGY_FULL_DESIGN=50000000")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 60)
         try supply("BAT1", "TYPE=Battery", "PRESENT=1")
         XCTAssertNil(LinuxPower.battery(in: root))
     }

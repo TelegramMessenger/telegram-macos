@@ -224,8 +224,8 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 | MEDIA-B2 | Medium | Fixed | `APController.pause()` does nothing while a track is loading, buffering, seeking or downloading | `tools/tests/audio-playback-session`: `testPauseWhileBufferingStopsPendingPlayback` |
 | MEDIA-B3 | Medium | Fixed | Audio buffers arriving after the recorder pauses are encoded and republish `.recording` | `AudioRecorderPausedBufferTests` |
 | MEDIA-B4 | Low-Medium | Fixed | The recorder publishes `.recording` before the audio unit exists; failure paths leave it and leak the unit | `AudioRecorderStartFailureTests` |
-| MEDIA-B5 | Medium | Fixed | Sending a video message right after Pause discards it or drops its last segment | `tools/tests/recording-pause-stop`: `testSendRightAfterPauseKeepsTheFirstSegment` |
-| MEDIA-B6 | Medium-Low | Fixed | `pause()`/`stop()` while the movie recorder is preparing never calls back; the pipeline stays stuck | `tools/tests/recording-pause-stop`: `testPauseWhilePreparingAfterResumePausesOncePrepared` |
+| MEDIA-B5 | Medium | Fixed | Sending a video message right after Pause discards it or drops its last segment | `VideoMessageMachineTests.testStopWhileAPauseIsPendingKeepsTheLastSegment` |
+| MEDIA-B6 | Medium-Low | Fixed | `pause()`/`stop()` while the movie recorder is preparing never calls back; the pipeline stays stuck | `VideoMessageMachineTests.testPausesAndStopsWaitForTheWriter` |
 | MEDIA-B7 | Low-Medium | Fixed | Picture-in-picture is never resumed after the gallery closes; the check is inverted | `PipResumeTests` |
 | MEDIA-B8 | Low | Fixed | A seek during an in-flight seek orphans the previous seek's work in the FFmpeg player | `tools/tests/ffmpeg-player-seek`: `testSeekingAgainCancelsTheInFlightSeek` |
 | CHAT-B1 | High | Fixed | Slow mode collects unsent messages from every chat, so any upload elsewhere blocks sending here | `ChatSlowModePendingIdsTests` |
@@ -312,6 +312,8 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallStepTests.swift).
+
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
 - `ongoingContext` (the media engine), and `callContextState`, the engine's last state
@@ -344,7 +346,7 @@ Several side flags and objects also encode lifecycle:
 | session `.dropping` | any | `.terminating`; stop the engine if it was active | `:858-859, 1106-1110` |
 | session `.terminated` (first time) | any | `.terminated`; stop the engine; **if `!reason.recall`**: `didSetCanBeRemoved = true` (→ `dropCrossCall`) and `canBeRemoved` true after 1.6 s; recall reasons (`busy`, `disconnected`) stay non-removable | `:860-861, 1101-1105, 1120-1144`; `CallSessionTerminationReason.swift:9-27` |
 | session `.switchedToConference(slug)` | active/dropping | no presentation update; start a conference join by link | `:864-906, 915-921, 924-1046` |
-| conference fetched | preparing | create `PresentationGroupCallImpl`; `conferenceCall.upgradedConferenceCall = self` (**strong**) | `:959-984`; `PresentationGroupCall.swift:949` |
+| conference fetched | preparing | create `PresentationGroupCall`; `conferenceCall.upgradedConferenceCall = self` (**strong**) | `:959-984`; `PresentationGroupCall.swift:949` |
 | conference state ready or 10 s timeout | preparing | `.ready`, run completions, `presentUpgradedConferenceCall` | `:996-1031` |
 | conference fetch nil/error | preparing | `.terminated(switchedToConference "")` / `.terminated(.error(.generic))` | `:933-944, 1032-1045` |
 | `hangUpCurrentCall` | any | `drop(reason)`; removable **immediately only if outgoing and `callContextState == nil`** | `:1291-1306` |
@@ -353,7 +355,7 @@ Several side flags and objects also encode lifecycle:
 | deinit | any | `drop(.disconnect)` | `:1169-1172` |
 
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
-- `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` at `PCallSession.swift:35-86` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
+- `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
 - Tests: `packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallToneTests.swift`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
@@ -391,7 +393,7 @@ Files:
 | call header hang-up | `session.hangUpCurrentCall()` | `CallNavigationHeaderView.swift:381-383` |
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
-#### CALL-M3. `PresentationGroupCallImpl`: join lifecycle
+#### CALL-M3. `GroupCallSession`: join lifecycle
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCall.swift`
 
 **States.**
@@ -576,7 +578,7 @@ Alternatively, when `networkState` returns to `.connected` with `pushToTalkIsAct
 - "End call and start new one?" → Yes silently does nothing;
 - `endCurrentCall()` never completes.
 
-**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `TelegramCallsCore/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
+**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
 
 Evidence:
 1. **Reaching the recall state.** An established call fails: engine `.failed` → `drop(.disconnect)` (`PCallSession.swift:881-883`). TelegramCore maps `.disconnect` on `.active` to `.error(.disconnected)` (`CallSessionManager.swift:849-859` maps `.disconnect` on `.active` to `.disconnect(duration)`, then `:901-902` maps it to `.error(.disconnected)`). The remote side's network failing produces the same reason.
@@ -622,7 +624,7 @@ The same over-clear also runs from `CallsCoreHooksInstall.swift:16`. That one is
 - it clears `isScheduledStarted` and restores the displayed schedule time;
 - it calls `requestCall(movingFromBroadcastToRtc: false)`, which refetches the call and joins it if another admin has already started it.
 
-The participants-update decision is now `scheduledCallUpdateAction` (`ScheduledCallUpdate.swift`), with unchanged semantics: while our start is in flight, updates are left to that request; otherwise a server start joins and a scheduled state updates the summary. Regression tests: `ScheduledCallUpdateTests`. The error handler itself needs a live `PresentationGroupCallImpl` and has no unit test.
+The participants-update decision is now `scheduledCallUpdateAction` (`ScheduledCallUpdate.swift`), with unchanged semantics: while our start is in flight, updates are left to that request; otherwise a server start joins and a scheduled state updates the summary. Regression tests: `ScheduledCallUpdateTests`. The error handler itself needs a live `GroupCallSession` and has no unit test.
 
 Evidence:
 1. `startScheduled()` sets `isScheduledStarted = true` and `stateValue.scheduleTimestamp = nil` before the request (`PresentationGroupCall.swift:3666-3667`). It subscribes with `.start(next:)` only (`:3669-3675`). The request has a real error type, `StartScheduledGroupCallError.generic`: any RPC error, or a missing `updateGroupCall` in the reply (`GroupCalls.swift:376-397`). An error is silently dropped and `isScheduledStarted` is never reset.
@@ -632,7 +634,7 @@ Evidence:
 
 **Suggested minimal fix.** Add an `error:` handler to `startScheduled` that sets `isScheduledStarted = false`, restores `stateValue.scheduleTimestamp = callInfo.scheduleTimestamp`, and calls `requestCall(movingFromBroadcastToRtc: false)` to refetch the real state. Also let `:2567` join when `state.scheduleTimestamp == nil` even if `isScheduledStarted` is set.
 
-**Testability:** Only after extraction. `PresentationGroupCallImpl` needs an `AccountContext` and hooks. Extract the decision at `:2563-2569` into a pure function (`(serverScheduleTimestamp, isScheduledStarted) -> .join | .updateSummary | .none`) and test it in `TelegramCallsCoreTests`.
+**Testability:** Only after extraction. `GroupCallSession` needs an engine and a `GroupCallPlatform`. Extract the decision at `:2563-2569` into a pure function (`(serverScheduleTimestamp, isScheduledStarted) -> .join | .updateSummary | .none`) and test it in `TelegramCallsCoreTests`.
 
 
 #### CALL-B7. Mic level preview freezes after the input device disappears and comes back
@@ -676,7 +678,7 @@ Evidence:
 
 **Testability:** Only through the same `CallRegistry` extraction as CALL-B5.
 
-**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`TelegramCallsCore/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
+**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
 
 
 #### CALL-B10. An accepted incoming conference invite stays in `ringingStates`, and the wakeup manager later declines it as "missed" while the user is in the conference
@@ -756,7 +758,7 @@ Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 sa
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `TGVideoCameraMovie`, and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -768,7 +770,6 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - `packages/GalleryUI/Tests`: keyboard tests only.
 - `tools/tests/<name>/run.py`: harnesses that cut method bodies out of the sources into a temporary SwiftPM package with fakes. Examples:
   - `audio-playback-session` covers `APController`.
-  - `recording-composition` covers `VideoRecorderPipeline` with a `ManualQueue`.
   - `recording-send` and `recording-resume` cover `ChatRecordingState`.
   - `video-playback` covers `ChunkMediaPlayerV2` with real 3-second fixtures.
 
@@ -1006,48 +1007,46 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 **Past violations, both fixed:** MEDIA-B3 (R2/R3) and MEDIA-B4 (R1/R2).
 
-#### MEDIA-M7. `VideoRecorderPipeline` + `VideoMessageRecorder` (video message recording)
+#### MEDIA-M7. `VideoMessageMachine` (video message recording)
 **Files:**
-- `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`, with the status enum in `VideoCameraStructures.swift:29-39`.
-- Recorder: `packages/PlatformMac/Sources/PlatformMac/MacVideoMessageMovies.swift`.
+- `packages/MediaRecorder/Sources/MediaRecorder/PCM/VideoMessageMachine.swift`: the pure machine, without a clock, files or a camera. `handle(event)` returns the effects.
+- `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`: runs the effects on `VideoRecorderPipeline.queue` and publishes `VideoRecordingStatus`.
+- `PlatformVideoMessageCapture` in `packages/PlatformServices`: camera, microphone, picture and movie file. `packages/PlatformMac` implements it with `MacVideoMessageCapture`, `MacVideoMessageRenderer` (Metal, Core Image on Macs without Metal) and `MacVideoMessageWriter`.
 
-**States**
-- `status: VideoCameraRecordingStatus` (104): `idle`, `startingRecording`, `recording`, `madeThumbnail`, `stoppingRecording`, `paused(info)`, `stopped`, `failed`, or `finishRecording`.
-- Flags: `isPaused` (139), `renderingEnabled` (123), `isDiscarded` (136), `startRecordAfterAudioBuffer` (153), `pipelineSetupFailed` (154).
-- Recorder bookkeeping (added by the MEDIA-B5/B6 fix): `recorderPreparing` (between `prepareToRecord` and `movieRecorderDidFinishPreparing`), `finishAfterPrepare` (a finish requested while preparing), `finishPending` (a finish requested and not yet answered).
-- Segment bookkeeping: `segments` / `currentURL` / `completedDuration` / `lastSegmentDuration` (130-138).
-- The pipeline and its recorder delegate run on `VideoRecorderPipeline.queue`. The app bridge in `Telegram-Mac/packages-integration/hooks/MediaRecorderHooksInstall.swift` creates a writer through `Platform.current.videoMessageMovies` for each segment.
-- The Mac writer prepares on a serial writing queue, accepts samples after preparation and starts the MP4 session on the first video sample. Finish drains preceding work, cancels an empty session or commits the movie, then reports completion on the pipeline queue. Failure removes the output before notifying the delegate.
+**States:** `idle`, `starting`, `recording`, `pausing`, `paused`, `stopping`, and the final `finished`, `stopped` and `failed`. The writer is a second state inside the machine: none, preparing, ending once prepared, running, ending.
 
-**Invariants (intended)**
-- **V1.** Every `finishRecording()` the pipeline issues is answered by exactly one `movieRecorderDidFinishRecording` or `didFailWithError`.
-- **V2.** `completedDuration` and `segments` cover every segment the user recorded before any send decision is made.
-- **V3.** `isPaused` eventually yields `.paused(info)`.
+**Invariants**
+- **V1.** Every `end` effect follows `prepared`, and `ended` or `failure` answers it once.
+- **V2.** The segments hold everything that was recorded before the movie is joined or sent.
+- **V3.** `pausing` ends in `paused`, `finished`, `stopped` or `failed`.
+- **V4.** `finished`, `stopped` and `failed` always emit `closeCapture`, so the camera light goes off.
 
 **Transitions**
 
-| Event | From | To | Code |
-|---|---|---|---|
-| `start()` | idle | `.startingRecording` | 654-659 |
-| First video and audio buffers | starting | `renderingEnabled`, `.recording`, `prepareToRecord` | 379-405 |
-| `pause()` | `renderingEnabled && !isPaused`, not preparing the first segment | `isPaused = true`, `finishSegment()` | `pause` |
-| `pause()` | preparing the first segment | ignored; nothing is recorded yet | `pause` |
-| `finishSegment()` | recorder preparing | `finishPending`, `finishAfterPrepare` | `finishSegment` |
-| `finishSegment()` | recorder recording | `finishPending`, `finishRecording()` (async) | `finishSegment` |
-| `didFinishPreparing` | `finishAfterPrepare` | `finishRecording()` | `movieRecorderDidFinishPreparing` |
-| `didFinishRecording` | any | clears `finishPending`; appends the segment unless it has no frames | `movieRecorderDidFinishRecording` |
-| `didFinishRecording` | recording / thumbnail | compose → `.paused(info)` | same |
-| `didFinishRecording` | stopping | `completedDuration >= 0.5` ? `finishWithComposedResult` : `dispose` | same |
-| `didFinishRecording` | stopped / other | `finishWithComposedResult` (no-op once discarded) | same, `finishWithComposedResult` |
-| `didFailWithError` | any | clears the recorder bookkeeping, `.failed` | `movieRecorder(_:didFailWithError:)` |
-| `resume()` | `isPaused && !finishPending` | new recorder + prepare, `.recording` | `resume` |
-| `stop()` | `isPaused && finishPending` | `.stoppingRecording`; the pending `didFinishRecording` decides | `stop` |
-| `stop()` | `isPaused`, nothing pending | `completedDuration >= 0.5` ? compose : `dispose` | `stop` |
-| `stop()` | recording | `finishSegment()`, or `dispose` if < 0.5 s | `stop` |
-| `dispose()` | any but `finishRecording` | `isDiscarded`, `.stopped` | `dispose` |
-| Recorder `finishRecording` | `PreparingToRecord` | no-op, no callback; the pipeline now defers its finish instead | `.m` 399-423 |
+| Event | From | To |
+|---|---|---|
+| `start` | idle | starting, opens the capture |
+| `ready` (first picture and sound) | starting | recording, begins the first segment |
+| `pause` | recording | pausing, ends the segment once the writer is prepared; ignored while the first segment prepares |
+| `elapsed` reaches 60 s in all segments | recording | pausing, and `resume` is refused until a trim makes the movie shorter |
+| `deviceLost` (unplugged, session error, window closed) | recording | pausing; what was recorded is kept, the capture closes, `resume` is refused |
+| `deviceLost` | idle, starting | failed |
+| `deviceLost` | paused | paused, the capture closes |
+| `ended` | pausing | paused; several segments are joined first. A segment without frames is dropped |
+| `resume` | paused | recording into a new file; removes the joined movie |
+| `trim`, `joined` | paused | paused with the shorter movie; a failed trim keeps the old one |
+| `stop` | recording with 0.5 s or more, pausing | stopping, then finished |
+| `stop` | paused | finished |
+| `stop` with less than 0.5 s | any before the end | stopped |
+| `cancel` | any before the end | stopped |
+| `cancel` | finished | finished, but the file is removed with the pipeline |
+| `failure` (permission refused, no device, write error, join failed) | any before the end | failed |
 
-**Violations:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
+Hiding the app sends no event; recording goes on. The movie: H.264, 300 × 300 (`videoMessageSide`), 1000 kbit/s, mirrored; AAC mono 44.1 kHz, 64 kbit/s; MP4, identity transform. The first 10 samples are skipped, the file starts at the first picture, and segments are joined and trimmed without encoding again.
+
+Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synthetic camera that is read back from the file, `MacVideoMessageCaptureTests`.
+
+**Violations of the old pipeline:** MEDIA-B5 (V2) and MEDIA-B6 (V1/V3), both fixed.
 
 #### MEDIA-M8. `ChatRecordingState` submission machine
 **File:** `packages/MediaRecorder/Sources/MediaRecorder/ChatRecordingState.swift`.
@@ -1183,20 +1182,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 **Confidence:** The path is CONFIRMED. The trigger needs Send within the `finishWriting` window, which is tens to hundreds of ms.
 
-**Evidence**
-1. `pause()` sets `isPaused = true`, `renderingEnabled = false`, and calls `recorder.finishRecording()` (`VideoRecorderPipeline.swift:407-417`).
-2. `finishRecording` → `finishWritingWithCompletionHandler`. The delegate runs later, through `dispatch_async(_delegateCallbackQueue)` (`TGVideoCameraMovieRecorder.m:425-447, 608-614`).
-3. Before that, the user sends. Return in `ChatController.swift:11465-11466` reaches `ChatRecordingState.send` with no pause-in-flight guard. So do `ChatInputRecordingView.stopAndSend` (1154-1158, guarded only on `isResuming` / `isPreparingSubmission`) and `VideoRecorderModalController.runTimer` (133-149, which checks the modal's own `isPaused`, set only when `.paused` arrives). `completeSubmission` → `stop()` (`ChatRecordingState.swift:254-258`).
-4. `stop()` on the queue (608-623): `isPaused` is true, but `completedDuration` is updated only in `didFinishRecording` (63) and is still 0 for the first segment. `0 >= 0.5` is false, so `dispose()` runs (640-651): `isDiscarded = true`, `status = .stopped`.
-5. `data` takes the first terminal state, `.stopped`, and returns `.complete()` (`ChatRecordingState.swift:336-345`). The send gets `[]` and drops it (`ChatController.swift:7172-7177`).
-6. The late `didFinishRecording` (60-79) appends the segment, hits the `default` branch, and calls `finishWithComposedResult`. That bails because `isDiscarded` is set (442). `deinit` then deletes the files (599-603).
-7. Later-segment variant: `completedDuration` already holds the earlier segments (≥ 0.5), so `finishWithComposedResult` composes only `segments` without the pending one and sets `.finishRecording`. The late `didFinishRecording` is then ignored because the guard needs `.stoppingRecording` (442).
-
-**Minimal fix:** track `finishPending` (set in `pause()`, cleared in `didFinishRecording`). In `stop()`, when `isPaused && finishPending`, only set `.stoppingRecording` and return. In `didFinishRecording`'s non-paused branch, finish or dispose based on the then-correct `completedDuration`.
-
-**Testability:** Good. Extend the `tools/tests/recording-composition` controlled fixture, which already has `ManualQueue` and a `VideoRecorderPipeline` stub. Extract `pause`, `stop`, `dispose` and `movieRecorderDidFinishRecording` with a fake recorder whose `finishRecording` records a pending callback. Assert that `stop` before the callback ends in `.finishRecording` with every segment.
-
-**Status: FIXED.** `finishPending` is set when a pause or stop asks the recorder to finish, and cleared by `movieRecorderDidFinishRecording` or `didFailWithError`. `stop()` while paused with a finish pending only moves to `.stoppingRecording`. The pending `movieRecorderDidFinishRecording` then sees `.stoppingRecording` and finishes, or discards a recording under 0.5 s, using the now-complete `completedDuration` and `segments`. `resume()` waits for a pending finish, because the old code appended the new segment's URL when the late callback arrived. Regression tests: `tools/tests/recording-pause-stop` (`python3 tools/tests/recording-pause-stop/run.py`: `testSendRightAfterPauseKeepsTheFirstSegment`, `testSendRightAfterPauseKeepsTheLastSegment`, `testResumeWaitsForThePendingFinish`). It compiles the real pipeline methods against a fake recorder that, like `TGVideoCameraMovieRecorder`, ignores `finishRecording` unless it is recording. Six of its seven tests fail on the old code.
+**Status: FIXED.** The old pipeline decided on the recorded length before the pending segment was counted. In `VideoMessageMachine` a `stop` while `pausing` only moves to `stopping`; the pending `ended` then finishes, or drops a recording under 0.5 s. `resume` is refused until the pause ends. Regression tests: `VideoMessageMachineTests` (`testStopWhileAPauseIsPendingKeepsTheLastSegment`, `testPauseAndResumeJoinEverySegment`).
 
 #### MEDIA-B6. `pause()` or `stop()` while the movie recorder is still preparing is a silent no-op; the pipeline never pauses, and a stop after a resume never finishes
 **Impact: Medium-Low.**
@@ -1205,18 +1191,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 **Confidence:** The path is CONFIRMED. The window is narrow: the duration of `prepareToRecord` on a LOW-priority global queue.
 
-**Evidence**
-1. `startRecording` / `resume` set `renderingEnabled = true` and call `configureRecorderTracks()`, then `prepareToRecord` (`VideoRecorderPipeline.swift:390-394, 431-436, 397-405`). Preparation is async; the status is `PreparingToRecord` until the block finishes (`TGVideoCameraMovieRecorder.m:322-367`).
-2. In that window, `pause()` passes its guard (409) and calls `recorder.finishRecording()`. That `break`s for `PreparingToRecord` and `return`s without a callback (`TGVideoCameraMovieRecorder.m:404-423`).
-3. `isPaused` stays true, `renderingEnabled` false, and status `.recording` / `.madeThumbnail`. `.paused(info)` never comes, so V3 is violated. The UI keeps showing Pause, whose next tap fails `guard !self.isPaused` (409).
-4. Stop variant after a resume: `stop()` → not paused → `completedDuration + 0 >= 0.5` → `recorder.finishRecording()` (626-627), the same no-op. The status stays `.stoppingRecording`, and `data`'s filter (336-342) never passes.
-5. `movieRecorderDidFinishPreparing` is empty (52-54), so nothing retries.
-
-**Minimal fix:** record a pause or stop request made while preparing, and carry it out in `movieRecorderDidFinishPreparing`. Alternatively, have `TGVideoCameraMovieRecorder.finishRecording` in `PreparingToRecord` set a "finish after prepare" flag, or fail with a callback.
-
-**Testability:** Good, using the same extended controlled harness as MEDIA-B5, with a fake recorder that has a `preparing` state.
-
-**Status: FIXED.** `VideoRecorderPipeline` tracks `recorderPreparing` and sends every finish through `finishSegment()`, which defers it to `movieRecorderDidFinishPreparing` while the recorder prepares. `AVAssetWriter` finishes a segment with no frames as completed with no error, leaving a 0-second file (checked on macOS 27 with a probe that starts writing and finishes without a session or samples). `movieRecorderDidFinishRecording` therefore drops such a segment instead of adding it, which would fail the composition. A pause while the first segment is still preparing is ignored, because nothing has been recorded yet. Regression tests: `tools/tests/recording-pause-stop` (`testPauseWhilePreparingAfterResumePausesOncePrepared`, `testStopWhilePreparingAfterResumeSendsTheEarlierSegments`, `testPauseWhilePreparingTheFirstSegmentIsIgnored`); they fail on the old code.
+**Status: FIXED.** `VideoMessageMachine` keeps the end of a segment until the writer reports `prepared`, and drops a segment without frames. A pause while the first segment prepares is ignored, because nothing has been recorded yet. Regression test: `VideoMessageMachineTests.testPausesAndStopsWaitForTheWriter`.
 
 #### MEDIA-B7. PIP is never resumed after the gallery closes: the condition in `playPipIfNeeded` is inverted
 **Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryUITests`.
@@ -1261,7 +1236,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 ## Payload and image caches
 
-Scope: `packages/ChatMessageContent/Sources/ChatMessageContent/DiceCache`, the clipped-avatar cache in `packages/AvatarUI`.
+Scope: `packages/ChatMessageContent/Sources/EmojiAnimations`, the clipped-avatar cache in `packages/AvatarUI`.
 
 ### Dice and emoji payload retention
 
@@ -1280,7 +1255,7 @@ Scope: `packages/ChatMessageContent/Sources/ChatMessageContent/DiceCache`, the c
 | Active request | Subscriber disposes or catalog changes | Dispose previous resource observations and fetches |
 | Any | `cleanup()` or deinit | Serialize on the resource queue, stop subscriptions and requests, clear bytes and timers, and suppress teardown payload emissions |
 
-Regression harness: `python3 tools/tests/dice-cache/run.py --scratch <directory>`; pass `--signal-kit <SSignalKit directory>` when this worktree's submodules are unavailable.
+Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/portable-client/README.md#engine-for-the-repositorys-packages)). Without it only the three caches are built and tested.
 
 ### Clipped-avatar cache retention
 
@@ -2298,7 +2273,7 @@ Regression coverage: `AgentHarnessAppTests/KeepMacAwakeTests.swift` covers defau
 
 #### APP-B1. Idle auto-lock is permanently disabled after the first manual lock (Cmd+L) or macOS screen lock
 - **Impact: High** — security feature ("auto-lock after N minutes") silently stops working for the rest of the process; a user who pressed Cmd+L once (or whose screen locked once) can leave the Mac unlocked and Telegram never locks.
-- **Status: FIXED.** The lock trigger is now `PasscodeLockTrigger` (`packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLockTrigger.swift`). A manual or screen-lock trigger runs `lock |> then(idle)`, so the idle poll resumes after the one-shot trigger completes; once unlocked, the poll's next `false` also clears the latched `true` that `AppDelegate.passlock` replayed. Regression test: `PasscodeLockTriggerTests.testIdleTriggerStillFiresAfterManualLock` (new `PasscodeUITests` target and scheme).
+- **Status: FIXED.** The lock trigger is now `PasscodeLockTrigger` (`packages/FeatureScreensUI/Sources/AppRecovery/PasscodeLockTrigger.swift`). A manual or screen-lock trigger runs `lock |> then(idle)`, so the idle poll resumes after the one-shot trigger completes; once unlocked, the poll's next `false` also clears the latched `true` that `AppDelegate.passlock` replayed. Regression test: `PasscodeLockTriggerTests.testIdleTriggerStillFiresAfterManualLock` (new `PasscodeUITests` target and scheme).
 - Evidence:
   1. The only idle-timeout source is installed once at init: `SharedNotificationManager.swift:276-306` (`_passlock.set(passlock)` at `:306`). No other code re-installs it (`_passlock.set` appears only at `:306`, `:314`, `:344`).
   2. Cmd+L: `ApplicationContext.swift:704-726` (also `SupportAccountContext.swift:153-158`) calls `updatePasslock(tx)`, which does `_passlock.set(signal)` (`SharedNotificationManager.swift:310-315`).
@@ -2312,7 +2287,7 @@ Regression coverage: `AgentHarnessAppTests/KeepMacAwakeTests.swift` covers defau
 #### APP-B2. `passcodeLock` latches `true` with no lock UI (logout from the lock screen, or a lock trigger while no account is logged in)
 - **Impact: Medium** — after logging back in during the same run: the account never reports online (presence), every notification is redacted ("locked" preview, no sender/reply), Cmd+L and auto-lock are inert, the status-bar lock state is stuck, and `PasscodeSession.setApplicationAvailable(false)` stays set (resource-scoped wallet passcode sessions unavailable). Fixed only by a relaunch.
 - **Confidence: CONFIRMED** (both paths traced)
-- **Status: FIXED.** The lock pipeline now maps the lock screens' results through `passcodeLockIsActive(unlockedByWindow:loggedOut:)` (`PasscodeUI/PasscodeLockTrigger.swift`):
+- **Status: FIXED.** The lock pipeline now maps the lock screens' results through `passcodeLockIsActive(unlockedByWindow:loggedOut:)` (`Portable/PasscodeLockState.swift`):
   - With no window to put a lock screen on, it reports unlocked; the first emission is also `false` then, so nothing flickers.
   - Logging out from a lock screen sets a `loggedOut` promise when the logout completes, which releases the lock and closes the lockers.
 
@@ -2469,7 +2444,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 
 #### APP-B12. External actions run behind the passcode lock screen
 - **Impact: High** — with Telegram locked by its passcode, anyone who can open a URL on the Mac (a web page, another process, `open tg://…`) acts on the locked account: `tg://resolve?domain=<bot>&start=<payload>` opens the bot chat behind the lock screen and, for a bot with history, sends `/start <payload>` (`ChatInterfaceInteraction.invokeInitialAction`); other links open chats (marking messages read), check invite links, or apply a proxy. A notification's quick reply sends a message, a notification click navigates, and a Spotlight result navigates or switches accounts, all without the passcode.
-- **Status: FIXED.** `SharedNotificationManager` owns a `PasscodeLockDeferral` (`packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeLockTrigger.swift`) that follows `passcodeLock` in `updateLocked`. While locked, `AppDelegate.processURL`, `AppDelegate.processSpotlightAction` and `UNUserNotifications.activateNotification` hand their action to `deferUntilPasscodeUnlock` and only bring the window (and its lock screen) forward. After the correct passcode or Touch ID, the latest deferred action runs once, as a cold start with a passcode already did for links. A bot `start` link received while locked opens the bot with a Start button and never sends `/start` by itself, as iOS does for every bot link (`ChatInitialActionBehavior.interactive`; links opened while unlocked keep the macOS rule of starting automatically when the chat has history). A notification reply typed while locked is not sent; unlocking opens its chat. Logging out from the lock screen discards the deferred action. Notifications posted while locked no longer offer a reply button for groups either (`hasReplyButton` ignored the lock for groups and supergroups). Regression tests: `PasscodeLockDeferralTests`, `ChatBotForumControlsTests` (interactive start). The wiring in the app target has no unit test.
+- **Status: FIXED.** `SharedNotificationManager` owns a `PasscodeLockDeferral` (`packages/FeatureScreensUI/Sources/FeatureScreensUI/Portable/PasscodeLockState.swift`) that follows `passcodeLock` in `updateLocked`. While locked, `AppDelegate.processURL`, `AppDelegate.processSpotlightAction` and `UNUserNotifications.activateNotification` hand their action to `deferUntilPasscodeUnlock` and only bring the window (and its lock screen) forward. After the correct passcode or Touch ID, the latest deferred action runs once, as a cold start with a passcode already did for links. A bot `start` link received while locked opens the bot with a Start button and never sends `/start` by itself, as iOS does for every bot link (`ChatInitialActionBehavior.interactive`; links opened while unlocked keep the macOS rule of starting automatically when the chat has history). A notification reply typed while locked is not sent; unlocking opens its chat. Logging out from the lock screen discards the deferred action. Notifications posted while locked no longer offer a reply button for groups either (`hasReplyButton` ignored the lock for groups and supergroups). Regression tests: `PasscodeLockDeferralTests`, `ChatBotForumControlsTests` (interactive start). The wiring in the app target has no unit test.
 - Evidence: `processURL` checked only for an authorized context before `execute(inapp:isExternal:)`; `processSpotlightAction` and `activateNotification` had no lock check; `SharedNotificationManager` set `hasReplyButton = !screenIsLocked` and then overwrote it with `canSendMessage` for groups.
 
 #### Latent / noted (not reachable bugs today)
@@ -2931,7 +2906,7 @@ Both controllers perform keychain work on worker queues. `PasscodeVerification` 
 
 `AppEncryptionParameters.status()` and database probes do not cache failed statuses. `operationDeviceKey` lasts only for one locked operation; `heldDeviceKey` intentionally keeps successful credentials usable through an outage and is discarded by explicit retry. The creation backoff applies to migration/creation, not reads of an existing v3 key. AccountManager's deferred credential preparation/cleanup does not represent a failed database open: failed database construction traps rather than returning a retained failed manager. The metadata gate also checks the envelope before accepting plaintext metadata during a device-key outage, so that recovery cannot retain a plaintext manager from the failed attempt.
 
-Regression coverage: `DeviceBoundAppEncryptionParametersTests.testExplicitRetry*`, `PasscodeVerificationTests` in PasscodeUI, and `ActualPasscodeControllerTests`, `ActualColdStartControllerTests`, `ColdStartLaunchFlowTests`, `DatabaseDeviceKeyProviderTests` and `ActualShareControllerTests` in `tools/tests/passcode-integration`. SHARE regressions execute its real preparation, verification, metadata probe and device-key provider with blocked reads; UI and database APIs use fixtures. They cover launch/retry responsiveness, serial verification, focused recovery, duplicate requests, cancellation, failed database opens and both legacy challenges. `--typecheck-10-13` also builds the core modules and typechecks the provider, hooks, controller classes, changed AppDelegate launch wiring and full SHARE preparation/verification methods at x86_64 macOS 10.13, with Debug and SHARE variants; external UI/metadata APIs use fixtures. Signed wake/login keychain behavior and full AppKit modal presentation require app validation. Only deviceKeyUnavailable enters the automatic retry lifecycle below; normal reads retain their timing and other failures keep their original status mapping.
+Regression coverage: `DeviceBoundAppEncryptionParametersTests.testExplicitRetry*`, `PasscodeVerificationTests` in `AppRecoveryTests`, and `ActualPasscodeControllerTests`, `ActualColdStartControllerTests`, `ColdStartLaunchFlowTests`, `DatabaseDeviceKeyProviderTests` and `ActualShareControllerTests` in `tools/tests/passcode-integration`. SHARE regressions execute its real preparation, verification, metadata probe and device-key provider with blocked reads; UI and database APIs use fixtures. They cover launch/retry responsiveness, serial verification, focused recovery, duplicate requests, cancellation, failed database opens and both legacy challenges. `tools/tgcheck --1013` and CI check availability at macOS 10.13. Signed wake/login keychain behavior and full AppKit modal presentation require app validation. Only deviceKeyUnavailable enters the automatic retry lifecycle below; normal reads retain their timing and other failures keep their original status mapping.
 
 ### Quiet device-key recovery
 
@@ -3213,17 +3188,17 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 | Rich block lookup misses | Live owner, retries remain | Retry after 1/2/4/8 seconds with weak ownership and generation checks; duplicate owner callbacks replace previous ones |
 | Rich block retry pending | Success, owner disappears, newer lookup | Complete/remove callbacks or ignore obsolete retry; no row layout mutation |
 
-Invariants: every request completes once; unsent text never inherits another request's crash; only repeated culprits persist; all caches evict or expire; colors do not change text/font metrics; highlight completion never invokes row makeSize. Regression coverage: CodeHighlightClientTests, CodeHighlightFailurePolicyTests, CodeHighlightValidationTests, CodeHighlightServiceTests, CodeHighlightTokenizerTests, editor SyntaxHighlightTests, tools/tests/code-highlight-chat-cache.py, tools/tests/code-highlight-app.py, and the Release harness `packages/PlatformMac/Harness/IsolatedXPC/run.sh <scratch>`.
+Invariants: every request completes once; unsent text never inherits another request's crash; only repeated culprits persist; all caches evict or expire; colors do not change text/font metrics; highlight completion never invokes row makeSize. Regression coverage: CodeHighlightClientTests, CodeHighlightFailurePolicyTests, CodeHighlightServiceTests, CodeHighlightTokenizerTests, editor SyntaxHighlightTests, tools/tests/code-highlight-chat-cache.py, tools/tests/code-highlight-app.py, and the Release harness `packages/PlatformMac/Harness/IsolatedXPC/run.sh <scratch>`.
 
 ## Duck frames from Dictator
 
-The floating assistant's duck is drawn by Dictator; Telegram keeps the animation program, eyes, blinks, mouth, dim, flights and hit-testing, and never loads the rig or creates Metal objects for it. `AIDuckRigLayer` (a plain `CALayer`) builds an `AIDuckFrameRequest` per tick and hands it to `AIDuckRemote` (`packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift`), whose serial queue owns the socket, the shared slots and `AIDuckRemotePipeline`. Main never waits on Dictator. Wire format: `AIDuckWire.swift`, a byte-identical copy of Dictator's `DuckWire.swift` (diff them after any change). `AIDuckRigStore.isAvailable` is true only when the installed Dictator ships the rig and its Info.plist range `TGDuckRendererOldest...TGDuckRenderer` contains `DuckWire.version`. `AIFloatingBubbleView.usesDuck` is `AIDuckRigStore.isDrawing`: the plain glass bubble shows until a frame or still has arrived, and comes back 2 s (`lostGrace`) after a remote reports `unavailable` with no frame since; while it shows, `applyDuckMode` probes with a rest still.
+The floating assistant's duck is drawn by Dictator; Telegram keeps the animation program, eyes, blinks, mouth, dim, flights and hit-testing, and never loads the rig or creates Metal objects for it. `AIDuckRigLayer` (a plain `CALayer`) builds an `AIDuckFrameRequest` per tick and hands it to `AIDuckRemote` (`packages/AIAssistantUI/Sources/AIAssistantUI/DuckWire/AIDuckRemote.swift`, portable, with the socket and memory in `AIDuckConnection.swift`), whose serial queue owns the socket, the shared slots and `AIDuckRemotePipeline`. Main never waits on Dictator. Wire format: `AIDuckWire.swift`, a byte-identical copy of Dictator's `DuckWire.swift` (diff them after any change). `AIDuckRigStore.isAvailable` is true only when the installed Dictator ships the rig and its Info.plist range `TGDuckRendererOldest...TGDuckRenderer` contains `DuckWire.version`. `AIFloatingBubbleView.usesDuck` is `AIDuckRigStore.isDrawing`: the plain glass bubble shows until a frame or still has arrived, and comes back 2 s (`lostGrace`) after a remote reports `unavailable` with no frame since; while it shows, `applyDuckMode` probes with a rest still.
 
 | State | Event | Transition and effects |
 |---|---|---|
 | Idle | Request | Store it as pending (latest wins), connect: `duck.sock` next to `agent.sock` (`agent-duck.sock`, shorter than `agent-harness.sock`, in the app group), peer checked with `LocalAgentClient.serverRequirement` through `LocalAgentPeerTrust`, hello with version, pixel size, slot count and `sRGB`/`displayP3` (the window space mapped by `wireSpace`) |
 | Idle | Socket path doesn't fit `sun_path` | Unusable: no retries, no watcher, report `unavailable` |
-| Connecting | Welcome `ok`, same version, exactly one passed descriptor that `proc_pidfdinfo` confirms is POSIX shared memory of the expected size | Map it read-only (shared memory can't be truncated after sizing), enter Ready, send pending |
+| Connecting | Welcome `ok`, same version, exactly one passed descriptor that `PlatformRegularFiles.isSharedMemory` confirms is shared memory of the expected size (`proc_pidfdinfo` on macOS, a memfd sealed against shrinking on Linux) | Map it read-only (shared memory can't be truncated after sizing), enter Ready, send pending |
 | Connecting | No socket, refused connect, no valid welcome in 2 s, wrong descriptor count or kind | Waiting: retry after 0.25 s doubling to 30 s; the socket-folder watcher retries at once, only from Waiting |
 | Connecting | Welcome `unsupportedVersion` or a different version | Unusable until Dictator's bundle changes (`AIDuckRigStore.generation` makes the layer build a new remote) |
 | Connecting | Welcome `badConfiguration` / `unavailable`, untrusted peer | Refused: retry after 120 s; the watcher doesn't shorten it |
@@ -3235,7 +3210,22 @@ The floating assistant's duck is drawn by Dictator; Telegram keeps the animation
 | Any | New pixel size or wire color space | Close and reconnect with a new hello |
 | Any | Duck paused (`isPaused`) | Drop pending; 20 s without requests closes the socket, unmaps, stops watching |
 
-Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on the client queue before the next request for it is sent; delivered sequences only increase; `layer.contents` is always an image Telegram owns. Every SCM_RIGHTS message is read with a 2048-byte control buffer (the kernel's limit for one message) so every passed descriptor is seen; anything but exactly one descriptor in one `SCM_RIGHTS` message (or `MSG_CTRUNC`) closes them all and drops the connection, because XNU installs every passed descriptor even when the buffer only fits one. Frost mask stills (256 px) are fetched one at a time over their own connection; the mask is computed on the CPU. Regression coverage: `AIDuckRemoteTests` (AIAssistantUI) and `DuckRenderHostTests` (Dictator).
+Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on the client queue before the next request for it is sent; delivered sequences only increase; `layer.contents` is always an image Telegram owns. Every SCM_RIGHTS message is read with a 2048-byte control buffer (the kernel's limit for one message) so every passed descriptor is seen; anything but exactly one descriptor in one `SCM_RIGHTS` message (or `MSG_CTRUNC`) closes them all and drops the connection, because XNU installs every passed descriptor even when the buffer only fits one. Frost mask stills (256 px) are fetched one at a time over their own connection; the mask is computed on the CPU. Regression coverage: `AIDuckRemoteTests` (AIAssistantUI, also on Linux), `AIDuckRemoteImageTests` and `DuckRenderHostTests` (Dictator).
+
+## Photo editor saves
+
+`PhotoEditSession` in the portable `PhotoEditing` target of `ImageCanvasUI` owns the lifecycle of one open photo editor. `EditImageCanvasSession` (drawing) and `ImageCanvasHost` (crop and layers) keep one each. A save remembers its edit and the preview choice it started from.
+
+| State | Event | Transition |
+|---|---|---|
+| Editing | Save | Saving; the answer belongs to this save only |
+| Saving | Success, same edit and same choice | Editing with `saved`; the drawing editor closes and applies the saved edit |
+| Saving | Success after a change or another choice | Editing with `overtaken`; the editor stays open with the newer edit |
+| Saving | Failure | Editing with `failed`; the save can be repeated |
+| Saving | Cancel | Editing; the late answer is `ignored` |
+| Saving | Another save | Saving; the answer of the older one is `ignored` |
+| Any open state | Another choice | Same state; answers of older choices are no longer current |
+| Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
 
 ## Isolated image wallpaper preparation
 
@@ -3332,7 +3322,7 @@ The ImageDecode caller audit also traced the RemoteImageSource, SVG, import/edit
 
 ### Isolated GIF conversion
 
-`TGGifConverterXPC.IsolatedGifConverter` owns bounded GIF conversion from encoded input to a local H.264 file. It opens a dedicated uncached connection and requests a GIF source session. Metadata and sequential frames reuse one service-side CGImageSource and its previous composited frame; the Objective-C writer receives pixels only. GIF session caches admit at most four sources, sharing a 256-MiB estimated encoded/parser/compositor budget with at most 16 retained WebP playback sessions; contention returns busy. GIF session sources expire after 120 idle seconds and release on connection close. Static WebP sources expire after one idle second and animated WebP sources after five. Under pressure, the service evicts the least recently used static or at least one-second-idle WebP source whose decode lock is available; active animated sources remain retained and contention returns busy. WebP probes run asynchronously, and frame waits are cancellable and bounded to two seconds. App/share players retry busy/unavailable initialization indefinitely with capped backoff without occupying TGS/WebM initialization workers; releasing a player cancels its pending probe and delayed retries capture it weakly. Decode errors and attributed poison remain terminal. The five-second watchdog covers each individual active frame, never the duration of the conversion. Source construction is isolated by per-session try-locks; the global session registry only snapshots eviction candidates. Contended source/session locks return retryable busy without waiting, so only the active parser can receive timeout attribution. `ImageDecodeSessionContentionTests` covers a stalled parser alongside distinct healthy input and same-session/frame contention.
+`TGGifConverterXPC.IsolatedGifConverter` owns bounded GIF conversion from encoded input to a local H.264 file. It opens a dedicated uncached connection and requests a GIF source session. Metadata and sequential frames reuse one service-side CGImageSource and its previous composited frame; the platform movie writer receives pixels only. GIF session caches admit at most four sources, sharing a 256-MiB estimated encoded/parser/compositor budget with at most 16 retained WebP playback sessions; contention returns busy. GIF session sources expire after 120 idle seconds and release on connection close. Static WebP sources expire after one idle second and animated WebP sources after five. Under pressure, the service evicts the least recently used static or at least one-second-idle WebP source whose decode lock is available; active animated sources remain retained and contention returns busy. WebP probes run asynchronously, and frame waits are cancellable and bounded to two seconds. App/share players retry busy/unavailable initialization indefinitely with capped backoff without occupying TGS/WebM initialization workers; releasing a player cancels its pending probe and delayed retries capture it weakly. Decode errors and attributed poison remain terminal. The five-second watchdog covers each individual active frame, never the duration of the conversion. Source construction is isolated by per-session try-locks; the global session registry only snapshots eviction candidates. Contended source/session locks return retryable busy without waiting, so only the active parser can receive timeout attribution. `ImageDecodeSessionContentionTests` covers a stalled parser alongside distinct healthy input and same-session/frame contention.
 
 | State/event | Transition and invariant |
 |---|---|
@@ -3675,7 +3665,7 @@ Regression coverage: `test_phase1_scope.py`, `run-preview-contract.py` (2 cases)
 
 | State | Event | Transition and effects |
 |---|---|---|
-| Local recording preview | Seek/open | `MediaPlayerContext.seek` selects the beta FFmpeg source for `LocalFileReferenceMediaResource`. `LocalMediaFrameSource` preserves the original buffer objects, clock timestamp and seek options. Received resources retain the isolated path. |
+| Local recording preview | Seek/open | `MediaPlayerContext.seek` opens every resource, local recordings included, through `IsolatedMediaFrameSource`. The FFmpeg source inside the app and `LocalMediaFrameSource` are gone. |
 | Native playback opening | Descriptor or range input | The service uses option-bearing unscoped constructors inside its existing watchdog/crash guard. Scoped native APIs still require paired callbacks; the helper no longer passes nil callbacks to them. |
 | Received playback active | Read failure, invalid frame or terminal stream state | `IsolatedMediaFrameSource.fail` advances generation, closes both streams, cancels input/fetch and emits `decodedFailure`. Buffers discard queued output; late replies are ignored. Failure never emits EOF. |
 | Received player loaded | Failed buffer notification | `MediaPlayerContext.failPlayback` stops audio requests and clocks, clears renderers and extra video frames, releases the loaded state and publishes paused placeholder state. It does not invoke completion or loop actions. |
@@ -3968,7 +3958,7 @@ These are lab-only transitions shared by the unchanged beta and isolated inputs.
 | `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens with jittered backoff from 10 ms to 200 ms for at most 10 s. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
 | File input identity | Same file opened again | Reuse the content SHA-256 identity from a 64-entry LRU keyed by device, inode, size, mtime and ctime. The identity is stored only when the file's stat signature is unchanged after hashing; any change misses the cache and rehashes. |
 
-Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six streams holding six frames): hardware working reservation per stream 720p 32.0 → 5.8 MiB, 1080p 65.8 → 10.0 MiB, against measured helper footprints of 5.6 and 10.3 MiB including output frames; software reservations are unchanged. A refused open costs 0.06–0.07 ms CPU and 2 input reads instead of 0.8–3.4 ms and 3 reads (480p–1080p). The budget simulation now admits 27 hardware 720p streams and grants 135 of 135 output surfaces, instead of 13 streams with 1 of 65 surfaces. Regressions: `MediaDecodeAdmissionTests` (headroom, shrink/growth refusal, audio slots, backoff bounds, starved prefetch and read-ahead retry counts, pre-probe refusal and hardware shrink on the H.264 fixture). Hardware-to-software runtime fallback growth has no fixture; it is covered only by the budget refusal test.
+Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six streams holding six frames): hardware working reservation per stream 720p 32.0 → 5.8 MiB, 1080p 65.8 → 10.0 MiB, against measured helper footprints of 5.6 and 10.3 MiB including output frames; software reservations are unchanged. A refused open costs 0.06–0.07 ms CPU and 2 input reads instead of 0.8–3.4 ms and 3 reads (480p–1080p). The budget simulation now admits 27 hardware 720p streams and grants 135 of 135 output surfaces, instead of 13 streams with 1 of 65 surfaces. Regressions: `MediaDecodeResourcesTests` (headroom, shrink/growth refusal, audio slots) and `MediaDecodeAdmissionTests` (backoff bounds, starved prefetch and read-ahead retry counts, pre-probe refusal and hardware shrink on the H.264 fixture). Hardware-to-software runtime fallback growth has no fixture; it is covered only by the budget refusal test.
 
 ### Media rows: recovery, idle release and preview bounds
 
@@ -4010,9 +4000,9 @@ Only received PDF previews/thumbnails and automatic received-image QR/text recog
 | Poison journal | First request | Loaded on the lane's worker queue before the request is sent, never on the main thread. A request whose bytes are in it completes with nil and never reaches the helper |
 | Received PDF active | Marked crash, another consumer or restart | Persist original PDF-byte culprit identity shared with other PDF APIs; suppress that payload permanently while allowing unrelated input to reconnect |
 | Received image recognition | Image ready, replacement or teardown | `DocumentRecognitionService` runs recognition and subject lifting side by side, one request of each (`maximumConcurrentRequests` 2, a lane per kind), so neither waits for the other and OCR never delays a PDF. The image is drawn off-main into one surface, at most one per lane at a time, and checked against the poison journal before it is sent. Request configuration, cancellation and late-delivery suppression are unchanged. Progress frames are coalesced to at most about 60 per second, and only the newest one waits |
-| Received image recognition | QR and text requested together | On the service worker, run the unchanged QR and text requests concurrently on separate Vision handlers over the same retained pixels. Keep both registered for cancellation and retain the active crash marker, watchdog and input until both finish, including text failure. QR framework failure remains optional; text failure remains transient. The additional QR worker carries the crash marker of its request (`BoardCrashMarker.carrying`), so a crash there names that request. Single modes use one handler. Direct main-thread parser calls retain the previous batch path without joining a worker. Output ordering and request configuration remain unchanged. `DocumentConcurrentRecognitionTests` covers overlap, distinct handlers, completion/error joining, fatal-signal stack, culprit attribution, main-thread and single-mode controls; the existing scheduling/recovery/poison suites remain passing. Actual latency and parity require the signed lab |
-| Received image recognition | Both framework attempts unavailable | Send nil through the real session without converting it to empty data. Emit an uncached placeholder and retain no poison digest, allowing the same image to retry in the current client or after restart. `DocumentVisionRecoveryTests.testTransientVisionFailureRetriesSameImageBeforeAndAfterClientRestart` covers the server-to-client transition |
-| Received image recognition | Invalid observations or attributed crash | Send explicit rejection for invalid observations or persist the marked crash identity; both remain terminal across client restart. Framework errors stay distinct from rejection. `DocumentVisionRecoveryTests` and existing lane/poison tests cover these outcomes |
+| Received image recognition | QR and text requested together | On the service worker, run the unchanged QR and text requests concurrently on separate Vision handlers over the same retained pixels. Keep both registered for cancellation and retain the active crash marker, watchdog and input until both finish, including text failure. QR framework failure remains optional; text failure remains transient. The additional QR worker carries the crash marker of its request (`BoardCrashMarker.carrying`), so a crash there names that request. Single modes use one handler. Direct main-thread parser calls retain the previous batch path without joining a worker. Output ordering and request configuration remain unchanged. `DocumentRecognizerTests` covers overlap, distinct sessions, completion/error joining, main-thread and single-mode controls, and `DocumentConcurrentRecognitionTests` the fatal-signal stack and culprit attribution; the existing scheduling/recovery/poison suites remain passing. Actual latency and parity require the signed lab |
+| Received image recognition | Both framework attempts unavailable | Send nil through the real session without converting it to empty data. Emit an uncached placeholder and retain no poison digest, allowing the same image to retry in the current client or after restart. `DocumentRecognizerTests.testTheSecondPictureIsReadWhenTheFirstFailsOrIsInvalid` covers the two attempts |
+| Received image recognition | Invalid observations or attributed crash | Send explicit rejection for invalid observations or persist the marked crash identity; both remain terminal across client restart. Framework errors stay distinct from rejection. `DocumentRecognizerTests` and existing lane/poison tests cover these outcomes |
 | Local Gallery image or explicit assistant recognition | Recognition starts | Use the unchanged beta Vision implementation through `recognizeLocal`; no document-service request is created |
 
 Regression coverage: `DocumentClientTests` (routing, admission, cancellation, blame, recovery), `DocumentWarmthTests`, `DocumentHostileMessageTests` (requests and replies), `DocumentReceivedPDFSurfaceTests` and the Vision and lifecycle suites in `packages/DocumentXPC/Tests`; the signed harness `packages/PlatformMac/Harness/IsolatedXPC` runs the three real services in their sandboxes and kills each one mid-request.

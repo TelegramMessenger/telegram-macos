@@ -27,7 +27,7 @@ private final class PictureSpace {
     typealias Buffer = (bytes: [UInt8], conversion: Conversion)
     let output: PlatformColorSpace
     let linear: Bool
-    private var inputBytesLeft = 64 * 1024 * 1024
+    private var inputBytesLeft = PlatformPixels.byteLimit
     private var filterBytesLeft = 64 * 1024 * 1024
     private var filterSamplesLeft = 512 * 1024 * 1024
     private var buffers: [ObjectIdentifier: Buffer] = [:]
@@ -55,7 +55,7 @@ private final class PictureSpace {
         return buffer
     }
 
-    private func conversion(from source: PlatformColorSpace) -> Conversion? {
+    func conversion(from source: PlatformColorSpace) -> Conversion? {
         if source == output, !linear || source == .sRGB || source == .displayP3 { return .unchanged }
         if source == .sRGB, output == .displayP3 { return .toP3 }
         if source == .displayP3, output == .sRGB { return .toSRGB }
@@ -87,6 +87,17 @@ private final class PictureSpace {
         let c = color.components
         guard let conversion = conversion(from: color.space), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
         return input(Ink(Float(c[0]), Float(c[1]), Float(c[2]), 1) * Float(c[3]), conversion)
+    }
+
+    func pixel(_ data: [UInt8], at i: Int, _ conversion: Conversion) -> Ink {
+        let alpha = data[i + 3]
+        if alpha == 0 { return .zero }
+        if alpha == 255, linear {
+            let table = PictureSpace.decoded
+            return conversion.apply(table[Int(data[i])], table[Int(data[i + 1])], table[Int(data[i + 2])])
+        }
+        let r = min(data[i], alpha), g = min(data[i + 1], alpha), b = min(data[i + 2], alpha)
+        return input(Ink(Float(r), Float(g), Float(b), Float(alpha)) / 255, conversion)
     }
 
     func input(_ pixel: Ink, _ conversion: Conversion) -> Ink {
@@ -122,14 +133,7 @@ private struct PictureBitmap {
 
     private func pixel(_ x: Int, _ y: Int) -> Ink {
         let i = ((height - 1 - y) * width + x) * 4
-        let alpha = data[i + 3]
-        if alpha == 0 { return .zero }
-        if alpha == 255, space.linear {
-            let table = PictureSpace.decoded
-            return conversion.apply(table[Int(data[i])], table[Int(data[i + 1])], table[Int(data[i + 2])])
-        }
-        let r = min(data[i], alpha), g = min(data[i + 1], alpha), b = min(data[i + 2], alpha)
-        return space.input(Ink(Float(r), Float(g), Float(b), Float(alpha)) / 255, conversion)
+        return space.pixel(data, at: i, conversion)
     }
 
     func sample(_ x: CGFloat, _ y: CGFloat) -> Ink {
@@ -226,13 +230,18 @@ private final class Picture: PlatformPicture {
         combine(base) { a, b in a + b * (1 - a.w) }
     }
 
-    private func mapped(_ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
+    private func mapped(inSRGB: Bool = false, _ transform: @escaping (Ink, Bool) -> Ink) -> Picture {
         Picture(extent, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
+            let convert = inSRGB && space.linear && space.output == .displayP3
             return { [linear = space.linear] x, y in
                 let pixel = source(x, y)
                 guard pixel.w > 0 else { return .zero }
-                return transform(pixel / pixel.w, linear) * pixel.w
+                let color = pixel / pixel.w
+                guard convert else { return transform(color, linear) * pixel.w }
+                let rgb = PictureSpace.Conversion.toSRGB.apply(color.x, color.y, color.z)
+                let result = transform(rgb, linear)
+                return PictureSpace.Conversion.toP3.apply(result.x, result.y, result.z) * pixel.w
             }
         }
     }
@@ -271,6 +280,35 @@ private final class Picture: PlatformPicture {
         case .blur(let sigma): return blurred(sigma)
         case .encodeSRGB: return channels(PictureSpace.encode)
         case .decodeSRGB: return channels(PictureSpace.decode)
+        case let .vignetteAndGrain(vignette, grain):
+            guard vignette.isFinite, grain.isFinite else { return Self.unavailable(extent) }
+            if vignette == 0, grain <= 0 { return self }
+            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
+                guard var filter = PictureVignetteAndGrain(extent: extent, vignette: vignette, grain: grain),
+                      let source = prepare(space) else { return nil }
+                return { x, y in filter.apply(source(x, y), x, y) }
+            }
+        case let .temperature(neutral, target):
+            guard let balance = PictureWhiteBalance(neutral: neutral, target: target) else { return Self.unavailable(extent) }
+            if neutral == target { return self }
+            return mapped(inSRGB: true, balance.apply)
+        case let .highlightShadow(highlights, shadows):
+            guard highlights.isFinite, shadows.isFinite else { return Self.unavailable(extent) }
+            let light = Float(min(1, max(0, highlights))), shade = Float(min(1, max(-1, shadows)))
+            if light == 1, shade == 0 { return self }
+            return mapped(inSRGB: true, PictureHighlightsAndShadows(highlights: light, shadows: shade).apply)
+        case let .toneCurve(values):
+            var points: [Float] = [0, 0.25, 0.5, 0.75, 1]
+            for (index, value) in values.prefix(5).enumerated() {
+                guard (0...1).contains(value) else { return Self.unavailable(extent) }
+                points[index] = Float(value)
+            }
+            if points == [0, 0.25, 0.5, 0.75, 1] { return self }
+            let curve = PictureCurve(points[0], points[1], points[2], points[3], points[4])
+            func adjust(_ c: Float) -> Float {
+                PictureSpace.decode(min(1, max(0, curve.value(PictureSpace.encode(c)))))
+            }
+            return mapped(inSRGB: true) { c, _ in Ink(adjust(c.x), adjust(c.y), adjust(c.z), 1) }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }
@@ -321,7 +359,27 @@ private final class Picture: PlatformPicture {
         }
     }
 
-    func enhancer() -> PlatformPictureEnhancer? { nil }
+    private final class Enhancement: PlatformPictureEnhancer {
+        private let correction: PictureEnhancement
+
+        init(_ correction: PictureEnhancement) { self.correction = correction }
+
+        func enhance(_ picture: PlatformPicture) -> PlatformPicture {
+            guard let source = picture as? Picture else { return picture }
+            return source.mapped { [correction] color, _ in correction.apply(color) }
+        }
+    }
+
+    func enhancer() -> PlatformPictureEnhancer? {
+        let size = extent.size
+        guard !extent.isUnbounded, size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
+        let scale = min(1, CGFloat(PictureEnhancement.sampleSide) / max(size.width, size.height))
+        let sample = resized(to: CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded())))
+        let renderer = PictureRenderer(output: .sRGB, linear: false)
+        guard let image = renderer.image(sample, in: sample.extent),
+              let correction = PictureEnhancement(image, encode: PictureSpace.encode, decode: PictureSpace.decode) else { return nil }
+        return Enhancement(correction)
+    }
 
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
         guard rect.size.width > 0, rect.size.height > 0, !rect.isUnbounded,
@@ -359,6 +417,48 @@ private final class PictureRenderer: PlatformPictureRenderer {
     }
 
     func draw(_ picture: PlatformPicture, into nativeBuffer: AnyObject) -> Bool { false }
+}
+
+extension PlatformPixels {
+    private func forEachBatch(in target: PlatformColorSpace, _ consume: ([UInt8]) -> Void) -> Bool {
+        let space = PictureSpace(output: target, linear: true)
+        let source = premultipliedRGBA
+        guard let conversion = space.conversion(from: colorSpace), source.count <= Self.byteLimit,
+              source.count.isMultiple(of: 4) else { return false }
+        let batchSize = 16_384 * 4
+        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
+            let length = min(batchSize, source.endIndex - start)
+            var bytes = Array(source[start ..< start + length])
+            if conversion != .unchanged {
+                for i in stride(from: 0, to: length, by: 4) {
+                    let pixel = space.bytes(space.pixel(bytes, at: i, conversion))
+                    for c in 0 ..< 3 { bytes[i + c] = UInt8(clamping: Int(pixel[c].rounded())) }
+                }
+            }
+            consume(bytes)
+        }
+        return true
+    }
+
+    func converted(to target: PlatformColorSpace) -> PlatformPixels? {
+        if colorSpace == target { return self }
+        var result = Data()
+        guard forEachBatch(in: target, { result.append(contentsOf: $0) }) else { return nil }
+        return PlatformPixels(premultipliedRGBA: result, colorSpace: target)
+    }
+
+    func averageColor(in target: PlatformColorSpace) -> PlatformColor? {
+        let count = premultipliedRGBA.count / 4
+        guard count > 0 else { return nil }
+        var sums = [Int](repeating: count / 2, count: 3)
+        let matched = forEachBatch(in: target) { bytes in
+            for i in stride(from: 0, to: bytes.count, by: 4) {
+                for c in 0 ..< 3 { sums[c] += Int(min(bytes[i + c], bytes[i + 3])) }
+            }
+        }
+        guard matched else { return nil }
+        return PlatformColor(space: target, components: sums.map { CGFloat($0 / count) / 255 } + [1])
+    }
 }
 
 public extension PlatformColor {

@@ -1,0 +1,186 @@
+#include "call_session.h"
+
+#include "StaticThreads.h"
+#include "api/video/video_frame_buffer.h"
+#include "rtc_base/thread.h"
+
+#include <cstring>
+
+namespace call_engine {
+
+namespace {
+
+int32_t turns(webrtc::VideoRotation rotation) {
+    switch (rotation) {
+        case webrtc::kVideoRotation_90: return 1;
+        case webrtc::kVideoRotation_180: return 2;
+        case webrtc::kVideoRotation_270: return 3;
+        default: return 0;
+    }
+}
+
+}
+
+void Video::OnFrame(const webrtc::VideoFrame &frame) {
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (_isClosed) {
+            return;
+        }
+        _pending = frame;
+    }
+    wake(_id);
+}
+
+bool Video::next(CallEngineFrameInfo &info) {
+    std::optional<webrtc::VideoFrame> frame;
+    {
+        std::lock_guard<std::mutex> lock(_mutex);
+        _planes = nullptr;
+#ifdef __APPLE__
+        _pixels = nullptr;
+#endif
+        std::swap(frame, _pending);
+    }
+    if (!frame) {
+        return false;
+    }
+    info = {};
+    info.width = frame->width();
+    info.height = frame->height();
+    info.turns = turns(frame->rotation());
+    info.deviceTurns = -1;
+#ifdef __APPLE__
+    if (CVPixelBufferRef pixels = nativePixels(*frame, info)) {
+        info.isNative = true;
+        std::lock_guard<std::mutex> lock(_mutex);
+        _pixels = std::shared_ptr<__CVBuffer>(pixels, CVPixelBufferRelease);
+        return true;
+    }
+#endif
+    auto buffer = frame->video_frame_buffer();
+    webrtc::scoped_refptr<const webrtc::I420BufferInterface> planes = buffer->ToI420();
+    if (!planes) {
+        return false;
+    }
+    info.width = planes->width();
+    info.height = planes->height();
+    info.strideY = planes->StrideY();
+    info.strideU = planes->StrideU();
+    info.strideV = planes->StrideV();
+    std::lock_guard<std::mutex> lock(_mutex);
+    _planes = planes;
+    return true;
+}
+
+void Video::close() {
+    std::lock_guard<std::mutex> lock(_mutex);
+    _isClosed = true;
+    _pending.reset();
+    _planes = nullptr;
+#ifdef __APPLE__
+    _pixels = nullptr;
+#endif
+}
+
+Video::Plane Video::plane(int32_t index) {
+    std::lock_guard<std::mutex> lock(_mutex);
+    Plane result;
+    if (!_planes) {
+        return result;
+    }
+    const size_t luma = static_cast<size_t>(_planes->height());
+    const size_t chroma = static_cast<size_t>(_planes->ChromaHeight());
+    switch (index) {
+        case 0: result = {_planes, _planes->DataY(), static_cast<size_t>(_planes->StrideY()) * luma}; break;
+        case 1: result = {_planes, _planes->DataU(), static_cast<size_t>(_planes->StrideU()) * chroma}; break;
+        case 2: result = {_planes, _planes->DataV(), static_cast<size_t>(_planes->StrideV()) * chroma}; break;
+        default: break;
+    }
+    return result;
+}
+
+#ifdef __APPLE__
+CVPixelBufferRef Video::copyPixels() {
+    std::lock_guard<std::mutex> lock(_mutex);
+    return CVPixelBufferRetain(_pixels.get());
+}
+#endif
+
+}
+
+using namespace call_engine;
+
+extern "C" {
+
+CallEngineID call_engine_capturer(const char *device) {
+    auto capturer = std::make_shared<Capturer>();
+    capturer->interface = tgcalls::VideoCaptureInterface::Create(tgcalls::StaticThreads::getThreads(), device);
+    if (!capturer->interface) {
+        return 0;
+    }
+    const CallEngineID id = makeID();
+    capturer->events = std::make_shared<Events>(id);
+    capturer->interface->setOnFatalError([events = capturer->events] { events->push(makeEvent(CallEngineEventCaptureFailed)); });
+    capturer->interface->setOnPause([events = capturer->events](bool isPaused) {
+        auto event = makeEvent(CallEngineEventCapturePaused);
+        event.flag = isPaused;
+        events->push(event);
+    });
+    registry<Capturer>().add(id, std::move(capturer));
+    return id;
+}
+
+void call_engine_switch_camera(CallEngineID capturer, const char *device) {
+    if (auto found = registry<Capturer>().find(capturer)) {
+        found->interface->switchToDevice(device, false);
+    }
+}
+
+bool call_engine_next_frame(CallEngineID video, CallEngineFrameInfo *info) {
+    auto found = registry<Video>().find(video);
+    return found && found->next(*info);
+}
+
+size_t call_engine_copy_plane(CallEngineID video, int32_t plane, uint8_t *bytes, size_t capacity) {
+    auto found = registry<Video>().find(video);
+    if (!found) {
+        return 0;
+    }
+    auto source = found->plane(plane);
+    if (source.count > capacity) {
+        return 0;
+    }
+    if (source.count != 0) {
+        memcpy(bytes, source.bytes, source.count);
+    }
+    return source.count;
+}
+
+#ifdef __APPLE__
+
+CFDataRef call_engine_plane(CallEngineID video, int32_t plane) {
+    auto found = registry<Video>().find(video);
+    auto source = found ? new Video::Plane(found->plane(plane)) : nullptr;
+    if (!source || source->count == 0) {
+        delete source;
+        return nullptr;
+    }
+    CFAllocatorContext context = {};
+    context.info = source;
+    context.allocate = [](CFIndex, CFOptionFlags, void *) -> void * { return nullptr; };
+    context.deallocate = [](void *, void *owner) { delete static_cast<Video::Plane *>(owner); };
+    CFAllocatorRef release = CFAllocatorCreate(kCFAllocatorDefault, &context);
+    CFDataRef data = CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, source->bytes, static_cast<CFIndex>(source->count), release);
+    CFRelease(release);
+    return data;
+}
+
+CVPixelBufferRef call_engine_pixels(CallEngineID video) {
+    auto found = registry<Video>().find(video);
+    return found ? found->copyPixels() : nullptr;
+}
+
+#endif
+
+}

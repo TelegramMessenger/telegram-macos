@@ -413,7 +413,7 @@ public enum WindowsClipboardCodec {
         return dib
     }
 
-    public static func decodeDIBToPNG(_ data: Data) -> Data? {
+    public static func decodeDIBToPNG(_ data: Data, maximumPixels: Int = maxImagePixels) -> Data? {
         guard data.count >= 40, data.count <= maxPayloadBytes else { return nil }
         let bytes = Array(data)
         let headerSize = Int(readUInt32LE(bytes, at: 0))
@@ -536,7 +536,28 @@ public enum WindowsClipboardCodec {
                 }
             }
         }
-        return PlatformPNG.encode(width: width, height: height, premultipliedRGBA: rgba)
+        var size = (width: width, height: height)
+        while size.width * size.height > maximumPixels, min(size.width, size.height) > 1 {
+            rgba = halved(rgba, width: size.width, height: size.height)
+            size = (size.width / 2, size.height / 2)
+        }
+        return PlatformPNG.encode(width: size.width, height: size.height, premultipliedRGBA: rgba)
+    }
+
+    private static func halved(_ rgba: [UInt8], width: Int, height: Int) -> [UInt8] {
+        let below = width * 4
+        var result: [UInt8] = []
+        result.reserveCapacity(rgba.count / 4)
+        for row in 0 ..< height / 2 {
+            for column in 0 ..< width / 2 {
+                let corner = row * 2 * below + column * 8
+                for index in corner ..< corner + 4 {
+                    let sum = Int(rgba[index]) + Int(rgba[index + 4]) + Int(rgba[index + below]) + Int(rgba[index + below + 4])
+                    result.append(UInt8((sum + 2) / 4))
+                }
+            }
+        }
+        return result
     }
 
     static func isAllowedClipboardFilePath(_ path: String) -> Bool {

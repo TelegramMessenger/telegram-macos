@@ -23,6 +23,12 @@ final class LinkProgressHitTests: XCTestCase {
         XCTAssertEqual(LinkProgressHit.resolve(anchors, local: point, pressed: CGPoint(x: 35, y: 25)), .block(parent))
     }
 
+    func testAWideRowFindsTheButtonUnderThePoint() {
+        let button = NSMakeRect(200, 10, 60, 20), inside = CGPoint(x: 220, y: 15), above = CGPoint(x: 220, y: 5)
+        XCTAssertEqual(LinkProgressHit.resolve([("markup:1", button)], local: inside, pressed: inside), .button(button))
+        XCTAssertNil(LinkProgressHit.resolve([("markup:1", button)], local: above, pressed: above))
+    }
+
     func testLastHitMustAlsoContainPress() {
         let anchors = [("markup:1", block), ("markup:2", child)]
         XCTAssertEqual(LinkProgressHit.resolve(anchors, local: point, pressed: point), .button(child))

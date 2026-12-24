@@ -198,6 +198,10 @@ impl Microphone {
     }
 
     fn hear(&self, samples: impl Iterator<Item = u8>) -> bool {
+        let mut samples = samples.peekable();
+        if samples.peek().is_none() {
+            return !lock(&self.recording).closed;
+        }
         self.change(|recording| recording.samples.extend(samples))
     }
 }
@@ -262,7 +266,10 @@ pub fn client_microphone_close(id: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
+    use std::{
+        os::unix::net::UnixListener,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
     extern "C" fn ignore(_: u32) {}
 
@@ -405,5 +412,20 @@ mod tests {
         let failed = |kind: ErrorKind| ProtocolError::Io(kind.into());
         assert!([ProtocolError::ServerError(PulseError::AccessDenied), ProtocolError::ServerError(PulseError::AuthKey), failed(ErrorKind::PermissionDenied)].iter().all(is_denied));
         assert!(![ProtocolError::ServerError(PulseError::NoEntity), ProtocolError::Timeout, failed(ErrorKind::NotFound), failed(ErrorKind::WouldBlock)].iter().any(is_denied));
+    }
+
+    #[test]
+    fn a_wait_without_sound_wakes_nobody_and_still_sees_the_end() {
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        extern "C" fn count(_: u32) {
+            CALLS.fetch_add(1, Ordering::Relaxed);
+        }
+        let microphone = Microphone { id: 91, changed: count, recording: Mutex::default() };
+        assert!(microphone.hear([].into_iter()));
+        assert_eq!(CALLS.load(Ordering::Relaxed), 0);
+        assert!(microphone.hear([1, 2].into_iter()));
+        assert_eq!((CALLS.load(Ordering::Relaxed), lock(&microphone.recording).samples.len()), (1, 2));
+        lock(&microphone.recording).closed = true;
+        assert!(!microphone.hear([].into_iter()));
     }
 }

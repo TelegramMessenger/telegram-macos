@@ -2,10 +2,23 @@
 
 import PackageDescription
 
-let dependencies: [Target.Dependency] = [
-    .product(name: "SharedCore", package: "SharedCore"),
-]
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let systemPackages: [Package.Dependency] = [portableOnly ? .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC") : .package(name: "PlatformMac", path: "../PlatformMac")]
+let images: [Target.Dependency] = portableOnly ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : []
+let nativeTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac"), .product(name: "LoomCompiler", package: "Loom")]
+let nativeThemeTests = ["AvatarBackdropTests.swift", "ChatPresentationTests.swift", "MediaArtworkTests.swift", "MessageBubbleMaskTests.swift", "PlatformImageDefaultTests.swift", "SkinIconsTests.swift", "ThemeTextBadgeTests.swift", "ThemeThumbnailTests.swift"]
+let nativeShareTests = ["MediaCacheTests.swift", "MessageBubbleGeometryTests.swift", "ShareThemeAssets.swift", "ShareThemeConstructionTests.swift", "ThemeImageDrawingTests.swift"]
+
+let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
+let loomCore: Target.Dependency = .product(name: "LoomCoreShared", package: "Loom")
+let loomUI: Target.Dependency = .product(name: "LoomUI", package: "Loom")
 let loomNavigation: Target.Dependency = .product(name: "LoomNavigation", package: "Loom")
+let dependencies = [sharedCore, loomCore, loomUI, loomNavigation, "ThemeInk"] + images
 
 let package = Package(
     name: "TelegramTheme",
@@ -19,30 +32,29 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(path: "../ApiCredentials"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-    ],
+        .package(path: "../ApiCredentials"),
+    ] + systemPackages,
     targets: [
         .target(
             name: "ThemeInk",
-            dependencies: [.product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom")],
+            dependencies: [loomCore, loomUI],
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "TelegramTheme",
-            dependencies: dependencies + ["ThemeInk", loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "ApiCredentials", package: "ApiCredentials")],
+            dependencies: dependencies + [.product(name: "ApiCredentials", package: "ApiCredentials")],
             path: "Sources/TelegramTheme",
             exclude: ["ResourcesQueue.swift", "Icons"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "TelegramThemeShare",
-            dependencies: dependencies + ["ThemeInk", loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom")],
+            dependencies: dependencies,
             path: "Sources/TelegramThemeShare",
             exclude: ["ResourcesQueue.swift"],
             swiftSettings: [.define("SHARE")]),
-        .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme", .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")] + dependencies),
-        .testTarget(
-            name: "TelegramThemeShareTests",
-            dependencies: ["TelegramThemeShare", loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")] + dependencies,
-            path: "Tests/TelegramThemeShareTests"),
+        .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme"] + [sharedCore, loomCore, loomUI] + (portableOnly ? ["ThemeInk"] : nativeTests),
+                    exclude: portableOnly ? nativeThemeTests : []),
+        .testTarget(name: "TelegramThemeShareTests", dependencies: ["TelegramThemeShare", sharedCore, loomCore, loomUI, loomNavigation] + nativeTests,
+                    exclude: portableOnly ? nativeShareTests : []),
     ]
 )

@@ -213,6 +213,25 @@ public struct IsolatedHelper {
     }
 
     public var maximumTimeLimit: TimeInterval { operations.values.map(\.timeLimit).max() ?? 0 }
+
+    public static var programs: URL {
+        #if os(Linux)
+        return URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath().deletingLastPathComponent()
+        #else
+        return Bundle.main.bundleURL
+        #endif
+    }
+
+    public func program(in directory: URL = IsolatedHelper.programs) -> String? {
+        #if os(Windows)
+        let candidate = directory.appendingPathComponent(name + ".exe")
+        #else
+        let candidate = directory.appendingPathComponent(name)
+        #endif
+        guard let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]), values.isRegularFile == true, values.isSymbolicLink != true,
+              FileManager.default.isExecutableFile(atPath: candidate.path) else { return nil }
+        return candidate.path
+    }
 }
 
 public struct IsolatedLimits {

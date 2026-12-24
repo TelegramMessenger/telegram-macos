@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation
 import FoundationUtils
 import PlatformServices; import Colors
 import Postbox
@@ -748,7 +748,7 @@ final class ChatListLoomBody {
     private var swipeSettledAt: CFAbsoluteTime = 0
 
     private func beginHideFlip(collapse: Bool) {
-        guard hideSettle == nil, !hideSwiping, CFAbsoluteTimeGetCurrent() - swipeSettledAt > 1 else { return }
+        guard hideSettle == nil, !hideSwiping, Date.timeIntervalSinceReferenceDate - swipeSettledAt > 1 else { return }
         screen.set("hideAnimated", .bool(false))
         screen.set("hideFlip", .bool(!collapse))
         screen.set("hideProgress", .double(collapse ? 1 : 0))
@@ -774,7 +774,7 @@ final class ChatListLoomBody {
         hideSettle?.cancel()
         hideSettle = nil
         hideSwiping = !settle
-        if settle { swipeSettledAt = CFAbsoluteTimeGetCurrent() }
+        if settle { swipeSettledAt = Date.timeIntervalSinceReferenceDate }
         screen.set("hideAnimated", .bool(settle))
         screen.set("hideProgress", .double(Double(max(0, min(1, progress)))))
         guard settle else { return }
@@ -1195,7 +1195,7 @@ final class ChatListLoomBody {
         private var plays = false
         private var icon: InlineStickerItemLayer?
         private var name = ""
-        private var ink: CGColor?
+        private var ink: LoomColor?
 
         init(context: any AccountContextProtocol, isSidebarTag: Bool = false) {
             self.context = context

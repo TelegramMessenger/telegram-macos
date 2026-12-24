@@ -1,0 +1,204 @@
+public struct VideoMessageMachine {
+    public enum Phase: Equatable { case idle, starting, recording, pausing, paused, stopping, finished, stopped, failed }
+
+    public struct Take: Equatable {
+        public let path: String
+        public let seconds: Double
+
+        public init(path: String, seconds: Double) { (self.path, self.seconds) = (path, seconds) }
+    }
+
+    public enum Event: Equatable {
+        case start, ready, prepared
+        case elapsed(Double)
+        case ended(seconds: Double), joined(Int, Take?)
+        case pause, resume(path: String), trim(Range<Double>, path: String), stop, cancel
+        case deviceLost, failure
+    }
+
+    public enum Effect: Equatable {
+        case openCapture, closeCapture
+        case begin(String), end
+        case join(Int, [String], range: Range<Double>?, path: String), abandonJoin
+        case publish(Phase)
+        case remove([String])
+    }
+
+    public static let limit = 60.0, shortest = 0.5
+
+    private enum Writer { case none, preparing, endingOncePrepared, running, ending }
+    private enum Join { case none, segments(Int), trim(Int) }
+
+    public private(set) var phase = Phase.idle
+    public private(set) var result: Take?
+    public private(set) var files: [String]
+    private let original: String
+    private var segments: [Take] = []
+    private var current: Double = 0
+    private var currentPath: String
+    private var writer = Writer.none, join = Join.none, joins = 0
+    private var hasDevice = true, reached = false
+
+    public init(path: String) { (original, currentPath, files) = (path, path, [path]) }
+
+    public var completed: Double { segments.reduce(0) { $0 + $1.seconds } }
+    public var total: Double { completed + current }
+    public var isOriginalTake: Bool { currentPath == original && (result?.path ?? original) == original }
+    public var isTrimming: Bool { if case .trim = join { return true } else { return false } }
+
+    public mutating func handle(_ event: Event) -> [Effect] {
+        switch (event, phase) {
+        case (.start, .idle):
+            return enter(.starting) + [.openCapture]
+        case (.ready, .starting):
+            return begin(original)
+        case (.prepared, _):
+            defer { if case .preparing = writer { writer = .running } }
+            guard case .endingOncePrepared = writer else { return [] }
+            writer = .ending
+            return [.end]
+        case let (.elapsed(seconds), .recording):
+            current = seconds.isFinite ? max(0, seconds) : 0
+            guard total >= Self.limit else { return [] }
+            reached = true
+            return pause()
+        case (.pause, .recording):
+            return pause()
+        case (.deviceLost, .recording):
+            hasDevice = false
+            let effects = pause()
+            return effects.isEmpty ? fail() : effects
+        case (.deviceLost, .idle), (.deviceLost, .starting):
+            return fail()
+        case (.deviceLost, .pausing):
+            hasDevice = false
+        case (.deviceLost, .paused) where hasDevice:
+            hasDevice = false
+            return [.closeCapture]
+        case let (.resume(path), .paused) where hasDevice && !reached:
+            let joined = result.map { [$0.path] } ?? []
+            (result, join) = (nil, .none)
+            return [.abandonJoin] + drop(joined.filter { !segments.map(\.path).contains($0) }) + begin(path)
+        case let (.trim(range, path), .paused):
+            guard let result, range.lowerBound >= 0, range.lowerBound < range.upperBound, range.upperBound <= result.seconds else { return [] }
+            return startJoin([result.path], range: range, path: path)
+        case let (.ended(seconds), _):
+            return ended(seconds)
+        case let (.joined(id, take), _):
+            return joined(id, take)
+        case (.stop, .idle), (.stop, .starting), (.stop, .recording), (.stop, .pausing), (.stop, .paused):
+            return stop()
+        case (.cancel, .finished):
+            result = nil
+        case (.cancel, _) where phase != .stopped && phase != .failed:
+            return discard()
+        case (.failure, _) where phase != .stopped && phase != .finished && phase != .failed:
+            return fail()
+        default:
+            break
+        }
+        return []
+    }
+
+    private mutating func enter(_ phase: Phase) -> [Effect] {
+        self.phase = phase
+        return [.publish(phase)]
+    }
+
+    private mutating func begin(_ path: String) -> [Effect] {
+        (writer, currentPath, current) = (.preparing, path, 0)
+        if !files.contains(path) { files.append(path) }
+        return enter(.recording) + [.begin(path)]
+    }
+
+    private mutating func end() -> [Effect] {
+        if case .preparing = writer {
+            writer = .endingOncePrepared
+            return []
+        }
+        writer = .ending
+        return [.end]
+    }
+
+    private mutating func pause() -> [Effect] {
+        if case .preparing = writer, segments.isEmpty { return [] }
+        phase = .pausing
+        return end()
+    }
+
+    private mutating func ended(_ seconds: Double) -> [Effect] {
+        guard case .ending = writer else { return [] }
+        (writer, current) = (.none, 0)
+        if seconds.isFinite, seconds > 0 { segments.append(Take(path: currentPath, seconds: seconds)) }
+        switch phase {
+        case .pausing: return compose()
+        case .stopping: return completed >= Self.shortest ? compose() : discard()
+        default: return []
+        }
+    }
+
+    private mutating func compose() -> [Effect] {
+        guard segments.count != 1 else { return settle(segments[0]) }
+        guard !segments.isEmpty else { return fail() }
+        return startJoin(segments.map(\.path), range: nil, path: original + ".joined\(joins).mp4")
+    }
+
+    private mutating func startJoin(_ paths: [String], range: Range<Double>?, path: String) -> [Effect] {
+        joins += 1
+        join = range == nil ? .segments(joins) : .trim(joins)
+        files.append(path)
+        return [.join(joins, paths, range: range, path: path)]
+    }
+
+    private mutating func joined(_ id: Int, _ take: Take?) -> [Effect] {
+        let valid = take.flatMap { $0.seconds.isFinite && $0.seconds > 0 ? $0 : nil }
+        switch join {
+        case .segments(id):
+            join = .none
+            return valid.map { settle($0) } ?? fail()
+        case .trim(id):
+            join = .none
+            guard let valid else { return [] }
+            let old = files.filter { $0 != valid.path && $0 != original }
+            (segments, reached) = ([valid], valid.seconds >= Self.limit)
+            return drop(old) + settle(valid)
+        default:
+            return []
+        }
+    }
+
+    private mutating func settle(_ take: Take) -> [Effect] {
+        result = take
+        return phase == .stopping ? enter(.finished) + [.closeCapture] : enter(.paused) + (hasDevice ? [] : [.closeCapture])
+    }
+
+    private mutating func stop() -> [Effect] {
+        let old = phase, stopping = enter(.stopping)
+        if case .trim = join { join = .none }
+        switch old {
+        case .recording where total >= Self.shortest:
+            return stopping + end()
+        case .pausing:
+            return stopping
+        case .paused where completed >= Self.shortest:
+            return stopping + [.abandonJoin] + (result.map { settle($0) } ?? fail())
+        default:
+            return stopping + discard()
+        }
+    }
+
+    private mutating func discard() -> [Effect] {
+        (writer, join, result) = (.none, .none, nil)
+        return enter(.stopped) + [.abandonJoin, .closeCapture]
+    }
+
+    private mutating func fail() -> [Effect] {
+        (writer, join, result) = (.none, .none, nil)
+        return enter(.failed) + [.abandonJoin, .closeCapture]
+    }
+
+    private mutating func drop(_ paths: [String]) -> [Effect] {
+        files.removeAll(where: paths.contains)
+        return paths.isEmpty ? [] : [.remove(paths)]
+    }
+}

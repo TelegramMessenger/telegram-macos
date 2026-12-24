@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -193,7 +193,7 @@ func walletCanSend(_ state: WalletSendState) -> Bool {
 }
 
 @available(macOS 10.15, *)
-func walletOpenRecipientChat(environment: WalletUIEnvironment, window: Window, peerId: PeerId) -> () -> Void {
+func walletOpenRecipientChat(environment: WalletUIEnvironment, window: PlatformWindow, peerId: PeerId) -> () -> Void {
     return {
         LoomModals.closeAll(in: window)
         environment.openChat(peerId)
@@ -223,12 +223,12 @@ public func showWalletSendMoney(context: any AccountContextProtocol, environment
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
     submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: Window, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
@@ -256,7 +256,7 @@ func submitWalletTransferDetached(context: any AccountContextProtocol, environme
 }
 
 @available(macOS 10.15, *)
-private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment: WalletUIEnvironment, _ window: Window,
+private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment: WalletUIEnvironment, _ window: PlatformWindow,
                                    _ submission: Signal<LoomTransferEvent, WalletContext.WalletError>,
                                    submitted: @escaping () -> Void = {}, released: @escaping () -> Void = {},
                                    confirmed: @escaping () -> Void = {}, failed: @escaping (WalletContext.WalletError) -> Void) {
@@ -371,7 +371,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         actionsDisposable.dispose()
     }
 
-    var window: Window {
+    var window: PlatformWindow {
         return walletUIWindow(context, screen ?? modal)
     }
 
@@ -414,7 +414,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         return { disposable.dispose() }
     }
 
-    private func presentChild(_ id: String, _ analyticsContext: AnalyticsContext, _ targetWindow: Window, state: [String: Value] = [:], native: [String: Any] = [:], source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) {
+    private func presentChild(_ id: String, _ analyticsContext: AnalyticsContext, _ targetWindow: PlatformWindow, state: [String: Value] = [:], native: [String: Any] = [:], source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) {
         let presentation = analyticsContext.beginPresentation()
         guard let controller = LoomScreens.modal(id, context: context, state: state, native: native, onResult: onResult) else {
             presentation.end()

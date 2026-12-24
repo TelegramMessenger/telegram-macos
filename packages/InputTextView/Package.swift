@@ -67,7 +67,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
     ]
 )

@@ -1,6 +1,9 @@
 import Foundation
 import XCTest
 @testable import InputView
+#if canImport(ChatInputText)
+@testable import ChatInputText
+#endif
 
 final class SpokenTextTests: XCTestCase {
     func testEmbeddedIconsAreNotSpoken() {

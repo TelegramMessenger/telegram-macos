@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 @testable import InputView
+@testable import ChatInputText
 
 final class InputRightToLeftSelectionTests: XCTestCase {
     func testMixedDirectionHitTestingStaysInsideTheText() {

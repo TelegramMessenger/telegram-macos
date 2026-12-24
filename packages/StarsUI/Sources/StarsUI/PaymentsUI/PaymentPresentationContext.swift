@@ -1,8 +1,8 @@
+import PlatformServices
 import AppAnalytics
 import InputDataUI
-import LoomAppKit
 
-func presentPaymentChild(_ controller: ModalPresentable, analyticsContext: AnalyticsContext, for window: Window) {
+func presentPaymentChild(_ controller: ModalPresentable, analyticsContext: AnalyticsContext, for window: PlatformWindow) {
     attachPaymentChild(controller, analyticsContext: analyticsContext)
     LoomScreens.present(controller, for: window)
 }

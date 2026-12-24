@@ -4,6 +4,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
+import LoomCore
 import LoomUI
 import ChatModeTypes
 import TelegramContext

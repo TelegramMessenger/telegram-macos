@@ -26,72 +26,57 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public let view: LoomView
-    public var popupPlacement: ChatHeaderPopupPlacement? {
-        didSet { headerDocument?.popupPlacement = popupPlacement }
-    }
     public private(set) var frame: NSRect
     public var barBounds: NSRect { frame.size.bounds }
 
-    private var visibleBarBounds: NSRect {
-        guard let viewport = popupPlacement?.viewport() else { return barBounds }
-        return barBounds.intersection(viewport.offsetBy(dx: -frame.minX, dy: -frame.minY))
+    private var visibleBar: NSRect {
+        frame.intersection(headerDocument.scene.viewport())
     }
 
     private var backingScaleFactor: CGFloat { view.backingScaleFactor }
 
-    private var needsLayout: Bool {
-        get { view.needsLayout }
-        set { view.needsLayout = newValue }
+    private var needsLayout = false {
+        didSet { if needsLayout { view.needsLayout = true } }
     }
 
     private func windowChanged() {
-        if headerDocument?.frame != documentFrame(for: frame.size) || lastBarLayoutScale != backingScaleFactor || lastBarLayoutLeftInset != leftSideInset {
+        if lastBarLayoutScale != backingScaleFactor || lastBarLayoutLeftInset != leftSideInset {
             needsLayout = true
         }
     }
 
-    public var hasInlinePinnedMessage = false
-    public var compactTitle = false
     public var updateHeaderLayout: ((ContainedViewLayoutTransition) -> Void)?
     private var appliedPlan: ChatHeaderInlineLayout?
     private var lastBarLayoutScale: CGFloat?
     private var lastBarLayoutLeftInset: CGFloat?
 
-    public func inlinePinnedMessageFrame(for width: CGFloat) -> NSRect? {
-        hasInlinePinnedMessage ? headerPlan(for: width)?.pinned : nil
-    }
-
-    public func inlineHeaderFrame(for width: CGFloat) -> NSRect? {
-        headerPlan(for: width)?.accessory
-    }
-
-    private func headerPlan(for width: CGFloat, height: CGFloat? = nil) -> ChatHeaderInlineLayout? {
+    public func barFacts(for width: CGFloat) -> LoomRecord {
         func number(_ value: CGFloat?) -> Value {
             value.map { .double(Double($0)) } ?? .null
         }
         let presentation = chatInteraction.presentation
-        return headerDocument?.plan([
-            "w": number(width), "h": number(height ?? frame.height), "inset": number(leftSideInset), "back": .bool(hasBackButton), "close": .bool(isCloseButton),
-            "call": .bool(!callHidden), "forum": .bool(showsForumSidebarButton), "panel": .bool(hasPluginSidePanel), "info": .bool(infoHandler != nil),
-            "search": .bool(!searchHidden), "actionCount": headerDocument?.clusterActions(customActionFacts(customActions))?["count"] ?? .int(0),
+        return [
+            "w": number(width), "inset": number(leftSideInset), "back": .bool(hasBackButton), "close": .bool(isCloseButton),
+            "call": .bool(!callHidden), "panel": .bool(hasPluginSidePanel), "info": .bool(infoHandler != nil),
+            "search": .bool(!searchHidden), "customActions": customActionFacts(customActions),
             "preview": .bool(chatInteraction.mode == .preview), "pinnedMode": .bool(chatInteraction.mode == .pinned),
             "botForum": .bool((presentation.mainPeer as? TelegramUser)?.botInfo?.flags.contains(.hasForum) == true),
             "thread": .bool(presentation.chatLocation.threadId != nil),
-            "plugin": number(pluginHeader?.frame.width), "pin": .bool(hasInlinePinnedMessage),
-            "topic": .bool(avatarHidden), "compact": .bool(compactTitle), "inline": .bool(displaysInlineHeader), "titled": .bool(measuredTitle != nil),
+            "plugin": number(pluginHeader?.view.frame.width),
+            "topic": .bool(avatarHidden), "titled": .bool(measuredTitle != nil),
             "companions": .int(loomCompanions.count),
             "titleText": .string(measuredTitle ?? ""), "statusText": .string(measuredStatus),
-            "leftW": number(titleLoom?.leftStatusSize?.width), "rightW": number(titleLoom?.rightStatusSize?.width),
+            "leftW": number(titleLoom.leftStatusSize?.width), "rightW": number(titleLoom.rightStatusSize?.width),
             "lockW": number(titleLockImage?.backingSize.width), "typing": typing, "scheduled": .bool(chatInteraction.mode == .scheduled),
             "badgeCount": .int(badgeCount),
             "badgeColor": .string((currentChatTheme ?? theme).colors.redUI.loomSRGBHex),
-        ])
+            "look": headerDocument.look(currentChatTheme ?? theme),
+        ]
     }
 
-    private var titleLoom: ChatHeaderTitleLoomView?
-    private var pluginHeader: LoomHost?
+    private var pluginHeader: LoomViewSlot?
     private var pluginHeaderKnowsPeer = false
-    var loomTitleView: ChatHeaderTitleLoomView? { titleLoom }
+    let titleLoom: ChatHeaderTitleLoomView
     private var measuredTitle: String?
     private var measuredStatus = ""
     private var loomState = ChatHeaderTitleParts.empty
@@ -104,29 +89,21 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private let chatInteraction: ChatInteraction
 
-    private var clusterPart: ChatHeaderClusterLoomView?
+    private let clusterPart: ChatHeaderClusterLoomView
 
-    let headerDocument: ChatHeaderDocumentView?
+    let headerDocument: ChatHeaderDocumentView
     private var badgeCount = 0
 
-    public var hasGlassStack: Bool {
-        headerDocument != nil
-    }
-
     private var menuAnchor: PlatformHost {
-        if let headerDocument {
-            return headerDocument.anchor(for: "cluster|menu", slot: "menu") ?? headerDocument.view
-        }
-        return view
+        headerDocument.anchor(for: "cluster|menu", slot: "menu") ?? view
     }
 
     private var hasPluginSidePanel = false
 
     private func syncCluster() {
-        guard let clusterPart else { return }
         let peer = peerView.flatMap { peerViewMainPeer($0) }
         let actions = customActions
-        let plan = headerDocument?.clusterActions(customActionFacts(actions))
+        let plan = headerDocument.clusterActions(customActionFacts(actions))
         func action(_ button: String) -> ChatCustomHeaderAction? {
             guard let index = plan?[button]?.asInt, actions.indices.contains(index) else { return nil }
             return actions[index]
@@ -141,6 +118,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
                 "call": clusterPart.asset("call", icon ?? theme.icons[.chat_header_call], primary?.accessibilityLabel),
                 "voice": clusterPart.asset("voice", theme.icons[.chat_header_voice_call], primary?.accessibilityLabel),
                 "forum": clusterPart.asset("forum", forumImage),
+                "forumOpen": clusterPart.asset("forumOpen", forumOpenImage),
                 "panel": clusterPart.asset("panel", panelImage),
                 "puzzle": clusterPart.asset("puzzle", puzzleImage),
                 "search": clusterPart.asset("search", secondary?.icon() ?? icons[.chat_header_search], secondary?.accessibilityLabel),
@@ -148,7 +126,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
                 "done": clusterPart.asset("done", icons[.chat_header_done]),
             ]),
             "orange": .string(PlatformColor(.systemOrange).loomSRGBHex),
-            "open": .bool(isForumSidebarOpen), "infoVisible": .bool(infoVisible),
+            "infoVisible": .bool(infoVisible),
             "chats": .bool(showsChats), "saved": .bool(chatInteraction.peerId == chatInteraction.interactionContext.peerId),
             "customCall": .bool(icon != nil),
             "group": .bool(peer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
@@ -158,19 +136,19 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func performClusterAction(_ action: LoomChatHeaderAction) {
         let actions = customActions
-        guard let route = headerDocument?.clusterRequest("activate", [
+        guard let route = headerDocument.clusterRequest("activate", [
             "action": .string(action.rawValue), "customActions": customActionFacts(actions),
         ]) else { return }
         switch route["effect"]?.asString {
         case "custom":
             guard let index = route["index"]?.asInt, actions.indices.contains(index),
                   let anchor = route["anchor"]?.asString else { return }
-            actions[index].handler(headerDocument?.anchor(for: anchor) ?? view, view.superview ?? view)
+            actions[index].handler(headerDocument.anchor(for: anchor) ?? view, view.superview ?? view)
             if route["refresh"]?.isTruthy == true { syncCluster() }
         case "call":
             callHandler?()
         case "toggleForum":
-            forumSidebarHandler?()
+            _ = view.handle("sidebar", [.null])
         case "search":
             searchHandler?()
         case "done":
@@ -179,31 +157,22 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             showClusterMenu()
         case "infoPanel": infoHandler?()
         case "sidePanel":
-            if let headerDocument { ChatPluginHooks.toggleSidePanel?(chatInteraction.interactionContext, chatInteraction.peerId, headerDocument.screen, "cluster|panel") }
+            ChatPluginHooks.toggleSidePanel?(chatInteraction.interactionContext, chatInteraction.peerId, view, "cluster|panel")
         default:
             break
-        }
-    }
-
-    public var extendedContentHeight: CGFloat = 0 {
-        didSet {
-            if oldValue != extendedContentHeight {
-                needsLayout = true
-            }
         }
     }
 
     private var avatarHidden = false
     private var typing: Value = .null
 
-    private var titleLockImage: CGImage?
+    private var titleLockImage: LoomPixelImage?
 
-    private var liveBadge: CGImage?
+    private var liveBadge: LoomPixelImage?
 
     private var presenceManager: PeerPresenceStatusManager?
 
     private var searchHidden: Bool = false
-    public var displaysInlineHeader: Bool = false
     public var callHidden: Bool = true
 
     private var customActions: [ChatCustomHeaderAction] {
@@ -216,7 +185,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "flags": .list(actions.map { .bool($0.showsInPlainLayout) }),
         ])
     }
-    private var showActivities: Bool { appliedPlan?.activityVisible == true }
 
     public var hasStories: Bool {
         if let storyState = story, !storyState.items.isEmpty {
@@ -227,7 +195,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     public func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         if chatInteraction.presentation.mainPeer?.largeProfileImage?.resource.id.stringRepresentation == stableId.base as? String {
-            return titleLoom?.avatarImageInteractionView.map(InteractionContentAnchor.init(host:))
+            return titleLoom.avatarImageInteractionView.map(InteractionContentAnchor.init(host:))
         }
         return nil
     }
@@ -270,11 +238,12 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
     }
 
-    private var backLoomView: ChatHeaderBackLoomView?
+    private let backLoomView: ChatHeaderBackLoomView
 
-    private var forumImage: CGImage?
-    private var panelImage: CGImage?
-    private var puzzleImage: CGImage?
+    private var forumImage: LoomPixelImage?
+    private var forumOpenImage: LoomPixelImage?
+    private var panelImage: LoomPixelImage?
+    private var puzzleImage: LoomPixelImage?
     private var showsChats = false
 
     public var backHandler: (() -> Void)?
@@ -282,20 +251,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     public var avatarAccessibilityActionName: (() -> String?)?
     public var titleHandler: (() -> Void)?
     public var searchHandler: (() -> Void)?
-    public var isForumSidebarOpen = false {
-        didSet { if oldValue != isForumSidebarOpen { updateForumSidebarButtonImage() } }
-    }
     public var infoHandler: (() -> Void)? { didSet { if (oldValue == nil) != (infoHandler == nil) { needsLayout = true } } }
     public var infoVisible = false { didSet { if oldValue != infoVisible { syncCluster() } } }
-    public var forumSidebarHandler: (() -> Void)?
-    public var showsForumSidebarButton = false {
-        didSet { if oldValue != showsForumSidebarButton { needsLayout = true } }
-    }
+    public var showsForumSidebarButton: Bool { view.runtime.value(of: "sidebarMode")?.isTruthy == true }
     public var callHandler: (() -> Void)?
     public var doneHandler: (() -> Void)?
     public var menuContextMenu: (() -> LoomMenuHost?)?
 
-    private var unavailableDocumentMenuMode: MenuMode = .menu
     private var currentChatTheme: TelegramPresentationTheme?
 
     public enum MenuMode {
@@ -303,48 +265,27 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case done
     }
 
-    public init(frame frameRect: NSRect, chatInteraction: ChatInteraction, loomEnvironment: LoomUIEnvironment? = nil) {
+    public init(frame frameRect: NSRect, chatInteraction: ChatInteraction, scene: ChatHeaderScene) {
         self.chatInteraction = chatInteraction
         self.frame = frameRect
-        let document = ChatHeaderDocumentView(chatInteraction, environment: loomEnvironment, size: frameRect.size)
+        let document = ChatHeaderDocumentView(chatInteraction, scene: scene)
         self.headerDocument = document
-        if let document {
-            self.view = document.view
-        } else {
-            let view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), frame: frameRect)
-            view.passesThroughUnpainted = true
-            view.backgroundToken = "clear"
-            view.acceptsFocus = false
-            view.usesAppKitAccessibility = true
-            self.view = view
-        }
-        view.frame = frameRect
-        view.claimsUnhandledHit = { [weak self] point in
-            self.map { $0.view.claimsWindowDrag(at: point, within: $0.visibleBarBounds) } ?? false
-        }
-        view.onHostLayout = { [weak self] in
-            guard let self else { return }
-            self.updateLayout(frame: self.frame, transition: .immediate)
-        }
-
-        if let document {
-            document.onWindowChange = { [weak self] _ in self?.windowChanged() }
-            document.onBarAction = { [weak self] action in
-                switch action {
-                case .goBack:
-                    self?.backHandler?()
-                case .openAvatar:
-                    self?.avatarHandler?()
-                case .openTitle:
-                    self?.titleHandler?()
-                default:
-                    break
-                }
+        self.view = scene.view
+        titleLoom = ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, chatInteraction, document: document, key: "title")
+        clusterPart = ChatHeaderLoomPanels.make(ChatHeaderClusterLoomView.self, chatInteraction, document: document, key: "cluster")
+        backLoomView = ChatHeaderLoomPanels.make(ChatHeaderBackLoomView.self, chatInteraction, document: document, key: "back")
+        document.onWindowChange = { [weak self] _ in self?.windowChanged() }
+        document.onBarAction = { [weak self] action in
+            switch action {
+            case .goBack:
+                self?.backHandler?()
+            case .openAvatar:
+                self?.avatarHandler?()
+            case .openTitle:
+                self?.titleHandler?()
+            default:
+                break
             }
-        }
-
-        if let view = ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, chatInteraction, environment: loomEnvironment, document: document, key: "title") {
-            titleLoom = view
         }
 
         self.presenceManager = PeerPresenceStatusManager(update: { [weak self] in
@@ -352,13 +293,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             self.updateStatusText(presentation: self.chatInteraction.presentation)
         })
 
-        if let view = ChatHeaderLoomPanels.make(ChatHeaderClusterLoomView.self, chatInteraction, environment: loomEnvironment, document: document, key: "cluster") {
-            view.onAction = { [weak self] action in self?.performClusterAction(action) }
-            clusterPart = view
-        }
-        if let view = ChatHeaderLoomPanels.make(ChatHeaderBackLoomView.self, chatInteraction, environment: loomEnvironment, size: NSMakeSize(40, 40), document: document, key: "back") {
-            backLoomView = view
-        }
+        clusterPart.onAction = { [weak self] action in self?.performClusterAction(action) }
         updateLocalizationAndTheme(theme: theme)
         refreshPluginHeader()
     }
@@ -373,38 +308,25 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
         let peer = chatInteraction.peer ?? peerView.flatMap { peerViewMainPeer($0) }
         pluginHeaderKnowsPeer = peer != nil
-        let next = chatInteraction.mode == .history ? ChatPluginHooks.header?(chatInteraction.interactionContext, chatInteraction.peerId, peer)?.view : nil
+        let next = chatInteraction.mode == .history ? ChatPluginHooks.header?(chatInteraction.interactionContext, chatInteraction.peerId, peer) : nil
         guard pluginHeader != nil || next != nil else { return }
-        pluginHeader?.removeFromSuperview()
         pluginHeader = next
-        if let next {
-            view.addSubview(next, positioned: .above, relativeTo: nil)
-        }
+        headerDocument.scene.plugin(next)
         needsLayout = true
     }
 
     public func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
-        if headerDocument == nil {
-            (pluginHeader as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-        }
         self.currentChatTheme = theme
 
-        if let backLoomView {
-            backLoomView.push(.record(["icons": .record([
-                "back": backLoomView.asset("back", theme.icons[.chat_header_back]),
-                "close": backLoomView.asset("close", theme.icons[.chat_header_close]),
-            ])]))
-        }
+        backLoomView.push(.record(["icons": .record([
+            "back": backLoomView.asset("back", theme.icons[.chat_header_back]),
+            "close": backLoomView.asset("close", theme.icons[.chat_header_close]),
+        ])]))
         updatePanelButtonImage()
         updateForumSidebarButtonImage()
-        if headerDocument != nil {
-            titleLoom?.updateLocalizationAndTheme(theme: theme)
-            backLoomView?.updateLocalizationAndTheme(theme: theme)
-            clusterPart?.updateLocalizationAndTheme(theme: theme)
-        }
-
-        headerDocument?.applyPresentation(theme)
-
+        titleLoom.updateLocalizationAndTheme(theme: theme)
+        backLoomView.updateLocalizationAndTheme(theme: theme)
+        clusterPart.updateLocalizationAndTheme(theme: theme)
         updateStatusText(presentation: chatInteraction.presentation)
         needsLayout = true
     }
@@ -419,8 +341,11 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func updateForumSidebarButtonImage() {
-        let image = TelegramVectorIcons.named(isForumSidebarOpen ? "Icon_MonoforumToggleFilled" : "Icon_MonoforumToggle") ?? TelegramThemeHooks.shared.image(.iconMonoforumToggle)
-        forumImage = image.precomposed((currentChatTheme ?? theme).colors.text, flipHorizontal: true)
+        func image(_ name: String) -> LoomPixelImage? {
+            (TelegramVectorIcons.named(name) ?? TelegramThemeHooks.shared.image(.iconMonoforumToggle)).precomposed((currentChatTheme ?? theme).colors.text, flipHorizontal: true)
+        }
+        forumImage = image("Icon_MonoforumToggle")
+        forumOpenImage = image("Icon_MonoforumToggleFilled")
         syncCluster()
     }
 
@@ -461,23 +386,10 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     public func setMenuMode(_ mode: MenuMode) {
         let duration = ChatHeaderPanelsHooks.shared.fieldMotionDuration
-        let resolvedDuration: Double
-        if let headerDocument {
-            guard let changed = headerDocument.clusterRequest("mode", [
-                "done": .bool(mode == .done), "duration": .double(duration),
-            ])?["duration"]?.asFiniteDouble else { return }
-            resolvedDuration = changed
-        } else {
-            guard unavailableDocumentMenuMode != mode else { return }
-            unavailableDocumentMenuMode = mode
-            resolvedDuration = duration
-        }
-        let transition = ContainedViewLayoutTransition.animated(duration: resolvedDuration, curve: .easeOut)
-        if let updateHeaderLayout {
-            updateHeaderLayout(transition)
-        } else {
-            updateLayout(frame: frame, transition: transition)
-        }
+        guard let resolvedDuration = headerDocument.clusterRequest("mode", [
+            "done": .bool(mode == .done), "duration": .double(duration),
+        ])?["duration"]?.asFiniteDouble else { return }
+        updateHeaderLayout?(.animated(duration: resolvedDuration, curve: .easeOut))
     }
 
     private func showClusterMenu() {
@@ -485,7 +397,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         guard let menu = menuContextMenu?() else { return }
         if let event, event.type == .leftMouseUp || event.type == .leftMouseDown {
             LoomMenuHost.present(menu, event: event, for: menuAnchor)
-        } else if let window = view.window, let anchor = headerDocument?.anchor(for: "cluster|menu") {
+        } else if let window = view.window, let anchor = headerDocument.anchor(for: "cluster|menu") {
             let point = anchor.convert(NSMakePoint(anchor.bounds.midX, anchor.bounds.midY), to: nil)
             if let event = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) {
                 LoomMenuHost.present(menu, event: event, for: menuAnchor)
@@ -507,7 +419,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         } else {
             peers = []
         }
-        (titleLoom?.images as? ChatHeaderTitlePartsImages)?.companions.update(peers)
+        (titleLoom.images as? ChatHeaderTitlePartsImages)?.companions.update(peers)
         let ids = peers.map(\.id)
         if ids != loomCompanions {
             loomCompanions = ids
@@ -517,8 +429,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updatePeerExtras(presentation: ChatPresentationInterfaceState, animated: Bool) {
         guard let peerView else {
-            titleLoom?.updateStatus(nil, animated: false)
-            titleLoom?.updateTopicIcon(nil, animated: animated)
+            titleLoom.updateStatus(nil, animated: false)
+            titleLoom.updateTopicIcon(nil, animated: animated)
             avatarHidden = false
             titleLockImage = nil
             return
@@ -528,8 +440,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
         titleLockImage = peerView.peers[peerView.peerId] is TelegramSecretChat ? theme.icons[.chat_header_secret_lock] : nil
         let mainPeer = peerViewMainPeer(peerView)
-        let peerPlan = headerDocument?.request("headerPeer", [
-            "peer": .bool(mainPeer != nil), "custom": headerDocument?.clusterActions(customActionFacts(customActions))?["hasCustom"] ?? .bool(false),
+        let peerPlan = headerDocument.request("headerPeer", [
+            "peer": .bool(mainPeer != nil), "custom": headerDocument.clusterActions(customActionFacts(customActions))?["hasCustom"] ?? .bool(false),
             "history": .bool(chatInteraction.mode == .history), "report": .bool(presentation.reportMode != nil),
             "saved": .bool(chatInteraction.mode.isSavedMessagesThread), "own": .bool(context.peerId == chatInteraction.peerId),
             "group": .bool(mainPeer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
@@ -538,10 +450,10 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "canCall": .bool(mainPeer?.canCall == true), "monoforum": .bool(chatInteraction.isMonoforum),
         ])
         callHidden = peerPlan?["call"]?.isTruthy != true
-        titleLoom?.updateStatus(peerPlan?["status"]?.isTruthy == true ? peerViewMonoforumMainPeer(peerView) ?? mainPeer : nil, animated: animated)
+        titleLoom.updateStatus(peerPlan?["status"]?.isTruthy == true ? peerViewMonoforumMainPeer(peerView) ?? mainPeer : nil, animated: animated)
 
         let topic = isTopicMode(presentation) ? presentation.threadInfo?.info : nil
-        titleLoom?.updateTopicIcon(topic?.icon, animated: animated)
+        titleLoom.updateTopicIcon(topic?.icon, animated: animated)
         avatarHidden = topic != nil
     }
 
@@ -603,7 +515,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "now": .int(Int(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)),
             "timeDifference": .int(Int(chatInteraction.interactionContext.timeDifference)),
         ]
-        let plan = headerDocument?.request("headerTitle", facts)
+        let plan = headerDocument.request("headerTitle", facts)
         return TitleStatus(title: plan?["title"]?.asString ?? "", status: plan?["status"]?.asString ?? "", statusInk: plan?["ink"]?.asString ?? "secondary", presence: custom == nil ? presence : nil)
     }
 
@@ -647,26 +559,17 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updateStatusText(presentation: ChatPresentationInterfaceState, connectionChanged: Bool = false) {
         guard let result = computeTitleStatus(presentation: presentation) else {
-            if titleLoom != nil {
-                measuredTitle = nil
-                measuredStatus = ""
-                loomState["title"] = .string("")
-                loomState["status"] = .string("")
-            }
-            needsLayout = true
-            return
-        }
-        guard let titleLoom else {
+            measuredTitle = nil
+            measuredStatus = ""
+            loomState["title"] = .string("")
+            loomState["status"] = .string("")
             needsLayout = true
             return
         }
         let previousTitle = measuredTitle
-        let canUpdateStatusInPlace = connectionChanged && headerDocument != nil && !needsLayout && !compactTitle && !showActivities
-            && presentation.chatMode.customChatContents == nil && appliedPlan != nil
+        let canUpdateStatusInPlace = connectionChanged && !needsLayout && presentation.chatMode.customChatContents == nil
         updateLoomStatusText(result, presentation: presentation)
-        if let headerDocument, canUpdateStatusInPlace, !needsLayout, previousTitle == measuredTitle,
-           let plan = headerPlan(for: frame.width), plan.hasSameFrames(as: appliedPlan) {
-            loomState["activityVisible"] = .bool(showActivities)
+        if canUpdateStatusInPlace, !needsLayout, previousTitle == measuredTitle, headerDocument.request("barFits", barFacts(for: frame.width))?["fits"]?.isTruthy == true {
             titleLoom.update(loomState)
             headerDocument.updatePillStatus(pillStatus)
         } else {
@@ -680,7 +583,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         loomState["title"] = .string(title)
         loomState["status"] = .string(result.status)
         let working = presentation.chatMode.customChatContents?.isWorking == true
-        headerDocument?.setStatusDots(working)
+        headerDocument.setStatusDots(working)
         loomState["shimmer"] = .bool(working)
         loomState["statusColor"] = .string(result.statusInk)
         measuredStatus = result.status.isEmpty ? "" : result.status + (working ? "..." : "")
@@ -698,58 +601,32 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         return presentation.isTopicMode || (chatInteraction.mode == .preview && presentation.chatLocation.threadId != nil && !presentation.isMonoforum && !isSavedChatPreview(presentation))
     }
 
-    private func invalidateHostLayout() {
-        (view.nextResponder as? LoomHost ?? view.superview)?.appKitView?.needsLayout = true
-    }
-
     public func batchHeaderDocument(_ body: () -> Void) {
-        if let headerDocument {
-            headerDocument.batch(body)
-        } else {
-            body()
-        }
+        headerDocument.batch(body)
     }
 
-    public func updateLayout(frame: NSRect, transition: ContainedViewLayoutTransition) {
+    public func claims(_ point: NSPoint) -> Bool {
+        headerDocument.claims(point) || view.claimsWindowDrag(at: point, within: visibleBar)
+    }
+
+    public func updateLayout(frame: NSRect, plan: LoomRecord) {
         self.frame = frame
-        guard headerDocument != nil else {
-            if popupPlacement != nil { view.hitTestRegions = [visibleBarBounds] }
-            transition.updateFrame(view: view, frame: frame)
-            return
-        }
+        needsLayout = false
         batchHeaderDocument {
-            applyLayout(size: frame.size, transition: transition)
+            applyLayout(plan)
         }
     }
 
-    private func documentFrame(for size: NSSize) -> NSRect {
-        NSRect(origin: frame.origin, size: NSSize(width: size.width, height: size.height + extendedContentHeight))
-    }
-
-    private func applyLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    private func applyLayout(_ record: LoomRecord) {
         lastBarLayoutScale = backingScaleFactor
         lastBarLayoutLeftInset = leftSideInset
-        guard let headerDocument, let plan = headerPlan(for: size.width, height: size.height) else { return }
-        if !plan.hasSameFrames(as: appliedPlan) {
-            invalidateHostLayout()
-        }
+        guard let plan = ChatHeaderInlineLayout(record) else { return }
         appliedPlan = plan
-        if let pluginHeader {
-            pluginHeader.isHidden = plan.plugin == nil
-            if let frame = plan.plugin, let pluginHeader = pluginHeader.appKitView {
-                transition.updateFrame(view: pluginHeader, frame: frame)
-            }
-        }
-        let targetFrame = documentFrame(for: size)
-        if headerDocument.frame != targetFrame {
-            headerDocument.updateFrame(targetFrame, transition: transition)
-        }
-        headerDocument.update(bar: plan.bar, height: targetFrame.height, pill: [
+        headerDocument.placed(pill: [
             "label": .string(measuredTitle ?? ""), "value": .string(pillStatus),
             "action": .string(avatarHandler != nil ? (avatarAccessibilityActionName?() ?? "") : ""),
-        ], presentation: currentChatTheme ?? theme, transition: transition)
+        ])
 
-        guard let titleLoom else { return }
         let left = titleLoom.leftStatusSize ?? .zero, right = titleLoom.rightStatusSize ?? .zero
         let lock = titleLockImage?.backingSize ?? .zero
         let parts = titleLoom.images as? ChatHeaderTitlePartsImages

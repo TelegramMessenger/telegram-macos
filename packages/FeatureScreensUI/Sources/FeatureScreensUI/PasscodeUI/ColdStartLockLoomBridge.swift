@@ -1,7 +1,6 @@
 import Dispatch
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -43,7 +42,7 @@ extension PasscodeLockSession {
     }
 
     public func attach(_ screen: LoomScreenController) {
-        windowProvider = { [weak screen] in screen?.loomView?.window as? Window }
+        self.screen = screen
         closeImpl = { [weak screen] in screen?.finish(.null) }
         screen.onEvent = { [weak screen, self] name, args in
             guard let view = screen?.loomView else { return }

@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramUtils
 import AppAnalytics
 import LoomCore
-import LoomTelegram
+import LoomTelegram; import PlatformServices
 
 private func settingsPeerColorsLabelColors(peer: Peer?, context: any AccountContextProtocol, isDark: Bool) -> [PeerNameColors.Colors] {
     var colors:[PeerNameColors.Colors] = []

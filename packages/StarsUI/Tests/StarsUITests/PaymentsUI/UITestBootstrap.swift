@@ -20,7 +20,7 @@ enum UITestBootstrap {
             _ = image.setName(name)
             retained.append(image)
         }
-        LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { text, _ in text }))
+        LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { text, _ in text }))
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { LoomImage(TestImages.theme($0)) },
             icons: { generateIcons(from: $0, bubbled: $1) },

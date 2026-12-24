@@ -1,13 +1,109 @@
 import Dispatch
 import Foundation
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import XCTest
 
 final class WindowsFilePanelsTests: XCTestCase {
     private let driver = FakeDriver()
     private var results: [String] = []
     private lazy var panels = WindowsFilePanels(driver: driver, deliver: { $0() })
+
+    func testPhotoSelectionUsesSharedMediaRequest() throws {
+        let window = FakeWindow(windowHandle: 42)
+        var counts: [Int] = []
+        let panel = try XCTUnwrap(panels.choosePhotos(limit: 1, in: window) { counts.append($0.count) })
+        XCTAssertEqual(driver.requests.last?.mode, .open)
+        XCTAssertEqual(driver.requests.last?.ownerWindowHandle, 42)
+        XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), false)
+        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.heic;*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi")])
+        panel.cancel()
+        driver.respond(.chosen(["C:\\late.jpg"]))
+        XCTAssertEqual(counts, [0])
+        XCTAssertEqual(driver.cancelledSessions, 1)
+    }
+
+    func testPhotoSelectionCopiesOrderedMediaUpToLimit() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi"].map { folder.appendingPathComponent($0) }
+        let image = sources[0]
+        var expected: [Data?] = []
+        for (index, source) in sources.enumerated() {
+            let data = Data([UInt8(index + 1)])
+            try data.write(to: source)
+            expected.append(data)
+        }
+        #if !os(Windows)
+        for target in [image, folder, folder.appendingPathComponent("missing")] {
+            let link = folder.appendingPathComponent("link\(sources.count).jpg")
+            try files.createSymbolicLink(at: link, withDestinationURL: target)
+            sources.append(link)
+            expected.append(target == image ? Data([1]) : nil)
+        }
+        #endif
+        let selection = [folder.appendingPathComponent("skip.txt")] + sources + [image]
+        #if os(Windows)
+        let paths = try selection.map { try XCTUnwrap(WindowsFilePath.windowsPath(from: $0)) }
+        #else
+        let paths = selection.map { "\\" + $0.path.replacingOccurrences(of: "/", with: "\\") }
+        #endif
+        let window = FakeWindow(windowHandle: 42)
+        var photos: [PlatformPhoto] = []
+        _ = panels.choosePhotos(limit: sources.count, in: window) { photos = $0 }
+        XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), true)
+        driver.respond(.chosen(paths))
+        XCTAssertEqual(photos.count, sources.count)
+        for (index, (photo, data)) in zip(photos, expected).enumerated() {
+            let source = sources[index]
+            let copied = expectation(description: source.lastPathComponent)
+            _ = photo.copy(into: folder) { url in
+                defer { copied.fulfill() }
+                guard let data else { return XCTAssertNil(url) }
+                guard let url else { return XCTFail("Missing copy") }
+                XCTAssertFalse(sources.contains(url))
+                XCTAssertEqual(url.pathExtension, source.pathExtension)
+                let attributes = try? files.attributesOfItem(atPath: url.path)
+                XCTAssertEqual(attributes?[.type] as? FileAttributeType, .typeRegular)
+                XCTAssertEqual(try? Data(contentsOf: url), data)
+            }
+            wait(for: [copied], timeout: 5)
+            if let data { XCTAssertEqual(try Data(contentsOf: source), data) }
+        }
+    }
+
+    func testFileTypeNormalizationAndRegistryKeys() {
+        let lookup = WindowsFileTypeLookup.self
+        XCTAssertEqual(lookup.mimeType(forExtension: " .JPG\n") { name, path in
+            XCTAssertEqual(name, "Content Type")
+            XCTAssertEqual(path, ".jpg")
+            return " IMAGE/JPEG\n"
+        }, "image/jpeg")
+        XCTAssertEqual(lookup.filenameExtension(forMIMEType: " IMAGE/JPEG\n") { name, path in
+            XCTAssertEqual(name, "Extension")
+            XCTAssertEqual(path, "MIME\\Database\\Content Type\\image/jpeg")
+            return " .JPG\n"
+        }, "jpg")
+        XCTAssertEqual(lookup.filenameExtension(forMIMEType: "video/mp4") { _, _ in ".MP4" }, "mp4")
+        for ext in ["", " ", ".", "...", "../jpg", "a\\b", "j\0pg", "a..b"] {
+            XCTAssertNil(lookup.mimeType(forExtension: ext) { _, _ in "image/jpeg" })
+            XCTAssertNil(lookup.filenameExtension(forMIMEType: "image/jpeg") { _, _ in ext })
+        }
+        for type in ["", " ", "image", "image/", "/jpeg", "a/b/c", "image/..", "image/j\\pg", "image/j\0pg", "a/ b"] {
+            XCTAssertNil(lookup.filenameExtension(forMIMEType: type) { _, _ in ".jpg" })
+            XCTAssertNil(lookup.mimeType(forExtension: "jpg") { _, _ in type })
+        }
+    }
+
+    #if os(Windows)
+    func testMIMEQueriesUseWindowsRegistry() {
+        let service: PlatformFilePanels = panels
+        XCTAssertEqual(service.mimeType(forExtension: ".JPG"), "image/jpeg")
+        XCTAssertEqual(service.filenameExtension(forMIMEType: "IMAGE/JPEG"), "jpg")
+    }
+    #endif
 
     func testOpenFolderAndSaveDialogs() {
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))
@@ -60,6 +156,18 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(results, ["cancelled"])
         XCTAssertEqual(driver.cancelledSessions, 1)
         XCTAssertEqual(window.observers, 0)
+    }
+
+    func testPanelsWithoutASheetBelongToTheOwner() {
+        let owner = FakeWindow(windowHandle: 7), sheet = FakeWindow(windowHandle: 42)
+        let panels = WindowsFilePanels(driver: driver, owner: owner, deliver: { $0() })
+        panels.open(PlatformOpenPanelRequest(), host: .floating) { [self] in results.append(describe($0) { _ in "open" }) }
+        panels.save(PlatformSavePanelRequest(), host: .modal) { [self] in results.append(describe($0) { _ in "save" }) }
+        panels.open(PlatformOpenPanelRequest(), host: .sheet(window: sheet)) { [self] in results.append(describe($0) { _ in "sheet" }) }
+        XCTAssertEqual(driver.requests.map(\.ownerWindowHandle), [7, 7, 42])
+        owner.close()
+        XCTAssertEqual(results, ["cancelled", "cancelled"])
+        XCTAssertEqual(sheet.observers, 1)
     }
 
     @discardableResult

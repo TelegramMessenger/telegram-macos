@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import LoomUI
 import TelegramUtils
-import InputView
+import ChatInputText
 
 public enum ReplyThreadMode : Equatable {
     case replies(origin: MessageId)
@@ -194,6 +194,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var actionChips: Signal<[ChatCustomActionChip], NoError> { get }
     func messageActionChips(_ message: Message) -> [ChatCustomActionChip]
     var inputCommands: Signal<[BotCommand], NoError>? { get }
+    var menuCommands: (bot: Peer, commands: [BotCommand])? { get }
 }
 
 public struct ChatCustomSetupPanel: ValueEquatable {
@@ -509,6 +510,8 @@ public extension ChatCustomContentsProtocol {
     var inputCommands: Signal<[BotCommand], NoError>? {
         return nil
     }
+
+    var menuCommands: (bot: Peer, commands: [BotCommand])? { nil }
 
     var replyRequest: Signal<MessageId?, NoError> {
         return .single(nil)

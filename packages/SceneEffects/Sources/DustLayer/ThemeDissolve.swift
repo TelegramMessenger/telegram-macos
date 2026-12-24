@@ -1,91 +1,83 @@
-import LoomAppKit
+import LoomCore
+import LoomUI
 import SceneSimulation
 import Foundation
 import PlatformServices
 
-enum ThemeDissolveRenderer {
-    static let shared = LoomSnapshotPipeline(bundle: sceneEffectsResourceBundle(), vertex: "themeDissolveVertex", fragment: "themeDissolveFragment")
-}
-
 final class ThemeDissolveRun {
     private static var active: [ObjectIdentifier: ThemeDissolveRun] = [:]
+    private static let documentID = "scene.theme.dissolve"
+    static let longestWait = 1.5
 
-    let view: LoomSnapshotSurface
-    private let snapshot: LoomTextureSource
-    private var draw: LoomSnapshotDraw?
-    private let plan: ThemeDissolvePlan
-    var mirrored: Bool { plan.mirrored }
+    let host: LoomLayerHost
+    private let images = SceneSnapshots()
+    private let snapshot: LoomPixelImage
     private let windowID: ObjectIdentifier
-    private let lock = NSLock()
-    private var link: PlatformDisplayClock?
-    private var pacing = DissolvePacing()
-    private var finished: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return pacing.finished
-    }
+    private var link: LoomFrameLink?
+    private var revealedAt: Double?
+    private var started = false
+    private var finished = false
     private var displayOptions: PlatformObservation?
     private var observers: [NSObjectProtocol] = []
 
-    init(window: MacSnapshotWindow, contentView: MacSnapshotHost, image: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) {
-        let scale = window.backingScaleFactor, size = contentView.frame.size
-        self.windowID = ObjectIdentifier(window)
-        self.snapshot = image
-        self.plan = ThemeDissolvePlan(style: style, size: size, intoDark: intoDark, bubbled: bubbled)
-        self.view = LoomSnapshotSurface(frame: contentView.bounds, image: image, scale: scale, drawableSize: CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded()))
+    init?(window: PlatformWindow, contentView: PlatformHost, image: LoomPixelImage, intoDark: Bool, bubbled: Bool?, radial: Bool) {
+        windowID = ObjectIdentifier(window)
+        snapshot = image
+        images["snapshot"] = image
+        let size = contentView.bounds.size
+        let state: [String: Value] = ["width": .double(Double(size.width)), "height": .double(Double(size.height)), "image": .string("snapshot"),
+                                      "mirrored": .bool(bubbled ?? !intoDark), "radial": .bool(radial)]
+        guard let host = SceneOverlay.host(Self.documentID, state: state, in: contentView, scale: window.backingScaleFactor, images: images) else { return nil }
+        self.host = host
+        host.onEmit = { [weak self] name, _ in
+            if name == "finished" { self?.finish() }
+        }
     }
 
-    static func cancel(in window: MacSnapshotWindow) -> Bool {
+    static func cancel(in window: PlatformWindow) -> Bool {
         guard let run = active[ObjectIdentifier(window)] else { return false }
         run.finish()
         return true
     }
 
-    fileprivate static func begin(in window: MacSnapshotWindow, snapshot: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> Bool {
+    fileprivate static func begin(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool?) -> Bool {
         assert(Thread.isMainThread)
-        guard let aligned = alignedSnapshot(snapshot, for: window), let run = make(in: window, snapshot: aligned, style: style, intoDark: intoDark, bubbled: bubbled) else { return false }
+        guard let aligned = alignedSnapshot(snapshot, for: window), let run = make(in: window, snapshot: aligned, intoDark: intoDark, bubbled: bubbled, radial: false) else { return false }
         return run.start(in: window)
     }
 
-    fileprivate static func make(in window: MacSnapshotWindow, snapshot: LoomTextureSource, style: ThemeDissolveStyle, intoDark: Bool, bubbled: Bool?) -> ThemeDissolveRun? {
-        guard ThemeDissolve.isAvailable, style.duration.isFinite, style.duration > 0, let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty else { return nil }
-        return ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
+    fileprivate static func make(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool?, radial: Bool) -> ThemeDissolveRun? {
+        guard ThemeDissolve.isAvailable, let contentView = window.contentHost, !contentView.bounds.isEmpty else { return nil }
+        return ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, intoDark: intoDark, bubbled: bubbled, radial: radial)
     }
 
-    static func alignedSnapshot(_ snapshot: LoomTextureSource, for window: MacSnapshotWindow) -> LoomTextureSource? {
-        guard let contentView = window.contentHost as? MacSnapshotHost, !contentView.bounds.isEmpty, !contentView.frame.isEmpty else { return nil }
+    static func alignedSnapshot(_ snapshot: LoomPixelImage, for window: PlatformWindow) -> LoomPixelImage? {
+        guard let contentView = window.contentHost, !contentView.bounds.isEmpty, !contentView.frame.isEmpty else { return nil }
         guard let crop = SnapshotCrop.resolve(pixels: CGSize(width: snapshot.width, height: snapshot.height),
             content: contentView.frame.size, windowHeight: window.frame.height, scale: window.backingScaleFactor) else { return nil }
         switch crop {
         case .unchanged: return snapshot
-        case let .region(rect): return snapshot.cropped(to: rect)
+        case let .region(rect): return snapshot.cropping(to: rect)
         }
     }
 
-    fileprivate func start(in window: MacSnapshotWindow) -> Bool {
+    fileprivate func start(in window: PlatformWindow) -> Bool {
         assert(Thread.isMainThread)
-        guard !Platform.current.accessibility.reduceMotion, let contentView = window.contentHost as? MacSnapshotHost,
+        guard !Platform.current.accessibility.reduceMotion, let contentView = window.contentHost,
               Self.alignedSnapshot(snapshot, for: window) != nil else { return false }
         _ = Self.cancel(in: window)
-        guard startLink(display: Platform.current.screens.screen(for: window.frame)?.displayID) else { return false }
         attach(to: contentView, in: window)
+        reveal()
         return true
     }
 
-    fileprivate func cover(_ window: MacSnapshotWindow) -> Bool {
-        guard let contentView = window.contentHost as? MacSnapshotHost else {
-            return false
-        }
-        view.attach(to: contentView, resize: true)
-        return true
+    fileprivate func cover(_ window: PlatformWindow) -> Bool {
+        guard let contentView = window.contentHost else { return false }
+        return Platform.current.compositor.attach(host.layer, to: contentView)
     }
 
-    fileprivate func fadeCover() {
-        view.fade(0.25) { [view] in view.surface.removeFromSuperlayer() }
-    }
-
-    func attach(to contentView: MacSnapshotHost, in window: MacSnapshotWindow) {
-        view.attach(to: contentView)
+    func attach(to contentView: PlatformHost, in window: PlatformWindow) {
+        if host.layer.superlayer == nil { _ = Platform.current.compositor.attach(host.layer, to: contentView) }
         Self.active[windowID] = self
         displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
             DispatchQueue.main.async { self?.displayOptionsChanged(reduceMotion: Platform.current.accessibility.reduceMotion) }
@@ -96,170 +88,102 @@ final class ThemeDissolveRun {
                 self?.finish()
             })
         }
-        DispatchQueue.main.async { [weak self] in
-            self?.signal(.mainFree)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + plan.duration) { [weak self] in
-            self?.finish()
-        }
+    }
+
+    func reveal() {
+        revealedAt = ProcessInfo.processInfo.systemUptime
+        link = LoomScreenFrames.shared.link(maxFps: 0) { [weak self] _ in self?.tick() }
+        tick()
+    }
+
+    fileprivate func fade() {
+        link = nil
+        guard host.handle("fade") else { return finish() }
+        host.updateNow()
     }
 
     func displayOptionsChanged(reduceMotion: Bool) {
         if reduceMotion { finish() }
     }
 
-    private func startLink(display: UInt32?) -> Bool {
-        guard let clock = Platform.current.displayClock(display: display, frame: { [weak self] in self?.tick(now: $0) }) else { return false }
-        lock.lock()
-        link = clock
-        lock.unlock()
-        guard clock.start() else {
-            stopLink()
-            return false
+    private func tick() {
+        guard !finished, !started, let revealedAt else { return }
+        if SceneOverlay.shown(host, "effect") {
+            started = true
+            link = nil
+            _ = host.handle("start", [.double(ProcessInfo.processInfo.systemUptime)])
+            host.updateNow()
+        } else if ProcessInfo.processInfo.systemUptime - revealedAt > Self.longestWait {
+            fade()
         }
-        return true
-    }
-
-    private func signal(_ event: DissolvePacing.Event) {
-        lock.lock()
-        let ready = pacing.signal(event, now: ProcessInfo.processInfo.systemUptime)
-        lock.unlock()
-        if ready {
-            if Thread.isMainThread { hideSnapshot() }
-            else { DispatchQueue.main.async { [weak self] in self?.hideSnapshot() } }
-        }
-    }
-
-    private func hideSnapshot() {
-        guard !finished else { return }
-        view.hideSnapshot()
-    }
-
-    private func tick(now: Double) {
-        lock.lock()
-        if link == nil || !pacing.canSubmit {
-            lock.unlock()
-            return
-        }
-        if draw == nil {
-            lock.unlock()
-            guard let prepared = ThemeDissolveRenderer.shared?.prepare(snapshot) else {
-                DispatchQueue.main.async { [weak self] in self?.fallBack() }
-                stopLink()
-                return
-            }
-            lock.lock()
-            guard !pacing.finished, link != nil else { lock.unlock(); return }
-            draw = prepared
-        }
-        guard let draw, let time = pacing.submit(now: now, duration: plan.duration) else {
-            lock.unlock()
-            stopLink()
-            return
-        }
-        let announce = !pacing.presented
-        lock.unlock()
-
-        let presented: (() -> Void)? = announce ? { [weak self] in self?.signal(.presented) } : nil
-        draw.submit(to: view, uniforms: plan.frame(at: time).values, instances: plan.instances, presented: presented) { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            self.pacing.complete()
-            self.lock.unlock()
-        }
-    }
-
-    private func stopLink() {
-        lock.lock()
-        let link = self.link
-        self.link = nil
-        lock.unlock()
-        link?.stop()
-    }
-
-    private func fallBack() {
-        guard !finished else { return }
-        view.hideRenderer()
-        view.fade(0.2) { [weak self] in self?.finish() }
     }
 
     private func finish() {
-        lock.lock()
-        let first = pacing.finish()
-        lock.unlock()
-        guard first else { return }
+        guard !finished else { return }
+        finished = true
+        link = nil
+        host.onEmit = nil
         displayOptions?.cancel()
         displayOptions = nil
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
         observers.removeAll()
-        view.surface.removeFromSuperlayer()
+        host.layer.removeFromSuperlayer()
         if ThemeDissolveRun.active[windowID] === self {
             ThemeDissolveRun.active[windowID] = nil
         }
-        stopLink()
     }
 }
 
 public enum ThemeDissolve {
-    public static var style = ThemeDissolveStyle()
-
-    public static var isAvailable: Bool {
-        #if arch(arm64)
-        return !Platform.current.accessibility.reduceMotion && LoomSnapshotPipeline.available
-        #else
-        return false
-        #endif
-    }
+    public static var isAvailable: Bool { SceneOverlay.isAvailable }
 
     @discardableResult
-    public static func cancel(in window: MacSnapshotWindow) -> Bool {
+    public static func cancel(in window: PlatformWindow) -> Bool {
         assert(Thread.isMainThread)
         return ThemeDissolveRun.cancel(in: window)
     }
 
     @discardableResult
-    public static func start(in window: MacSnapshotWindow, snapshot: LoomTextureSource, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
-        return ThemeDissolveRun.begin(in: window, snapshot: snapshot, style: style, intoDark: intoDark, bubbled: bubbled)
+    public static func start(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
+        return ThemeDissolveRun.begin(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled)
     }
 
-    public static func cover(in window: MacSnapshotWindow, snapshot: LoomTextureSource) -> ThemeDissolveCover? {
+    public static func cover(in window: PlatformWindow, snapshot: LoomPixelImage) -> ThemeDissolveCover? {
         assert(Thread.isMainThread)
         let image = ThemeDissolveRun.alignedSnapshot(snapshot, for: window) ?? snapshot
-        guard let run = ThemeDissolveRun.make(in: window, snapshot: image, style: .radialFromCenter, intoDark: true, bubbled: nil), run.cover(window) else { return nil }
+        guard let run = ThemeDissolveRun.make(in: window, snapshot: image, intoDark: true, bubbled: nil, radial: true), run.cover(window) else { return nil }
         return ThemeDissolveCover(window: window, run: run)
     }
 }
 
 public final class ThemeDissolveCover {
-    private weak var window: MacSnapshotWindow?
+    private weak var window: PlatformWindow?
     private let run: ThemeDissolveRun
     private var revealed = false
 
-    fileprivate init(window: MacSnapshotWindow, run: ThemeDissolveRun) {
+    fileprivate init(window: PlatformWindow, run: ThemeDissolveRun) {
         self.window = window
         self.run = run
     }
 
     deinit {
         if !revealed {
-            run.view.surface.removeFromSuperlayer()
+            run.host.layer.removeFromSuperlayer()
         }
     }
 
     public func reveal() {
         assert(Thread.isMainThread)
-        guard !revealed else {
-            return
-        }
+        guard !revealed else { return }
         revealed = true
-        guard let window, run.view.surface.superlayer != nil else {
-            run.view.surface.removeFromSuperlayer()
+        guard let window, run.host.layer.superlayer != nil else {
+            run.host.layer.removeFromSuperlayer()
             return
         }
         if !run.start(in: window) {
-            run.fadeCover()
+            run.fade()
         }
     }
 }

@@ -1,5 +1,6 @@
 import Colors
 import AppKit
+@testable import ChatInputText
 @testable import InputView
 import XCTest
 @testable import InputTextView

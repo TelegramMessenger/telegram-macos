@@ -46,7 +46,7 @@ extension ChatLoomVisualBubble {
         return (digit?.lineGeometry.first?.width ?? 0, LoomTextBaseline.first(font))
     }
 
-    public static let sensitiveIcon: CGImage = TelegramThemeHooks.shared.image(.iconMediaSensitiveContent).precomposed(.white)
+    public static let sensitiveIcon: LoomPixelImage = TelegramThemeHooks.shared.image(.iconMediaSensitiveContent).precomposed(.white)
 
     static func accessory(file: TelegramMediaFile, parent: Message, status: MediaResourceStatus, width: CGFloat,
                           controls: Bool, compact: Bool, player: MediaPlayerStatus? = nil, buffering: Bool = false) -> Accessory? {
@@ -62,7 +62,7 @@ extension ChatLoomVisualBubble {
         let transfer = ChatLoomDrawnAudioLive.transferFacts(status, message: parent)
         guard case let .record(m)? = accessoryLayout.value("measure", [facts, transfer, playback], slot: "layout"),
               let string = m["text"]?.asString, let width = m["limit"]?.asFiniteDouble else { return nil }
-        let image: CGImage?
+        let image: LoomPixelImage?
         switch m["control"]?.asString {
         case "cancel": image = theme.icons[.compactStreamingFetchingCancel]
         case "compact": image = theme.icons[.videoCompactFetching]

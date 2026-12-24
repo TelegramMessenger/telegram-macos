@@ -4,43 +4,26 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TgVoipWebrtc
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 
 public final class DesktopCapturerWindow {
     public var mode: VideoSourceMacMode { session.mode }
-    public private(set) weak var window: Window?
+    public private(set) weak var window: HandlerWindow?
     private let session: DesktopCaptureSession
     private var controller: LoomScreenController?
 
-    public var level: NSWindow.Level {
-        get { window?.level ?? .normal }
-        set { window?.level = newValue }
-    }
+    public func matchLevel(of window: PlatformWindow) { self.window?.matchLevel(of: window) }
 
     fileprivate init(session: DesktopCaptureSession) { self.session = session }
 
     fileprivate func present(_ controller: LoomScreenController) {
-        let size = NSSize(width: 700, height: 600)
-        let origin = Platform.current.screens.main.map {
-            NSPoint(x: $0.frame.minX + floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
-        } ?? .zero
-        let window = Window(contentRect: NSRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .closable, .titled], backing: .buffered, defer: true)
-        window.minSize = size
-        window.name = "DesktopCapturerWindow"
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .visible
-        window.animationBehavior = .alertPanel
-        window.isReleasedWhenClosed = false
-        window.isMovableByWindowBackground = true
-        window.isOpaque = true
-        window.level = .normal
-        window.toolbar = NSToolbar(identifier: "window")
-        window.toolbar?.showsBaselineSeparator = false
-        window.initSaver()
+        let window = pickerWindow(controller, name: "DesktopCapturerWindow", size: CGSize(width: 700, height: 600))
         window.closeInterceptor = { [self] in session.setVisible(false); return false }
         self.window = window
         self.controller = controller
-        window.contentView = controller.view
         window.makeKeyAndOrderFront(nil)
         session.followVisibility(of: window)
     }

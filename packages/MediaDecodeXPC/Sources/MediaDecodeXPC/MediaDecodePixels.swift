@@ -1,3 +1,4 @@
+#if canImport(CoreVideo)
 import Foundation
 import MediaDecodeTransport
 
@@ -24,3 +25,4 @@ public enum MediaDecodePixels {
         return pixels as Data
     }
 }
+#endif

@@ -15,7 +15,9 @@ public final class PeerInfoSpawnEmojiPattern {
         guard let document = LoomArtwork.document("peer.spawn.motion", bundle: .module) else { preconditionFailure("Missing profile motion document") }
         return document
     }()
+    #if canImport(QuartzCore)
     private static let motion = LoomKeyframePlayer(document: document)
+    #endif
     private static let layout = Atomic(value: LoomLayoutPlan(document: document))
     private var patternTarget: InlineStickerItemLayer?
 
@@ -40,7 +42,7 @@ public final class PeerInfoSpawnEmojiPattern {
         Self.layout.with { $0.evaluate("prepare", [.double(size.width), .double(size.height), .bool(darkensCover)]) }
     }
 
-    public func set(fileId: Int64, tint: CGColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
+    public func set(fileId: Int64, tint: LoomColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
         set(fileId: fileId, color: PlatformColor(tint), context: context, inlinePacksContext: inlinePacksContext, animated: animated)
     }
 
@@ -93,19 +95,28 @@ public final class PeerInfoSpawnEmojiPattern {
             }
             let layer = avatarPatternContentLayers[index]
             layer.frame = item.frame("frame")
+            #if canImport(QuartzCore)
             layer.setValue(patternColor.cgColor, forKey: "contentsMultiplyColor")
+            #else
+            layer.contentsTint = patternColor.cgColor
+            #endif
             layer.compositingFilter = plan["blend"]?.asString
             transition.updateAlpha(layer: layer, alpha: item.dimension("alpha"))
         }
     }
 
     public func animateIn(delay: Double = 0) {
+        #if canImport(QuartzCore)
         let offsets: [Value] = avatarPatternContentLayers.map { [.double(-$0.position.x), .double(-$0.position.y)] }
         let items = avatarPatternContentLayers.enumerated().map { LoomKeyframePlayer.Target.play("spawn.item.\($0.offset)", on: $0.element) }
         Self.motion.play("spawnIn", [.list(offsets), .double(delay), .double(ContainerLayout.metric("patternSpawn"))], items + [.play("spawn.container", on: patternLayer)])
+        #else
+        patternLayer.opacity = 0
+        ContainedViewLayoutTransition.animated(duration: delay + ContainerLayout.metric("patternSpawn"), curve: .easeOut).updateAlpha(layer: patternLayer, alpha: 1)
+        #endif
     }
 
-    private func updatePatternLayerImages(_ image: CGImage) {
+    private func updatePatternLayerImages(_ image: LoomPixelImage) {
         for layer in avatarPatternContentLayers {
             layer.contents = image
         }

@@ -111,7 +111,7 @@ component RequestRow(request) {
             Label(text: peerTitle(request), role: .headline).lineLimit(1).fillWidth().id("name-" + request.id)
             Label(text: app.listDate(request.date), role: .secondary).lineLimit(1).padding(top: 4).fillWidth().id("date-" + request.id)
         }.padding(leading: 74, top: 9, trailing: 16).fillWidth()
-        Avatar(image: request.avatar, size: 42).margin(leading: 16, top: 7).id("avatar-" + request.id).onTap { emit("open", request.id) }
+        Avatar(image: request.avatar, size: 42).margin(leading: 16, top: 7).id("avatar-" + request.id).onTap { emit("open", request.id) }.focusable(false)
         HStack(spacing: 9) {
             let approveLabel = approveTitle()
             let dismissLabel = l10n("RequestJoin.List.Approve.Dismiss")

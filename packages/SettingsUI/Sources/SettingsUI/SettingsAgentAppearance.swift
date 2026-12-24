@@ -425,7 +425,7 @@ extension SettingsAgentAppearance {
         }
         let accountManager = context.sharedContext.accountManager
         let prefix = context.meUrlPrefix
-        let path = NSTemporaryDirectory() + "\(arc4random()).palette"
+        let path = NSTemporaryDirectory() + "\(UInt32.random(in: .min ... .max)).palette"
         guard (try? palette.toString.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)) != nil else {
             return .single((nil, "The theme file couldn't be written. Try again.")) //TODOLANG
         }

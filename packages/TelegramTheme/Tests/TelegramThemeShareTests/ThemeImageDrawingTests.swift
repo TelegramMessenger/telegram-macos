@@ -4,7 +4,7 @@ import ColorPalette
 import ThemeSettings
 import TelegramIconsTheme
 @testable import TelegramThemeShare
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomUI; import Colors; import FoundationUtils
 
 final class ThemeImageDrawingTests: XCTestCase {
     private static func pixelBytes(of image: CGImage) -> Data {

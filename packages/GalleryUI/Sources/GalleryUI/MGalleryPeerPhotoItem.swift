@@ -50,7 +50,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
             }
         } |> distinctUntilChanged(isEqual: ==)
 
-        let result = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<(NSSize, CGImagePropertyOrientation?), NoError> in
+        let result = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<(NSSize, GalleryTurn?), NoError> in
             guard let self else { return .complete() }
             var newSize = self.smallestValue(for: size)
             if orientation?.isQuarterTurn == true { newSize = NSMakeSize(newSize.height, newSize.width) }

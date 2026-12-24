@@ -25,12 +25,10 @@ enum ChatListLockdownPreview {
             return text
         }
         var result = text
-        for item in remote {
-            result.replace(item.range, with: item.text, keeping: { mark in
-                guard case .emoji = mark.style else { return true }
-                return false
-            })
-        }
+        result.replace(remote, keeping: { mark in
+            guard case .emoji = mark.style else { return true }
+            return false
+        })
         return result
     }
 }

@@ -98,14 +98,18 @@ enum ClientSharedRow {
     }
 
     static func host(_ link: String) -> String {
-        let host = URL(string: link.contains("://") ? link : "https://" + link)?.host ?? link
+        let host = URL(string: ClientLink.address(link))?.host ?? link
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    static func value(_ message: Message, _ kind: ClientSharedKind, author: String, image: String) -> Value {
+    static func value(_ message: Message, _ kind: ClientSharedKind, author: String, image: String, restricted: Bool = false) -> Value {
+        var fields: [String: Value] = ["id": .string(key(message.id)), "messageId": .int(Int(message.id.id)), "timestamp": .int(Int(message.timestamp)), "month": .int(month(message.timestamp)), "image": .string(restricted ? "" : image)]
+        if restricted {
+            fields["restricted"] = true
+            return .record(LoomRecord(fields))
+        }
         func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
         let file = message.media.lazy.compactMap { $0 as? TelegramMediaFile }.first
-        var fields: [String: Value] = ["id": .string(key(message.id)), "messageId": .int(Int(message.id.id)), "timestamp": .int(Int(message.timestamp)), "month": .int(month(message.timestamp)), "image": .string(image)]
         switch kind {
         case .media: fields["seconds"] = file?.duration.map { .double($0) } ?? .null
         case .files:
@@ -136,6 +140,9 @@ final class ClientShared {
     private final class Tab {
         var window = ClientSharedWindow()
         var rows: [Value] = []
+        var stills: [String: ClientSharedStill] = [:]
+        var visible: [String: MessageId] = [:]
+        var probed = false
         let view = MetaDisposable()
 
         deinit { view.dispose() }
@@ -147,16 +154,22 @@ final class ClientShared {
     private let place: PeerAndThreadId
     private let labels: ClientLabels
     private let pictures: ClientPictures
+    private let savedMedia: Bool
     private let changed: () -> Void
     private let tabs = Dictionary(uniqueKeysWithValues: ClientSharedKind.allCases.map { ($0, Tab()) })
-    private var stills: [String: ClientSharedStill] = [:]
 
-    init(_ place: PeerAndThreadId, account: Account, labels: ClientLabels, pictures: ClientPictures, changed: @escaping () -> Void) {
-        (self.place, self.account, self.labels, self.pictures, self.changed) = (place, account, labels, pictures, changed)
+    init(_ place: PeerAndThreadId, account: Account, labels: ClientLabels, pictures: ClientPictures, savedMedia: Bool = false, changed: @escaping () -> Void) {
+        (self.place, self.account, self.labels, self.pictures, self.savedMedia, self.changed) = (place, account, labels, pictures, savedMedia, changed)
         for kind in ClientSharedKind.allCases { load(kind) }
     }
 
     var kinds: [String] { ClientSharedKind.allCases.filter { tabs[$0]?.rows.isEmpty == false }.map(\.rawValue) }
+
+    var isLoading: Bool { tabs.values.contains { !$0.probed } }
+
+    func message(_ key: String, tab id: String) -> MessageId? {
+        ClientSharedKind(rawValue: id).flatMap { tabs[$0]?.visible[key] }
+    }
 
     func value(_ id: String) -> Value {
         guard let tab = ClientSharedKind(rawValue: id).flatMap({ tabs[$0] }) else { return .null }
@@ -173,7 +186,7 @@ final class ClientShared {
     private func load(_ kind: ClientSharedKind) {
         guard let tab = tabs[kind] else { return }
         let view = account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: .upperBound, anchorIndex: .upperBound, count: tab.window.limit,
-                                                                           fixedCombinedReadStates: nil, tag: .tag(kind.tag))
+                                                                           ignoreRelatedChats: savedMedia, fixedCombinedReadStates: nil, tag: .tag(kind.tag))
         tab.view.set((view |> deliverOnMainQueue).start(next: { [weak self] in self?.receive($0.0, kind) }))
     }
 
@@ -181,19 +194,33 @@ final class ClientShared {
         guard let tab = tabs[kind] else { return }
         let messages = view.entries.reversed().map(\.message)
         tab.window.receive(count: messages.count, earlier: view.earlierId != nil, hole: view.holeEarlier, loading: view.isLoading)
-        if !view.isLoading || !messages.isEmpty {
-            tab.rows = messages.map { message in
+        if !view.isLoading { tab.probed = true }
+        if savedMedia || !view.isLoading || !messages.isEmpty {
+            tab.stills.removeAll(keepingCapacity: true)
+            tab.visible.removeAll(keepingCapacity: true)
+            tab.rows = messages.compactMap { message in
+                guard !savedMedia || message.id.peerId == place.peerId else { return nil }
                 let key = ClientSharedRow.key(message.id)
-                stills[key] = ClientSharedStill(message)
-                return ClientSharedRow.value(message, kind, author: labels.person(message.author), image: stills[key] == nil ? "" : Self.prefix + key)
+                let restricted = savedMedia && (message.containsSecretMedia || ClientMedia.restricted(message) || message.attributes.contains {
+                    $0 is RestrictedContentMessageAttribute || $0 is MediaSpoilerMessageAttribute
+                } || (kind == .links && message.textEntitiesAttribute?.entities.contains { $0.type == .Spoiler } == true))
+                if !restricted {
+                    tab.stills[key] = ClientSharedStill(message)
+                    if savedMedia { tab.visible[key] = message.id }
+                }
+                return ClientSharedRow.value(message, kind, author: restricted ? "" : labels.person(message.author), image: tab.stills[key] == nil ? "" : Self.prefix + key, restricted: restricted)
             }
         }
         changed()
     }
 
-    func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+    func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, tab id: String? = nil) -> Bool {
         guard name.hasPrefix(Self.prefix) else { return false }
-        let still = stills[String(name.dropFirst(Self.prefix.count))], edge = Double(max(rect.width, rect.height)) * Screen.scale
+        let key = String(name.dropFirst(Self.prefix.count))
+        let still: ClientSharedStill?
+        if let id { still = ClientSharedKind(rawValue: id).flatMap { tabs[$0]?.stills[key] } }
+        else { still = tabs.values.lazy.compactMap { $0.stills[key] }.first }
+        let edge = Double(max(rect.width, rect.height)) * Screen.scale
         if let still, let image = pictures.image(still.resource, edge: edge * still.stretch) ?? still.tiny.flatMap(pictures.tiny), let whole = Self.cover(rect, image.size) {
             image.draw(canvas, rect, picture: whole)
         } else {

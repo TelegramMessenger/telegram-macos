@@ -7,8 +7,9 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = pathlib.Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(TOOLS))
+sys.path[:0] = [str(TOOLS), str(TOOLS / "tests")]
 
+from test_service_entitlements import HARDENED_SANDBOX
 from xcode_project import load as load_xcode_project
 
 
@@ -73,7 +74,7 @@ class DocumentIsolationWiringTests(unittest.TestCase):
             self.assertEqual(settings["SWIFT_REFLECTION_METADATA_LEVEL"], "none")
             self.assertEqual(settings["MACOSX_DEPLOYMENT_TARGET"], "10.13")
             with (ROOT / settings["CODE_SIGN_ENTITLEMENTS"]).open("rb") as file:
-                self.assertEqual(plistlib.load(file), {"com.apple.security.app-sandbox": True})
+                self.assertEqual(plistlib.load(file), HARDENED_SANDBOX)
         settings = (ROOT / "buildbox/swift-optimization.xcconfig").read_text()
         for target in ["DocumentService", "DocumentServer", "DocumentXPC"]:
             self.assertIn(f"TELEGRAM_SWIFT_OPTIMIZATION_{target} = -O", settings)
@@ -88,8 +89,8 @@ class DocumentIsolationWiringTests(unittest.TestCase):
         self.assertIn("documentClient.recognize", source)
         self.assertNotIn("DispatchSemaphore", source)
         self.assertNotIn(".wait(", source)
-        manifest = (ROOT / "packages/TextRecognizing/Package.swift").read_text()
-        self.assertIn('.product(name: "DocumentXPC", package: "DocumentXPC")', manifest)
+        manifest = (ROOT / "packages/OnDeviceSpeech/Package.swift").read_text()
+        self.assertIn('.product(name: "DocumentXPC", package: "DocumentXPC"', manifest)
 
     def test_short_native_requests_have_an_independent_sandbox_process(self):
         service_id, service = self.target("DocumentFastService")
@@ -106,7 +107,7 @@ class DocumentIsolationWiringTests(unittest.TestCase):
             self.assertEqual(settings["SWIFT_OPTIMIZATION_LEVEL"], "-O")
             self.assertEqual(settings["SWIFT_REFLECTION_METADATA_LEVEL"], "none")
             with (ROOT / settings["CODE_SIGN_ENTITLEMENTS"]).open("rb") as file:
-                self.assertEqual(plistlib.load(file), {"com.apple.security.app-sandbox": True})
+                self.assertEqual(plistlib.load(file), HARDENED_SANDBOX)
 
 
 if __name__ == "__main__":

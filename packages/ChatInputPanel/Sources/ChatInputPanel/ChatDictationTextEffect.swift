@@ -60,7 +60,7 @@ public final class ChatDictationTextEffect {
     private var editObserver: NSObjectProtocol?
     private var pending: (text: String, animated: NSRange, kept: Int)?
     private var ticker: LoomFrameLink?
-    private var images: [String: (image: CGImage, size: NSSize)] = [:]
+    private var images: [String: (image: LoomPixelImage, size: NSSize)] = [:]
 
     public init(editor: InputEditingSession, animationsEnabled: Bool) {
         self.editor = editor
@@ -439,7 +439,7 @@ public final class ChatDictationTextEffect {
         return NSRect(x: minX, y: minY, width: ceil(rect.maxX * scale) / scale - minX, height: ceil(rect.maxY * scale) / scale - minY)
     }
 
-    private func image(_ symbol: String, font: LoomFont, color: PlatformColor, scale: CGFloat) -> (image: CGImage, size: NSSize)? {
+    private func image(_ symbol: String, font: LoomFont, color: PlatformColor, scale: CGFloat) -> (image: LoomPixelImage, size: NSSize)? {
         let key = "\(symbol)|\(font.fontName)|\(font.pointSize)|\(color.loomSRGBHex)|\(scale)"
         if let cached = images[key] { return cached }
         let string = LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor)

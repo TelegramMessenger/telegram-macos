@@ -1,8 +1,8 @@
 import Foundation
-import InputDataUI
+import InputDataUI; import LoomCore; import LoomUI; import LoomSignalBridge; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit; import Colors
+import Colors
 import AppAnalytics
 
 public final class EditImageDrawTouch: Equatable {
@@ -64,8 +64,8 @@ public struct EditImageCanvasOptions {
     public var initialTool: EditImageCanvasInitialTool?
     public var embeddedInStory: Bool
     public var storyPreviewFrame: ((CGSize) -> CGRect)?
-    public var pickStoryLocation: ((Window, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)?
-    public var pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
+    public var pickStoryLocation: ((HandlerWindow, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)?
+    public var pickStoryLink: ((HandlerWindow, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
     public var makeStoryReactionPicker: ((EditImageCanvasReaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController?)?
     public var maximumStoryLinks: Int
     public var maximumStoryReactions: Int
@@ -78,8 +78,8 @@ public struct EditImageCanvasOptions {
         initialTool: EditImageCanvasInitialTool? = nil,
         embeddedInStory: Bool = false,
         storyPreviewFrame: ((CGSize) -> CGRect)? = nil,
-        pickStoryLocation: ((Window, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)? = nil,
-        pickStoryLink: ((Window, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)? = nil,
+        pickStoryLocation: ((HandlerWindow, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)? = nil,
+        pickStoryLink: ((HandlerWindow, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)? = nil,
         maximumStoryLinks: Int = 3,
         maximumStoryReactions: Int = 1,
         onCancelled: (() -> Void)? = nil,
@@ -101,7 +101,7 @@ public struct EditImageCanvasOptions {
     }
 }
 
-struct EditImageCanvasSnapshot {
+struct EditImageCanvasSnapshot: Equatable {
     let touches: [EditImageDrawTouch]
     let entities: [EditImageCanvasEntity]
 }

@@ -4,11 +4,11 @@ import Postbox
 import SwiftSignalKit
 
 public struct DownloadSource {
-    public let resource: MediaResource
-    public let name: String
+    public let resource: MediaResource, name: String
+    public let message: MessageId?
     public let fetch: Signal<FetchResourceSourceType, FetchResourceError>
 
-    public init(_ resource: MediaResource, name: String, fetch: Signal<FetchResourceSourceType, FetchResourceError>) { (self.resource, self.name, self.fetch) = (resource, name, fetch) }
+    public init(_ resource: MediaResource, name: String, message: MessageId? = nil, fetch: Signal<FetchResourceSourceType, FetchResourceError>) { (self.resource, self.name, self.message, self.fetch) = (resource, name, message, fetch) }
 }
 
 public final class FileSaver {
@@ -17,14 +17,16 @@ public final class FileSaver {
         case failed(Error)
     }
 
-    private let downloads: Downloads
-    private let workspace: () -> PlatformWorkspace
-    private let panels: () -> PlatformFilePanels
+    public static let panelsMayBeMissing = DownloadName.System.current == .other
+    public var finished: (DownloadSource) -> Void = { _ in }
+    private let downloads: Downloads, panelsMayBeMissing: Bool
+    private let workspace: () -> PlatformWorkspace, panels: () -> PlatformFilePanels
     private let notify: (Notice) -> Void
     private let queue = DispatchQueue(label: "org.telegram.client.downloads")
 
-    public init(_ downloads: Downloads, workspace: @escaping @autoclosure () -> PlatformWorkspace = Platform.current.workspace, panels: @escaping @autoclosure () -> PlatformFilePanels = Platform.current.filePanels, notify: @escaping (Notice) -> Void) {
-        (self.downloads, self.workspace, self.panels, self.notify) = (downloads, workspace, panels, notify)
+    public init(_ downloads: Downloads, workspace: @escaping @autoclosure () -> PlatformWorkspace = Platform.current.workspace, panels: @escaping @autoclosure () -> PlatformFilePanels = Platform.current.filePanels,
+                panelsMayBeMissing: Bool = FileSaver.panelsMayBeMissing, notify: @escaping (Notice) -> Void) {
+        (self.downloads, self.workspace, self.panels, self.panelsMayBeMissing, self.notify) = (downloads, workspace, panels, panelsMayBeMissing, notify)
     }
 
     private var folder: DownloadFolder { DownloadFolder(URL(fileURLWithPath: workspace().defaultDownloadDirectory, isDirectory: true)) }
@@ -39,17 +41,18 @@ public final class FileSaver {
 
     public func saveAs(_ source: DownloadSource) {
         let folder = folder.url, workspace = workspace(), request = PlatformSavePanelRequest(nameFieldStringValue: DownloadName(source.name).text(in: folder), canCreateDirectories: true, directoryURL: folder)
-        panels().save(request, host: .floating) { [weak self] result in
+        panels().save(request, host: .floating) { [weak self, panelsMayBeMissing] result in
+            let seen = result.value.flatMap(DownloadFolder.attributes)
             DispatchQueue.main.async {
                 switch result {
                 case let .chosen(target):
-                    let replacing = FileManager.default.fileExists(atPath: target.path)
                     self?.store(source, {
-                        try DownloadFolder.write($0, to: target, replacing: replacing)
+                        try DownloadFolder.write($0, to: target, replacing: seen)
                         workspace.markDownloaded(target)
                     }) {}
                 case .cancelled: break
-                case .failed: self?.keep(source) { self?.notify(.stored($0)) }
+                case .failed where panelsMayBeMissing: self?.keep(source) { self?.notify(.stored($0)) }
+                case .failed: self?.notify(.failed(CocoaError(.fileWriteUnknown)))
                 }
             }
         }
@@ -109,12 +112,14 @@ public final class FileSaver {
     }
 
     private func store<Stored>(_ source: DownloadSource, _ write: @escaping (String) throws -> Stored, _ done: @escaping (Stored) -> Void) {
-        downloads.fetch(source.resource, source.fetch) { [queue, notify] fetched in
+        downloads.fetch(source.resource, source.fetch) { [weak self, queue, notify] fetched in
             queue.async {
                 let stored = Result { try write(fetched.get()) }
                 DispatchQueue.main.async {
                     switch stored {
-                    case let .success(value): done(value)
+                    case let .success(value):
+                        self?.finished(source)
+                        done(value)
                     case let .failure(error): notify(.failed(error))
                     }
                 }

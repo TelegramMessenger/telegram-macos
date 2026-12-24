@@ -1,7 +1,10 @@
 import InputDataUI
 import XCTest
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit

@@ -1,4 +1,5 @@
 import InAppSettings
+import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -30,7 +31,7 @@ final class NewsRowImages: LoomImageSource {
             if let file = media as? TelegramMediaFile, let value = file.dimensions {
                 return value.size
             }
-            return NSMakeSize(100, 100)
+            return CGSize(width: 100, height: 100)
         }
 
         private var wholePictureSize: CGSize? {
@@ -111,15 +112,13 @@ final class NewsRowImages: LoomImageSource {
     }
 
     private final class BlurWaiter {
-        let update: (CGImage?, Bool) -> Void
+        let update: (LoomPixelImage?, Bool) -> Void
 
-        init(_ update: @escaping (CGImage?, Bool) -> Void) {
-            self.update = update
-        }
+        init(_ update: @escaping (LoomPixelImage?, Bool) -> Void) { self.update = update }
     }
 
     private let blurLock = NSLock()
-    private let blurCache = NSCache<NSString, CGImage>()
+    private let blurCache = NSCache<NSString, LoomPixelImage>()
     private var sharpBlurs = Set<String>()
     private var mediaNames: [String: Int] = [:]
     private var blurWaiters: [String: [BlurWaiter]] = [:]
@@ -203,7 +202,7 @@ final class NewsRowImages: LoomImageSource {
 
     static let hiddenReleaseDelay: TimeInterval = 5
 
-    func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> CGImage? {
+    func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         guard name.hasPrefix(Self.prefix) else {
             return fallback?.thumbnailImage(name, size: size, scale: scale)
         }
@@ -250,7 +249,7 @@ final class NewsRowImages: LoomImageSource {
         !name.hasPrefix(Self.prefix) && fallback?.drawsRowThumbInWindowSpace(name) == true
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
@@ -258,7 +257,7 @@ final class NewsRowImages: LoomImageSource {
         name.hasPrefix(Self.prefix) ? nil : fallback?.imageSize(name, scale: scale)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else {
             guard let fallback else { return nil }
             return fallback.appliesTransforms(name)
@@ -268,7 +267,7 @@ final class NewsRowImages: LoomImageSource {
         return loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         if name.hasSuffix(Self.blurSuffix) {
             return loadBlur(String(name.dropLast(Self.blurSuffix.count)), scale: scale, update: update)
@@ -300,7 +299,7 @@ final class NewsRowImages: LoomImageSource {
         let load = Load()
         var route = "photo"
         func photo(_ reference: ImageMediaReference) -> Signal<ImageDataTransformation, NoError> {
-            let pixels = NSSize(width: ceil(drawing.width * scale), height: ceil(drawing.height * scale))
+            let pixels = CGSize(width: ceil(drawing.width * scale), height: ceil(drawing.height * scale))
             return chatMessagePhoto(account: spec.account, imageReference: reference, toRepresentationSize: pixels, scale: scale, autoFetchFullSize: true)
         }
         let signal: Signal<ImageDataTransformation, NoError>
@@ -437,7 +436,7 @@ final class NewsRowImages: LoomImageSource {
         return wantedBlurs.contains(key) || blurWaiters[key]?.isEmpty == false
     }
 
-    private func notifyBlur(_ key: String, _ image: CGImage) {
+    private func notifyBlur(_ key: String, _ image: LoomPixelImage) {
         blurLock.lock()
         let waiters = blurWaiters[key] ?? []
         blurLock.unlock()
@@ -447,7 +446,7 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    private func deriveBlur(_ name: String, image: CGImage) {
+    private func deriveBlur(_ name: String, image: LoomPixelImage) {
         let key = Self.mediaKey(name)
         let cached = blurCache.object(forKey: key as NSString) != nil
         blurLock.lock()
@@ -469,7 +468,7 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    private func loadBlur(_ base: String, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    private func loadBlur(_ base: String, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let key = Self.mediaKey(base)
         let waiter = BlurWaiter(update)
         let cachedBlur = blurCache.object(forKey: key as NSString)
@@ -524,9 +523,9 @@ final class NewsRowImages: LoomImageSource {
             return LoomImageRequest(cancel: forget)
         }
         let load = Load()
-        let blurred: Signal<CGImage?, NoError> = signal
+        let blurred: Signal<LoomPixelImage?, NoError> = signal
             |> mapToSignal { (data: ImageDataTransformation) -> Signal<TransformImageResult?, NoError> in Self.render(data, arguments: arguments) }
-            |> map { result -> CGImage? in result?.image.flatMap(Self.blurred) }
+            |> map { result -> LoomPixelImage? in result?.image.flatMap(Self.blurred) }
         load.disposable.set((blurred |> deliverOnMainQueue).start(next: { [weak self] image in
             NewsFeedTrace.section("blur.deliver") {
                 guard let self, let image else { return }
@@ -545,7 +544,7 @@ final class NewsRowImages: LoomImageSource {
         }
     }
 
-    private static func blurred(_ image: CGImage) -> CGImage? {
+    private static func blurred(_ image: LoomPixelImage) -> LoomPixelImage? {
         let preview = TelegramThemeInk.preview
         guard let tiny = preview.bitmap(image, state: ["width": .int(image.width), "height": .int(image.height), "coarse": .bool(true)]) else { return nil }
         return preview.bitmap(tiny, state: ["width": .int(tiny.width), "height": .int(tiny.height)])

@@ -2,11 +2,12 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import ChatPermissions
-import HTMLBubbles
 import HiddenChats
 import InAppSettings
+import InputDataUI
+import LoomCore
 import Postbox
-import TelegramCallsCore
+import TelegramContext
 import TelegramCore
 import TelegramUtils
 
@@ -80,8 +81,8 @@ public struct ChatHeaderInputs {
                 applySettings(to: &header, view: view, peer: peer, showsAsStranger: showsAsStranger, timestamp: timestamp)
                 applyGroup(to: &header, mode: mode, peer: peer, channel: channel, group: view.cachedData as? CachedGroupData)
                 applyPanels(to: &header, view: view, peer: peer, mainPeer: mainPeer, showsPeerPin: mode == .history && !showsAsStranger && current.chatLocation.threadId == nil)
-                if let demo = mode.customChatContents as? HTMLDemoChatContents {
-                    header.botMenu = .init(commands: demo.botCommands, revealed: header.botMenu?.revealed ?? false, menuButton: .commands)
+                if let menu = mode.customChatContents?.menuCommands {
+                    header.botMenu = .init(commands: menu.commands, revealed: header.botMenu?.revealed ?? false, menuButton: .commands)
                 }
             }
         }
@@ -139,7 +140,7 @@ public struct ChatHeaderInputs {
         default: break
         }
         header.pinnedMessageId = pinned
-        if pinned == nil, showsPeerPin, let id = pinnedId, id.peerId == view.peerId, let message = view.messages[id], ChatHeaderPanelHeights.current.size("stackedPin") > 0 {
+        if pinned == nil, showsPeerPin, let id = pinnedId, id.peerId == view.peerId, let message = view.messages[id], case let .record(metrics) = LoomSkinHost.chatMetrics(for: "chat.screen"), metrics["panelInset"]?.asFiniteDouble == 0 {
             header.pinnedMessageId = ChatPinnedMessage(messageId: id, message: message, others: [id], isLatest: true)
         }
         header.removePaidMessageFeeData = nil

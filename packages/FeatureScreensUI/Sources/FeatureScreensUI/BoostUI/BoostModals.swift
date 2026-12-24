@@ -6,7 +6,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -114,8 +114,8 @@ public enum BoostLoomScreens {
 }
 
 extension LoomCall {
-    func window(in context: any AccountContextProtocol) -> Window {
-        (origin as? PlatformHost)?.hostWindow as? Window ?? context.window
+    func window(in context: any AccountContextProtocol) -> PlatformWindow {
+        (origin as? PlatformHost)?.hostWindow as? HandlerWindow ?? context.window
     }
 }
 

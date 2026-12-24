@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import InputDataUI
 import WalletContext
@@ -17,7 +17,7 @@ enum WalletImportMode: Equatable {
 @available(macOS 10.15, *)
 extension WalletImportMode {
     func verification(context: any AccountContextProtocol, wallet: WalletContext,
-                      verified: @escaping (Window, LoomSpinnerBinding, @escaping () -> Void) -> Void) -> (LoomScreenController) -> Void {
+                      verified: @escaping (PlatformWindow, LoomSpinnerBinding, @escaping () -> Void) -> Void) -> (LoomScreenController) -> Void {
         weak var current: LoomScreenController?
         return { screen in
             guard current == nil, let modal = screen.hostModal, modal.currentPage === screen else { return }

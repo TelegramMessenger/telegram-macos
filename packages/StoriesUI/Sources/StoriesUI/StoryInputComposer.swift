@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import Colors
+import Colors
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -29,8 +29,8 @@ final class StoryInputComposer {
     unowned let bar: StoryInputBar
     let isLive: Bool
     let field = StoryInputField()
-    let contextContainer = View()
-    let contextRelative = View()
+    let contextContainer = LoomHostView()
+    let contextRelative = LoomHostView()
     private let richTextImportDisposable: any StoryDocumentPasteCoordinator = StoriesHooks.shared.makeStoryDocumentPasteCoordinator()
     private let rtfAttachmentsDisposable = MetaDisposable()
     private let effectDisposable = MetaDisposable()
@@ -44,7 +44,7 @@ final class StoryInputComposer {
     }
     private var inputStateDidUpdate: ((StoryInputState) -> Void)?
     private var sendAsHost: StorySendAs?
-    private(set) var sendAsHolder: StoryHostedView<LoomView>?
+    private(set) var sendAsHolder: LoomHostedControl?
 
     init(bar: StoryInputBar, isLive: Bool) {
         self.bar = bar
@@ -85,7 +85,7 @@ final class StoryInputComposer {
     }
 
     var isFirstResponder: Bool {
-        bar.window?.firstResponder === field.textView.responder
+        bar.window?.focusTarget === field.textView.responder
     }
 
     func install(_ f: ((StoryInputState) -> Void)?) {
@@ -133,7 +133,7 @@ final class StoryInputComposer {
     }
 
     private func processPaste(_ pasteboard: PlatformPasteboard) -> Bool {
-        guard let window = (bar.window as? Window), let arguments else {
+        guard let window = bar.window, let arguments else {
             return false
         }
         let chatSession = arguments.chatSession
@@ -178,9 +178,7 @@ final class StoryInputComposer {
             return
         }
         if isLive {
-            guard bar.window is Window else {
-                return
-            }
+            guard bar.window != nil else { return }
             let (limit, maxEmoji) = arguments.interaction.presentation.inputLimits
             let emojies = state.string.emojis
             if state.string.length <= limit && emojies.count <= maxEmoji {
@@ -205,7 +203,7 @@ final class StoryInputComposer {
     }
 
     func updateInputState(animated: Bool) {
-        guard let arguments, let size = bar.window?.contentView?.frame.size else { return }
+        guard let arguments, let size = bar.window?.contentHost?.frame.size else { return }
         let state = arguments.interaction.presentation
         let messages = state.mediaCall?.messages
         let sendAs = sendAsHost?.view.frame.size
@@ -292,7 +290,7 @@ final class StoryInputComposer {
             sendAs.append(.init(peer: .init(myPeer), subscribers: nil, isPremiumRequired: false))
             if sendAsHost == nil {
                 sendAsHost = StoriesHooks.shared.makeStorySendAsView(arguments.chatSession)
-                sendAsHolder = sendAsHost.map { StoryHostedView(view: $0.view, followsAncestorMotion: true) }
+                sendAsHolder = sendAsHost.map { LoomHostedControl($0.view, motion: true) }
             }
             let currentPeerId = state.mediaCall?.state?.defaultSendAs ?? arguments.context.peerId
             sendAsHost?.update(sendAs, currentPeerId, arguments.chatSession, animated, 28)

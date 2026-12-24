@@ -32,7 +32,7 @@ public extension PlatformServicing {
     var mapSnapshots: PlatformMapSnapshots { HeadlessMapSnapshots.shared }
 }
 
-private final class HeadlessMapSnapshots: PlatformMapSnapshots {
+final class HeadlessMapSnapshots: PlatformMapSnapshots {
     static let shared = HeadlessMapSnapshots()
 
     func jpeg(_ request: PlatformMapSnapshotRequest, completion: @escaping (Data?) -> Void) -> PlatformObservation {

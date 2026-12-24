@@ -26,7 +26,7 @@ func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<Setting
                         return AppActions.perform(.settingsUpdateCachedInstantPage, context, (cachedUrl, webPage)) ?? .complete()
                     }).start()
                 }
-            let now = Int32(CFAbsoluteTimeGetCurrent())
+            let now = Int32(Date.timeIntervalSinceReferenceDate)
             guard let cachedInstantPage, case let .Loaded(content) = cachedInstantPage.webPage.content, content.instantPage?.isComplete == true else { return updated }
             let current: Signal<SettingsSearchInAppLinkValue, NoError> = .single(SettingsHooks.shared.instantViewInAppLink(faqUrl, cachedInstantPage.webPage, anchor))
             return now > cachedInstantPage.timestamp + refreshTimeout ? current |> then(updated) : current

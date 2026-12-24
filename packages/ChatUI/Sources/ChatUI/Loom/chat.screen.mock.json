@@ -311,6 +311,3285 @@
           380
         ]
       }
+    },
+    "searchResultMetrics": {},
+    "fee-removal": {
+      "libraries": {
+        "peers.prepareFeeException": {
+          "value": {
+            "token": "pane",
+            "title": "Ada",
+            "monoforum": false,
+            "revenue": 2
+          }
+        },
+        "ui.ask": {
+          "value": {
+            "button": "ok",
+            "checked": false
+          }
+        }
+      }
+    },
+    "groupCallRetirement": {
+      "libraries": {
+        "time.tick": {
+          "value": 0,
+          "publish": [
+            {
+              "value": 1,
+              "delayMs": 500
+            },
+            {
+              "value": 2,
+              "delayMs": 1000
+            }
+          ]
+        },
+        "time.media": {
+          "sequence": [
+            {
+              "value": 0
+            },
+            {
+              "value": 0.5
+            },
+            {
+              "value": 1
+            }
+          ]
+        }
+      }
+    },
+    "clockMotion": {
+      "state": {
+        "width": 380,
+        "stackWidth": 380,
+        "doc": {
+          "on": true,
+          "height": 40
+        },
+        "stack": {
+          "shown": true,
+          "x": 0,
+          "y": 0,
+          "h": 40,
+          "slots": [
+            {
+              "key": "call",
+              "kind": "groupcall",
+              "h": 40
+            }
+          ]
+        },
+        "parts": {
+          "call": {
+            "layoutWidth": 380,
+            "membersMeasurementWidth": 380,
+            "backingScale": 2,
+            "textBackingScale": 2,
+            "participantCount": 0,
+            "isLive": true,
+            "hasLocalCall": false,
+            "now": 1700000000.5,
+            "dates": {
+              "h12": true,
+              "monthFirst": true,
+              "separator": "/"
+            },
+            "scheduledAt": 1700000061,
+            "avatars": []
+          }
+        }
+      },
+      "libraries": {
+        "time.tick": {
+          "value": 0,
+          "publish": [
+            {
+              "value": 1,
+              "delayMs": 500
+            },
+            {
+              "value": 2,
+              "delayMs": 1000
+            }
+          ]
+        },
+        "time.media": {
+          "sequence": [
+            {
+              "value": 0
+            },
+            {
+              "value": 0.5
+            },
+            {
+              "value": 1
+            }
+          ]
+        }
+      }
+    },
+    "scheduledCountdown": {
+      "state": {
+        "width": 380,
+        "stackWidth": 380,
+        "doc": {
+          "on": true,
+          "height": 40
+        },
+        "stack": {
+          "shown": true,
+          "x": 0,
+          "y": 0,
+          "h": 40,
+          "slots": [
+            {
+              "key": "call",
+              "kind": "groupcall",
+              "h": 40
+            }
+          ]
+        },
+        "parts": {
+          "call": {
+            "layoutWidth": 380,
+            "membersMeasurementWidth": 380,
+            "backingScale": 2,
+            "textBackingScale": 2,
+            "participantCount": 0,
+            "isLive": true,
+            "hasLocalCall": false,
+            "now": 1700000000.5,
+            "dates": {
+              "h12": true,
+              "monthFirst": true,
+              "separator": "/"
+            },
+            "scheduledAt": 1700000061,
+            "avatars": []
+          }
+        }
+      },
+      "libraries": {
+        "time.tick": {
+          "value": 0,
+          "publish": [
+            {
+              "value": 1,
+              "delayMs": 500
+            },
+            {
+              "value": 2,
+              "delayMs": 1000
+            }
+          ]
+        },
+        "time.media": {
+          "sequence": [
+            {
+              "value": 0
+            },
+            {
+              "value": 0.5
+            },
+            {
+              "value": 1
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "handle": {
+            "name": "groupCallModel",
+            "args": [
+              "call",
+              {
+                "participantCount": 0,
+                "isLive": true,
+                "hasLocalCall": false,
+                "now": 1700000000.5,
+                "dates": {
+                  "h12": true,
+                  "monthFirst": true,
+                  "separator": "/"
+                },
+                "scheduledAt": 1700000061,
+                "avatars": []
+              },
+              false
+            ]
+          }
+        }
+      ]
+    },
+    "speakerFrames": {
+      "state": {
+        "width": 380,
+        "stackWidth": 380,
+        "doc": {
+          "on": true,
+          "height": 40
+        },
+        "stack": {
+          "shown": true,
+          "x": 0,
+          "y": 0,
+          "h": 40,
+          "slots": [
+            {
+              "key": "call",
+              "kind": "groupcall",
+              "h": 40
+            }
+          ]
+        }
+      },
+      "libraries": {
+        "time.frame": {
+          "value": 0,
+          "publish": [
+            {
+              "value": 34,
+              "delayMs": 34
+            },
+            {
+              "value": 67,
+              "delayMs": 67
+            }
+          ]
+        }
+      }
+    },
+    "composer-idle": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": true,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": false,
+                "typed": false,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 80,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-draft": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-reply": {
+      "width": 560,
+      "height": 110,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 98,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": true,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 110,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "width": 380,
+                        "height": 36,
+                        "canDismiss": true,
+                        "hasTap": true,
+                        "thumb": "",
+                        "content": {
+                          "title": "Reply to Maya",
+                          "text": "See you at seven",
+                          "width": 370,
+                          "left": 9,
+                          "media": 0,
+                          "scale": 2,
+                          "cutout": 0,
+                          "header": [
+                            {
+                              "text": "Reply to Maya",
+                              "size": 13,
+                              "weight": "medium",
+                              "color": "accent"
+                            }
+                          ],
+                          "headerW": 160,
+                          "headerH": 16,
+                          "message": [
+                            {
+                              "text": "See you at seven",
+                              "size": 13,
+                              "color": "text"
+                            }
+                          ],
+                          "messageW": 210,
+                          "messageH": 16,
+                          "line": "",
+                          "lineY": 3,
+                          "lineH": 36,
+                          "main": "accent",
+                          "second": "",
+                          "third": "",
+                          "secondaryAlpha": 1,
+                          "poll": "",
+                          "pollW": 0,
+                          "pollH": 0,
+                          "quote": "",
+                          "quoteW": 0,
+                          "quoteH": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 110
+        }
+      }
+    },
+    "composer-edit": {
+      "width": 560,
+      "height": 110,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": true,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0,
+                "edit": true,
+                "editing": true
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 98,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "editing",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": true,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 110,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "width": 380,
+                        "height": 36,
+                        "canDismiss": true,
+                        "hasTap": true,
+                        "thumb": "",
+                        "content": {
+                          "title": "Edit Message",
+                          "text": "See you at eight",
+                          "width": 370,
+                          "left": 9,
+                          "media": 0,
+                          "scale": 2,
+                          "cutout": 0,
+                          "header": [
+                            {
+                              "text": "Edit Message",
+                              "size": 13,
+                              "weight": "medium",
+                              "color": "accent"
+                            }
+                          ],
+                          "headerW": 160,
+                          "headerH": 16,
+                          "message": [
+                            {
+                              "text": "See you at eight",
+                              "size": 13,
+                              "color": "text"
+                            }
+                          ],
+                          "messageW": 210,
+                          "messageH": 16,
+                          "line": "",
+                          "lineY": 3,
+                          "lineH": 36,
+                          "main": "accent",
+                          "second": "",
+                          "third": "",
+                          "secondaryAlpha": 1,
+                          "poll": "",
+                          "pollW": 0,
+                          "pollH": 0,
+                          "quote": "",
+                          "quoteW": 0,
+                          "quoteH": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 110
+        }
+      }
+    },
+    "composer-staged": {
+      "width": 560,
+      "height": 144,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": true,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": false,
+                "typed": false,
+                "forwardCount": 0,
+                "boosts": 0,
+                "draft": true
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 132,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": true,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 144,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  },
+                  {
+                    "key": "staged",
+                    "kind": "staged",
+                    "role": "staged",
+                    "st": {
+                      "s": {
+                        "files": [
+                          {
+                            "id": 1,
+                            "image": false,
+                            "thumb": "",
+                            "name": "Quarterly report.pdf",
+                            "size": 153600
+                          },
+                          {
+                            "id": 2,
+                            "image": false,
+                            "thumb": "",
+                            "name": "notes.txt",
+                            "size": 8192
+                          }
+                        ],
+                        "previousCount": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 144
+        }
+      }
+    },
+    "composer-chips": {
+      "width": 560,
+      "height": 104,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": true,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": true,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 92,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": true,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false,
+                  "attachHidden": true
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 104,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  },
+                  {
+                    "key": "chips",
+                    "kind": "chips",
+                    "role": "chips",
+                    "st": {
+                      "c": {
+                        "chips": [
+                          {
+                            "id": "c0",
+                            "title": "Claude Opus with extended reasoning",
+                            "icon": "",
+                            "menu": true
+                          },
+                          {
+                            "id": "c1",
+                            "title": "Work in a long project folder name",
+                            "icon": "",
+                            "menu": true
+                          },
+                          {
+                            "id": "c2",
+                            "title": "Ask before every edit",
+                            "icon": "",
+                            "menu": true
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 104
+        }
+      }
+    },
+    "composer-paid": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0,
+                "stars": 250
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 57,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-slow": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0,
+                "timeout": 642
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 61,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-boost": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 3,
+                "timeout": 642
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 61,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-stop": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": true,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": false,
+                "typed": false,
+                "forwardCount": 0,
+                "boosts": 0,
+                "canStop": true
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 80,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-inline": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": false,
+                "typed": false,
+                "forwardCount": 0,
+                "boosts": 0,
+                "request": {
+                  "name": "gif",
+                  "text": "@gif cats",
+                  "data": true
+                }
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-sender": {
+      "width": 560,
+      "height": 64,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": true,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": false,
+                "typed": false,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendAsPanel",
+            "args": [
+              {
+                "off": false,
+                "peers": [
+                  {
+                    "id": "1",
+                    "title": "Maya"
+                  }
+                ],
+                "current": "1",
+                "side": 30,
+                "animated": false
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 560,
+                "h": 52,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 80,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": false,
+                "chips": false,
+                "staged": false,
+                "inField": false,
+                "sendAs": true,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 560,
+                "h": 64,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "content": "",
+                        "title": ""
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  },
+                  {
+                    "key": "sendas",
+                    "kind": "sendas",
+                    "role": "sendas",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 560,
+          "h": 64
+        }
+      }
+    },
+    "composer-narrow": {
+      "width": 300,
+      "height": 110,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 300,
+                "h": 98,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": true,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 300,
+                "h": 110,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "width": 170,
+                        "height": 36,
+                        "canDismiss": true,
+                        "hasTap": true,
+                        "thumb": "",
+                        "content": {
+                          "title": "Reply to Maya",
+                          "text": "See you at seven",
+                          "width": 370,
+                          "left": 9,
+                          "media": 0,
+                          "scale": 2,
+                          "cutout": 0,
+                          "header": [
+                            {
+                              "text": "Reply to Maya",
+                              "size": 13,
+                              "weight": "medium",
+                              "color": "accent"
+                            }
+                          ],
+                          "headerW": 160,
+                          "headerH": 16,
+                          "message": [
+                            {
+                              "text": "See you at seven",
+                              "size": 13,
+                              "color": "text"
+                            }
+                          ],
+                          "messageW": 210,
+                          "messageH": 16,
+                          "line": "",
+                          "lineY": 3,
+                          "lineH": 36,
+                          "main": "accent",
+                          "second": "",
+                          "third": "",
+                          "secondaryAlpha": 1,
+                          "poll": "",
+                          "pollW": 0,
+                          "pollH": 0,
+                          "quote": "",
+                          "quoteW": 0,
+                          "quoteH": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 300,
+          "h": 110
+        }
+      }
+    },
+    "composer-wide": {
+      "width": 1100,
+      "height": 110,
+      "actions": [
+        {
+          "handle": {
+            "name": "fieldButtonsVisibility",
+            "args": [
+              {
+                "empty": false,
+                "editing": false,
+                "keyboard": false,
+                "gift": true,
+                "custom": false,
+                "allowSuggestion": false,
+                "suggestion": false,
+                "scheduled": false,
+                "hasPeer": true,
+                "channel": false,
+                "canSend": true,
+                "timer": false,
+                "effect": false,
+                "secret": false,
+                "assistant": false,
+                "sidebar": false
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "fieldButtonsLayout",
+            "args": [
+              300,
+              40,
+              {
+                "canSetTimer": false,
+                "emoji": true
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              false,
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "sendUpdate",
+            "args": [
+              {
+                "text": true,
+                "typed": true,
+                "forwardCount": 0,
+                "boosts": 0
+              },
+              {
+                "animated": false,
+                "window": true,
+                "normal": true,
+                "scale": 2,
+                "twinkle": false,
+                "tint": [
+                  0.6,
+                  0.4,
+                  0.9,
+                  1
+                ]
+              },
+              2
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "handle": {
+            "name": "compose",
+            "args": [
+              {
+                "w": 1100,
+                "h": 98,
+                "bottomHeight": 12,
+                "attach": 40,
+                "send": 40,
+                "actions": 40,
+                "kind": "normal",
+                "minimum": 40,
+                "maximum": 160,
+                "measured": 40,
+                "lines": 1,
+                "draft": 0,
+                "floor": 0,
+                "accessoryH": 36,
+                "accessoryShown": true,
+                "chips": false,
+                "staged": false,
+                "inField": true,
+                "sendAs": false,
+                "stage": {
+                  "hidden": false
+                }
+              },
+              {
+                "duration": 0,
+                "curve": "easeOut"
+              },
+              null
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSync",
+            "args": [
+              {
+                "w": 1100,
+                "h": 110,
+                "top": 12,
+                "tint": [
+                  0.5,
+                  0.5,
+                  0.5,
+                  0.12
+                ],
+                "motion": null,
+                "exits": {},
+                "parts": [
+                  {
+                    "key": "attach",
+                    "kind": "iconbutton",
+                    "role": "attach",
+                    "st": {
+                      "s": {
+                        "role": "attach"
+                      }
+                    }
+                  },
+                  {
+                    "key": "fieldbuttons",
+                    "kind": "fieldbuttons",
+                    "role": "fieldbuttons",
+                    "st": {}
+                  },
+                  {
+                    "key": "accessory",
+                    "kind": "accessory",
+                    "role": "accessory",
+                    "st": {
+                      "acc": {
+                        "width": 900,
+                        "height": 36,
+                        "canDismiss": true,
+                        "hasTap": true,
+                        "thumb": "",
+                        "content": {
+                          "title": "Reply to Maya",
+                          "text": "See you at seven",
+                          "width": 370,
+                          "left": 9,
+                          "media": 0,
+                          "scale": 2,
+                          "cutout": 0,
+                          "header": [
+                            {
+                              "text": "Reply to Maya",
+                              "size": 13,
+                              "weight": "medium",
+                              "color": "accent"
+                            }
+                          ],
+                          "headerW": 160,
+                          "headerH": 16,
+                          "message": [
+                            {
+                              "text": "See you at seven",
+                              "size": 13,
+                              "color": "text"
+                            }
+                          ],
+                          "messageW": 210,
+                          "messageH": 16,
+                          "line": "",
+                          "lineY": 3,
+                          "lineH": 36,
+                          "main": "accent",
+                          "second": "",
+                          "third": "",
+                          "secondaryAlpha": 1,
+                          "poll": "",
+                          "pollW": 0,
+                          "pollH": 0,
+                          "quote": "",
+                          "quoteW": 0,
+                          "quoteH": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "key": "send",
+                    "kind": "sendcluster",
+                    "role": "send",
+                    "st": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "handle": {
+            "name": "composerSettle",
+            "args": []
+          }
+        },
+        {
+          "set": {
+            "field": {
+              "on": false,
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            }
+          }
+        }
+      ],
+      "state": {
+        "s": {
+          "w": 1100,
+          "h": 110
+        }
+      }
     }
   }
 }

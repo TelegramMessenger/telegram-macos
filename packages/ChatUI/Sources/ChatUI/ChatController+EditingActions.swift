@@ -1,3 +1,4 @@
+import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit

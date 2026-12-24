@@ -4,7 +4,7 @@ import XCTest
 import TelegramCore
 import FoundationUtils
 import TelegramTheme
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import ColorPalette
 import ThemeSettings
 @testable import TelegramUtils

@@ -11,8 +11,6 @@ public final class ChatDictationEnhanceLoom {
     public let screen: ChatInputPartScreen
     var onEnhance: (() -> Void)?
     var onStyles: ((PlatformInputEvent) -> Void)?
-    public var placement: ((NSRect, CGFloat, NSSize, CGFloat, Bool) -> NSRect)?
-    public var fieldGap: CGFloat = 0
     public var anchor: ((PlatformHost) -> CGFloat?)?
     private(set) var accentColor: PlatformColor = .accent
     private var pill = LoomRecord()
@@ -38,33 +36,22 @@ public final class ChatDictationEnhanceLoom {
     var surfaceWindow: HandlerWindow? { screen.presenter?.view.handlerWindow }
 
     private weak var host: ChatInputView?
-    public private(set) var frameInContainer: NSRect = .zero
+    var midX: CGFloat { host?.document.placement("dictation.enhance")?.inputFrame("frame").midX ?? 0 }
 
-    public var flowContainer: PlatformHost? {
-        screen.standaloneView?.superview ?? (screen.isAttached ? host?.view : nil)
-    }
+    var container: LoomView? { screen.isAttached ? host?.view : nil }
 
-    public var isShown: Bool { screen.isAttached || screen.standaloneView?.superview != nil }
+    public var isShown: Bool { screen.isAttached }
 
     public func show(in inputView: ChatInputView) {
         host = inputView
-        if let document = inputView.document {
-            screen.attach(to: document, role: "dictation.enhance")
-        } else {
-            inputView.view.addSubview(screen.view)
-        }
-    }
-
-    private func dismount() {
-        if screen.isAttached { screen.detach() } else { screen.standaloneView?.removeFromSuperview() }
+        screen.attach(to: inputView.document, role: "dictation.enhance")
     }
 
     private func windowRect() -> NSRect? {
         if let presenter = screen.presenter, presenter.view.window != nil, let element = presenter.view.element(id: presenter.prefix + "enhance.root") {
             return presenter.view.convert(presenter.view.rect(of: element), to: nil)
         }
-        guard let view = screen.standaloneView, view.window != nil else { return nil }
-        return view.convert(view.bounds, to: nil)
+        return nil
     }
 
     var isMouseInside: Bool {
@@ -80,21 +67,11 @@ public final class ChatDictationEnhanceLoom {
         push("theme")
     }
 
-    public func updateLayout(field: NSRect, transition: ContainedViewLayoutTransition) {
-        guard !flowing, let container = flowContainer else { return }
-        let anchorX = anchor?(container) ?? field.midX
-        let composerField = host?.document?.composerRect(forCanvas: field) ?? field
-        let size = NSMakeSize(pill["w"]?.asDouble ?? 0, pill["h"]?.asDouble ?? 0)
-        guard let frame = placement?(composerField, anchorX, size, System.backingScale, false) else { return }
-        frameInContainer = frame
-        if !screen.isAttached { screen.updateStandaloneFrame(frame, transition: transition) }
-    }
-
     public func animateIn() { push("show") }
 
     public func remove(animated: Bool) {
         guard !flowing else { return }
-        guard animated else { return dismount() }
+        guard animated else { return screen.detach() }
         push("remove")
         scheduleRemoval()
     }
@@ -102,11 +79,11 @@ public final class ChatDictationEnhanceLoom {
     func startWorking() { push("work") }
 
     public func flow(into target: NSRect?) -> TimeInterval {
-        guard flowContainer != nil, let target, target.width > 0, target.height > 0 else {
+        guard container != nil, let target, target.width > 0, target.height > 0 else {
             remove(animated: true)
             return 0
         }
-        push("flow", target: host?.document?.composerRect(forCanvas: target) ?? target)
+        push("flow", target: target)
         if let delay = pill["hideAfter"]?.asDouble {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.push("hide") }
         }
@@ -115,12 +92,12 @@ public final class ChatDictationEnhanceLoom {
     }
 
     private func scheduleRemoval() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + (pill["detachAfter"]?.asDouble ?? 0)) { self.dismount() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (pill["detachAfter"]?.asDouble ?? 0)) { self.screen.detach() }
     }
 
     private func push(_ event: String, target: NSRect? = nil) {
         pill = ChatInputRootPlanner.shared.resolve("dictationPill", [
-            .record(pill), .string(event), loomD(System.backingScale), ChatInputRootPlanner.rectValue(frameInContainer),
+            .record(pill), .string(event), loomD(System.backingScale),
             target.map(ChatInputRootPlanner.rectValue) ?? .null
         ], document: screen.documentHost, cache: false)
         screen.handle("update", [.record(pill)])

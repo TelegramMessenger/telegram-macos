@@ -1,6 +1,6 @@
+import PlatformServices
 import Foundation
 import ColorPalette
-import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -39,7 +39,7 @@ final class StoryInputBar {
     }
 
     var view: LoomView { screen.view }
-    var window: Window? { screen.view.window as? Window }
+    var window: HandlerWindow? { screen.view.window as? HandlerWindow }
     var bounds: CGRect { screen.view.bounds }
     var frame: CGRect {
         get { screen.view.frame }
@@ -89,7 +89,7 @@ final class StoryInputBar {
         }
         screen.view.onWindowChange = { [weak self] change in
             guard case let .attachment(window) = change, let self else { return }
-            for controller in self.recordings { controller.setAttached(window is Window) }
+            for controller in self.recordings { controller.setAttached(window is HandlerWindow) }
         }
         if kind == .reply || kind == .liveStream {
             composer = StoryInputComposer(bar: self, isLive: kind == .liveStream)
@@ -106,7 +106,8 @@ final class StoryInputBar {
             if let recording {
                 recording.updateState(state)
             } else {
-                recordings.append(StoryRecorderOverlayWindowController(bar: self, recorder: recorder, state: state, arguments: arguments, animated: animated))
+                if let parent = arguments.context.hostWindow as? RecorderWindow,
+                   let overlay = StoryRecorderOverlayWindowController(bar: self, recorder: recorder, state: state, arguments: arguments, parent: parent, animated: animated) { recordings.append(overlay) }
             }
         } else if let recording {
             recording.remove(animated: animated) { [weak self, weak recording] in
@@ -134,7 +135,7 @@ final class StoryInputBar {
             like(.init(item: .builtin("❤️".withoutColorizer), fromRect: nil), resetIfNeeded: true)
         case "premium":
             let context = arguments.context
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.window, nil, false, darkAppearance, nil))
+            AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, nil, false, darkAppearance, nil))
         case "likePanel":
             arguments.actions?.showLikePanel(story)
         case _ where composer != nil:

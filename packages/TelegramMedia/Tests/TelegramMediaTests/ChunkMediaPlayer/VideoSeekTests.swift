@@ -31,13 +31,13 @@ final class VideoSeekTests: XCTestCase {
         let packet = try XCTUnwrap(sample), end = CMTime(value: start + Int64(count), timescale: 44100)
         for offset: Int64 in [1, 44, 441, 512, 1023] {
             let target = CMTime(value: start + offset, timescale: 44100)
-            let rem = try XCTUnwrap(ChunkMediaPlayerV2.audioAfterSeek(packet, from: target.seconds))
+            let rem = try XCTUnwrap(ChunkMediaPlayerV2.audioAfterSeek(packet, from: target.seconds)) as! CMSampleBuffer
             XCTAssertEqual(CMSampleBufferGetPresentationTimeStamp(rem), target)
             XCTAssertEqual(CMSampleBufferGetNumSamples(rem), count - Int(offset))
             XCTAssertEqual(CMTimeAdd(target, CMSampleBufferGetDuration(rem)), end)
             XCTAssertEqual(CMBlockBufferGetDataLength(try XCTUnwrap(CMSampleBufferGetDataBuffer(rem))), 4 * (count - Int(offset)))
         }
-        XCTAssertEqual(CMSampleBufferGetPresentationTimeStamp(try XCTUnwrap(ChunkMediaPlayerV2.audioAfterSeek(packet, from: 7.00001))), CMTime(value: start + 1, timescale: 44100))
+        XCTAssertEqual(CMSampleBufferGetPresentationTimeStamp(try XCTUnwrap(ChunkMediaPlayerV2.audioAfterSeek(packet, from: 7.00001)) as! CMSampleBuffer), CMTime(value: start + 1, timescale: 44100))
         XCTAssertEqual(CMSampleBufferGetNumSamples(packet), count)
         XCTAssertTrue(ChunkMediaPlayerV2.audioAfterSeek(packet, from: nil) === packet)
         XCTAssertTrue(ChunkMediaPlayerV2.audioAfterSeek(packet, from: 7) === packet)

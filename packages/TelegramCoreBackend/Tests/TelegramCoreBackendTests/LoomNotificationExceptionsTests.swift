@@ -2,7 +2,7 @@ import XCTest
 import LoomCore
 import Postbox
 import TelegramCore
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomNotificationExceptionsTests: XCTestCase {
     func testExceptionRecordKeepsMessageAndStoryFieldsDistinct() {

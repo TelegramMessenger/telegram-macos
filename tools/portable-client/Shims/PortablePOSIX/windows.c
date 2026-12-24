@@ -77,14 +77,24 @@ static wchar_t *widen(const char *path) {
         memmove(source, source + 1, (size_t)(count - 1) * sizeof(wchar_t));
     }
     DWORD size = GetFullPathNameW(source, 0, NULL, NULL);
-    wchar_t *result = size == 0 ? NULL : malloc(((size_t)size + 4) * sizeof(wchar_t));
+    wchar_t *result = size == 0 ? NULL : malloc(((size_t)size + 6) * sizeof(wchar_t));
     if (result != NULL) {
         size_t prefix = 0;
         if (wcsncmp(source, L"\\\\", 2) != 0) {
             wcscpy(result, L"\\\\?\\");
             prefix = 4;
+        } else if (size > MAX_PATH && source[2] != L'?') {
+            wcscpy(result, L"\\\\?\\UNC");
+            prefix = 6;
         }
-        GetFullPathNameW(source, size, result + prefix, NULL);
+        DWORD written = GetFullPathNameW(source, size, result + prefix, NULL);
+        if (written == 0 || written >= size) {
+            free(result);
+            result = NULL;
+            errno = EINVAL;
+        } else if (prefix == 6) {
+            result[6] = L'C';
+        }
     }
     free(source);
     return result;
@@ -234,8 +244,12 @@ int32_t posix_fcntl(int32_t fd, int32_t command, int32_t value) {
 int32_t posix_getpath(int32_t fd, void *path) {
     wchar_t wide[1024];
     DWORD count = GetFinalPathNameByHandleW(handle_of(fd), wide, 1024, FILE_NAME_NORMALIZED);
-    if (count == 0 || count >= 1024) {
+    if (count == 0) {
         return fail(GetLastError());
+    }
+    if (count >= 1024) {
+        errno = ENAMETOOLONG;
+        return -1;
     }
     wchar_t *start = wcsncmp(wide, L"\\\\?\\", 4) == 0 ? wide + 4 : wide;
     return WideCharToMultiByte(CP_UTF8, 0, start, -1, path, 1024, NULL, NULL) > 0 ? 0 : fail(GetLastError());
@@ -337,6 +351,26 @@ int32_t posix_statfsPath(const char *path, struct posix_statfs *value) {
     return 0;
 }
 
+static BOOL lacks_posix_semantics(DWORD error) {
+    return error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_FUNCTION;
+}
+
+static BOOL delete_handle(HANDLE handle) {
+    FILE_DISPOSITION_INFO info = {.DeleteFile = TRUE};
+    return SetFileInformationByHandle(handle, FileDispositionInfo, &info, sizeof(info));
+}
+
+static BOOL delete_read_only(HANDLE handle, const char *path) {
+    if (posix_chmod(path, POSIX_S_IRUSR | POSIX_S_IWUSR) != 0) {
+        return FALSE;
+    }
+    BOOL done = delete_handle(handle);
+    if (!done) {
+        posix_chmod(path, POSIX_S_IRUSR);
+    }
+    return done;
+}
+
 int32_t posix_unlink(const char *path) {
     HANDLE handle = open_attributes(path, DELETE, FILE_FLAG_OPEN_REPARSE_POINT);
     if (handle == INVALID_HANDLE_VALUE) {
@@ -345,6 +379,14 @@ int32_t posix_unlink(const char *path) {
     FILE_DISPOSITION_INFO_EX info = {.Flags = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
     BOOL done = SetFileInformationByHandle(handle, FileDispositionInfoEx, &info, sizeof(info));
     DWORD error = GetLastError();
+    if (!done && lacks_posix_semantics(error)) {
+        done = delete_handle(handle);
+        error = GetLastError();
+        struct posix_stat value;
+        if (!done && error == ERROR_ACCESS_DENIED && posix_lstat(path, &value) == 0 && !(value.st_mode & POSIX_S_IWUSR)) {
+            done = delete_read_only(handle, path);
+        }
+    }
     CloseHandle(handle);
     return done ? 0 : fail(error);
 }
@@ -370,6 +412,13 @@ int32_t posix_rename(const char *from, const char *to) {
         memcpy(info->FileName, target, bytes);
         done = SetFileInformationByHandle(handle, FileRenameInfoEx, info, (DWORD)size);
         error = GetLastError();
+        if (!done && lacks_posix_semantics(error)) {
+            info->Flags = 0;
+            FILE_STANDARD_INFO source;
+            info->ReplaceIfExists = GetFileInformationByHandleEx(handle, FileStandardInfo, &source, sizeof(source)) && !source.Directory;
+            done = SetFileInformationByHandle(handle, FileRenameInfo, info, (DWORD)size);
+            error = GetLastError();
+        }
         free(info);
     }
     CloseHandle(handle);
@@ -440,9 +489,9 @@ int32_t posix_utime(const char *path, const struct posix_utimbuf *times) {
     GetSystemTimeAsFileTime(&accessed);
     modified = accessed;
     if (times != NULL) {
-        ULARGE_INTEGER value = {.QuadPart = (ULONGLONG)(times->actime * 10000000 + 116444736000000000LL)};
+        ULARGE_INTEGER value = {.QuadPart = (ULONGLONG)times->actime * 10000000ULL + 116444736000000000ULL};
         accessed = (FILETIME){.dwLowDateTime = value.LowPart, .dwHighDateTime = value.HighPart};
-        value.QuadPart = (ULONGLONG)(times->modtime * 10000000 + 116444736000000000LL);
+        value.QuadPart = (ULONGLONG)times->modtime * 10000000ULL + 116444736000000000ULL;
         modified = (FILETIME){.dwLowDateTime = value.LowPart, .dwHighDateTime = value.HighPart};
     }
     BOOL done = SetFileTime(handle, NULL, &accessed, &modified);

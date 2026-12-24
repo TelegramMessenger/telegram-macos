@@ -7,7 +7,7 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import SwiftSignalKit
 import TelegramMedia
 import UniqueGiftBackground
@@ -25,8 +25,8 @@ public enum StarsLoomScreens {
 }
 
 extension LoomCall {
-    func window(in context: any AccountContextProtocol) -> Window {
-        (origin as? PlatformHost)?.hostWindow as? Window ?? context.window
+    func window(in context: any AccountContextProtocol) -> PlatformWindow {
+        hostWindow.flatMap { $0 is PlatformNamedWindow ? $0 : nil } ?? context.hostWindow
     }
 }
 

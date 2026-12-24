@@ -1,4 +1,7 @@
-import LoomAppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 import XCTest
 @testable import AppAnalytics
 

@@ -5,6 +5,8 @@ import Foundation
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib").path
 
+let mac: TargetDependencyCondition = .when(platforms: [.macOS])
+
 let package = Package(
     name: "ImageDecodeXPC",
     platforms: [.macOS(.v10_13)],
@@ -16,6 +18,7 @@ let package = Package(
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "Loom", path: "../Loom"),
         .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
     ],
@@ -25,14 +28,15 @@ let package = Package(
         .target(name: "ImageDecodeTransport", dependencies: [
             "ImageDecodeValidation",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
-            .product(name: "IsolatedBulk", package: "PlatformMac"),
-            .product(name: "PlatformRasterMac", package: "PlatformMac"),
+            .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
+            .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
+            .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .target(name: "ImageDecodeXPC", dependencies: [
             .product(name: "PlatformServices", package: "PlatformServices"),
             "ImageDecodeTransport",
-            "ImageDecodeTransportNative",
+            .target(name: "ImageDecodeTransportNative", condition: mac),
             .product(name: "BoundedMemory", package: "BoundedInflate"),
         ]),
         .target(name: "ImageDecodeWebPNative", cSettings: [
@@ -86,20 +90,28 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-
 if portableOnly {
-    package.dependencies = []
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
     package.targets.removeAll { !["ImageDecodeValidation", "ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests", "ImageDecodeValidationTests"].contains($0.name) }
+    #if os(macOS)
+    package.dependencies = []
     package.targets += [
         .target(name: "ImageDecodeTransport", exclude: [
             "ImageDecodeImageIOPolicy.swift", "ImageDecodeIsolatedService.swift", "ImageDecodeOptions.swift",
-            "ImageDecodeReply.swift", "ImageDecodeRequest.swift",
+            "ImageDecodePixels.swift", "ImageDecodePortablePixels.swift", "ImageDecodeReply.swift", "ImageDecodeRequest.swift",
         ]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport"], exclude: [
             "ImageDecodeClient.swift", "ImageDecodeConsumer.swift", "ImageDecodeMainDelivery.swift", "ImageDecodeRedraw.swift",
             "ImageDecodeTask.swift", "ImageDecodeWords.swift", "LocalImageImport.swift", "RemoteImageSource.swift", "ShareAttachmentLoader.swift",
         ]),
-        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeXPC"], path: "Tests/ImageDecodeXPCTests/Cache"),
     ]
+    #else
+    let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom")]
+    package.targets += [
+        .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services, .product(name: "LoomCore", package: "Loom")]),
+        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services]),
+    ]
+    #endif
+    package.targets.append(.testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeXPC"], path: "Tests/ImageDecodeXPCTests/Cache"))
 }

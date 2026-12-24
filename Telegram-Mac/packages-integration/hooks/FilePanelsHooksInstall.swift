@@ -1,6 +1,6 @@
 import AppAnalytics
 import FeatureNavigation
-import FeatureScreensUI; import LoomAppKit; import LoomUI
+import FeatureScreensUI; import LoomUI
 import TelegramTheme
 
 func filePanelPresentation(_ context: AnalyticsContext?) -> FilePanelPresentationProvider {
@@ -38,7 +38,7 @@ func installFilePanelsHooks() {
         selectFolder(for: window, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentSavePanel = { file, ext, window, defaultName, context, completion in
-        savePanel(file: file, ext: ext, for: window as! Window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
+        savePanel(file: file, ext: ext, for: window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentPicturePicker = { window, context, completion in
         pickImage(for: window, presentation: filePanelPresentation(context), completion: completion)

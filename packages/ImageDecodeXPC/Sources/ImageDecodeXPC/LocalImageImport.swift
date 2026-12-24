@@ -1,16 +1,15 @@
 import Foundation
-import BoundedMemory
 import PlatformServices
 
 public func isPDFImport(_ data: Data) -> Bool {
     return data.starts(with: Data("%PDF-".utf8))
 }
 
-public func isolatedImportCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, preservingSourceColorSpace: Bool = false) -> CGImage? {
+public func isolatedImportCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, preservingSourceColorSpace: Bool = false) -> ImageDecodeImage? {
     return isolatedCGImage(data: data, maxPixelSize: maxPixelSize, client: client, preservingSourceColorSpace: preservingSourceColorSpace)
 }
 
-private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (CGImage?) -> Void) {
+private func importedImage(_ data: Data?, client: ImageDecodeClient, completion: @escaping (ImageDecodeImage?) -> Void) {
     guard let data else { return DispatchQueue.main.async { completion(nil) } }
     var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true
@@ -21,11 +20,11 @@ private func importedImage(_ data: Data?, client: ImageDecodeClient, completion:
     }
 }
 
-public func isolatedImage(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
+public func isolatedImage(contentsOf url: URL, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async { importedImage(isolatedImageData(contentsOf: url), client: client, completion: completion) }
 }
 
-public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
+public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async { importedImage(data, client: client, completion: completion) }
 }
 
@@ -69,7 +68,7 @@ public func isolatedImagePasteboardHasImage(_ pasteboard: PlatformPasteboardRead
     return imagePasteboardType(pasteboard) != nil || imagePasteboardURL(pasteboard) != nil
 }
 
-public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (CGImage?) -> Void) {
+public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDecodeClient = .shared, completion: @escaping (ImageDecodeImage?) -> Void) {
     if let content = isolatedImagePasteboardData(pasteboard) {
         isolatedImage(data: content.data, client: client, completion: completion)
     } else if let url = imagePasteboardURL(pasteboard) {
@@ -81,7 +80,7 @@ public func isolatedImage(pasteboard: PlatformPasteboardReading, client: ImageDe
 
 public enum ImageImportFile {
     case original(typeIdentifier: String)
-    case decoded(CGImage, typeIdentifier: String)
+    case decoded(ImageDecodeImage, typeIdentifier: String)
 }
 
 private let photoImportTypes: Set<String> = ["public.jpeg", "public.png", "public.heic", "public.heif"]
@@ -118,14 +117,14 @@ public func isolatedImportPixelSize(data: Data, client: ImageDecodeClient = .sha
     return probe.orientation >= 5 ? CGSize(width: size.height, height: size.width) : size
 }
 
-public func isolatedEditorImage(contentsOf url: URL, completion: @escaping (CGImage?) -> Void) {
+public func isolatedEditorImage(contentsOf url: URL, completion: @escaping (ImageDecodeImage?) -> Void) {
     ImageDecodeClient.synchronousQueue.async {
         let image = isolatedEditorImage(contentsOf: url)
         DispatchQueue.main.async { completion(image) }
     }
 }
 
-public func isolatedEditorImage(contentsOf url: URL, client: ImageDecodeClient = .shared) -> CGImage? {
+public func isolatedEditorImage(contentsOf url: URL, client: ImageDecodeClient = .shared) -> ImageDecodeImage? {
     guard let data = isolatedImageData(contentsOf: url) else { return nil }
     var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
     options.preserveSourceColorSpace = true

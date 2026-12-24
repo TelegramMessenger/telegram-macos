@@ -359,7 +359,7 @@ class EngineTests(FolderTests):
         needed = {name for module, names in re.findall(r'^        module\("(\w+)", \[(.*?)\]', text, re.M | re.S) if module in modules for name in re.findall(r'"(\w+)"', names)}
         self.assertEqual(needed - modules, set())
         self.assertIn(f'let servicesPackage = "{(stage.PACKAGES / "PlatformServices").resolve().as_posix()}"\n', text)
-        for package in ("FoundationUtils", "InAppSettings", "Localization", "SharedCore", "TelegramMediaResources", "ThemeSettings"):
+        for package in ("FoundationUtils", "InAppSettings", "InstantPageRendering", "Localization", "SharedCore", "TelegramMediaResources", "ThemeSettings"):
             manifest = files.read(stage.PACKAGES / package / "Package.swift")
             listed = re.search(r"let engineModules = \[(.*?)\]", manifest, re.S)
             used = set(re.findall(r'name: "(\w+)", package: (?:portableOnly \? )?"TelegramEngine"', manifest)) | set(re.findall(r'"(\w+)"', listed.group(1) if listed else ""))
@@ -502,6 +502,18 @@ class GeneratedTests(FolderTests):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:
             generated.download("lean", self.root)
         self.assertIn("put it on PATH", str(refused.exception))
+
+
+class EngineTargetTests(unittest.TestCase):
+    def test_the_data_layer_is_linked_and_never_copied(self):
+        self.assertIn("TelegramEngineBackend", stage.PORTABLE)
+        self.assertEqual([name for name, source in stage.APP.items() if "TelegramCoreBackend" in source.parts], [])
+
+    def test_the_linked_target_imports_no_ui(self):
+        ui = re.compile(r"\bimport (?:AppKit|InputDataUI|Localization|LoomAppKit|LoomTelegram|LoomUI|ObjcUtils|TelegramContext|TelegramTheme|TelegramUtils)\b")
+        sources = {path.name: files.read(path) for path in stage.PORTABLE["TelegramEngineBackend"].glob("*.swift")}
+        self.assertIn("LoomAppDataAccountBackend.swift", sources)
+        self.assertEqual([name for name, text in sources.items() if ui.search(text)], [])
 
 
 if __name__ == "__main__":

@@ -168,7 +168,7 @@ final class InstantPageSession {
     let audioPlayback: InstantPageAudioPlayback
     private var interactiveGallery: InteractionContentViewProtocol?
 
-    private var codeHighlights: [InstantPageCodeHighlight] = [] {
+    private var codeHighlights: [InstantPageCodeHighlight<Never>] = [] {
         didSet {
             let current = Set(codeHighlights.map(ObjectIdentifier.init))
             for highlight in oldValue where !current.contains(ObjectIdentifier(highlight)) {

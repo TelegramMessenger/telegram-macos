@@ -2,7 +2,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomChannelAdminStoreTests: XCTestCase {
     func testRemovingASecondAdminKeepsTheFirstRemovalRunning() {

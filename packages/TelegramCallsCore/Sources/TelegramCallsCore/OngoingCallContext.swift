@@ -1,29 +1,32 @@
+import CallEngine
 import Foundation
+import Postbox
 import SwiftSignalKit
 import TelegramCore
-import InAppSettings
-import Postbox
-import TgVoipWebrtc
-import TelegramVoip
-import TelegramUtils
 
-func callConnectionDescriptionsWebrtc(_ connection: CallSessionConnection, idMapping: [Int64: UInt8]) -> [OngoingCallConnectionDescriptionWebrtc] {
-    let addresses: [String]
-    let credentials: (id: UInt8, stun: Bool, turn: Bool, port: Int32, user: String, password: String)
-    switch connection {
-    case let .reflector(reflector):
-        guard let id = idMapping[reflector.id] else { return [] }
-        addresses = [reflector.ip, reflector.ipv6]
-        credentials = (id, false, true, reflector.port, "reflector", hexString(reflector.peerTag))
-    case let .webRtcReflector(reflector):
-        addresses = [reflector.ip, reflector.ipv6]
-        credentials = (0, reflector.hasStun, reflector.hasTurn, reflector.port, reflector.username, reflector.password)
-    }
-    return addresses.filter { !$0.isEmpty }.map { address in
-        OngoingCallConnectionDescriptionWebrtc(
-            reflectorId: credentials.id, hasStun: credentials.stun, hasTurn: credentials.turn, hasTcp: false,
-            ip: address, port: credentials.port, username: credentials.user, password: credentials.password
-        )
+public typealias CallIncomingAudioHandler = (_ ssrc: UInt32, _ sampleRate: Int, _ samples: Data) -> Void
+
+func callServers(_ connections: [CallSessionConnection]) -> [CallInstance.Server] {
+    let reflectors = connections.compactMap { connection -> Int64? in
+        guard case let .reflector(reflector) = connection else { return nil }
+        return reflector.id
+    }.sorted()
+    var seen: [CallSessionConnection] = []
+    return connections.flatMap { connection -> [CallInstance.Server] in
+        guard !seen.contains(connection) else { return [] }
+        seen.append(connection)
+        switch connection {
+        case let .reflector(value):
+            let id = UInt8(truncatingIfNeeded: (reflectors.lastIndex(of: value.id) ?? 0) + 1)
+            return [value.ip, value.ipv6].filter { !$0.isEmpty }.map {
+                .turn(host: $0, port: UInt16(truncatingIfNeeded: value.port), login: "reflector", password: hexString(value.peerTag), reflector: id)
+            }
+        case let .webRtcReflector(value):
+            let port = UInt16(truncatingIfNeeded: value.port)
+            return [value.ip, value.ipv6].filter { !$0.isEmpty }.flatMap { host -> [CallInstance.Server] in
+                (value.hasStun ? [.stun(host: host, port: port)] : []) + (value.hasTurn ? [.turn(host: host, port: port, login: value.username, password: value.password)] : [])
+            }
+        }
     }
 }
 
@@ -60,422 +63,187 @@ func callLogsToRemove(_ files: [(URL, Date)], limit: Int) -> [URL] {
     return files.sorted(by: { $0.1 < $1.1 }).prefix(files.count - limit).map { $0.0 }
 }
 
-private let setupLogs: Bool = {
-    OngoingCallThreadLocalContextWebrtc.setupLoggingFunction({ value in
-        if let value = value {
-            Logger.shared.log("TGVOIP", value)
-        }
-    })
-    return true
-}()
+extension OngoingCallContextState {
+    init(hasVideo: Bool) {
+        self.init(state: .initializing, videoState: hasVideo ? .active : .inactive, remoteVideoState: .inactive, remoteAudioState: .active, remoteBatteryLevel: .normal, remoteAspectRatio: 0)
+    }
 
-public struct OngoingCallContextState: Equatable {
-    public enum State {
-        case initializing
-        case connected
-        case reconnecting
-        case failed
-    }
-    
-    public enum VideoState: Equatable {
-        case notAvailable
-        case inactive
-        case active
-        case paused
-    }
-    
-    public enum RemoteVideoState: Equatable {
-        case inactive
-        case active
-        case paused
-    }
-    
-    public enum RemoteAudioState: Equatable {
-        case active
-        case muted
-    }
-    
-    public enum RemoteBatteryLevel: Equatable {
-        case normal
-        case low
-    }
-    
-    public let state: State
-    public let videoState: VideoState
-    public let remoteVideoState: RemoteVideoState
-    public let remoteAudioState: RemoteAudioState
-    public let remoteBatteryLevel: RemoteBatteryLevel
-    public let remoteAspectRatio: Float
-    public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, remoteAspectRatio: Float) {
-        self.state = state
-        self.videoState = videoState
-        self.remoteVideoState = remoteVideoState
-        self.remoteAudioState = remoteAudioState
-        self.remoteBatteryLevel = remoteBatteryLevel
-        self.remoteAspectRatio = remoteAspectRatio
-    }
-}
-
-final class OngoingCallThreadLocalContextQueueImpl: NSObject, OngoingCallThreadLocalContextQueueWebrtc {
-    
-    
-    private let queue: Queue
-    
-    init(queue: Queue) {
-        self.queue = queue
-        
-        super.init()
-    }
-    
-    func dispatch(_ f: @escaping () -> Void) {
-        self.queue.async(f)
-    }
-    
-    func isCurrent() -> Bool {
-        return self.queue.isCurrent()
-    }
-    
-    func scheduleBlock(_ f: @escaping () -> Void, after timeout: Double) -> GroupCallDisposable {
-        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: f, queue: self.queue)
-        timer.start()
-        return GroupCallDisposable(block: timer.invalidate)
-    }
-}
-
-private func ongoingNetworkTypeForTypeWebrtc(_ type: NetworkType) -> OngoingCallNetworkTypeWebrtc {
-    switch type {
-    case .none:
-        return .wifi
-    case .wifi:
-        return .wifi
-    }
-}
-
-private func ongoingDataSavingForTypeWebrtc(_ type: VoiceCallDataSaving) -> OngoingCallDataSavingWebrtc {
-    switch type {
-    case .never:
-        return .never
-    case .cellular:
-        return .cellular
-    case .always:
-        return .always
-    }
-}
-
-private final class NativeCallContext {
-    var value: OngoingCallThreadLocalContextWebrtc?
-}
-
-private extension OngoingCallContextState.State {
-    init(_ state: OngoingCallStateWebrtc) {
-        switch state {
-        case .initializing:
-            self = .initializing
-        case .connected:
-            self = .connected
-        case .failed:
-            self = .failed
-        case .reconnecting:
-            self = .reconnecting
-        default:
-            self = .failed
+    mutating func apply(_ event: CallInstance.Event) {
+        switch event {
+        case .connecting: state = .initializing
+        case .connected: state = .connected
+        case .reconnecting: state = .reconnecting
+        case .failed: state = .failed
+        case let .remoteMedia(isAudioActive, video):
+            remoteAudioState = isAudioActive ? .active : .muted
+            switch video {
+            case .inactive: remoteVideoState = .inactive
+            case .paused: remoteVideoState = .paused
+            case .active: remoteVideoState = .active
+            }
+        case let .remoteBattery(isLow): remoteBatteryLevel = isLow ? .low : .normal
+        case let .remoteAspect(aspect): remoteAspectRatio = aspect
+        case .signalBars, .audioLevel, .signaling: break
         }
     }
 }
+
+private let setupLogs: Void = CallInstance.setLog { Logger.shared.log("TGVOIP", $0) }
 
 public final class OngoingCallContext {
     public static let supportsOpusDred = true
+    public static let maxLayer = CallInstance.maxLayer
+    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0", "14.0.0"]
+
+    public static func ignoresInitialAudioDevices(version: String) -> Bool {
+        referenceImplementationVersions.contains(version)
+    }
+
+    public static func versions(includeExperimental _: Bool, includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
+        CallInstance.versions.map { (version: $0, supportsVideo: true) }
+    }
+
+    private final class Native {
+        var instance: CallInstance?
+        var status: OngoingCallContextState
+
+        init(_ status: OngoingCallContextState) { self.status = status }
+    }
 
     private let queue = Queue()
     private let account: Account
     private let logPath: String
-    
-    private let nativeContext = NativeCallContext()
-    
+    private let native: Native
+    private let update: (CallSession.CallType) -> Void
     private let contextState = Promise<OngoingCallContextState?>(nil)
-    public var state: Signal<OngoingCallContextState?, NoError> {
-        return self.contextState.get()
-    }
-    
-    private var didReportCallAsVideo: Bool = false
-    
-    
-    private var signalingDataDisposable: Disposable?
-    
-    private let receptionPromise = Promise<Int32?>(nil)
-    public var reception: Signal<Int32?, NoError> {
-        return self.receptionPromise.get()
-    }
-    
+    private let receptionPromise = Promise<Int32?>(4)
     private let audioLevelPromise = ValuePromise<Float>(0.0, ignoreRepeated: true)
-       public var audioLevel: Signal<Float, NoError> {
-           return self.audioLevelPromise.get()
-       }
+    private let tempLogFile = TempBox.shared.tempFile(fileName: "CallLog.txt")
+    private let tempStatsLogFile = TempBox.shared.tempFile(fileName: "CallStats.json")
+    private var didReportCallAsVideo = false
+    private var signalingDataDisposable: Disposable?
 
-    
-    private var networkTypeDisposable: Disposable?
-    
-    private let tempLogFile: TempBoxFile
-    private let tempStatsLogFile: TempBoxFile
-    
-    
-    public static var maxLayer: Int32 {
-        return OngoingCallThreadLocalContextWebrtc.maxLayer()
-    }
-    
-    static let referenceImplementationVersions: Set<String> = ["10.0.0", "11.0.0", "14.0.0"]
-    
-    public static func ignoresInitialAudioDevices(version: String) -> Bool {
-        return referenceImplementationVersions.contains(version)
-    }
-    
-    public static func versions(includeExperimental _: Bool, includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
-        OngoingCallThreadLocalContextWebrtc.versions(withIncludeReference: includeReference).map { (version: $0, supportsVideo: true) }
-    }
+    public var state: Signal<OngoingCallContextState?, NoError> { contextState.get() }
+    public var reception: Signal<Int32?, NoError> { receptionPromise.get() }
+    public var audioLevel: Signal<Float, NoError> { audioLevelPromise.get() }
 
-    
-    public init(account: Account, callSessionManager: CallSessionManager, internalId: CallSessionInternalId, proxyServer: ProxyServerSettings?, initialNetworkType: NetworkType, updatedNetworkType: Signal<NetworkType, NoError>, serializedData: String?, dataSaving: VoiceCallDataSaving, derivedState: VoipDerivedState, key: Data, isOutgoing: Bool, video: OngoingCallVideoCapturer?, connections: CallSessionConnectionSet, maxLayer: Int32, version: String, customParameters: String?, opusDnnWeights: Data?, allowP2P: Bool, enableTCP: Bool, enableStunMarking: Bool, logName: String, preferredVideoCodec: String?, inputDeviceId: String?, outputDeviceId: String?) {
-        let _ = setupLogs
-        OngoingCallThreadLocalContextWebrtc.applyServerConfig(serializedData)
-        
+    public init(account: Account, callSessionManager: CallSessionManager, internalId: CallSessionInternalId, proxyServer: ProxyServerSettings?, key: Data, isOutgoing: Bool, camera: CallCamera?, connections: CallSessionConnectionSet, version: String, customParameters: String?, opusDnnWeights: Data?, allowP2P: Bool, logName: String, audio: CallInstance.Audio) {
+        setupLogs
         self.account = account
-        self.logPath = logName.isEmpty ? "" : callLogsPath(account: self.account) + "/" + logName + ".log"
-        _ = self.logPath
-        self.tempLogFile = TempBox.shared.tempFile(fileName: "CallLog.txt")
-        let tempLogPath = self.tempLogFile.path
-        
-        
-        self.tempStatsLogFile = TempBox.shared.tempFile(fileName: "CallStats.json")
-        let tempStatsLogPath = self.tempStatsLogFile.path
-
-        let queue = self.queue
-        
+        logPath = logName.isEmpty ? "" : callLogsPath(account: account) + "/" + logName + ".log"
+        native = Native(.init(hasVideo: camera != nil))
+        update = { [weak callSessionManager] in callSessionManager?.updateCallType(internalId: internalId, type: $0) }
         cleanupCallLogs(account: account)
+
+        var configuration = CallInstance.Configuration(version: version, key: key, isOutgoing: isOutgoing)
+        if let proxyServer, case let .socks5(username, password) = proxyServer.connection {
+            configuration.proxy = .init(host: proxyServer.host, port: UInt16(truncatingIfNeeded: proxyServer.port), login: username ?? "", password: password ?? "")
+        }
+        configuration.servers = callServers([connections.primary] + connections.alternatives)
+        configuration.allowsP2P = allowP2P
+        configuration.customParameters = customParameters
+        configuration.opusWeights = opusDnnWeights
+        configuration.logPath = tempLogFile.path
+        configuration.statisticsPath = tempStatsLogFile.path
+        configuration.audio = audio
+
         queue.sync {
-            
-            var voipProxyServer: VoipProxyServerWebrtc?
-            if let proxyServer = proxyServer {
-                switch proxyServer.connection {
-                case let .socks5(username, password):
-                    voipProxyServer = VoipProxyServerWebrtc(host: proxyServer.host, port: proxyServer.port, username: username, password: password)
-                case .mtp, .web:
-                    break
+            native.instance = CallInstance(configuration, camera: camera, queue: queue.queue) { [weak self, weak callSessionManager] event in
+                switch event {
+                case let .signaling(data): callSessionManager?.sendSignalingData(internalId: internalId, data: data)
+                case let .signalBars(bars): self?.receptionPromise.set(.single(bars))
+                case let .audioLevel(level): self?.audioLevelPromise.set(level)
+                default: self?.change { $0.apply(event) }
                 }
             }
-            
-            let unfilteredConnections = [connections.primary] + connections.alternatives
-            
-            var reflectorIdList: [Int64] = []
-            for connection in unfilteredConnections {
-                switch connection {
-                case let .reflector(reflector):
-                    reflectorIdList.append(reflector.id)
-                case .webRtcReflector:
-                    break
-                }
-            }
-            
-            reflectorIdList.sort()
-            
-            var reflectorIdMapping: [Int64: UInt8] = [:]
-            for i in 0 ..< reflectorIdList.count {
-                reflectorIdMapping[reflectorIdList[i]] = UInt8(i + 1)
-            }
-            
-            var processedConnections: [CallSessionConnection] = []
-            var filteredConnections: [OngoingCallConnectionDescriptionWebrtc] = []
-            for connection in unfilteredConnections {
-                if processedConnections.contains(connection) {
-                    continue
-                }
-                processedConnections.append(connection)
-                filteredConnections.append(contentsOf: callConnectionDescriptionsWebrtc(connection, idMapping: reflectorIdMapping))
-            }
-            
-            for connection in filteredConnections {
-                if connection.username == "reflector" {
-                    _ = dataWithHexString(connection.password)
-                    break
-                }
-            }
-
-            let context = OngoingCallThreadLocalContextWebrtc(version: version, queue: OngoingCallThreadLocalContextQueueImpl(queue: queue), proxy: voipProxyServer, networkType: ongoingNetworkTypeForTypeWebrtc(initialNetworkType), dataSaving: ongoingDataSavingForTypeWebrtc(dataSaving), derivedState: derivedState.data, key: key, isOutgoing: isOutgoing, connections: filteredConnections, maxLayer: maxLayer, allowP2P: allowP2P, allowTCP: enableTCP, enableStunMarking: enableStunMarking, logPath: tempLogPath, statsLogPath: tempStatsLogPath, sendSignalingData: { [weak callSessionManager] data in
-                callSessionManager?.sendSignalingData(internalId: internalId, data: data)
-            }, videoCapturer: video?.impl, preferredVideoCodec: preferredVideoCodec, inputDeviceId: inputDeviceId ?? "", outputDeviceId: outputDeviceId ?? "", customParameters: customParameters, opusDnnWeights: opusDnnWeights)
-            
-            
-            self.nativeContext.value = context
-            context.stateChanged = { [weak self, weak callSessionManager] state, videoState, remoteVideoState, remoteAudioState, remoteBatteryLevel, remotePreferredAspectRatio in
-                queue.async {
-                    guard let self else { return }
-                    
-                    let mappedState = OngoingCallContextState.State(state)
-                    let mappedVideoState: OngoingCallContextState.VideoState = switch videoState {
-                    case .inactive: .inactive
-                    case .active: .active
-                    case .paused: .paused
-                    @unknown default: .notAvailable
-                    }
-                    let mappedRemoteVideoState: OngoingCallContextState.RemoteVideoState = switch remoteVideoState {
-                    case .inactive: .inactive
-                    case .active: .active
-                    case .paused: .paused
-                    @unknown default: .inactive
-                    }
-                    let mappedRemoteAudioState: OngoingCallContextState.RemoteAudioState = switch remoteAudioState {
-                    case .active: .active
-                    case .muted: .muted
-                    @unknown default: .active
-                    }
-                    let mappedRemoteBatteryLevel: OngoingCallContextState.RemoteBatteryLevel = switch remoteBatteryLevel {
-                    case .normal: .normal
-                    case .low: .low
-                    @unknown default: .normal
-                    }
-                    if case .active = mappedVideoState, !self.didReportCallAsVideo {
-                        self.didReportCallAsVideo = true
-                        callSessionManager?.updateCallType(internalId: internalId, type: .video)
-                    }
-                    self.contextState.set(.single(OngoingCallContextState(state: mappedState, videoState: mappedVideoState, remoteVideoState: mappedRemoteVideoState, remoteAudioState: mappedRemoteAudioState, remoteBatteryLevel: mappedRemoteBatteryLevel, remoteAspectRatio: remotePreferredAspectRatio)))
-
-                }
-            }
-            self.receptionPromise.set(.single(4))
-            context.signalBarsChanged = { [weak self] signalBars in
-                self?.receptionPromise.set(.single(signalBars))
-            }
-            context.audioLevelUpdated = { [weak self] level in
-                self?.audioLevelPromise.set(level)
-            }
-
-            
-            self.networkTypeDisposable = (updatedNetworkType
-                |> deliverOn(queue)).start(next: { [weak self] networkType in
-                    self?.withContext { context in
-                        context.setNetworkType(ongoingNetworkTypeForTypeWebrtc(networkType))
-                    }
-                })
         }
-        
-        
-        
-        self.signalingDataDisposable = callSessionManager.beginReceivingCallSignalingData(internalId: internalId, { [weak self] dataList in
-            queue.async {
-                self?.withContext { context in
-                    dataList.forEach(context.addSignaling)
-                }
-            }
-        })
+        if native.instance == nil { queue.async { self.change { $0.state = .failed } } }
+        signalingDataDisposable = callSessionManager.beginReceivingCallSignalingData(internalId: internalId) { [weak self] list in
+            self?.withInstance { instance in list.forEach(instance.receive(signaling:)) }
+        }
     }
-    
+
     deinit {
-        let nativeContext = self.nativeContext
-        self.queue.async {
-            nativeContext.value = nil
-        }
-        self.signalingDataDisposable?.dispose()
-        self.networkTypeDisposable?.dispose()
+        let native = self.native
+        queue.async { native.instance = nil }
+        signalingDataDisposable?.dispose()
     }
 
-    private func withContext(releasing: Bool = false, _ f: @escaping (OngoingCallThreadLocalContextWebrtc) -> Void) {
-        self.queue.async {
-            guard let context = self.nativeContext.value else { return }
-            f(context)
-            if releasing {
-                self.nativeContext.value = nil
-            }
+    private func change(_ change: (inout OngoingCallContextState) -> Void) {
+        let previous = native.status
+        change(&native.status)
+        guard native.status != previous else { return }
+        if native.status.videoState == .active, !didReportCallAsVideo {
+            didReportCallAsVideo = true
+            update(.video)
         }
+        contextState.set(.single(native.status))
+    }
+
+    private func withInstance(_ action: @escaping (CallInstance) -> Void) {
+        queue.async { self.native.instance.map(action) }
     }
 
     func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
-        let nativeHandler = makeNativeIncomingAudioHandler(handler)
-        self.withContext { context in
-            context.setIncomingAudioHandler(nativeHandler)
-        }
+        withInstance { $0.tapAudio(handler) }
     }
 
     public func stop(callId: CallId? = nil, debugLogValue: Promise<String?>) {
-        let account = self.account
-        let logPath = self.logPath
-        let statsLogPath = logPath.isEmpty ? "" : logPath + ".json"
-        let tempLogPath = self.tempLogFile.path
-        let tempStatsLogPath = self.tempStatsLogFile.path
-        
-        self.withContext(releasing: true) { context in
-            context.stop { debugLog, bytesSentWifi, bytesReceivedWifi, bytesSentMobile, bytesReceivedMobile in
+        withInstance { instance in
+            self.native.instance = nil
+            instance.stop { traffic in
                 let delta = NetworkUsageStatsConnectionsEntry(
-                    cellular: NetworkUsageStatsDirectionsEntry(
-                        incoming: bytesReceivedMobile,
-                        outgoing: bytesSentMobile),
-                    wifi: NetworkUsageStatsDirectionsEntry(
-                        incoming: bytesReceivedWifi,
-                        outgoing: bytesSentWifi))
+                    cellular: NetworkUsageStatsDirectionsEntry(incoming: traffic.receivedCellular, outgoing: traffic.sentCellular),
+                    wifi: NetworkUsageStatsDirectionsEntry(incoming: traffic.receivedWifi, outgoing: traffic.sentWifi))
                 updateAccountNetworkUsageStats(account: self.account, category: .call, delta: delta)
-                
-                if !logPath.isEmpty {
-                    for (source, destination) in [(tempLogPath, logPath), (tempStatsLogPath, statsLogPath)] {
-                        let logsPath = callLogsPath(account: account)
-                        try? FileManager.default.createDirectory(atPath: logsPath, withIntermediateDirectories: true)
-                        try? FileManager.default.moveItem(atPath: source, toPath: destination)
-                    }
-                }
-
-                if callId != nil, !statsLogPath.isEmpty, let data = try? Data(contentsOf: URL(fileURLWithPath: statsLogPath)), let dataString = String(data: data, encoding: .utf8) {
-                    debugLogValue.set(.single(dataString))
+                guard !self.logPath.isEmpty else { return }
+                let statsLogPath = self.logPath + ".json"
+                try? FileManager.default.createDirectory(atPath: callLogsPath(account: self.account), withIntermediateDirectories: true)
+                try? FileManager.default.moveItem(atPath: self.tempLogFile.path, toPath: self.logPath)
+                try? FileManager.default.moveItem(atPath: self.tempStatsLogFile.path, toPath: statsLogPath)
+                if callId != nil, let statistics = try? String(contentsOfFile: statsLogPath, encoding: .utf8) {
+                    debugLogValue.set(.single(statistics))
                 }
             }
-            let derivedState = context.getDerivedState()
-            let _ = updateVoipDerivedStateInteractively(postbox: self.account.postbox, { _ in
-                return VoipDerivedState(data: derivedState)
-            }).start()
         }
+    }
 
-    }
-    
-    public func setIsMuted(_ value: Bool) {
-        self.withContext { context in
-            context.setIsMuted(value)
+    public func setIsMuted(_ value: Bool) { withInstance { $0.setMuted(value) } }
+    public func switchAudioOutput(_ deviceId: String) { withInstance { $0.setAudioOutput(deviceId) } }
+    public func switchAudioInput(_ deviceId: String) { withInstance { $0.setAudioInput(deviceId) } }
+
+    public func requestVideo(_ camera: CallCamera) {
+        withInstance { instance in
+            guard self.native.status.videoState != .active else { return }
+            instance.setCamera(camera)
+            self.change { $0.videoState = .active }
         }
     }
-    
-    public func requestVideo(_ capturer: OngoingCallVideoCapturer) {
-        self.withContext { context in
-            context.requestVideo(capturer.impl)
-        }
-    }
-    
+
     public func disableVideo() {
-        self.withContext { context in
-            context.disableVideo()
+        withInstance { instance in
+            instance.setCamera(nil)
+            self.change { $0.videoState = .inactive }
         }
     }
-    
-    public func switchAudioOutput(_ deviceId: String) {
-        self.withContext { context in
-            context.switchAudioOutput(deviceId)
-        }
-    }
-    public func switchAudioInput(_ deviceId: String) {
-        self.withContext { context in
-            context.switchAudioInput(deviceId)
-        }
-    }
-    public func video(isIncoming: Bool) -> Signal<OngoingGroupCallContext.VideoFrameData, NoError> {
-        let queue = self.queue
-        return Signal { [weak self] subscriber in
+
+    public var incomingVideo: Signal<CallPicture, NoError> {
+        Signal { [weak self] subscriber in
             let disposable = MetaDisposable()
-
-            queue.async {
-                guard let self else { return }
-                self.withContext { context in
-                    let innerDisposable = context.addVideoOutput(withIsIncoming: isIncoming, sink: { videoFrameData in
-                        subscriber.putNext(OngoingGroupCallContext.VideoFrameData(frameData: videoFrameData))
-                    })
-                    disposable.set(ActionDisposable { innerDisposable.dispose() })
-                }
+            self?.withInstance { instance in
+                let video = instance.incomingVideo(subscriber.putNext)
+                disposable.set(ActionDisposable { video?.close() })
             }
-
             return disposable
+        }
+    }
+}
+
+public extension CallCamera {
+    var pictures: Signal<CallPicture, NoError> {
+        Signal { [weak self] subscriber in
+            let video = self?.video(subscriber.putNext)
+            return ActionDisposable { video?.close() }
         }
     }
 }

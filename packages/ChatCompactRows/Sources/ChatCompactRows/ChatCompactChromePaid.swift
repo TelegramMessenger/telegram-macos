@@ -12,13 +12,13 @@ import ChatModeTypes
 extension ChatCompactChrome {
     public struct Paid {
         public let count: ChatHostSelectableText
-        public let icon: CGImage
+        public let icon: LoomPixelImage
     }
 
     private static let paidIconLock = NSLock()
-    private static var paidIcons: [String: CGImage] = [:]
+    private static var paidIcons: [String: LoomPixelImage] = [:]
 
-    public static func paidIcon(_ color: PlatformColor) -> CGImage {
+    public static func paidIcon(_ color: PlatformColor) -> LoomPixelImage {
         let key = "\(color.argb)"
         paidIconLock.lock()
         defer { paidIconLock.unlock() }

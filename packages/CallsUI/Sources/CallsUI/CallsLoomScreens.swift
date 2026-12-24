@@ -5,7 +5,7 @@ import TelegramUtils
 import SwiftSignalKit
 import TelegramCallsCore
 import LoomCore
-import LoomAppKit
+import LoomUI; import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -14,11 +14,16 @@ import TelegramTheme
 public enum CallsLoomScreens {
     public static func register() {
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
+            if let pictures = source as? CallVideoPictures {
+                let (video, slot) = PictureCallVideo.make(pictures)
+                let player = PresentationCallVideoView(holder: slot, view: MetalVideoMakeView(slot), setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) },
+                    setOnIsMirroredUpdated: { _ in }, setIsPaused: { video.isPaused = $0 }, renderToSize: { size, _ in slot.resize(to: size, curve: nil) })
+                return LoomViewSlot(player.view, owner: player)
+            }
             guard let source = source as? VideoSource else { return nil }
             let video = MetalVideoMakeVideo(videoSource: source)
             let player = PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video),
-                setOnFirstFrameReceived: { _ in }, getOrientation: { .rotation0 }, getAspect: { 0 },
-                setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) }, setOnOrientationUpdated: { _ in }, setOnIsMirroredUpdated: { _ in },
+                setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) }, setOnIsMirroredUpdated: { _ in },
                 setIsPaused: { video.isPaused = $0 }, renderToSize: { size, animated in
                     video.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
                 })

@@ -19,7 +19,7 @@ final class ChatListLoomFolders {
     private(set) var screen: LoomScreenController?
     private var didLayout = false
     private var lastFolders: [Value] = []
-    private var folderDrop: ChatListFolderDropTarget?
+    private var folderDrop: ChatListFolderDropTarget?, folderDropHost: AnyObject?
 
     func set(item: ChatListRevealItem) {
         guard self.item !== item || screen == nil else { return }
@@ -76,8 +76,7 @@ final class ChatListLoomFolders {
             guard let self, let view, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: view)
         })
-        folderDrop = drop
-        view.hostDrop = drop
+        (folderDrop, folderDropHost) = (drop, view.acceptDrops(drop))
         view.shouldScroll = { [weak self] event in
             self?.handleStripScroll(event) != true
         }

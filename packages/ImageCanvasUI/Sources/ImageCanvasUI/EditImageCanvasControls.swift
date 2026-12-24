@@ -3,29 +3,27 @@ import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
-import LoomAppKit
 import LoomTelegram
+import PhotoEditing
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
 
 final class ImageCanvasHost: LoomBoundLibrary {
     let surface: LoomEmbeddedScreen
     var view: LoomView { surface.view }
-    private let image: CGImage
+    private let image: LoomPixelImage
     private var data: EditedImageData
     private var layers: [String: EditedImageData.Image] = [:]
-    private var preview: CGImage
-    private var generation = 0
-    private var exportID: UUID?
-    private var closed = false
+    private var preview: LoomPixelImage
+    private var saves = PhotoEditSession<Value?>()
     private let output = MetaDisposable(), clipboard = MetaDisposable()
     private weak var screen: LoomScreenController?
     private var context: (any AccountContextProtocol)?
     private var cutout = false
-    private weak var window: Window?
+    private weak var window: HandlerWindow?
     private var copyHandler: (() -> Void)?
     private var pasteHandler: (() -> Bool)?
     private var edits: Atomic<(any Equatable)?>?
@@ -33,14 +31,14 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private var allowsAnimation = false
 
     convenience init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let environment = arguments.environment, let image: CGImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
+        guard let context = arguments.context, let environment = arguments.environment, let image: LoomPixelImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
         self.init(environment, account: context, image: image, data: arguments.native("data") ?? EditedImageData(originalUrl: url), crop: arguments.state)
         self.context = context
         (confirm, edits) = (arguments.native("confirm"), arguments.native("edits"))
         (allowsAnimation, cutout) = (arguments.state["allowsAnimation"] == .bool(true), arguments.state["canCutOut"] == .bool(true))
     }
 
-    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: CGImage, data: EditedImageData, crop: [String: Value] = [:]) {
+    init?(_ environment: LoomUIEnvironment, account: (any AccountContextProtocol)?, image: LoomPixelImage, data: EditedImageData, crop: [String: Value] = [:]) {
         self.image = image
         self.preview = image
         self.data = data
@@ -83,8 +81,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
     deinit { output.dispose(); clipboard.dispose() }
 
     private func render() {
-        generation += 1
-        let ticket = generation
+        let choice = saves.choose()
         if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
             preview = image
             view.runtime.set("photo", "canvas:photo:0")
@@ -94,10 +91,10 @@ final class ImageCanvasHost: LoomBoundLibrary {
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
             let result = data.composed(image, overlays: false)
             DispatchQueue.main.async {
-                guard let self, ticket == self.generation, !self.closed else { return }
+                guard let self, self.saves.isCurrent(choice) else { return }
                 guard let result else { self.fail(); return }
                 self.preview = result
-                self.view.runtime.set("photo", .string("canvas:photo:\(ticket)"))
+                self.view.runtime.set("photo", .string("canvas:photo:\(choice.number)"))
                 self.view.updateNow()
             }
         }
@@ -154,7 +151,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
             let bitmap = operation == "openDraw" ? data.composed(image, paint: false, overlays: false) : data.composed(image, crop: crop)
             DispatchQueue.main.async {
-                guard let self, !self.closed else { return }
+                guard let self, !self.saves.isClosed else { return }
                 guard let bitmap else { restore(); self.fail(); return }
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
@@ -174,27 +171,30 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
     }
 
+    private var revision: Value? { view.runtime.value(of: "revision") }
+
     private func export(_ rect: CGRect, _ size: CGSize) {
-        let id = UUID()
-        exportID = id
         status(["isExporting": true])
-        let revision = view.runtime.value(of: "revision")
-        let ticket = generation
+        let save = saves.save(revision)
         let signal = EditedImageData.generateNewUrl(data: data, selectedRect: rect, selectedImageSize: size, allowsAnimation: allowsAnimation)
         output.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self, !self.closed, self.exportID == id else { return }
+            guard let self, self.saves.isRunning(save) else { return }
             self.status(["isExporting": false])
-            guard case let .success(url) = result, self.view.runtime.value(of: "revision") == revision, self.generation == ticket else { self.fail(); return }
+            guard case let .success(url) = result, self.saves.isCurrent(save, with: self.revision) else {
+                self.saves.cancelSave()
+                self.fail()
+                return
+            }
             let commit = { [weak self] in
-                guard let self, !self.closed, self.exportID == id else { return }
-                self.exportID = nil
-                guard self.view.runtime.value(of: "revision") == revision, self.generation == ticket else {
-                    self.screen?.handle("saveResult", ["editsChanged"])
-                    return
+                guard let self else { return }
+                switch self.saves.finish(save, succeeded: true, with: self.revision) {
+                case .saved:
+                    self.data.selectedPixelRect = rect
+                    _ = self.edits?.swap(url == self.data.originalUrl ? nil : self.data)
+                    self.screen?.handle("saveResult", [.string(url.absoluteString)])
+                case .overtaken: self.screen?.handle("saveResult", ["editsChanged"])
+                case .failed, .ignored: break
                 }
-                self.data.selectedPixelRect = rect
-                _ = self.edits?.swap(url == self.data.originalUrl ? nil : self.data)
-                self.screen?.handle("saveResult", [.string(url.absoluteString)])
             }
             if let confirm = self.confirm { confirm(.single(url), commit) } else { commit() }
         }))
@@ -206,7 +206,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         clipboard.set((urls |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { urls in
             urls.compactMap { url in isolatedEditorImage(contentsOf: url).map { (url, $0) } }
         } |> deliverOnMainQueue).start(next: { [weak self] decoded in
-            guard let self, !self.closed else { return }
+            guard let self, !self.saves.isClosed else { return }
             let items = decoded.map { url, image -> Value in
                 let id = arc4random64(), key = String(id)
                 self.layers[key] = .init(url: url, image: image, stableId: id, rect: .zero, multiplier: .zero, rotation: 0)
@@ -217,7 +217,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }))
     }
 
-    private func attach(_ next: Window?) {
+    private func attach(_ next: HandlerWindow?) {
         guard next !== window else { return }
         window?.removeAllHandlers(for: self)
         window?.copyhandler = copyHandler
@@ -227,7 +227,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
         let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
-            next.set(handler: { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }, with: self, for: key, priority: .modal, modifierFlags: flags)
+            next.set(key, flags, with: self, priority: .modal) { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }
         }
         copyHandler = next.copyhandler
         pasteHandler = next.pastehandler
@@ -242,9 +242,9 @@ final class ImageCanvasHost: LoomBoundLibrary {
             "elementsHidden": false, "isExporting": false, "paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count), "dimensions": .string(data.dimensions)]
         let libraries = LoomLibraries([LoomTelegramLibraries.imageCanvas])
         libraries.bindAction("imageCanvas.perform") { [weak self] (command: Value, _: LoomCall) in
-            guard let self, !self.closed else { return }
+            guard let self, !self.saves.isClosed else { return }
             switch command {
-            case "cancel": self.exportID = nil
+            case "cancel": self.saves.cancelSave()
             case "paste": self.paste()
             default: self.surface.handle("canvasCommand", [command])
             }
@@ -260,7 +260,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         self.screen = screen
         screen.hostModal?.onAppear = { [weak self] in self?.attach($0.window) }
         surface.onEvent = { [weak self] event, args in
-            guard let self, !self.closed else { return }
+            guard let self, !self.saves.isClosed else { return }
             if event == "backdrop" { self.screen?.handle("backdropCancel") }
             if event == "statusChanged", let value = args.first { self.status(value) }
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
@@ -275,14 +275,13 @@ final class ImageCanvasHost: LoomBoundLibrary {
             default: break
             }
         }
-        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? Window) } }
+        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
     }
 
     func close() {
-        guard !closed else { return }
-        closed = true
+        guard saves.close() else { return }
         output.dispose()
         clipboard.dispose()
-        attach(nil as Window?)
+        attach(nil)
     }
 }

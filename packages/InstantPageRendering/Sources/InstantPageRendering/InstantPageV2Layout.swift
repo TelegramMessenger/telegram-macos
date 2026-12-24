@@ -1,7 +1,7 @@
 import LoomCore; import Foundation
 import TelegramCore
 import Postbox
-import LoomUI; import LoomAppKit; import PlatformServices; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import TelegramUtils
 import TelegramTheme
 
@@ -23,8 +23,8 @@ public struct InstantPageV2Layout {
         self.draftGroupItems = draftGroupItems
     }
 
-    public var codeHighlights: [InstantPageCodeHighlight] {
-        var result: [InstantPageCodeHighlight] = []
+    public var codeHighlights: [InstantPageCodeHighlight<LoomShapedLine>] {
+        var result: [InstantPageCodeHighlight<LoomShapedLine>] = []
         self.visitItems { item in
             if case let .codeBlock(block) = item, let highlight = block.textItem.codeHighlight {
                 result.append(highlight)

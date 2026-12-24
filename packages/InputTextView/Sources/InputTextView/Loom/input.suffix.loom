@@ -9,6 +9,9 @@ state suffixSize = [0, 0]
 state smooth = false
 state spoken = ""
 state origin = [0, 0]
+state placeholderSpans = []
+state placeholderFrame = [0, 0, 0, 0]
+state placeholderShown = false
 
 on configure(secure, limited) {
     editor = secure ? "secure" : limited ? "limited" : "growing"
@@ -25,6 +28,17 @@ ZStack(alignment: .topLeading) {
         Media("limited").fillWidth().fillHeight().id("input-editor")
     } else {
         Media("growing").fillWidth().fillHeight().id("input-editor")
+    }
+    if editor != "secure" && placeholderShown {
+        MeasuredText(spans: placeholderSpans, smooth: smooth)
+            .accessibility(role: "none")
+            .frame(width: placeholderFrame[2], height: placeholderFrame[3])
+            .offset(x: placeholderFrame[0], y: placeholderFrame[1])
+            .aboveNatives()
+            .hitThrough()
+            .transition(.fade)
+            .animation(duration: 0.2, curve: "easeOut")
+            .id("input-placeholder")
     }
     if editor != "secure" && suffixSize[0] > 0 {
         MeasuredText(spans: spans, smooth: smooth)

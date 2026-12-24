@@ -1,6 +1,7 @@
 // swift-tools-version:5.5
 
 import PackageDescription
+import Foundation
 
 let common: [Target.Dependency] = [
     .product(name: "SharedCore", package: "SharedCore"),
@@ -18,11 +19,11 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(name: "PeerPresenceRefresh", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
@@ -36,7 +37,7 @@ let package = Package(
                 "LocalizedDateFormatting",
                 "RepliesPeerIds",
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
-                .product(name: "TelegramContext", package: "TelegramContext", condition: nil), .product(name: "InputView", package: "InputView"),
+                .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
             ],
             path: "Sources/TelegramUtils"),
         .target(
@@ -49,8 +50,20 @@ let package = Package(
             swiftSettings: [.define("SHARE")]),
         .testTarget(
             name: "TelegramUtilsTests",
-            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-                           .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
+                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+if portableOnly {
+    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"]
+    package.products = portable.map { .library(name: $0, targets: [$0]) }
+    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")]
+    package.targets = portable.map { .target(name: $0, dependencies: common) }
+}

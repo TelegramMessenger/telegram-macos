@@ -1,11 +1,12 @@
-import TelegramCore; import Foundation; import LoomAppKit
+import TelegramCore; import Foundation; import LoomCore; import PlatformServices
 import TelegramContext
 import LoomUI
 
-public final class ChatListFolderDropTarget: HostDropTarget {
+public final class ChatListFolderDropTarget: PlatformDropHandler {
+    public let dropTypes = [ChatListFolderDrop.pasteboardType]
     private let surface: ChatListFolderDropSurface
 
-    public init(context: any AccountContextProtocol, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
+    public init(context: any AccountContextProtocol, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
         let filter: (Int32) -> ChatListFilter? = { id in
             targets().first(where: { $0.0.folderSharingId == id })?.0
         }
@@ -25,7 +26,6 @@ public final class ChatListFolderDropTarget: HostDropTarget {
         }, appearance: appearance, selectionFrame: {
             selectionFrame().map { ($0.0.folderSharingId, $0.1) }
         })
-        super.init([ChatListFolderDrop.pasteboardType])
     }
 
     static func stripTargets(_ tabs: [ChatListFilter], in view: LoomView) -> [(ChatListFilter, String, [String])] {
@@ -36,7 +36,7 @@ public final class ChatListFolderDropTarget: HostDropTarget {
         }
     }
 
-    public override func accepts(_ drop: PlatformDrop) -> Bool { surface.update(drop) }
-    public override func receive(_ drop: PlatformDrop) -> Bool { surface.perform(drop) }
-    public override func exit() { surface.exit() }
+    public func accepts(_ drop: PlatformDrop) -> Bool { surface.update(drop) }
+    public func receive(_ drop: PlatformDrop) -> Bool { surface.perform(drop) }
+    public func exit() { surface.exit() }
 }

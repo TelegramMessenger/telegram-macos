@@ -6,7 +6,9 @@ public protocol LottieFramePlayback: AnyObject {
     var state: Signal<LottiePlayerState, NoError> { get }
 }
 
+#if canImport(QuartzCore)
 extension LottiePlayerView: LottieFramePlayback {}
+#endif
 
 public final class LottieLayerPlayer: LottieFramePlayback {
     private final class Rendering {
@@ -47,6 +49,11 @@ public final class LottieLayerPlayer: LottieFramePlayback {
 
     public func playAgain() {
         rendering?.context?.playAgain()
+    }
+
+    func resize(_ size: CGSize) {
+        layer.frame.size = size
+        [rendering, outgoing].forEach { $0?.layer.frame = CGRect(origin: .zero, size: size) }
     }
 
     public func updateBackingScale(_ scale: Int) {
@@ -122,7 +129,7 @@ public final class LottieLoomLayer: LoomLayerProvider {
         (self.name, self.data, self.loops, self.colors) = (name, data, loops, colors)
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let next = (size: size, scale: scale, colors: colors())
         guard next != shown else { return }
         shown = next

@@ -29,6 +29,19 @@ test "channel toggles text, media, gifs and completes gif-related flags" {
     expect(element("perm.4").text == "Send Media 10/10")
 }
 
+test "Tab goes from one permission to the next and never stops on the switch of the same row" {
+    set(deferChanges: true)
+    focus("perm.33554432")
+    key("tab")
+    key("space")
+    expect(element("perm.16").exists)
+    set(deferChanges: false)
+    focus("perm.33554432")
+    key("tab")
+    key("space")
+    expect(!element("perm.16").exists)
+}
+
 test "public group restricts pinMessages and changeInfo" {
     tap("perm.131072")
     tap("perm.1024")

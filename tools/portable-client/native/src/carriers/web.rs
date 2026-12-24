@@ -6,17 +6,28 @@ const LONGEST: usize = 2 << 20;
 const LONGEST_CONTROL: usize = 125;
 
 pub fn request(method: &str, host: &str, path: &str, fields: &[(&str, &str)], body: Option<&[u8]>) -> Vec<u8> {
+    request_parts(method, host, "", path, None, fields, body)
+}
+
+pub fn request_parts(method: &str, host: &str, base: &str, path: &str, origin: Option<&str>, fields: &[(&str, &str)], body: Option<&[u8]>) -> Vec<u8> {
     use std::io::Write;
     let body_len = body.map_or(0, <[u8]>::len);
+    let origin_len = origin.map_or(0, |value| value.len() + 10);
     let fields_len: usize = fields.iter().map(|(name, value)| name.len() + value.len() + 4).sum();
-    let capacity = method.len() + path.len() + host.len() + fields_len + body_len + 48;
+    let capacity = method.len() + base.len() + path.len() + host.len() + origin_len + fields_len + body_len + 48;
     let mut out = Vec::with_capacity(capacity);
     out.extend_from_slice(method.as_bytes());
     out.push(b' ');
+    out.extend_from_slice(base.as_bytes());
     out.extend_from_slice(path.as_bytes());
     out.extend_from_slice(b" HTTP/1.1\r\nHost: ");
     out.extend_from_slice(host.as_bytes());
     out.extend_from_slice(b"\r\n");
+    if let Some(origin) = origin {
+        out.extend_from_slice(b"Origin: ");
+        out.extend_from_slice(origin.as_bytes());
+        out.extend_from_slice(b"\r\n");
+    }
     for (name, value) in fields {
         out.extend_from_slice(name.as_bytes());
         out.extend_from_slice(b": ");
@@ -39,11 +50,16 @@ pub struct Head {
 }
 
 impl Head {
-    fn take(input: &InputBuffer) -> Result<Option<(Self, usize)>, Failure> {
+    fn take(input: &InputBuffer, scanned: &mut usize) -> Result<Option<(Self, usize)>, Failure> {
         let data = input.as_slice();
-        let Some(end) = data.windows(4).position(|window| window == b"\r\n\r\n") else {
-            return if data.len() > MAX_HEAD_LEN { Err(Failure::Protocol) } else { Ok(None) };
+        let limit = data.len().min(MAX_HEAD_LEN);
+        let start = (*scanned).min(limit).saturating_sub(3);
+        let found = data[start..limit].windows(4).position(|window| window == b"\r\n\r\n").map(|offset| start + offset);
+        let Some(end) = found else {
+            *scanned = limit;
+            return if data.len() >= MAX_HEAD_LEN { Err(Failure::Protocol) } else { Ok(None) };
         };
+        *scanned = 0;
         let text = String::from_utf8_lossy(&data[..end]);
         let (first, lines) = text.split_once("\r\n").unwrap_or((&text, ""));
         let status = first.strip_prefix("HTTP/1.").and_then(|rest| rest.get(2..5)).and_then(|code| code.parse().ok()).ok_or(Failure::Protocol)?;
@@ -66,17 +82,18 @@ pub struct Exchange {
     input: InputBuffer,
     reader: HttpResponseReader,
     head: Option<Head>,
+    scanned: usize,
 }
 
 impl Exchange {
     pub fn new() -> Self {
-        Self { input: InputBuffer::new(), reader: HttpResponseReader::with_max_body(LONGEST), head: None }
+        Self { input: InputBuffer::new(), reader: HttpResponseReader::with_max_body(LONGEST), head: None, scanned: 0 }
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Result<Option<Answer>, Failure> {
         self.input.extend(bytes);
         while self.head.is_none() {
-            match Head::take(&self.input)? {
+            match Head::take(&self.input, &mut self.scanned)? {
                 None => return Ok(None),
                 Some((head, length)) if head.status < 200 => self.input.consume(length),
                 Some((head, _)) => self.head = Some(head),
@@ -103,6 +120,14 @@ pub enum Message {
     Open,
     Data(Vec<u8>),
     Ping(Vec<u8>),
+    Pong,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum MessageRef<'a> {
+    Open,
+    Data(&'a [u8]),
+    Ping(&'a [u8]),
     Pong,
 }
 
@@ -159,52 +184,67 @@ pub struct Socket {
     protocol: String,
     input: InputBuffer,
     open: bool,
+    scanned: usize,
 }
 
 impl Socket {
     pub fn new(key: &str, protocol: &str) -> Self {
-        Self { accept: accept_for(key), protocol: protocol.to_owned(), input: InputBuffer::new(), open: false }
+        Self { accept: accept_for(key), protocol: protocol.to_owned(), input: InputBuffer::new(), open: false, scanned: 0 }
     }
 
     pub fn feed(&mut self, bytes: &[u8], messages: &mut Vec<Message>) -> Result<(), Failure> {
+        self.feed_with(bytes, |message| {
+            messages.push(match message {
+                MessageRef::Open => Message::Open,
+                MessageRef::Data(payload) => Message::Data(payload.to_vec()),
+                MessageRef::Ping(payload) => Message::Ping(payload.to_vec()),
+                MessageRef::Pong => Message::Pong,
+            });
+        })
+    }
+
+    pub fn feed_with(&mut self, bytes: &[u8], mut on_message: impl FnMut(MessageRef<'_>)) -> Result<(), Failure> {
         self.input.extend(bytes);
         if !self.open {
-            let Some((head, length)) = Head::take(&self.input)? else { return Ok(()) };
+            let Some((head, length)) = Head::take(&self.input, &mut self.scanned)? else { return Ok(()) };
             if head.status != 101 || head.field("Sec-WebSocket-Accept") != Some(&self.accept) || head.field("Sec-WebSocket-Protocol") != Some(&self.protocol) {
                 return Err(Failure::Protocol);
             }
             self.input.consume(length);
             self.open = true;
-            messages.push(Message::Open);
+            on_message(MessageRef::Open);
         }
-        while let Some(message) = self.next()? {
-            messages.push(message);
-        }
-        Ok(())
-    }
-
-    fn next(&mut self) -> Result<Option<Message>, Failure> {
-        let data = self.input.as_slice();
-        let (first, length, start) = match *data {
-            [first, 126, a, b, ..] => (first, usize::from(u16::from_be_bytes([a, b])), 4),
-            [first, 127, a, b, c, d, e, f, g, h, ..] => (first, usize::try_from(u64::from_be_bytes([a, b, c, d, e, f, g, h])).unwrap_or(usize::MAX), 10),
-            [first, length @ ..126, ..] => (first, usize::from(length), 2),
-            [_, 128..=255, ..] => return Err(Failure::Protocol),
-            _ => return Ok(None),
+        let mut consumed = 0usize;
+        let result = {
+            let buffer = self.input.as_slice();
+            loop {
+                let data = &buffer[consumed..];
+                let (first, length, start) = match *data {
+                    [first, 126, a, b, ..] => (first, usize::from(u16::from_be_bytes([a, b])), 4),
+                    [first, 127, a, b, c, d, e, f, g, h, ..] => (first, usize::try_from(u64::from_be_bytes([a, b, c, d, e, f, g, h])).unwrap_or(usize::MAX), 10),
+                    [first, length @ ..126, ..] => (first, usize::from(length), 2),
+                    [_, 128..=255, ..] => break Err(Failure::Protocol),
+                    _ => break Ok(()),
+                };
+                let is_control = first & 0x08 != 0;
+                if length > if is_control { LONGEST_CONTROL } else { LONGEST } || first & 0x70 != 0 {
+                    break Err(Failure::Protocol);
+                }
+                let Some(payload) = data.get(start..start + length) else { break Ok(()) };
+                consumed += start + length;
+                match first & 0x0f {
+                    0x0 | BINARY => on_message(MessageRef::Data(payload)),
+                    PING => on_message(MessageRef::Ping(payload)),
+                    PONG => on_message(MessageRef::Pong),
+                    0x8 => break Err(Failure::Lost),
+                    _ => break Err(Failure::Protocol),
+                }
+            }
         };
-        let is_control = first & 0x08 != 0;
-        if length > if is_control { LONGEST_CONTROL } else { LONGEST } || first & 0x70 != 0 {
-            return Err(Failure::Protocol);
+        if consumed > 0 {
+            self.input.consume(consumed);
         }
-        let Some(payload) = data.get(start..start + length).map(<[u8]>::to_vec) else { return Ok(None) };
-        self.input.consume(start + length);
-        match first & 0x0f {
-            0x0 | BINARY => Ok(Some(Message::Data(payload))),
-            PING => Ok(Some(Message::Ping(payload))),
-            PONG => Ok(Some(Message::Pong)),
-            0x8 => Err(Failure::Lost),
-            _ => Err(Failure::Protocol),
-        }
+        result
     }
 }
 
@@ -355,5 +395,55 @@ mod tests {
         let body = vec![0x11u8; 1024];
         assert_eq!(request("POST", "example.com", "/api/v1/up", &fields, Some(&body)), request_reference("POST", "example.com", "/api/v1/up", &fields, Some(&body)));
         assert_eq!(request("GET", "example.com", "/api/v1/down", &fields, None), request_reference("GET", "example.com", "/api/v1/down", &fields, None));
+        let with_origin = [("Origin", "https://example.com"), fields[0], fields[1], fields[2]];
+        assert_eq!(
+            request_parts("POST", "example.com", "/base/", "api/v1/up", Some("https://example.com"), &fields, Some(&body)),
+            request_reference("POST", "example.com", "/base/api/v1/up", &with_origin, Some(&body))
+        );
+    }
+
+    #[test]
+    fn oversized_terminated_header_is_refused() {
+        let mut huge = b"HTTP/1.1 200 OK\r\nX-Pad: ".to_vec();
+        huge.resize(MAX_HEAD_LEN, b'a');
+        huge.extend_from_slice(b"\r\n\r\n");
+        assert_eq!(Exchange::new().feed(&huge).unwrap_err(), Failure::Protocol);
+
+        let mut boundary = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nX-Pad: ".to_vec();
+        boundary.resize(MAX_HEAD_LEN - 4, b'b');
+        boundary.extend_from_slice(b"\r\n\r\n");
+        for chunk in [1, 7, 257, boundary.len()] {
+            let mut exchange = Exchange::new();
+            let mut answer = None;
+            for piece in boundary.chunks(chunk) {
+                if let Some(found) = exchange.feed(piece).unwrap() {
+                    answer = Some(found);
+                }
+            }
+            assert_eq!(answer.unwrap().head.status, 200);
+        }
+    }
+
+    #[test]
+    fn feed_with_matches_feed_across_chunk_sizes() {
+        let upgrade = format!("HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\nSec-WebSocket-Protocol: tproxy-v1.token\r\n\r\n");
+        let stream = [upgrade.into_bytes(), frame(0x82, b"hello"), frame(0x89, b"ping"), frame(0x8a, &[]), frame(0x82, &[9u8; 400])].concat();
+        for chunk in [1, 3, 19, stream.len()] {
+            let (mut a, mut b) = (Socket::new(KEY, "tproxy-v1.token"), Socket::new(KEY, "tproxy-v1.token"));
+            let (mut want, mut got) = (Vec::new(), Vec::new());
+            for piece in stream.chunks(chunk) {
+                a.feed(piece, &mut want).unwrap();
+                b.feed_with(piece, |msg| {
+                    got.push(match msg {
+                        MessageRef::Open => Message::Open,
+                        MessageRef::Data(d) => Message::Data(d.to_vec()),
+                        MessageRef::Ping(p) => Message::Ping(p.to_vec()),
+                        MessageRef::Pong => Message::Pong,
+                    });
+                })
+                .unwrap();
+            }
+            assert_eq!(got, want, "chunk={chunk}");
+        }
     }
 }

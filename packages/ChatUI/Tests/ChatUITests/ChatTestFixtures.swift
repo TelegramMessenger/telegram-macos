@@ -45,6 +45,15 @@ func makeChatTestMediaFile(
     )
 }
 
+func makeChatTestUniqueGift(_ file: TelegramMediaFile) -> StarGift.UniqueGift {
+    StarGift.UniqueGift(id: 2, giftId: 1, title: "Plush Pepe", number: 1234, slug: "pepe-1234", owner: nil, attributes: [
+        .model(name: "Pepe", file: file, rarity: .rare, crafted: false),
+        .backdrop(name: "Azure", id: 1, innerColor: 0x2d8bd4, outerColor: 0x1b4f80, patternColor: 0x3fa0f0, textColor: 0xffffff, rarity: .uncommon),
+        .pattern(name: "Stars", file: file, rarity: .permille(20))
+    ], availability: .init(issued: 10, total: 100), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil,
+       valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+}
+
 func makeChatTestChannel(
     id: PeerId, accessHash: TelegramPeerAccessHash? = nil, title: String, username: String? = nil,
     photo: [TelegramMediaImageRepresentation] = [], creationDate: Int32 = 0,

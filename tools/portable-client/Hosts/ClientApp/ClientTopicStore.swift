@@ -4,6 +4,7 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 protocol ClientTopicStore: AnyObject {
     func icons() -> Signal<[StickerPackItem], NoError>

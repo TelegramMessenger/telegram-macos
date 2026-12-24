@@ -1,6 +1,6 @@
+import PlatformServices
 import AppAnalytics
 import Foundation
-import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -114,22 +114,22 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     }
 
     func attach(
-        window: Window,
+        window: PlatformWindow,
         vote: @escaping (MessageId, [Data], Bool) -> Void,
         closePoll: @escaping (MessageId) -> Void,
         revealMedia: @escaping (Message) -> Void
     ) {
         rows.setActive(true)
         let selectText = ChatSelectText(source: rows)
-        selectText.initializeHandlers(for: window, chatInteraction: interaction)
+        if let window = window as? HandlerWindow { selectText.initializeHandlers(for: window, chatInteraction: interaction) }
         self.selectText = selectText
         interaction.vote = vote
         interaction.closePoll = closePoll
         interaction.revealMedia = revealMedia
     }
 
-    func detach(window: Window?) {
-        if let window { selectText?.removeHandlers(for: window) }
+    func detach(window: PlatformWindow?) {
+        if let window = window as? HandlerWindow { selectText?.removeHandlers(for: window) }
         selectText = nil
         interaction.vote = { _, _, _ in }
         interaction.closePoll = { _ in }

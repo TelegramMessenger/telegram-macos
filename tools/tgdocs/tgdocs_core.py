@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 17
+INDEX_VERSION = 18
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -126,16 +126,21 @@ CAMEL_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
 
 
 def stem(word):
-    n = len(word)
-    if n > 4 and word.endswith("ies"):
+    if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
-    if n > 6 and word.endswith("ing"):
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]
+    if len(word) > 6 and word.endswith("ing"):
         return word[:-3]
-    if n > 5 and word.endswith("ed") and not word.endswith("eed"):
+    if len(word) > 5 and word.endswith("ed") and not word.endswith("eed"):
         return word[:-2]
-    if n > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+    if len(word) > 3 and word.endswith(("che", "she", "sse", "xe", "zze")):
         return word[:-1]
     return word
+
+
+STOP_STEMS = STOP | {stem(word) for word in STOP}
+STEM_SYNONYMS = {stem(word): synonyms for word, synonyms in SYNONYMS.items()}
 
 
 def tokenize(text, out=None):
@@ -160,7 +165,7 @@ def query_terms(query):
     terms = []
     seen = set()
     for word in words:
-        if word in STOP or word in seen:
+        if word in STOP_STEMS or word in seen:
             continue
         seen.add(word)
         terms.append((word, 1.0))
@@ -172,7 +177,7 @@ def query_terms(query):
             seen.add(compound)
             expanded.append((compound, 0.8))
     for word, _ in terms:
-        for synonym in SYNONYMS.get(word, []):
+        for synonym in STEM_SYNONYMS.get(word, []):
             synonym = stem(synonym)
             if synonym not in seen:
                 seen.add(synonym)

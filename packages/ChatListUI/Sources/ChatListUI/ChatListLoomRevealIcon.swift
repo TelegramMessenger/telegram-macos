@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomAppKit
+import Colors; import Foundation; import LoomCore
 import PlatformServices
 import LoomUI
 import LottiePlayer
@@ -9,7 +9,7 @@ final class ChatListLoomRevealIcon {
     private var player: AnimationPlayerContext?
     private var generation = 0
 
-    static func make(action: String, color: CGColor, maxSide: CGFloat, displayScale: CGFloat) -> LoomRevealIcon? {
+    static func make(action: String, color: LoomColor, maxSide: CGFloat, displayScale: CGFloat) -> LoomRevealIcon? {
         let spec = ChatListSlots(ChatListShell().decide("swipeIcon", .string(action), .double(Double(maxSide)), .double(Double(displayScale))))
         let name = spec.text("name")
         let side = spec.number("side")

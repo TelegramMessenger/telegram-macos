@@ -22,7 +22,7 @@ public class PreUploadManager {
     }
     
     
-    func stopUpdates() {
+    public func stopUpdates() {
         queue.sync {
             acceptsUpdates = false
         }

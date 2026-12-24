@@ -93,6 +93,32 @@ test "draws the post body as text clipped to the collapsed height and grows it w
     expect(element("news_post_body_text_5").exists)
 }
 
+test "Tab stops once on each compact post" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "thumb": "", "files": []],
+        ["key": 6, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "B", "thumb": "", "files": []],
+        ["key": 7, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "C", "thumb": "", "files": []]
+    ])
+    focus("news_row_5")
+    key("tab")
+    key("tab")
+    key("space")
+    expectCall("newsList.open", args: [7], count: 1)
+}
+
+test "Tab skips the view counter of a post" {
+    set(rows: [
+        ["key": 5, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "avatarMode": "hidden", "bar": ["motion": false], "actions": ["y": 40, "comments": false, "forward": false, "views": 99, "feedback": false, "liked": false]]],
+        ["key": 6, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "avatarMode": "hidden"]],
+        ["key": 7, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "avatarMode": "hidden"]]
+    ])
+    focus("news_row_5")
+    key("tab")
+    key("tab")
+    key("space")
+    expectCall("newsList.open", count: 1)
+}
+
 test "typing in the reader search searches in the reader and shows its empty state there" {
     type("readerSearch", "mars")
     expectCall("newsHome.search", args: ["mars"])

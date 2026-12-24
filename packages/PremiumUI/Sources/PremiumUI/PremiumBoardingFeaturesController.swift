@@ -3,7 +3,6 @@ import InAppSettings
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomTelegram
 import LoomUI
 import PlatformServices
@@ -15,8 +14,8 @@ import TelegramUtils
 
 public final class PremiumFeaturePages: LoomBoundLibrary {
     private let context: any AccountContextProtocol, configuration: PremiumPromoConfiguration, size: CGSize, back: () -> Void
-    private let presentation: TelegramPresentationTheme, stickers: [TelegramMediaFile], accept: ((Window?, LoomCall) -> Void)?
-    private lazy var rain = LoomTextureEffectLayer(vertex: "matrixVertex", fragment: "matrixFragment",
+    private let presentation: TelegramPresentationTheme, stickers: [TelegramMediaFile], accept: ((LoomCall) -> Void)?
+    private lazy var rain = textureEffect(vertex: "matrixVertex", fragment: "matrixFragment",
         images: ["chars.png", "random.jpg"], opacity: 0.6) { width, height, scale, elapsed in
         DataRain.frame(width: width, height: height, scale: scale, elapsed: elapsed,
                        reduceMotion: Platform.current.accessibility.reduceMotion)
@@ -38,7 +37,7 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
             "iconInk": .string(LoomColorHex.clampedSRGB(presentation.colors.grayIcon))
         ]) { $1 }
         screen.libraries = LoomTelegramLibraries.requests { [back, accept] command, _, call in
-            if command == "accept", let accept { return accept(call.ownerScreen?.window, call) }
+            if command == "accept", let accept { return accept(call) }
             if command == "back" { back() }
             call.reply(.null)
         }

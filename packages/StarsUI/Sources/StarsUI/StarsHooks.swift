@@ -1,6 +1,8 @@
+import LoomCore
+import PlatformServices
 import Foundation
 import AppAnalytics
-import LoomAppKit
+import InputDataUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -36,7 +38,7 @@ public extension AppAction where Input == (String, (PeerId, Bool, MessageId?, Ch
     static var starsOpenLink: Self { .init("stars.openLink") }
 }
 
-public extension AppAction where Input == (Window, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), Output == (title: String, icon: String, action: () -> Void)? {
+public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), Output == (title: String, icon: String, action: () -> Void)? {
     static var starsGiftTransferBlockchainOption: Self { .init("stars.giftTransferBlockchainOption") }
 }
 
@@ -45,31 +47,31 @@ public extension AppAction where Input == StarGift.UniqueGift, Output == Bool {
     static var starsCanMakeOnchainGiftOffer: Self { .init("stars.canMakeOnchainGiftOffer") }
 }
 
-public extension AppAction where Input == Window, Output == Void {
+public extension AppAction where Input == PlatformWindow, Output == Void {
     static var starsOpenMarketplaceWallet: Self { .init("stars.openMarketplaceWallet") }
 }
 
-public extension AppAction where Input == (Window, Int64), Output == Void {
+public extension AppAction where Input == (PlatformWindow, Int64), Output == Void {
     static var starsDepositForOnchainGiftOffer: Self { .init("stars.depositForOnchainGiftOffer") }
 }
 
-public extension AppAction where Input == (Window, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?), Output == Void {
     static var starsSendOnchainGiftOffer: Self { .init("stars.sendOnchainGiftOffer") }
 }
 
-public extension AppAction where Input == (Window, StarGift.UniqueGift, StarGiftOnchainSaleAction, (@escaping () -> Void) -> Void, (StarGiftOnchainSaleError) -> Void), Output == Void {
+public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, StarGiftOnchainSaleAction, (@escaping () -> Void) -> Void, (StarGiftOnchainSaleError) -> Void), Output == Void {
     static var starsPerformOnchainGiftAction: Self { .init("stars.performOnchainGiftAction") }
 }
 
-public extension AppAction where Input == (Window, StarGift.UniqueGift, (StarGift.UniqueGift) -> Void), Output == Void {
+public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, (StarGift.UniqueGift) -> Void), Output == Void {
     static var starsBuyCraftGift: Self { .init("stars.buyCraftGift") }
 }
 
-public extension AppAction where Input == (Window, StarGift.UniqueGift), Output == (() -> Void)? {
+public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift), Output == (() -> Void)? {
     static var starsGiftMoveToGiftsAction: Self { .init("stars.giftMoveToGiftsAction") }
 }
 
-public extension AppAction where Input == (Window, String, ([PeerId]) -> Signal<Bool, NoError>), Output == Signal<[PeerId], NoError> {
+public extension AppAction where Input == (PlatformWindow, String, ([PeerId]) -> Signal<Bool, NoError>), Output == Signal<[PeerId], NoError> {
     static var starsSelectContact: Self { .init("stars.selectContact") }
 }
 
@@ -90,10 +92,10 @@ public struct StarsGiftPeerSelectionBlock {
 public struct StarsGiftPeerSelectionTopItem {
     public let title: String
     public let color: PlatformColor
-    public let icon: CGImage
+    public let icon: LoomPixelImage
     public let callback: () -> Void
 
-    public init(title: String, color: PlatformColor, icon: CGImage, callback: @escaping () -> Void) {
+    public init(title: String, color: PlatformColor, icon: LoomPixelImage, callback: @escaping () -> Void) {
         self.title = title
         self.color = color
         self.icon = icon
@@ -103,8 +105,8 @@ public struct StarsGiftPeerSelectionTopItem {
 
 public struct StarsHooks {
     public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var selectGiftPeers: (Window, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> PlatformHost?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
-    public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, Window) -> Void = { _, _, _ in }
+    public var selectGiftPeers: (PlatformWindow, any AccountContextProtocol, String, Int32, [StarsGiftPeerSelectionBlock], StarsGiftPeerSelectionTopItem?, [PeerId], String, (() -> PlatformHost?)?, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _, _, _, _, _ in .complete() }
+    public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, PlatformWindow) -> Void = { _, _, _ in }
     public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false
 

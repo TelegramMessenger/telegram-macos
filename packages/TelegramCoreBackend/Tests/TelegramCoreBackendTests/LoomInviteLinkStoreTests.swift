@@ -1,7 +1,7 @@
 import Postbox
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomInviteLinkStoreTests: XCTestCase {
     func testARevokedLinkKeepsTheRevokedListNewestFirst() {

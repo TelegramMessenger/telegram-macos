@@ -261,7 +261,7 @@ class StoryLayoutView {
         
     }
     
-    static var size: NSSize = NSMakeSize(9 * 40, 16 * 40)
+    static var size: NSSize { StoryStagePlacement.mediaSize }
     
     static func makeView(for story: EngineStoryItem, isHighQuality: Bool, peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, frame: NSRect, arguments: StoryArguments?) -> StoryLayoutView {
         let view: StoryLayoutView
@@ -284,7 +284,7 @@ class StoryLayoutView {
 class StoryLiveStreamView: StoryLayoutView {
         
     private var video: PresentationCallVideoView?
-    private weak var videoCall: (any PresentationGroupCall)?
+    private weak var videoCall: (PresentationGroupCall)?
     private var videoEndpoint: String?
     private var videoRequestId = 0
     private let backgroundLayer = LoomImageLoad()
@@ -369,7 +369,7 @@ class StoryLiveStreamView: StoryLayoutView {
         }
     }
 
-    private func requestVideo(endpointId: String?, call: any PresentationGroupCall) {
+    private func requestVideo(endpointId: String?, call: PresentationGroupCall) {
         guard self.videoCall === call, self.videoEndpoint != endpointId else {
             return
         }

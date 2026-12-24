@@ -2,7 +2,7 @@ import ImageDecodeXPC; import PlatformServices
 import Foundation
 import LockdownDialogs
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Colors
 import TelegramCore
 import TelegramMedia
 import InAppSettings
@@ -14,8 +14,8 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMedia
-import InputDataUI
+import TelegramMediaImages
+import InputDataUI; import LoomUI; import LoomGeometry
 
 import FoundationUtils
 import FeatureNavigation
@@ -210,7 +210,7 @@ fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountC
 }
 
 public class GalleryViewer {
-    public let window: Window
+    public let window: StageWindow
     private var controls: GalleryControls!
     private var controlsController: LoomScreenHost?
     public let pager: GalleryPageController
@@ -259,14 +259,8 @@ public class GalleryViewer {
         self.cachedPeerData = cachedPeerData
         self.contentInteractions = contentInteractions
         let screen = Platform.current.screens.main
-        let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.window.contentLayoutRect.size)
-        self.window = Window(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false, screen: screen?.nativeScreen)
-        self.window.colorSpace = nil
-        self.window.contentView?.wantsLayer = true
-        self.window.level = .popUpMenu
-        self.window.title = L.voiceOver.galleryTitle
-        self.window.isOpaque = false
-        self.window.backgroundColor = .clear
+        let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.hostWindow.contentHost?.bounds.size ?? .zero)
+        self.window = galleryWindow(bounds, title: L.voiceOver.galleryTitle, on: screen)
         backdrop.backgroundColor = PlatformColor(white: chrome.white, alpha: chrome.alpha).cgColor
         backdrop.frame = bounds
         var topInset: CGFloat = 0
@@ -349,7 +343,6 @@ public class GalleryViewer {
             return .invoked
         }, with: self, for: .S, priority: .high, modifierFlags: [.command])
         window.copyhandler = { [weak self] in self?.copy(nil) }
-        window.firstResponderFilter = { $0 }
 
         self.controls = GalleryControls(context: context, interactions: interactions, thumbs: pager.thumbsControl, chrome: chrome)
         let controller = (context as? LoomUIContextProviding).flatMap {
@@ -361,9 +354,9 @@ public class GalleryViewer {
         pager.controlsDocument = controller?.loomView
 
         pager.view.layer?.insertSublayer(backdrop, at: 0)
-        self.window.contentView?.addSubview(self.pager.view)
+        self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
-            self.window.contentView?.addSubview(controlsView)
+            self.window.contentHost?.attachSlot(controlsView, below: nil)
             self.pager.controlsView = controlsView
         }
     }
@@ -748,12 +741,12 @@ public class GalleryViewer {
             actions["changeGif"] = { [weak self, weak control] in
                 if saved {
                     _ = removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId).start()
-                    if control?.window is Window {
+                    if control?.hostWindow != nil {
                         self?.controls.notice("gifRemoved")
                     }
                     return
                 }
-                guard let window = control?.window as? Window else { return }
+                guard let window = control?.hostWindow else { return }
                 let limit = context.isPremium ? context.premiumLimits.saved_gifs_limit_premium : context.premiumLimits.saved_gifs_limit_default
                 if limit <= savedGifs.count, !context.isPremium {
                     LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(context.premiumLimits.saved_gifs_limit_premium)"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
@@ -763,7 +756,7 @@ public class GalleryViewer {
                     return
                 }
                 _ = addSavedGif(postbox: context.account.postbox, fileReference: reference).start()
-                if control?.window is Window {
+                if control?.hostWindow != nil {
                     self?.controls.notice("gifAdded")
                 }
             }
@@ -1007,10 +1000,8 @@ public class GalleryViewer {
             if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
             if fast {
                 let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
-                let dateFormatter = makeNewDateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
                 func syntheticPhotoFile(_ resource: TelegramMediaResource) -> TelegramMediaFile {
-                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(dateFormatter.string(from: Date())).jpeg")], alternativeRepresentations: [])
+                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
                 }
                 let file: TelegramMediaFile?
                 if let video = item as? MGalleryVideoItem { file = video.media }
@@ -1098,7 +1089,7 @@ public class GalleryViewer {
             showProtectedCopyAlert(message, for: window)
         } else if !(item is MGalleryExternalVideoItem), item.entry.message?.containsSecretMedia != true {
             let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
-            let prepared = item.path.get() |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { path -> (URL?, CGImage?) in
+            let prepared = item.path.get() |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { path -> (URL?, LoomPixelImage?) in
                 let source = (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) ?? path
                 var name = source.nsstring.lastPathComponent
                 if name.nsstring.pathExtension.isEmpty, !path.nsstring.pathExtension.isEmpty { name += "." + path.nsstring.pathExtension }
@@ -1140,7 +1131,6 @@ public class GalleryViewer {
             if let startTime = self.contentInteractions?.timeCodeInitializer { (self.pager.selectedItem as? MGalleryVideoItem)?.startTime = startTime }
             self.updateCaptureExclusion()
             self.observeKeyWindow()
-            self.context.window.resignFirstResponder()
             self.backdrop.removeAnimation(forKey: "opacity")
             self.backdrop.opacity = 0
             self.controls.animateIn()

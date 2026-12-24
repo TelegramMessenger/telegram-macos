@@ -14,9 +14,10 @@ let package: Package
 if portableOnly {
 package = Package(
     name: "FoundationUtils",
-    products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
+    products: [.library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
     dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
+        .target(name: "FastBlur"),
         .target(
             name: "FoundationUtils",
             dependencies: engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")],
@@ -29,6 +30,7 @@ package = Package(
     name: "FoundationUtils",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "FastBlur", targets: ["FastBlur"]),
         .library(
             name: "FoundationUtils",
             targets: ["FoundationUtils"]),
@@ -40,6 +42,7 @@ package = Package(
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
     ],
     targets: [
+        .target(name: "FastBlur", cSettings: [.unsafeFlags(["-O2"], .when(configuration: .release))]),
         .target(
             name: "FoundationUtils",
             dependencies: [
@@ -50,17 +53,14 @@ package = Package(
             dependencies: [],
             path: "Sources/ObjcUtils",
             publicHeadersPath: ".",
-            cSettings: [.unsafeFlags(["-O2"], .when(configuration: .release))],
-            linkerSettings: [.linkedLibrary("z")]),
+            cSettings: [.unsafeFlags(["-O2"], .when(configuration: .release))]),
         .testTarget(
             name: "FoundationUtilsTests",
             dependencies: ["FoundationUtils"],
             path: "Tests/FoundationUtilsTests"),
         .testTarget(
-            name: "ObjcUtilsTests",
-            dependencies: ["ObjcUtils"],
-            path: "Tests/ObjcUtilsTests",
-            resources: [.copy("Fixtures")]),
+            name: "FastBlurTests",
+            dependencies: ["FastBlur"]),
     ]
 )
 }

@@ -8,7 +8,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import ThemeSettings
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import XCTest
 @testable import ChatMessageContent
 import InputDataUI

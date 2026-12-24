@@ -46,6 +46,21 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertNil(database.filenameExtension(forMIMEType: "image/png; charset=binary"))
         XCTAssertNil(database.filenameExtension(forMIMEType: "application/unknown"))
     }
+
+    func testDatabaseFilesAreRegularAndBounded() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appendingPathComponent("file"), link = root.appendingPathComponent("link")
+        try Data([1, 2, 3]).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertEqual(LinuxFileIcons.Database.contents(file.path, limit: 3), Data([1, 2, 3]))
+        XCTAssertEqual(LinuxFileIcons.Database.contents(link.path, limit: 3), Data([1, 2, 3]))
+        XCTAssertNil(LinuxFileIcons.Database.contents(file.path, limit: 2))
+        XCTAssertNil(LinuxFileIcons.Database.contents(root.path))
+        XCTAssertNil(LinuxFileIcons.Database.contents("/dev/zero"))
+        XCTAssertNil(LinuxFileIcons.Database.contents(root.path + "/missing"))
+    }
     #endif
 
     private let theme = TestIconTheme()
@@ -141,6 +156,7 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertNil(image(.fileExtension("png")))
     }
 
+    #if !os(Windows)
     func testTypesWithoutTheirOwnIconUseTheGenericIconOfTheMIMEDatabase() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: root) }
@@ -211,6 +227,7 @@ final class LinuxFileIconsTests: XCTestCase {
             XCTAssertEqual(LinuxFileIcons.image(for: .fileExtension("x"), size: size, theme: theme, database: database) { icon, _ in icon.identifier }, icon)
         }
     }
+    #endif
 
     func testMalformedMIMECannotSupplyAnIconPath() {
         for mime in [nil, "../bad/path", "text/", "image/../../x", "image/png\0"] {

@@ -1,4 +1,5 @@
 #include "TinyASRShim.h"
+#if __has_include(<dispatch/dispatch.h>)
 #include <dispatch/dispatch.h>
 
 static void tinyasr_dispatch_parallel_for(void *user, size_t count, tinyasr_task task, void *context) {
@@ -12,3 +13,8 @@ void tinyasr_use_dispatch(tinyasr_models *models, uint32_t threads) {
         tinyasr_set_parallel_for(models, NULL, NULL, 0);
     }
 }
+#else
+void tinyasr_use_dispatch(tinyasr_models *models, uint32_t threads) {
+    tinyasr_set_parallel_for(models, NULL, NULL, 0);
+}
+#endif

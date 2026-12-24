@@ -41,18 +41,21 @@ public enum LoomPrelude {
         #endif
         for url in urls {
             if let text = try? String(contentsOf: url, encoding: .utf8) {
-                return assemble(text, families: url.deletingLastPathComponent().appendingPathComponent("families", isDirectory: true))
+                return assemble(LoomTelegramResources.normalized(text), families: url.deletingLastPathComponent().appendingPathComponent("families", isDirectory: true))
             }
         }
         return ""
     }
 
     public static func assemble(_ core: String, families folder: URL?) -> String {
+        let core = LoomTelegramResources.normalized(core)
         guard LoomPreludeBundle(core) == nil, let folder else { return core }
         let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "loom" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         let families = files.compactMap { url in
-            try? LoomPreludeBundle.Family(name: url.deletingPathExtension().lastPathComponent, text: String(contentsOf: url, encoding: .utf8))
+            (try? String(contentsOf: url, encoding: .utf8)).map {
+                LoomPreludeBundle.Family(name: url.deletingPathExtension().lastPathComponent, text: LoomTelegramResources.normalized($0))
+            }
         }
         guard !families.isEmpty else { return core }
         return LoomPreludeBundle(core: core + "\n" + LoomSkinContracts.forwarding, families: families).text

@@ -109,12 +109,11 @@ public final class InputContextHelper {
     private var isPresented = false
     private weak var container: PlatformHost?
     private weak var relativeView: PlatformHost?
-    private weak var composerView: PlatformHost?
     private weak var handlerWindow: HandlerWindow?
     private var position: InputContextPosition = .above
-    private var presentationViewport: (() -> NSRect)?
+    private var presentationViewport: (() -> NSRect)?, anchor: (() -> NSRect)?
 
-    var isHostedByChatComposer: Bool { composerView != nil }
+    var isHostedByChatComposer: Bool { anchor != nil }
 
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?
@@ -167,7 +166,7 @@ public final class InputContextHelper {
 
     private func place(_ host: InputContextLoomHost, motion: ChatInputDocumentMotion) {
         guard let container, let relativeView else { return }
-        host.place(in: presentationViewport?() ?? container.bounds, field: relativeView.rect(relativeView.bounds, toHost: container),
+        host.place(in: presentationViewport?() ?? container.bounds, field: anchor?() ?? relativeView.rect(relativeView.bounds, toHost: container),
                    height: getHeight?(), inset: fullWidthInset, above: position == .above, motion: motion)
     }
 
@@ -204,13 +203,12 @@ public final class InputContextHelper {
     }
 
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
-                        viewport: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil, composerView: PlatformHost? = nil) {
+                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil) {
         if result == nil, loomHost == nil { return }
         container = view
         self.relativeView = relativeView
-        self.composerView = composerView
         self.position = position
-        presentationViewport = viewport
+        (presentationViewport, self.anchor) = (viewport, anchor)
 
         let region = viewport?() ?? view.bounds
         let initialSize = NSSize(width: fullWidthInset.map { max(0, region.width - $0 * 2) } ?? relativeView.bounds.width, height: region.height)
@@ -228,8 +226,8 @@ public final class InputContextHelper {
         loadMoreDisposable.set(nil)
         let inlinePaging = Atomic<Bool>(value: false)
         let loadInlinePage: () -> Void = { [weak self] in
-            guard let self, case let .contextRequestResult(peer, oldCollection?)? = currentResult, let nextOffset = oldCollection.nextOffset else { return }
-            self.loadMoreDisposable.set((ChatCoreHooks.inlineResults(context, oldCollection.botId, self.chatInteraction.peerId, oldCollection.query, nextOffset) |> delay(0.5, queue: Queue.mainQueue())).start(next: { [weak self] collection in
+            guard let self, case let .contextRequestResult(peer, oldCollection?)? = currentResult, let nextOffset = oldCollection.nextPageOffset else { return }
+            self.loadMoreDisposable.set((ChatCoreHooks.inlineResults(context, oldCollection.botId, self.chatInteraction.peerId, oldCollection.query, nextOffset) |> delay(inlineNextPageDelay, queue: Queue.mainQueue())).start(next: { [weak self] collection in
                 guard let self, let collection else { return }
                 let newResult = ChatPresentationInputQueryResult.contextRequestResult(peer, oldCollection.withAdditionalCollection(collection))
                 currentResult = newResult
@@ -250,12 +248,8 @@ public final class InputContextHelper {
             self.place(host, motion: animated ? .popup : .immediate)
             if let rows, !rows.entries.isEmpty {
                 if popup.superview !== view {
-                    if let mount {
-                        mount(popup)
-                        guard popup.superview === view else { return }
-                    } else {
-                        view.attachSlot(popup, below: self.composerView)
-                    }
+                    if let mount { mount(popup) } else { view.attachSlot(popup, below: nil) }
+                    guard popup.superview === view else { return }
                 }
                 host.update(rows, selectIndex: selectIndex, result: result, loadInlinePage: loomKind == "inline" ? loadInlinePage : nil, inlinePage: inlinePaging.swap(false))
                 self.isPresented = true
@@ -277,20 +271,14 @@ public final class InputContextHelper {
                 var seen: Set<PeerId> = []
                 for peer in peers where seen.insert(peer.id).inserted { entries.append(.peer(peer)) }
             case let .contextRequestResult(peer, results):
-                if let peer = chatInteraction.presentation.peer, let text = permissionText(from: peer, for: .banSendInline) {
-                    entries.append(.inlineRestricted(text)); break
-                }
-                guard let results else { break }
-                if let switchPeer = results.switchPeer { entries.append(.switchPeer(results.botId, switchPeer)) }
-                if let webView = results.webView { entries.append(.webView(botId: results.botId, text: webView.text, url: webView.url)) }
-                let hasWidgets = results.results.contains { if case .widget = $0.message { return true }; return false }
-                switch hasWidgets ? .list : results.presentation {
-                case .list:
-                    for result in results.results { entries.append(.contextResult(results, result, Int64(arc4random()) | (Int64(entries.count) << 40))) }
-                case .media:
-                    guard let reference = PeerReference(peer) else { break }
-                    for (index, row) in makeMediaEnties(results.results, peer: reference, isSavedGifs: false, initialSize: NSMakeSize(initialSize.width, 100)).enumerated() where !row.results.isEmpty {
-                        entries.append(.contextMediaResult(Int64(index), results, row))
+                let restriction = chatInteraction.presentation.peer.flatMap { permissionText(from: $0, for: .banSendInline) }
+                for row in inlineResultRows(results, bot: peer, width: initialSize.width, restriction: restriction) {
+                    switch row {
+                    case let .restricted(text): entries.append(.inlineRestricted(text))
+                    case let .switchPeer(bot, action): entries.append(.switchPeer(bot, action))
+                    case let .webView(bot, webView): entries.append(.webView(botId: bot, text: webView.text, url: webView.url))
+                    case let .result(collection, result): entries.append(.contextResult(collection, result, Int64(UInt32.random(in: .min ... .max)) | (Int64(entries.count) << 40)))
+                    case let .media(collection, row, index): entries.append(.contextMediaResult(Int64(index), collection, row))
                     }
                 }
             case let .commands(commands): entries = commands.map(InputContextEntry.command)
@@ -307,7 +295,7 @@ public final class InputContextHelper {
                 if let peer = chatInteraction.presentation.peer, let text = permissionText(from: peer, for: .banSendStickers, cachedData: chatInteraction.presentation.cachedData) {
                     entries.append(.inlineRestricted(text)); break
                 }
-                for row in makeStickerEntries(stickers, initialSize: NSMakeSize(initialSize.width, 100)) { entries.append(.sticker(row)) }
+                for row in makeStickerEntries(stickers, initialSize: NSMakeSize(initialSize.width, 100), scale: System.backingScale) { entries.append(.sticker(row)) }
             case let .emoji(clues, animated, firstWord):
                 if !clues.isEmpty || !animated.isEmpty {
                     entries.append(.emoji(clues, FastSettings.suggestSwapEmoji ? animated : [], firstWord))
@@ -446,10 +434,10 @@ final class InputContextLoomRecordCache {
                 widget = true
                 suggestion = .widget(result.title, caption, Int(item.width), Int(item.height), widgetHeight.map { Double($0) }, revision)
             } else {
-                var fallback: String?, audio: APSingleWrapper?
-                let item = InputContextLoomInlineItem(result)
+                var fallback: String?, audio: InlineResultItem.Audio?
+                let item = InlineResultItem(result)
                 if case let .fallback(text) = item { fallback = text }
-                if case let .audio(wrapper) = item { audio = wrapper }
+                if case let .audio(track) = item { audio = track }
                 suggestion = .inline(result.title, result.description, fallback, audio != nil, audio?.file.map { _ in String(result.maybeId) }, revision)
             }
         case let .peer(person):

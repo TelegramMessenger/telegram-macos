@@ -1,9 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-
-public typealias NSWindow = AnyObject
-public protocol LoomScreenLibrary: AnyObject {}
+import PlatformServices
 
 final class ClientLibraries: ScreenLibraries {
     private static let day = formatter("MMM d, yyyy"), clock = formatter("HH:mm")
@@ -21,7 +19,7 @@ final class ClientLibraries: ScreenLibraries {
 
     private static func formatter(_ format: String) -> DateFormatter {
         let made = DateFormatter()
-        made.locale = ClientLanguage.system.locale
+        made.locale = SystemLanguage.current.locale
         made.dateFormat = format
         return made
     }
@@ -95,10 +93,7 @@ final class ClientLibraries: ScreenLibraries {
         }
     }
 
-    static func address(_ link: String) -> String? {
-        let url = link.contains("://") ? link : "https://" + link
-        return url.hasPrefix("https://") ? url : nil
-    }
+    static func address(_ link: String) -> String? { [ClientLink.address(link)].first { $0.hasPrefix("https://") } }
 }
 
 struct ClientDialog {
@@ -109,4 +104,6 @@ struct ClientDialog {
     var third = ""
     var single = false
     var destructive = false
+    var option = ""
+    var checked = false
 }

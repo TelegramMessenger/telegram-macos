@@ -9,8 +9,10 @@ let package = Package(
         .library(name: "TelegramHelpers", targets: ["TelegramHelpers"]),
     ],
     dependencies: [
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "Zip", path: "../../submodules/Zip"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
@@ -18,9 +20,10 @@ let package = Package(
         .target(
             name: "TelegramHelpers",
             dependencies: [
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "Zip", package: "Zip", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
+                .product(name: "Zip", package: "Zip", condition: nil),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Sources/TelegramHelpers"),
@@ -28,8 +31,10 @@ let package = Package(
             name: "TelegramHelpersTests",
             dependencies: [
                 "TelegramHelpers",
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Tests/TelegramHelpersTests"),
     ]

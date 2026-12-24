@@ -8,8 +8,7 @@ public enum LoomCompileHelper {
     public typealias ShaderCheck = (Document) -> (message: String, line: Int, column: Int)?
     static let stackSize = 64 << 20
 
-    public static func answer(_ request: IsolatedHelperRequest, shaderError: ShaderCheck? = nil,
-                              skins: ((IsolatedHelperRequest) -> Result<Data, IsolatedFailureCode>)? = nil) -> Result<Data, IsolatedFailureCode> {
+    public static func answer(_ request: IsolatedHelperRequest, shaderError: ShaderCheck? = nil) -> Result<Data, IsolatedFailureCode> {
         switch request.operation {
         case .loomCompile:
             return LoomCompileRequest(request.payload).map { input in onDeepStack { compile(input, shaderError: shaderError) } } ?? .failure(.malformedInput)
@@ -26,7 +25,7 @@ public enum LoomCompileHelper {
             return .success(call.encode())
             #endif
         default:
-            return skins.map { skins in onDeepStack { skins(request) } } ?? .failure(.unsupportedInput)
+            return onDeepStack { answerSkin(request) }
         }
     }
 

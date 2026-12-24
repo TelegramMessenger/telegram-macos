@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
@@ -9,9 +9,9 @@ import PasscodeCore
 import LoomCore
 import LoomTelegram
 
-func walletWhenWindowCloses(_ window: @escaping () -> Window?, _ closed: @escaping () -> Void) -> Disposable {
-    let observer = NotificationCenter.default.addObserver(forName: Window.willCloseNotification, object: nil, queue: nil) { notification in
-        guard let closing = notification.object as? Window, closing === window() else { return }
+func walletWhenWindowCloses(_ window: @escaping () -> PlatformWindow?, _ closed: @escaping () -> Void) -> Disposable {
+    let observer = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowWillClose), object: nil, queue: nil) { notification in
+        guard let closing = notification.object as? PlatformWindow, closing === window() else { return }
         closed()
     }
     return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
@@ -51,7 +51,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     private var isPreparingBackupDisable = false
     private var isDisablingBackup = false
     private var backupWordsClose: (() -> Void)?
-    private var backupWordsWindow: (() -> Window?)?
+    private var backupWordsWindow: (() -> PlatformWindow?)?
     private var disableBackupWalletIdentity: (address: String, publicKey: String)?
     private var disableBackupGeneration: UInt64 = 0
     private var isOpeningPreviousWalletPhrase = false
@@ -87,7 +87,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         if screen == nil { screen = call.walletScreen }
     }
 
-    var window: Window {
+    var window: PlatformWindow {
         walletUIWindow(context, screen)
     }
 
@@ -163,7 +163,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         _ = screen?.handle("disableBackupFailed", [disableBackupFailure(error)])
     }
 
-    private func presentFinalDisableBackupConfirmation(_ prepared: WalletContext.PreparedBackupDisable, _ phraseWindow: Window, _ progress: LoomSpinnerBinding, _ dismiss: @escaping () -> Void) {
+    private func presentFinalDisableBackupConfirmation(_ prepared: WalletContext.PreparedBackupDisable, _ phraseWindow: PlatformWindow, _ progress: LoomSpinnerBinding, _ dismiss: @escaping () -> Void) {
         let generation = disableBackupGeneration
         questions.ask("finishDisableBackup", .record(["updatesPhrase": .bool(prepared.updateSecretPhrase)])) { [weak self] accepted, _ in
             guard accepted else {
@@ -210,7 +210,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }
     }
 
-    private func presentFinalDisableBackup(_ prepared: WalletContext.PreparedBackupDisable, _ phraseWindow: Window, _ progress: LoomSpinnerBinding, _ dismiss: @escaping () -> Void) {
+    private func presentFinalDisableBackup(_ prepared: WalletContext.PreparedBackupDisable, _ phraseWindow: PlatformWindow, _ progress: LoomSpinnerBinding, _ dismiss: @escaping () -> Void) {
         guard !isDisablingBackup, preparedBackupDisable?.id == prepared.id else {
             return
         }
@@ -239,14 +239,14 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }))
     }
 
-    private func showReceive(_ targetWindow: Window) {
+    private func showReceive(_ targetWindow: PlatformWindow) {
         guard case let .wallet(info) = snapshot?().phase else {
             return
         }
         LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": walletContext], window: targetWindow)
     }
 
-    private func continueWithPreparedBackupDisable(_ prepared: WalletContext.PreparedBackupDisable, _ targetWindow: Window) {
+    private func continueWithPreparedBackupDisable(_ prepared: WalletContext.PreparedBackupDisable, _ targetWindow: PlatformWindow) {
         if let fee = prepared.networkFeeNanograms {
             guard let balance = snapshot?().balance.currentValue else {
                 abandonWalletFlow()
@@ -283,7 +283,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         LoomScreens.present(wordsController, for: targetWindow)
     }
 
-    private func prepareDisableBackup(_ updateSecretPhrase: Bool, _ replacingWords: Bool, _ targetWindow: Window, _ progress: LoomSpinnerBinding) {
+    private func prepareDisableBackup(_ updateSecretPhrase: Bool, _ replacingWords: Bool, _ targetWindow: PlatformWindow, _ progress: LoomSpinnerBinding) {
         guard !isPreparingBackupDisable else {
             return
         }

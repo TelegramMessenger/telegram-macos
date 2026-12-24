@@ -6,6 +6,7 @@ import TelegramUtils
 import InputDataUI
 import AppAnalytics
 import LoomCore
+import SettingsRules
 
 public final class PrivacyRuleDraft: LoomBoundLibrary {
     private let images: any LoomPeerAvatarSource, media: ProfileMedia, kind: SelectivePrivacySettingsKind
@@ -28,55 +29,16 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
             draft.exceptions(call, list, title)
         } else if list == "enable", let screen = call.ownerScreen, let context = screen.account as? any AccountContextProtocol,
                   let fees: MessageFeeExceptions = screen.hostObject("feeExceptions") {
-            PrivacyExceptions(title: title, initialPeers: fees.peers, feeExceptions: true) { [weak screen] peers in
-                fees.peers = peers
-                screen?.handle("exceptionsUpdated", [selectivePrivacyPeerUsers(peers), .bool(fees.changed)])
+            PrivacyExceptions(title: title, initialPeers: fees.exceptions.peers, feeExceptions: true) { [weak screen] peers in
+                fees.exceptions.peers = peers
+                screen?.handle("exceptionsUpdated", [selectivePrivacyPeerUsers(peers), .bool(fees.exceptions.changed)])
             }.open(context, from: call)
         }
     }
     public static func save(_ call: LoomCall, selection: LoomRecord) { draft(call)?.save(selection) }
 
-    enum Mode: String {
-        case everybody, contacts, nobody
-    }
-
-    final class Rule {
-        let mode: Mode
-        var allowed: [PeerId: SelectivePrivacyPeer] = [:]
-        var denied: [PeerId: SelectivePrivacyPeer] = [:]
-        var premium = false
-        var bots = false
-        var closeFriends = false
-
-        init(_ value: SelectivePrivacySettings, p2p: Bool = false) {
-            switch value {
-            case let .enableEveryone(excluded):
-                mode = .everybody
-                denied = excluded
-            case let .enableContacts(included, excluded, allowPremium, allowBots):
-                mode = .contacts
-                (allowed, denied) = (included, excluded)
-                if !p2p { (premium, bots) = (allowPremium, allowBots) }
-            case let .disableEveryone(included, friends, allowPremium, allowBots):
-                mode = .nobody
-                (allowed, closeFriends) = (included, friends)
-                if !p2p { (premium, bots) = (allowPremium, allowBots) }
-            }
-        }
-
-        func settings(_ mode: Mode) -> SelectivePrivacySettings {
-            switch mode {
-            case .everybody:
-                return .enableEveryone(disableFor: denied)
-            case .contacts:
-                return .enableContacts(enableFor: allowed, disableFor: denied, enableForPremium: premium, enableForBots: bots)
-            case .nobody:
-                return .disableEveryone(enableFor: allowed, enableForCloseFriends: closeFriends, enableForPremium: premium, enableForBots: bots)
-            }
-        }
-    }
-
     private final class Store {
+        var edit: PrivacyRuleEdit
         var hasBirthday = true
         var fallbackPhoto: TelegramMediaImage?
         var uploading = false
@@ -84,8 +46,8 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
         let flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>
         let disposables = DisposableSet()
 
-        init(flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>) {
-            self.flow = flow
+        init(_ edit: PrivacyRuleEdit, flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>) {
+            (self.edit, self.flow) = (edit, flow)
         }
 
         deinit {
@@ -94,38 +56,22 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
         }
     }
 
-    typealias Descriptor = (screen: AnalyticsScreen, rule: AnalyticsFlows.SettingsPrivacyRule.Rule?, update: UpdateSelectiveAccountPrivacySettingsType, path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>)
+    typealias Descriptor = (screen: AnalyticsScreen, rule: AnalyticsFlows.SettingsPrivacyRule.Rule?)
 
     static func descriptor(_ kind: SelectivePrivacySettingsKind) -> Descriptor {
         switch kind {
-        case .presence: return (.settingsPrivacyLastSeen, .lastSeen, .presence, \.presence)
-        case .groupInvitations: return (.settingsPrivacyGroups, .groups, .groupInvitations, \.groupInvitations)
-        case .voiceCalls: return (.settingsPrivacyCalls, .calls, .voiceCalls, \.voiceCalls)
-        case .profilePhoto: return (.settingsPrivacyProfilePhoto, .profilePhoto, .profilePhoto, \.profilePhoto)
-        case .forwards: return (.settingsPrivacyForwards, .forwards, .forwards, \.forwards)
-        case .phoneNumber: return (.settingsPrivacyPhoneNumber, .phoneNumber, .phoneNumber, \.phoneNumber)
-        case .voiceMessages: return (.settingsPrivacyVoiceMessages, .voiceMessages, .voiceMessages, \.voiceMessages)
-        case .bio: return (.settingsPrivacyBio, .bio, .bio, \.bio)
-        case .birthday: return (.settingsPrivacyBirthday, .birthday, .birthday, \.birthday)
-        case .savedMusic: return (.settingsPrivacySavedMusic, nil, .savedMusic, \.savedMusic)
-        case .gifts: return (.settingsPrivacyGifts, .gifts, .giftsAutoSave, \.giftsAutoSave)
+        case .presence: return (.settingsPrivacyLastSeen, .lastSeen)
+        case .groupInvitations: return (.settingsPrivacyGroups, .groups)
+        case .voiceCalls: return (.settingsPrivacyCalls, .calls)
+        case .profilePhoto: return (.settingsPrivacyProfilePhoto, .profilePhoto)
+        case .forwards: return (.settingsPrivacyForwards, .forwards)
+        case .phoneNumber: return (.settingsPrivacyPhoneNumber, .phoneNumber)
+        case .voiceMessages: return (.settingsPrivacyVoiceMessages, .voiceMessages)
+        case .bio: return (.settingsPrivacyBio, .bio)
+        case .birthday: return (.settingsPrivacyBirthday, .birthday)
+        case .savedMusic: return (.settingsPrivacySavedMusic, nil)
+        case .gifts: return (.settingsPrivacyGifts, .gifts)
         }
-    }
-
-    private static let giftFlags: [(String, TelegramDisallowedGifts)] = [("unlimited", .unlimited), ("limited", .limited), ("unique", .unique), ("premium", .premium), ("channel", .channel)]
-
-    private static func gifts(_ gifts: TelegramDisallowedGifts) -> Value {
-        .record(Dictionary(uniqueKeysWithValues: giftFlags.map { ($0, Value.bool(gifts.contains($1))) }))
-    }
-
-    private static func gifts(_ value: Value?) -> TelegramDisallowedGifts {
-        guard case let .record(fields)? = value else { return [] }
-        return TelegramDisallowedGifts(giftFlags.filter { fields[$0.0]?.isTruthy == true }.map { $0.1 })
-    }
-
-    private static func bool(_ value: Value?) -> Bool? {
-        guard let value, value != .null else { return nil }
-        return value.isTruthy
     }
 
     private static func recordExceptionSteps(_ flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, before: Set<PeerId>, after: Set<PeerId>) {
@@ -137,7 +83,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
         }
     }
 
-    static func analyticsSettingChange(kind: SelectivePrivacySettingsKind, mode: Mode) -> AnalyticsSettingChange? {
+    static func analyticsSettingChange(kind: SelectivePrivacySettingsKind, mode: PrivacyRule.Mode) -> AnalyticsSettingChange? {
         func change<T: RawRepresentable>(_ wrap: (T) -> AnalyticsSettingChange) -> AnalyticsSettingChange? where T.RawValue == String {
             T(rawValue: mode.rawValue).map(wrap)
         }
@@ -165,51 +111,23 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
         guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
         let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let media = ProfileMedia(context: context)
-        let (kind, current, callSettings, phoneDiscoveryEnabled, globalSettings, updated) = (input.kind, input.current, input.calls, input.discovery, input.global, input.updated)
+        let kind = input.kind
         (self.images, self.media, self.kind) = (images, media, kind)
         let flow = AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>(engine: context.engine)
         if let rule = Self.descriptor(kind).rule {
             flow.set(rule: rule)
         }
-        let store = Store(flow: flow)
-        let rule = Rule(current)
-        let calls = callSettings.map { Rule($0, p2p: true) }
-        let initialCallSettings = calls.map { $0.settings($0.mode) }
-        let initialPhoneDiscovery = phoneDiscoveryEnabled
-        let initial: Value = .record([
-            "setting": .string(rule.mode.rawValue),
-            "p2p": calls.map { .string($0.mode.rawValue) } ?? .null,
-            "discovery": phoneDiscoveryEnabled.map { .bool($0) } ?? .null,
-            "hideReadTime": globalSettings.map { .bool($0.hideReadTime) } ?? .null,
-            "gifts": globalSettings.map { Self.gifts($0.disallowedGifts) } ?? .null,
-            "showGiftButton": globalSettings.map { .bool($0.displayGiftButton) } ?? .null,
-        ])
+        let store = Store(PrivacyRuleEdit(input), flow: flow)
 
         let publish: () -> Void = { [weak store] in
             guard let store else { return }
-            let premium = context.isPremium
-            var fallbackAvatar: Value = .null
+            var fallbackAvatar: String?
             if kind == .profilePhoto, let photo = store.fallbackPhoto, let user = context.myPeer as? TelegramUser {
                 images.update([user.withUpdatedPhoto(photo.representations)])
-                fallbackAvatar = .string(LoomPeerAvatars.name(user.id))
+                fallbackAvatar = LoomPeerAvatars.name(user.id)
             }
-            store.push?(.record([
-                "kind": .string(kind.rawValue), "premium": .bool(premium),
-                "phone": kind == .phoneNumber ? (context.myPeer as? TelegramUser)?.phone.map { .string($0) } ?? .null : .null,
-                "exceptionUsers": .record([
-                    "disable": selectivePrivacyPeerUsers(rule.denied),
-                    "enable": selectivePrivacyPeerUsers(rule.allowed),
-                    "p2pDisable": selectivePrivacyPeerUsers(calls?.denied ?? [:]),
-                    "p2pEnable": selectivePrivacyPeerUsers(calls?.allowed ?? [:]),
-                ]),
-                "enableForPremium": .bool(rule.premium),
-                "enableForBots": .bool(rule.bots),
-                "hasBirthday": .bool(store.hasBirthday),
-                "hasFallbackPhoto": .bool(store.fallbackPhoto != nil),
-                "fallbackAvatar": fallbackAvatar,
-                "uploading": .bool(store.uploading),
-                "initial": initial,
-            ]))
+            store.push?(store.edit.record(premium: context.isPremium, phone: (context.myPeer as? TelegramUser)?.phone, hasBirthday: store.hasBirthday,
+                                          hasFallbackPhoto: store.fallbackPhoto != nil, fallbackAvatar: fallbackAvatar, uploading: store.uploading))
         }
 
         let id = context.peerId
@@ -237,78 +155,25 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
             }
         }
         exceptions = { [store] call, list, title in
-            let target: Rule
-            switch list {
-            case "enable", "disable": target = rule
-            case "p2p.enable", "p2p.disable":
-                guard let calls else { return }
-                target = calls
-            default: return
-            }
-            let enable = list == "enable" || list == "p2p.enable"
-            let isMain = target === rule
-            let peerIds = enable ? target.allowed : target.denied
-            store.flow.step(enable ? .openAlwaysAllow : .openNeverAllow)
-            let premiumUsers: Bool? = enable && isMain && kind == .groupInvitations ? rule.premium : nil
-            let enableForBots: Bool? = enable && isMain && kind == .gifts ? rule.bots : nil
-            PrivacyExceptions(title: title, initialPeers: peerIds, premiumUsers: premiumUsers, enableForBots: enableForBots) { [weak store] updatedPeerIds in
+            guard let peers = store.edit.peers(list) else { return }
+            store.flow.step(list.hasSuffix("enable") ? .openAlwaysAllow : .openNeverAllow)
+            PrivacyExceptions(title: title, initialPeers: peers, premiumUsers: store.edit.premium(list), enableForBots: store.edit.bots(list)) { [weak store] updated in
                 guard let store else { return }
-                let result = updatedPeerIds.filter { $0.key.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }
-                Self.recordExceptionSteps(store.flow, before: Set(peerIds.keys), after: Set(result.keys))
-
-                if enable {
-                    target.allowed = result
-                    for key in result.keys { target.denied.removeValue(forKey: key) }
-                } else {
-                    target.denied = result
-                    for key in result.keys { target.allowed.removeValue(forKey: key) }
-                }
-                if enable && isMain {
-                    rule.premium = updatedPeerIds[TelegramFilterCategory(category: .premiumUsers).id] != nil
-                    rule.bots = updatedPeerIds[TelegramFilterCategory(category: .miniApps).id] != nil
-                }
+                let result = updated.filter { $0.key.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }
+                Self.recordExceptionSteps(store.flow, before: Set(peers.keys), after: Set(result.keys))
+                store.edit.set(list, result, chosen: result.count != updated.count)
                 publish()
             }.open(context, from: call)
         }
         save = { selection in
-            guard let mode = selection["setting"].flatMap({ Mode(rawValue: $0.text) }) else { return }
-            let callMode = selection["p2p"].flatMap { Mode(rawValue: $0.text) }
-            let settings = rule.settings(mode)
-            let callSettings = callMode.flatMap { calls?.settings($0) }
-            let phoneDiscoveryEnabled = Self.bool(selection["discovery"])
-
-            var updatedGlobalSettings = globalSettings
-            if let hideReadTime = Self.bool(selection["hideReadTime"]) {
-                updatedGlobalSettings?.hideReadTime = hideReadTime
+            let changes = store.edit.changes(selection)
+            guard !changes.isEmpty else { return }
+            changes.send(kind, to: context.engine.privacy)
+            input.updated?(changes)
+            if changes.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
+                Analytics.shared.send(AnalyticsEvents.settingsChange(change))
             }
-            updatedGlobalSettings?.disallowedGifts = Self.gifts(selection["gifts"])
-            updatedGlobalSettings?.displayGiftButton = selection["showGiftButton"]?.isTruthy == true
-
-            let settingsChanged = settings != current
-            let callSettingsChanged = callSettings != initialCallSettings
-            let phoneDiscoveryChanged = phoneDiscoveryEnabled != initialPhoneDiscovery
-            let globalSettingsChanged = updatedGlobalSettings != globalSettings
-
-            if settingsChanged || callSettingsChanged || phoneDiscoveryChanged || globalSettingsChanged {
-                let privacy = context.engine.privacy
-                if let phoneDiscoveryEnabled, phoneDiscoveryChanged {
-                    _ = privacy.updatePhoneNumberDiscovery(value: phoneDiscoveryEnabled).startStandalone()
-                }
-                if settingsChanged {
-                    _ = privacy.updateSelectiveAccountPrivacySettings(type: Self.descriptor(kind).update, settings: settings).startStandalone()
-                }
-                if let callSettings, callSettingsChanged {
-                    _ = privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: callSettings).startStandalone()
-                }
-                if let updatedGlobalSettings, globalSettingsChanged {
-                    _ = privacy.updateGlobalPrivacySettings(settings: updatedGlobalSettings).startStandalone()
-                }
-                updated?(settings, callSettingsChanged ? callSettings : nil, phoneDiscoveryEnabled, globalSettingsChanged ? updatedGlobalSettings : nil)
-                if settingsChanged, let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
-                    Analytics.shared.send(AnalyticsEvents.settingsChange(change))
-                }
-                store.flow.finish(.success)
-            }
+            store.flow.finish(.success)
         }
     }
 }

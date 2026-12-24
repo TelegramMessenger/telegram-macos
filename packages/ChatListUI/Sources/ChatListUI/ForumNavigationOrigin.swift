@@ -1,6 +1,6 @@
 import AppAnalytics
 import InputDataUI
-import LoomAppKit
+import Foundation; import LoomCore; import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext

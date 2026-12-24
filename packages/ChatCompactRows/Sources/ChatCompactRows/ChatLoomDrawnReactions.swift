@@ -14,10 +14,10 @@ import HostedRows
 public enum ChatLoomDrawnReactions {
     public typealias Reaction = ChatReactionsLayout.Reaction
 
-    private static var starIcon: (source: LoomImage, image: CGImage)?
-    private static var tagImages: (source: LoomImage, images: [String: CGImage])?
+    private static var starIcon: (source: LoomImage, image: LoomPixelImage)?
+    private static var tagImages: (source: LoomImage, images: [String: LoomPixelImage])?
 
-    private static func starImage() -> CGImage {
+    private static func starImage() -> LoomPixelImage {
         let icon = TelegramThemeHooks.shared.image(.iconStarCurrency)
         if let cached = starIcon, cached.source == icon { return cached.image }
         let image = icon.precomposed()
@@ -25,7 +25,7 @@ public enum ChatLoomDrawnReactions {
         return image
     }
 
-    private static func tagImage(_ theme: ChatReactionsLayout.Theme) -> CGImage? {
+    private static func tagImage(_ theme: ChatReactionsLayout.Theme) -> LoomPixelImage? {
         let template = TelegramThemeHooks.shared.image(.iconReactionTagBackground)
         let key = ChatLoomTextBubble.color(theme.selectedColor)
         if let cached = tagImages, cached.source == template, let image = cached.images[key] { return image }

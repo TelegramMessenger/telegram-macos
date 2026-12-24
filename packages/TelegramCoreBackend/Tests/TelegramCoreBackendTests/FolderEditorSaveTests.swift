@@ -1,6 +1,6 @@
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class FolderEditorSaveTests: XCTestCase {
     private func folder(_ id: Int32, _ title: String) -> ChatListFilter {

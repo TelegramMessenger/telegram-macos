@@ -1,7 +1,8 @@
 import AVFoundation
+import LottiePlayer
+import PlatformServices
 import MediaDecodeXPC
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
 
@@ -187,16 +188,17 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     }
 
     func testSilentSeekHoldsTheRequestedFrameUntilPlaybackStarts() throws {
-        let clock = try makeTimebase(at: .zero)
-        XCTAssertEqual(CMTimebaseSetRate(clock, rate: 1), noErr)
+        let host = Platform.current.audio.makeHostClock()
+        XCTAssertTrue(host.setRate(1))
         let duration = CMTime(value: 1, timescale: 30)
         let start = CMTime(value: 7, timescale: 1)
         let target = CMTime(value: 7032, timescale: 1000)
-        let control = MediaPlayerControlTimebase(videoTimebase: clock, at: target)
+        let control = MediaPlayerControlTimebase(videoClock: host, at: target.seconds)
+        let clock = control.clock.nativeClock as! CMTimebase
         XCTAssertFalse(control.isAudio)
-        XCTAssertEqual(CMTimebaseGetRate(control.timebase), 0)
-        XCTAssertEqual(CMTimebaseGetTime(control.timebase), target)
-        XCTAssertTrue(try sentFrame(at: start, duration: duration, timebase: control.timebase))
+        XCTAssertEqual(CMTimebaseGetRate(clock), 0)
+        XCTAssertEqual(CMTimebaseGetTime(clock), target)
+        XCTAssertTrue(try sentFrame(at: start, duration: duration, timebase: clock))
         XCTAssertEqual(CMTimebaseGetTime(clock), target)
     }
 
@@ -536,7 +538,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         surface.takeFrameAndQueue = (queue, {
             if pending {
                 pending = false
-                return .restoreState(frames: [preroll, display], atTimestamp: target, soft: false)
+                return .restoreState(frames: [preroll, display], atSeconds: target.seconds, soft: false)
             }
             drained.fulfill()
             return .finished

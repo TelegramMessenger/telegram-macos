@@ -1,8 +1,9 @@
+import DocumentRecords
 import Foundation
 import PlatformServices
-@_implementationOnly import SQLite3
+#if os(macOS)
 import DocumentNative
-import DocumentRecords
+@_implementationOnly import SQLite3
 
 private final class DocumentPoisonLedgerGeneration {
     private static let registryLock = NSLock()
@@ -252,6 +253,7 @@ private final class DocumentPoisonStore: DocumentFailurePolicy.Store {
         return (result, observed)
     }
 }
+#endif
 
 extension DocumentFailurePolicy {
     static var defaultFile: URL? {
@@ -262,7 +264,11 @@ extension DocumentFailurePolicy {
     }
 
     init(file: URL? = nil, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
+        #if os(macOS)
         self.init(store: file.map { DocumentPoisonStore(file: $0.appendingPathExtension("sqlite3"), build: build) })
+        #else
+        self.init(store: file.map { DocumentPoisonFile(file: $0.appendingPathExtension("keys"), build: build) })
+        #endif
         guard let file else { return }
         let files = Platform.current.regularFiles
         guard let legacy = files.readFile(file, maximumBytes: Self.maximumLegacyBytes) else { return }

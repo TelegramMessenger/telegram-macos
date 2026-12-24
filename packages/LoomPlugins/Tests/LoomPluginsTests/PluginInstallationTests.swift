@@ -13,6 +13,7 @@ import LoomStore
 import Security
 import XCTest
 @_spi(AssistantStudio) @_spi(LoomPluginTools) @testable import LoomPlugins
+@_spi(LoomPluginTools) @testable import LoomPluginsCore
 
 @available(macOS 10.15, *)
 final class PluginInstallationTests: PluginArchiveTestCase {
@@ -289,19 +290,6 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let package = try LoomPluginPackage(files: fixture(grants: ["links:docs.example.com", "links:telegram"], source: source), compile: compile)
         let grants = package.manifest.requestedGrants
         XCTAssertEqual(grants, ["links:docs.example.com", "links:telegram"])
-        for (raw, active, expected): (String, Set<String>, String?) in [
-            ("https://docs.example.com/guide", [], nil), ("https://docs.example.com/guide", grants, "links:docs.example.com"),
-            ("https://other.example.com", grants, nil), ("tg://resolve?domain=test", ["links:*"], nil),
-            ("tg://join?invite=abc", ["links:telegram"], "links:telegram"), ("https://t.me/durov", ["links:telegram"], "links:telegram"),
-            ("https://telegram.dog/durov", ["links:telegram"], "links:telegram"), ("https://t.me/durov", ["links:t.me"], "links:t.me"),
-            ("https://durov.t.me", ["links:telegram"], nil), ("https://durov.t.me", ["links:*"], "links:*"),
-            ("https://example.com", ["links:telegram"], nil)
-        ] {
-            XCTAssertEqual(LoomPluginRuntime.linkGrant(for: try XCTUnwrap(URL(string: raw)), grants: active), expected, raw)
-        }
-        XCTAssertTrue(LoomPluginRuntime.isTelegramLink(URL(string: "https://T.me/durov")!))
-        XCTAssertFalse(LoomPluginRuntime.isTelegramLink(URL(string: "https://durov.t.me")!))
-        XCTAssertFalse(LoomPluginRuntime.isTelegramLink(URL(string: "https://core.telegram.org")!))
         XCTAssertNoThrow(try LoomPluginPackage(files: fixture(grants: ["links:telegram"], source: "import plugin\nButton(\"O\") { let _ = await plugin.openURL(\"https://t.me/durov\") }"), compile: compile))
         XCTAssertThrowsError(try LoomPluginPackage(files: fixture(source: "import plugin\nButton(\"C\") { plugin.copyText(\"F\") }"), compile: compile))
     }

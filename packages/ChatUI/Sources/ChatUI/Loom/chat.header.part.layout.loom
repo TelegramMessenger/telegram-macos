@@ -124,18 +124,28 @@ func headerActivity(a, width) {
     return label == nil ? off : ["on": true, "kind": a.kind, "text": label, "color": "accent", "base": "clear", "h": text.measure(label, 13, available, 1)[1]]
 }
 
-func headerPlan(facts) {
-    let activity = facts.scheduled || facts.pinnedMode ? nil : facts.typing
-    let inputs = mergeRecord(mergeRecord(facts, headerTextWidths(facts)), ["menu": headerMenu(facts), "companions": min(4, facts.companions ?? 0), "avatar": max(32, facts.avatar ?? 0)])
+func headerMeasured(facts) {
+    let known = facts.customActions == nil ? facts : [...facts, "actionCount": headerClusterActions(facts.customActions).count]
+    let inputs = [...known, ...headerTextWidths(known), "menu": headerMenu(known), "companions": min(4, known.companions ?? 0), "avatar": max(32, known.avatar ?? 0)]
     let buttons = headerButtons(inputs)
-    let f = mergeRecord(inputs, ["shown": count(buttons)])
+    return [...inputs, "buttons": buttons, "shown": count(buttons)]
+}
+
+func headerFlat(f) = (f.stripMetrics.panelInset ?? 12) == 0
+func headerInlineAccessory(f) = headerFlat(f) ? nil : headerAccessory(f)
+func headerInlinePin(f) = headerFlat(f) ? nil : headerPinned(f)
+
+func headerPlan(facts) = headerArranged(headerMeasured(facts))
+
+func headerArranged(f) {
+    let activity = f.scheduled || f.pinnedMode ? nil : f.typing
+    let buttons = f.buttons
     let badge = f.badgeCount == nil ? f.badge : headerBadge(f.badgeCount)
     let banded = (f.stripMetrics.headerBand ?? 0) > 0
     let g = banded ? headerBandLayout(f, count(buttons)) : headerGlass(f, count(buttons))
     let plugin = headerPluginReserve(f, count(buttons)) > 0
-    let flat = (f.stripMetrics.panelInset ?? 12) == 0
-    let accessory = flat ? nil : headerAccessory(f)
-    let pinned = flat ? nil : headerPinned(f)
+    let accessory = headerInlineAccessory(f)
+    let pinned = headerInlinePin(f)
     let room = max(0, (pinned == nil ? (plugin ? g.edge - (f.plugin + g.gap) : g.edge) : pinned[0] - 10) - g.left)
     let title = !banded && f.compact && pinned == nil && f.titled ? min(room, headerTitleWidth(f, f.activity ?? activityPreferredWidth(activity))) : room
     let pill = f.inline && accessory != nil ? accessory[0] - 10 - g.left : title

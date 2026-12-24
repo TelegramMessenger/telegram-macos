@@ -3,10 +3,9 @@ import InputDataUI
 import LocalAnimations
 import SwiftSignalKit
 import TelegramContext
-import LoomAppKit
-import LoomUI
+import PlatformServices
 
-public func showSaveModal(for window: Window, context: any AccountContextProtocol, animation: LocalAnimatedSticker, shouldBlur _: Bool = true, kind: String? = nil, onReveal: @escaping () -> Void = {}, delay duration: Double) -> Signal<Void, NoError> {
+public func showSaveModal(for window: PlatformWindow, context: any AccountContextProtocol, animation: LocalAnimatedSticker, shouldBlur _: Bool = true, kind: String? = nil, onReveal: @escaping () -> Void = {}, delay duration: Double) -> Signal<Void, NoError> {
     return Signal<Void, NoError> { [weak window] subscriber in
         var closeNotice: () -> Void = {}
         guard let window, let controller = LoomScreens.controller(
@@ -20,23 +19,11 @@ public func showSaveModal(for window: Window, context: any AccountContextProtoco
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        let size = NSSize(width: 200, height: 200)
-        controller.loadViewIfNeeded(NSRect(origin: .zero, size: size))
-        controller.view.autoresizingMask = []
-        //TODOLOOM(K-045)
-        guard let notice = LoomModalView.present(
-            controller.view,
-            size: size,
-            for: window,
-            style: .init(dim: nil, shadow: false),
-            appear: .scaleCenter,
-            key: controller.screenId,
-            options: [.contentBelowBackground, .redirectMouseAfterClosing]
-        ) else {
+        guard let close = controller.presentNotice(size: CGSize(width: 200, height: 200), for: window) else {
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        closeNotice = { [weak notice] in notice?.close() }
+        closeNotice = close
         let timer = (Signal<Void, NoError>.single(()) |> delay(duration, queue: .mainQueue())).start(completed: {
             controller.handle("dismiss")
             subscriber.putCompletion()

@@ -118,7 +118,7 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
         }
         if let output {
             let ext = imageFilenameExtension(for: output.type, fallback: "jpeg")
-            let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
+            let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).\(ext)"
             if (try? output.data.write(to: URL(fileURLWithPath: path))) != nil {
                 subscriber.putNext(path)
             }

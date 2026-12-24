@@ -1,4 +1,3 @@
-import Cocoa
 import FeatureScreensUI
 import TelegramCoreBackend
 import LoomUI

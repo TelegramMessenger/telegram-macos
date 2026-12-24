@@ -1,9 +1,28 @@
 import Foundation
 import OpusBinding
-import SwiftSignalKit
-import OnDeviceSpeech
+import PlatformServices
 @testable import MediaRecorder
+@testable import VoiceRecording
 import XCTest
+
+private struct RecordedPackets: OpusPacketCodec {
+    let version: String
+    let lookahead: Int
+    let packets: [[UInt8]]
+
+    func makeEncoder() -> OpusPacketEncoder? { RecordedEncoder(lookahead, packets[...]) }
+    func makeDecoder() -> OpusPacketDecoder? { nil }
+}
+
+private final class RecordedEncoder: OpusPacketEncoder {
+    let lookahead: Int
+    private var packets: ArraySlice<[UInt8]>
+
+    init(_ lookahead: Int, _ packets: ArraySlice<[UInt8]>) { (self.lookahead, self.packets) = (lookahead, packets) }
+
+    func encode(_ samples: [Int16]) -> [UInt8]? { packets.popFirst() }
+    func copy() -> OpusPacketEncoder? { RecordedEncoder(lookahead, packets) }
+}
 
 final class RecorderTrimAndDataItemTests: XCTestCase {
     private var paths: [String] = []
@@ -22,9 +41,25 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         return path
     }
 
+    func testTheSwiftWriterGivesTheSameFileForTheSamePackets() throws {
+        for seconds in [0.02, 0.98, 1, 1.02, 5.5, 63] {
+            let path = try self.encodedSource(seconds: seconds)
+            let original = try Data(contentsOf: URL(fileURLWithPath: path)), bytes = [UInt8](original)
+            let read = try XCTUnwrap(OggPackets(bytes)), head = read.packets[0], tags = read.packets[1]
+            let version = String(decoding: tags[12 ..< 12 + Int(tags[8])], as: UTF8.self)
+            let packets = RecordedPackets(version: version, lookahead: Int(head[10]) | Int(head[11]) << 8, packets: Array(read.packets.dropFirst(2)))
+            let serial = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[14 + $1]) << ($1 * 8) }
+            let file = VoiceFile(path: self.temporaryPath("swift"))
+            let encoder = try XCTUnwrap(OggOpusVoiceCodec(packets: packets, serial: { serial }).encoder(into: file))
+            for _ in 0 ..< Int(seconds * 50) { XCTAssertTrue(encoder.write([UInt8](repeating: 0, count: 1920))) }
+            XCTAssertTrue(encoder.finish())
+            XCTAssertEqual(file.data, original, "\(seconds)")
+        }
+    }
+
     private func encodedSource(seconds: Double) throws -> String {
         let path = self.temporaryPath("trim-source")
-        let item = DataItem(path: path)
+        let item = DataItem(VoiceFile(path: path))
         let writer = TGOggOpusWriter()
         XCTAssertTrue(writer.begin(with: item))
         var frame = [UInt8](repeating: 0, count: 1920)
@@ -55,8 +90,8 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         return total
     }
 
-    private func makeContext(_ path: String) -> ManagedAudioRecorderContext {
-        ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: ValuePromise<Float>(0), recordingState: ValuePromise<AudioRecordingState>(.paused(duration: 0)), liveUploading: nil, dataItem: DataItem(path: path))
+    private func makeContext(_ path: String) -> VoiceRecorder {
+        VoiceRecorder(path: path, queue: .main, codec: OpusVoiceCodec(), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
     }
 
     func testFinalCaptureIncludesUnpaddedPCMExactlyOnce() throws {
@@ -137,7 +172,7 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
 
     func testAppendWritesEveryChunkToTheFile() throws {
         let path = self.temporaryPath("data-item")
-        let item = DataItem(path: path)
+        let item = DataItem(VoiceFile(path: path))
         var expected = Data()
         for size in [0, 1, 7, 4096, 65537, 0, 3] {
             let chunk = Data((0 ..< size).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ size) })

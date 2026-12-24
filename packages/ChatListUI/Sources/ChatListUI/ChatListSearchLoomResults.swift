@@ -1,5 +1,5 @@
 import PlatformServices; import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -277,7 +277,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    private weak var lastWindow: Window?
+    private weak var lastWindow: HandlerWindow?
     private let environment: LoomUIEnvironment?
     private weak var screen: LoomScreenController?
     private let worker = Atomic<WorkerState?>(value: nil)
@@ -309,7 +309,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     var onLeaveEnd: (() -> Void)?
     var onAdImpression: ((Data) -> Void)?
     var onApprovalUnlock: (() -> Void)?
-    var onWindowChanged: ((Window?, Window?) -> Void)?
+    var onWindowChanged: ((HandlerWindow?, HandlerWindow?) -> Void)?
     var onStage = false {
         didSet {
             guard oldValue != onStage else { return }
@@ -323,7 +323,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
     private var bottomInset: CGFloat { screen?.containerContentInsets.bottom ?? 0 }
-    var currentWindow: Window? { screen?.loomView?.hostWindow as? Window }
+    var currentWindow: HandlerWindow? { screen?.loomView?.handlerWindow }
     var menuView: LoomView? { screen?.loomView }
     var payload: ChatListSearchPayload? { currentPayload }
     private let menus = ChatListRowLoomMenu()
@@ -439,7 +439,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             guard let self, let view = self.screen?.loomView else { return }
             if case let .attachment(window) = change {
                 let previous = self.lastWindow
-                self.lastWindow = window as? Window
+                self.lastWindow = window as? HandlerWindow
                 self.observeWindow(old: previous, new: self.lastWindow)
             }
             if let window = view.hostWindow {
@@ -623,7 +623,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    private func observeWindow(old: Window?, new: Window?) {
+    private func observeWindow(old: HandlerWindow?, new: HandlerWindow?) {
         if new == nil { adReport?.dispose() }
         stageEpoch += 1
         onWindowChanged?(old, new)

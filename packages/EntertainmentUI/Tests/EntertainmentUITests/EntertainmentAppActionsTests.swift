@@ -20,7 +20,7 @@ final class EntertainmentAppActionsTests: XCTestCase {
     func testEntertainmentAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<PeerId, any ChatInteractionProtocol>.entertainmentMakeChatInteraction.name, "entertainment.makeChatInteraction")
         XCTAssertEqual(AppAction<Void, (any ChatInteractionProtocol)?>.entertainmentCurrentChatInteraction.name, "entertainment.currentChatInteraction")
-        XCTAssertEqual(AppAction<(Window, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void>.entertainmentMakeStickerImage.name, "entertainment.makeStickerImage")
+        XCTAssertEqual(AppAction<(PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void>.entertainmentMakeStickerImage.name, "entertainment.makeStickerImage")
         AppActions.register(.entertainmentCurrentChatInteraction) { _, _ in nil }
         AppActions.register(.entertainmentMakeStickerImage) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.entertainmentCurrentChatInteraction))

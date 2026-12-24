@@ -11,7 +11,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
 
 func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil, store: @escaping () -> PlatformWebStore) -> WebpageModalPage? {
     guard let webViews = Platform.current.webViews, let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
@@ -54,7 +53,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     private var didLoad = false
     private var documentID = UUID()
     private var oauthRequestID: UUID?
-    private weak var escapeWindow: Window?
+    private weak var escapeWindow: PageWindow?
 
     private lazy var webView = makeWebView()
     fileprivate lazy var slot = WebPageSlot(webView) { [weak self] _, theme, _ in
@@ -62,7 +61,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
-    var window: Window? { screen?.window }
+    var window: PageWindow? { screen?.window }
 
     init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore) {
         self.context = context
@@ -137,15 +136,15 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         if url.isFileURL { webView.loadFile(url) } else { webView.load(PlatformWebRequest(url)) }
     }
 
-    private func windowChanged(_ window: Window?) {
+    private func windowChanged(_ window: PageWindow?) {
         if let previous = escapeWindow, previous !== window {
             previous.removeAllHandlers(for: self)
         }
         escapeWindow = window
-        window?.set(escape: { [weak self] _ -> KeyHandlerResult in
+        window?.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             self?.send("escape")
             return .invoked
-        }, with: self, priority: .modal)
+        }
     }
 
     private func makeWebView() -> PlatformWebView {
@@ -167,7 +166,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         case let .title(title): currentState.title = title
         case let .address(url): currentState.url = url.absoluteString
         case let .canGoBack(isPossible): currentState.isBackButton = isPossible
-        case let .window(window): windowChanged(window as? Window)
+        case let .window(window): windowChanged(window as? PageWindow)
         case let .newWindow(url): send("popup", [.string(url.absoluteString)])
         case .closed: send("webClosed")
         default: break
@@ -187,7 +186,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
             }
         case "address":
             guard let address = target.asString, let url = URL(string: BrowserHooks.shared.explicitUrl(address)) else { return }
-            confirmLockdownCategory(for: window ?? context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
+            confirmLockdownCategory(for: window ?? context.hostWindow, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                 if confirmed { self?.webView.load(PlatformWebRequest(url)) }
             }
         default: break
@@ -215,7 +214,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private func confirmLink(_ url: String, in window: Window, completion: @escaping (Bool) -> Void) {
+    private func confirmLink(_ url: String, in window: PageWindow, completion: @escaping (Bool) -> Void) {
         confirmLockdownCategory(for: window, category: .links, title: L.website.controllerOpenLinkTitle, information: url, action: L.website.controllerOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true, completion: completion)
     }
 

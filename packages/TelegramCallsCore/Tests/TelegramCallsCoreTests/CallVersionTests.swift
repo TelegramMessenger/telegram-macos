@@ -1,4 +1,5 @@
 import XCTest
+import CallEngine
 import Postbox
 import TelegramCore
 @testable import TelegramCallsCore
@@ -35,46 +36,42 @@ final class CallVersionTests: XCTestCase {
 }
 
 final class CallConnectionTests: XCTestCase {
-    func testReflectorRequiresAMappingAndPreservesAddressOrder() {
-        let connection = CallSessionConnection.reflector(.init(id: 9, ip: "192.0.2.8", ipv6: "2001:db8::1", isTcp: true, port: 443, peerTag: Data([0, 15, 255])))
-        XCTAssertTrue(callConnectionDescriptionsWebrtc(connection, idMapping: [:]).isEmpty)
-        let values = callConnectionDescriptionsWebrtc(connection, idMapping: [9: 3])
-        XCTAssertEqual(values.map(\.ip), ["192.0.2.8", "2001:db8::1"])
-        for value in values {
-            XCTAssertEqual(value.reflectorId, 3)
-            XCTAssertEqual(value.port, 443)
-            XCTAssertEqual(value.username, "reflector")
-            XCTAssertEqual(value.password, "000fff")
-            XCTAssertFalse(value.hasStun)
-            XCTAssertTrue(value.hasTurn)
-            XCTAssertFalse(value.hasTcp)
+    private func reflector(_ id: Int64, ip: String, ipv6: String = "") -> CallSessionConnection {
+        .reflector(.init(id: id, ip: ip, ipv6: ipv6, isTcp: true, port: 443, peerTag: Data([0, 15, 255])))
+    }
+
+    func testReflectorsAreNumberedByIdAndKeepTheAddressOrder() {
+        let servers = callServers([reflector(9, ip: "192.0.2.8", ipv6: "2001:db8::1"), reflector(-4, ip: "192.0.2.9"), reflector(9, ip: "192.0.2.8", ipv6: "2001:db8::1")])
+        XCTAssertEqual(servers, [
+            .turn(host: "192.0.2.8", port: 443, login: "reflector", password: "000fff", reflector: 3),
+            .turn(host: "2001:db8::1", port: 443, login: "reflector", password: "000fff", reflector: 3),
+            .turn(host: "192.0.2.9", port: 443, login: "reflector", password: "000fff", reflector: 1),
+        ])
+    }
+
+    func testWebRTCReflectorsSkipEmptyAddressesAndOfferWhatTheyHave() {
+        func servers(stun: Bool, turn: Bool) -> [CallInstance.Server] {
+            callServers([.webRtcReflector(.init(id: 9, hasStun: stun, hasTurn: turn, ip: "", ipv6: "2001:db8::2", port: 3478, username: "user", password: "password"))])
         }
+        let stun = CallInstance.Server.stun(host: "2001:db8::2", port: 3478)
+        let turn = CallInstance.Server.turn(host: "2001:db8::2", port: 3478, login: "user", password: "password")
+        XCTAssertEqual(servers(stun: true, turn: false), [stun])
+        XCTAssertEqual(servers(stun: false, turn: true), [turn])
+        XCTAssertEqual(servers(stun: true, turn: true), [stun, turn])
+        XCTAssertEqual(servers(stun: false, turn: false), [])
     }
 
-    func testWebRTCReflectorSkipsEmptyAddresses() {
-        let connection = CallSessionConnection.webRtcReflector(.init(id: 9, hasStun: true, hasTurn: false, ip: "", ipv6: "2001:db8::2", port: 3478, username: "user", password: "password"))
-        let values = callConnectionDescriptionsWebrtc(connection, idMapping: [9: 3])
-        XCTAssertEqual(values.map(\.ip), ["2001:db8::2"])
-        XCTAssertEqual(values.first?.reflectorId, 0)
-        XCTAssertEqual(values.first?.port, 3478)
-        XCTAssertEqual(values.first?.username, "user")
-        XCTAssertEqual(values.first?.password, "password")
-        XCTAssertEqual(values.first?.hasStun, true)
-        XCTAssertEqual(values.first?.hasTurn, false)
-        XCTAssertEqual(values.first?.hasTcp, false)
-    }
-
-    func testVoIPDerivedStateDecodesExistingDataAndEncodesTheSameKey() throws {
-        let json = Data(#"{"data":"AA//"}"#.utf8)
-        let state = try JSONDecoder().decode(VoipDerivedState.self, from: json)
-        XCTAssertEqual(state.data, Data([0, 15, 255]))
-        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: String]
-        XCTAssertEqual(encoded, ["data": "AA//"])
-        let stored = try XCTUnwrap(Data(base64Encoded: "AV8FyhKY3g0AAAAEZGF0YQoDAAAAAA//"))
-        XCTAssertEqual(PreferencesEntry(data: stored).get(VoipDerivedState.self), state)
-        XCTAssertEqual(PreferencesEntry(state)?.data, stored)
-        XCTAssertThrowsError(try JSONDecoder().decode(VoipDerivedState.self, from: Data("{}".utf8)))
-        XCTAssertThrowsError(try JSONDecoder().decode(VoipDerivedState.self, from: Data(#"{"data":42}"#.utf8)))
+    func testEngineEventsChangeOnlyTheirPartOfTheState() {
+        var state = OngoingCallContextState(hasVideo: true)
+        let first = state
+        for event in [CallInstance.Event.connecting, .signalBars(2), .audioLevel(0.5), .signaling(Data([1])), .remoteMedia(isAudioActive: true, video: .inactive)] {
+            state.apply(event)
+            XCTAssertEqual(state, first)
+        }
+        for event in [CallInstance.Event.connected, .remoteMedia(isAudioActive: false, video: .paused), .remoteBattery(isLow: true), .remoteAspect(1.5)] { state.apply(event) }
+        XCTAssertEqual(state, OngoingCallContextState(state: .connected, videoState: .active, remoteVideoState: .paused, remoteAudioState: .muted, remoteBatteryLevel: .low, remoteAspectRatio: 1.5))
+        state.apply(.failed)
+        XCTAssertEqual(state.state, .failed)
     }
 }
 

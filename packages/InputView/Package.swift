@@ -11,14 +11,17 @@ let portableOnly = true
 let package: Package
 if portableOnly {
 package = Package(name: "InputView", targets: [
-    .target(name: "InputView", path: "Sources/InputView/Portable"),
+    .target(name: "InputView", path: "Sources/ChatInputText/Portable"),
     .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
 ])
 } else {
 package = Package(
     name: "InputView",
     platforms: [.macOS(.v10_13)],
-    products: [.library(name: "InputView", targets: ["InputView"])],
+    products: [
+        .library(name: "InputView", targets: ["InputView"]),
+        .library(name: "ChatInputText", targets: ["ChatInputText"]),
+    ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -27,8 +30,15 @@ package = Package(
     ],
     targets: [
         .target(
+            name: "ChatInputText",
+            dependencies: [
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ]),
+        .target(
             name: "InputView",
             dependencies: [
+                "ChatInputText",
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
@@ -36,7 +46,7 @@ package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
+            dependencies: ["InputView", "ChatInputText", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )
 }

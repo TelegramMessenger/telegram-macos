@@ -1,10 +1,11 @@
+#if os(macOS)
 import AVFoundation
 import AudioDecodeHelperCore
 import AudioDecodeServer
 import LoomAudioPayload
 import XCTest
 
-enum Fixtures {
+extension Fixtures {
     static let directory: URL = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("audio-decode-tests-" + UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -48,17 +49,6 @@ enum Fixtures {
     static let m4a = try! make("c.m4a", settings: aac(), seconds: 0.6, rate: 44100, channels: 2)
     static let alac = try! make("d.caf", settings: [AVFormatIDKey: kAudioFormatAppleLossless, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 16], seconds: 0.3, rate: 48000, channels: 2)
     static let surround = try! make("e.wav", settings: pcm(rate: 96000, channels: 6, bits: 24), seconds: 0.2, rate: 96000, channels: 6)
-
-    static func wavHeader(format: UInt16 = 1, channels: UInt16 = 1, rate: UInt32 = 8000, bits: UInt16 = 16, dataBytes: UInt32) -> Data {
-        var d = Data()
-        func u32(_ v: UInt32) { d.append(Data(bytes: [v.littleEndian], count: 4)) }
-        func u16(_ v: UInt16) { d.append(Data(bytes: [v.littleEndian], count: 2)) }
-        let align = channels * max(1, bits / 8)
-        d.append(contentsOf: Array("RIFF".utf8)); u32(36 &+ dataBytes); d.append(contentsOf: Array("WAVE".utf8))
-        d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(format); u16(channels); u32(rate); u32(rate &* UInt32(align)); u16(align); u16(bits)
-        d.append(contentsOf: Array("data".utf8)); u32(dataBytes)
-        return d
-    }
 }
 
 final class AudioDecoderTests: XCTestCase {
@@ -152,3 +142,4 @@ final class AudioDecoderTests: XCTestCase {
         XCTAssertGreaterThan(rejected, 0)
     }
 }
+#endif

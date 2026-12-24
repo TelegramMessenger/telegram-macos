@@ -158,7 +158,7 @@ component NewsPostCompact(row, now = 0, language = "en") {
     }.padding(horizontal: inset - margin, vertical: padding - spacing).fillWidth().frame(height: row.height - 2 * spacing)
     }.fillWidth()
         .accessibility(row.label, role: "button", value: row.value)
-        .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
+        .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.focusable(false)
         .margin(horizontal: margin, vertical: spacing)
         .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
         .zIndex(row.reader ? row.switches : 0)
@@ -310,7 +310,7 @@ component NewsPostActionItem(row, x, id, icon, count, active, color, label, tapp
                         emit("postMenu", [id, row.key])
                     }
                 }
-            }
+            }.focusable(tappable)
             .id("news_post_action_\(id)_\(row.key)")
         if burst && x.bar.motion && id == "interesting" {
             NewsPostBurst(row: row, b: x.bar.burst).margin(leading: -1, top: -1)
@@ -560,13 +560,13 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
                 if x.moreInline.x + 4 + x.moreInline.w <= x.body.w {
                     TintedLabel(text: x.moreInline.title ?? ("… " + moreTitle), font: 15, ink: "accent").lineLimit(1).frame(height: 22)
                         .margin(leading: 52 + x.moreInline.x + 4, top: x.body.y - 3 + x.moreInline.y - 14)
-                        .accessibility(moreTitle, role: "button").onTap { emit("newsOpen", row.key) }
+                        .accessibility(moreTitle, role: "button").onTap { emit("newsOpen", row.key) }.focusable(false)
                         .transition(row.reader ? "fade/0.2|fade/0.15" : (row.quiet ? "" : "fade/0.3|fade/0.2")).animation(morph).id("news_post_more_\(row.key)")
                 }
             } else if x.hasMore {
                 ZStack(alignment: .topLeading) {
                     TintedLabel(text: moreTitle, font: 13, ink: "accent", weight: "medium").lineLimit(1).frame(height: 22).offset(y: 2)
-                        .accessibility(moreTitle, role: "button").onTap { emit("newsOpen", row.key) }.id("news_post_more_title_\(row.key)")
+                        .accessibility(moreTitle, role: "button").onTap { emit("newsOpen", row.key) }.focusable(false).id("news_post_more_title_\(row.key)")
                 }.frame(width: 100, height: moreClip).clip().margin(leading: 52, top: x.moreY - 3)
                     .transition(row.reader ? "fade/0.2|fade/0.15" : (row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift")).animation(morph).id("news_post_more_\(row.key)")
             }
@@ -628,7 +628,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
         }
     }.fillWidth().frame(height: height).clip()
         .pressScale(0.985).pressOpacity(1)
-        .accessibility(row.label, role: "button", value: row.value)
+        .accessibility(row.label, role: row.reader ? "buttonWithChildren" : "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
         .margin(horizontal: 8, vertical: 3)
         .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
@@ -706,6 +706,7 @@ component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = 
         }.fillWidth()
     }.fillWidth()
         .reveal(leading: leading, trailing: trailing, style: "pills", surface: .separator, surfaceRadius: 14, surfaceInset: row.compact.spacing ?? 3, edge: reader ? 0 : max(22, min(80, row.width / 6))) { emit("newsSwipe", row.key, action) }
+        .accessibility(role: row.reader ? "groupWithChildren" : nil)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.pressOpacity(1)
         .opacity(row.fading ? 0 : 1)
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: newsPostMotionFor(row).fade, since: row.fadeAt, curve: "easeOut")

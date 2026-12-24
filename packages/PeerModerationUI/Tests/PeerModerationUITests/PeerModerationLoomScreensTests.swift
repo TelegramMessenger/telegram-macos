@@ -2,7 +2,9 @@ import XCTest
 import InputDataUI
 import LoomCore
 import Postbox
-import LoomAppKit; import Colors
+import Foundation
+import LoomUI
+import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
 @testable import PeerModerationUI

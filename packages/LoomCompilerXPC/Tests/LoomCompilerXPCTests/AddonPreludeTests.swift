@@ -82,7 +82,7 @@ final class AddonPreludeTests: XCTestCase {
 
     func testTheSubsetComesFromTheTelegramPreludeAndDropsMarkdownLinks() throws {
         let declared = LoomAddonPrelude.declarations(LoomAddonPrelude.source)
-        let dependencies = ["StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
+        let dependencies = ["PressRow", "StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
         XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components).union(LoomAddonPrelude.addonOnly).union(dependencies))
         XCTAssertEqual(LoomAddonPrelude.signatures().count, LoomAddonPrelude.components.count + LoomAddonPrelude.addonOnly.count)
         XCTAssertTrue(LoomAddonPrelude.declarations(LoomPrelude.telegram)["Composer"] == nil, "Composer exists only for add-ons")
@@ -185,7 +185,7 @@ final class AddonPreludeTests: XCTestCase {
     }
 
     func testAddonsCompiledInTheHelperGetTheComponentsAndStaySandboxed() throws {
-        let client = LoomCompilerXPCTests().client
+        let client = LoomCompilerXPCTests.makeClient()
         let resolver: LoomModuleResolver = { _, _ in throw LoomCompilation.Failure(message: "no modules") }
         let document = try client.compilePlugin(Self.settings, sourceID: "documents/main.loom", modules: resolver)
         XCTAssertEqual(document.encoded(), try compileAddon(Self.settings).encoded())
@@ -224,7 +224,7 @@ final class AddonPreludeTests: XCTestCase {
         let before = measure { try LoomCompiler.compile(plain, libraries: libraries, trust: .user) }
         let bare = measure { try LoomCompiler.compile(plain, prelude: prepared, libraries: libraries, trust: .user) }
         let components = measure { try LoomCompiler.compile(Self.settings, prelude: prepared, libraries: libraries, trust: .user) }
-        let client = LoomCompilerXPCTests().client
+        let client = LoomCompilerXPCTests.makeClient()
         let service = measure {
             try client.compilePlugin(Self.settings, sourceID: "documents/main.loom") { _, _ in throw LoomCompilation.Failure(message: "no modules") }
         }

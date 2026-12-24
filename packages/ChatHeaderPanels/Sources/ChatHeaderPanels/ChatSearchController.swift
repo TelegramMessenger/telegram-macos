@@ -97,7 +97,7 @@ final class ChatSearchController {
             _ = self.searchView.field.window?.makeFirstResponder(nil)
         }
 
-        initialize(state)
+        initialize(state, document: document)
 
         parentInteractions.loadingMessage.set(.single(false))
         var previousInput = inputInteraction.state
@@ -156,7 +156,7 @@ final class ChatSearchController {
         inputContextHelper.present(result: result, in: document, anchor: "glass.panels", selectIndex: selectIndex, animated: animated)
     }
 
-    private func initialize(_ state: ChatHeaderState) {
+    private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
         tokenDisposable.set(searchView.tokenPromise.get().start(next: { [weak self] state in
             guard let self else { return }
             let peerId = self.inputInteraction.state.peerId
@@ -224,7 +224,7 @@ final class ChatSearchController {
             self.parentInteractions.loadingMessage.set(.single(false))
         }))
 
-        rowLoom = ChatHeaderLoomPanels.make(HeaderInputSlot.self, chatInteraction, size: NSMakeSize(380, 40), document: document)
+        rowLoom = ChatHeaderLoomPanels.make(HeaderInputSlot.self, chatInteraction, document: document)
         rowLoom?.input = searchView.presentationView
         rowLoom?.source = "search:field"
         rowLoom?.action = { [weak self] event, args in
@@ -301,9 +301,8 @@ final class ChatSearchController {
         pushRow(refreshCounter: refreshCounter)
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition, animateCounter: Bool = false) {
-        width = size.width
-        rowLoom?.updateLayout(size: NSMakeSize(size.width, 40), transition: transition)
+    func updateLayout(width: CGFloat, transition: ContainedViewLayoutTransition, animateCounter: Bool = false) {
+        self.width = width
         let plan = planRow(animated: animateCounter)
         let fieldSize = NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30)
         let field = searchView.presentationView
@@ -377,7 +376,7 @@ final class ChatSearchController {
     private func updateCount(current: Int, total: Int, animated: Bool) {
         guard countState.current != current || countState.total != total else { return }
         countState = (current, total)
-        updateLayout(size: NSMakeSize(width, 40), transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate,
+        updateLayout(width: width, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate,
                      animateCounter: animated)
     }
 

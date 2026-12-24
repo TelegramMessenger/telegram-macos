@@ -192,7 +192,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         XCTAssertEqual(writes, [["title", "Updated"], ["about", ""]])
         XCTAssertNil(editing.draft())
 
-        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }))
+        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }))
         let registry = PeerInfoProfileRowText()
         let footerRow = PeerInfoEditFooterItem(CGSize(width: 280, height: 200), stableId: 3, kind: .aboutFooter, text: "🙂 **Open** settings", viewType: .textBottomItem)
         _ = footerRow.makeSize(280); _ = footerRow.record(index: 0, text: registry)

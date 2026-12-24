@@ -3,9 +3,8 @@ import TelegramMediaImages
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
 import Postbox
-import LoomUI; import Colors
+import LoomUI; import LoomCore; import Colors
 import ColorPalette
 import ThemeSettings
 import RangeSet
@@ -42,7 +41,7 @@ func drawSettingsBuiltinWallpaperImage(arguments: TransformImageArguments, data:
     }
 }
 
-private func patternGradient(_ colors: [PlatformColor], _ arguments: TransformImageArguments) -> CGImage {
+private func patternGradient(_ colors: [PlatformColor], _ arguments: TransformImageArguments) -> LoomPixelImage {
     LoomWallpaperGradient.preview(size: arguments.drawingSize.fitted(CGSize(width: 30, height: 30)), colors: colors.map(\.cgColor))
 }
 
@@ -240,7 +239,7 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
 }
 
 private enum WallpaperPreparedImageState {
-    case active(fullSize: CGImage?, thumbnail: CGImage?)
+    case active(fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?)
     case released
     case obsolete
 }
@@ -278,7 +277,7 @@ private func wallpaperTransformations(_ signal: Signal<ImageRenderData, NoError>
     }
 }
 
-private func decodeWallpaperImages(_ requests: [(Data, ImageDecodeOptions)], completion: @escaping ([CGImage?]) -> Void) {
+private func decodeWallpaperImages(_ requests: [(Data, ImageDecodeOptions)], completion: @escaping ([LoomPixelImage?]) -> Void) {
     let cachedImages = ImageDecodeCacheLookup.perform {
         requests.map { ImageDecodeClient.shared.decodeSynchronously($0.0, options: $0.1)?.image }
     }.value
@@ -291,7 +290,7 @@ private func decodeWallpaperImages(_ requests: [(Data, ImageDecodeOptions)], com
     }
 }
 
-func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent: Bool, scale: CGFloat, drawPatternOnly: Bool, palette: ColorPalette, decodeImages: @escaping ([(Data, ImageDecodeOptions)], @escaping ([CGImage?]) -> Void) -> Void = decodeWallpaperImages) -> Signal<ImageDataTransformation, NoError> {
+func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent: Bool, scale: CGFloat, drawPatternOnly: Bool, palette: ColorPalette, decodeImages: @escaping ([(Data, ImageDecodeOptions)], @escaping ([LoomPixelImage?]) -> Void) -> Void = decodeWallpaperImages) -> Signal<ImageDataTransformation, NoError> {
 
     return wallpaperTransformations(signal) { data, preparedImages in
         return ImageDataTransformation(data: data, prepare: { _, data, completion in
@@ -318,7 +317,7 @@ func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent
                 completion()
                 return
             }
-            let retainImages: ([CGImage?]) -> Void = { images in
+            let retainImages: ([LoomPixelImage?]) -> Void = { images in
                 _ = preparedImages.modify { previous in
                     guard case let .active(fullSize, thumbnail) = previous else { return previous }
                     return .active(fullSize: fullSizeIndex.flatMap { images[$0] } ?? fullSize, thumbnail: thumbnailIndex.flatMap { images[$0] } ?? thumbnail)
@@ -327,7 +326,7 @@ func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent
             }
             decodeImages(requests, retainImages)
         }, execute: { arguments, data in
-            let images: (fullSize: CGImage?, thumbnail: CGImage?)
+            let images: (fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?)
             switch preparedImages.with({ $0 }) {
             case let .active(fullSize, thumbnail):
                 images = (fullSize, thumbnail)

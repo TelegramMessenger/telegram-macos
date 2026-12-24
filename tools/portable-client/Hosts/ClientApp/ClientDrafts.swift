@@ -61,13 +61,10 @@ final class ClientDraftStore {
     private var timer: ClientTimer?
     private var pending: (place: PeerAndThreadId, draft: ClientStoredDraft?)?
     private var persisted: [PeerAndThreadId: ClientStoredDraft?] = [:]
+    private var saved: DispatchSemaphore?
 
     init(engine: TelegramEngine) {
         self.engine = engine
-    }
-
-    deinit {
-        flush()
     }
 
     func noteObserved(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
@@ -87,24 +84,27 @@ final class ClientDraftStore {
 
     func flush(place: PeerAndThreadId? = nil) {
         guard let current = pending, place == nil || current.place == place else { return }
-        timer = nil
-        pending = nil
+        (timer, pending) = (nil, nil)
         save(current.place, current.draft)
     }
 
+    func finish(within limit: Double = 2) {
+        flush()
+        _ = saved?.wait(timeout: .now() + limit)
+        saved = nil
+    }
+
     func clear(place: PeerAndThreadId) {
-        if pending?.place == place {
-            timer = nil
-            pending = nil
-        }
+        if pending?.place == place { (timer, pending) = (nil, nil) }
         save(place, nil)
     }
 
     private func save(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
         if let known = persisted[place], known == draft { return }
         persisted[place] = draft
+        saved = DispatchSemaphore(value: 0)
         let inputState = ClientDraftSync.encode(draft, timestamp: Int32(Date().timeIntervalSince1970))
-        let update = engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId)
+        let _ = (engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId)
             |> mapToSignal { [engine] previous in
                 engine.peers.setOpaqueChatInterfaceState(
                     peerId: place.peerId,
@@ -116,7 +116,6 @@ final class ClientDraftStore {
                         synchronizeableInputState: inputState
                     )
                 )
-            }
-        let _ = update.start()
+            }).start(completed: { [saved] in saved?.signal() })
     }
 }

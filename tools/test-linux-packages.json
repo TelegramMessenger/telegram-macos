@@ -11,6 +11,7 @@
     "HotKey",
     "ImageDecodePortable",
     "LockdownMode",
+    "MediaPlayerCore",
     "NumberPluralization",
     "PlatformIsolation",
     "PlatformServices",
@@ -27,6 +28,7 @@
     "InAppSettings": "needs the engine of stage.py --engine, which the CI job does not have",
     "Localization": "needs the engine of stage.py --engine, which the CI job does not have",
     "TelegramMediaResources": "needs the engine of stage.py --engine, which the CI job does not have",
+    "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",
     "ThemeSettings": "needs the engine of stage.py --engine, which the CI job does not have"
   }
 }

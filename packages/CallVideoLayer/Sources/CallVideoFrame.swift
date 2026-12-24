@@ -65,7 +65,7 @@ public struct CallVideoFrame: Equatable {
     public var resolution: CGSize {
         switch pixelLayout {
         case let .bgra(plane), let .biPlanar(plane, _):
-            return CGSize(width: plane.width, height: plane.height)
+            return CGSize(width: CGFloat(plane.width), height: CGFloat(plane.height))
         }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import CallEngine
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -23,9 +24,9 @@ final class PeerCallFrameTests: PeerCallTestCase {
         return (y, chroma, chroma)
     }
 
-    private func frame(turns: Int32 = 0) -> CallVideoPictures.Frame {
+    private func frame(turns: Int = 0) -> CallVideoPictures.Frame {
         let planes = planes
-        return .init(i420Width: size.width, height: size.height, y: Data(planes.y), strideY: size.width, u: Data(planes.u), strideU: 32, v: Data(planes.v), strideV: 32, rotation: turns)
+        return .init(pixels: .planes(.init(width: size.width, height: size.height, y: Data(planes.y), strideY: size.width, u: Data(planes.u), strideU: 32, v: Data(planes.v), strideV: 32)), turns: turns)
     }
 
     private func wait(_ condition: () -> Bool) -> Bool {
@@ -65,7 +66,7 @@ final class PeerCallFrameTests: PeerCallTestCase {
                 let reference = try XCTUnwrap(expected.render(.i420(y: planes.y, strideY: size.width, u: planes.u, strideU: 32, v: planes.v, strideV: 32)))
                 let pipe = ValuePipe<CallVideoPictures.Frame>()
                 let video = CallVideoPictures(frames: pipe.signal())
-                pipe.putNext(frame(turns: Int32(turns)))
+                pipe.putNext(frame(turns: turns))
                 XCTAssertTrue(wait { video.videoMetrics != nil })
                 video.videoMetrics = expected.metrics
                 let (surface, view) = try surface(turns.isMultiple(of: 2) ? CGSize(width: 640, height: 320) : CGSize(width: 320, height: 640))
@@ -77,6 +78,12 @@ final class PeerCallFrameTests: PeerCallTestCase {
                 XCTAssertEqual(Set(shown).count, 4)
                 XCTAssertEqual(view.bounds.size, turns.isMultiple(of: 2) ? CGSize(width: 640, height: 320) : CGSize(width: 320, height: 640))
                 XCTAssertTrue(wait { drawn(view).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "turns \(turns) mirror \(mirror.rawValue): \(drawn(view)) is not \(shown)")
+                pipe.putNext(.init(pixels: frame().pixels, turns: turns, isMirroredHorizontally: mirror.contains(.horizontal), isMirroredVertically: mirror.contains(.vertical)))
+                let (_, slot) = PictureCallVideo.make(video)
+                let group = MetalVideoMakeView(slot)
+                group.frame = view.bounds
+                group.updateNow()
+                XCTAssertTrue(wait { drawn(group).elementsEqual(shown) { abs($0 - $1) <= 3 } }, "group call: turns \(turns) mirror \(mirror.rawValue): \(drawn(group)) is not \(shown)")
             }
         }
     }

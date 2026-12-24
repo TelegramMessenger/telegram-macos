@@ -20,7 +20,7 @@ extension ChatCompactChrome {
             public let title: ChatCardText
             public let fill: PlatformColor?
             public let blur: PlatformColor?
-            public let icon: CGImage?
+            public let icon: LoomPixelImage?
         }
 
         public let rows: [[Button]]
@@ -114,7 +114,7 @@ extension ChatCompactChrome {
             .appending(ChatTextSpans(TINY_SPACE + string, color: color, font: .semibold(.short))))
     }
 
-    private static func markupIcon(_ action: ReplyMarkupButtonAction, presentation: TelegramPresentationTheme, xtr: Bool) -> CGImage? {
+    private static func markupIcon(_ action: ReplyMarkupButtonAction, presentation: TelegramPresentationTheme, xtr: Bool) -> LoomPixelImage? {
         switch action {
         case let .url(url):
             return !url.isSingleEmoji ? presentation.chat.serviceIcon(.actionUrl, theme: presentation) : nil

@@ -2,7 +2,7 @@ import InputTextView
 import Foundation
 import AppAnalytics
 import Strings
-import LoomAppKit
+import LoomCore; import PlatformServices; import LoomSignalBridge
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -61,7 +61,7 @@ public extension AppAction where Input == (PeerId, Bool, MessageId?, ChatInitial
     static var galleryOpenInfo: Self { .init("gallery.openInfo") }
 }
 
-public extension AppAction where Input == (Message, [Message]?, Window, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (Message, [Message]?, PlatformWindow, AnalyticsContext), Output == Void {
     static var galleryShowShare: Self { .init("gallery.showShare") }
 }
 
@@ -69,11 +69,11 @@ public extension AppAction where Input == (Message, MessageTextEntityType, Strin
     static var galleryCaptionLink: Self { .init("gallery.captionLink") }
 }
 
-public extension AppAction where Input == Window, Output == Void {
+public extension AppAction where Input == PlatformWindow, Output == Void {
     static var galleryShowAdAbout: Self { .init("gallery.showAdAbout") }
 }
 
-public extension AppAction where Input == (String?, String, String, Window), Output == Void {
+public extension AppAction where Input == (String?, String, String, PlatformWindow), Output == Void {
     static var galleryShowTranslate: Self { .init("gallery.showTranslate") }
 }
 
@@ -102,7 +102,7 @@ public extension AppAction where Input == Message, Output == ((String) -> Void)?
 }
 
 enum GalleryAppActions {
-    static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: Window, analyticsContext: AnalyticsContext) {
+    static func showShareObserved(_ context: any AccountContextProtocol, _ message: Message, _ messages: [Message]?, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext)
         origin.restrict(messages: [message] + (messages ?? []))
         let presentation = origin.context.beginPresentation()
@@ -122,8 +122,8 @@ public struct GalleryHooks {
         return {}
     }
     public var instantPageMedias: (TelegramMediaWebpage) -> [GalleryInstantMedia] = { _ in [] }
-    public var addCaptureExclusion: (any AccountContextProtocol, Window, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
-    public var reapplyCaptureExclusion: (any AccountContextProtocol, Window) -> Void = { _, _ in }
+    public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
+    public var reapplyCaptureExclusion: (any AccountContextProtocol, PlatformWindow) -> Void = { _, _ in }
 
     public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,
                 pauseGlobalAudio: @escaping (any AccountContextProtocol) -> Bool,

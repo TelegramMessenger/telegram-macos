@@ -73,6 +73,14 @@ test "nonlocal rows and local thumbnails send their own id" {
     expectCall("ui.publish", args: [["open", "r42_0_19"]])
 }
 
+test "Tab goes from one download to the next and never stops on the preview of the same row" {
+    focus("d42_0_70")
+    key("tab")
+    key("space")
+    expectCall("downloads.control", args: ["d42_0_70", "start"], count: 0)
+    expectCall("downloads.control", args: ["d42_0_51", "pause"], count: 1)
+}
+
 test "local and protected menus keep their options and routing" {
     menu("r42_0_19")
     expectCall("ui.menu", args: ["rowMenu", [

@@ -156,12 +156,12 @@ final class LoomTelegramAPITests: XCTestCase {
         XCTAssertEqual(view.value(of: "messages"), [["id": "m1", "text": "v2"]])
 
         clock += 0.02
-        let settled = expectation(description: "coalesced final snapshot delivered")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            settled.fulfill()
+        let expectedFinal: Value = [["id": "m1", "text": "v20"]]
+        let deadline = Date().addingTimeInterval(1.0)
+        while view.value(of: "messages") != expectedFinal && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
-        wait(for: [settled], timeout: 1.0)
-        XCTAssertEqual(view.value(of: "messages"), [["id": "m1", "text": "v20"]])
+        XCTAssertEqual(view.value(of: "messages"), expectedFinal)
 
         for i in 21...30 {
             req.emit([["id": "m1", "text": .string("v\(i)")]])

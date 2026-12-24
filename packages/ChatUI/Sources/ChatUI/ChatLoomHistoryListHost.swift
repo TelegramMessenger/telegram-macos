@@ -88,8 +88,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         scheduleDrawnRefresh()
     }
 
-    func slideContent(by offset: CGFloat, duration: Double, curve: PlatformCurve) {
-        list.loomView?.slideViewport(by: offset, duration: duration, timing: .curve(curve == .spring ? .easeOut : curve))
+    func holdContent(_ transition: ContainedViewLayoutTransition, while resize: () -> Void) {
+        let top = surfaceContentTop, height = list.view.frame.height
+        resize()
+        guard case let .animated(duration, curve) = transition, list.view.frame.height != height, let top, let next = surfaceContentTop else { return }
+        list.view.slideViewport(by: top - next, duration: duration, timing: .curve(curve == .spring ? .easeOut : PlatformCurve(curve)))
     }
 
     private var mountedScrollDocument: PlatformHost? {

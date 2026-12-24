@@ -9,6 +9,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import LoomTelegram
+import SettingsRules
 
 public final class AccountPrivacySession: LoomBoundLibrary {
     public static func observe(_ call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -60,17 +61,8 @@ public final class AccountPrivacySession: LoomBoundLibrary {
             store.whenLoaded(canPresent(screen, context)) { [weak store] info in
                 guard let navigation = navigation() else { return }
                 let input = PrivacyRuleInput(kind: kind, current: info[keyPath: kind.path], calls: kind.callSettings ? info.voiceCallsP2P : nil,
-                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings) { updated, p2p, phoneDiscoveryEnabled, globalSettings in
-                    store?.apply { value in
-                        value[keyPath: kind.path] = updated
-                        if kind.updatesP2P, let p2p {
-                            value.voiceCallsP2P = p2p
-                        }
-                        if kind == .phoneNumber, let phoneDiscoveryEnabled {
-                            value.phoneDiscoveryEnabled = phoneDiscoveryEnabled
-                        }
-                        value.globalSettings = globalSettings ?? value.globalSettings
-                    }
+                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings) { changes in
+                    store?.apply { $0.apply(changes, to: kind) }
                 }
                 LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": input], navigation: navigation)
             }
@@ -185,43 +177,13 @@ public final class AccountPrivacySession: LoomBoundLibrary {
             "phonePrefix": (context.myPeer as? TelegramUser)?.phone?.first.map { .string(String($0)) } ?? .null,
             "languageCode": .string(appAppearance.languageCode),
             "debug": .bool(context.debug),
-            "privacy": privacy.map(privacyRecord) ?? .null,
+            "privacy": privacy.map(\.loomRecord) ?? .null,
             "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
             "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null,
             "suggestions": .bool(recentPeersEnabled),
             "webSessions": .bool(webSessions > 0), "webSessionCount": .int(webSessions),
             "secretPreview": FastSettings.isSecretChatWebPreviewAvailable(for: context.account.id.int64).map(Value.bool) ?? .null,
         ] as LoomRecord)
-    }
-
-    private static func privacyRecord(_ privacy: AccountPrivacySettings) -> Value {
-        .record([
-            "messageAutoremoveTimeout": privacy.messageAutoremoveTimeout.map { .int(Int($0)) } ?? .null,
-            "accountRemovalTimeout": .int(Int(privacy.accountRemovalTimeout)),
-            "phoneNumber": rule(privacy.phoneNumber),
-            "presence": rule(privacy.presence),
-            "groupInvitations": rule(privacy.groupInvitations),
-            "voiceCalls": rule(privacy.voiceCalls),
-            "profilePhoto": rule(privacy.profilePhoto),
-            "bio": rule(privacy.bio),
-            "gifts": rule(privacy.giftsAutoSave),
-            "birthday": rule(privacy.birthday),
-            "savedMusic": rule(privacy.savedMusic),
-            "forwards": rule(privacy.forwards),
-            "voiceMessages": rule(privacy.voiceMessages),
-            "messages": privacy.globalSettings.nonContactChatsPrivacy.loomSelection,
-        ])
-    }
-
-    private static func rule(_ settings: SelectivePrivacySettings) -> Value {
-        switch settings {
-        case let .disableEveryone(allowed, _, premium, _):
-            return .record(["mode": .string("nobody"), "allowed": selectivePrivacyPeerUsers(allowed), "premium": .bool(premium)])
-        case let .enableEveryone(denied):
-            return .record(["mode": .string("everybody"), "denied": selectivePrivacyPeerUsers(denied)])
-        case let .enableContacts(allowed, denied, premium, _):
-            return .record(["mode": .string("contacts"), "allowed": selectivePrivacyPeerUsers(allowed), "denied": selectivePrivacyPeerUsers(denied), "premium": .bool(premium)])
-        }
     }
 
     private func refreshTwoStep() {
@@ -260,10 +222,6 @@ public final class AccountPrivacySession: LoomBoundLibrary {
             self?.privacySettings.set(.single(value))
         }))
     }
-}
-
-func selectivePrivacyPeerUsers(_ peers: [PeerId: SelectivePrivacyPeer]) -> Value {
-    .list(peers.values.map { .int($0.userCount) })
 }
 
 public func removeUntilPrivacyAndSecurity(_ navigation: LoomNavigationHost) {

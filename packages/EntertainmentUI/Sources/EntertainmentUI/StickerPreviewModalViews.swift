@@ -10,7 +10,7 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 
 final class QuickPreviewImageLayer: LoomHostedArtwork {
     private let image = LoomImageLoad()
@@ -59,12 +59,12 @@ final class QuickPreviewVideoLayer: LoomHostedArtwork {
 
 public enum QuickPreviewPlayback {
     public static func present(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
-        guard window.isKeyWindow, let window = window as? Window,
-              let initial = seed ?? source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream) else { return false }
+        guard window.isKeyWindow, let window = window as? HandlerWindow,
+              let initial = seed ?? source.previewTarget(atWindowPoint: window.pointerLocation) else { return false }
         let size = CGSize(width: min(context.window.frame.width - 50, 500), height: min(context.window.frame.height - 50, 500))
         let session = tracksPress ? Gesture(window: window, targetAtPointer: { [weak window] in
             guard let window else { return nil }
-            return source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream)
+            return source.previewTarget(atWindowPoint: window.pointerLocation)
         }) : nil
         let preview = PreviewSession(context: context, media: initial.media)
         guard let screen = LoomScreens.controller("media.stickerpreview", context: context,
@@ -87,7 +87,7 @@ public enum QuickPreviewPlayback {
             }
         }
         let style: LoomModalStyle
-        if let anchor = initial.anchor, let content = window.contentView {
+        if let anchor = initial.anchor, let content = window.contentHost {
             var rect = anchor.rect()
             rect.origin.y = content.frame.maxY - rect.maxY
             style = .scale(from: rect)
@@ -95,21 +95,21 @@ public enum QuickPreviewPlayback {
             style = .sheet
         }
         LoomModals.controllers(in: window).reversed().lazy.compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == screen.screenId }?.close()
-        let responder = window.firstResponder
+        let responder = window.focusTarget
         LoomScreens.present(modal, for: window, style: style)
         if tracksPress, let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
-        if window.firstResponder !== responder { window.makeFirstResponder(responder) }
+        if window.focusTarget !== responder { window.makeFirstResponder(responder) }
         return true
     }
 
     private final class Gesture {
         private weak var preview: PreviewSession?
         weak var modal: LoomScreenModal?
-        private weak var window: Window?
+        private weak var window: HandlerWindow?
         private let targetAtPointer: () -> QuickPreviewTarget?
         private var releaseRect: CGRect?
 
-        init(window: Window, targetAtPointer: @escaping () -> QuickPreviewTarget?) {
+        init(window: HandlerWindow, targetAtPointer: @escaping () -> QuickPreviewTarget?) {
             self.window = window
             self.targetAtPointer = targetAtPointer
         }
@@ -122,14 +122,14 @@ public enum QuickPreviewPlayback {
             guard !tracking, let window else { return }
             tracking = true
             self.preview = preview
-            window.set(mouseHandler: { [weak self, weak preview] _ in
+            window.set(.mouseDragged, with: self, priority: .supreme) { [weak self, weak preview] _ in
                 guard let self, let preview else { return .rejected }
                 let next = self.targetAtPointer().map { preview.select($0.media) } ?? .null
                 send("previewDragged", [next])
                 return .invoked
-            }, with: self, for: .mouseDragged, priority: .supreme)
+            }
 
-            window.set(mouseHandler: { [weak self] _ in
+            window.set(.mouseUp, with: self, priority: .supreme) { [weak self] _ in
                 guard let self else { return .rejected }
                 self.stop()
                 if let anchor = self.targetAtPointer()?.anchor,
@@ -138,7 +138,7 @@ public enum QuickPreviewPlayback {
                 }
                 send("previewReleased", [.bool(self.releaseRect != nil)])
                 return .invoked
-            }, with: self, for: .mouseUp, priority: .supreme)
+            }
         }
 
         func stop() { window?.removeAllHandlers(for: self) }

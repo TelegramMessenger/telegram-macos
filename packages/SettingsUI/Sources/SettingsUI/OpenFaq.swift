@@ -1,7 +1,7 @@
 import Localization
 import SwiftSignalKit
 import InputDataUI
-import LoomAppKit
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 
 private let localizedFaqLanguages: Set<String> = ["ar", "de", "es", "fa", "fr", "he", "id", "it", "kk", "ko", "ms", "nl", "pl", "pt-br", "tr", "uk"]

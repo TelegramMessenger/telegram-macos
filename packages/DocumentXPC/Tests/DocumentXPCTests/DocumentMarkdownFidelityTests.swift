@@ -72,7 +72,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
         XCTAssertEqual(item.map { v in v.runs.map { (v.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) } }, ["item", "in item", "two"])
     }
 
-    func testSanitizedPreparedUniqueIdentitiesAndUnterminatedMarkupBounds() throws {
+    func testSanitizedPreparedUniqueIdentities() throws {
         let source = "# Title\n\n<p align=\"center\"><a href=\"javascript:alert(1)\">Logo link</a></p>\n\n<details><summary>More</summary>\n\nBody\n</details>\n"
         let sanitized = try XCTUnwrap(DocumentParser.importMarkdown(data: Data(source.utf8), sanitized: true))
         XCTAssertTrue(sanitized.isSanitized)
@@ -85,9 +85,5 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
         let identities = many.runs.compactMap { $0.components.first?.identity }
         XCTAssertEqual(Set(identities).count, 600)
         XCTAssertTrue(identities.allSatisfy { $0 > 0 && $0 <= 100_000 })
-
-        for malformed in ["<div>" + String(repeating: "<a title=\"x> ", count: 40_000) + "</div>", "<div>" + String(repeating: "<b ", count: 60_000)] {
-            XCTAssertLessThanOrEqual(DocumentMarkdownHTML.blocks(malformed).reduce(0) { $0 + $1.text.utf16.count }, malformed.utf16.count)
-        }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
-import LoomAppKit
+import InputDataUI
+import PlatformServices
 import FoundationUtils
 import TelegramTheme
 import LoomCore
@@ -16,7 +17,7 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
     private let diamondView = InteractiveDiamondView(frame: .zero)
     private var released = false
     private var liveDiamond: InteractiveDiamondView? { released ? nil : diamondView }
-    private var refractionMask: (mask: LoomGlyphMask, region: LoomTextureRegion)?
+    private var refractionMask: (mask: LoomGlyphMask, region: TextureRegion)?
     #else
     private let iconView = LottiePlayerView(frame: .zero)
     private var didStartAnimation = false

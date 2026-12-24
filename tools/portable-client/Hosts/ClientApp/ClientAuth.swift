@@ -1,11 +1,14 @@
 import CLoomHost
 import ClientSession
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 enum ClientPhone {
     static var countries: [Country] = [] {
@@ -32,16 +35,30 @@ enum ClientPhone {
 
     static func values(_ countries: [Country], anonymous: String) -> Value {
         self.countries = countries
-        let locale = ClientLanguage.system.locale
+        let locale = SystemLanguage.current.locale
         return .list(countries.map { country in
-            let test = country.countryCodes.first?.code == "999"
-            let name = test ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
-            let flag = country.id.count == 2 && country.id != "FT" && !test ? String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) })) : ""
+            let name = isTest(country) ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
             return ["id": .string(country.id), "name": .string(name), "sortName": .string(name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)), "englishName": .string(country.name),
-                    "hidden": .bool(country.hidden), "flag": .string(flag), "codes": .list(country.countryCodes.map { code in
-                        ["code": .string(code.code), "patterns": .list(code.patterns.map(Value.string)), "prefixes": .list(code.prefixes.map(Value.string))]
-                    })]
+                    "hidden": .bool(country.hidden), "flag": .string(flag(country)), "codes": codes(country)]
         })
+    }
+
+    static var list: Value {
+        .list(countries.map { country in
+            ["id": .string(country.id), "name": .string(country.name), "localizedName": country.localizedName.map(Value.string) ?? .null, "hidden": .bool(country.hidden),
+             "flag": .string(country.hidden ? "" : flag(country)), "countryCodes": codes(country)]
+        })
+    }
+
+    private static func isTest(_ country: Country) -> Bool { country.countryCodes.first?.code == "999" }
+
+    private static func flag(_ country: Country) -> String {
+        guard country.id.count == 2, country.id != "FT", !isTest(country) else { return "" }
+        return String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) }))
+    }
+
+    private static func codes(_ country: Country) -> Value {
+        .list(country.countryCodes.map { ["code": .string($0.code), "patterns": .list($0.patterns.map(Value.string)), "prefixes": .list($0.prefixes.map(Value.string))] })
     }
 }
 
@@ -63,7 +80,7 @@ final class ClientAuth {
         self.account = account
         let anonymous = app.strings.localized("Login.AnonymousNumbers"), secrets = ClientSecrets()
         let hooks = LoomAppDataAuthHooks(
-            apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single(ClientLanguage.system.code), currentLanguage: { ClientLanguage.system.code }, formatPhone: ClientPhone.format,
+            apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single(SystemLanguage.current.code), currentLanguage: { SystemLanguage.current.code }, formatPhone: ClientPhone.format,
             openProxy: { [weak app] _, _ in app?.proxies?.show() }, pickPhoto: { _, _ in }, removePhoto: {}, presentationAnchor: { nil },
             bindSecret: { key, _, submit, _ in secrets.bind(key, submit) }, countries: { ClientPhone.values($0, anonymous: anonymous) })
         let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: app.session.activeAccounts,

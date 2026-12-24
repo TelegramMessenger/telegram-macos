@@ -349,59 +349,7 @@ final class PollMediaBindings: LoomScreenLibrary {
     }
 
     private func buildState(from draft: Value) -> NewPollState {
-        guard case let .record(fields) = draft else {
-            return NewPollState(options: [], mode: .normal(anonymous: true), textState: .init())
-        }
-        let questionText = fields["question"]?.asString ?? ""
-        let questionInput = richTextInputState(questionText, fields["questionEntities"])
-        let descriptionText = fields["description"]?.asString ?? ""
-        let descriptionInput = richTextInputState(descriptionText, fields["descriptionEntities"])
-        let explanationText = fields["explanation"]?.asString ?? ""
-        let explanationInput = richTextInputState(explanationText, fields["explanationEntities"])
-
-        let anonymous = fields["isAnonymous"]?.isTruthy ?? true
-        let modeName = fields["mode"]?.asString ?? "normal"
-        let mode: NewPollMode
-        switch modeName {
-        case "quiz":
-            mode = .quiz(anonymous: anonymous)
-        case "multiple":
-            mode = .multiple(anonymous: anonymous)
-        default:
-            mode = .normal(anonymous: anonymous)
-        }
-
-        let options: [NewPollOption] = (fields["options"]?.asList ?? []).compactMap { item in
-            guard case let .record(of) = item else { return nil }
-            let id = of["id"]?.asString ?? ""
-            let text = of["text"]?.asString ?? ""
-            let selected = of["selected"]?.isTruthy ?? false
-            let input = richTextInputState(text, of["entities"])
-            return NewPollOption(identifier: id, textState: input.textInputState(), selected: selected, media: mediaBySlot[id])
-        }
-
-        let deadlineTimeout = fields["deadlineTimeout"]?.asInt.flatMap(Int32.init(exactly:))
-        let deadlineDate = fields["deadlineDate"]?.asDouble.map { Date(timeIntervalSince1970: $0) }
-
-        return NewPollState(
-            options: options,
-            mode: mode,
-            quizExplanation: explanationInput.textInputState(),
-            textState: questionInput.textInputState(),
-            descriptionState: descriptionInput.textInputState(),
-            descriptionMedia: mediaBySlot["description"],
-            solutionMedia: mediaBySlot["solution"],
-            allowAddingOptions: fields["allowAddingOptions"]?.isTruthy ?? false,
-            allowRevoting: fields["allowRevoting"]?.isTruthy ?? false,
-            shuffleOptions: fields["shuffleOptions"]?.isTruthy ?? false,
-            limitDuration: fields["limitDuration"]?.isTruthy ?? false,
-            deadlineTimeout: deadlineTimeout,
-            deadlineDate: deadlineDate,
-            hideResults: fields["hideResults"]?.isTruthy ?? false,
-            restrictToSubscribers: fields["restrictToSubscribers"]?.isTruthy ?? false,
-            limitByCountry: fields["limitByCountry"]?.isTruthy ?? false,
-            countries: fields["countries"]?.asList?.compactMap(\.asString) ?? []
-        )
+        NewPollState(draft: draft, media: mediaBySlot, input: richTextInputState)
     }
 
     private func richTextInputState(_ text: String, _ entities: Value?) -> ChatTextInputState {

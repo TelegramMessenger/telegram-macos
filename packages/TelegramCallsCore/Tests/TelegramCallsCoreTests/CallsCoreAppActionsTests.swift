@@ -1,5 +1,8 @@
 import XCTest
-import LoomAppKit; import Colors
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices; import Colors
 import TelegramContext
 @testable import TelegramCallsCore
 
@@ -11,7 +14,7 @@ final class CallsCoreAppActionsTests: XCTestCase {
     }
 
     func testCallsCoreAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(any SharedAccountContextProtocol, PresentationGroupCallImpl, Window), Void>.callsCorePresentUpgradedConferenceCall.name, "callsCore.presentUpgradedConferenceCall")
+        XCTAssertEqual(AppAction<(any SharedAccountContextProtocol, PresentationGroupCall, PlatformWindow), Void>.callsCorePresentUpgradedConferenceCall.name, "callsCore.presentUpgradedConferenceCall")
         XCTAssertEqual(AppAction<Void, AccountGroupCallContextCacheImpl>.callsCoreCachedGroupCallContexts.name, "callsCore.cachedGroupCallContexts")
         AppActions.register(.callsCorePresentUpgradedConferenceCall) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.callsCorePresentUpgradedConferenceCall))

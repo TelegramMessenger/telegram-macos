@@ -303,13 +303,11 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         XCTAssertNil(remote(Data(count: 16385), options: stickerOpt))
 
         let webp = try makeAnimatedWebP(canvas: 32, frames: 2, durations: [40, 120], frameImages: [try makeBitmap(width: 32, overlay: true), try makeBitmap(width: 32, red: 0.9, green: 0.7, blue: 0.1)])
-        let decoder = try XCTUnwrap(WebPImageDecoder(data: webp, scale: 1))
-        XCTAssertEqual(decoder.frameCount, 2)
         var previous: Data?
         for index in 0 ..< 2 {
             let result = try XCTUnwrap(remote(webp, options: ImageDecodeOptions(frameIndex: index, format: .webP)))
             XCTAssertEqual(result.frameCount, 2)
-            XCTAssertEqual((result.properties["duration"] as? NSNumber)?.doubleValue, decoder.frameDuration(at: UInt(index)))
+            XCTAssertEqual((result.properties["duration"] as? NSNumber)?.doubleValue, [0.04, 0.12][index])
             let pixels = try XCTUnwrap(result.image?.dataProvider?.data as Data?)
             if let previous { XCTAssertNotEqual(previous, pixels) }
             previous = pixels

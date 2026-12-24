@@ -1,3 +1,4 @@
+import InstantPageRendering
 import Foundation
 import ChatCore
 import TelegramMedia
@@ -175,7 +176,10 @@ public enum ChatLoomDrawnRichActions {
             parameters?.showMedia(parent)
         } else if #available(macOS 12.0, *), isMarkdown {
             let file = FileMediaReference.message(message: MessageReference(parent), media: media)
-            markdown.set(ChatNavigationHooks.shared.openMarkdownDocument(context, file))
+            markdown.set((markdownWebpage(context: context, file: file) |> deliverOnMainQueue).start(next: { result in
+                guard let (webPage, fileURL) = result else { return }
+                ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil))
+            }))
         } else {
             preview()
         }

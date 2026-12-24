@@ -12,16 +12,14 @@ extension ChatControllerView {
     func updateComposer(peerView: PeerView? = nil, dragging: Bool? = nil) {
         let channel = chatInteraction.peer as? TelegramChannel
         let community = channel?.linkedCommunityId.flatMap { peerView?.peers[$0] as? TelegramCommunity }
-        guard let plan = screenLayout?.request("composer", [
-            .bool(!showsInput), .bool(chatInteraction.presentation.isNotAccessible), .bool(channel?.isSupergroup == true),
-            .bool(channel?.participationStatus == .left), .bool(community?.participationStatus == .member), dragging.map(Value.bool) ?? .null
-        ]) else { return }
-        inputView.isHidden = plan["hidden"]?.isTruthy == true
+        screenHost.update("composer",
+            .bool(chatInteraction.presentation.isNotAccessible), .bool(channel?.isSupergroup == true),
+            .bool(channel?.participationStatus == .left), .bool(community?.participationStatus == .member), dragging.map(Value.bool) ?? .null)
     }
 
     func syncHistoryInset(_ height: CGFloat) {
         guard let plan = screenLayout?.request("inputInset", [
-            .bool(!showsInput), .double(height), .double(actionChipsHeight), LoomSkinHost.chatMetrics(for: "chat.screen"),
+            .double(height), .double(actionChipsHeight),
             .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
@@ -38,7 +36,7 @@ extension ChatControllerView {
     }
 
     var actionChipsHeight: CGFloat {
-        actionChipsLoom != nil ? chipsOverhang : 0
+        actionChipsLoom?.contentSize.height ?? 0
     }
 
     func setActionChips(_ chips: [ChatCustomActionChip]) {
@@ -79,9 +77,7 @@ extension ChatControllerView {
 
     private func updateEmptyObstruction(transition: ContainedViewLayoutTransition) {
         guard let row = history.emptyItem, let item = row as? ChatHistoryEmptyPeerRow else { return }
-        let top = actionChipsLoom?.top(in: view)
-        let plan = screenLayout?.request("obstruction", [.double(Double(history.frame.maxY)), top.map { .double(Double($0)) } ?? .null])
-        let obstruction = CGFloat(plan?["height"]?.asFiniteDouble ?? 0)
+        let obstruction = screenLayout?.request("obstruction", [])?.number("height") ?? 0
         guard item.bottomObstruction != obstruction else {
             return
         }
@@ -97,10 +93,8 @@ extension ChatControllerView {
         inputContextHelper.updateLayout(transition)
 
         history.scrollerInsets = NSEdgeInsets(bottom: screen.number("scrollInset"))
-        layoutActionChipsLoom(transition: transition)
         updateEmptyObstruction(transition: transition)
-
-        layoutTranscriptionLoom(transition: transition)
+        transcriptionLoom?.updateLayout()
     }
 }
 

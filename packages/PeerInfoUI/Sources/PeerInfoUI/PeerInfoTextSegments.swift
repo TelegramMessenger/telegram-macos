@@ -76,12 +76,7 @@ struct PeerInfoRowText {
 
     func emphasized(_ font: LoomFont) -> PeerInfoRowText {
         guard string.contains("**") else { return self }
-        var value = message
-        if let message {
-            for marker in LoomCaptionSpans.boldMarkers(message.string as NSString).reversed() {
-                value = value?.deleting(marker)
-            }
-        }
+        let value = message.map { $0.deleting(LoomCaptionSpans.boldMarkers($0.string as NSString)) }
         return PeerInfoRowText(LoomCaptionSpans.emphasized(caption, font: font), message: value)
     }
 

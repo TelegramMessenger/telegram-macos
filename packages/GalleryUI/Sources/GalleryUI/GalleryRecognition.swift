@@ -5,7 +5,7 @@ import LoomCore
 import OnDeviceSpeech
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import LoomSignalBridge; import FoundationUtils
 import LoomUI
 import TelegramTheme
 import TelegramContext
@@ -136,7 +136,7 @@ public final class GalleryRecognition {
     
     private func copy(_ text: String) {
         Platform.current.pasteboard.copy(text)
-        if let window = view.window as? Window {
+        if let window = view.hostWindow {
             LoomAppUI.toast(L.context.alertCopied, for: window)
         }
     }
@@ -175,7 +175,7 @@ public final class GalleryRecognition {
                 let name = self.images.add(subject.image)
                 let rect = subject.rect
                 self.screen.handle("liftSubject", [.string(name), .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })])
-            } else if let window = self.view.window as? Window {
+            } else if let window = self.view.hostWindow {
                 LoomAppUI.toast(L.gallery.subjectNotFound, for: window)
             }
         }))
@@ -187,7 +187,7 @@ public final class GalleryRecognition {
         }
         liftSubject(at: windowPoint, completion: { [weak self] subject in
             guard Platform.current.pasteboard.copyImage(PlatformImage(subject.image)) else { return }
-            if let window = self?.view.window as? Window {
+            if let window = self?.view.hostWindow {
                 LoomAppUI.toast(L.context.alertCopied, for: window)
             }
         })

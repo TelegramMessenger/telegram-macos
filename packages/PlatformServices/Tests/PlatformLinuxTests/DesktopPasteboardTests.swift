@@ -65,6 +65,24 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.data(forType: .string), Data("é".utf8))
     }
 
+    func testAPictureIsPastedOnlyWithoutText() throws {
+        let desktop = try XCTUnwrap(pasteboard as? DesktopPasteboard)
+        var paste: () -> Void = {}, pictures: [Data?] = []
+        desktop.onPaste({ press in paste = { press() } }) { pictures.append($0.pictureWithoutText?()) }
+        for (format, name) in [("image/png", "png"), ("image/jpeg", "jpeg"), ("image/webp", "webp")] {
+            clipboard.copyElsewhere([format: Data(name.utf8)])
+            paste()
+            clipboard.copyElsewhere([format: Data(name.utf8), "text/plain;charset=utf-8": Data(" \n".utf8)])
+            paste()
+            clipboard.copyElsewhere([format: Data(name.utf8), "text/plain;charset=utf-8": Data("caption".utf8)])
+            paste()
+        }
+        XCTAssertEqual(pictures, ["png", "jpeg", "webp"].flatMap { [Data($0.utf8), Data($0.utf8), nil] })
+        clipboard.copyElsewhere(["text/plain;charset=utf-8": Data("text".utf8)])
+        paste()
+        XCTAssertEqual(pictures.last, .some(nil))
+    }
+
     func testFilesFromAFileManager() {
         clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])

@@ -52,7 +52,7 @@ final class ClientMicrophoneTests: XCTestCase {
         var sound: [UInt8] = [], others: [PlatformMicrophoneEvent] = []
         let isFull = expectation(description: "ten seconds are recorded"), queue = DispatchQueue(label: "microphone"), started = Date()
         isFull.assertForOverFulfill = false
-        let microphone = try LinuxCaptureDevices(microphone: ClientMicrophone()).startMicrophone(uniqueID: nil, on: queue) { event in
+        let microphone = try LinuxCaptureDevices(microphone: ClientServices.microphone).startMicrophone(uniqueID: nil, on: queue) { event in
             if case let .sound(bytes) = event { sound += bytes } else { others.append(event) }
             if sound.count >= 960_000 || !others.isEmpty { isFull.fulfill() }
         }

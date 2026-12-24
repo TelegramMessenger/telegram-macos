@@ -1,5 +1,4 @@
 import Foundation
-import Svg
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 
 public let premiumGradient = [PlatformColor(rgb: 0x6B93FF), PlatformColor(rgb: 0x976FFF), PlatformColor(rgb: 0xE46ACE)]
@@ -13,7 +12,7 @@ public enum ThemeIconPlacement {
 
 public enum ThemeShapeFill {
     case none
-    case circle(PlatformColor, inset: CGFloat = 0, clipRound: Bool = false, cutout: CGImage? = nil)
+    case circle(PlatformColor, inset: CGFloat = 0, clipRound: Bool = false, cutout: LoomPixelImage? = nil)
     case strokedCircle(PlatformColor, lineWidth: CGFloat = 1.0, inset: CGFloat = 1.0)
     case roundedRect(PlatformColor, radius: CGFloat)
     case rect(PlatformColor, inset: CGFloat)
@@ -23,17 +22,17 @@ public enum ThemeShapeFill {
 enum ThemeArtworkLayer {
     case shape(String, PlatformColor, copy: Bool = false)
     case clip(String)
-    case mask(CGImage)
-    case blend(CGBlendMode)
-    case fill(CGColor)
+    case mask(LoomPixelImage)
+    case difference
+    case fill(LoomColor)
     case clear
     case stroke(PlatformColor, lineWidth: CGFloat, inset: CGFloat)
     case gradient([PlatformColor], cornerRadius: CGFloat? = nil)
-    case image(CGImage, CGRect)
-    case imageCutout(CGImage, CGRect)
+    case image(LoomPixelImage, CGRect)
+    case imageCutout(LoomPixelImage, CGRect)
 }
 
-private final class ThemeShapeMasks {
+final class ThemeShapeMasks {
     static let shared = ThemeShapeMasks()
     private struct Key: Hashable {
         let svg: String
@@ -41,9 +40,9 @@ private final class ThemeShapeMasks {
         let scale: CGFloat
     }
     private let lock = NSLock()
-    private var masks: [Key: CGImage] = [:]
+    private var masks: [Key: LoomPixelImage] = [:]
 
-    func mask(_ svg: String, size: CGSize, scale: CGFloat) -> CGImage? {
+    func mask(_ svg: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         let key = Key(svg: svg, size: size, scale: scale)
         lock.lock()
         if let mask = masks[key] {
@@ -61,15 +60,16 @@ private final class ThemeShapeMasks {
         return mask
     }
 
-    private static func rasterize(_ svg: String, size: CGSize, scale: CGFloat) -> CGImage? {
+    private static func rasterize(_ svg: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         let document = "<svg xmlns='http://www.w3.org/2000/svg' width=\"\(size.width)\" height=\"\(size.height)\" viewBox=\"0 0 \(size.width) \(size.height)\">\(svg)</svg>"
         let data = Data(document.utf8)
         return LoomImage(data: data)?.cgImage(scale: scale, size: size)
-            ?? createSvgImageNano(data, CGSize(width: size.width * scale, height: size.height * scale), nil)
+            ?? themeVectorPixels(data, CGSize(width: size.width * scale, height: size.height * scale))
     }
 }
 
-func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: Bool = false, scale: CGFloat = System.backingScale) -> CGImage {
+#if canImport(CoreGraphics)
+func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: Bool = false, scale: CGFloat = System.backingScale) -> LoomPixelImage {
     LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace, draw: { [canvasSize = size] ctx in
         let bounds = canvasSize.bounds
         ctx.clear(bounds)
@@ -96,8 +96,8 @@ func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: 
             case let .mask(image):
                 beginDrawing(save: false)
                 ctx.clip(to: bounds, mask: image)
-            case let .blend(mode):
-                ctx.setBlendMode(mode)
+            case .difference:
+                ctx.setBlendMode(.difference)
             case let .fill(color):
                 ctx.setFillColor(color)
                 ctx.fill(bounds)
@@ -132,8 +132,19 @@ func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: 
         }
     })!
 }
+#endif
 
-private func themeIconDrawRect(_ icon: CGImage, in size: CGSize, placement: ThemeIconPlacement) -> CGRect {
+private extension LoomPixelImage {
+    var isInDeviceSpace: Bool {
+        #if canImport(CoreGraphics)
+        return colorSpace == deviceColorSpace
+        #else
+        return true
+        #endif
+    }
+}
+
+private func themeIconDrawRect(_ icon: LoomPixelImage, in size: CGSize, placement: ThemeIconPlacement) -> CGRect {
     switch placement {
     case .fill:
         return CGRect(origin: .zero, size: size)
@@ -152,15 +163,15 @@ private func themeIconDrawRect(_ icon: CGImage, in size: CGSize, placement: Them
 public func generateShapeImage(
     _ size: CGSize,
     fill: ThemeShapeFill = .none,
-    icon: CGImage? = nil,
+    icon: LoomPixelImage? = nil,
     placement: ThemeIconPlacement = .focused(),
     rotated: Bool = false,
     scale: CGFloat = System.backingScale
-) -> CGImage {
+) -> LoomPixelImage {
     if case .none = fill, !rotated, let icon,
        CGFloat(icon.width) == size.width * scale, CGFloat(icon.height) == size.height * scale,
        themeIconDrawRect(icon, in: size, placement: placement) == size.bounds,
-       let colorSpace = icon.colorSpace, CFEqual(colorSpace, deviceColorSpace) {
+       icon.isInDeviceSpace {
         return icon
     }
     var layers = themeShapeLayers(fill, size: size)
@@ -211,24 +222,24 @@ private func themeShapeLayers(_ fill: ThemeShapeFill, size: CGSize) -> [ThemeArt
     return layers
 }
 
-public func generateMaskedFillImage(_ size: CGSize, mask: CGImage, color: PlatformColor, rotated: Bool = false) -> CGImage {
+public func generateMaskedFillImage(_ size: CGSize, mask: LoomPixelImage, color: PlatformColor, rotated: Bool = false) -> LoomPixelImage {
     renderThemeArtwork(size, [.mask(mask), .fill(color.cgColor)], rotated: rotated)
 }
 
-public func generateDarkPatternMask(_ image: CGImage, intensity: CGFloat) -> CGImage {
+public func generateDarkPatternMask(_ image: LoomPixelImage, intensity: CGFloat) -> LoomPixelImage {
     renderThemeArtwork(image.size, [
         .fill(PlatformColor.black.cgColor), .mask(image), .clear,
         .fill(PlatformColor.black.withAlphaComponent(1 - intensity).cgColor)
     ])
 }
 
-public func generateChatGroupToggleSelected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> CGImage {
+public func generateChatGroupToggleSelected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
     let icon = TelegramThemeHooks.shared.image(.iconCheck).precomposed(foregroundColor.cgColor)
     let size = CGSize(width: icon.backingSize.width + 2, height: icon.backingSize.height + 2)
     return generateShapeImage(size, fill: .roundedRect(backgroundColor, radius: size.width / 2), icon: icon)
 }
 
-public func generateChatGroupToggleUnselected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> CGImage {
+public func generateChatGroupToggleUnselected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
     let icon = TelegramThemeHooks.shared.image(.iconSelectionUncheck).precomposed(foregroundColor.cgColor)
     return generateShapeImage(icon.backingSize, fill: .roundedRect(backgroundColor, radius: icon.backingSize.width / 2), icon: icon)
 }

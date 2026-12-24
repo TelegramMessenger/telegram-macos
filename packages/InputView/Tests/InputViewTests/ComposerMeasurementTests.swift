@@ -1,6 +1,7 @@
 import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
 @testable import InputView
+@testable import ChatInputText
 
 class ComposerMeasurementTests: XCTestCase {
     func testLoomHeightAndLineCountMatchIndependentLayoutThroughEditsAndResizes() throws {

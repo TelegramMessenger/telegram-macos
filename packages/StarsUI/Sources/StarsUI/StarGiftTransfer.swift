@@ -1,9 +1,10 @@
+import LoomUI
+import PlatformServices
 import InputDataUI
 import AppAnalytics
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
 import TelegramUtils
 
 enum StarGiftTransferOutcome: Equatable {
@@ -25,7 +26,7 @@ func starGiftTransferIsPrepaid(_ transferStars: Int64?) -> Bool {
     return (transferStars ?? 0) == 0
 }
 
-func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: Window) {
+func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: PlatformWindow) {
     switch error {
     case .disallowedStarGift:
         LoomAppUI.info(L.gift.sendDisallowError, for: window)
@@ -34,7 +35,7 @@ func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: Wind
     }
 }
 
-func startStarGiftTransfer(_ transfer: Signal<Never, TransferStarGiftError>, analytics: AnalyticsContext? = nil, window: @escaping () -> Window) {
+func startStarGiftTransfer(_ transfer: Signal<Never, TransferStarGiftError>, analytics: AnalyticsContext? = nil, window: @escaping () -> PlatformWindow) {
     let outcome = starGiftTransferOutcome(transfer)
     _ = (analytics?.preservingPresentation(outcome) ?? outcome).startStandalone(next: { outcome in
         switch outcome {

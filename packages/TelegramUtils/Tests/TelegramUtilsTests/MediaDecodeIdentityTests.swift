@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomUI; import FoundationUtils; import Colors
 @testable import TelegramUtils
 
 final class MediaDecodeIdentityTests: XCTestCase {

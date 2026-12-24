@@ -1,5 +1,5 @@
 import LoomCore; import Colors; import CanvasMetrics
-import Foundation; import LoomAppKit
+import Foundation
 import TelegramCore
 import TelegramTheme
 
@@ -29,7 +29,7 @@ public struct EditImageCanvasColor: Hashable, Codable {
         return PlatformColor(red: red, green: green, blue: blue, alpha: alpha)
     }
 
-    public var cgColor: CGColor {
+    public var cgColor: LoomColor {
         return platformColor.cgColor
     }
 
@@ -206,7 +206,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     }
 
     public struct Sticker: Equatable, Codable {
-        public var image: CGImage
+        public var image: LoomPixelImage
         public var baseSize: CGSize
         public var fileId: Int64?
         public var animation: EditImageCanvasStickerAnimation? = nil
@@ -273,10 +273,10 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         self.referenceSize = referenceSize
     }
 
-    public static func cameraInset(_ photo: CGImage, frame: CGRect, referenceSize: CGSize) -> EditImageCanvasEntity? {
+    public static func cameraInset(_ photo: LoomPixelImage, frame: CGRect, referenceSize: CGSize) -> EditImageCanvasEntity? {
         let side = min(1080, photo.width, photo.height)
         guard side > 0, frame.width > 0, frame.height > 0, referenceSize.width > 0, referenceSize.height > 0 else { return nil }
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard let space = LoomColorSpace(name: LoomColorSpace.sRGB),
               let image = TelegramThemeInk.cameraInset.renderIfPossible(state: ["side": .int(side)], theme: .light, images: ["source": photo],
                   size: CGSize(width: side, height: side), { $0.renderedImage(scale: 1, colorSpace: space) }) else { return nil }
         let sticker = Sticker(image: image, baseSize: frame.size, fileId: nil, isCameraInset: true)

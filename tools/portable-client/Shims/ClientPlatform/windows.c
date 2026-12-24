@@ -159,7 +159,10 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
         return false;
     }
     DWORD length = GetFullPathNameW(given, path_limit, full, NULL);
-    for (DWORD index = 0; index < length && length < path_limit; index++) {
+    if (length == 0 || length >= path_limit) {
+        return false;
+    }
+    for (DWORD index = 0; index < length; index++) {
         hash = (hash ^ towlower(full[index])) * 1099511628211u;
     }
     swprintf(name, 64, L"\\\\.\\pipe\\TelegramPortable-%016llx", hash);
@@ -170,6 +173,9 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
         HANDLE thread = CreateThread(NULL, 0, attend, NULL, 0, NULL);
         if (thread != NULL) {
             CloseHandle(thread);
+        } else {
+            CloseHandle(pipe);
+            instance = INVALID_HANDLE_VALUE;
         }
         return false;
     }
@@ -184,6 +190,21 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
 bool client_shell_open(const uint16_t *target) {
     SHELLEXECUTEINFOW open = {.cbSize = sizeof(open), .fMask = SEE_MASK_FLAG_NO_UI, .lpVerb = L"open", .lpFile = (const wchar_t *)target, .nShow = SW_SHOWNORMAL};
     return ShellExecuteExW(&open);
+}
+
+int64_t client_clipboard_bitmap(uint8_t *bytes, int64_t capacity) {
+    HANDLE bitmap = GetClipboardData(CF_DIB);
+    int64_t size = bitmap == NULL ? 0 : (int64_t)GlobalSize(bitmap);
+    if (size == 0 || size > capacity) {
+        return size;
+    }
+    const void *pixels = GlobalLock(bitmap);
+    if (pixels == NULL) {
+        return 0;
+    }
+    memcpy(bytes, pixels, (size_t)size);
+    GlobalUnlock(bitmap);
+    return size;
 }
 
 static const wchar_t *const theme = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
@@ -303,7 +324,7 @@ int32_t client_registry_read(const uint16_t *key, const uint16_t *name, uint16_t
     }
     DWORD size = (DWORD)capacity * sizeof(*value);
     LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, NULL, value, &size);
-    return status == ERROR_SUCCESS ? (int32_t)wcslen(value) : status == ERROR_MORE_DATA ? 0 : -1;
+    return status == ERROR_SUCCESS ? (int32_t)wcsnlen((const wchar_t *)value, (size_t)capacity) : status == ERROR_MORE_DATA ? 0 : -1;
 }
 
 bool client_registry_write(const uint16_t *key, const uint16_t *name, const uint16_t *value) {

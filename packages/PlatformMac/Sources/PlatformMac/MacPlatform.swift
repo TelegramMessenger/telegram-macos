@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import IsolatedXPC
 import LocalAuthentication
@@ -23,6 +24,10 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var cursor: PlatformCursor { feedback }
     public var haptics: PlatformHaptics { feedback }
     public var sounds: PlatformSounds { feedback }
+    public let audio: PlatformAudio = MacAudio()
+    public func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? {
+        (nativeLayer as? AVSampleBufferDisplayLayer).map { MacSampleVideoLayer($0) }
+    }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
     public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }
@@ -67,8 +72,10 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         guard let content = content as? PlatformHost else { return nil }
         return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
     }
+    public func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { LocationPreviewMap(showsPitchControl: showsPitchControl) }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
     public func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { MacH264Encoder(configuration: configuration) }
+    public let videoMedia: PlatformVideoMedia? = MacVideoMedia()
     public func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { MacVideoEncoder(configuration) }
     public func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { MacVideoFileExport(request) }
     public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { MacVideoEditSession(url: url) }
@@ -93,9 +100,17 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
 
+    public let mediaFiles: PlatformMediaFiles = MacMediaFiles()
     public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()
+    public let sampleBuffers: (any PlatformSampleBuffers)? = MacSampleBuffers()
+    public func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
+        MacSampleSynchronizer(videoDisplay: videoDisplay)
+    }
     public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
     public func makeStoryCamera() -> PlatformStoryCamera? { MacStoryCamera(captureDevices: captureDevices) }
+    public let mediaEditing: PlatformMediaEditing? = MacMediaEditing()
+    public func makeMediaPlayer() -> PlatformMediaPlayer? { MacMediaPlayer() }
+    public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { MacLoopingVideoPlayer(url: url, range: range) }
     public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }
 
     public static func makePlatformServices() -> PlatformServicing {
@@ -123,6 +138,11 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
             guard let button = standardWindowButton(kind), !button.isHidden else { return nil }
             return button.superview?.convert(button.frame, to: nil)
         }
+    }
+    public var isFullScreen: Bool { styleMask.contains(.fullScreen) }
+    public func setTitle(_ title: String) {
+        self.title = title
+        setAccessibilityTitle(title)
     }
     public func replaceEditedText(of field: AnyObject, with text: String) {
         guard let editor = firstResponder as? NSTextView, (editor.delegate as AnyObject?) === field, editor.string != text else { return }

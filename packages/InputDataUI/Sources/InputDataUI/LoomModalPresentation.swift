@@ -52,7 +52,7 @@ public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerB
 }
 public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: PlatformWindow, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
     delayedProgress(signal, after: delay) { [weak window] cancel in
-        guard let window = window as? Window, shouldPresent(), let close = LoomSpinnerBinding.presentToast?(window, cancellable, cancel) else { return nil }
+        guard let window = window as? Window, shouldPresent(), let close = LoomAlertsBackend.presentProgress(window, cancellable: cancellable, cancel: cancel) else { return nil }
         return ActionDisposable { if Thread.isMainThread { close() } else { Queue.mainQueue().async(close) } }
     }
 }

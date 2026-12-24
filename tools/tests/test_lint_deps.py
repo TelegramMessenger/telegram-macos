@@ -449,6 +449,18 @@ import Other
         self.assertIn("Below", lint_deps.packages_below(lint_deps.Graph(repo.root), "SharedCore"))
         self.assertEqual(found(repo.analyze(), "core_member"), set())
 
+    def test_dependencies_of_other_systems_are_not_inside_shared_core(self):
+        self.core()
+        repo = self.repo
+        repo.package("Pixels", simple("Pixels"), repo.swift("Pixels"))
+        repo.package("Feature", simple("Feature", ["Pixels"]), repo.swift("Feature", "Pixels"))
+        linux = simple("LoomNative", ["Pixels"]).replace("condition: nil", "condition: .when(platforms: [.linux])")
+        self.assertIn(".linux", linux)
+        repo.package("LoomNative", linux, repo.swift("LoomNative", "Pixels"))
+        self.assertNotIn("Pixels", lint_deps.Graph(repo.root).closure("SharedCore"))
+        repo.package("LoomNative", simple("LoomNative", ["Pixels"]), repo.swift("LoomNative", "Pixels"))
+        self.assertIn("Pixels", lint_deps.Graph(repo.root).closure("SharedCore"))
+
     def test_duplicate_declarations(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))

@@ -346,7 +346,7 @@ final class PeerMediaListPresentation {
         return LoomMediaImages.name(key)
     }
 
-    static func staticImageItem(_ image: CGImage) -> LoomMediaImages.Item {
+    static func staticImageItem(_ image: LoomPixelImage) -> LoomMediaImages.Item {
         let marker = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         return .init(media: marker, dimensions: nil, placeholder: image, signal: { _ in .complete() })
     }
@@ -399,7 +399,7 @@ struct PeerMediaListChromeCache {
         revision: Int,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> Snapshot {
-        let (icon, kind): (CGImage, String) = switch tags {
+        let (icon, kind): (LoomPixelImage, String) = switch tags {
         case .file: (theme.icons[.mediaEmptyFiles], "file")
         case .webPage: (theme.icons[.mediaEmptyLinks], "link")
         case .music: (theme.icons[.mediaEmptyMusic], "music")
@@ -411,7 +411,7 @@ struct PeerMediaListChromeCache {
 
         var artworkKeys: [String] = []
         artworkKeys.reserveCapacity(4)
-        func storeIcon(_ name: String, _ image: CGImage) -> String {
+        func storeIcon(_ name: String, _ image: LoomPixelImage) -> String {
             let key = "peerMedia_\(revision)_\(name)"
             artwork.store(key, PeerMediaListPresentation.staticImageItem(image))
             artworkKeys.append(key)

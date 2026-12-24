@@ -59,7 +59,7 @@ public extension PlatformScreens {
     var primary: PlatformScreen? { all.first }
 
     func screen(containing point: CGPoint) -> PlatformScreen? {
-        all.first { $0.frame.covers(point) }
+        all.first { $0.frame.normalized.covers(point) }
     }
 
     func screen(for frame: CGRect) -> PlatformScreen? {

@@ -3,6 +3,20 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import HiddenChats
+import NewsRules
+
+public func isNewsFeedEnabled(context: any AccountContextProtocol) -> Bool {
+    return isNewsFeedEnabled(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
+}
+
+public func newsFeedEnabled(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
+    let live = newsFeedEnabled(engine: context.engine, peerId: context.peerId)
+    let current: Signal<Bool, NoError> = deferred {
+        return .single(isNewsFeedEnabled(context: context))
+    }
+    return (current |> then(live))
+    |> distinctUntilChanged
+}
 
 protocol NewsFeedService: AnyObject {
     func makeForYouFeed() -> ForYouFeedContext
@@ -50,13 +64,7 @@ private final class EngineNewsFeedService: NewsFeedService {
     }
 
     func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError> {
-        let peerIds = Set(ids.map(\.peerId))
-        let messages = self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(ids)))
-        let peers = self.context.engine.data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
-        return combineLatest(messages, peers)
-        |> map { messages, peers in
-            NewsResolvedMessages(ids: ids, messages: messages.mapValues { $0._asMessage() }, peers: peers.compactMapValues { $0?._asPeer() })
-        }
+        newsFeedMessages(engine: self.context.engine, ids: ids)
     }
 
     func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError> {

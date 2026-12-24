@@ -229,6 +229,8 @@ public struct LoomSkinPackage: Codable {
     public static let chainMagic = Data("TGSKINCHAIN1\n".utf8)
     public static let needsParent = "needs-parent:"
 
+    @_spi(CompilerService) public static func isValidID(_ id: String) -> Bool { LoomScreenResolver.isValidScreenId(id) }
+
     public static func chain(_ layers: [(bytes: Data, official: Bool)]) throws -> Data {
         struct Layer: Codable { let bytes: Data; let official: Bool }
         let encoder = PropertyListEncoder()

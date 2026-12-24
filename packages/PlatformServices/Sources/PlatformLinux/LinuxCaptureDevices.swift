@@ -35,11 +35,12 @@ private struct LinuxDevices: Equatable {
 }
 
 public final class LinuxCaptureDevices: PlatformCaptureDevices {
+    public static var hostMicrophone: LinuxMicrophoneBus?
     private let root: URL
     private let interval: TimeInterval
     private let microphone: LinuxMicrophoneBus?
 
-    public init(root: URL = URL(fileURLWithPath: "/"), interval: TimeInterval = 3, microphone: LinuxMicrophoneBus? = nil) {
+    public init(root: URL = URL(fileURLWithPath: "/"), interval: TimeInterval = 3, microphone: LinuxMicrophoneBus? = LinuxCaptureDevices.hostMicrophone) {
         self.root = root.resolvingSymlinksInPath()
         self.interval = interval
         self.microphone = microphone
