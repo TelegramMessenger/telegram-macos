@@ -24,10 +24,13 @@ public enum BoundedInflate {
     }
 
     private struct Huffman {
+        private static let noTable: [UInt16] = [0]
         let counts: [Int]
         let symbols: [Int]
         let maximumLength: Int
-        let table: [UInt16]
+        private let tableBits: Int
+        private var readsBeforeTable: Int
+        private(set) var table = Self.noTable
 
         init(_ lengths: [Int], complete: Bool = false) throws {
             var counts = [Int](repeating: 0, count: 16)
@@ -35,49 +38,57 @@ public enum BoundedInflate {
                 guard (0 ... 15).contains(length) else { throw Failure.invalid }
                 counts[length] += 1
             }
-            let maximumLength = counts.lastIndex { $0 != 0 } ?? 0
             var remaining = 1
+            var maximumLength = 0
+            var offsets = [Int](repeating: 0, count: 16)
             for length in 1 ... 15 {
                 remaining = remaining * 2 - counts[length]
                 guard remaining >= 0 else { throw Failure.invalid }
+                if counts[length] != 0 { maximumLength = length }
+                if length < 15 { offsets[length + 1] = offsets[length] + counts[length] }
             }
             guard remaining == 0 || (!complete && maximumLength <= 1) else { throw Failure.invalid }
-            let used = lengths.count - counts[0]
-            let tableBits = min(maximumLength, 9, Int.bitWidth - used.leadingZeroBitCount + 1)
-            var table = [UInt16](repeating: 0, count: 1 << tableBits)
-            var offsets = [Int](repeating: 0, count: 16)
-            var codes = [Int](repeating: 0, count: 16)
-            var code = 0
-            for length in 1 ..< 15 {
-                offsets[length + 1] = offsets[length] + counts[length]
-                code = (code + counts[length]) << 1
-                for bit in 0 ... length where (code >> bit) & 1 != 0 {
-                    codes[length + 1] |= 1 << (length - bit)
-                }
-            }
-            var symbols = [Int](repeating: 0, count: maximumLength > tableBits ? used : 0)
-            for symbol in 0 ..< lengths.count {
-                let length = lengths[symbol]
-                guard length != 0 else { continue }
-                if maximumLength > tableBits {
-                    symbols[offsets[length]] = symbol
-                    offsets[length] += 1
-                }
-                guard length <= tableBits else { continue }
-                let reversed = codes[length]
-                var carry = 1 << (length - 1)
-                while reversed & carry != 0 { carry >>= 1 }
-                codes[length] = (reversed & (carry - 1)) | carry
-                let entry = UInt16(symbol << 4 | length)
-                var index = reversed
-                while index < table.count {
-                    table[index] = entry
-                    index += 1 << length
-                }
+            var symbols = [Int](repeating: 0, count: lengths.count - counts[0])
+            for symbol in 0 ..< lengths.count where lengths[symbol] != 0 {
+                symbols[offsets[lengths[symbol]]] = symbol
+                offsets[lengths[symbol]] += 1
             }
             self.counts = counts
             self.symbols = symbols
             self.maximumLength = maximumLength
+            tableBits = min(maximumLength, 9, Int.bitWidth - symbols.count.leadingZeroBitCount + 1)
+            readsBeforeTable = max(1, (1 << tableBits) / 16)
+        }
+
+        static func fixed(_ lengths: [Int]) -> Huffman {
+            var tree = try! Huffman(lengths)
+            tree.makeTable()
+            return tree
+        }
+
+        mutating func countRead() {
+            readsBeforeTable -= 1
+            if readsBeforeTable == 0 { makeTable() }
+        }
+
+        private mutating func makeTable() {
+            var table = [UInt16](repeating: 0, count: 1 << tableBits)
+            var reversed = 0
+            var index = 0
+            for length in 1 ..< tableBits + 1 {
+                for _ in 0 ..< counts[length] {
+                    let entry = UInt16(symbols[index] << 4 | length)
+                    var slot = reversed
+                    while slot < table.count {
+                        table[slot] = entry
+                        slot += 1 << length
+                    }
+                    var carry = 1 << (length - 1)
+                    while reversed & carry != 0 { carry >>= 1 }
+                    reversed = (reversed & (carry - 1)) | carry
+                    index += 1
+                }
+            }
             self.table = table
         }
     }
@@ -132,18 +143,18 @@ public enum BoundedInflate {
         }
 
         @inline(__always)
-        mutating func symbol(_ tree: Huffman) throws -> Int {
+        mutating func symbol(_ tree: inout Huffman) throws -> Int {
             fill()
             let entry = Int(tree.table[Int(truncatingIfNeeded: buffered) & (tree.table.count - 1)])
-            guard entry != 0 else { return try longSymbol(tree) }
+            guard entry != 0 else { return try longSymbol(&tree) }
             guard entry & 15 <= available else { throw Failure.invalid }
             drop(entry & 15)
             return entry >> 4
         }
 
         @inline(never)
-        private mutating func longSymbol(_ tree: Huffman) throws -> Int {
-            guard !tree.symbols.isEmpty else { throw Failure.invalid }
+        private mutating func longSymbol(_ tree: inout Huffman) throws -> Int {
+            tree.countRead()
             var code = 0
             var first = 0
             var index = 0
@@ -168,8 +179,8 @@ public enum BoundedInflate {
     }
 
     private struct Decoder {
-        private static let fixedLiterals = try! Huffman(Array(repeating: 8, count: 144) + Array(repeating: 9, count: 112) + Array(repeating: 7, count: 24) + Array(repeating: 8, count: 8))
-        private static let fixedDistances = try! Huffman(Array(repeating: 5, count: 32))
+        private static let fixedLiterals = Huffman.fixed(Array(repeating: 8, count: 144) + Array(repeating: 9, count: 112) + Array(repeating: 7, count: 24) + Array(repeating: 8, count: 8))
+        private static let fixedDistances = Huffman.fixed(Array(repeating: 5, count: 32))
         private static let lengthBases = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
         private static let lengthExtras = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
         private static let distanceBases = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
@@ -219,11 +230,11 @@ public enum BoundedInflate {
             for index in 0 ..< codeCount {
                 codeLengths[Self.codeOrder[index]] = try reader.bits(3)
             }
-            let codes = try Huffman(codeLengths, complete: true)
+            var codes = try Huffman(codeLengths, complete: true)
             var lengths: [Int] = []
             lengths.reserveCapacity(literals + distances)
             while lengths.count < literals + distances {
-                let value = try reader.symbol(codes)
+                let value = try reader.symbol(&codes)
                 if value < 16 {
                     lengths.append(value)
                 } else {
@@ -260,6 +271,7 @@ public enum BoundedInflate {
         }
 
         private mutating func compressed(literals: Huffman, distances: Huffman) throws {
+            var literals = literals, distances = distances
             let lengthBases = Self.lengthBases, lengthExtras = Self.lengthExtras
             let distanceBases = Self.distanceBases, distanceExtras = Self.distanceExtras
             var input = reader
@@ -267,7 +279,7 @@ public enum BoundedInflate {
             self.output = []
             var written = count
             while true {
-                let value = try input.symbol(literals)
+                let value = try input.symbol(&literals)
                 if value < 256 {
                     if written == output.count {
                         guard written < limit else { throw Failure.invalid }
@@ -284,7 +296,7 @@ public enum BoundedInflate {
                     let index = value - 257
                     guard index < lengthBases.count else { throw Failure.invalid }
                     let length = try lengthBases[index] + input.bits(lengthExtras[index])
-                    let distanceSymbol = try input.symbol(distances)
+                    let distanceSymbol = try input.symbol(&distances)
                     guard distanceSymbol < distanceBases.count else { throw Failure.invalid }
                     let distance = try distanceBases[distanceSymbol] + input.bits(distanceExtras[distanceSymbol])
                     guard distance <= written, distance <= window, length <= limit - written else { throw Failure.invalid }

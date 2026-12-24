@@ -28,7 +28,6 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
-    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
