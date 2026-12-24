@@ -375,6 +375,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
                 task.cancel()
                 return task
             }
+            waitUntil { client.admittedRequestCount == 1 }; XCTAssertEqual(client.admittedRequestCount, 1)
             service.releaseHeld()
             XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 9])
             withExtendedLifetime((first, tasks)) {}
