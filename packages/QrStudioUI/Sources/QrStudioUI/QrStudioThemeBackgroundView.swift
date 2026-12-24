@@ -127,10 +127,8 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         (gradient.colors, gradient.locations) = (nil, nil)
         let cgColors = self.gradientEndpoints
         if let first = cgColors.first, let last = cgColors.last {
-            let space = qrStudioSRGB
             let stopCount = 9
-            if let from = first.converted(to: space, intent: .defaultIntent, options: nil)?.components, from.count == 4,
-               let to = last.converted(to: space, intent: .defaultIntent, options: nil)?.components, to.count == 4 {
+            if let from = LoomTheme.srgbComponents(first), let to = LoomTheme.srgbComponents(last) {
                 var stops: [LoomColor] = []
                 var locations: [NSNumber] = []
                 for index in 0 ..< stopCount {
