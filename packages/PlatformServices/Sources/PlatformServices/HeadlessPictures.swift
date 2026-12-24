@@ -271,6 +271,14 @@ private final class Picture: PlatformPicture {
         case .blur(let sigma): return blurred(sigma)
         case .encodeSRGB: return channels(PictureSpace.encode)
         case .decodeSRGB: return channels(PictureSpace.decode)
+        case let .vignetteAndGrain(vignette, grain):
+            guard vignette.isFinite, grain.isFinite else { return Self.unavailable(extent) }
+            if vignette == 0, grain <= 0 { return self }
+            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
+                guard var filter = PictureVignetteAndGrain(extent: extent, vignette: vignette, grain: grain),
+                      let source = prepare(space) else { return nil }
+                return { x, y in filter.apply(source(x, y), x, y) }
+            }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }

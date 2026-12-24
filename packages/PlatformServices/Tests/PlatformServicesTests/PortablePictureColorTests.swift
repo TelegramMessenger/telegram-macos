@@ -47,6 +47,45 @@ final class PortablePictureColorTests: XCTestCase {
         XCTAssertEqual(try render(result, linear: true), Data([33, 42, 92, 128, 0, 0, 0, 0]))
     }
 
+    private func finish(_ source: PlatformPicture, vignette: Double, grain: Double) throws -> Data {
+        let result = source.applying(.encodeSRGB)
+            .applying(.vignetteAndGrain(vignette: vignette, grain: grain))
+            .applying(.decodeSRGB)
+        XCTAssertEqual(result.extent, source.extent)
+        return try render(result, linear: true)
+    }
+
+    func testVignetteShadesStraightColorAroundTheCenterOfTheExtent() throws {
+        let color = PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5)
+        let source = pictures.color(color).cropped(to: CGRect(x: -4, y: 7, width: 7, height: 5))
+        let dark = try finish(source, vignette: 1, grain: 0)
+        let light = try finish(source, vignette: -1, grain: 0)
+
+        XCTAssertEqual(dark.prefix(4), Data([9, 30, 61, 128]))
+        XCTAssertEqual(light.prefix(4), Data([66, 98, 119, 128]))
+        XCTAssertEqual(dark.dropFirst(2 * 7 * 4).prefix(4), Data([21, 51, 85, 128]))
+        for result in [dark, light] {
+            XCTAssertEqual(result.dropFirst((2 * 7 + 3) * 4).prefix(4), Data([32, 64, 96, 128]))
+            XCTAssertEqual(result.suffix(4), result.prefix(4))
+        }
+    }
+
+    func testGrainFollowsTheVignetteAndMovesWithThePicture() throws {
+        let black = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 0.5))
+            .cropped(to: CGRect(x: 0, y: 0, width: 17, height: 13))
+        let light = try finish(black, vignette: -1, grain: 0)
+        let grain = try finish(black, vignette: -1, grain: 1)
+        let moved = black.transformed(by: AffineTransform(translationByX: 9, byY: -6))
+
+        XCTAssertEqual(try finish(black, vignette: 0, grain: 1), try render(black))
+        XCTAssertEqual(try finish(black, vignette: -1, grain: 1), grain)
+        XCTAssertEqual(try finish(moved, vignette: -1, grain: 1), grain)
+        let pixels = stride(from: 0, to: grain.count, by: 4)
+        XCTAssertTrue(pixels.contains { grain[$0] < light[$0] })
+        XCTAssertTrue(pixels.contains { grain[$0] > light[$0] })
+        XCTAssertTrue(pixels.allSatisfy { grain[$0] == grain[$0 + 1] && grain[$0] == grain[$0 + 2] && grain[$0 + 3] == 128 })
+    }
+
     func testCubeInterpolatesProductsOfDifferentAxes() throws {
         let source = try picture([64, 128, 192, 255])
         let table = cube { red, green, blue in [red * green, green * blue, blue * red, 1] }
@@ -71,6 +110,7 @@ final class PortablePictureColorTests: XCTestCase {
 
         XCTAssertEqual(try render(source.applying(.colorCube(table, dimension: 3))), Data(bytes))
         XCTAssertEqual(try render(source.applying(.colorControls(brightness: 0, contrast: 1, saturation: 1))), Data(bytes))
+        XCTAssertEqual(try finish(source, vignette: 0, grain: 0), Data(bytes))
     }
 
     func testBrightnessMovesStraightChannelsAndClampsToAlpha() throws {
