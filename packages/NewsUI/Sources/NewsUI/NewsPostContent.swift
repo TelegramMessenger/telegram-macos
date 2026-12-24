@@ -99,30 +99,29 @@ final class NewsDrawnImages: LoomImageSource {
         return base
     }
 
-    func handles(_ name: String) -> Bool {
-        source(name).handles(name)
+    func handles(_ name: String) -> Bool { source(name).handles(name) }
+    func appliesTransforms(_ name: String) -> Bool { source(name).appliesTransforms(name) }
+
+    func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
+        source(name).thumbnailImage(name, size: size, scale: scale)
     }
 
-    func appliesTransforms(_ name: String) -> Bool {
-        source(name).appliesTransforms(name)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         source(name).loadImage(name, size: size, scale: scale, options: options, update: Self.traced(update))
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         source(name).loadImage(name, size: size, scale: scale, update: Self.traced(update))
     }
 
-    private static func traced(_ update: @escaping (CGImage?, Bool) -> Void) -> (CGImage?, Bool) -> Void {
+    private static func traced(_ update: @escaping (LoomPixelImage?, Bool) -> Void) -> (LoomPixelImage?, Bool) -> Void {
         guard NewsFeedTrace.enabled else { return update }
         return { image, animated in
             NewsFeedTrace.section("image.update") { update(image, animated) }
         }
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         base.inlineMedia(id, size: size, tint: tint)
     }
 

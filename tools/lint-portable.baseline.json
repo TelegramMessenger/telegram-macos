@@ -77,7 +77,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1473,
+  "apple_total": 1454,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -285,8 +285,6 @@
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": 17,
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": 12,
     "packages/ModelPreviewUI/Sources/ModelPreviewUI/ModelPreviewLoomScreens.swift": 6,
-    "packages/NewsUI/Sources/NewsUI/NewsPostContent.swift": 5,
-    "packages/NewsUI/Sources/NewsUI/NewsRowImages.swift": 14,
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": 6,
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoUIHooks.swift": 10,
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": 1,
