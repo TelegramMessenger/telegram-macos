@@ -342,4 +342,28 @@ final class LiveCaptionsClientTests: XCTestCase {
         XCTAssertNil(ask(0, .release))
         XCTAssertNil(ask(1, .close(-1)))
     }
+
+    func testHelperExecutableDetectionChecksRegularExecutableFile() throws {
+        let folder = directory.appendingPathComponent("helper-check", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertFalse(LiveCaptionsClient.hasHelperExecutable(in: folder))
+
+        let target = folder.appendingPathComponent(LiveCaptionsClient.helperExecutableName)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        XCTAssertFalse(LiveCaptionsClient.hasHelperExecutable(in: folder))
+        try FileManager.default.removeItem(at: target)
+
+        try Data("helper".utf8).write(to: target)
+        #if os(Windows)
+        XCTAssertFalse(LiveCaptionsClient.hasHelperExecutable(in: folder))
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: CommandLine.arguments[0]), to: target)
+        XCTAssertTrue(LiveCaptionsClient.hasHelperExecutable(in: folder))
+        #else
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: target.path)
+        XCTAssertFalse(LiveCaptionsClient.hasHelperExecutable(in: folder))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+        XCTAssertTrue(LiveCaptionsClient.hasHelperExecutable(in: folder))
+        #endif
+    }
 }

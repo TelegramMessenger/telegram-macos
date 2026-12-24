@@ -236,6 +236,7 @@
   "IsolatedBulk -> BoundedMemory": "Bulk bytes go through the shared bounds-checked surface helper",
   "IsolatedBulk -> PlatformServices": "Bulk messages extend the attachments of the isolated service frames; clients link them without the XPC classes",
   "LiveCaptionsServer -> IsolatedXPC": "Serves the caption operations to the app over the shared isolated helper transport, which refuses to run outside the sandbox",
+  "LiveCaptionsServer -> IsolatedProcess": "Serves the caption operations over the sandboxed process helper backend on Linux and Windows",
   "LiveCaptionsContract -> PlatformServices": "The caption operations, their limits and the helper name are declared over IsolatedService",
   "LottieRenderServer -> IsolatedXPC": "Serves the Lottie operations over the shared XPC helper adapter, which checks the sandbox",
   "MediaDecodeServer -> AssetBytes": "Feeds file bytes to AVFoundation through the shared resource loader, without linking AppKit into the service",

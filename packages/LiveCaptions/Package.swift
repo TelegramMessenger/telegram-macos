@@ -16,9 +16,11 @@ let package = Package(
         .library(name: "LiveCaptions", targets: ["LiveCaptions"]),
         .library(name: "LiveCaptionsCore", targets: ["LiveCaptionsCore"]),
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
+        .executable(name: "LiveCaptionsServiceRunner", targets: ["LiveCaptionsServiceRunner"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
@@ -56,10 +58,15 @@ let package = Package(
                 "LiveCaptionsContract",
                 "LiveCaptionsCore",
                 "LiveCaptionsStreams",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LiveCaptionsServer"),
+        .executableTarget(
+            name: "LiveCaptionsServiceRunner",
+            dependencies: ["LiveCaptionsServer"],
+            path: "Sources/LiveCaptionsServiceRunner"),
         .testTarget(
             name: "LiveCaptionsStreamsTests",
             dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices")],
@@ -78,9 +85,9 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
+package.dependencies.removeAll { ["BoundedInflate", "PlatformIsolation", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
-package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
+package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(
     name: "CallCaptionsEngineTests",
     dependencies: ["LiveCaptions"],

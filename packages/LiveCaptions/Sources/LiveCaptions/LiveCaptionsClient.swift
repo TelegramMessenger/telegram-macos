@@ -122,11 +122,40 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     deinit { session?.release() }
 
     public static func isEmbedded(in bundle: Bundle = .main) -> Bool {
-        Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.liveCaptions.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+        #if os(macOS)
+        return Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.liveCaptions.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+        #else
+        return hasHelperExecutable(in: helperDirectory(for: bundle))
+        #endif
     }
 
     public static func embedded(bundle: Bundle = .main) -> LiveCaptionsClient? {
         isEmbedded(in: bundle) ? LiveCaptionsClient(service: Platform.current.isolatedService(.liveCaptions)) : nil
+    }
+
+    static var helperExecutableName: String {
+        #if os(Windows)
+        return IsolatedHelper.liveCaptions.name + ".exe"
+        #else
+        return IsolatedHelper.liveCaptions.name
+        #endif
+    }
+
+    static func helperDirectory(for bundle: Bundle) -> URL {
+        #if os(Linux)
+        if bundle === Bundle.main {
+            return URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath().deletingLastPathComponent()
+        }
+        #endif
+        return bundle.bundleURL
+    }
+
+    static func hasHelperExecutable(in directory: URL) -> Bool {
+        let candidate = directory.appendingPathComponent(helperExecutableName)
+        guard let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true else { return false }
+        return FileManager.default.isExecutableFile(atPath: candidate.path)
     }
 
     public var availableLanguages: [String] { lock.withLock { languages } }
