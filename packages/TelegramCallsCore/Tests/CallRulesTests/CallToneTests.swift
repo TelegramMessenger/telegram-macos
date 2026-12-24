@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class CallToneTests: XCTestCase {
     private func tone(_ state: CallState.State, previous: CallSessionState?, reconnecting: Bool = false, hasCallContext: Bool = true, isOutgoing: Bool = false, acceptingConference: Bool = false) -> CallTone? {

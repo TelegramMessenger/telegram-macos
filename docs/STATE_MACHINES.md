@@ -312,7 +312,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -357,7 +357,7 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallToneTests.swift`.
+- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
@@ -394,7 +394,7 @@ Files:
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
 #### CALL-M3. `GroupCallSession`: join lifecycle
-File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCall.swift`
+File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swift`
 
 **States.**
 - `InternalState` is `requesting`, `active(GroupCallInfo)` (scheduled or not) or `established(info, connectionMode, …, localSsrc)` (`:570-585`).
@@ -519,7 +519,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `TelegramCallsCoreTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -554,7 +554,7 @@ The same thing happens for the global custom key when Input Monitoring permissio
 #### CALL-B3. PTT release during a network reconnect is dropped, so the mic stays open after reconnect
 **Impact: Medium–High.** Hot mic, triggered by a network flap. **Status: FIXED.**
 
-**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `TelegramCallsCore/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
+**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `CallRules/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
 
 Evidence:
 1. The PTT reducer is rebuilt on every `(state, isMuted, canBeRemoved)` emission and captures `state.networkState` (`GroupCallController.swift:2136, 2160`).

@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallSessions
 
 final class CallPresentationTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))

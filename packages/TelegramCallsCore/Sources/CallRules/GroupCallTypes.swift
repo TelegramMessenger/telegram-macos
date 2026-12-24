@@ -1,35 +1,10 @@
-import CallEngine
 import Postbox
 import TelegramCore
-
-public typealias PresentationGroupCallRequestedVideo = GroupCallInstance.Channel
 
 public extension GroupCallParticipantsContext.Participant {
     var videoEndpointId: String? { self.videoDescription?.endpointId }
 
     var presentationEndpointId: String? { self.presentationDescription?.endpointId }
-}
-
-extension GroupCallParticipantsContext.Participant {
-    public func requestedVideoChannel(minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
-        requestedVideoChannel(videoDescription, minQuality: minQuality, maxQuality: maxQuality)
-    }
-
-    public func requestedPresentationVideoChannel(minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
-        requestedVideoChannel(presentationDescription, minQuality: minQuality, maxQuality: maxQuality)
-    }
-
-    private func requestedVideoChannel(_ description: VideoDescription?, minQuality: PresentationGroupCallRequestedVideo.Quality, maxQuality: PresentationGroupCallRequestedVideo.Quality) -> PresentationGroupCallRequestedVideo? {
-        guard let ssrc, let description, let peer else { return nil }
-        return PresentationGroupCallRequestedVideo(
-            audioSsrc: ssrc,
-            peerId: peer.id.id._internalGetInt64Value(),
-            endpointId: description.endpointId,
-            ssrcGroups: description.ssrcGroups.map { .init(semantics: $0.semantics, ssrcs: $0.ssrcs) },
-            minQuality: minQuality,
-            maxQuality: maxQuality
-        )
-    }
 }
 
 public struct PresentationGroupCallSummaryState: Equatable {
@@ -38,18 +13,14 @@ public struct PresentationGroupCallSummaryState: Equatable {
     public var callState: PresentationGroupCallState
     public var topParticipants: [GroupCallParticipantsContext.Participant]
     public var activeSpeakers: Set<PeerId>
-}
 
-public enum PresentationGroupCallMuteAction: Equatable {
-    case muted(isPushToTalkActive: Bool)
-    case unmuted
-    
-    public var isEffectivelyMuted: Bool {
-       switch self {
-           case let .muted(isPushToTalkActive): return !isPushToTalkActive
-           case .unmuted: return false
-       }
-   }
+    package init(info: GroupCallInfo?, participantCount: Int, callState: PresentationGroupCallState, topParticipants: [GroupCallParticipantsContext.Participant], activeSpeakers: Set<PeerId>) {
+        self.info = info
+        self.participantCount = participantCount
+        self.callState = callState
+        self.topParticipants = topParticipants
+        self.activeSpeakers = activeSpeakers
+    }
 }
 
 public struct VideoSources: Equatable {
@@ -93,12 +64,44 @@ public struct PresentationGroupCallState: Equatable {
     public var presentationEndpointId: String?
     
     public var sources: VideoSources = .init()
+
+    public init(myPeerId: PeerId, networkState: NetworkState, canManageCall: Bool, adminIds: Set<PeerId>, muteState: GroupCallParticipantsContext.Participant.MuteState?, defaultParticipantMuteState: DefaultParticipantMuteState?,
+                messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?, recordingStartTimestamp: Int32?, title: String?, raisedHand: Bool, scheduleTimestamp: Int32?, subscribedToScheduled: Bool,
+                isVideoEnabled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, defaultSendAs: PeerId?, sendPaidMessageStars: Int64?, sendAs: [SendAsPeer]) {
+        self.myPeerId = myPeerId
+        self.networkState = networkState
+        self.canManageCall = canManageCall
+        self.adminIds = adminIds
+        self.muteState = muteState
+        self.defaultParticipantMuteState = defaultParticipantMuteState
+        self.messagesEnabled = messagesEnabled
+        self.recordingStartTimestamp = recordingStartTimestamp
+        self.title = title
+        self.raisedHand = raisedHand
+        self.scheduleTimestamp = scheduleTimestamp
+        self.subscribedToScheduled = subscribedToScheduled
+        self.isVideoEnabled = isVideoEnabled
+        self.isStream = isStream
+        self.isChannel = isChannel
+        self.isConference = isConference
+        self.defaultSendAs = defaultSendAs
+        self.sendPaidMessageStars = sendPaidMessageStars
+        self.sendAs = sendAs
+    }
 }
+
 public struct PresentationGroupCallMembers: Equatable {
     public var participants: [GroupCallParticipantsContext.Participant]
     public var speakingParticipants: Set<PeerId>
     public var totalCount: Int
     public var loadMoreToken: String?
+
+    public init(participants: [GroupCallParticipantsContext.Participant], speakingParticipants: Set<PeerId>, totalCount: Int, loadMoreToken: String?) {
+        self.participants = participants
+        self.speakingParticipants = speakingParticipants
+        self.totalCount = totalCount
+        self.loadMoreToken = loadMoreToken
+    }
 }
 
 public enum GroupCallVideoMode {
@@ -121,4 +124,3 @@ public struct PresentationGroupCallInvitedPeer: Equatable {
         self.state = state
     }
 }
-

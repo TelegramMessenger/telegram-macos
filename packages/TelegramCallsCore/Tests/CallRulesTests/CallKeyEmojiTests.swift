@@ -1,5 +1,5 @@
 import Foundation
-@testable import TelegramCallsCore
+@testable import CallRules
 import XCTest
 
 final class CallKeyEmojiTests: XCTestCase {

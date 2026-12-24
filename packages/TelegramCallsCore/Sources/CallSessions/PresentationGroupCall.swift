@@ -1,5 +1,6 @@
 import BroadcastPlayback
 import CallEngine
+import CallRules
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -28,7 +29,7 @@ private final class PendingConferenceInvitationContext {
                 |> delay(1.0, queue: .mainQueue())
             ) |> restart
             
-            let startTime = CFAbsoluteTimeGetCurrent()
+            let startTime = Date.timeIntervalSinceReferenceDate
             self.stateDisposable = (combineLatest(queue: .mainQueue(),
                 engine.data.subscribe(
                     TelegramEngine.EngineData.Item.Messages.Message(id: messageId)
@@ -43,7 +44,7 @@ private final class PendingConferenceInvitationContext {
                     let expired = message.timestamp + Int32(timeout) <= Int32(Date().timeIntervalSince1970)
                     status = expired ? .ended : ConferenceInvitationStatus(media: message.media)
                 } else {
-                    guard self.hadMessage || CFAbsoluteTimeGetCurrent() > startTime + 1.0 else { return }
+                    guard self.hadMessage || Date.timeIntervalSinceReferenceDate > startTime + 1.0 else { return }
                     status = .ended
                 }
                 if status != .ringing, !self.didNotifyEnded {
@@ -227,75 +228,6 @@ public final class AccountGroupCallContextCacheImpl {
     public init() {}
 }
 
-private extension PresentationGroupCallState {
-    static func initialValue(myPeerId: PeerId, title: String?, scheduledTimestamp: Int32?, subscribedToScheduled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, isMuted: Bool, messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?) -> PresentationGroupCallState {
-        return PresentationGroupCallState(
-            myPeerId: myPeerId,
-            networkState: .connecting,
-            canManageCall: false,
-            adminIds: Set(),
-            muteState: isMuted ? GroupCallParticipantsContext.Participant.MuteState(canUnmute: true, mutedByYou: false) : nil,
-            defaultParticipantMuteState: nil,
-            messagesEnabled: messagesEnabled,
-            recordingStartTimestamp: nil,
-            title: title,
-            raisedHand: false,
-            scheduleTimestamp: scheduledTimestamp,
-            subscribedToScheduled: subscribedToScheduled,
-            isVideoEnabled: false,
-            isStream: isStream,
-            isChannel: isChannel,
-            isConference: isConference,
-            defaultSendAs: nil,
-            sendPaidMessageStars: nil,
-            sendAs: []
-        )
-    }
-
-    mutating func applyGroupCallState(
-        _ state: GroupCallParticipantsContext.State,
-        adminIds: Set<PeerId>?,
-        accountPeerId: PeerId,
-        updateSubscribedToScheduled: Bool = true
-    ) {
-        if let adminIds {
-            self.adminIds = adminIds
-        }
-        let effectiveAdminIds = adminIds ?? state.adminIds
-        self.canManageCall = state.isCreator || effectiveAdminIds.contains(accountPeerId)
-        if self.canManageCall && state.defaultParticipantsAreMuted.canChange {
-            self.defaultParticipantMuteState = state.defaultParticipantsAreMuted.isMuted ? .muted : .unmuted
-        }
-        self.messagesEnabled = state.messagesAreEnabled
-        self.defaultSendAs = state.defaultSendAs
-        self.sendPaidMessageStars = state.messagesAreEnabled.sendPaidMessagesStars
-        self.recordingStartTimestamp = state.recordingStartTimestamp
-        self.title = state.title
-        self.scheduleTimestamp = state.scheduleTimestamp
-        if updateSubscribedToScheduled {
-            self.subscribedToScheduled = state.subscribedToScheduled
-        }
-    }
-}
-
-private extension GroupCallInfo {
-    func summaryInfo(from state: GroupCallParticipantsContext.State) -> GroupCallInfo {
-        var info = self
-        info.participantCount = state.totalCount
-        info.streamDcId = nil
-        info.title = state.title
-        info.scheduleTimestamp = state.scheduleTimestamp
-        info.subscribedToScheduled = state.subscribedToScheduled
-        info.recordingStartTimestamp = state.recordingStartTimestamp
-        info.sortAscending = state.sortAscending
-        info.defaultParticipantsAreMuted = state.defaultParticipantsAreMuted
-        info.messagesAreEnabled = state.messagesAreEnabled
-        info.isVideoEnabled = state.isVideoEnabled
-        info.unmutedVideoLimit = state.unmutedVideoLimit
-        return info
-    }
-}
-
 public struct GroupCallInitialOutput {
     public var isMuted: Bool
     public var video: String?
@@ -305,87 +237,6 @@ public struct GroupCallInitialOutput {
         self.video = video
         self.screencast = screencast
     }
-}
-
-enum GroupCallSessionPhase: Equatable {
-    case requesting
-    case active(scheduled: Bool)
-    case established
-}
-
-struct GroupCallSessionTransition: Equatable {
-    enum PostTransition: Equatable {
-        case none
-        case established
-        case scheduledActive
-    }
-
-    let wantsJoin: Bool
-    let resetsConnectingState: Bool
-    let postTransition: PostTransition
-
-    init(previous: GroupCallSessionPhase, next: GroupCallSessionPhase) {
-        self.wantsJoin = next == .active(scheduled: false) && previous != next
-        self.resetsConnectingState = previous != .requesting && next == .requesting
-        self.postTransition = switch (previous, next) {
-        case (.established, _): .none
-        case (_, .established): .established
-        case (_, .active(scheduled: true)): .scheduledActive
-        default: .none
-        }
-    }
-}
-
-enum GroupCallJoinConnectionAction: Equatable {
-    case rtc
-    case streamPlayerBroadcast(isExternalStream: Bool)
-    case callContextBroadcast(isExternalStream: Bool)
-    case remove
-
-    static func resolve(connectionMode: JoinGroupCallResult.ConnectionMode, hasStreamPlayer: Bool) -> GroupCallJoinConnectionAction {
-        switch (connectionMode, hasStreamPlayer) {
-        case (.rtc, false): return .rtc
-        case (.broadcast(isExternalStream: true), true): return .streamPlayerBroadcast(isExternalStream: true)
-        case (.broadcast(isExternalStream: false), false): return .callContextBroadcast(isExternalStream: false)
-        default: return .remove
-        }
-    }
-}
-
-func groupCallJoinErrorCode(_ error: JoinGroupCallError) -> String? {
-    switch error {
-    case .anonymousNotAllowed: return "anonymousNotAllowed"
-    case .tooManyParticipants: return "tooManyParticipants"
-    default: return nil
-    }
-}
-
-struct GroupCallNetworkTransition: Equatable {
-    enum CheckCallAction: Equatable {
-        case none
-        case start
-        case stop
-    }
-
-    let mappedState: PresentationGroupCallState.NetworkState
-    let nextIsCurrentlyConnecting: Bool
-    let checkCallAction: CheckCallAction
-
-    init(isConnected: Bool, isCurrentlyConnecting: Bool?) {
-        let isConnecting = !isConnected
-        self.mappedState = isConnected ? .connected : .connecting
-        self.nextIsCurrentlyConnecting = isConnecting
-        if isCurrentlyConnecting != isConnecting {
-            self.checkCallAction = isConnecting ? .start : .stop
-        } else {
-            self.checkCallAction = .none
-        }
-    }
-}
-
-struct GroupCallSsrcMapping: Equatable {
-    var peerId: PeerId
-    var isPresentation: Bool
 }
 
 struct GroupCallAudioLevelsResult {
@@ -427,81 +278,41 @@ func mapGroupCallAudioLevels(
     )
 }
 
-func collectSpeakingParticipantsToReport(
-    speakingParticipants: [PeerId: UInt32],
-    previousTimestamps: inout [PeerId: Double],
-    now: Double
-) -> [PeerId: UInt32] {
-    var report: [PeerId: UInt32] = [:]
-    for (peerId, ssrc) in speakingParticipants {
-        if let previous = previousTimestamps[peerId], previous + 1.0 >= now {
-            continue
-        }
-        previousTimestamps[peerId] = now
-        report[peerId] = ssrc
-    }
-    return report
-}
-
-private func groupAdminIds(_ cachedData: CachedPeerData?) -> [PeerId] {
-    ((cachedData as? CachedGroupData)?.participants?.participants ?? []).compactMap { participant in
-        switch participant {
-        case .creator, .admin: participant.peerId
-        default: nil
-        }
-    }
-}
-
-func answeredEvenIfItFails<T, E>(_ request: Signal<T, E>, with fallback: T, after delay: Double = 1) -> Signal<T, NoError> {
-    request |> deliverOnMainQueue |> `catch` { _ in .single(fallback) |> SwiftSignalKit.delay(delay, queue: .mainQueue()) }
-}
-
-func groupCallToLeave(active: GroupCallInfo?, known: EngineGroupCallDescription?) -> (id: Int64, accessHash: Int64)? {
-    active.map { ($0.id, $0.accessHash) } ?? known.map { ($0.id, $0.accessHash) }
-}
-
-func participantAudioVolume(volume: Int32?, mutedByYou: Bool?) -> Double? {
-    if let volume {
-        return Double(volume) / 10000.0
-    } else if mutedByYou == true {
-        return 0.0
-    }
-    return nil
-}
-
-func filteredSelfMuteState(
-    _ muteState: GroupCallParticipantsContext.Participant.MuteState?,
-    isReconnectingAsSpeaker: Bool,
-    isRtcConnection: Bool
-) -> GroupCallParticipantsContext.Participant.MuteState? {
-    if isReconnectingAsSpeaker || !isRtcConnection {
-        return GroupCallParticipantsContext.Participant.MuteState(canUnmute: false, mutedByYou: false)
-    }
-    return muteState
-}
-
-protocol GroupCallPlayer: AnyObject {
+package protocol GroupCallPlayer: AnyObject {
     var networkState: Signal<GroupCallMedia.NetworkState, NoError> { get }
     func makeJoinPayload() -> (String, UInt32)
     func joined(_ stream: GroupCallBroadcastStream, engine: TelegramEngine)
     func stop()
 }
 
-struct GroupCallPlatform {
-    typealias Devices = (input: String?, output: String?)
+package struct GroupCallPlatform {
+    package typealias Devices = (input: String?, output: String?)
 
-    let engine: TelegramEngine
-    let configuration: () -> AppConfiguration
-    let contexts: AccountGroupCallContextCacheImpl?
-    let devices: () -> Devices
-    let deviceChanges: Signal<Devices, NoError>
-    let isNoiseSuppressed: Signal<Bool, NoError>
-    let channelAdmins: (PeerId) -> Signal<Set<PeerId>, NoError>
-    let joinFailed: (String) -> Void
-    var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
+    package let engine: TelegramEngine
+    package let configuration: () -> AppConfiguration
+    package let contexts: AccountGroupCallContextCacheImpl?
+    package let devices: () -> Devices
+    package let deviceChanges: Signal<Devices, NoError>
+    package let isNoiseSuppressed: Signal<Bool, NoError>
+    package let channelAdmins: (PeerId) -> Signal<Set<PeerId>, NoError>
+    package let joinFailed: (String) -> Void
+    package var makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)?
+
+    package init(engine: TelegramEngine, configuration: @escaping () -> AppConfiguration, contexts: AccountGroupCallContextCacheImpl?, devices: @escaping () -> Devices, deviceChanges: Signal<Devices, NoError>,
+                 isNoiseSuppressed: Signal<Bool, NoError>, channelAdmins: @escaping (PeerId) -> Signal<Set<PeerId>, NoError>, joinFailed: @escaping (String) -> Void, makePlayer: ((@escaping () -> Void) -> GroupCallPlayer)? = nil) {
+        self.engine = engine
+        self.configuration = configuration
+        self.contexts = contexts
+        self.devices = devices
+        self.deviceChanges = deviceChanges
+        self.isNoiseSuppressed = isNoiseSuppressed
+        self.channelAdmins = channelAdmins
+        self.joinFailed = joinFailed
+        self.makePlayer = makePlayer
+    }
 }
 
-public class GroupCallSession {
+open class GroupCallSession {
     public var isStream = false
     private let streamPeerId: EnginePeer.Id?
     
@@ -547,35 +358,6 @@ public class GroupCallSession {
         var activeSpeakers: Set<PeerId>
     }
 
-    private final class SpeakingParticipantsContext {
-        private var participants: [PeerId: (ssrc: UInt32, timestamp: Int32)] = [:]
-        private let speakingParticipants = ValuePromise<[PeerId: UInt32]>(ignoreRepeated: true)
-        private let audioLevels = Promise<[(PeerId, UInt32, Float, Bool)]>()
-
-        func update(levels: [(PeerId, UInt32, Float, Bool)]) {
-            let timestamp = Int32(CFAbsoluteTimeGetCurrent())
-            let heard = Set(levels.map(\.0))
-            var speakers: [PeerId: (ssrc: UInt32, timestamp: Int32)] = [:]
-            for (peerId, ssrc, level, hasVoice) in levels where level > 0.1 && hasVoice {
-                speakers[peerId] = (ssrc, timestamp)
-            }
-            for (peerId, participant) in self.participants where speakers[peerId] == nil && timestamp - participant.timestamp < (heard.contains(peerId) ? 2 : 3) {
-                speakers[peerId] = participant
-            }
-            self.participants = speakers
-            self.speakingParticipants.set(speakers.mapValues(\.ssrc))
-            self.audioLevels.set(.single(levels.filter { $0.2 > 0.001 }))
-        }
-
-        func get() -> Signal<[PeerId: UInt32], NoError> {
-            return self.speakingParticipants.get()
-        }
-
-        func getAudioLevels() -> Signal<[(PeerId, UInt32, Float, Bool)], NoError> {
-            return self.audioLevels.get() |> distinctUntilChanged(isEqual: { $0.elementsEqual($1, by: ==) })
-        }
-    }
-
     private let platform: GroupCallPlatform
     public var engine: TelegramEngine { platform.engine }
     public var account: Account { engine.account }
@@ -614,12 +396,12 @@ public class GroupCallSession {
     private let internalStatePromise = Promise<InternalState>(.requesting)
     private var currentLocalSsrc: UInt32?
     
-    private(set) var genericCallContext: GroupCallMedia?
+    package private(set) var genericCallContext: GroupCallMedia?
     private var incomingAudioHandler: CallIncomingAudioHandler?
-    private(set) var streamPlayer: GroupCallPlayer?
+    package private(set) var streamPlayer: GroupCallPlayer?
     private let isLiveStream: Bool
     private var currentConnectionMode: BroadcastHandoffCoordinator.Mode = .none
-    private(set) var screencastCallContext: GroupCallMedia?
+    package private(set) var screencastCallContext: GroupCallMedia?
     private var engineSelection: GroupCallEngineSelection?
     private var dredJoinGate = GroupCallDredJoinGate()
     private var dredWeights: Data?
@@ -732,7 +514,7 @@ public class GroupCallSession {
     private let messagesStatePromise = Promise<GroupCallMessagesContext.State>(GroupCallMessagesContext.State(messages: [], pinnedMessages: [], topStars: [], totalStars: 0, pendingMyStars: 0))
     public var messagesState: Signal<GroupCallMessagesContext.State, NoError> { self.messagesStatePromise.get() }
 
-    init(
+    package init(
         platform: GroupCallPlatform,
         initialCall: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)?,
         internalId: CallSessionInternalId,
@@ -786,7 +568,7 @@ public class GroupCallSession {
         self.stateValue = PresentationGroupCallState.initialValue(myPeerId: self.joinAsPeerId, title: initialCall?.description.title, scheduledTimestamp: initialCall?.description.scheduleTimestamp, subscribedToScheduled: initialCall?.description.subscribedToScheduled ?? false, isStream: self.isStream, isChannel: isChannel, isConference: isConference, isMuted: self.initialOutput.isMuted, messagesEnabled: isChannel ? nil : .init(isEnabled: true, canChange: false, sendPaidMessagesStars: nil))
         self.statePromise = ValuePromise(self.stateValue, ignoreRepeated: true)
         
-        self.temporaryJoinTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+        self.temporaryJoinTimestamp = Int32(Date().timeIntervalSince1970)
         
         self.hasVideo = false
 
@@ -1141,47 +923,6 @@ public class GroupCallSession {
         )
     }
 
-    private func appendStreamChatPeerParticipant(
-        _ chatPeer: Peer,
-        to participants: inout [GroupCallParticipantsContext.Participant],
-        sortAscending: Bool
-    ) {
-        participants.removeAll(where: { $0.id == .peer(chatPeer.id) })
-        participants.append(GroupCallParticipantsContext.Participant(
-            id: .peer(chatPeer.id),
-            peer: .init(chatPeer),
-            ssrc: 100,
-            videoDescription: GroupCallParticipantsContext.Participant.VideoDescription(
-                endpointId: "unified",
-                ssrcGroups: [],
-                audioSsrc: 100,
-                isPaused: false
-            ),
-            presentationDescription: nil,
-            joinTimestamp: self.temporaryJoinTimestamp,
-            raiseHandRating: nil,
-            hasRaiseHand: false,
-            activityTimestamp: nil,
-            activityRank: nil,
-            muteState: GroupCallParticipantsContext.Participant.MuteState(canUnmute: false, mutedByYou: false),
-            volume: nil,
-            about: nil,
-            joinedVideo: false,
-            paidStarsTotal: nil
-        ))
-        participants.sort(by: { GroupCallParticipantsContext.Participant.compare(lhs: $0, rhs: $1, sortAscending: sortAscending) })
-    }
-
-    private func recordSsrcMapping(for participant: GroupCallParticipantsContext.Participant) {
-        guard let participantPeer = participant.peer else { return }
-        if let ssrc = participant.ssrc {
-            self.ssrcMapping[ssrc] = GroupCallSsrcMapping(peerId: participantPeer.id, isPresentation: false)
-        }
-        if let presentationSsrc = participant.presentationDescription?.audioSsrc {
-            self.ssrcMapping[presentationSsrc] = GroupCallSsrcMapping(peerId: participantPeer.id, isPresentation: true)
-        }
-    }
-
     private func makeGenerateE2EData() -> ((Data?) -> JoinGroupCallE2E?)? {
         guard let keyPair = self.keyPair else { return nil }
         let conference = CallConference(key: keyPair.id, user: self.joinAsPeerId.id._internalGetInt64Value())
@@ -1434,7 +1175,7 @@ public class GroupCallSession {
         let clientParams = joinCallResult.jsonParams
         self.ssrcMapping.removeAll()
         for participant in joinCallResult.state.participants {
-            self.recordSsrcMapping(for: participant)
+            self.ssrcMapping.record(participant)
         }
         switch GroupCallJoinConnectionAction.resolve(connectionMode: joinCallResult.connectionMode, hasStreamPlayer: self.streamPlayer != nil) {
         case .rtc:
@@ -1539,7 +1280,7 @@ public class GroupCallSession {
                 participants.sort(by: { GroupCallParticipantsContext.Participant.compare(lhs: $0, rhs: $1, sortAscending: state.sortAscending) })
             }
             if let chatPeer {
-                self.appendStreamChatPeerParticipant(chatPeer, to: &participants, sortAscending: state.sortAscending)
+                participants.appendStream(of: chatPeer, joinTimestamp: self.temporaryJoinTimestamp, sortAscending: state.sortAscending)
             }
 
             var topParticipants: [GroupCallParticipantsContext.Participant] = []
@@ -1552,7 +1293,7 @@ public class GroupCallSession {
                 if topParticipants.count < 3 {
                     topParticipants.append(participant)
                 }
-                self.recordSsrcMapping(for: participant)
+                self.ssrcMapping.record(participant)
                 if participant.id == .peer(self.joinAsPeerId) {
                     let filteredMuteState = filteredSelfMuteState(participant.muteState, isReconnectingAsSpeaker: isReconnectingAsSpeaker, isRtcConnection: self.currentConnectionMode == .rtc)
                     participant.muteState = filteredMuteState
@@ -1661,7 +1402,7 @@ public class GroupCallSession {
                 ))
             }
             if let chatPeer {
-                self.appendStreamChatPeerParticipant(chatPeer, to: &participants, sortAscending: state.sortAscending)
+                participants.appendStream(of: chatPeer, joinTimestamp: self.temporaryJoinTimestamp, sortAscending: state.sortAscending)
             }
             self.membersValue = PresentationGroupCallMembers(
                 participants: participants,
@@ -1683,17 +1424,7 @@ public class GroupCallSession {
 
             switch scheduledCallUpdateAction(serverScheduleTimestamp: state.scheduleTimestamp, isScheduledStarted: self.isScheduledStarted) {
             case .join:
-                var activeCall = callInfo
-                activeCall.participantCount = state.totalCount
-                activeCall.title = state.title
-                activeCall.scheduleTimestamp = nil
-                activeCall.subscribedToScheduled = false
-                activeCall.recordingStartTimestamp = nil
-                activeCall.sortAscending = true
-                activeCall.defaultParticipantsAreMuted = callInfo.defaultParticipantsAreMuted ?? state.defaultParticipantsAreMuted
-                activeCall.messagesAreEnabled = state.messagesAreEnabled
-                activeCall.isCreator = state.isCreator
-                self.updateSessionState(internalState: .active(activeCall))
+                self.updateSessionState(internalState: .active(callInfo.startedInfo(from: state)))
             case .none:
                 break
             case .updateSummary:
@@ -1708,24 +1439,13 @@ public class GroupCallSession {
     }
 
     private func identify(ssrcs: Set<UInt32>, completion: @escaping ([UInt32: Int64]) -> Void) {
-        func users(in participants: [GroupCallParticipantsContext.Participant]) -> [UInt32: Int64] {
-            var result: [UInt32: Int64] = [:]
-            for participant in participants {
-                guard let audioSsrc = participant.ssrc, let peer = participant.peer else { continue }
-                for ssrc in [audioSsrc, participant.presentationDescription?.audioSsrc].compactMap({ $0 }) where ssrcs.contains(ssrc) && result[ssrc] == nil {
-                    result[ssrc] = peer.id.id._internalGetInt64Value()
-                }
-            }
-            return result
-        }
-
-        let known = users(in: self.membersValue?.participants ?? [])
+        let known = groupCallUsers(of: ssrcs, in: self.membersValue?.participants ?? [])
         let unknown = ssrcs.subtracting(known.keys)
         guard !unknown.isEmpty, let callInfo = self.internalState.callInfo else {
             completion(known)
             return
         }
-        let found = engine.calls.getGroupCallParticipants(reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), offset: "", ssrcs: Array(unknown), limit: 100, sortAscending: callInfo.sortAscending) |> map { users(in: $0.participants) }
+        let found = engine.calls.getGroupCallParticipants(reference: .id(id: callInfo.id, accessHash: callInfo.accessHash), offset: "", ssrcs: Array(unknown), limit: 100, sortAscending: callInfo.sortAscending) |> map { groupCallUsers(of: ssrcs, in: $0.participants) }
         let _ = answeredEvenIfItFails(found, with: [:]).start(next: { completion(known.merging($0, uniquingKeysWith: { first, _ in first })) })
     }
 
@@ -2032,7 +1752,7 @@ public class GroupCallSession {
     private var requestedVideoChannels: [GroupCallInstance.Channel] = []
     private var suspendVideoChannelRequests: Bool = false
     
-    public func setSuspendVideoChannelRequests(_ value: Bool) {
+    open func setSuspendVideoChannelRequests(_ value: Bool) {
         if self.suspendVideoChannelRequests != value {
             self.suspendVideoChannelRequests = value
             self.genericCallContext?.setRequestedVideo(value ? [] : self.requestedVideoChannels)

@@ -1,38 +1,10 @@
-import CallEngine
 import XCTest
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class GroupCallSessionStateMachineTests: XCTestCase {
-    func testSessionTransitionMatrix() {
-        let cases: [(GroupCallSessionPhase, GroupCallSessionPhase, Bool, Bool, GroupCallSessionTransition.PostTransition)] = [
-            (.requesting, .requesting, false, false, .none),
-            (.requesting, .active(scheduled: false), true, false, .none),
-            (.requesting, .active(scheduled: true), false, false, .scheduledActive),
-            (.requesting, .established, false, false, .established),
-            (.active(scheduled: false), .requesting, false, true, .none),
-            (.active(scheduled: false), .active(scheduled: false), false, false, .none),
-            (.active(scheduled: false), .active(scheduled: true), false, false, .scheduledActive),
-            (.active(scheduled: false), .established, false, false, .established),
-            (.active(scheduled: true), .requesting, false, true, .none),
-            (.active(scheduled: true), .active(scheduled: false), true, false, .none),
-            (.active(scheduled: true), .active(scheduled: true), false, false, .scheduledActive),
-            (.active(scheduled: true), .established, false, false, .established),
-            (.established, .requesting, false, true, .none),
-            (.established, .active(scheduled: false), true, false, .none),
-            (.established, .active(scheduled: true), false, false, .none),
-            (.established, .established, false, false, .none),
-        ]
-        for (previous, next, wantsJoin, resetsConnecting, post) in cases {
-            let transition = GroupCallSessionTransition(previous: previous, next: next)
-            XCTAssertEqual(transition.wantsJoin, wantsJoin, "\(previous) -> \(next)")
-            XCTAssertEqual(transition.resetsConnectingState, resetsConnecting, "\(previous) -> \(next)")
-            XCTAssertEqual(transition.postTransition, post, "\(previous) -> \(next)")
-        }
-    }
-
     func testJoinConnectionActionMatrix() {
         let cases: [(JoinGroupCallResult.ConnectionMode, Bool, GroupCallJoinConnectionAction)] = [
             (.rtc, false, .rtc),
@@ -84,37 +56,6 @@ final class GroupCallSessionStateMachineTests: XCTestCase {
             XCTAssertEqual(result.nextIsCurrentlyConnecting, nextConnecting)
             XCTAssertEqual(result.checkCallAction, action)
         }
-    }
-
-    func testMapAudioLevels() {
-        let me = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
-        let alice = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
-        let bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(3))
-        let mapping: [UInt32: GroupCallSsrcMapping] = [
-            10: GroupCallSsrcMapping(peerId: alice, isPresentation: false),
-            20: GroupCallSsrcMapping(peerId: bob, isPresentation: true),
-        ]
-        let input: [GroupCallInstance.Voice] = [
-            .init(source: 0, level: 0.4, isSpeaking: true),
-            .init(source: 10, level: 0.7, isSpeaking: true),
-            .init(source: 20, level: 0.9, isSpeaking: true),
-            .init(source: 30, level: 0.5, isSpeaking: false),
-        ]
-
-        let unmuted = mapGroupCallAudioLevels(levels: input, joinAsPeerId: me, ssrcMapping: mapping, isMuted: false, isStream: false)
-        XCTAssertEqual(unmuted.mappedLevels.count, 2)
-        XCTAssertEqual(unmuted.mappedLevels[0].0, me)
-        XCTAssertEqual(unmuted.mappedLevels[0].1, 0)
-        XCTAssertEqual(unmuted.mappedLevels[1].0, alice)
-        XCTAssertEqual(unmuted.mappedLevels[1].1, 10)
-        XCTAssertEqual(unmuted.reportedMyLevel, 0.6, accuracy: 0.0001)
-        XCTAssertTrue(unmuted.reportedMyHasVoice)
-        XCTAssertEqual(unmuted.ssrcsToEnsure, [30])
-
-        let mutedStream = mapGroupCallAudioLevels(levels: input, joinAsPeerId: me, ssrcMapping: mapping, isMuted: true, isStream: true)
-        XCTAssertEqual(mutedStream.reportedMyLevel, 0)
-        XCTAssertFalse(mutedStream.reportedMyHasVoice)
-        XCTAssertTrue(mutedStream.ssrcsToEnsure.isEmpty)
     }
 
     func testSpeakingParticipantsThrottle() {

@@ -22,6 +22,6 @@ public struct GroupCallTheme {
     public static var invite_speaker: LoomPixelImage { TelegramThemeHooks.shared.image(.iconVoiceChatInviteSpeaker).precomposed(GroupCallTheme.blueStatusColor.cgColor, flipVertical: true) }
     public static var invite_link: LoomPixelImage { TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed(GroupCallTheme.blueStatusColor.cgColor, flipVertical: true) }
 
-    public static var minSize: NSSize { NSMakeSize(380, 600) }
-    public static var minFullScreenSize: NSSize { NSMakeSize(380, 380) }
+    public static var minSize: CGSize { CGSize(width: 380, height: 600) }
+    public static var minFullScreenSize: CGSize { CGSize(width: 380, height: 380) }
 }

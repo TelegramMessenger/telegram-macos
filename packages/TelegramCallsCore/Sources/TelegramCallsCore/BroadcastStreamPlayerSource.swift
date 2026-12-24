@@ -1,13 +1,9 @@
-import Foundation
-import SwiftSignalKit
-import TelegramCore
-import TelegramMedia
-import TelegramMediaPlayer
 import BroadcastPlayback
+import Foundation
+import MediaPlayerCore
+import TelegramCore
 
-final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
-    private static let liveDuration: Double = 1.0e12
-
+final class BroadcastStreamPlayerSource {
     private struct Part {
         let timestampMs: Int64
         let file: EngineTempBoxFile
@@ -15,16 +11,14 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
         let codecName: String?
     }
 
-    private let partsPromise = Promise<ChunkMediaPlayerPartsState>()
+    private let show: ([MediaPart]) -> Void
     private var parts: [Part] = []
     private var timeline = BroadcastStreamTimeline()
 
     var partTimestampsMs: [Int64] { self.parts.map(\.timestampMs) }
 
-    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { self.partsPromise.get() }
-
-    init() {
-        self.publish()
+    init(show: @escaping ([MediaPart]) -> Void) {
+        self.show = show
     }
 
     func add(segmentTimestampMs: Int64, sliceFile: EngineTempBoxFile, audioDurationSeconds: Double?, codecName: String? = nil) {
@@ -60,12 +54,6 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
         self.removeParts(where: { _ in true })
     }
 
-    func seek(id _: Int, position _: Double) {
-    }
-
-    func updatePlaybackState(seekTimestamp _: Double, position _: Double, isPlaying _: Bool) {
-    }
-
     private func removeParts(where predicate: (Part) -> Bool) {
         var removedAny = false
         self.parts.removeAll(where: { part in
@@ -88,15 +76,14 @@ final class BroadcastStreamPlayerSource: ChunkMediaPlayerSourceImpl {
     }
 
     private func publish() {
-        let playerParts = self.parts.map { part in
-            return ChunkMediaPlayerPart(
+        self.show(self.parts.map { part in
+            MediaPart(
                 startTime: Double(part.timestampMs) / 1000.0,
                 endTime: Double(part.timestampMs + BroadcastLivePosition.partDurationMs) / 1000.0,
-                content: ChunkMediaPlayerPart.TempFile(file: part.file),
+                file: part.file,
                 codecName: part.codecName,
                 offsetTime: part.offset
             )
-        }
-        self.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: BroadcastStreamPlayerSource.liveDuration, content: .parts(playerParts))))
+        })
     }
 }
