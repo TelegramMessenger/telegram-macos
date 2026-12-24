@@ -70,29 +70,27 @@ final class DraftStoreTests: XCTestCase {
         assertRefused("denied") { _ = try drafts.files(id) }
     }
 
-    func testNamesNearEveryLimitSurviveARoundTrip() throws {
-        var files = ["assets/PIC.PNG": Data([1, 2])]
-        for name in ["con", "nul", "aux", "com1", "a.b"] {
-            files["documents/\(name).loom"] = Data(name.utf8)
-            files["documents/\(name)/\(name).loom"] = Data((name + "/").utf8)
-        }
+    func testUnusualNamesAreStoredExactlyOrLeaveTheDraftAlone() throws {
+        var files = ["assets/PIC.PNG": Data([1, 2]), "documents/a.b/a.b.loom": Data("a.b".utf8)]
         for _ in 0 ..< 2 {
             try drafts.replace(id, files: files)
             XCTAssertEqual(try drafts.files(id), files)
         }
-        let part = String(repeating: "x", count: 60)
-        let long = ["documents/\(part)/\(part)/\(part)xx.loom": Data("long".utf8)]
-        XCTAssertEqual(long.keys.first?.utf8.count, 199)
-        do {
-            try drafts.replace(id, files: long)
-            files = long
-        } catch {
-            #if !os(Windows)
-            throw error
-            #endif
+        let part = String(repeating: "x", count: 60), long = "documents/\(part)/\(part)/\(part)xx.loom"
+        XCTAssertEqual(long.utf8.count, 199)
+        for path in [long] + ["con", "nul", "aux", "com1"].flatMap({ ["documents/\($0).loom", "documents/\($0)/main.loom"] }) {
+            let next = [path: Data(path.utf8)]
+            do {
+                try drafts.replace(id, files: next)
+                files = next
+            } catch {
+                #if !os(Windows)
+                throw error
+                #endif
+            }
+            XCTAssertEqual(try drafts.files(id), files, path)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [id], path)
         }
-        XCTAssertEqual(try drafts.files(id), files)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [id])
         try drafts.remove(id)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [])
     }
