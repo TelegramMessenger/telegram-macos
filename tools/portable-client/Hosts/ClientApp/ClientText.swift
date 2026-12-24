@@ -179,7 +179,7 @@ extension ClientRun {
         case .Strikethrough: strike = true
         case .Spoiler: spoiler = true
         case .Code: mono = true
-        case .Url: link = whole.contains("://") ? whole : "https://" + whole
+        case .Url: link = ClientLink.address(whole)
         case let .TextUrl(url): link = ClientLink.masked + url
         case .Email: link = "mailto:" + whole
         case .Mention: link = ClientLink.name + whole.dropFirst()
@@ -201,4 +201,8 @@ enum ClientLink {
     static let peer = "peer:"
     static let search = "search:"
     static let command = "command:"
+
+    static func address(_ written: String) -> String {
+        written.contains("://") && !written.prefix { $0 != ":" }.contains { ".?/#".contains($0) } ? written : "https://" + written
+    }
 }
