@@ -452,13 +452,17 @@ final class PreviewSenderArchiveReadiness {
         let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
         disposable.set((rendered |> mapToSignal { _ in
             combineLatest(resources.map { resource -> Signal<Bool, NoError> in
-                for url in files {
-                    let copy = resource.path + "/" + url.lastPathComponent
-                    guard !FileManager.default.fileExists(atPath: copy) else { continue }
-                    do { try FileManager.default.copyItem(atPath: url.path, toPath: copy) } catch {
-                        try? FileManager.default.removeItem(atPath: copy)
-                        return .single(false)
-                    }
+                let manager = FileManager.default
+                let copied = (try? manager.contentsOfDirectory(atPath: resource.path).count) ?? 0
+                for url in files.dropFirst(copied) {
+                    let name = url.lastPathComponent
+                    let target = PlatformDownloadName(name, fallbackExtension: nil) ?? PlatformDownloadName(name.replacingOccurrences(of: ".", with: "_"), fallbackExtension: nil)
+                    guard target?.copy(in: resource.path, using: { path in
+                        do { try manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
+                            try? manager.removeItem(atPath: path)
+                            throw error
+                        }
+                    }) != nil else { return .single(false) }
                 }
                 return PreviewSenderChatHooks.shared.archiveResourceReady(resource)
             })

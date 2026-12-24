@@ -52,6 +52,37 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         XCTAssertEqual(started.with { $0[one.path] }, ["kept.txt"])
     }
 
+    func testArchiveHoldsEveryPickedFileOnce() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let long = "1. " + String(repeating: "a", count: 252)
+        let names = ["report.pdf", "report.pdf", "Report.PDF", "docs", "docs", ".env", long]
+        let files = names.enumerated().map { root.appendingPathComponent("\($0)").appendingPathComponent($1) }
+        for (index, file) in files.enumerated() {
+            let folder = names[index] == "docs"
+            try manager.createDirectory(at: folder ? file : file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([UInt8(index)]).write(to: folder ? file.appendingPathComponent("inside") : file)
+        }
+        let archive = previewArchive(id: arc4random(), files: files)
+        defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
+        var hooks = PreviewSenderChatHooks()
+        hooks.archiveResourceReady = { _ in .single(true) }
+        PreviewSenderChatHooks.install(hooks)
+        for _ in 0 ..< 2 {
+            let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness()
+            defer { readiness.dispose() }
+            readiness.observe([resource], files: files)
+            let deadline = Date().addingTimeInterval(10)
+            while !readiness.isReady(resource.id), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            XCTAssertTrue(readiness.isReady(resource.id))
+            let entries = try manager.contentsOfDirectory(at: URL(fileURLWithPath: archive.path), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+            let contents = entries.compactMap { (try? Data(contentsOf: $0)) ?? (try? Data(contentsOf: $0.appendingPathComponent("inside"))) }
+            XCTAssertEqual(entries.count, files.count)
+            XCTAssertEqual(Set(contents), Set(files.indices.map { Data([UInt8($0)]) }))
+            XCTAssertTrue(Set(entries.map(\.lastPathComponent)).isSuperset(of: ["report.pdf", "report (1).pdf", "docs", "docs (1)", "_env"]))
+        }
+    }
+
     func testSendChecksArchiveReadinessWhileTheArchiverReportsProgressOnItsOwnQueue() {
         let archiverQueue = Queue(name: "ArchiverContext")
         let finishedArchives = Atomic(value: 0)
