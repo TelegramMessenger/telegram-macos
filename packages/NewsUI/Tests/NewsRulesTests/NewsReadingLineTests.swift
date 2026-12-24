@@ -81,4 +81,13 @@ final class NewsReadingLineTests: XCTestCase {
         XCTAssertEqual(lead.offset(shown: 108, model: 200, now: 0.0078125, target: 0.0234375), 112)
         XCTAssertEqual(lead.offset(shown: 116, model: 200, now: 0.015625, target: 0.03125), 124)
     }
+
+    func testASampleWithoutALeadStillCountsForTheNextOne() {
+        var lead = NewsReadingLead()
+        lead.rest(at: 0, now: 0)
+        XCTAssertEqual(lead.offset(shown: 100, model: 200, now: 1, target: 1.015625), 100)
+        XCTAssertEqual(lead.offset(shown: 104, model: 200, now: 1.0078125, target: 1.0234375), 108)
+        XCTAssertEqual(lead.offset(shown: 110, model: 200, now: 1.015625, target: 1.015625), 110)
+        XCTAssertEqual(lead.offset(shown: 112, model: 200, now: 1.0234375, target: 1.0390625), 114)
+    }
 }

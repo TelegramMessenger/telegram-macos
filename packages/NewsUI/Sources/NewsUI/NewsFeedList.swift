@@ -715,7 +715,7 @@ final class NewsFeedList {
 
     private func heldOffset(_ anchor: LoomView.LoomScrollPosition) -> CGFloat? {
         guard let row = anchor.key.asInt.flatMap(placedRow) else { return nil }
-        return layout.scrollOffset(showing: row.top, at: anchor.offset, in: listFrame) - insets.top
+        return layout.documentOffset(showing: row.top, at: anchor.offset, in: listFrame)
     }
 
     private func releaseIfPlaced(_ anchor: LoomView.LoomScrollPosition) {
@@ -1021,7 +1021,7 @@ final class NewsFeedList {
 
     func realize(documentRange: Range<CGFloat>) {
         guard count > 0, layout.isPlaced else { return }
-        let wanted = allItems[layout.range(from: documentRange.lowerBound, to: documentRange.upperBound)].compactMap { $0 is NewsPostRowItem ? rows.key(of: $0) : nil }
+        let wanted = layout.overlapping(documentRange).compactMap { $0 is NewsPostRowItem ? rows.key(of: $0) : nil }
         guard !wanted.isEmpty else { return }
         realize(keys: wanted, reason: "realize")
     }
