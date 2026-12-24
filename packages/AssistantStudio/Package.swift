@@ -88,6 +88,7 @@ package = Package(
         .testTarget(name: "AssistantStudioTests", dependencies: [
             .product(name: "LoomAssetServer", package: "Loom"),
             "AssistantStudio",
+            "StudioCore",
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),

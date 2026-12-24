@@ -22,13 +22,13 @@ package final class StudioFixtureBackend: TelegramReadBackend {
     }
 
     package struct Chat: Decodable {
-        let peer: String
+        package let peer: String
         let kind: String
-        let title: String
+        package let title: String
         let unread: Int
         let muted: Bool
         let work: Bool
-        let stageText: String
+        package let stageText: String
     }
 
     package struct Message: Decodable {
