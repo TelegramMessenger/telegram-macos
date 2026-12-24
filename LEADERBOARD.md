@@ -53,11 +53,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@markovvii](https://github.com/markovvii) | 1391 | Legend | 34 | 11 | 121 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1365 | Legend | 48 | 6 | 108 |
 | 16 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1321 | Legend | 32 | 10 | 80 |
-| 17 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 18 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 19 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 20 | [@null00x](https://github.com/null00x) | 995 | Legend | 21 | 9 | 353 |
-| 21 | [@savvax](https://github.com/savvax) | 995 | Legend | 29 | 7 | 93 |
+| 17 | [@savvax](https://github.com/savvax) | 1070 | Legend | 30 | 8 | 93 |
+| 18 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 19 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 20 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 21 | [@null00x](https://github.com/null00x) | 995 | Legend | 21 | 9 | 353 |
 | 22 | [@lexeler](https://github.com/lexeler) | 932 | Legend | 15 | 11 | 6 |
 | 23 | [@scarexx](https://github.com/scarexx) | 899 | Legend | 35 | 12 | 154 |
 | 24 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
