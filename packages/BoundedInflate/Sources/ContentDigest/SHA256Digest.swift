@@ -10,14 +10,17 @@ public struct SHA256Digest {
     #if canImport(CommonCrypto)
     private var context: CC_SHA256_CTX = { var context = CC_SHA256_CTX(); CC_SHA256_Init(&context); return context }()
     #else
-    private var h0: UInt32 = 0x6a09e667
-    private var h1: UInt32 = 0xbb67ae85
-    private var h2: UInt32 = 0x3c6ef372
-    private var h3: UInt32 = 0xa54ff53a
-    private var h4: UInt32 = 0x510e527f
-    private var h5: UInt32 = 0x9b05688c
-    private var h6: UInt32 = 0x1f83d9ab
-    private var h7: UInt32 = 0x5be0cd19
+    private struct State {
+        var h0: UInt32 = 0x6a09e667
+        var h1: UInt32 = 0xbb67ae85
+        var h2: UInt32 = 0x3c6ef372
+        var h3: UInt32 = 0xa54ff53a
+        var h4: UInt32 = 0x510e527f
+        var h5: UInt32 = 0x9b05688c
+        var h6: UInt32 = 0x1f83d9ab
+        var h7: UInt32 = 0x5be0cd19
+    }
+    private var state = State()
     private var pending: [UInt8] = []
     private var length: UInt64 = 0
     #endif
@@ -56,12 +59,12 @@ public struct SHA256Digest {
             pending.append(contentsOf: bytes[..<take])
             offset = take
             guard pending.count == Self.blockBytes else { return }
-            let block = pending
-            compressBlocks(block.span, from: 0, blocks: 1)
+            Self.compressBlocks(pending.span, from: 0, blocks: 1, &state)
+            Self.clear(&pending)
             pending.removeAll(keepingCapacity: true)
         }
         let blocks = (bytes.count - offset) / Self.blockBytes
-        compressBlocks(bytes.span, from: offset, blocks: blocks)
+        Self.compressBlocks(bytes.span, from: offset, blocks: blocks, &state)
         let rest = offset + blocks * Self.blockBytes
         if rest < bytes.count { pending.append(contentsOf: bytes[rest...]) }
         #endif
@@ -92,6 +95,7 @@ public struct SHA256Digest {
         _ = memset_s(&context, MemoryLayout<CC_SHA256_CTX>.size, 0, MemoryLayout<CC_SHA256_CTX>.size)
         #else
         Self.clear(&pending)
+        clearWords()
         #endif
         self = SHA256Digest()
     }
@@ -106,6 +110,18 @@ public struct SHA256Digest {
     @inline(never)
     private static func clear<Value: FixedWidthInteger>(_ values: inout [Value]) {
         for index in values.indices { values[index] = 0 }
+    }
+
+    @inline(never)
+    private mutating func clearWords() {
+        state.h0 = 0
+        state.h1 = 0
+        state.h2 = 0
+        state.h3 = 0
+        state.h4 = 0
+        state.h5 = 0
+        state.h6 = 0
+        state.h7 = 0
     }
 
     @inline(__always)
@@ -133,9 +149,10 @@ public struct SHA256Digest {
             tail[total &- 1 &- index] = UInt8(truncatingIfNeeded: bitLength)
             bitLength &>>= 8
         }
-        compressBlocks(tail.span, from: 0, blocks: total / Self.blockBytes)
+        Self.compressBlocks(tail.span, from: 0, blocks: total / Self.blockBytes, &state)
+        Self.clear(&tail)
         var digest = [UInt8](repeating: 0, count: 32)
-        for (index, word) in [h0, h1, h2, h3, h4, h5, h6, h7].enumerated() {
+        for (index, word) in [state.h0, state.h1, state.h2, state.h3, state.h4, state.h5, state.h6, state.h7].enumerated() {
             digest[index * 4] = UInt8(truncatingIfNeeded: word >> 24)
             digest[index * 4 &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
             digest[index * 4 &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
@@ -154,8 +171,9 @@ public struct SHA256Digest {
         h = g; g = f; f = e; e = d &+ t1; d = c; c = b; b = a; a = t1 &+ s0 &+ maj
     }
 
-    private mutating func compressBlocks(_ bytes: Span<UInt8>, from start: Int, blocks: Int) {
+    private static func compressBlocks(_ bytes: Span<UInt8>, from start: Int, blocks: Int, _ state: inout State) {
         guard blocks > 0 else { return }
+        var h0 = state.h0, h1 = state.h1, h2 = state.h2, h3 = state.h3, h4 = state.h4, h5 = state.h5, h6 = state.h6, h7 = state.h7
         var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7
         var offset = start
         for _ in 0..<blocks {
@@ -291,6 +309,7 @@ public struct SHA256Digest {
             h0 = a; h1 = b; h2 = c; h3 = d; h4 = e; h5 = f; h6 = g; h7 = h
             offset &+= Self.blockBytes
         }
+        state.h0 = h0; state.h1 = h1; state.h2 = h2; state.h3 = h3; state.h4 = h4; state.h5 = h5; state.h6 = h6; state.h7 = h7
     }
     #endif
 }
