@@ -7,6 +7,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasUI = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -60,14 +61,32 @@ let targets: [Target] = [
     ] + bulk, exclude: posixTests),
 ]
 
-let macProducts: [Product] = portableOnly ? [] : [
-    .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
-    .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
-]
-let macPackages: [Package.Dependency] = portableOnly ? [] : [
-    .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    .package(name: "PlatformMac", path: "../PlatformMac"),
-] + deps.map { .package(name: $0.0, path: $0.1) }
+let ui: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+    + deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
+let uiProducts: [Product] = hasUI ? [.library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"])] : []
+let uiPackages: [Package.Dependency] = hasUI ? [.package(name: "LoomTelegram", path: "../LoomTelegram")] + deps.map { .package(name: $0.0, path: $0.1) } : []
+let uiTargets: [Target] = hasUI ? [
+    .target(
+        name: "ModelPreviewUI",
+        dependencies: [
+            "ModelPreviewCore",
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ] + ui,
+        path: "Sources/ModelPreviewUI",
+        exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(
+        name: "ModelPreviewUITests",
+        dependencies: [
+            "ModelPreviewCore",
+            "ModelPreviewUI",
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ] + (portableOnly ? ui : []),
+        path: "Tests/ModelPreviewUITests",
+        exclude: portableOnly ? [] : ["ModelPreviewSharedViewTests.swift"]),
+] : []
+
+let macProducts: [Product] = portableOnly ? [] : [.library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"])]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 let macTargets: [Target] = portableOnly ? [] : [
     .target(
         name: "ModelPreviewImport",
@@ -80,24 +99,6 @@ let macTargets: [Target] = portableOnly ? [] : [
             "ModelPreviewGLTF",
         ],
         path: "Sources/ModelPreviewImport"),
-    .target(
-        name: "ModelPreviewUI",
-        dependencies: [
-            "ModelPreviewCore",
-            .product(name: "PlatformServices", package: "PlatformServices"),
-            .product(name: "LoomCore", package: "Loom"),
-            .product(name: "LoomUI", package: "Loom"),
-        ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-        path: "Sources/ModelPreviewUI",
-        exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(
-        name: "ModelPreviewUITests",
-        dependencies: [
-            "ModelPreviewCore",
-            "ModelPreviewUI",
-            .product(name: "PlatformServices", package: "PlatformServices"),
-        ],
-        path: "Tests/ModelPreviewUITests"),
     .testTarget(
         name: "ModelPreviewCoreTests",
         dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
@@ -111,13 +112,13 @@ let package = Package(
     products: [
         .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
-    ] + macProducts,
+    ] + uiProducts + macProducts,
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-    ] + macPackages,
-    targets: targets + macTargets
+    ] + uiPackages + macPackages,
+    targets: targets + uiTargets + macTargets
 )
 
 #if os(Linux) || os(Windows)
