@@ -8,15 +8,11 @@ final class WidgetRenderStage {
     static let step: CGFloat = CGFloat(WidgetRenderStageLayout.step)
     static var margin: CGFloat = CGFloat(WidgetRenderStageLayout.defaultMargin)
 
-    private let native: PlatformWidgetStage
+    let native: PlatformWidgetStage
     private var layout: WidgetRenderStageLayout
 
     var window: PlatformWindow {
         return native.window
-    }
-
-    var content: PlatformHost {
-        return native.content
     }
 
     var root: AnyObject? {
@@ -96,10 +92,6 @@ final class WidgetRenderStage {
 
     func windowPoint(_ point: CGPoint) -> CGPoint {
         return native.windowPoint(point)
-    }
-
-    func hit(_ windowPoint: CGPoint) -> PlatformHost? {
-        return native.hit(windowPoint)
     }
 
     func close() {

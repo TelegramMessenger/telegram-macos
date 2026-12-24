@@ -66,6 +66,10 @@ extension CALayer: @retroactive PlatformSurface {
     }
 }
 
+public extension PlatformSurface {
+    var nativeLayer: CALayer? { self as? CALayer }
+}
+
 public enum MacStillLayer {
     public static func make() -> CALayer {
         let layer = CALayer()

@@ -108,6 +108,7 @@ final class PluginTestEvent: PlatformInputEvent {
 }
 
 final class PluginTestSurface: PlatformSurface {
+    var frame = CGRect.zero
     var isShown = true
     var shownOpacity: Float = 1
     var fillAlpha: CGFloat = 0
