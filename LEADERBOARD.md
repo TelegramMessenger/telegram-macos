@@ -56,7 +56,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@savvax](https://github.com/savvax) | 1430 | Legend | 37 | 12 | 93 |
 | 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
 | 19 | [@null00x](https://github.com/null00x) | 1245 | Legend | 25 | 12 | 353 |
-| 20 | [@CBEPX](https://github.com/CBEPX) | 1116 | Legend | 18 | 10 | 9 |
+| 20 | [@CBEPX](https://github.com/CBEPX) | 1122 | Legend | 19 | 10 | 9 |
 | 21 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 22 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 23 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
