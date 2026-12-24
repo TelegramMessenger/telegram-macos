@@ -406,6 +406,11 @@ private struct UnavailableWindowsSystemProxyHost: WindowsSystemProxyHost {
 
 #if os(Windows)
 private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
+    private final class ProxyResolverContext: @unchecked Sendable {
+        let semaphore = DispatchSemaphore(value: 0)
+        var succeeded = false
+    }
+
     func currentUserProxyConfig() -> SystemProxySettings? {
         var config = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG()
         guard WinHttpGetIEProxyConfigForCurrentUser(&config).boolValue else {
@@ -435,7 +440,7 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                 DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY),
                 nil,
                 nil,
-                0
+                DWORD(WINHTTP_FLAG_ASYNC)
             )
         }) else {
             return nil
@@ -490,6 +495,47 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             return nil
         }
 
+        var resolver: HINTERNET?
+        guard WinHttpCreateProxyResolver(session, &resolver) == DWORD(ERROR_SUCCESS),
+              let resolver else {
+            return nil
+        }
+        defer { _ = WinHttpCloseHandle(resolver) }
+
+        let callback: WINHTTP_STATUS_CALLBACK = { _, rawContext, status, _, _ in
+            guard rawContext != 0,
+                  let pointer = UnsafeMutableRawPointer(bitPattern: UInt(rawContext)) else {
+                return
+            }
+            if status == DWORD(WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE) {
+                let context = Unmanaged<ProxyResolverContext>.fromOpaque(pointer).takeRetainedValue()
+                context.succeeded = true
+                context.semaphore.signal()
+            } else if status == DWORD(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) {
+                let context = Unmanaged<ProxyResolverContext>.fromOpaque(pointer).takeRetainedValue()
+                context.succeeded = false
+                context.semaphore.signal()
+            }
+        }
+
+        let previousCallback = WinHttpSetStatusCallback(
+            resolver,
+            callback,
+            DWORD(WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE) | DWORD(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR),
+            0
+        )
+        if let previousCallback, unsafeBitCast(previousCallback, to: Int.self) == -1 {
+            return nil
+        }
+        defer {
+            _ = WinHttpSetStatusCallback(
+                resolver,
+                nil,
+                DWORD(WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS),
+                0
+            )
+        }
+
         return url.withCString(encodedAs: UTF16.self) { urlPointer in
             let invoke: (UnsafePointer<WCHAR>?) -> WindowsWinHTTPProxyResult? = { pacPointer in
                 var options = WINHTTP_AUTOPROXY_OPTIONS()
@@ -507,27 +553,35 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
                 options.dwFlags = flags
                 options.fAutoLogonIfChallenged = false
 
-                var proxyInfo = WINHTTP_PROXY_INFO()
-                guard WinHttpGetProxyForUrl(
-                    session,
+                let context = ProxyResolverContext()
+                let unmanagedContext = Unmanaged.passRetained(context)
+                let contextValue = DWORD_PTR(UInt(bitPattern: unmanagedContext.toOpaque()))
+                let requestStatus = WinHttpGetProxyForUrlEx(
+                    resolver,
                     urlPointer,
                     &options,
-                    &proxyInfo
-                ).boolValue else {
-                    return nil
-                }
-                defer {
-                    if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(ptr) }
-                    if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(ptr) }
+                    contextValue
+                )
+
+                if requestStatus == DWORD(ERROR_IO_PENDING) {
+                    context.semaphore.wait()
+                    guard context.succeeded else {
+                        return nil
+                    }
+                } else {
+                    unmanagedContext.release()
+                    guard requestStatus == DWORD(ERROR_SUCCESS) else {
+                        return nil
+                    }
                 }
 
-                if proxyInfo.dwAccessType == DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY) {
-                    return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
+                var proxyResult = WINHTTP_PROXY_RESULT()
+                guard WinHttpGetProxyResult(resolver, &proxyResult) == DWORD(ERROR_SUCCESS) else {
+                    return nil
                 }
-                return WindowsWinHTTPProxyResult(
-                    proxy: Self.decodeWideString(proxyInfo.lpszProxy),
-                    proxyBypass: Self.decodeWideString(proxyInfo.lpszProxyBypass)
-                )
+                defer { WinHttpFreeProxyResult(&proxyResult) }
+
+                return Self.formatProxyResult(proxyResult)
             }
 
             if let autoConfigURL {
@@ -537,6 +591,50 @@ private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
             }
             return invoke(nil)
         }
+    }
+
+    private static func formatProxyResult(_ proxyResult: WINHTTP_PROXY_RESULT) -> WindowsWinHTTPProxyResult {
+        guard proxyResult.cEntries > 0, let entriesPointer = proxyResult.pEntries else {
+            return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
+        }
+
+        let entries = UnsafeBufferPointer(start: entriesPointer, count: Int(proxyResult.cEntries))
+        var formattedEntries: [String] = []
+        formattedEntries.reserveCapacity(entries.count)
+
+        for entry in entries {
+            if entry.fBypass.boolValue || !entry.fProxy.boolValue {
+                formattedEntries.append("DIRECT")
+                continue
+            }
+
+            guard let rawHost = decodeWideString(entry.pwszProxy), entry.ProxyPort > 0 else {
+                continue
+            }
+
+            let host: String
+            if rawHost.contains(":") && !(rawHost.hasPrefix("[") && rawHost.hasSuffix("]")) {
+                host = "[\(rawHost)]"
+            } else {
+                host = rawHost
+            }
+
+            let endpoint = "\(host):\(entry.ProxyPort)"
+            if entry.ProxyScheme == INTERNET_SCHEME(INTERNET_SCHEME_SOCKS) {
+                formattedEntries.append("SOCKS \(endpoint)")
+            } else if entry.ProxyScheme == INTERNET_SCHEME(INTERNET_SCHEME_HTTP)
+                || entry.ProxyScheme == INTERNET_SCHEME(INTERNET_SCHEME_HTTPS) {
+                formattedEntries.append("PROXY \(endpoint)")
+            }
+        }
+
+        guard !formattedEntries.isEmpty else {
+            return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
+        }
+        return WindowsWinHTTPProxyResult(
+            proxy: formattedEntries.joined(separator: "; "),
+            proxyBypass: nil
+        )
     }
 
     private static func decodeWideString(_ pointer: LPWSTR?) -> String? {
