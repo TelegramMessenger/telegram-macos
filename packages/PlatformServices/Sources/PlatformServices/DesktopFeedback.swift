@@ -44,7 +44,6 @@ public final class DesktopFeedback<Cursor: DesktopCursor>: PlatformCursor, Platf
         if hideDepth > 0 { setCursorVisible(true) }
     }
 
-    public var currentCursor: Cursor? { lock.withLock { appliedCursor } }
     public var cursorStackDepth: Int { lock.withLock { cursorStack.count } }
     public var isCursorHidden: Bool { lock.withLock { hideDepth > 0 } }
 

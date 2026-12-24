@@ -20,7 +20,7 @@ public final class DesktopCapturerWindow {
     fileprivate init(session: DesktopCaptureSession) { self.session = session }
 
     fileprivate func present(_ controller: LoomScreenController) {
-        let window = pickerWindow(controller, name: "DesktopCapturerWindow", size: CGSize(width: 700, height: 600))
+        let window = Hosts.current.pickerWindow(controller, name: "DesktopCapturerWindow", size: CGSize(width: 700, height: 600))
         window.closeInterceptor = { [self] in session.setVisible(false); return false }
         self.window = window
         self.controller = controller

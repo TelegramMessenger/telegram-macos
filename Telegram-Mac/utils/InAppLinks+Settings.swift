@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import NetworkPrimitives
 import PremiumUI
+import QrStudioUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
@@ -195,6 +196,9 @@ extension LinkResolver {
             return afterComplete(LoomScreens.open("settings.phone.intro", context: context, presentation: .modal) != nil)
         case .my_stories:
             return page("stories.media.grid", native: ["peerId": context.peerId, "standalone": true])
+        case .my_profile: PeerInfoSession.push(navigation: navigation, context: context, peerId: context.peerId)
+        case .qr_code: showQrStudio(context: context, peerId: context.peerId)
+        case .power_saving: return page("settings.litemode")
         case .general: context.bindings.mainViewController?.showPreferences()
         case .chat: context.bindings.mainViewController?.showChatList()
         }

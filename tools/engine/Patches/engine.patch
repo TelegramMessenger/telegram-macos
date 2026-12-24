@@ -1001,7 +1001,7 @@
          queue.async {
 --- a/Sources/TelegramCore/Network/NetworkContext.swift
 +++ b/Sources/TelegramCore/Network/NetworkContext.swift
-@@ -3,17 +3,51 @@
+@@ -3,15 +3,49 @@
  import NetworkPrimitives
  import SwiftSignalKit
  
@@ -1023,8 +1023,8 @@
 +    func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment)
 +    func contextLoggedOut(_ context: MTContext)
 +    func contextDatacenterPermanentKeyUnknown(_ context: MTContext, datacenterId: Int, authKeyId: Int64)
- }
- 
++}
++
 +public extension MTContextChangeListener {
 +    func contextDatacenterAuthInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector) {
 +    }
@@ -1057,11 +1057,9 @@
 +    init(_ value: MTContextChangeListener) {
 +        self.value = value
 +    }
-+}
-+
- public final class MTTransportScheme {
-     public let address: MTDatacenterAddress
+ }
  
+ public final class MTTransportScheme {
 @@ -46,8 +80,8 @@
      public var tempKeyExpiration: Int32 = 86400
      private var environment: MTApiEnvironment

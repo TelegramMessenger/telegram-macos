@@ -7,6 +7,7 @@
 | Contract | [PlatformWebView.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformWebView.swift), [PlatformReply.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformReply.swift) |
 | macOS engine | [MacWebView.swift](../packages/PlatformMac/Sources/PlatformMac/MacWebView.swift) |
 | Windows engine | [WindowsWebView.swift](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebView.swift), the rules over [WindowsWebHost](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebHost.swift), which the program supplies with a WebView2 control |
+| Linux engine | [LinuxWebView.swift](../packages/PlatformServices/Sources/PlatformLinux/LinuxWebView.swift), the rules over [LinuxWebHost](../packages/PlatformServices/Sources/PlatformLinux/LinuxWebHost.swift), which the program supplies with a WebKitGTK page |
 | Headless engine for tests | [HeadlessWebView.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessWebView.swift), installed with `Platform.headless(webViews:)` |
 
 ## Use one in a feature
@@ -20,6 +21,7 @@
 - A download ends with `.failed(.interrupted)`. A second window is never made: it arrives as `.newWindow`, sometimes with an empty address. `.window` can repeat what it last gave, `nil` too.
 - `canFind` is false where the engine has no search, as before macOS 11.
 - `Platform.current.paymentPage(_:)` shows a payment form in such a view on every platform with an engine; macOS keeps its own. It is `nil` when the engine can't show the page, as in Lockdown on Windows.
+- `Platform.current.webEmbed(_:)` shows the page embedded in an article in such a view on every platform with an engine; macOS keeps its own. Keep the returned page as long as its host is shown: dropping it closes the view. It is `nil` when the engine can't show the page, as in Lockdown on Windows.
 - `close()` ends all events and every load. A script, call or search that already runs may still answer once, or never. Dropping the view without `close()` ends the events only: the page runs until its native view is gone.
 
 ## Write an engine
@@ -35,6 +37,8 @@ Where an engine can't tell something, it reports the stricter reading:
 
 - `load` returns its `PlatformWebLoad` before `.decide` arrives. `.redirected` and `.committed` of this load bring the same object, a link, a reload or the history another one. Keep it alive until the load ends.
 - With `isLockedDown`, switch on the strictest mode the engine has, such as Lockdown Mode in WebKit. An engine without one answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
+- Send `referrer` of a request as its `Referer` header.
+- With `scrollsVertically` off, leave a wheel that moves only up or down to what is around the page. An engine whose page takes the wheel itself may ignore it, as WebView2 does.
 - Without separate stores, `.profile` uses the shared one. A private store never becomes a permanent one: an engine without private mode answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
 
 ### Order of events
@@ -73,3 +77,27 @@ Measured with WebKit on macOS 27.2. `MacWebViewTests` keeps this table, except f
 - Lockdown has no equal in WebView2, so a locked down view loads nothing.
 
 The host opens a private store in InPrivate mode or returns no page. It sends `address` for changes inside a document and `committed` when the content of a new one starts.
+
+### Linux
+
+`LinuxWebViews` turns what a `LinuxWebHost` reports into the order above. The signals were measured with WebKitGTK 2.52.6. It mostly follows the table by itself, late answers included. The rest:
+
+- WebKitGTK doesn't tell which frame sent a message, so the host asks a script the page can't reach (see below). The origin of the main frame is given only when it is the origin of the shown page, so a sandboxed page has none.
+- A question doesn't tell which frame goes to the address, so it is reported as the main frame.
+- `stopLoading`, a new load, a reload and a history item refuse the questions that are still open. Without that a late yes undoes a reload.
+- WebKitGTK reports addresses in their normal form: `https://A.test?x=1` comes back as `https://a.test/?x=1`. A load is recognised by that form, and once it starts, `url` follows the page.
+- `window.open` asks no question. It arrives as `.newWindow`.
+- WebKitGTK has no question of its own for the camera, so `.ask` refuses. `chooseFiles` never offers folders.
+- `timeout` has no effect.
+- Lockdown has no equal in WebKitGTK, so a locked down view loads nothing.
+
+The host:
+
+- holds its client weakly, or the view never closes its page.
+- registers the message handler in a script world of its own, never in the world of the page or of `call`. A script in that world, in every frame, passes on the text the page sends as a `CustomEvent` and adds `window === window.top` and `self.origin`. A frame of another origin can't send an event to the main frame. A frame of the same origin can act as the main frame, as it can on macOS.
+- answers every policy decision, also a late one: WebKitGTK takes a dropped decision for a yes.
+- refuses a file that the page can't show, which ends the load with `.failed(.interrupted)`. WebKitGTK would show an empty page.
+- sends `address` when the address of the view changes, before the `load` or `failed` that belongs to it.
+- opens a private store in an ephemeral session, or returns no page.
+- sends `window` when the view enters or leaves a window: Mini Apps, games and sites take the Escape key there.
+- gives the same object for the same history item every time, and sends `history` when the lists change.

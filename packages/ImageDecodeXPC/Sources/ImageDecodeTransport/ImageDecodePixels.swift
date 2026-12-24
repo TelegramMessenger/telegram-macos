@@ -1,14 +1,11 @@
-#if canImport(IsolatedBulk)
-import BoundedMemory
+#if canImport(CoreGraphics)
 import Foundation
 import IsolatedBulk
 import MacPixels
 import PlatformServices
 
-typealias ImageDecodeBulkMessage = IsolatedBulkMessage
-
 struct ImageDecodeAttachments {
-    var surface: SurfaceBytes.Buffer?
+    var surface: PlatformFrameSurface?
     private var carried: IsolatedBulkMessage?
 
     static func read(_ message: IsolatedMessage) -> (Data, Self)? {
@@ -29,7 +26,7 @@ struct ImageDecodeAttachments {
 }
 
 extension ImageDecodeReply {
-    public var surface: SurfaceBytes.Buffer? {
+    public var surface: PlatformFrameSurface? {
         get { attachments.surface }
         set { attachments.surface = newValue }
     }
@@ -37,16 +34,10 @@ extension ImageDecodeReply {
     var hasPixels: Bool { surface != nil || pixelCount != nil }
     var hasOneCarrier: Bool { surface == nil || pixelCount == nil }
 
-    func hasValidSurface(bytesPerPixel: Int, maximumPixelSize: Int) -> Bool {
-        guard let surface else { return true }
-        let metrics = SurfaceBytes.metrics(of: surface)
-        return bytesPerPixel == 4 && ImageDecodeLimits.validSurface(surface) && metrics.width <= maximumPixelSize && metrics.height <= maximumPixelSize
-    }
-
     func raster(_ layout: ImageDecodeLayout, colorSpace: PlatformColorSpace) -> PlatformImage? {
         var raster: PlatformImage?
         if let surface {
-            SurfaceBytes.removeAllValues(surface)
+            surface.removeAllAttachments()
             raster = ImageDecodeLimits.image(surface: surface, colorSpace: colorSpace, opaque: opaque)
         } else {
             raster = carriedRaster(layout, colorSpace: colorSpace)
@@ -56,29 +47,23 @@ extension ImageDecodeReply {
 }
 
 extension ImageDecodeRequest {
-    static func source(of parts: ImageDecodeBulkMessage) -> Data? {
-        parts.carrier.map { SurfaceBytes.readOnlyBytes($0, count: parts.count) } ?? parts.copyBytes()
-    }
-
-    static func hasOnlyBytes(_ parts: ImageDecodeBulkMessage) -> Bool { parts.surface == nil }
-    static func bulkMessage(head: Data, bulk: Data) -> IsolatedMessage { IsolatedMessage(head: head, bulk: bulk) }
+    static func source(of parts: IsolatedBulkMessage) -> Data? { parts.readOnlyBytes() }
+    static func hasOnlyBytes(_ parts: IsolatedBulkMessage) -> Bool { parts.surface == nil }
 }
 
 extension ImageDecodeLimits {
-    static func alignedRow(_ bytes: Int) -> Int { SurfaceBytes.alignedRow(bytes) }
+    static func alignedRow(_ bytes: Int) -> Int { XPCFrameSurface.alignedRow(bytes: bytes) }
     static func acceptsProfile(_ profile: Data) -> Bool { MacColorSpaces.isRGB(.profile(profile)) }
 
-    public static func validSurface(_ surface: SurfaceBytes.Buffer) -> Bool {
-        let metrics = SurfaceBytes.metrics(of: surface)
-        return validSurface(width: metrics.width, height: metrics.height, pixelFormat: metrics.pixelFormat,
-                            bytesPerElement: metrics.bytesPerElement, planeCount: metrics.planeCount,
-                            rowBytes: metrics.bytesPerRow, allocationSize: metrics.allocationSize)
+    public static func validSurface(_ surface: PlatformFrameSurface) -> Bool {
+        validSurface(width: surface.width, height: surface.height, pixelFormat: surface.pixelFormat,
+                     bytesPerElement: surface.bytesPerElement, planeCount: surface.planeCount,
+                     rowBytes: surface.bytesPerRow, allocationSize: surface.allocationSize)
     }
 
-    public static func image(surface: SurfaceBytes.Buffer, colorSpace: PlatformColorSpace = .sRGB, opaque: Bool = false) -> PlatformImage? {
-        let metrics = SurfaceBytes.metrics(of: surface)
-        guard validSurface(surface), let pixels = SurfaceBytes.readOnlyBytes(surface, count: metrics.bytesPerRow * metrics.height) else { return nil }
-        return PlatformImage(data: pixels, layout: PlatformPixelLayout(width: metrics.width, height: metrics.height, bytesPerRow: metrics.bytesPerRow, format: .bgra8, isOpaque: opaque, colorSpace: colorSpace))
+    public static func image(surface: PlatformFrameSurface, colorSpace: PlatformColorSpace = .sRGB, opaque: Bool = false) -> PlatformImage? {
+        guard validSurface(surface), let pixels = surface.readOnlyBytes(count: surface.bytesPerRow * surface.height) else { return nil }
+        return PlatformImage(data: pixels, layout: PlatformPixelLayout(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, format: .bgra8, isOpaque: opaque, colorSpace: colorSpace))
     }
 }
 #endif

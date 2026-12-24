@@ -107,17 +107,17 @@ private final class AudioPlayerRendererContext {
     fileprivate func setRate(_ rate: Double) {
         assert(audioPlayerRendererQueue.isCurrent)
         
-        if !rate.isZero && self.paused {
-            self.start()
-        }
-        
         let baseRate = self.baseRate
         
         if rate.isZero {
             self.scheduleIdleStop()
         } else {
             self.cancelIdleStop()
-            if let output = self.output, !self.isOutputStarted {
+            if self.paused {
+                self.start()
+            } else if self.output == nil {
+                self.openOutput()
+            } else if let output = self.output, !self.isOutputStarted {
                 if output.start() {
                     self.isOutputStarted = true
                 } else {

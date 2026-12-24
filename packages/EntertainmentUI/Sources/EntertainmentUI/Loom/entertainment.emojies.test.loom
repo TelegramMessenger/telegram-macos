@@ -528,6 +528,8 @@ test "category search hides pack tabs until Escape restores the picker" {
     expect(element("cat.love").frame.width == 30 && element("searchField").frame.height == 30)
     tap("cat.love")
     expect(searchActive() && searchRequest() == "" && searchValues() == ["❤️"])
+    tap("u.se_0_❤️")
+    expectCall("emojiPanel.insertEmoji", args: ["❤️", "u.se_0_❤️"])
     expect(!element("packTabs").exists && element("closeCategory").visible)
     key("escape")
     expect(!searchActive() && searchValues() == nil)
@@ -551,6 +553,15 @@ test "a carried custom emoji retains its preview target through appearance" {
     expectCall("stickers.install", args: [["42"]])
     tap("packHeader.42")
     expectCall("emojiPanel.openEmojiSet", args: ["42"])
+}
+
+test "changing a skin tone updates the visible Unicode row and leaves recent emoji alone" {
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["👍"]]], "recentEmoji": ["👍🏻"]])
+    expect(element("u.s1_0_👍").exists)
+    set(data: [...data, "skins": [["base": "👍", "modifier": "🏾"]]])
+    expect(element("u.s0_0_👍🏻").exists && !element("u.s1_0_👍").exists)
+    tap("u.s1_0_👍🏾")
+    expectCall("emojiPanel.insertEmoji", args: ["👍🏾", "u.s1_0_👍🏾"])
 }
 
 test "emoji grid fills panel width across panel sizes and left-aligns partial rows" {

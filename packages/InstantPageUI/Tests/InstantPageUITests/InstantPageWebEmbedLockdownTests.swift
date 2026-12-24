@@ -8,6 +8,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 @testable import LockdownMode
+import InstantPageDocument
 import InstantPageRendering
 @testable import InstantPageUI
 

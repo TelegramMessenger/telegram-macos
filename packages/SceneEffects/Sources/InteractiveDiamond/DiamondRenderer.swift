@@ -1,6 +1,6 @@
 import Foundation
 import Metal
-import MetalEngine
+import MetalEngine; import SceneEffectsCore
 
 public struct TextureRegion: Equatable {
     public let texture: MTLTexture

@@ -75,9 +75,11 @@ func showYear(stamp, now) {
 }
 
 func monthTitle(stamp, now) {
-    let title = formatDate(stamp, ["pattern": showYear(stamp, now) ? "LLLL yyyy" : "LLLL"], appLocale.language)
+    let title = formatDate(stamp, showYear(stamp, now) ? "yMMMM" : ["pattern": "LLLL"], appLocale.language)
     return upper(substring(title, 0, 1)) + substring(title, 1)
 }
+
+func dayTitle(stamp, now) = formatDate(stamp, showYear(stamp, now) ? "yMMMMd" : "MMMMd", appLocale.language)
 
 let monthHeight = 33
 
@@ -349,7 +351,7 @@ ZStack {
                 if months { Spacer().frame(height: 7).id("media.top") }
                 for row in monthRows(gridRows(), months) key row.id {
                     if row.timestamp != nil {
-                        MediaMonthHeader(text: months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, ["pattern": "MMMM yyyy"], appLocale.language), ink: mediaSection(data),
+                        MediaMonthHeader(text: months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, "yMMMM", appLocale.language), ink: mediaSection(data),
                                          fill: "clear", tinted: data.section != nil, grid: true).margin(bottom: months ? 2 : 0).id(row.id)
                     } else {
                         HStack(spacing: 0) {
@@ -367,7 +369,7 @@ ZStack {
         .onChange(of: [width, data.query, data.items, data.loading, data.laterMonth, data.earlierMonth, data.holeLater, data.holeEarlier]) { regroup() }
         .onChange(of: scrollY) { if scrollY < oldValue && scrollY <= height && scrollY >= 0 { emit("scrollTop") } }
     if profileMonths() {
-        let title = scrollStamp == nil ? "" : formatDate(scrollStamp, ["pattern": showYear(scrollStamp, floor(app.now())) ? "MMMM d, yyyy" : "MMMM d"], appLocale.language)
+        let title = scrollStamp == nil ? "" : dayTitle(scrollStamp, floor(app.now()))
         DatePill(row: ["mediaDate": true, "title": title, "shown": dateShown], f: nil, counter: nil, motion: 0.2, glass: false).alignSelf(.top).aboveNatives().hitThrough().id("media.scrollDate")
     }
 }.fillWidth().fillHeight().id("root")

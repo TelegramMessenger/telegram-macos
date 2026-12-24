@@ -55,7 +55,7 @@ public final class DetachedWindowControls {
     }
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        window?.remove(object: glass, for: .mouseDown)
+        window?.remove(.mouseDown, of: glass)
         glass.removeFromSuperview()
     }
     private func startsDrag(_ event: PlatformInputEvent) -> Bool {

@@ -149,13 +149,6 @@ public final class WalletReceive: LoomBoundLibrary {
         appeared = arguments.native("appeared")
     }
 
-    public func bind(_ screen: inout LoomScreenConfiguration) {
-        #if arch(arm64)
-        let visuals = RefractiveVisuals()
-        (screen.media, screen.layers) = (visuals.media, visuals.layers)
-        #endif
-    }
-
     public func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("onramp") { slot }
         screen.hostModal?.onAppear = { [weak self] _ in

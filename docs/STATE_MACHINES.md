@@ -771,7 +771,7 @@ A listener of a large call gets one-second parts: Ogg Opus with a map of speaker
 
 Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
 
-Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`.
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; it needs the headers and libraries of FFmpeg: `MEDIA_DECODE_FFMPEG=1 swift test --package-path packages/CallsMediaIsolation`.
 
 ## Media playback and recording
 
@@ -843,7 +843,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativeEnvironment.swift`, `HLSNativePartStore.swift`, `HLSNativePlayerSource.swift`, `HLSNativePlaylistLoader.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
@@ -1366,7 +1366,9 @@ Chat open (`EntertainmentViewController.prepareForPresentation`) prepares only t
 | Rebuilding | Timer fires before the first transition | Hidden | Release again; work queued for after the rebuild is dropped |
 | Any | Deinit | — | Invalidate the lifecycle, dispose subscriptions |
 
-Tests: `python3 tools/tests/entertainment-panel-release/run.py --scratch <directory>` (the real `EmojiesDataLifecycle.swift` and `PanelDataRelease.swift`, and source guards on the three controllers: release after 5 minutes hidden, none while shown or while the host is on screen, scroll and pack restore, the unread dot across a release, GIF restore waiting for content and cancelled by a user scroll, no sticker activity offscreen or from transition scrolls). In the app: the emoji panel lab's `release` scenario, with `-PerfLabPanel stickers` or `gifs` for the other panels (`docs/perflab/README.md`).
+Code: `packages/EntertainmentUI/Sources/PickerLifecycle` needs only LoomCore and builds on Linux and Windows. It holds `EmojiesDataLifecycle`, the callbacks of the panel's tabs during a swipe (`EntertainmentSectionsLifecycle`), the loading plan of the emoji catalog (`PanelCatalogLoading`), and where a pack tab scrolls and when a scroll sends the activity (`StickerViewport`). The documents `entertainment.picker.data-lifecycle`, `entertainment.pager.lifecycle`, `entertainment.picker.loading` and `entertainment.stickers.viewport` decide; `PickerLifecycleHost.swift` hands them over on the Mac.
+
+Tests: `LOOM_PORTABLE=1 swift test --package-path packages/EntertainmentUI --filter PickerLifecycleTests` on a Mac, `tools/test-linux-parsers PickerLifecycleTests` on Linux and Windows. They run these four documents: release after 5 minutes hidden, none while the panel or its host is on screen, callbacks after the first transition of a rebuild, no activity offscreen or from transition scrolls, and the tab callbacks of finished, interrupted and hidden swipes.
 
 ### Story viewer image cache
 
@@ -1447,7 +1449,8 @@ Transition table:
 | Dismiss suggest panel | SuggestX | Normal, `editState` cleared too | `ChatInputAccessoryLoom.swift:474-478` |
 | Forward into chat | any | +forward (`hideSendersName` kept if ids non-empty) | `CI:1258-1263`, `CI:1868-1871`, `CIS:588-589` |
 | Dismiss forward panel / "forward to another chat" | +forward | ids `[]`, hide flags and `forwardMessages` kept | `ChatInputAccessoryLoom.swift:464-466`, `:652-654`, `CIS:598-600` |
-| Send succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send of the field's text or the forward succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send without the field's text (voice, file, poll, location, bot command, inline result) | Normal/Editing | text, forward and an edit with text kept, and a new offer with the text unless the send took it (photos, polls, location); reply/effect, an empty edit and a suggested edit cleared; a stored step is not replaced | `ChatController+SendingActions.swift` |
 | Edit submitted (immediate path) | Editing | Normal | `CC:4914-4936` |
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
@@ -1467,6 +1470,9 @@ bumped whenever any send-relevant field changes (`CI:396-398`, `chatHasSameDefer
 
 Transitions: send → `nextTransaction.set(afterSentTransition)` (`CC:5193`, or immediately for scheduled `CC:5191`) →
 next history transaction executes it (`CC:10663`) or `emptyHandler` does (`CC:5165`) → Idle.
+A bot command first clears a typed `/` command, and an inline result clears its query. A shared contact and the auto-delete
+timer store no step. A sticker runs a stored step first. Sent now, it also sends a waiting forward and the text, unless an edit
+is open: then it goes alone and the forward stays. Scheduled, it runs its step at once and sends neither.
 
 No reachable defect found here beyond notes: `TransactionHandler.execute()` runs the handler while holding a non-reentrant
 `OSSpinLock`, so any synchronous `set(handler:)` from inside `afterSentTransition`'s observers would deadlock (not
@@ -2069,9 +2075,9 @@ Invariants:
   4. A delta is applied without touching the installed app or the downloaded path:
      - the downloaded bytes (at most 256 MB) are read once into memory. An EdDSA host verifies that buffer directly with its old key, and a legacy DSA host uses Sparkle's check through a private pipe (`/dev/fd/<n>`). Its SHA-256 is taken from the same buffer, and the helper gets the same buffer through another pipe. The old-macOS Ed25519 verifier uses an unlinked temporary descriptor; normal delta selection already requires macOS 10.15 or later;
      - the installed app is cloned into the private folder (`clonefile`/`copyfile` without following links), and the clone must have the delta's base code-directory hash, the bundle structure and a strict signature with the designated requirement;
-     - `Contents/Helpers/TelegramUpdateDelta` applies it. It is a separate C executable with no entitlements, never the app binary, and it takes no paths: `posix_spawn` hands it the delta on descriptor 3, the folder holding the clone on 4 and an empty output folder on 5 (`POSIX_SPAWN_CLOEXEC_DEFAULT`, empty environment), with the SHA-256 and the app's name as arguments;
+     - `Contents/Helpers/TelegramUpdateDelta` applies it. It is a separate executable with no entitlements (parsing in Swift, sandbox and file calls in C), never the app binary, and it takes no paths: `posix_spawn` hands it the delta on descriptor 3, the folder holding the clone on 4 and an empty output folder on 5 (`POSIX_SPAWN_CLOEXEC_DEFAULT`, empty environment), with the SHA-256 and the app's name as arguments;
      - the helper sets its own limits (300 s CPU, 1 GB per file, no core files), enters a deny-default sandbox (reads only the two folders, writes only the output folder; no network, exec, sysctl or Mach lookups such as securityd), and watches its memory footprint (1.5 GB) and the output's size (2 GB over the source). A folder it can't measure stops it;
-     - it reads the whole delta into memory and checks the SHA-256 before parsing anything, then parses only that copy: the xar header and table of contents itself (zlib and libxml2, no document types), each entry's data straight from the in-memory heap (bzip2, zlib or stored) against the archived and extracted checksums, and bsdiff patches in memory. libxar isn't used, and no file is read twice;
+     - it reads the whole delta into memory and checks the SHA-256 before parsing anything, then parses only that copy with the portable `UpdateDelta` module (`packages/BoundedInflate`): the xar header and table of contents (a strict XML reader, no document types), each entry's data straight from the in-memory heap (bzip2, zlib or stored) against the archived and extracted checksums, and bsdiff patches, written to a temporary file in parts of 1 MB. libxar isn't used, and no file is read twice;
      - entry paths must be relative without `.`/`..` and never pass through a link or file; entries must be files, folders or symlinks, unique, and never under a link (except the delete-only children of a folder that became a link, which are skipped), without xattrs, ACLs or BSD flags; base64 names are decoded before these checks; extracted files are 0755 or 0644, folders 0755, and `mod-permissions` may only set 0755 or 0644 (0755 on folders), so nothing can hide part of the tree; the helper writes every file, folder and link itself, relative to parent folders it opened by walking each path with `O_NOFOLLOW` from the app folders it holds, so a link swapped into the path is refused rather than followed; the source and result must match the delta's tree hashes;
      - the updater kills a helper still running after 600 s (SIGTERM, SIGKILL 2 s later), reaps it before cleanup and keeps at most 64 KB of its output;
      - the result is moved into the empty update folder and gets checks 4–6 of U6.
@@ -3192,7 +3198,7 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 | Any | Request already cached | Answer from the bounded cache, off main |
 | Any | Request already waiting | Add the completion to it; the helper gets it once |
 | Any | Input poisoned, or its language or key in backoff | Answer nil without asking the helper |
-| Helper starting | First connection, before `resume()` | `CodeHighlightService.run()` has checked its sandbox and loaded `grammars.dat`. `code_highlight_bootstrap_drop()` frees every reference to the bootstrap port and logs `CodeHighlightService: bootstrap dropped=1`; later mach-service lookups fail. Each process serves one connection and exits with it, so a relaunched helper drops it again |
+| Helper starting | First connection, before `resume()` | `CodeHighlightService.run()` has checked its sandbox and loaded `grammars.dat`. `helper_bootstrap_drop()` frees every reference to the bootstrap port and logs `CodeHighlightService: bootstrap dropped=1`; later mach-service lookups fail. Each process serves one connection and exits with it, so a relaunched helper drops it again |
 | Waiting | Valid spans | Cache them, clear the key's backoff, answer every waiting completion |
 | Waiting | `timeLimitExceeded` (0.75 s) | Poison the key at once: persisted hash, never tried again for this build |
 | Waiting | `connectionLost` | Back off; a second loss on the same key within 300 s poisons it |
@@ -3515,7 +3521,7 @@ Call-state observation can still start after TelegramCore has removed a short-li
 
 ## Portable media playback
 
-[PlaybackSession](../tools/portable-client/Hosts/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
+[PlaybackSession](../packages/MediaDecodeXPC/Sources/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -3527,7 +3533,7 @@ Call-state observation can still start after TelegramCore has removed a short-li
 | Any | Close or deinit | Enter closed before callbacks. Release the ID and finish all open waiters and pending source reads with nil. |
 | Closed | Late reply, source callback or new request | Send no more work. Ignore consumed callbacks and fail outstanding transport requests as their replies arrive. |
 
-Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../tools/portable-client/Hosts/ClientAppTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
+Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../packages/MediaDecodeXPC/Tests/MediaPlaybackTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
 
 ## Isolated media
 

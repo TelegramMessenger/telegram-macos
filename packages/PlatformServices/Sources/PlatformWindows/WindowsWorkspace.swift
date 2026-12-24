@@ -154,6 +154,8 @@ public final class WindowsWorkspace: PlatformWorkspace {
         return try result.get()[path].flatMap(Self.fileURL)
     }
 
+    public var isScreenLocked: Bool? { events?.isScreenLocked ?? base.isScreenLocked }
+
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         if let events {
             return events.observe(event, handler)

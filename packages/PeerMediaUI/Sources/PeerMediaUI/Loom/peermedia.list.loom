@@ -71,10 +71,10 @@ func fileSizeText(size, separator) {
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
-func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale ?? appLocale.language, data.zone)
+func sectionTitle(row) = formatDate(row.timestamp, "yMMMM", data.locale ?? appLocale.language, data.zone)
 
 func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style, appLocale.language)
-func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, ["pattern": "MMM d, yyyy"])
+func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, "medium")
 
 func formattedRow(row) {
     if row.kind == "file" { return [...row, "title": row.title ?? l10n("Media.UnknownFileName"), "subtitle": fileSubtitle(row)] }
@@ -202,7 +202,7 @@ func sharedLinkBody(row) {
 func sharedLink(row, previous) {
     let host = sharedLinkDomain(first(row.links).url ?? "")
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
-    let day = formatDate(row.postedAt, ["pattern": "MMMM d"], appLocale.language)
+    let day = formatDate(row.postedAt, "MMMMd", appLocale.language)
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
         "letter": linkInitial(host == "" ? row.initial : substring(host, 0, 1)),
         "day": previous != nil && formatDate(previous, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt, ["pattern": "yyyyMMdd"]) ? "" : day]

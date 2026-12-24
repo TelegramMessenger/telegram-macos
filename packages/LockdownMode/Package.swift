@@ -62,7 +62,17 @@ let package = Package(
     ]
 )
 
-if portableOnly {
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+if portableOnly && hasEngine {
+    package.dependencies = [platformServices] + ["InputDataUI", "Loom", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+    package.targets.removeAll { $0.name == "LockdownDialogsTests" }
+    package.targets.first { $0.name == "LockdownDialogs" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
+    package.targets.append(.testTarget(
+        name: "LockdownDialogsTests",
+        dependencies: ["LockdownDialogs", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramTheme", package: "TelegramTheme")],
+        path: "Tests/LockdownDialogsTests",
+        exclude: ["ConfirmationParticleRenderingTests.swift", "LockdownConfirmationSliderTests.swift"]))
+} else if portableOnly {
     package.dependencies = [platformServices]
     package.products.removeAll { $0.name == "LockdownDialogs" }
     package.targets.removeAll { ["LockdownDialogs", "LockdownDialogsTests"].contains($0.name) }

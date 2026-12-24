@@ -27,8 +27,8 @@ enum ChatDrawnReactionConceal {
     static let key = "drawnReactionLanding.conceal"
     static let safety: TimeInterval = 4
 
-    static func hide(_ layers: [LoomHostLayer]) { layers.conceal(key: key, safety: safety) }
-    static func show(_ layers: [LoomHostLayer]) { layers.reveal(key: key) }
+    static func hide(_ layers: [LoomHostLayer]) { Hosts.current.conceal(layers, key: key, safety: safety) }
+    static func show(_ layers: [LoomHostLayer]) { Hosts.current.reveal(layers, key: key) }
 }
 
 enum ChatDrawnReactionFlight {
@@ -95,7 +95,7 @@ extension ChatDrawnReactionLanding.Environment {
                 let iconLayers = list.drawnReactionIconLayers(for: row, value: landing.key.value)
                 let icon = selected.value.count == 1 ? iconLayers : []
                 return ChatDrawnReactionFlight.start(selected, from: source, to: target, view: view, concealing: icon,
-                                                     snapshot: iconLayers.firstContents,
+                                                     snapshot: Hosts.current.firstContents(of: iconLayers),
                                                      isLarge: landing.interactive.isLarge, completion: completion)
             },
             land: { landing, flew in

@@ -31,7 +31,7 @@ Don't wait for the main session. When a data source or action doesn't exist yet:
    ```
    - **Access:** `public` for pure, data-free functions that untrusted documents may use; `user` for things a user override may do; `app` for account changes.
    - **Summary:** it becomes the docs, so write it for an agent who has never seen the code.
-3. **Implement it** in the screen's `<Feature>LoomLibrary.swift` (the default; see below), or, for an app-wide function only (`ui`, `navigate`, `account`), once in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` inside `telegramLoomLibraries`:
+3. **Implement it** in the screen's `<Feature>LoomLibrary.swift` (the default; see below), or, for an app-wide function only, once: `ui.*` in `packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift`, which the portable client uses too, `navigate` and `account` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift` inside `telegramLoomLibraries`:
    ```swift
    libraries.implementAction("x.do") { args, call in
        guard let context = account(call) else { return }        // the screen's AccountContext

@@ -5,12 +5,17 @@ public struct PlatformMovieFormat: Equatable {
     public let height: Int
     public let look: PlatformVideoFrame.Look
     public let soundRate: Int?
-    public var soundChannels = 1
-    public var videoBitRate: Int?
-    public var soundBitRate: Int?
+    public let videoKilobits: Int?
+    public let audioKilobits: Int?
+    public let soundChannels: Int
+
+    public init(width: Int, height: Int, look: PlatformVideoFrame.Look, soundRate: Int? = nil, videoKilobits: Int? = nil, audioKilobits: Int? = nil, soundChannels: Int = 1) {
+        (self.width, self.height, self.look, self.soundRate) = (width, height, look, soundRate)
+        (self.videoKilobits, self.audioKilobits, self.soundChannels) = (videoKilobits, audioKilobits, soundChannels)
+    }
 
     public init(_ frame: PlatformVideoFrame, soundRate: Int? = nil) {
-        (width, height, look, self.soundRate) = (frame.width, frame.height, frame.look, soundRate)
+        self.init(width: frame.width, height: frame.height, look: frame.look, soundRate: soundRate)
     }
 
     public func fits(_ frame: PlatformVideoFrame) -> Bool {

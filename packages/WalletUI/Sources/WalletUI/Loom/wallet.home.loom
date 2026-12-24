@@ -821,7 +821,7 @@ component TransferDiamond(tx, fx) {
     Media("wallet.transfer:" + tx.tx).playback(["mode": "transfer"]).frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
         .margin(leading: rest[0] - transferCanvas / 2, top: rest[1] - transferCanvas / 2).opacity(finishing ? 0 : 1).accessibility(role: "none")
         .keyframes(x: map(centers, c => c[0] - rest[0]), y: map(centers, c => c[1] - rest[1]), opacity: finishing ? map(times, t => transferAlpha(t)) : nil,
-            params: ["width": map(times, (t, i) => poses[i][0] * transferDiamondWidth(finishing ? t : nil, fx.landed ? t - transferFlightTime : 0)), "speed": [transferSpin, transferSpin], "done": finishing ? [1, 1] : [0, 0]],
+            params: ["width": map(times, (t, i) => poses[i][0] * transferDiamondWidth(finishing ? t : nil, fx.landed ? t - transferFlightTime : 0)), "speed": [transferSpin, transferSpin], "done": finishing ? [1, 1] : [0, 0], "canvas": [transferCanvas, transferCanvas]],
             events: finishing ? [["at": 0.45 / transferPopTime, "name": "rest"]] : [], times: unit(count(times)), duration: last(times), since: finishing ? fx.doneAt : fx.since)
         .id("transfer:" + tx.tx)
 }

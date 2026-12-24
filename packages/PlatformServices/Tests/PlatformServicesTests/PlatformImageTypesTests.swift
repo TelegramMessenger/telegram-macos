@@ -1,6 +1,26 @@
 import XCTest
 import PlatformServices
 
+private final class ChosenFiles: PlatformFilePanels, PlatformPanel {
+    private let files: [URL]
+
+    init(_ files: [URL]) { self.files = files }
+
+    func cancel() {}
+
+    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+              completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        completion(.chosen(files))
+        return self
+    }
+
+    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+              completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        completion(.cancelled)
+        return self
+    }
+}
+
 final class PlatformImageTypesTests: XCTestCase {
     private let application = Platform.headless().application
 
@@ -25,13 +45,13 @@ final class PlatformImageTypesTests: XCTestCase {
 
     func testExtensionsResolveIgnoringCase() {
         let expected = [
-            "jpg": "public.jpeg", "JPEG": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",
+            "jpg": "public.jpeg", "JPEG": "public.jpeg", "jpe": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",
             "tif": "public.tiff", "tiff": "public.tiff", "gif": "com.compuserve.gif", "WebP": "org.webmproject.webp",
             "bmp": "com.microsoft.bmp", "ico": "com.microsoft.ico", "svg": "public.svg-image", "pdf": "com.adobe.pdf",
-            "MOV": "com.apple.quicktime-movie", "mp4": "public.mpeg-4",
+            "MOV": "com.apple.quicktime-movie", "mp4": "public.mpeg-4", "mpg4": "public.mpeg-4", "3GPP": "public.3gpp", "3gp2": "public.3gpp2",
         ]
         for (name, type) in expected { XCTAssertEqual(application.typeIdentifier(forFileExtension: name), type, name) }
-        for name in ["", "zip", "txt", ".png", "public.png"] { XCTAssertNil(application.typeIdentifier(forFileExtension: name), name) }
+        for name in ["", "zip", "txt", ".png", "public.png", "mpg", "wmv", "flv", "ogv", "ts", "mts", "avif", "psd", "dng"] { XCTAssertNil(application.typeIdentifier(forFileExtension: name), name) }
     }
 
     func testTypesConformToThemselvesAndTheirParents() {
@@ -52,7 +72,8 @@ final class PlatformImageTypesTests: XCTestCase {
 
     func testDesktopMovieTypesRoundTrip() {
         for (ext, type) in [("m4v", "com.apple.m4v-video"), ("mkv", "org.matroska.mkv"),
-                            ("webm", "org.webmproject.webm"), ("avi", "public.avi")] {
+                            ("webm", "org.webmproject.webm"), ("avi", "public.avi"),
+                            ("3gp", "public.3gpp"), ("3g2", "public.3gpp2")] {
             XCTAssertEqual(application.typeIdentifier(forFileExtension: ext.uppercased()), type)
             XCTAssertEqual(application.preferredFilenameExtension(forTypeIdentifier: type), ext)
             for parent in ["public.movie", "public.audiovisual-content", "public.data"] {
@@ -87,6 +108,26 @@ final class PlatformImageTypesTests: XCTestCase {
         var replies: [URL?] = []
         XCTAssertNil(unsupported.copy(into: folder) { replies.append($0) })
         XCTAssertEqual(replies, [nil])
+    }
+
+    func testPickedFilmsArriveAndUnknownFilesFail() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = ["film.3gp", "film.wmv", "photo.JPE", "notes.txt", "film.mpg4"].map { folder.appendingPathComponent($0) }
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        var photos: [PlatformPhoto] = []
+        _ = ChosenFiles(files).choosePhotosFromOpenPanel(limit: 0, in: self) { photos = $0 }
+        var copies: [String?] = []
+        for photo in photos {
+            let copied = expectation(description: "copy")
+            _ = photo.copy(into: folder) { url in
+                copies.append(url.flatMap { try? String(contentsOf: $0, encoding: .utf8) + " " + $0.pathExtension })
+                copied.fulfill()
+            }
+            wait(for: [copied], timeout: 5)
+        }
+        XCTAssertEqual(copies, ["film.3gp 3gp", nil, "photo.JPE JPE", nil, "film.mpg4 mpg4"])
     }
 
     func testReadableTypesAreTheConcreteImageTypes() {

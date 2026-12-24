@@ -29,5 +29,15 @@ let package = Package(
                 .product(name: "PlatformGiftMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/UniqueGiftBackground"),
+        .testTarget(
+            name: "UniqueGiftBackgroundTests",
+            dependencies: [
+                "UniqueGiftBackground",
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformRasterMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
+            ]),
     ]
 )

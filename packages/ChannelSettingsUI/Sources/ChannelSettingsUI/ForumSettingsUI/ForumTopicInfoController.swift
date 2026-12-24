@@ -112,7 +112,7 @@ final class ForumTopicSession: LoomBoundLibrary {
     }
 
     private func play(_ fileId: Int64, size: CGSize) {
-        guard let view = screen?.loomView, let icon = view.element(id: "topicIcon"), let window = view.window,
+        guard let view = screen?.loomView, let icon = view.element(id: "topicIcon"), let window = view.window as? PlatformWindow,
               size.width > 0, size.height > 0, size.width <= window.frame.width, size.height <= window.frame.height else { return }
         Platform.current.haptics.perform(.levelChange, performanceTime: .default)
         FeatureSceneEffectsHooks.playReaction(fileId, size: size, over: view.convert(view.rect(of: icon), to: nil), in: window, context: context)
@@ -147,8 +147,8 @@ private enum ForumTopicIconSpec: Equatable {
     }
 }
 
-private final class ForumTopicSticker: LoomHostedLayer {
-    let layer = LoomLayerHostSlot(plane: .content, name: "forumTopic").layer
+private final class ForumTopicSticker: LoomLayerProvider {
+    let nativeContent = LoomLayerHostSlot(plane: .content, name: "forumTopic").nativeContent
     private let session: ForumTopicSession
     private let spec: ForumTopicIconSpec
     private var sticker: InlineStickerItemLayer?

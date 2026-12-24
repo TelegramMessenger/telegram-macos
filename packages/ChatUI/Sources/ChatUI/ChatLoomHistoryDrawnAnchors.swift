@@ -15,7 +15,7 @@ struct ChatLoomDrawnDustSnapshot {
     private let layers: [LoomHostLayer]
 
     init?(frame: CGRect, in root: LoomView, layers: [LoomHostLayer]) {
-        guard let shown = layers.displayed(frame, in: root) else { return nil }
+        guard let shown = Hosts.current.displayed(layers, frame, in: root) else { return nil }
         (windowFrame, image, self.layers) = (shown.windowFrame, shown.image, layers)
     }
 

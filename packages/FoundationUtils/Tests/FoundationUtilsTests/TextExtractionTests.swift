@@ -17,6 +17,12 @@ final class TextExtractionTests: XCTestCase {
         }
     }
 
+    func testAddressesWithOtherAlphabetsKeepTheirAnchor() {
+        for address in ["https://ru.wikipedia.org/wiki/Москва", "https://пример.рф/статья", "https://example.org/a%20b"] {
+            XCTAssertEqual(extractAnchor(from: "Read \(address)#overview", matching: address), "overview", address)
+        }
+    }
+
     func testMissingAndMalformedAnchors() {
         XCTAssertNil(extractAnchor(from: "Read \(url)#", matching: url))
         XCTAssertNil(extractAnchor(from: "Read \(url)#part%ZZ", matching: url))

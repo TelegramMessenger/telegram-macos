@@ -1,4 +1,3 @@
-import Foundation
 import PlatformServices
 import XCTest
 @testable import ImageDecodeTransport
@@ -130,20 +129,7 @@ final class StuckBackend: IsolatedBackend {
 extension ImageDecodeClient {
     static func unavailable(onUse: @escaping () -> Void = {}) -> ImageDecodeClient {
         let transport = IsolatedTransport(helper: .imageDecode, backend: HeadlessIsolatedHelpers())
-        return ImageDecodeClient {
-            onUse()
-            return transport
-        }
-    }
-}
-
-extension ImageDecodeResult {
-    init?(_ reply: ImageDecodeReply, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
-        var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
-        options.displayColorSpace = displayColorSpace
-        options.preserveSourceColorSpace = preserveSourceColorSpace
-        options.preserveSourceBitDepth = preserveSourceBitDepth
-        self.init(reply, options: options)
+        return ImageDecodeClient { onUse(); return transport }
     }
 }
 
@@ -178,3 +164,9 @@ func makePhotoPayload(_ seed: Int, count: Int = 120_000) -> Data {
     data[0] = UInt8(truncatingIfNeeded: seed); data[1] = UInt8(truncatingIfNeeded: seed >> 8)
     return data
 }
+
+#if canImport(CoreGraphics)
+let cacheMissesTimeLimit = 0.002
+#else
+let cacheMissesTimeLimit = 0.03
+#endif

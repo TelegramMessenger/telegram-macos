@@ -1,3 +1,4 @@
+#if canImport(OpusBinding)
 import Foundation
 import OpusBinding
 import VoiceRecording
@@ -20,3 +21,4 @@ final class DataItem : TGDataItem {
         file.append(data ?? Data())
     }
 }
+#endif

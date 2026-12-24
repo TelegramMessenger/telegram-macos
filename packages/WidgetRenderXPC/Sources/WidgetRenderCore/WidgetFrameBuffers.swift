@@ -3,7 +3,9 @@ import PlatformServices
 import WidgetRenderContract
 
 @_spi(WidgetRenderServer)
-public final class WidgetFrameBuffers<Allocation> {
+public final class WidgetFrameBuffers {
+    public typealias Allocation = WidgetSurfaceAllocation
+
     private final class Buffer {
         let allocation: Allocation
         var inFlightFrame: Int?
@@ -27,10 +29,9 @@ public final class WidgetFrameBuffers<Allocation> {
     public private(set) var pixelWidth = 0
     public private(set) var pixelHeight = 0
 
-    public init(targets: PlatformLayerTargets, makeSurface: @escaping (Int, Int) -> WidgetSurfaceStorage?)
-    where Allocation == RetainedWidgetSurface {
+    public init(targets: PlatformLayerTargets, makeSurface: @escaping (Int, Int) -> PlatformFrameSurface?) {
         makeSlot = { width, height in
-            guard let surface = makeSurface(width, height), let allocation = RetainedWidgetSurface(surface),
+            guard let surface = makeSurface(width, height), let allocation = Allocation(surface),
                   allocation.width == width, allocation.height == height, let target = targets.makeTarget(surface: surface) else { return nil }
             return Slot(buffer: Buffer(allocation), target: target)
         }

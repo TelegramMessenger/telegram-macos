@@ -18,6 +18,8 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 meta hitTestDepthContainer = "newsRoot"
+meta imageReleaseDelay = 5
+meta nativesFollowAncestorScale = true
 
 state data = ["mode": 0] from newsHome.state()
 state reduceMotion = false from motion.reduced()

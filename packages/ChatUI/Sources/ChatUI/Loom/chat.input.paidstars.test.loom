@@ -3,7 +3,7 @@ test "price 0 at 2x" {
     expect(element("price").text == "0")
     expect(element("star").frame.x - element("paidStars").frame.x == 7 && element("star").frame.y - element("paidStars").frame.y == 9)
     expect(element("price").frame.x - element("paidStars").frame.x == 25 && element("price").frame.y - element("paidStars").frame.y == 8)
-    expect(element("paidStars").frame.width == 40 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }
 
 test "price 7 at 2x" {
@@ -11,7 +11,7 @@ test "price 7 at 2x" {
     expect(element("price").text == "7")
     expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
     expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8)
-    expect(element("paidStars").frame.width == 56 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
     tap("paidStars")
     expectCall("chatPaidStars.send", args: [], count: 1)
 }
@@ -21,7 +21,7 @@ test "price 999 at 1x" {
     expect(element("price").text == "999")
     expect(element("star").frame.x - element("paidStars").frame.x == 6 && element("star").frame.y - element("paidStars").frame.y == 8)
     expect(element("price").frame.x - element("paidStars").frame.x == 23 && element("price").frame.y - element("paidStars").frame.y == 8)
-    expect(element("paidStars").frame.width == 49 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }
 
 test "price 1099 at 2x" {
@@ -29,7 +29,7 @@ test "price 1099 at 2x" {
     expect(element("price").text == "1K")
     expect(element("star").frame.x - element("paidStars").frame.x == 7 && element("star").frame.y - element("paidStars").frame.y == 8)
     expect(element("price").frame.x - element("paidStars").frame.x == 25 && element("price").frame.y - element("paidStars").frame.y == 8.5)
-    expect(element("paidStars").frame.width == 54.5 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
     tap("paidStars")
     expectCall("chatPaidStars.send", args: [], count: 1)
 }
@@ -39,7 +39,7 @@ test "price 1900 at 2x" {
     expect(element("price").text == "1.9K")
     expect(element("star").frame.x - element("paidStars").frame.x == 6.5 && element("star").frame.y - element("paidStars").frame.y == 9)
     expect(element("price").frame.x - element("paidStars").frame.x == 24.5 && element("price").frame.y - element("paidStars").frame.y == 8.5)
-    expect(element("paidStars").frame.width == 56 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }
 
 test "price 999999 at 2x" {
@@ -47,7 +47,7 @@ test "price 999999 at 2x" {
     expect(element("price").text == "999.9K")
     expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
     expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8.5)
-    expect(element("paidStars").frame.width == 66 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }
 
 test "price 1000000 at 2x" {
@@ -55,7 +55,7 @@ test "price 1000000 at 2x" {
     expect(element("price").text == "1M")
     expect(element("star").frame.x - element("paidStars").frame.x == 8 && element("star").frame.y - element("paidStars").frame.y == 9)
     expect(element("price").frame.x - element("paidStars").frame.x == 26 && element("price").frame.y - element("paidStars").frame.y == 8.5)
-    expect(element("paidStars").frame.width == 50 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }
 
 test "price -1 at 2x" {
@@ -63,5 +63,5 @@ test "price -1 at 2x" {
     expect(element("price").text == "-1")
     expect(element("star").frame.x - element("paidStars").frame.x == -4 && element("star").frame.y - element("paidStars").frame.y == 8.5)
     expect(element("price").frame.x - element("paidStars").frame.x == 15 && element("price").frame.y - element("paidStars").frame.y == 6.5)
-    expect(element("paidStars").frame.width == 30 && element("paidStars").frame.height == 32)
+    expect(element("paidStars").frame.width == 400 && element("paidStars").frame.height == 700)
 }

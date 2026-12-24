@@ -3,7 +3,12 @@ import Foundation
 public struct LoomScreenExampleFile: Codable, Equatable {
     public struct Uses: Codable, Equatable {
         public var shown: [[Int]]
-        public var more: [Int]
+        private var others: [Int]?
+        public var more: [Int] {
+            get { others ?? [] }
+            set { others = newValue.isEmpty ? nil : newValue }
+        }
+        private enum CodingKeys: String, CodingKey { case shown = "s", others = "m" }
 
         public init(shown: [[Int]] = [], more: [Int] = []) {
             self.shown = shown
@@ -12,7 +17,7 @@ public struct LoomScreenExampleFile: Codable, Equatable {
     }
 
     public static let fileName = "screen-examples.json"
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public var version = currentVersion
     public var target: String
@@ -120,9 +125,11 @@ public enum LoomScreenExamples {
     public static func build(target: String, screens: [(id: String, source: String)], vocabulary: LoomScreenExampleVocabulary, shown: Int = shownPerTarget) -> LoomScreenExampleFile {
         var file = LoomScreenExampleFile(target: target)
         var lineIndex: [String: Int] = [:]
-        for (offset, screen) in screens.sorted(by: { $0.id < $1.id }).enumerated() {
+        let found = screens.sorted { $0.id < $1.id }.map { (id: $0.id, uses: uses(in: $0.source, vocabulary: vocabulary)) }
+        let screenCounts = found.flatMap(\.uses).reduce(into: [:]) { $0[$1.key, default: 0] += 1 }
+        for (offset, screen) in found.enumerated() {
             file.screens.append(screen.id)
-            for use in uses(in: screen.source, vocabulary: vocabulary) {
+            for use in screen.uses where !use.key.hasPrefix("on ") || screenCounts[use.key] != 1 {
                 if (file.uses[use.key]?.shown.count ?? 0) < shown {
                     let index = lineIndex[use.text] ?? file.lines.count
                     if index == file.lines.count {

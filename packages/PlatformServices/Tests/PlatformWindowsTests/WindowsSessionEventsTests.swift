@@ -37,12 +37,15 @@ final class WindowsSessionEventsTests: XCTestCase {
     }
 
     func testWindowsSessionSignalsAndNotificationLossMapThroughBus() {
+        XCTAssertNil(events.isScreenLocked)
         send(.suspend, .displayPower(on: false), .sessionLocked(true), .sessionConnected(false), .notificationLost)
         XCTAssertEqual(received, [.willSleep, .screensDidSleep, .screenDidLock, .sessionDidResignActive, .didWake, .screensDidWake])
         XCTAssertFalse(events.isSessionAvailable)
         send(.sessionConnected(true), .sessionLocked(false))
         XCTAssertFalse(events.isSessionAvailable)
+        XCTAssertEqual(events.isScreenLocked, true)
         send(.sessionLocked(true), .sessionLocked(false))
+        XCTAssertEqual(events.isScreenLocked, false)
         XCTAssertEqual(received.suffix(2), [.screenDidUnlock, .sessionDidBecomeActive])
         XCTAssertTrue(events.isSessionAvailable)
     }
