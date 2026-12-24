@@ -4,6 +4,8 @@ import PackageDescription
 
 let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
+    .target(name: "VideoTrimCore", path: "VideoTrimCore"),
+    .testTarget(name: "VideoTrimCoreTests", dependencies: ["VideoTrimCore"]),
     .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
@@ -76,7 +78,7 @@ package = Package(
         .target(
             name: "TelegramMedia",
             dependencies: [
-                "GIFTiming", "WallpaperCacheCore",
+                "GIFTiming", "VideoTrimCore", "WallpaperCacheCore",
                 "AudioFeatureExtraction",
                 "InAppVideoServices",
                 "TGGifConverter",
@@ -119,5 +121,8 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "TelegramMedia", products: [.library(name: "GIFTiming", targets: ["GIFTiming"])], targets: loopTargets)
+package = Package(name: "TelegramMedia", products: [
+    .library(name: "GIFTiming", targets: ["GIFTiming"]),
+    .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
+], targets: loopTargets)
 }
