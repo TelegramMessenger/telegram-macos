@@ -8,16 +8,16 @@ final class WalletCollectibleArtworkRetention<Key: Hashable> {
 
     private struct Record {
         var subscribers: Int = 0
-        var lastUse: CFAbsoluteTime
+        var lastUse: TimeInterval
         var hasImages: Bool = false
     }
 
     let imageIdleTimeout: TimeInterval
     let entryIdleTimeout: TimeInterval
-    private let clock: () -> CFAbsoluteTime
+    private let clock: () -> TimeInterval
     private var records: [Key: Record] = [:]
 
-    init(imageIdleTimeout: TimeInterval, entryIdleTimeout: TimeInterval, clock: @escaping () -> CFAbsoluteTime = CFAbsoluteTimeGetCurrent) {
+    init(imageIdleTimeout: TimeInterval, entryIdleTimeout: TimeInterval, clock: @escaping () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }) {
         self.imageIdleTimeout = imageIdleTimeout
         self.entryIdleTimeout = max(imageIdleTimeout, entryIdleTimeout)
         self.clock = clock
@@ -29,11 +29,7 @@ final class WalletCollectibleArtworkRetention<Key: Hashable> {
 
     func touch(_ key: Key) {
         let now = clock()
-        if records[key] == nil {
-            records[key] = Record(lastUse: now)
-        } else {
-            records[key]?.lastUse = now
-        }
+        records[key, default: Record(lastUse: now)].lastUse = now
     }
 
     func noteImages(_ key: Key) {
