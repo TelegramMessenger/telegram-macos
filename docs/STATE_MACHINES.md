@@ -3237,6 +3237,21 @@ The floating assistant's duck is drawn by Dictator; Telegram keeps the animation
 
 Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on the client queue before the next request for it is sent; delivered sequences only increase; `layer.contents` is always an image Telegram owns. Every SCM_RIGHTS message is read with a 2048-byte control buffer (the kernel's limit for one message) so every passed descriptor is seen; anything but exactly one descriptor in one `SCM_RIGHTS` message (or `MSG_CTRUNC`) closes them all and drops the connection, because XNU installs every passed descriptor even when the buffer only fits one. Frost mask stills (256 px) are fetched one at a time over their own connection; the mask is computed on the CPU. Regression coverage: `AIDuckRemoteTests` (AIAssistantUI) and `DuckRenderHostTests` (Dictator).
 
+## Photo editor saves
+
+`PhotoEditSession` in the portable `PhotoEditing` target of `ImageCanvasUI` owns the lifecycle of one open photo editor. `EditImageCanvasSession` (drawing) and `ImageCanvasHost` (crop and layers) keep one each. A save remembers its edit and the preview choice it started from.
+
+| State | Event | Transition |
+|---|---|---|
+| Editing | Save | Saving; the answer belongs to this save only |
+| Saving | Success, same edit and same choice | Editing with `saved`; the drawing editor closes and applies the saved edit |
+| Saving | Success after a change or another choice | Editing with `overtaken`; the editor stays open with the newer edit |
+| Saving | Failure | Editing with `failed`; the save can be repeated |
+| Saving | Cancel | Editing; the late answer is `ignored` |
+| Saving | Another save | Saving; the answer of the older one is `ignored` |
+| Any open state | Another choice | Same state; answers of older choices are no longer current |
+| Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
+
 ## Isolated image wallpaper preparation
 
 `TelegramPresentationTheme.backgroundMode` keeps only successfully resolved remote wallpapers. A cold image/file/custom wallpaper requested on main returns the existing bundled placeholder and starts one background request per theme. Cache hits return pixels directly. Locks protect state only and are never held over file reads, XPC waits or image generation.

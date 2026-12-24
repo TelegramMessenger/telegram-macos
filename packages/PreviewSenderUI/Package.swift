@@ -2,6 +2,25 @@
 
 import PackageDescription
 
+let previewRules: [Target] = [
+    .target(name: "PreviewSenderRules"),
+    .testTarget(name: "PreviewSenderRulesTests", dependencies: ["PreviewSenderRules"]),
+]
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
+    name: "PreviewSenderUI",
+    products: [.library(name: "PreviewSenderRules", targets: ["PreviewSenderRules"])],
+    targets: previewRules
+)
+} else {
 let deps: [(String, String)] = [
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -19,21 +38,23 @@ let deps: [(String, String)] = [
     ("ChatHistoryModel", "../ChatHistoryModel"),
 ]
 
-let package = Package(
+package = Package(
     name: "PreviewSenderUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PreviewSenderUI", targets: ["PreviewSenderUI"]),
+        .library(name: "PreviewSenderRules", targets: ["PreviewSenderRules"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: previewRules + [
         .target(
             name: "PreviewSenderUI",
             dependencies: [
+                "PreviewSenderRules",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -45,11 +66,10 @@ let package = Package(
                 "CanCollage.swift",
                 "MediaGroupPreviewRowItem.swift",
                 "MediaPreviewRowItem.swift",
-                "PreviewSenderAttachmentEdits.swift",
                 "PreviewSenderChildAction.swift",
+                "PreviewSenderRulesExports.swift",
                 "PreviewSenderSession.swift",
                 "PreviewSenderLoomScreens.swift",
-                "PreviewSenderPendingActions.swift",
                 "Strings+PreviewSenderUI.swift",
             ],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -68,3 +88,4 @@ let package = Package(
             ]),
     ]
 )
+}

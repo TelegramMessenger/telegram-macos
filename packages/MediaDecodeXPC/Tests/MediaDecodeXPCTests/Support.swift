@@ -21,13 +21,6 @@ func withTempFile(data: Data = Data([1]), ext: String = "", _ body: (URL) throws
     try body(url)
 }
 
-func withTempDirectory(_ body: (URL) throws -> Void) throws {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: url) }
-    try body(url)
-}
-
 func makePixelBuffer(width: Int, height: Int, format: OSType = kCVPixelFormatType_32BGRA, surfaceBacked: Bool = true) throws -> CVPixelBuffer {
     var buffer: CVPixelBuffer?
     let attrs: CFDictionary? = surfaceBacked ? [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary : nil

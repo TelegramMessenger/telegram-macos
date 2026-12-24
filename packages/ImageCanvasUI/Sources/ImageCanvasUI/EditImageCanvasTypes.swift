@@ -101,7 +101,7 @@ public struct EditImageCanvasOptions {
     }
 }
 
-struct EditImageCanvasSnapshot {
+struct EditImageCanvasSnapshot: Equatable {
     let touches: [EditImageDrawTouch]
     let entities: [EditImageCanvasEntity]
 }

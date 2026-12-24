@@ -53,6 +53,7 @@
   "ChatInputPanel -> ChatCore": "Uses shared chat interaction, presentation state, and reply markup types across the input composer, controls, and rich-text conversion.",
   "ChatMessageContent -> ChatCore": "Uses chat interaction, media layout parameters, and media view base classes.",
   "ChatInputPanel -> LoomTelegramAPI": "Binds native input and media to the shared suggestion records and selection actions.",
+  "ChatTranslation -> TranslationLanguages": "Detects the language of messages and names the languages that Telegram translates to.",
   "ChatUI -> ChatCompactRows": "Builds the extracted compact rows in a separate Swift module for parallel compilation.",
   "ChatUI -> ChatHeaderPanels": "Splits the chat header bar, panels, search, pinned, group call, promo, and translation menu slice out of ChatUI for parallel compilation.",
   "ChatUI -> ChatInputPanel": "Splits the message input panel, recording, dictation, and input context slice out of ChatUI for parallel compilation.",
@@ -255,5 +256,8 @@
   "PlatformModelMac -> LoomModelPayload": "SceneKit and ModelIO model extraction produces the portable ModelPreviewPayload (#1542)",
   "PlatformRasterMac -> BoundedMemory": "Rasters are drawn into the bounds-checked heap and surface memory of BoundedMemory (#966)",
   "PlatformDocumentMac -> BoundedMemory": "The pixels of a lifted subject leave their surface through the bounds-checked copy of BoundedMemory",
-  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)"
+  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)",
+  "CaptureExclusion -> PlatformServices": "Tracks per-window capture exclusion regions through PlatformWindow and PlatformHost (#1542)",
+  "ChatDrawnRules -> PlatformServices": "Tests drawn-row pointer visibility through PlatformHost and PlatformWindow (#1542)",
+  "DataUsageRules -> PlatformServices": "Maps storage usage categories to portable PlatformColor values (#1542)"
 }

@@ -1,4 +1,6 @@
 import AppKit
+import LoomAppKit
+import PhotoEditing
 @testable import ImageCanvasUI
 import XCTest
 
@@ -20,6 +22,26 @@ final class EditImageExportTests: XCTestCase {
             let exported = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: url))?.cgImage)
             XCTAssertEqual([exported.width, exported.height], [24, 12])
             XCTAssertEqual(exported.bitmapInfo.contains(.floatComponents), isFloat)
+        }
+    }
+
+    func testAnExportedPartHasThePixelsOfTheSharedCut() throws {
+        let width = 5, height = 3
+        let source = (0 ..< UInt8(width * height)).flatMap { (index: UInt8) -> [UInt8] in [index * 16, 255 - index * 16, index * 8, 255] }
+        let photo = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(source)))?.cgImage)
+        for turn in [nil, .right, .down, .left] as [PhotoCut.Turn?] {
+            for isMirrored in [false, true] {
+                for crop in [nil, CGRect(x: 1, y: 0, width: 2, height: 3)] {
+                    let name = "\(String(describing: turn)) \(isMirrored) \(String(describing: crop))"
+                    let cut = try XCTUnwrap(PhotoCut(width: width, height: height, turn: turn, isMirrored: isMirrored, crop: crop), name)
+                    let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: turn, isHorizontalFlipped: isMirrored)
+                    let drawn = PlatformImage(try XCTUnwrap(edit.composed(photo, crop: crop), name))
+                    XCTAssertEqual([drawn.width, drawn.height], [cut.columns, cut.rows], name)
+                    let pixels = [UInt8](try XCTUnwrap(drawn.pixels, name).premultipliedRGBA), expected = try XCTUnwrap(cut.pixels(source), name)
+                    XCTAssertEqual(pixels.count, expected.count, name)
+                    for (value, wanted) in zip(pixels, expected) { XCTAssertEqual(Int(value), Int(wanted), accuracy: 1, name) }
+                }
+            }
         }
     }
 
