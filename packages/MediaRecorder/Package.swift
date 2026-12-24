@@ -55,3 +55,21 @@ package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
 package.targets.removeAll { !["VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
 }
+
+#if os(Windows)
+let opusLibrary = "opus.lib"
+#else
+let opusLibrary = "libopus.a"
+#endif
+
+if portableOnly, let folder = Context.environment["VOICE_OPUS_LIBRARY"], !folder.isEmpty {
+package.products.append(.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"]))
+package.targets += [
+    .target(
+        name: "COpusPackets",
+        cSettings: [.unsafeFlags(["-I\(folder)/include/third_party/opus/src/include"])],
+        linkerSettings: [.unsafeFlags(["\(folder)/lib/\(opusLibrary)"]), .linkedLibrary("m", .when(platforms: [.linux]))]),
+    .target(name: "OpusPackets", dependencies: ["COpusPackets", "VoiceRecording"]),
+    .testTarget(name: "OpusPacketsTests", dependencies: ["OpusPackets", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
+]
+}
