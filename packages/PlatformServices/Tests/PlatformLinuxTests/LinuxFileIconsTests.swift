@@ -4,6 +4,50 @@ import PlatformServices
 import XCTest
 
 final class LinuxFileIconsTests: XCTestCase {
+    #if !os(Windows)
+    func testMIMEQueriesUseSharedGlobs() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home")
+        let fallback = root.appendingPathComponent("fallback")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("mime"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fallback.appendingPathComponent("mime"), withIntermediateDirectories: true)
+        let globs = """
+        50:application/pdf:*.pdf
+        50:application/xml:*.xml
+        50:audio/mpeg:*.mp3
+        50:audio/mpeg:*.mpga
+        60:application/x-compressed-tar:*.tar.gz
+        50:application/gzip:*.gz
+        50:text/cs:*.C:cs
+        50:text/plain:*.txt
+        50:text/plain:*.asc
+        50:text/first:*.shared
+        50:application/second:*.shared
+        50:text/home:*.priority
+        50:text/blocked:__NOGLOBS__
+        """
+        try Data(globs.utf8).write(to: home.appendingPathComponent("mime/globs2"))
+        try Data("50:text/fallback:*.priority\n50:text/blocked:*.blocked\n".utf8).write(to: fallback.appendingPathComponent("mime/globs2"))
+        try Data("application/x-pdf application/pdf\ntext/xml application/xml\n".utf8).write(to: home.appendingPathComponent("mime/aliases"))
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": home.path, "XDG_DATA_DIRS": fallback.path], home: "/none")
+        XCTAssertEqual(database.mimeType(forExtension: "tar.gz"), "application/x-compressed-tar")
+        XCTAssertEqual(database.mimeType(forExtension: ".C"), "text/cs")
+        XCTAssertNil(database.mimeType(forExtension: "shared"))
+        XCTAssertEqual(database.mimeType(forExtension: "priority"), "text/home")
+        XCTAssertNil(database.mimeType(forExtension: "blocked"))
+        XCTAssertNil(database.mimeType(forExtension: ""))
+        XCTAssertNil(database.mimeType(forExtension: "a/b"))
+        XCTAssertEqual(database.filenameExtension(forMIMEType: "audio/mpeg"), "mp3")
+        XCTAssertEqual(database.filenameExtension(forMIMEType: "application/x-pdf"), "pdf")
+        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/xml"), "xml")
+        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/plain"), "txt")
+        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/cs"), "C")
+        XCTAssertNil(database.filenameExtension(forMIMEType: "image/png; charset=binary"))
+        XCTAssertNil(database.filenameExtension(forMIMEType: "application/unknown"))
+    }
+    #endif
+
     private let theme = TestIconTheme()
     private let size = CGSize(width: 24.5, height: 32)
 
