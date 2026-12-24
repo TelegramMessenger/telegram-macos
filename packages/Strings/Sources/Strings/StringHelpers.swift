@@ -39,14 +39,7 @@ public extension String {
     var trimmed:String {
         var string:String = self
         string = string.replacingOccurrences(of: "\u{2028}", with: "\n")
-        while !string.isEmpty, let index = string.rangeOfCharacter(from: NSCharacterSet.whitespacesAndNewlines), index.lowerBound == string.startIndex {
-            string = String(string[index.upperBound..<string.endIndex])
-        }
-        while !string.isEmpty, let index = string.rangeOfCharacter(from: NSCharacterSet.whitespacesAndNewlines, options: .literal, range: string.index(string.endIndex, offsetBy: -1) ..< string.endIndex) {
-            string = String(string[..<index.lowerBound])
-        }
-
-        return string
+        return string.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var fullTrimmed: String {
