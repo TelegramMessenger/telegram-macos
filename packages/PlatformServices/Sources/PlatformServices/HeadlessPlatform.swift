@@ -14,7 +14,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let notifications: PlatformNotifications
     let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
-    let mediaControls: PlatformMediaControls = MemoryMediaControls()
+    let mediaControls: PlatformMediaControls
     let capturePermissions: PlatformCapturePermissions
     let captureDevices: PlatformCaptureDevices
     private let cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)?
@@ -39,7 +39,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
+         mediaControls: PlatformMediaControls = MemoryMediaControls()) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -51,6 +52,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.captureDevices = captureDevices
         self.cameraSession = cameraSession
         self.videoSamples = videoSamples
+        self.mediaControls = mediaControls
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
         self.webViews = webViews

@@ -116,10 +116,10 @@ package = Package(
                 path: "Sources/AudioPlayerCore",
                 exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
                 sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-        .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform],
+        .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformWindows", package: "PlatformServices")],
                     path: "Tests/TelegramMediaTests/AudioPlayerCore",
                     exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
-                    sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+                    sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
     ] + (engine.isEmpty ? [] : [
         .target(name: "InlineResultRules", dependencies: engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")], path: "InlineResultRules"),
         .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
