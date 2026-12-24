@@ -46,25 +46,7 @@ public final class PortalFilePanels: PlatformFilePanels {
     }
 
     public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
-        let request = PlatformOpenPanelRequest(allowsMultipleSelection: limit != 1, allowedContentTypeIdentifiers: ["public.image", "public.movie"])
-        return open(request, host: .sheet(window: window)) { result in
-            guard case let .chosen(urls) = result else { return completion([]) }
-            let app = Platform.current.application
-            var photos: [PlatformPhoto] = []
-            for url in urls {
-                guard let type = app.typeIdentifier(forFileExtension: url.pathExtension),
-                      app.typeIdentifier(type, conformsTo: "public.image") || app.typeIdentifier(type, conformsTo: "public.movie") else { continue }
-                photos.append(PlatformFilePhoto(typeIdentifiers: [type]) { _, receive in
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-                        receive(attributes?[.type] as? FileAttributeType == .typeRegular ? url : nil)
-                    }
-                    return nil
-                })
-                if photos.count == limit { break }
-            }
-            completion(photos)
-        }
+        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
