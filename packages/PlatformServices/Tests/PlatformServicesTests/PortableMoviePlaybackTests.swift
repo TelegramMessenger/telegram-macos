@@ -121,9 +121,9 @@ private final class Run {
     let events = Box<[PlatformMoviePlaybackEvent]>([])
     let playback: PortableMoviePlayback
 
-    init(_ movie: FakeMovie) {
+    init(_ movie: FakeMovie, audio: PlatformAudio? = nil) {
         playback = PortableMoviePlayback(movie, URL(fileURLWithPath: "/film"), screen, DispatchQueue(label: "test.events"),
-                                         sound: PortableSoundClock(audio: speaker.audio)) { [events] event in events.change { $0.append(event) } }
+                                         sound: PortableSoundClock(audio: audio ?? speaker.audio)) { [events] event in events.change { $0.append(event) } }
     }
 }
 
@@ -162,6 +162,20 @@ final class PortableMoviePlaybackTests: XCTestCase {
         XCTAssertEqual(run.screen.shown.value.last, 29)
         XCTAssertEqual(Double(run.speaker.heard.value), 19200, accuracy: 960)
         XCTAssertEqual(run.speaker.gain.value, 0.25)
+    }
+
+    func testPlaysAtItsSpeedWhenThereIsNoSoundOutput() {
+        let movie = FakeMovie()
+        movie.soundSeconds = 0.5
+        let run = Run(movie, audio: UnavailableAudio())
+        until { run.events.value.count == 1 }
+        let start = Date()
+        run.playback.play()
+        until { run.events.value.count == 2 }
+        XCTAssertEqual(run.events.value.last, .ended)
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.49)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.25)
+        XCTAssertEqual(run.screen.shown.value, Array(0 ..< 15))
     }
 
     func testSeeksToThePictureAtThatTimeAndGoesOn() {
