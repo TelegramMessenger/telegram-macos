@@ -41,3 +41,11 @@ int client_vp9_decode(vpx_codec_ctx_t *decoder, const uint8_t *data, uint32_t si
     picture->is_full_range = image->range == VPX_CR_FULL_RANGE;
     return 1;
 }
+
+// The SIMD transforms work with 16-bit values and the C code with 32-bit values, so an overflow in a damaged file would give other pictures.
+// The transforms are linear: the sum of the inputs limits the value in every step, and below this sum none needs more than 16 bits.
+int client_vp9_fits(const int16_t *input, int count) {
+    int sum = 0;
+    for (int index = 0; index < count; index++) sum += abs(input[index]);
+    return sum < 16384;
+}

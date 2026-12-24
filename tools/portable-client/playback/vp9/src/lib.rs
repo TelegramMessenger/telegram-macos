@@ -2,6 +2,7 @@ use std::{
     ffi::{c_int, c_void},
     ptr::{NonNull, null},
     slice,
+    sync::Once,
 };
 
 #[repr(C)]
@@ -15,6 +16,7 @@ struct Shown {
 }
 
 unsafe extern "C" {
+    fn client_vp9_select(level: c_int);
     fn client_vp9_open() -> Option<NonNull<c_void>>;
     fn client_vp9_close(decoder: NonNull<c_void>);
     fn client_vp9_decode(decoder: NonNull<c_void>, data: *const u8, size: u32, picture: *mut Shown) -> c_int;
@@ -32,6 +34,23 @@ pub struct Picture {
     pub is_full_range: bool,
 }
 
+/// How many of the levels in build.rs this processor and its system can run.
+fn processor_level() -> c_int {
+    #[cfg(target_arch = "x86_64")]
+    return x86_level(std::arch::is_x86_feature_detected!("ssse3"), std::arch::is_x86_feature_detected!("avx2"));
+    #[cfg(not(target_arch = "x86_64"))]
+    return cfg!(target_arch = "aarch64") as c_int;
+}
+
+#[cfg(any(target_arch = "x86_64", test))]
+fn x86_level(has_ssse3: bool, has_avx2: bool) -> c_int {
+    match (has_ssse3, has_avx2) {
+        (true, true) => 3,
+        (true, false) => 2,
+        (false, _) => 1,
+    }
+}
+
 pub struct Decoder {
     raw: NonNull<c_void>,
     packet: Vec<u8>,
@@ -41,6 +60,9 @@ unsafe impl Send for Decoder {}
 
 impl Decoder {
     pub fn new() -> Option<Self> {
+        // SAFETY: the function pointers are written once, before the first decoder exists, and only for instructions that this processor has.
+        static SELECT: Once = Once::new();
+        SELECT.call_once(|| unsafe { client_vp9_select(processor_level()) });
         unsafe { client_vp9_open() }.map(|raw| Self { raw, packet: Vec::new() })
     }
 
@@ -84,5 +106,15 @@ impl Decoder {
 impl Drop for Decoder {
     fn drop(&mut self) {
         unsafe { client_vp9_close(self.raw) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::x86_level;
+
+    #[test]
+    fn avx2_needs_ssse3() {
+        assert_eq!([(false, false), (false, true), (true, false), (true, true)].map(|(ssse3, avx2)| x86_level(ssse3, avx2)), [1, 1, 2, 3]);
     }
 }
