@@ -19,6 +19,15 @@ final class EditedAvatarVideoRangeTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(range.keyFrame), 0.065, accuracy: 1e-12)
     }
 
+    func testFractionalDurationTrimMatchesNativeTruncation() throws {
+        let duration = 97.0 * 1001 / 30000
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: duration, leftTrim: 0.0685, rightTrim: 0.9545, keyFrame: 0.1335))
+        XCTAssertEqual(range.startTicks, 221)
+        XCTAssertEqual(range.endTicks, 3089)
+        XCTAssertEqual(range.thumbnailTicks, 432)
+        XCTAssertEqual(try XCTUnwrap(range.keyFrame), 0.211, accuracy: 1e-12)
+    }
+
     func testMillisecondTicksSurviveDoubleRoundTrip() throws {
         let range = try XCTUnwrap(EditedAvatarVideoRange(duration: 4, leftTrim: 1.0015 / 4, rightTrim: 2.0035 / 4, keyFrame: 1.0035 / 4))
         XCTAssertEqual(range.startTicks, 1001)
