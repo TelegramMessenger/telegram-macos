@@ -31,6 +31,18 @@ private struct MediaResampling {
 }
 
 extension PlatformVideoFrame {
+    func shown(by transform: AffineTransform) -> PlatformVideoFrame? {
+        let turn: Turn
+        switch (transform.m11, transform.m12, transform.m21, transform.m22) {
+        case (1, 0, 0, 1): return self
+        case (0, 1, -1, 0): turn = .quarter
+        case (-1, 0, 0, -1): turn = .half
+        case (0, -1, 1, 0): turn = .threeQuarters
+        default: return nil
+        }
+        return PlatformVideoFrame(width: width, height: height, look: Look(matrix: look.matrix, isFullRange: look.isFullRange, turn: turn), planes: planes)
+    }
+
     func placed(by transform: AffineTransform, width target: Int, height rows: Int) -> PlatformVideoFrame? {
         guard Self.bytes(width: target, height: rows) > 0, let back = transform.inverted() else { return nil }
         let isUpright = back.m12 == 0 && back.m21 == 0

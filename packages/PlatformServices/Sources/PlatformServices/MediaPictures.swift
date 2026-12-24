@@ -2,7 +2,7 @@ import Foundation
 
 private final class MediaPictureCursor {
     private static let longestSkip = MediaTicks(edit: 2)
-    private let track: MediaTimeline
+    let track: MediaTimeline
     private let decoder: PlatformMediaDecoding
     private var reader: (url: URL, value: PlatformMediaPictureReader)?
     private var current: PlatformMediaPicture?
@@ -68,12 +68,15 @@ final class MediaPictures {
         return pictures.renderer(managesColor: true)
     }()
 
-    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures) {
+    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, after earlier: MediaPictures? = nil) {
         let size = composition.renderSize
         guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
               PlatformVideoFrame.bytes(width: width, height: height) > 0, let first = composition.pictures.first else { return nil }
         (self.composition, pictures, self.size) = (composition, output, (width, height))
-        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder)) })
+        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { track in
+            let open = earlier?.cursors[track.id].flatMap { $0.track.segments.elementsEqual(track.segments) { $0.hasSamePictures(as: $1) } ? $0 : nil }
+            return (track.id, open ?? MediaPictureCursor(track, decoder))
+        })
         switch composition.rule {
         case let .filter(_, step?, _, _): self.step = step
         case let .compositor(_, step, _), let .placed(_, step, _): self.step = step
@@ -87,13 +90,30 @@ final class MediaPictures {
     func time(after time: MediaTicks?) throws -> MediaTicks? {
         guard let time else { return .zero }
         switch composition.rule {
-        case .compositor, .placed: return tick(after: time, before: composition.length)
+        case .compositor: return tick(after: time, before: composition.length)
+        case .placed: return tick(after: time, before: composition.pictures.first?.end ?? .zero)
         case .plain, .filter: break
         }
         guard let track = composition.pictures.first else { return nil }
         let next = try cursors[track.id]?.change(after: time)
         if let next { return next < track.end ? next : nil }
         return tick(after: time, before: track.end)
+    }
+
+    func time(near time: MediaTicks) -> MediaTicks? {
+        guard let track = composition.pictures.first else { return nil }
+        let isTimed: Bool, span: MediaSpan
+        switch composition.rule {
+        case .compositor: (isTimed, span) = (true, MediaSpan(.zero, composition.length))
+        case .placed: (isTimed, span) = (true, track.span)
+        case .plain, .filter: (isTimed, span) = (false, track.span)
+        }
+        guard span.duration > .zero else { return nil }
+        let nearest = max(span.start, min(time, span.end - MediaTicks(value: 1))), length = MediaTicks(index: 1, of: step)
+        guard isTimed, length > .zero else { return nearest }
+        var index = nearest.value / length.value + 1
+        while index > 0, MediaTicks(index: index, of: step) > nearest { index -= 1 }
+        return max(span.start, MediaTicks(index: index, of: step))
     }
 
     private func tick(after time: MediaTicks, before end: MediaTicks) -> MediaTicks? {
@@ -124,6 +144,13 @@ final class MediaPictures {
            let turned = frame.turned(by: track.transform), (turned.width, turned.height) == size { return turned }
         guard let image = try image(at: time), let frame = PlatformVideoFrame(image, look: Self.look) else { throw MediaDecodingFailure() }
         return frame
+    }
+
+    func shown(at time: MediaTicks) throws -> PlatformVideoFrame {
+        guard case .plain = composition.rule, let track = composition.pictures.first, let index = track.index(at: time), let frame = try cursors[track.id]?.frame(at: time),
+              [track.size, track.segments[index].size].allSatisfy({ $0.width == CGFloat(frame.width) && $0.height == CGFloat(frame.height) }),
+              let shown = frame.shown(by: track.transform) ?? frame.turned(by: track.transform) else { return try self.frame(at: time) }
+        return shown
     }
 
     private static func fitted(_ frame: PlatformVideoFrame, _ track: MediaTimeline, _ transform: AffineTransform) -> AffineTransform {

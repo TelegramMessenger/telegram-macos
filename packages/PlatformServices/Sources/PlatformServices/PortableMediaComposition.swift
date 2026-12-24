@@ -51,8 +51,10 @@ final class PortableMediaComposition: PlatformVideoComposition {
 
     func volume(of track: Int32) -> Float { volumes[track] ?? (muted ? 0 : 1) }
 
-    func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition {
-        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule, muted: muted, volumes: trackVolumes, length: length)
+    func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition { with(muted: muted, trackVolumes) }
+
+    func with(muted: Bool, _ volumes: [Int32: Float]) -> PortableMediaComposition {
+        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule, muted: muted, volumes: volumes, length: length)
     }
 
     func with(_ rule: MediaPictureRule) -> PortableMediaComposition {

@@ -17,7 +17,10 @@ public protocol PlatformMoviePlayback: AnyObject {
 
 public typealias PlatformMoviePlaybackOpener = (URL, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> PlatformMoviePlayback?
 
+public typealias PlatformDecodedPlaybackOpener = (PlatformMediaDecoding, URL, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> PlatformMoviePlayback?
+
 public final class PortableMediaPlayer: PlatformMediaPlayer {
+    typealias Opener = (PlatformMediaSource, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> (movie: PlatformMoviePlayback, film: MediaFilm?)?
     typealias Schedule = (Double, @escaping () -> Void) -> PlatformObservation
 
     private final class Screen: PlatformVideoSurface {
@@ -48,6 +51,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private final class Item {
         let screen: Screen
         var movie: PlatformMoviePlayback?
+        var film: MediaFilm?
         var duration: Double?
         var hasFailed = false
         var forwardEnd: Double?
@@ -72,7 +76,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     private static let slack = 0.002
     private let surface: PlatformVideoSurface
-    private let open: PlatformMoviePlaybackOpener
+    private let open: Opener
     private let queue: DispatchQueue
     private let schedule: Schedule
     private var item: Item?
@@ -86,17 +90,37 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     public var volume: Float = 1 { didSet { sendVolume() } }
 
     public convenience init(surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
-        self.init(surface: surface, queue: .main, open: open) { delay, work in
-            let timer = DispatchSource.makeTimerSource(queue: .main)
-            timer.setEventHandler(handler: work)
-            timer.schedule(deadline: .now() + delay, leeway: .milliseconds(1))
-            timer.resume()
-            return PlatformBlockObservation { timer.cancel() }
-        }
+        self.init(surface: surface, queue: .main, open: open, schedule: Self.schedule)
     }
 
-    init(surface: PlatformVideoSurface, queue: DispatchQueue, open: @escaping PlatformMoviePlaybackOpener, schedule: @escaping Schedule) {
-        (self.surface, self.queue, self.open, self.schedule) = (surface, queue, open, schedule)
+    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener) {
+        self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: Self.schedule)
+    }
+
+    convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, open: @escaping PlatformMoviePlaybackOpener, schedule: @escaping Schedule) {
+        self.init(surface: surface, queue: queue, source: { source, screen, queue, send in
+            guard case let .url(url) = source else { return nil }
+            return open(url, screen, queue, send).map { ($0, nil) }
+        }, schedule: schedule)
+    }
+
+    convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener, schedule: @escaping Schedule) {
+        self.init(surface: surface, queue: queue, source: { source, screen, queue, send in
+            guard let film = MediaFilm(source, decoder, pictures) else { return nil }
+            return open(film, film.url, screen, queue, send).map { ($0, film) }
+        }, schedule: schedule)
+    }
+
+    private init(surface: PlatformVideoSurface, queue: DispatchQueue, source: @escaping Opener, schedule: @escaping Schedule) {
+        (self.surface, self.queue, open, self.schedule) = (surface, queue, source, schedule)
+    }
+
+    private static func schedule(_ delay: Double, _ work: @escaping () -> Void) -> PlatformObservation {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.setEventHandler(handler: work)
+        timer.schedule(deadline: .now() + delay, leeway: .milliseconds(1))
+        timer.resume()
+        return PlatformBlockObservation { timer.cancel() }
     }
 
     deinit {
@@ -118,19 +142,19 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     public func load(_ source: PlatformMediaSource) {
         unload()
-        guard case let .url(url) = source else { return clear() }
         let item = Item(Screen(surface))
         self.item = item
-        item.movie = open(url, item.screen, queue) { [weak self, weak item] event in
+        let opened = open(source, item.screen, queue) { [weak self, weak item] event in
             guard let self, let item, self.item === item else { return }
             self.receive(event, item)
         }
-        guard item.movie != nil else { return clear() }
+        guard let opened else { return clear() }
+        (item.movie, item.film) = opened
         sendVolume()
     }
 
     public func setAspectFill(_ fill: Bool) { videoGravity = fill ? .resizeAspectFill : .resizeAspect }
-    public func setVideoComposition(_ composition: PlatformVideoComposition?) {}
+    public func setVideoComposition(_ composition: PlatformVideoComposition?) { item?.film?.show((composition as? PortableMediaComposition)?.rule ?? .plain) }
 
     public func clear() {
         pause()
@@ -173,9 +197,15 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         startSeek(item)
     }
 
-    public func updateAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) { updateVolume(muted ? 0 : trackVolumes.values.max() ?? 1) }
+    public func updateAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) {
+        guard let film = item?.film, !trackVolumes.isEmpty else { return updateVolume(muted ? 0 : trackVolumes.values.max() ?? 1) }
+        film.setVolumes(muted: muted, trackVolumes)
+        item?.mix = film.isSilent ? 0 : 1
+        sendVolume()
+    }
 
     public func updateVolume(_ volume: Float) {
+        item?.film?.setVolumes(muted: false, [:])
         item?.mix = volume
         sendVolume()
     }

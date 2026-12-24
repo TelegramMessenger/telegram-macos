@@ -63,7 +63,7 @@ private final class MediaSoundWindow {
     }
 
     func load(_ range: Range<Int>) throws {
-        if !isOpen || range.lowerBound < first {
+        if !isOpen || range.lowerBound < first || range.lowerBound > first + samples.count / channels + rate {
             let start = Double(max(0, range.lowerBound)) / Double(rate)
             guard let time = PlatformVideoTime(seconds: start, timescale: MediaTicks.scale), reader.seek(to: time) else { throw MediaDecodingFailure() }
             (first, samples, later, isOpen, hasEnded) = (range.lowerBound, [], nil, true, false)
@@ -103,7 +103,7 @@ final class MediaSoundMix {
     let rate: Int
     let channels: Int
     let count: Int
-    private let composition: PortableMediaComposition
+    var composition: PortableMediaComposition
     private let decoder: PlatformMediaDecoding
     private var windows: [Int32: (index: Int, value: MediaSoundWindow)] = [:]
     private var filters: [Int: MediaSoundFilter] = [:]
@@ -121,6 +121,15 @@ final class MediaSoundMix {
     }
 
     static func sample(_ time: MediaTicks, _ rate: Int) -> Int { Int((time.seconds * Double(rate) + 0.000_01).rounded()) }
+
+    convenience init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding) {
+        let channels = composition.sounds.flatMap(\.segments).compactMap { segment -> Int? in
+            if case let .sound(_, _, channels) = segment.kind { return channels } else { return nil }
+        }
+        self.init(composition, decoder, channels: channels.max() ?? 0)
+    }
+
+    func move(to time: MediaTicks) { position = Self.sample(time, rate) }
 
     func read(_ maximum: Int = MediaSoundMix.block) throws -> [Float]? {
         let end = min(count, position + maximum)

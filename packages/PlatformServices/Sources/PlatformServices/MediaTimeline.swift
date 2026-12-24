@@ -35,7 +35,7 @@ struct MediaTicks: Comparable {
     static func - (a: Self, b: Self) -> Self { Self(value: a.value - b.value) }
 }
 
-struct MediaSpan {
+struct MediaSpan: Equatable {
     var start: MediaTicks
     var end: MediaTicks
     var duration: MediaTicks { end - start }
@@ -82,6 +82,8 @@ struct MediaSegment {
         result.span = span.moved(by: offset)
         return result
     }
+
+    func hasSamePictures(as other: Self) -> Bool { (url, source, span) == (other.url, other.source, other.span) }
 
     func position(at time: MediaTicks) -> MediaTicks { source + (time - span.start) }
 }
