@@ -118,9 +118,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 80 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 189 | Regular | 6 | 2 | – |
 | 81 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 188 | Regular | 5 | 2 | – |
-| 82 | [@toolittlecakes](https://github.com/toolittlecakes) | 179 | Regular | 8 | 0 | – |
-| 83 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 84 | [@artembyblik337](https://github.com/artembyblik337) | 173 | Regular | 11 | 0 | – |
+| 82 | [@artembyblik337](https://github.com/artembyblik337) | 183 | Regular | 12 | 0 | – |
+| 83 | [@toolittlecakes](https://github.com/toolittlecakes) | 179 | Regular | 8 | 0 | – |
+| 84 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 85 | [@lickovan2](https://github.com/lickovan2) | 169 | Regular | 7 | 3 | – |
 | 86 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 87 | [@vitalikgpt](https://github.com/vitalikgpt) | 165 | Regular | 8 | 1 | – |
