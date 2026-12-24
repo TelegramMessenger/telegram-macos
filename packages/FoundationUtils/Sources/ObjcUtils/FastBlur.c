@@ -9,58 +9,104 @@ static inline __attribute__((always_inline)) uint32_t load(const uint8_t *p) {
     return pixel;
 }
 
+static inline __attribute__((always_inline)) void blur_row(
+    const uint8_t *row,
+    uint64_t *line,
+    uint64_t *out,
+    const int w,
+    const int radius,
+    const int r1,
+    const int shift,
+    const uint64_t init_weight,
+    const uint64_t neg_radius
+) {
+    for (int x = 0; x < w; x++) {
+        uint32_t pixel = load(row + (size_t)x * 4);
+        line[x] = (pixel & 0xFF) | ((uint64_t)(pixel & 0xFF00) << 8) | ((uint64_t)(pixel & 0xFF0000) << 16);
+    }
+    uint64_t first = line[0], last = line[w - 1];
+    for (int i = 1; i <= r1; i++) {
+        line[-i] = first;
+        line[w - 1 + i] = last;
+    }
+    uint64_t step = neg_radius * first, sum = first * init_weight;
+    for (int i = 1; i <= radius; i++) {
+        sum += line[i] * (uint64_t)(r1 - i);
+        step += line[i];
+    }
+    for (int x = 0; x < w; x++) {
+        out[x] = (sum >> shift) & 0x00FF00FF00FF00FFULL;
+        step += line[x - r1] - 2 * line[x] + line[x + r1];
+        sum += step;
+    }
+}
+
 static inline __attribute__((always_inline)) void tent_blur(const int w, const int h, const int stride, uint8_t *pix, const int radius, const int shift) {
     const int r1 = radius + 1;
-    if (radius * 2 + 1 >= w || radius * 2 + 1 >= h) {
+    if (!pix || w <= 0 || h <= 0 || stride / 4 < w || radius * 2 + 1 >= w || radius * 2 + 1 >= h) {
         return;
     }
-    uint64_t *rgb = malloc(((size_t)w * h + w + r1 * 2) * sizeof(uint64_t));
-    if (!rgb) {
+    if ((size_t)h > SIZE_MAX / (size_t)stride) {
         return;
     }
-    uint64_t *line = rgb + (size_t)w * h + r1;
-
-    for (int y = 0; y < h; y++) {
-        const uint8_t *row = pix + (size_t)y * stride;
-        uint64_t *out = rgb + (size_t)y * w;
-        for (int x = 0; x < w; x++) {
-            uint32_t pixel = load(row + x * 4);
-            line[x] = (pixel & 0xFF) | (pixel & 0xFF00) << 8 | (uint64_t)(pixel & 0xFF0000) << 16;
-        }
-        for (int i = 1; i <= r1; i++) {
-            line[-i] = line[0];
-            line[w - 1 + i] = line[w - 1];
-        }
-        uint64_t step = -(uint64_t)radius * line[0], sum = line[0] * ((r1 * (r1 + 1)) >> 1);
-        for (int i = 1; i <= radius; i++) {
-            sum += line[i] * (r1 - i);
-            step += line[i];
-        }
-        for (int x = 0; x < w; x++) {
-            out[x] = (sum >> shift) & 0x00FF00FF00FF00FF;
-            step += line[x - r1] - 2 * line[x] + line[x + r1];
-            sum += step;
-        }
+    const size_t ring_rows = (size_t)(2 * r1 + 1);
+    const size_t total_slots = ring_rows + 3;
+    const size_t extra = (size_t)r1 * 2;
+    if ((size_t)w > (SIZE_MAX / sizeof(uint64_t) - extra) / total_slots) {
+        return;
     }
+    uint64_t *buf = malloc((total_slots * (size_t)w + extra) * sizeof(uint64_t));
+    if (!buf) {
+        return;
+    }
+    uint64_t *ring = buf;
+    uint64_t *steps = ring + ring_rows * (size_t)w;
+    uint64_t *sums = steps + (size_t)w;
+    uint64_t *line = sums + (size_t)w + r1;
+    const uint64_t init_weight = (uint64_t)((r1 * (r1 + 1)) >> 1);
+    const uint64_t neg_radius = -(uint64_t)radius;
 
+    blur_row(pix, line, ring, w, radius, r1, shift, init_weight, neg_radius);
     for (int x = 0; x < w; x++) {
-        const uint64_t *column = rgb + x;
-        uint64_t step = -(uint64_t)radius * column[0], sum = column[0] * ((r1 * (r1 + 1)) >> 1);
-        for (int i = 1; i <= radius; i++) {
-            sum += column[(size_t)i * w] * (r1 - i);
-            step += column[(size_t)i * w];
-        }
-        uint8_t *out = pix + x * 4;
-        for (int y = 0; y < h; y++, out += stride) {
-            uint64_t color = sum >> shift;
-            out[0] = (uint8_t)color;
-            out[1] = (uint8_t)(color >> 16);
-            out[2] = (uint8_t)(color >> 32);
-            step += column[(size_t)(y < r1 ? 0 : y - r1) * w] - 2 * column[(size_t)y * w] + column[(size_t)(y < h - r1 ? y + r1 : h - 1) * w];
-            sum += step;
+        uint64_t v = ring[x];
+        steps[x] = neg_radius * v;
+        sums[x] = v * init_weight;
+    }
+    for (int i = 1; i <= radius; i++) {
+        uint64_t *slot = ring + (size_t)i * (size_t)w;
+        blur_row(pix + (size_t)i * (size_t)stride, line, slot, w, radius, r1, shift, init_weight, neg_radius);
+        uint64_t weight = (uint64_t)(r1 - i);
+        for (int x = 0; x < w; x++) {
+            uint64_t v = slot[x];
+            sums[x] += v * weight;
+            steps[x] += v;
         }
     }
-    free(rgb);
+    int computed = radius;
+    for (int y = 0; y < h; y++) {
+        int next_y = y + r1 < h ? y + r1 : h - 1;
+        while (computed < next_y) {
+            computed++;
+            uint64_t *slot = ring + ((size_t)computed % ring_rows) * (size_t)w;
+            blur_row(pix + (size_t)computed * (size_t)stride, line, slot, w, radius, r1, shift, init_weight, neg_radius);
+        }
+        int prev_y = y < r1 ? 0 : y - r1;
+        const uint64_t *row_prev = ring + ((size_t)prev_y % ring_rows) * (size_t)w;
+        const uint64_t *row_cur = ring + ((size_t)y % ring_rows) * (size_t)w;
+        const uint64_t *row_next = ring + ((size_t)next_y % ring_rows) * (size_t)w;
+        uint8_t *out = pix + (size_t)y * (size_t)stride;
+        for (int x = 0; x < w; x++) {
+            uint64_t color = sums[x] >> shift;
+            uint8_t *p = out + (size_t)x * 4;
+            p[0] = (uint8_t)color;
+            p[1] = (uint8_t)(color >> 16);
+            p[2] = (uint8_t)(color >> 32);
+            uint64_t st = steps[x] + row_prev[x] - 2 * row_cur[x] + row_next[x];
+            steps[x] = st;
+            sums[x] += st;
+        }
+    }
+    free(buf);
 }
 
 void telegramFastBlur(int imageWidth, int imageHeight, int imageStride, void *pixels) {
