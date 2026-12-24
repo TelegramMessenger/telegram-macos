@@ -79,7 +79,7 @@ SUITES = [
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
-    {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
+    {"package": "ChatExportUI", "suite": "ChatExportTests", "submodules": []},
     {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},

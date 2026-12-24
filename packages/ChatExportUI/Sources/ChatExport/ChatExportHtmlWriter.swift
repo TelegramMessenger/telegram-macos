@@ -786,11 +786,7 @@ final class ChatExportHtmlWriter {
     }
 
     private static func richEscape(_ string: String) -> String {
-        var result = string
-        result = result.replacingOccurrences(of: "&", with: "&amp;")
-        result = result.replacingOccurrences(of: "<", with: "&lt;")
-        result = result.replacingOccurrences(of: ">", with: "&gt;")
-        return result
+        return ExportHTMLAssets.escape(string, ["&": "&amp;", "<": "&lt;", ">": "&gt;"])
     }
 
     static func renderEntities(text: String, entities: [MessageTextEntity]) -> String {
@@ -926,32 +922,21 @@ final class ChatExportHtmlWriter {
     }
 
     static func escapeAttribute(_ string: String) -> String {
-        return escapePlain(string, convertNewlines: false).replacingOccurrences(of: "'", with: "&#39;")
+        return ExportHTMLAssets.escape(escapePlain(string, convertNewlines: false), ["'": "&#39;"])
     }
 
     static func escapeJavaScriptString(_ string: String) -> String {
-        var result = string
-        result = result.replacingOccurrences(of: "\\", with: "\\\\")
-        result = result.replacingOccurrences(of: "'", with: "\\'")
-        result = result.replacingOccurrences(of: "\"", with: "\\\"")
-        result = result.replacingOccurrences(of: "\n", with: "\\n")
-        result = result.replacingOccurrences(of: "\r", with: "\\r")
-        result = result.replacingOccurrences(of: "<", with: "\\x3C")
-        result = result.replacingOccurrences(of: ">", with: "\\x3E")
-        result = result.replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-        result = result.replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-        return result
+        return ExportHTMLAssets.escape(string, ["\\": "\\\\", "'": "\\'", "\"": "\\\"", "\n": "\\n", "\r": "\\r", "<": "\\x3C", ">": "\\x3E", "\u{2028}": "\\u2028", "\u{2029}": "\\u2029"])
     }
 
     private static let safeHrefSchemes: Set<String> = ["http", "https", "tg", "ton", "tonsite", "mailto", "tel"]
 
     static func safeHref(_ url: String) -> String? {
-        let normalized = String(String.UnicodeScalarView(url.unicodeScalars.filter { $0.value > 0x20 && $0.value != 0x7F })).lowercased()
-        guard let delimiter = normalized.firstIndex(where: { $0 == ":" || $0 == "/" || $0 == "?" || $0 == "#" }), normalized[delimiter] == ":" else {
+        let scalars: String.UnicodeScalarView = url.unicodeScalars.filter { $0.value > 0x20 && $0.value != 0x7F }
+        guard let delimiter = scalars.firstIndex(where: { $0 == ":" || $0 == "/" || $0 == "?" || $0 == "#" }), scalars[delimiter] == ":" else {
             return url
         }
-        let scheme = String(normalized[normalized.startIndex ..< delimiter])
-        return safeHrefSchemes.contains(scheme) ? url : nil
+        return safeHrefSchemes.contains(String(scalars[..<delimiter]).lowercased()) ? url : nil
     }
 
     // MARK: - IO

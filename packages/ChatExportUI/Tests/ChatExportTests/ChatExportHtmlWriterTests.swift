@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportHtmlWriterTests: XCTestCase {
     func testExportPreservesPaginationGroupingAndEscaping() throws {
@@ -267,6 +267,9 @@ final class ChatExportHtmlWriterTests: XCTestCase {
 
         XCTAssertEqual(ChatExportHtmlWriter.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
         XCTAssertEqual(ChatExportHtmlWriter.escapeAttribute("a&\"'<"), "a&amp;&quot;&#39;&lt;")
+        XCTAssertEqual(Array(ChatExportHtmlWriter.escapeAttribute("\"\u{301}'\u{338}<\u{338}").unicodeScalars), Array("&quot;\u{301}&#39;\u{338}&lt;\u{338}".unicodeScalars))
+        XCTAssertEqual(ChatExportHtmlWriter.escapeJavaScriptString("'\u{301}\r\n"), "\\'\u{301}\\r\\n")
+        XCTAssertNil(ChatExportHtmlWriter.safeHref("javascript:\u{E33}=1"))
         XCTAssertEqual(ChatExportHtmlWriter.escapeJavaScriptString("a'\"\\\n\r<>\u{2028}\u{2029}"), "a\\'\\\"\\\\\\n\\r\\x3C\\x3E\\u2028\\u2029")
         XCTAssertEqual(ChatExportHtmlWriter.safeHref("https://t.me/a"), "https://t.me/a")
         XCTAssertNil(ChatExportHtmlWriter.safeHref("javascript:alert(1)"))

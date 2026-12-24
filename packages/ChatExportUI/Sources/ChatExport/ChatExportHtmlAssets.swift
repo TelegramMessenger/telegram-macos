@@ -1,14 +1,14 @@
 import Foundation
 
-struct ExportThemeColors {
-    let background: String
+package struct ExportThemeColors {
+    package let background: String
     public let text: String
-    let secondaryText: String
-    let accent: String
+    package let secondaryText: String
+    package let accent: String
     public let link: String
-    let surface: String
-    let border: String
-    init(background: String, text: String, secondaryText: String, accent: String, link: String, surface: String, border: String) {
+    package let surface: String
+    package let border: String
+    package init(background: String, text: String, secondaryText: String, accent: String, link: String, surface: String, border: String) {
         self.background = background
         self.text = text
         self.secondaryText = secondaryText
@@ -20,17 +20,23 @@ struct ExportThemeColors {
 }
 
 enum ExportHTMLAssets {
-    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        var result = string
-        result = result.replacingOccurrences(of: "&", with: "&amp;")
-        result = result.replacingOccurrences(of: "<", with: "&lt;")
-        result = result.replacingOccurrences(of: ">", with: "&gt;")
-        result = result.replacingOccurrences(of: "\"", with: "&quot;")
-        if convertNewlines {
-            result = result.replacingOccurrences(of: "\r\n", with: "\n")
-            result = result.replacingOccurrences(of: "\n", with: "<br>")
+    // Goes over Unicode scalars: a mark after a quote joins it into one character, and a search for the quote doesn't find that.
+    static func escape(_ string: String, _ replacements: [Unicode.Scalar: String]) -> String {
+        var result = String.UnicodeScalarView()
+        for scalar in string.unicodeScalars {
+            if let replacement = replacements[scalar] {
+                result.append(contentsOf: replacement.unicodeScalars)
+            } else {
+                result.append(scalar)
+            }
         }
-        return result
+        return String(result)
+    }
+
+    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
+        let result = escape(string, ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"])
+        guard convertNewlines else { return result }
+        return result.replacingOccurrences(of: "\r\n", with: "\n", options: .literal).replacingOccurrences(of: "\n", with: "<br>", options: .literal)
     }
 
     static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {

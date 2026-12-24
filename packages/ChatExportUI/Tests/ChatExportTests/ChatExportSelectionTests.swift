@@ -1,6 +1,6 @@
 import XCTest
 import Postbox
-@testable import ChatExportUI
+@testable import ChatExport
 
 private struct FakeMessage {
     let index: MessageIndex

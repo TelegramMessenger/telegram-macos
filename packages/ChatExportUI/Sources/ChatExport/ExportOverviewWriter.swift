@@ -1,23 +1,23 @@
 import Foundation
 
-struct ExportInfoRow {
+package struct ExportInfoRow {
     public let label: String
-    let value: String
-    init(label: String, value: String) {
+    package let value: String
+    package init(label: String, value: String) {
         self.label = label
         self.value = value
     }
 }
 
-struct ExportListEntry {
-    let colorIndex: Int
-    let initials: String
+package struct ExportListEntry {
+    package let colorIndex: Int
+    package let initials: String
     public let title: String
-    let subtitle: String?
+    package let subtitle: String?
     public let info: [String]
-    let href: String?
-    let photoSrc: String?
-    init(colorIndex: Int, initials: String, title: String, subtitle: String?, info: [String] = [], href: String? = nil, photoSrc: String? = nil) {
+    package let href: String?
+    package let photoSrc: String?
+    package init(colorIndex: Int, initials: String, title: String, subtitle: String?, info: [String] = [], href: String? = nil, photoSrc: String? = nil) {
         self.colorIndex = colorIndex
         self.initials = initials
         self.title = title
@@ -28,25 +28,25 @@ struct ExportListEntry {
     }
 }
 
-struct ExportMenuItem {
+package struct ExportMenuItem {
     public let title: String
-    let counter: String?
-    let href: String
-    init(title: String, counter: String?, href: String) {
+    package let counter: String?
+    package let href: String
+    package init(title: String, counter: String?, href: String) {
         self.title = title
         self.counter = counter
         self.href = href
     }
 }
 
-struct ExportStoryGridItem {
-    let mediaSrc: String?
-    let thumbSrc: String?
-    let isVideo: Bool
-    let caption: String
-    let dateBadge: String
-    let colorIndex: Int
-    init(mediaSrc: String?, thumbSrc: String?, isVideo: Bool, caption: String, dateBadge: String, colorIndex: Int) {
+package struct ExportStoryGridItem {
+    package let mediaSrc: String?
+    package let thumbSrc: String?
+    package let isVideo: Bool
+    package let caption: String
+    package let dateBadge: String
+    package let colorIndex: Int
+    package init(mediaSrc: String?, thumbSrc: String?, isVideo: Bool, caption: String, dateBadge: String, colorIndex: Int) {
         self.mediaSrc = mediaSrc
         self.thumbSrc = thumbSrc
         self.isVideo = isVideo
@@ -56,14 +56,14 @@ struct ExportStoryGridItem {
     }
 }
 
-struct ExportChatPaneItem {
-    let colorIndex: Int
-    let initials: String
+package struct ExportChatPaneItem {
+    package let colorIndex: Int
+    package let initials: String
     public let title: String
-    let subtitle: String?
-    let messagesHref: String
-    let photoSrc: String?
-    init(colorIndex: Int, initials: String, title: String, subtitle: String?, messagesHref: String, photoSrc: String?) {
+    package let subtitle: String?
+    package let messagesHref: String
+    package let photoSrc: String?
+    package init(colorIndex: Int, initials: String, title: String, subtitle: String?, messagesHref: String, photoSrc: String?) {
         self.colorIndex = colorIndex
         self.initials = initials
         self.title = title
@@ -73,24 +73,24 @@ struct ExportChatPaneItem {
     }
 }
 
-final class ExportOverviewWriter {
-    let baseURL: URL
+package final class ExportOverviewWriter {
+    package let baseURL: URL
     private let themeColors: ExportThemeColors?
-    private(set) var writeError: Error?
+    package private(set) var writeError: Error?
 
-    init(baseURL: URL, themeColors: ExportThemeColors? = nil) {
+    package init(baseURL: URL, themeColors: ExportThemeColors? = nil) {
         self.baseURL = baseURL
         self.themeColors = themeColors
     }
 
-    func writeAssets() throws {
+    package func writeAssets() throws {
         try ExportHTMLAssets.write(to: baseURL, colors: themeColors)
     }
 
     // MARK: - Pages
 
     @discardableResult
-    func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
+    package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
         var headerOverride: String?
         if let accountName = accountName, !accountName.isEmpty {
             let avatar = ExportHTMLAssets.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
@@ -102,7 +102,7 @@ final class ExportOverviewWriter {
     }
 
     @discardableResult
-    func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) -> String {
+    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) -> String {
         let avatar = photoSrcs.first.map {
             "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"userpic\" style=\"width: 96px; height: 96px\" src=\"\(esc($0))\"/>\n</a>\n"
         } ?? ExportHTMLAssets.userpicHtml(colorIndex: colorIndex, initials: initials, photoSrc: nil, size: 96)
@@ -122,19 +122,19 @@ final class ExportOverviewWriter {
     }
 
     @discardableResult
-    func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) -> String {
+    package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) -> String {
         write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + entryListHtml(entries))
         return fileName
     }
 
     @discardableResult
-    func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) -> String {
+    package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) -> String {
         write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + "<div class=\"stories_grid\">\n" + items.map(storyCell).joined() + "</div>\n")
         return fileName
     }
 
     @discardableResult
-    func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) -> String {
+    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) -> String {
         write(fileName: fileName, template: .chatsPane, fields: [
             "title": esc(title),
             "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in

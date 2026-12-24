@@ -4,7 +4,7 @@ enum ExportViewerPage {
     static let configurationPlaceholder = "__TGX_CONFIGURATION__"
 
     static func html(configuration: String) -> String {
-        let safe = configuration.replacingOccurrences(of: "<", with: "\\u003c")
+        let safe = configuration.replacingOccurrences(of: "<", with: "\\u003c", options: .literal)
         return template.replacingOccurrences(of: configurationPlaceholder, with: safe)
     }
 

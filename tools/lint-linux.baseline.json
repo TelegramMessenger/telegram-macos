@@ -40,7 +40,7 @@
     "BroadcastPlayback": ["BroadcastPlayback"],
     "ChatCore": ["AlbumGeometry", "HistoryPointer"],
     "ChatDrawnRows": ["LinkProgressHit"],
-    "ChatExportUI": ["ExportArchive"],
+    "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureRegions", "HeaderStackFacts", "PinnedPreviewReuse"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],

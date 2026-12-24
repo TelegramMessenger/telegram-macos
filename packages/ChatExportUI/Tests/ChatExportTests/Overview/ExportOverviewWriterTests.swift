@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ExportOverviewWriterTests: XCTestCase {
     func testOverviewPagesLoadThemedAssetsAndRespectEscaping() throws {
