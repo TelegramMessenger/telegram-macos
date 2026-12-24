@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 import LoomAppKit
 import LoomCore
-import LoomGeometry
 import TelegramMedia
 import TelegramMediaImages
 import SwiftSignalKit
@@ -177,15 +176,13 @@ final class EditedAvatarVideo {
     init?(path: String) {
         guard let session = Platform.current.makeVideoEditSession(url: URL(fileURLWithPath: path)),
               canStartAvatarVideo(duration: session.duration) else { return nil }
-        let t = session.transform
-        guard let geometry = EditedAvatarVideoGeometry(naturalSize: LoomSize(session.naturalSize),
-            transform: LoomTransform(a: t.m11, b: t.m12, c: t.m21, d: t.m22, tx: t.tX, ty: t.tY)),
+        guard let geometry = EditedAvatarVideoGeometry(naturalSize: session.naturalSize, transform: session.transform),
               let composition = Self.composition(session, geometry),
               session.configurePlayback(composition: composition) else { return nil }
         self.session = session
         self.geometry = geometry
         self.duration = session.duration
-        self.renderSize = geometry.size.cgSize
+        self.renderSize = geometry.size
     }
 
     func playerLayer() -> LoomSizedLayer? {
@@ -221,12 +218,11 @@ final class EditedAvatarVideo {
     }
 
     private static func composition(_ session: PlatformVideoEditSession, _ geometry: EditedAvatarVideoGeometry) -> AnyObject? {
-        let t = geometry.transform
-        return session.composition(size: geometry.size.cgSize, transform: AffineTransform(m11: t.a, m12: t.b, m21: t.c, m22: t.d, tX: t.tx, tY: t.ty))
+        session.composition(size: geometry.size, transform: geometry.transform)
     }
 
     private func composition(_ crop: VideoAvatarCrop) -> AnyObject? {
-        geometry.cropped(selection: LoomRect(crop.rect), viewSize: LoomSize(crop.size)).flatMap { Self.composition(session, $0) }
+        geometry.cropped(selection: crop.rect, viewSize: crop.size).flatMap { Self.composition(session, $0) }
     }
 
     private func range(_ trim: VideoAvatarTrim, keyFrame: Double?) -> EditedAvatarVideoRange? {
