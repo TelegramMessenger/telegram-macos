@@ -139,7 +139,10 @@ private func parseQueryChatAction(
     }
 
     var action: ParsedChatLinkAction? = nil
-    loop: for (key, value) in vars {
+    // A link can have several of these. The draft comes last, so that it doesn't keep a bot or an app from starting.
+    let keys = ["album", "collection", "startapp", "start", "startgroup", "startchannel", "voicechat", "videochat", "livestream", "attach", "appname", "text"]
+    loop: for key in keys {
+        guard let value = vars[key] else { continue }
         switch key {
         case "startapp" where isResolve:
             action = .makeWebview(appname: "", command: value)
@@ -160,7 +163,7 @@ private func parseQueryChatAction(
         case "appname" where isResolve:
             action = .makeWebview(appname: value, command: vars["startapp"])
             break loop
-        case "text":
+        case "text" where action == nil:
             if !value.isEmpty {
                 action = .inputText(text: escape(with: value, addPercent: false), behavior: .automatic)
             }

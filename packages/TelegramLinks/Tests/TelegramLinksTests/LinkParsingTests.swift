@@ -325,6 +325,17 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testStartingABotTakesPrecedenceOverADraftInAnyOrder() {
+        let start = ParsedChatLinkAction.start(parameter: "abc", behavior: .none)
+        // The order of a dictionary changes with every launch and with its other keys.
+        for index in 0 ..< 32 {
+            for query in ["start=abc&text=hi", "text=hi&start=abc"] {
+                assertPeer("tg://resolve?domain=alice&\(query)&x\(index)=1", username: "alice", action: start)
+                assertPeer("https://t.me/alice?\(query)&x\(index)=1", username: "alice", action: start)
+            }
+        }
+    }
+
     func testSchemeMessageLinksKeepThePollOption() {
         for query in ["option=AQ", "option=AQ&t=90"] {
             assertPeer("tg://resolve?domain=alice&post=42&\(query)", username: "alice", post: 42, action: .pollOption(Data([1])))
