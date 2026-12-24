@@ -103,7 +103,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 353 | Core | 14 | 2 | 9 |
 | 65 | [@DemidPT](https://github.com/DemidPT) | 350 | Core | 5 | 5 | – |
 | 66 | [@vezmenov](https://github.com/vezmenov) | 348 | Core | 6 | 4 | – |
-| 67 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
+| 67 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
 | 68 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 69 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 315 | Core | 9 | 3 | – |
 | 70 | [@vexi1es](https://github.com/vexi1es) | 286 | Regular | 7 | 2 | – |
