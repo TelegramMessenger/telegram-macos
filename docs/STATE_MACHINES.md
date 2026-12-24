@@ -771,7 +771,7 @@ A listener of a large call gets one-second parts: Ogg Opus with a map of speaker
 
 Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
 
-Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`.
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; it needs the headers and libraries of FFmpeg: `MEDIA_DECODE_FFMPEG=1 swift test --package-path packages/CallsMediaIsolation`.
 
 ## Media playback and recording
 
