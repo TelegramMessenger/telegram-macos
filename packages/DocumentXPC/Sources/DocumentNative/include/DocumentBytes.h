@@ -2,7 +2,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <CoreFoundation/CoreFoundation.h>
-#include <CoreGraphics/CoreGraphics.h>
 #include <CoreVideo/CoreVideo.h>
 
 typedef struct sqlite3_stmt sqlite3_stmt;
