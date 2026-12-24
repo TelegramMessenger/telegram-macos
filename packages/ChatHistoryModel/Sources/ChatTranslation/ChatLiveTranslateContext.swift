@@ -395,7 +395,7 @@ public final class ChatLiveTranslateContext {
         } else if let visibleHistory {
             let visibleChoice = Promise(visibleChoiceValue.with { $0 })
             self.visibleChoice = visibleChoice
-            translationState = combineLatest(visibleChatTranslationState(environment, messages: visibleHistory), visibleChoice.get())
+            translationState = combineLatest(queue: prepareQueue, visibleChatTranslationState(environment, messages: visibleHistory), visibleChoice.get())
             |> map { detected, choice -> ChatTranslationState? in
                 guard var detected else { return nil }
                 detected.toLang = choice.toLang
@@ -490,6 +490,11 @@ public final class ChatLiveTranslateContext {
 
     private func activateTranslation(for msgIds: [MessageId], state: State) {
         let targetLang = state.to
+        let sentIds = Set(msgIds)
+        updateState { current in
+            current.queued.removeAll { sentIds.contains($0.id) }
+            for id in msgIds { current.result[.Key(id: id, toLang: targetLang)] = .loading(toLang: targetLang) }
+        }
         runRequest(
             environment.engine.messages.translateMessages(messageIds: msgIds, fromLang: nil, toLang: targetLang, enableLocalIfPossible: false, tone: state.tone),
             error: { [weak self] _ in
@@ -498,11 +503,6 @@ public final class ChatLiveTranslateContext {
                 }
             }
         )
-        let sentIds = Set(msgIds)
-        updateState { current in
-            current.queued.removeAll { sentIds.contains($0.id) }
-            for id in msgIds { current.result[.Key(id: id, toLang: targetLang)] = .loading(toLang: targetLang) }
-        }
     }
 
     private func activateTranscriptionTranslation(for messageId: MessageId, text: String, state: State) {
