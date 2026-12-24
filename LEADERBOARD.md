@@ -49,9 +49,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@set-night](https://github.com/set-night) | 1825 | Legend | 60 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
-| 13 | [@markovvii](https://github.com/markovvii) | 1353 | Legend | 33 | 11 | 121 |
-| 14 | [@Alkury](https://github.com/Alkury) | 1327 | Legend | 47 | 6 | 108 |
-| 15 | [@farmneft](https://github.com/farmneft) | 1324 | Legend | 52 | 20 | 346 |
+| 13 | [@farmneft](https://github.com/farmneft) | 1424 | Legend | 53 | 21 | 346 |
+| 14 | [@markovvii](https://github.com/markovvii) | 1353 | Legend | 33 | 11 | 121 |
+| 15 | [@Alkury](https://github.com/Alkury) | 1327 | Legend | 47 | 6 | 108 |
 | 16 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1321 | Legend | 32 | 10 | 80 |
 | 17 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 18 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
