@@ -43,7 +43,7 @@ if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
     package.targets += [
         .target(name: "MediaDecodeSession", linkerSettings: ["avformat", "avcodec", "swresample", "avutil"].map { .linkedLibrary($0) }),
         .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate"), platform, process],
-                exclude: ["MediaDecodeHelperStream.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]),
+                exclude: ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process] + services.map { .target(name: $0) })
     ]
     package.products += services.map { .executable(name: $0, targets: [$0]) }

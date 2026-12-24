@@ -186,8 +186,8 @@ public enum MediaDecodePortableCommand {
         guard let command = MediaDecodeCommand(kind, data) else { return nil }
         switch command {
         case .timing, .metadata: return nil
-        case let .supply(_, offset, bytes):
-            guard let bytes, MediaDecodeNeed(offset: offset, count: bytes.count).fits(MediaDecodeLimits.maximumInputBytes) else { return nil }
+        case let .supply(_, offset, bytes?) where !bytes.isEmpty:
+            guard MediaDecodeNeed(offset: offset, count: bytes.count).fits(MediaDecodeLimits.maximumInputBytes) else { return nil }
         case let .seek(_, value, timescale, _):
             guard MediaDecodeLimits.acceptsTime(value: value, timescale: Int64(timescale)) else { return nil }
         default: break

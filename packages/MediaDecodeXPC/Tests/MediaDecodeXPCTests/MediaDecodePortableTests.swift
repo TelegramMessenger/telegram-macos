@@ -54,9 +54,12 @@ final class MediaDecodePortableTests: XCTestCase {
         }
         for command in [MediaDecodeCommand.seek(stream: 1, value: 0, timescale: 0, released: []),
                         .seek(stream: 1, value: .max, timescale: 1, released: []),
-                        .supply(stream: 1, offset: MediaDecodeLimits.maximumInputBytes, bytes: Data([0])),
-                        .supply(stream: 1, offset: 0, bytes: Data())] {
+                        .supply(stream: 1, offset: MediaDecodeLimits.maximumInputBytes, bytes: Data([0]))] {
             XCTAssertNil(MediaDecodePortableCommand(command.kind, command.data))
+        }
+        for bytes in [nil, Data()] {
+            let supply = MediaDecodeCommand.supply(stream: 1, offset: 0, bytes: bytes)
+            XCTAssertNotNil(MediaDecodePortableCommand(supply.kind, supply.data))
         }
         XCTAssertTrue(MediaDecodeNeed(offset: 4, count: 2).fits(6))
         XCTAssertFalse(MediaDecodeNeed(offset: 4, count: 3).fits(6))

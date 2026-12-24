@@ -145,7 +145,8 @@ static const AVCodec *select_decoder(enum AVCodecID id, const MDSessionPlatform 
         const AVCodec *native = hardware ? hardware->hardwareAV1Decoder() : NULL;
         return native ? native : avcodec_find_decoder_by_name("libdav1d");
     }
-    return avcodec_find_decoder(id);
+    const AVCodec *transparent = id == AV_CODEC_ID_VP9 ? avcodec_find_decoder_by_name("libvpx-vp9") : NULL;
+    return transparent ? transparent : avcodec_find_decoder(id);
 }
 
 static bool hardware_frame(const AVFrame *frame) {
