@@ -71,7 +71,6 @@ final class StoryReplyActionGateTests: XCTestCase {
         XCTAssertFalse(action())
     }
     func testScopeGateMatchesPreviousViewerRulesAcrossTransitions() {
-        // Keep the original viewer's individual comparison expression as the oracle.
         final class PreviousGate {
             var current: Scope
             var revision = 0
@@ -108,7 +107,6 @@ final class StoryReplyActionGateTests: XCTestCase {
                 validity.append((old.validity(), new.captureValidity()))
                 actions.append((old.action(), new.captureAction()))
                 let next = possible[step]
-                // Every third step uses a captured outer snapshot, as a nested native update can.
                 let prior = i % 3 == 2 ? initial : current
                 old.update(from: prior, to: next)
                 new.update(from: prior, to: next)
