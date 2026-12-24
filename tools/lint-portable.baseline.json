@@ -23,7 +23,7 @@
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 145,
+  "apple_total": 140,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingBubbleView.swift": 1,
     "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": 1,
@@ -49,8 +49,6 @@
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeThumbnail.swift": 10,
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeFrames.swift": 6,
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeProtocol.swift": 1,
-    "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": 4,
-    "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/TextRecognizing.swift": 1,
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": 5,
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": 14
   }
