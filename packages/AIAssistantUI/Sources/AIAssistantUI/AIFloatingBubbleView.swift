@@ -99,7 +99,7 @@ final class AIFloatingBubbleView {
             .concatenating(CGAffineTransform(scaleX: shape.along, y: shape.across))
             .concatenating(CGAffineTransform(rotationAngle: shape.angle))
             .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
-        content?.layer?.sublayerTransform = CATransform3D(m11: transform.a, m12: transform.b, m13: 0, m14: 0, m21: transform.c, m22: transform.d, m23: 0, m24: 0,
+        content?.layer?.sublayerTransform = GlassTransform(m11: transform.a, m12: transform.b, m13: 0, m14: 0, m21: transform.c, m22: transform.d, m23: 0, m24: 0,
                                                          m31: 0, m32: 0, m33: 1, m34: 0, m41: transform.tx, m42: transform.ty, m43: 0, m44: 1)
     }
 
