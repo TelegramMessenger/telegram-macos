@@ -250,6 +250,102 @@ final class PortableMediaEditingTests: XCTestCase {
         XCTAssertGreaterThan(builder.build().duration, 1e9)
     }
 
+    func testSoundFarInTheFutureStaysInBounds() throws {
+        let endless = PlatformVideoTime(ticks: .max, timescale: 1), editing = PortableMediaEditing.fixture(movies)
+        let url = film("late") {
+            $0.sounds = [(48000, 2, 1, { _, _ in 0.5 })]
+            $0.soundTime = { $0 < 24576 ? nil : endless }
+        }
+        let sound = try editing.sound(editing.trimmedVideo(url: url, start: 0, end: 0.6, includeAudio: true))
+        XCTAssertEqual(sound.samples, (0 ..< 28800 * 2).map { $0 < 24576 * 2 ? 0.5 : 0 })
+    }
+
+    func testLongSilenceInsideASoundKeepsItsLength() throws {
+        let rate = 8000, pause = 90 * rate
+        let url = film("pause") {
+            $0.frames = 1000
+            $0.sounds = [(rate, 1, 100, { index, _ in index < 8192 ? 0.25 : 0.5 })]
+            $0.soundTime = { PlatformVideoTime(ticks: Int64($0 < 8192 ? $0 : $0 + pause), timescale: Int32(rate)) }
+        }
+        let editing = PortableMediaEditing.fixture(movies), sound = try editing.sound(editing.trimmedVideo(url: url, start: 0, end: 100, includeAudio: true), channels: 1).samples
+        XCTAssertEqual(sound.count, 100 * rate)
+        XCTAssertNil(sound.indices.first { sound[$0] != ($0 < 8192 ? 0.25 : $0 < 8192 + pause ? 0 : 0.5) })
+    }
+
+    func testStrangeFrameRatesFallBackToTheUsualGrid() throws {
+        let second = try XCTUnwrap(PlatformVideoTime(ticks: 1, timescale: 1)), url = film("rate") { $0.frames = 6 }
+        for (rate, length) in [(1e-20, 3000), (-1, 3000), (0, 3000), (.nan, 3000), (.infinity, 3000), (1e30, 3000), (0.5, 180_000), (25, 3600), (90_000, 1)] as [(Double, Int64)] {
+            let picture = PlatformMediaContents.Picture(start: second, duration: second, size: CGSize(width: 8, height: 4), frameRate: rate)
+            let track = try XCTUnwrap(MediaTimeline(picture: PlatformMediaContents(duration: second, picture: picture), of: url, id: 1))
+            var gap = MediaTimeline(id: 1)
+            gap.insert(track.span, of: track, at: MediaTicks(edit: 3))
+            let pictures = try XCTUnwrap(MediaPictures(PortableMediaComposition(pictures: [gap]), movies, HeadlessPictures()))
+            XCTAssertEqual(try pictures.time(after: .zero), MediaTicks(index: 1, of: (length, 90_000)), "\(rate)")
+        }
+    }
+
+    func testAnyAnswerOfTheDecoderIsSurvived() throws {
+        final class Strange: PlatformMediaDecoding, PlatformMediaPictureReader, PlatformMediaSoundReader {
+            var state: UInt64 = 7
+            var left = 0
+
+            func pick<Value>(_ values: [Value]) -> Value {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return values[Int(state >> 33) % values.count]
+            }
+            func time() -> PlatformVideoTime {
+                let ticks: [Int64] = [0, 1, 5, 700, Int64.max / 2, Int64.max], scales: [Int32] = [1, 10, 600, 48000, Int32.max]
+                return PlatformVideoTime(ticks: pick(ticks), timescale: pick(scales))!
+            }
+            func number() -> Double { pick([0, 1, 1, 1, -1, 0.5, 8, 1e-20, 1e20, 1e300, -1e300, .infinity, -.infinity, .nan]) }
+
+            func contents(of url: URL) -> PlatformMediaContents? {
+                let transform = pick([true, false]) ? AffineTransform() : AffineTransform(m11: CGFloat(number()), m12: CGFloat(number()), m21: CGFloat(number()), m22: CGFloat(number()), tX: CGFloat(number()), tY: CGFloat(number()))
+                let size = pick([true, false]) ? CGSize(width: 8, height: 4) : CGSize(width: number(), height: number())
+                let picture = PlatformMediaContents.Picture(start: time(), duration: time(), size: size, transform: transform, frameRate: number())
+                let sound = PlatformMediaContents.Sound(start: time(), duration: time(), sampleRate: pick([8000, 44100, 192_000]), channels: pick([1, 2]))
+                return PlatformMediaContents(duration: time(), picture: pick([picture, picture, nil]), sounds: sound.map { [$0] } ?? [])
+            }
+            func openPictures(of url: URL) -> PlatformMediaPictureReader? { self }
+            func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { self }
+            func seek(to time: PlatformVideoTime) -> Bool {
+                left = 6
+                return true
+            }
+            func answer<Value>(_ value: Value) -> PlatformMediaRead<Value> {
+                left -= 1
+                return left > 0 ? .next(value) : pick([.ended, .ended, .failed])
+            }
+            func read() -> PlatformMediaRead<PlatformMediaPicture> {
+                let side = pick([(8, 4), (1, 1), (3, 5)])
+                let planes = [UInt8](repeating: pick([0, 128, 255]), count: PlatformVideoFrame.bytes(width: side.0, height: side.1))
+                return answer(PlatformMediaPicture(frame: PlatformVideoFrame(width: side.0, height: side.1, planes: planes)!, time: time()))
+            }
+            func read() -> PlatformMediaRead<PlatformMediaSound> {
+                answer(PlatformMediaSound(samples: [Float](repeating: pick([0, 0.5, .nan, .infinity, -1e38]), count: pick([0, 1, 2, 1024])), time: time()))
+            }
+        }
+        let decoder = Strange(), url = FixtureMovies.url("strange")
+        let editing = PortableMediaEditing(decoder: decoder, pictures: HeadlessPictures(), samples: PlatformMediaSampleMaker(
+            picture: { FixtureSample(frame: $0, time: $1) }, sound: { samples, _, _, time in FixtureSample(frame: nil, samples: samples, time: time) })) { _, format in FixtureMovieWriter(format) }
+        for _ in 0 ..< 400 {
+            _ = editing.inspect(url: url)
+            _ = editing.frame(of: .url(url), at: decoder.number(), maximumSize: CGSize(width: 4, height: 4), tolerance: decoder.pick([0, .infinity]))
+            let builder = editing.makeCompositionBuilder()
+            for _ in 0 ..< 2 {
+                _ = builder.insertVideo(from: url, range: decoder.pick([nil, PlatformMediaRange(start: 0, duration: 1)]), at: decoder.number(), intoTrack: 1, preserveTransform: true)
+                _ = builder.insertAllAudio(from: url, range: nil, at: decoder.number())
+            }
+            for composition in [builder.build(), editing.trimmedVideo(url: url, start: decoder.number(), end: decoder.number(), includeAudio: true)].compactMap({ $0 }) {
+                guard let reader = editing.makeSampleReader(for: composition, audioChannels: 2), reader.start() else { continue }
+                for _ in 0 ..< 3 {
+                    _ = reader.nextSample(.video)
+                    _ = reader.nextSample(.audio)
+                }
+            }
+        }
+    }
+
     func testInspectReadsTheContents() throws {
         let editing = PortableMediaEditing.fixture(movies)
         let info = try XCTUnwrap(editing.inspect(url: film("info") { $0.sounds = [(48000, 1, 1, { _, _ in 0 })] }))

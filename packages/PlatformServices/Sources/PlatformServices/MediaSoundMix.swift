@@ -53,6 +53,7 @@ private final class MediaSoundWindow {
     private let reader: PlatformMediaSoundReader
     private(set) var first = 0
     private(set) var samples: [Float] = []
+    private var later: (start: Int, samples: [Float])?
     private var isOpen = false
     private var hasEnded = false
 
@@ -65,25 +66,34 @@ private final class MediaSoundWindow {
         if !isOpen || range.lowerBound < first {
             let start = Double(max(0, range.lowerBound)) / Double(rate)
             guard let time = PlatformVideoTime(seconds: start, timescale: MediaTicks.scale), reader.seek(to: time) else { throw MediaDecodingFailure() }
-            (first, samples, isOpen, hasEnded) = (range.lowerBound, [], true, false)
+            (first, samples, later, isOpen, hasEnded) = (range.lowerBound, [], nil, true, false)
         }
         let spare = min(range.lowerBound - first, samples.count / channels)
         if spare > 0 { samples.removeFirst(spare * channels) }
         first = range.lowerBound
-        while first + samples.count / channels < range.upperBound, !hasEnded { try read() }
+        while first + samples.count / channels < range.upperBound, !hasEnded { try read(before: range.upperBound) }
         let missing = range.count * channels - samples.count
         if missing > 0 { samples += repeatElement(0, count: missing) }
     }
 
-    private func read() throws {
+    private func read(before limit: Int) throws {
+        guard let part = try later ?? next() else {
+            hasEnded = true
+            return
+        }
+        let end = first + samples.count / channels
+        later = part.start < limit ? nil : part
+        if part.start > end { samples += repeatElement(0, count: (min(part.start, limit) - end) * channels) }
+        if later == nil { samples += part.samples.dropFirst(max(0, end - part.start) * channels) }
+    }
+
+    private func next() throws -> (start: Int, samples: [Float])? {
         switch reader.read() {
-        case .ended: hasEnded = true
+        case .ended: return nil
         case .failed: throw MediaDecodingFailure()
         case let .next(sound):
             guard sound.samples.count.isMultiple(of: channels) else { throw MediaDecodingFailure() }
-            let start = Int((sound.time.seconds * Double(rate)).rounded()), end = first + samples.count / channels
-            if start > end { samples += repeatElement(0, count: min(start - end, rate * 60) * channels) }
-            samples += sound.samples.dropFirst(max(0, end - start) * channels)
+            return (Int((MediaTicks(sound.time).seconds * Double(rate)).rounded()), sound.samples)
         }
     }
 }

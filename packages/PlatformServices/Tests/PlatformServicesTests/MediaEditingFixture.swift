@@ -11,6 +11,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         var look = PlatformVideoFrame.Look()
         var sounds: [(rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)] = []
         var failsAfter = Int.max
+        var soundTime: (Int) -> PlatformVideoTime? = { _ in nil }
     }
 
     var movies: [String: Movie] = [:]
@@ -61,9 +62,10 @@ final class FixtureMovies: PlatformMediaDecoding {
 
     private final class Sounds: PlatformMediaSoundReader {
         let sound: (rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)
+        let time: (Int) -> PlatformVideoTime?
         var next: Int?
 
-        init(_ sound: (rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)) { self.sound = sound }
+        init(_ movie: Movie, _ index: Int) { (sound, time) = (movie.sounds[index], movie.soundTime) }
 
         func seek(to time: PlatformVideoTime) -> Bool {
             next = Int(time.seconds * Double(sound.rate)) / 1024 * 1024
@@ -75,12 +77,12 @@ final class FixtureMovies: PlatformMediaDecoding {
             let end = min(start + 1024, Int(sound.seconds * Double(sound.rate)))
             guard end > start else { return .ended }
             next = end
-            return .next(PlatformMediaSound(samples: (start ..< end).flatMap { index in (0 ..< sound.channels).map { sound.sample(index, $0) } }, time: time))
+            return .next(PlatformMediaSound(samples: (start ..< end).flatMap { index in (0 ..< sound.channels).map { sound.sample(index, $0) } }, time: self.time(start) ?? time))
         }
     }
 
     func openPictures(of url: URL) -> PlatformMediaPictureReader? { movie(url).map(Pictures.init) }
-    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { movie(url).map { Sounds($0.sounds[index]) } }
+    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { movie(url).map { Sounds($0, index) } }
 }
 
 final class FixtureSample {

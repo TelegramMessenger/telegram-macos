@@ -55,6 +55,7 @@ private final class MediaPictureCursor {
 final class MediaPictures {
     static let look = PlatformVideoFrame.Look()
     private static let gridScale: Float = 90_000
+    private static let gridLengths: ClosedRange<Float> = 1 ... 90_000 * 3600
     private static let black = PlatformColor(space: .sRGB, components: [0, 0, 0, 1])
     let composition: PortableMediaComposition
     let size: (width: Int, height: Int)
@@ -76,8 +77,8 @@ final class MediaPictures {
         case let .filter(_, step?, _, _): self.step = step
         case let .compositor(_, step, _): self.step = step
         default:
-            let rate = first.frameRate
-            step = (rate > 0 ? Int64(Self.gridScale / Float(rate)) : 3000, Int32(Self.gridScale))
+            let length = Self.gridScale / Float(first.frameRate)
+            step = (Self.gridLengths.contains(length) ? Int64(length) : 3000, Int32(Self.gridScale))
         }
         guard step.value > 0, step.timescale > 0 else { return nil }
     }
