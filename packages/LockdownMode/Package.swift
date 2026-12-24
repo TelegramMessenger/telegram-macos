@@ -2,6 +2,13 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let platformServices = Package.Dependency.package(name: "PlatformServices", path: "../PlatformServices")
 let package = Package(
     name: "LockdownMode",
     platforms: [.macOS(.v10_13)],
@@ -13,7 +20,7 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        platformServices,
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -35,7 +42,11 @@ let package = Package(
             ],
             path: "Sources/LockdownDialogs",
             resources: [.copy("Resources/LockdownWarning.tgs")]),
-        .testTarget(name: "LockdownModeTests", dependencies: ["LockdownMode", .product(name: "PlatformMac", package: "PlatformMac")]),
+        .testTarget(name: "LockdownModeTests", dependencies: [
+            "LockdownMode",
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]),
+        swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : nil),
         .testTarget(
             name: "LockdownDialogsTests",
             dependencies: [
@@ -49,3 +60,9 @@ let package = Package(
             path: "Tests/LockdownDialogsTests"),
     ]
 )
+
+if portableOnly {
+    package.dependencies = [platformServices]
+    package.products.removeAll { $0.name == "LockdownDialogs" }
+    package.targets.removeAll { ["LockdownDialogs", "LockdownDialogsTests"].contains($0.name) }
+}
