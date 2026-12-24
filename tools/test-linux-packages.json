@@ -36,6 +36,7 @@
     "InputDataUI",
     "Localization",
     "LoomAppKit",
+    "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
     "PremiumUI",
