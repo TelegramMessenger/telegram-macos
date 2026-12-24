@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 7825 | Legend | 687 | 80 | 70 |
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7626 | Legend | 364 | 88 | 1309 |
 | 3 🥉 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
-| 4 | [@lexeler](https://github.com/lexeler) | 6325 | Legend | 87 | 68 | 18 |
+| 4 | [@lexeler](https://github.com/lexeler) | 6400 | Legend | 88 | 69 | 18 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3679 | Legend | 79 | 29 | 2133 |
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 3374 | Legend | 66 | 43 | 50 |
@@ -98,19 +98,19 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 59 | [@waitmyhomie](https://github.com/waitmyhomie) | 334 | Core | 12 | 1 | 34 |
 | 60 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 61 | [@korolevpavel](https://github.com/korolevpavel) | 329 | Core | 15 | 0 | 6 |
-| 62 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 63 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
-| 64 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 278 | Regular | 13 | 1 | 9 |
-| 65 | [@DemidPT](https://github.com/DemidPT) | 275 | Regular | 4 | 4 | – |
-| 66 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 67 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
-| 68 | [@bozzhik](https://github.com/bozzhik) | 253 | Regular | 8 | 2 | 3 |
-| 69 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 70 | [@vexi1es](https://github.com/vexi1es) | 248 | Regular | 6 | 2 | – |
-| 71 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
-| 72 | [@ballisarium](https://github.com/ballisarium) | 236 | Regular | 10 | 1 | – |
-| 73 | [@synt2x](https://github.com/synt2x) | 235 | Regular | 20 | 0 | 3 |
-| 74 | [@Pilot767](https://github.com/Pilot767) | 233 | Regular | 6 | 2 | – |
+| 62 | [@bozzhik](https://github.com/bozzhik) | 328 | Core | 9 | 3 | 3 |
+| 63 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 64 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
+| 65 | [@Pilot767](https://github.com/Pilot767) | 283 | Regular | 7 | 3 | – |
+| 66 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 278 | Regular | 13 | 1 | 9 |
+| 67 | [@DemidPT](https://github.com/DemidPT) | 275 | Regular | 4 | 4 | – |
+| 68 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
+| 69 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
+| 70 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 71 | [@vexi1es](https://github.com/vexi1es) | 248 | Regular | 6 | 2 | – |
+| 72 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
+| 73 | [@ballisarium](https://github.com/ballisarium) | 236 | Regular | 10 | 1 | – |
+| 74 | [@synt2x](https://github.com/synt2x) | 235 | Regular | 20 | 0 | 3 |
 | 75 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 76 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
 | 77 | [@le-sanzhar](https://github.com/le-sanzhar) | 209 | Regular | 5 | 2 | 9 |
