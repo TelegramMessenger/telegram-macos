@@ -1,6 +1,5 @@
 import Foundation
-import LoomAppKit; import Colors
-import InputView
+import PlatformServices; import Colors
 import TelegramTheme
 import TelegramUtils
 
@@ -9,13 +8,13 @@ public protocol LoomMutableTextInput: AnyObject {
 }
 
 public struct InputDataUIHooks {
-    public let mainWindow: () -> Window
+    public let mainWindow: () -> HandlerWindow
     public let loomEnvironment: (TelegramPresentationTheme) -> LoomUIEnvironment?
-    public let globalLinkExecutor: () -> TextViewInteractions
+    public let globalLinkExecutor: () -> (any LinkExecutor)?
 
-    public init(mainWindow: @escaping () -> Window,
+    public init(mainWindow: @escaping () -> HandlerWindow,
                 loomEnvironment: @escaping (TelegramPresentationTheme) -> LoomUIEnvironment? = { _ in nil },
-                globalLinkExecutor: @escaping () -> TextViewInteractions = { TextViewInteractions() }) {
+                globalLinkExecutor: @escaping () -> (any LinkExecutor)? = { nil }) {
         self.mainWindow = mainWindow
         self.loomEnvironment = loomEnvironment
         self.globalLinkExecutor = globalLinkExecutor
@@ -41,6 +40,7 @@ public struct InputDataUIHooks {
 }
 
 public extension LinkHooks {
-    static var executor: TextViewInteractions { InputDataUIHooks.current?.globalLinkExecutor() ?? TextViewInteractions() }
-    func globalLinkExecutor() -> TextViewInteractions { Self.executor }
+    static var executor: (any LinkExecutor)? { InputDataUIHooks.current?.globalLinkExecutor() }
+    func globalLinkExecutor<Executor: LinkExecutor>() -> Executor { Self.executor as? Executor ?? Executor() }
+    func openLink(_ link: Any) { Self.executor?.processURL(link) }
 }

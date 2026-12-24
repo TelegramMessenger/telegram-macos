@@ -23,7 +23,7 @@ func makeGroupWindow(isStream: Bool) -> CallWindow {
         )
         rect.origin = CGPoint(x: origin.x, y: origin.y)
     }
-    return callWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
+    return Hosts.current.callWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
 }
 
 public final class GroupCallWindow {
@@ -147,5 +147,5 @@ public final class GroupCallContext {
 public func applyGroupCallResult(_: any SharedAccountContextProtocol, _ result: GroupCallContext) {
     assert(Thread.isMainThread)
     GroupCallScreenUIHooks.shared.showGroupCall(result.call.sharedContext, result)
-    result.present(source: WindowSource.underCursor(fits: CallWindowTransition.fits))
+    result.present(source: Hosts.current.sourceUnderCursor(fits: CallWindowTransition.fits))
 }

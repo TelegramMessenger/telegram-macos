@@ -161,10 +161,11 @@ public extension ChatLoomDrawnAudio {
         return true
     }
 
-    mutating func addMarkup(_ markup: ChatCompactChrome.Markup, bubble: CGRect?, content: CGRect, above: [CGRect?], leading: Bool) {
+    mutating func addMarkup(_ markup: ChatCompactChrome.Markup?, bubble: CGRect?, content: CGRect, above: [CGRect?], leading: Bool) {
+        guard let markup else { return }
         var extras = ChatLoomTextBubble.Extras()
         var families = self.families
-        let added = bubble.map { ChatCompactChrome.addMarkup(markup, bubble: $0, leading: leading, families: &families, extras: &extras, pressable: true) }
+        let added = bubble.map { ChatCompactChrome.addMarkup(markup, bubble: $0, above: above, leading: leading, families: &families, extras: &extras, pressable: true) }
             ?? ChatCompactChrome.addMarkup(markup, content: content, above: above, families: &families, extras: &extras, pressable: true)
         guard added else { return }
         self.families = families

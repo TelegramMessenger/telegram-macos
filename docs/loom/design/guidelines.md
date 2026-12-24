@@ -437,7 +437,7 @@ Reference screens worth copying:
 | Folder tabs, badge with counter | `chatlist.folders.loom`, `main.tabbar.loom` |
 | Search start empty state | `chatlist.search.loom` (`SearchStart`) |
 | Floating glass over a map | `location.preview.loom` |
-| Glass card over a wallpaper, Reduce Motion | `chat.history.empty-paid.loom` |
+| Glass card over a wallpaper, Reduce Motion | `chat.history.empty.view.loom` |
 | Info sheet | `stars.auction.info.loom` |
 | Pane slide toward a tab | `share.modal.loom` (`paneTransition`) |
 | Modal with hero, details card and pill | `wallet.transaction.loom` |

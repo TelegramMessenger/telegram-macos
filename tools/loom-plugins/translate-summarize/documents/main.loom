@@ -42,7 +42,7 @@ async func requestMessagesAccess() {
     }
 }
 
-async func runOnDemandAI(lang: string) {
+async func runOnDemandAI(lang: engine.TargetLang) {
     if activeMsgId == nil || !contains(grants, "messages.read") { return }
     let id = activeMsgId
     refreshing = true

@@ -67,3 +67,17 @@ let package = Package(
     ]),
     cxxLanguageStandard: .cxx20
 )
+
+#if os(Linux)
+if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
+    let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+    package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
+    package.targets += [
+        .target(name: "CCallParts", linkerSettings: ["avformat", "avcodec", "avutil"].map { .linkedLibrary($0) }),
+        .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", process, services]),
+        .executableTarget(name: "CallPartsService", dependencies: ["CallPartsServer"]),
+        .testTarget(name: "CallPartsProcessTests", dependencies: ["CallParts", "CallPartsServer", "CallPartsService", process, services], path: "tests/CallPartsProcessTests")
+    ]
+}
+#endif

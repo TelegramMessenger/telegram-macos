@@ -20,6 +20,7 @@ final class ChatScreenLoomHost {
     private let wallpapers = ChatScreenWallpaperImages()
     let images: LoomMediaImages
     private let headerSources: ChatHeaderSceneSources
+    let pins: ChatHistoryPinSources
     private let composerSources: ChatComposerSceneSources
     var partClaims: ((CGPoint) -> Bool)?
     let avatars: any LoomPeerAvatarSource
@@ -39,11 +40,12 @@ final class ChatScreenLoomHost {
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account, fallback: wallpapers), placeholderFont: { _ in .avatar(13) })
         let images = LoomMediaImages(fallback: avatars), fallback = (context as? LoomUIContextProviding)?.loomMedia
         let composer = ChatComposerSceneSources(scene: images)
-        let header = ChatHeaderSceneSources(scene: composer, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let pins = ChatHistoryPinSources(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let header = ChatHeaderSceneSources(scene: composer, fallback: pins)
         let media: LoomNativeControlFactory = { [slots] element, changed in
-            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
+            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? pins.pins?.photos.control(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { header.layer($0) ?? composer.layer($0) }
+        let layers: LoomHostedLayerFactory = { header.layer($0) ?? composer.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
@@ -58,6 +60,7 @@ final class ChatScreenLoomHost {
         self.page = page
         self.images = images
         headerSources = header
+        self.pins = pins
         composerSources = composer
         self.avatars = avatars
         self.environment = environment
@@ -121,7 +124,7 @@ final class ChatScreenLoomHost {
     private func attachChrome() {
         view.identifier = .init(Self.identifier)
         view.pointerTrackingRects = []
-        view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
+        view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
         view.nativeAppearanceSpringPivot = { [weak view] element, native in
             guard let view, element.style.image == "lottie:improving_video:tint", let panel = view.element(id: "video") else { return nil }
@@ -134,7 +137,7 @@ final class ChatScreenLoomHost {
                 self?.onEvent?(name, args)
             } else if name == "pointerRegions", args.count == 2 {
                 self?.track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
-            } else {
+            } else if self?.pins.pins?.perform(name, args) != true {
                 forward?(name, args)
             }
         }

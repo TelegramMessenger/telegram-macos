@@ -1,14 +1,21 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 0,
-  "packages": {},
-  "files": {},
+  "total": 2,
+  "packages": {
+    "BoundedInflate": 2
+  },
+  "files": {
+    "packages/BoundedInflate/Sources/ContentDigest/AES256.swift": ["CommonCrypto"],
+    "packages/BoundedInflate/Sources/ContentDigest/SHA256Digest.swift": ["CommonCrypto"]
+  },
   "drawing_total": 0,
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 8,
+  "apple_total": 32,
   "apple": {
-    "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8
+    "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8,
+    "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 21,
+    "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeNativeImages.swift": 3
   }
 }

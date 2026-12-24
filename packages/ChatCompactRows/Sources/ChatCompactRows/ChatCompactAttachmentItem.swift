@@ -113,6 +113,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public var chromeBubble: CGRect { layout.bubble }
     public var chromeContent: CGRect { layout.content }
     public var chromeStamp: CGRect { layout.stamp }
+    public var markup: ChatCompactChrome.Markup? { layout.markup }
     public var forwardHeader: ChatCompactForward.Header? { layout.forward }
     public var mediaHeader: ChatCompactChrome.Header? { layout.header }
     public var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true) }
@@ -218,11 +219,13 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             let source = text.hasPrefix("\n") ? String(text.dropFirst()) : text
             let terms = query.lowercased().split { !$0.isLetter && !$0.isNumber }
             var styles: [(NSRange, PlatformColor?, LoomFont?, Any?)] = []
-            source.enumerateSubstrings(in: source.startIndex..<source.endIndex, options: .byWords) { value, range, _, _ in
-                guard let word = value?.lowercased(), terms.contains(where: {
+            let units = source as NSString
+            for range in units.wordRanges(in: NSRange(location: 0, length: units.length)) {
+                let word = units.substring(with: range).lowercased()
+                guard terms.contains(where: {
                     Double(word.commonPrefix(with: String($0)).count) > 0.63 * Double(max(word.count, $0.count))
-                }) else { return }
-                styles.append((NSRange(range, in: source), bubble.link, .bold(presentation.fontSize), nil))
+                }) else { continue }
+                styles.append((range, bubble.link, .bold(presentation.fontSize), nil))
             }
             let spans = ChatTextSpans(source, color: color, font: .normal(presentation.fontSize), styles: styles)
             return .init(spans, range: NSRange(location: text.utf16.count - source.utf16.count, length: source.utf16.count),
@@ -464,10 +467,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
 
     public func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { layout.bubble }
 
-    public func activate(_ anchor: String) -> Bool {
-        ChatCompactChrome.activateMarkup(anchor, markup: layout.markup, message: attachment, interaction: chatInteraction) ?? false
-    }
-
     public func audioRow(width: CGFloat, live: ChatLoomDrawnAudioLive?) -> ChatLoomDrawnAudio? {
         guard width == layoutWidth else { return nil }
         let backdrop = self.backdrop
@@ -494,9 +493,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             return nil
         }
         guard drawn.addReactions(layout.reactions) else { return nil }
-        if let markup = layout.markup { 
-            drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
-         }
+        drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
         drawn.addSingleTrack(self, message: attachment, file: file, parameters: parameters)
         return drawn
     }

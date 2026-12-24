@@ -52,6 +52,16 @@
                ReferencedContainer = "container:packages/TelegramMediaResources">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "HLSStreamingTests"
+               BuildableName = "HLSStreamingTests"
+               BlueprintName = "HLSStreamingTests"
+               ReferencedContainer = "container:packages/TelegramMedia">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

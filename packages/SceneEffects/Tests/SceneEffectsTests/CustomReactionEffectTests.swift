@@ -2,7 +2,6 @@ import XCTest
 import QuartzCore
 import LoomCore
 import LoomUI
-import LoomAppKit
 import InputDataUI
 import AppKit
 @testable import SceneEffects
@@ -10,15 +9,15 @@ import AppKit
 final class CustomReactionEffectTests: XCTestCase {
     func testStickerParticlesCreateIndependentLayersAtTheirRequestedSizes() throws {
         var sizes: [CGSize] = []
-        let content = LoomSizedLayer.Content { size in
+        let content = LayerContent { size in
             sizes.append(size)
             return SimpleLayer()
         }
-        let host = LoomParticleHost()
-        let inline = content.hosted()
+        let host = ParticleStage()
+        let inline = Hosts.current.sizedLayer(content)
         XCTAssertTrue(sizes.isEmpty)
         let expected = [CGSize(width: 16, height: 16), CGSize(width: 20, height: 20)]
-        for size in expected { host.add(size: size, position: .zero, color: nil, mask: nil, content: content) }
+        for size in expected { ParticleStage.fill(host.add(size: size, position: .zero), with: content, size: size) }
         XCTAssertEqual(sizes, expected)
         let sprites = try XCTUnwrap(host.layer.sublayers)
         XCTAssertEqual(sprites.count, 2)
@@ -27,14 +26,15 @@ final class CustomReactionEffectTests: XCTestCase {
     }
 
     func testSpritesFollowEveryOpacityChange() throws {
-        let host = LoomParticleHost()
-        host.add(size: CGSize(width: 8, height: 8), position: .zero, color: nil, mask: nil, content: nil)
-        let sprite = try XCTUnwrap(host.layer.sublayers?.first)
+        let host = ParticleStage(), sprite = host.add(size: CGSize(width: 8, height: 8), position: .zero)
         for opacity in [1, 0.4, 0.4, 0, 1] as [Float] {
-            host.updateSprite(0, position: CGPoint(x: 3, y: 4), rotation: 0, scale: 1, opacity: opacity)
+            host.move(0, position: CGPoint(x: 3, y: 4), rotation: 0, scale: 0.5, opacity: opacity)
             XCTAssertEqual(sprite.opacity, opacity)
             XCTAssertEqual(sprite.position, CGPoint(x: 3, y: 4))
+            XCTAssertEqual(sprite.affineTransform(), CGAffineTransform(scaleX: 0.5, y: 0.5))
         }
+        host.move(0, position: .zero, rotation: .pi / 2, scale: 0.5, opacity: 1)
+        XCTAssertEqual(sprite.affineTransform().b, 1, accuracy: 0.0001)
     }
 
     func testBurstKeyframesMatchTheFormerCoreAnimationPattern() throws {

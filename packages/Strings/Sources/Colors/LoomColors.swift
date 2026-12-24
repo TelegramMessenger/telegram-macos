@@ -38,8 +38,12 @@ public extension PlatformImage {
     }
 
     var cgImage: LoomPixelImage? {
-        guard let pixels = pixels(width: width, height: height, colorSpace: .sRGB) else { return nil }
-        var bytes = [UInt8](pixels.premultipliedRGBA)
+        guard let buffer = storage as? PlatformPixelBuffer, buffer.layout.width == width, buffer.layout.height == height else { return converted }
+        return buffer.native(\.image.converted)
+    }
+
+    private var converted: LoomPixelImage? {
+        guard var bytes = pixels(width: width, height: height, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
         for index in stride(from: 0, to: bytes.count - 3, by: 4) { bytes.swapAt(index, index + 2) }
         return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: bytes)
     }

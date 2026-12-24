@@ -32,7 +32,7 @@ final class LoadingStateTests: WindowTestCase {
 
     func testSpinnerFramesFollowTheFinRampClockwise() throws {
         let color = LoomTheme.rgb(0x000000)
-        let key = SpinnerLayer.SpinnerKey(color: ImageLayer.colorKey(color), width: 20, height: 20, scale: 2)
+        let key = LoomSpinnerKey(color: ImageLayer.colorKey(color), width: 20, height: 20, scale: 2)
         let frames = try XCTUnwrap(SpinnerLayer.frames(key, color: color))
         XCTAssertEqual(frames.count, 12)
         XCTAssertTrue(SpinnerLayer.frames(key, color: color)?.first === frames[0])

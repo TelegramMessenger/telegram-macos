@@ -159,11 +159,8 @@ public final class ChatControllerView: ChatInputDelegate {
             LoomAppUI.ask(text, title: title, ok: button, destructive: true, for: window) { answer in if answer.ok { confirmed() } }
         })
         screenHost.slots.mount(LoomViewSlot(history.view), slot: .history, placement: .fill)
-        history.mountViewportAccessory = { [weak self] control, anchor in
-            guard let self else { return }
-            self.screenHost.slots.mountHistoryAccessory(control, above: anchor)
-            control.view.protectFromCapture(self.isCopyProtectionEnabled)
-        }
+        loomHistoryList.pins.attach(to: view, sources: host.pins)
+        history.onEmpty = { [pins = loomHistoryList.pins] in pins.empty.show($0, animated: $1) }
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
@@ -239,7 +236,7 @@ public final class ChatControllerView: ChatInputDelegate {
             screenHost.flush()
             screen = planScreen("place", transition) ?? screen
         }
-        updateHeaderInsets(screen, animated: transition.isAnimated)
+        updateHeaderInsets(screen)
         mountHeader(screen, transition: transition)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
         mountComposer(screen, transition: transition)
@@ -263,7 +260,7 @@ public final class ChatControllerView: ChatInputDelegate {
         header.updateLocalizationAndTheme(theme: chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)
-        loomHistoryList.headers.update()
+        loomHistoryList.pins.headers.update()
 
         bubblesView.updateLocalizationAndTheme(theme: chatTheme)
         bubblesView.updatePresentation(chatInteraction.presentation, force: true)

@@ -18,6 +18,67 @@ test "a new link to the typed destination supplies its own details" {
     expectCall("navigate.walletRecipient", args: [5000000000, "invoice 42"])
 }
 
+test "a pasted link the wallet cannot pay is refused and drops the details of the previous one" {
+    scenario("refused")
+    set(address: "alice.ton", query: "alice.ton", amount: 10, comment: "old")
+    expect(!element("invalidAddress").exists)
+    handle("input", args: ["address", " ton://transfer/alice.ton?jetton=token&amount=5000000000 "])
+    expect(address == "ton://transfer/alice.ton?jetton=token&amount=5000000000" && amount == nil && comment == nil)
+    expect(element("invalidAddress").visible)
+    expectCall("payments.searchRecipients", args: [""])
+    handle("primary")
+    expectCall("ui.shake", args: ["address"])
+    expectCall("navigate.walletRecipient", count: 0)
+    handle("input", args: ["address", "bob.ton"])
+    expect(!element("invalidAddress").exists)
+    expectCall("payments.searchRecipients", args: ["bob.ton"])
+}
+
+test "an opened link the wallet cannot pay is refused" {
+    scenario("refused")
+    set(initialAddress: "ton://transfer/alice.ton?jetton=token&amount=5000000000")
+    handle("appear")
+    expect(address == "ton://transfer/alice.ton?jetton=token&amount=5000000000" && amount == nil && comment == nil)
+    expect(element("invalidAddress").visible)
+}
+
+test "a refused link cannot be paid to the recipient found before it" {
+    scenario("refused")
+    set(address: "alice.ton", query: "alice.ton", data: ["address": "alice.ton", "resolving": false, "recipient": ["address": "EQalice", "displayName": "alice.ton"]])
+    handle("input", args: ["address", "ton://transfer/alice.ton?jetton=token&amount=5000000000"])
+    handle("primary")
+    handle("open", args: ["recipient"])
+    expectCall("navigate.walletRecipient", count: 0)
+}
+
+test "a link longer than the wallet reads is refused as a whole" {
+    scenario("tooLong")
+    type("address", "ton://transfer/alice.ton?text=" + padStart("", 9000, "a") + "&jetton=token")
+    expect(endsWith(address, "a&jetton=token") && count(address) > 9000)
+    expect(element("invalidAddress").visible)
+    expectCall("payments.searchRecipients", args: [""])
+}
+
+test "an opened link longer than the wallet reads is refused" {
+    scenario("tooLong")
+    set(initialAddress: "ton://transfer/alice.ton?init=token")
+    handle("appear")
+    expect(address == "ton://transfer/alice.ton?init=token" && query == address)
+    expect(element("invalidAddress").visible)
+}
+
+test "a name typed into the recipient field stays short" {
+    type("address", padStart("", 600, "a"))
+    expect(count(address) == 512 && query == address)
+}
+
+test "an opened transfer link supplies its destination, amount and comment" {
+    set(initialAddress: "ton://transfer/alice.ton?amount=5000000000&text=invoice%2042")
+    handle("appear")
+    expect(address == "alice.ton" && query == "alice.ton" && amount == 5000000000 && comment == "invoice 42")
+    expect(!element("invalidAddress").exists)
+}
+
 test "whitespace around the same destination keeps the link details" {
     set(address: "bob.ton", query: "bob.ton", amount: 50, comment: "receipt")
     handle("input", args: ["address", "  bob.ton  "])

@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 
 public struct TelegramReadParameter {
-    public enum Kind: Equatable {
+    public enum Kind: String {
         case string, bool, integer, count, offset, int32, int64, peerId, messageId, mediaId
         case chatFolder, stickerNamespace, packNamespace, packName, stickerScope
         case dayDate, tzOffset, cursor, messageCursor, chatCursor, mediaFilter, searchFilter, searchScope, chatFilter

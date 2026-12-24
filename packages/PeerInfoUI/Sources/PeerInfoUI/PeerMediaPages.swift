@@ -631,9 +631,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 }
             }
             syncProfilePresentation(screen)
-            if let profile = profileNavigationOwner, navigationProvider()?.controller === profile {
-                profile.showNavigationBar(of: nil)
-            }
+            profileNavigationOwner?.showNavigationBar(of: nil)
             profileNavigationOwner = nil
         }
     }
@@ -831,7 +829,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             guard let self, let screen else { return }
             switch name {
             case "searchTab":
-                if let event = Platform.current.input.nativeEvent, event.type == .keyDown { LoomSearchField.type(event, in: screen.firstResponder()) }
+                if let event = Platform.current.input.currentEvent, event.kind == .keyDown { Hosts.current.type(event, in: screen.firstResponder()) }
             case "subtitle":
                 self.applySubtitle(args.first)
             case "myStoriesEscape":
@@ -926,7 +924,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         guard isCaptureProtected, captureToken == nil else { return }
         let screen = screenProvider()
         let view = isProfileIntended ? profileScreen?.view : screen?.view
-        let window = isProfileIntended ? view?.window : screen?.window
+        let window = isProfileIntended ? view?.window as? HandlerWindow : screen?.window
         guard let view, let window else { return }
         captureToken = PeerInfoUIHooks.shared.addCaptureExclusion(context, window, view)
         captureWindow = window

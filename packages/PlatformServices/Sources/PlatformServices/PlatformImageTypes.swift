@@ -34,7 +34,7 @@ public extension PlatformApplication {
 
 private let mediaTypes: [(identifier: String, parent: String, extensions: [String])] = [
     ("public.image", "public.data", []),
-    ("public.jpeg", "public.image", ["jpg", "jpeg"]),
+    ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe"]),
     ("public.png", "public.image", ["png"]),
     ("public.heic", "public.image", ["heic"]),
     ("public.heif", "public.image", ["heif"]),
@@ -46,7 +46,9 @@ private let mediaTypes: [(identifier: String, parent: String, extensions: [Strin
     ("public.svg-image", "public.image", ["svg"]),
     ("public.audiovisual-content", "public.data", []),
     ("public.movie", "public.audiovisual-content", []),
-    ("public.mpeg-4", "public.movie", ["mp4"]),
+    ("public.mpeg-4", "public.movie", ["mp4", "mpg4"]),
+    ("public.3gpp", "public.movie", ["3gp", "3gpp"]),
+    ("public.3gpp2", "public.movie", ["3g2", "3gp2"]),
     ("com.apple.quicktime-movie", "public.movie", ["mov", "qt"]),
     ("com.apple.m4v-video", "public.movie", ["m4v"]),
     ("org.matroska.mkv", "public.movie", ["mkv"]),

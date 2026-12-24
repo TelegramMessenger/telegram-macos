@@ -92,3 +92,18 @@ struct OggPackets {
         guard partial.isEmpty else { return nil }
     }
 }
+
+func oggOpusSamples(inWholePagesOf bytes: [UInt8]) -> Int64 {
+    guard bytes.count > 47, bytes[28 ..< 36].elementsEqual("OpusHead".utf8) else { return 0 }
+    var (offset, end) = (0, Int64(0))
+    while bytes.count - offset >= 27 {
+        let table = offset + 27, count = Int(bytes[offset + 26])
+        guard bytes.count - table >= count else { break }
+        let next = bytes[table ..< table + count].reduce(table + count) { $0 + Int($1) }
+        guard next <= bytes.count else { break }
+        let position = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + 6 + $1]) << ($1 * 8) }
+        if position != .max { end = Int64(bitPattern: position) }
+        offset = next
+    }
+    return max(0, end - (Int64(bytes[38]) | Int64(bytes[39]) << 8))
+}

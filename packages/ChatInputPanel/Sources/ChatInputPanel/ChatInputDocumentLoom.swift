@@ -204,7 +204,7 @@ public final class ChatInputDocumentHost {
     private static let stackRoles: Set<String> = ["accessory", "chips", "staged", "expand"]
     private var exits: [String: Double] = [:]
     private var keyCounter = 0
-    private var lastPlacements: [Value?] = []
+    private var lastPlacements: Value?
     private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.screen")
     private var skinObserver: NSObjectProtocol?
     weak var rootGlass: ChatInputRootGlassLoomHost?
@@ -212,9 +212,7 @@ public final class ChatInputDocumentHost {
     private var syncEnqueued = false, syncing = false, rendered = false
     private var batchDepth = 0, syncAfterBatch = false
     private var pendingMotion: ChatInputDocumentMotion?
-    var extraSlots: (() -> Value)?
-    var onStage: ((Bool) -> Void)?
-    public var onPartsChange: (() -> Void)?
+    var enhance: (() -> Value)?
     var onBoost: ((Int32) -> Void)?
     var onEffectMenu: ((String, Bool) -> Void)?
     var onEffectEnd: (() -> Void)?
@@ -232,7 +230,7 @@ public final class ChatInputDocumentHost {
 
     private var canvas: LoomRecord {
         ["w": loomD(composerFrame.width), "h": loomD(composerFrame.maxY), "top": loomD(composerFrame.minY), "tint": rootGlass?.tint ?? .null,
-         "appearance": .string(rootGlass?.appearance ?? ""), "extra": extraSlots?() ?? .null, "lock": textLock.map(Value.record) ?? .null]
+         "appearance": .string(rootGlass?.appearance ?? ""), "enhance": enhance?() ?? .null, "lock": textLock.map(Value.record) ?? .null]
     }
 
     func placement(_ role: String) -> LoomRecord? {
@@ -241,8 +239,6 @@ public final class ChatInputDocumentHost {
         }
         return nil
     }
-
-    var composerFieldFrame: NSRect? { placement("field").map { $0.inputFrame("frame") } }
 
     private func skinChanged() {
         let next = LoomSkinHost.chatMetrics(for: "chat.screen")
@@ -281,7 +277,7 @@ public final class ChatInputDocumentHost {
             } else if name == "effectEnded" {
                 self?.onEffectEnd?()
             } else if name == "composerStaged" {
-                self?.onStage?(args.first == .bool(true))
+                self?.place(transition: args.first == .bool(true) ? .immediate : nil)
             } else {
                 forward?(name, args)
             }
@@ -297,9 +293,8 @@ public final class ChatInputDocumentHost {
         fieldControl.updateEditor(frame: frame, textHeight: textHeight, transition: transition)
     }
 
-    func place(overlays: Value? = nil, transition: ContainedViewLayoutTransition? = nil) {
-        if let overlays { planningRuntime.handle("composerOverlays", [overlays]) }
-        let next = ["placements", "overlays"].map(planningRuntime.value(of:)), changed = next != lastPlacements
+    func place(transition: ContainedViewLayoutTransition? = nil) {
+        let next = planningRuntime.value(of: "placements"), changed = next != lastPlacements
         lastPlacements = next
         guard let transition else {
             if changed { scheduleSync() }
@@ -313,7 +308,7 @@ public final class ChatInputDocumentHost {
             let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY))
             if fieldView.frame != target {
                 if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
-                fieldView.dropStaleMoves()
+                Hosts.current.dropStaleMoves(fieldView)
             }
         }
         sync(transition: transition)
@@ -329,14 +324,12 @@ public final class ChatInputDocumentHost {
         part.document = self
         registered.append(part)
         registrationChanged()
-        onPartsChange?()
     }
 
     public func detach(_ part: ChatInputPartScreen, fade: Double) {
         guard part.document === self else { return }
         if fade > 0 { exits[part.key] = fade }
         unregister(part)
-        onPartsChange?()
     }
 
     private func unregister(_ part: ChatInputPartScreen) {

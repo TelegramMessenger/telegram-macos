@@ -14,6 +14,7 @@ package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "MessageTypes", targets: ["MessageTypes"]),
         .library(name: "ChatPermissions", targets: ["ChatPermissions"]),
         .library(name: "ChatModeTypes", targets: ["ChatModeTypes"]),
     ],
@@ -52,6 +53,7 @@ package = Package(
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 package = Package(
     name: "ChatModeTypes",
+    products: hasEngine ? [.library(name: "MessageTypes", targets: ["MessageTypes"])] : [],
     dependencies: hasEngine ? [.package(path: "../SharedCore"), .package(path: "../TelegramUtils")] : [],
     targets: [
         .target(name: "PreviewRanges"),

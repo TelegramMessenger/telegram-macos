@@ -3,6 +3,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
+import LocalAnimationsCore
 
 public enum RemoteAnimationsUploader {
     public static let argument = "-uploadBundledAnimations"

@@ -184,6 +184,75 @@ final class WindowsMediaControlsTests: XCTestCase {
         XCTAssertTrue(timers.isEmpty)
     }
 
+    func testFrequentPositionUpdatesKeepTheScheduledRefreshAndLatestPosition() {
+        publish(duration: 180)
+        for tick in 1...1200 {
+            let time = Double(tick) * 0.05
+            wait(100 + time - clock)
+            publish(duration: 180, elapsed: time + 0.05)
+        }
+        XCTAssertEqual(lastTimer, 13)
+        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(host.state?.timeline.position, 600_500_000)
+        publish(state: .paused, duration: 180, elapsed: 60.05, rate: 0)
+        XCTAssertTrue(timers.isEmpty)
+        XCTAssertEqual(host.state?.status, .paused)
+    }
+
+    func testClearingDuringScheduleCancelsTheLateObservation() {
+        var active: Set<Int> = [], nextID = 0
+        var control: WindowsMediaControls!
+        control = WindowsMediaControls(host: host, now: { 100 }, schedule: { _, _ in
+            nextID += 1
+            let id = nextID
+            active.insert(id)
+            if id == 1 { control.publish(nil) }
+            return PlatformBlockObservation { _ = active.remove(id) }
+        })
+        control.publish(PlatformNowPlaying(title: "Clip", kind: .audio, state: .playing, duration: 60, elapsed: 0, rate: 1))
+        XCTAssertEqual(host.takeCalls(), [everything, "clear"])
+        XCTAssertTrue(active.isEmpty)
+        control = nil
+    }
+
+    func testReplacingDuringScheduleKeepsOnlyTheNewObservation() {
+        var active: Set<Int> = [], nextID = 0
+        var control: WindowsMediaControls!
+        var time = 100.0
+        control = WindowsMediaControls(host: host, now: { time }, schedule: { _, _ in
+            nextID += 1
+            let id = nextID
+            active.insert(id)
+            if id == 1 {
+                time += 1
+                control.publish(PlatformNowPlaying(title: "New", kind: .audio, state: .playing, duration: 60, elapsed: 20, rate: 1))
+            }
+            return PlatformBlockObservation { _ = active.remove(id) }
+        })
+        control.publish(PlatformNowPlaying(title: "Old", kind: .audio, state: .playing, duration: 60, elapsed: 0, rate: 1))
+        XCTAssertEqual(active, [2])
+        XCTAssertEqual(host.state?.display.title, "New")
+        control.publish(nil)
+        XCTAssertTrue(active.isEmpty)
+        control = nil
+    }
+
+    func testCancelledCallbackDoesNotReplaceTheCurrentTimer() {
+        publish()
+        let stale = timers.values.first?.action
+        XCTAssertNotNil(stale)
+        clock += 1
+        publish("New", elapsed: 10)
+        XCTAssertEqual(lastTimer, 2)
+        XCTAssertEqual(Set(timers.keys), [2])
+        stale?()
+        XCTAssertEqual(lastTimer, 2)
+        XCTAssertEqual(Set(timers.keys), [2])
+        XCTAssertEqual(host.state?.display.title, "New")
+        wait(5)
+        XCTAssertEqual(host.state?.timeline.position, 150_000_000)
+    }
+
     func testOnlyJumpsMoveTheTimeline() {
         publish()
         _ = host.takeCalls()

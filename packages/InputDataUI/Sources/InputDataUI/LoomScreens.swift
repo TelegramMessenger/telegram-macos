@@ -63,14 +63,14 @@ public enum LoomScreens {
         let configuredInset = meta["buttonInset"]?.asDouble ?? 0
         let buttonInset = configuredInset.isFinite && configuredInset >= 0 ? CGFloat(configuredInset) : 0
         let interactions = ModalInteractions(acceptTitle: button, accept: { [weak screen] in
-            let directInput = Platform.current.input.nativeEvent?.type == .leftMouseUp
+            let directInput = Platform.current.input.currentEvent?.kind == .mouseUp
             if let modal = screen?.hostModal, modal.usesActivePageChrome { modal.handlePrimary(directInput: directInput) }
             else { screen?.handle("primary", directInput: directInput) }
         }, cancelTitle: cancel, cancel: cancel == nil ? nil : { [weak screen] in
             guard let screen, !screen.handle("cancel") else { return }
             screen.hostModal?.close()
         }, drawBorder: meta["buttonBorder"]?.isTruthy == true, height: buttonHeight, inset: buttonInset, alignCancelLeft: cancel != nil && meta["cancelAlign"]?.asString == "leading", singleButton: cancel == nil, footerView: footer, extraAction: { [weak screen] in
-            screen?.handle("extraAction", directInput: Platform.current.input.nativeEvent?.type == .leftMouseUp)
+            screen?.handle("extraAction", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
         }, customTheme: buttonTheme ?? (meta["footerListBackground"] == "card" ? { .init(listBackground: (presentation ?? theme).colors.background) } : nil) ?? { presentation.map { .init(presentation: $0) } ?? .init() })
         if cancel != nil, meta["cancelStyle"]?.asString == "destructive" { interactions.updateFooter { $0.cancelDestructive = true } }
         if cancel != nil, meta["buttonLayout"]?.asString == "glass" {
@@ -160,7 +160,7 @@ public enum LoomScreens {
         view.updateNow()
         guard let size = view.element(id: "text")?.frame.size, size.width > 0, size.height > 0 else { return nil }
         view.frame = NSRect(x: 0, y: 0, width: ceil(size.width), height: ceil(size.height))
-        view.layer?.masksToBounds = false
+        view.clipsContent(false)
         view.onEmit = { if $0 == "link", let url = $1.first?.asString { link(url) } }
         return view
     }

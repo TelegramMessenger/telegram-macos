@@ -31,11 +31,13 @@ buffered-ranges checks of the macOS view. `swift test --package-path packages/HL
 
 ## The macOS side
 
-`packages/TelegramMedia` feeds the controller and `ChunkMediaPlayerV2` (through its `.custom` source):
+Two packages feed the controller and `ChunkMediaPlayerV2` (through its `.custom` source). Both parts are ported from
+telegram-ios `TelegramUniversalVideoContent/Sources/HLSNative/`:
 
-- `Sources/HLSNative/`: the environment over MediaBox (`TelegramEngine.resources`), the part store (the level's init
-  plus one segment in a temp file, timed from its MP4 boxes with an FFmpeg fallback), the player source and the playlist loader. Ported from
-  telegram-ios `TelegramUniversalVideoContent/Sources/HLSNative/`.
+- `packages/TelegramMedia/HLSStreaming`: the environment over MediaBox, the playlist loader, the choice of the quality
+  and the preload. It builds and runs its tests on Linux with the staged engine.
+- `packages/GalleryUI/Sources/GalleryUI/HLSNative`: the part store (the level's init plus one segment in a temp file,
+  timed from its MP4 boxes with an FFmpeg fallback) and the player source.
 - `HLSVideoNativeContentView`: the gallery's player (`SVideoController`). Its initializer fails when the video has no
   playable quality, and the gallery then plays the original file.
 - `HLSVideoContent.qualityKey(keys:initialQuality:)` is the one rule for the preload quality: the chat bubble, the

@@ -8,9 +8,11 @@ final class WindowsFileThumbnailsTests: XCTestCase {
         var state: WindowsFileState? = WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 10)
         var paths: [String] = [], requests: [WindowsThumbnailRequest] = [], replies: [(PlatformImage?) -> Void] = [], cancelled: [Int] = []
         var immediate: PlatformImage?
+        var onState: (() -> Void)?
 
         func fileState(at path: String) -> WindowsFileState? {
             paths.append(path)
+            onState?()
             return state
         }
 
@@ -26,7 +28,10 @@ final class WindowsFileThumbnailsTests: XCTestCase {
     private let shell = FakeShell()
     private var timers: [(delay: TimeInterval, action: () -> Void)] = []
     private var answers: [PlatformImage?] = []
-    private lazy var workspace = WindowsWorkspace(shell: FakeShellBus(), base: FakeBaseWorkspace(), thumbnails: WindowsFileThumbnails(shell: shell, work: { $0() }, schedule: { [unowned self] in
+    private var jobs: [() -> Void]?
+    private lazy var workspace = WindowsWorkspace(shell: FakeShellBus(), base: FakeBaseWorkspace(), thumbnails: WindowsFileThumbnails(shell: shell, work: { [unowned self] job in
+        if self.jobs == nil { job() } else { self.jobs?.append(job) }
+    }, schedule: { [unowned self] in
         self.timers.append(($0, $1))
         return PlatformBlockObservation {}
     }), deliver: { $0() })
@@ -90,6 +95,71 @@ final class WindowsFileThumbnailsTests: XCTestCase {
             try ask()
             shell.replies[1](try image(80, 60))
             XCTAssertNotNil(answers[1])
+        }
+    }
+
+    private func startCacheMiss() throws {
+        (shell.requests, shell.replies, shell.cancelled, shell.paths, answers, timers, jobs) = ([], [], [], [], [], [], [])
+        shell.state = WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 10)
+        try ask()
+        try runJob()
+        try XCTUnwrap(shell.replies.first)(nil)
+        XCTAssertEqual(shell.requests.map(\.flags), [0x18])
+        XCTAssertEqual(shell.paths.count, 1)
+    }
+
+    private func runJob() throws {
+        let job = try XCTUnwrap(jobs?.first)
+        jobs?.removeFirst()
+        job()
+    }
+
+    private func checkRefusal() {
+        XCTAssertEqual(shell.requests.map(\.flags), [0x18])
+        XCTAssertEqual(shell.cancelled, [0])
+        XCTAssertEqual(answers.map { $0?.width }, [nil])
+        timers.forEach { $0.action() }
+        XCTAssertEqual(answers.count, 1)
+    }
+
+    func testCacheMissRechecksTheFileBeforeAllowingExtraction() throws {
+        let states: [WindowsFileState?] = [0x1000, 0x4_0000, 0x40_0000, 0x10].map {
+            WindowsFileState(attributes: $0, lastWriteTime: 1, size: 10)
+        } + [nil, WindowsFileState(attributes: 0x20, lastWriteTime: 2, size: 10), WindowsFileState(attributes: 0x20, lastWriteTime: 1, size: 11)]
+        for state in states {
+            try startCacheMiss()
+            shell.state = state
+            try runJob()
+            checkRefusal()
+        }
+    }
+
+    func testTimeoutBeforeOrDuringTheFileRecheckPreventsExtraction() throws {
+        try startCacheMiss()
+        timers.forEach { $0.action() }
+        try runJob()
+        XCTAssertEqual(shell.paths.count, 1)
+        checkRefusal()
+
+        try startCacheMiss()
+        shell.onState = { [unowned self] in self.timers.forEach { $0.action() } }
+        try runJob()
+        XCTAssertEqual(shell.paths.count, 2)
+        checkRefusal()
+    }
+
+    func testTheFileIsStillCheckedAfterExtraction() throws {
+        for state in [WindowsFileState(attributes: 0x80, lastWriteTime: 1, size: 11), WindowsFileState(attributes: 0x10, lastWriteTime: 1, size: 10)] {
+            try startCacheMiss()
+            shell.state = WindowsFileState(attributes: 0x80, lastWriteTime: 1, size: 10)
+            try runJob()
+            XCTAssertEqual(shell.requests.map(\.flags), [0x18, 0x09])
+            shell.state = state
+            try XCTUnwrap(shell.replies.last)(image(80, 60))
+            try runJob()
+            XCTAssertEqual(answers.map { $0?.width }, [nil])
+            timers.forEach { $0.action() }
+            XCTAssertEqual(answers.count, 1)
         }
     }
 

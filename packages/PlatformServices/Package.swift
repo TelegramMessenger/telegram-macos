@@ -19,13 +19,22 @@ let package = Package(
         .library(name: "PlatformWindows", targets: ["PlatformWindows"]),
         .library(name: "IsolatedServiceFixtures", targets: ["IsolatedServiceFixtures"]),
     ],
+    dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+    ],
     targets: [
         .target(name: "PlatformServices"),
-        .target(name: "PlatformLinux", dependencies: ["PlatformServices"]),
-        .target(name: "PlatformWindows", dependencies: ["PlatformServices"]),
+        .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
+        .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
+        .target(name: "PlatformWindowsAudioNative", linkerSettings: [.linkedLibrary("winmm", .when(platforms: [.windows]))]),
+        .target(name: "PlatformWindows", dependencies: [
+            "PlatformServices",
+            .target(name: "CWinHTTP", condition: .when(platforms: [.windows])),
+            .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
+        ]),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
         .testTarget(name: "PlatformServicesTests", dependencies: ["IsolatedServiceFixtures", "PlatformServices"]),
-        .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices"], exclude: ["Fixtures"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
         .testTarget(name: "PlatformWindowsTests", dependencies: ["PlatformServices", "PlatformWindows"]),
     ]
 )

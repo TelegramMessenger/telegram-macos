@@ -136,13 +136,19 @@ func unicodeItem(emoji, index, segment, dyes) {
     let display = segment == 0 ? emoji : (dyed.emoji ?? emojiNormalize(emoji))
     return ["id": "s" + str(segment) + "_" + str(index) + "_" + display, "emoji": display, "unmodified": dyed.unmodified ?? base, "source": emoji]
 }
+func unicodeCells(section, start, end) {
+    let items = slice(section.items, start, end)
+    return section.segmentId == nil ? items : map(items, (emoji, index) =>
+        unicodeItem(emoji, section.offset + start + index, section.segmentId, section.dyes))
+}
 func unicodeSegment(segment, entries, dyes, titled) {
-    let items = map(entries, (emoji, index) => unicodeItem(emoji, index, segment, dyes))
-    let rows = map(chunk(items, 64), (block, index) => [
-        "id": "seg_block_" + str(segment) + "_" + str(index), "kind": "unicodeBlock", "isRecent": segment == 0, "segmentId": segment, "items": block
+    let blockSize = 64
+    let rows = map(chunk(entries, blockSize), (block, index) => [
+        "id": "seg_block_" + str(segment) + "_" + str(index), "kind": "unicodeBlock", "isRecent": segment == 0,
+        "segmentId": segment, "offset": index * blockSize, "items": block, "dyes": dyes
     ])
     let header = ["id": "seg_" + str(segment), "kind": "stickyHeader", "clearable": false, "segmentId": segment]
-    return count(items) > 0 && titled ? [header] + rows : rows
+    return count(entries) > 0 && titled ? [header] + rows : rows
 }
 func unicodeSections(segments, recent, skins, titledRecents) {
     let dyes = groupBy(skins ?? [], "base")

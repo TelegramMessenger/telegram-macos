@@ -71,7 +71,7 @@ enum DocumentParser {
         guard needsConversion else { return nil }
         guard metadata.isValid, metadata.renderedSize == CGSize(width: image.width, height: image.height),
               DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4),
-              let converted = image.convertedToSRGBBGRA() else { rejected(); return nil }
+              let converted = image.convertedToStandardBGRA() else { rejected(); return nil }
         return DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: converted, rejected: rejected)
     }
 
@@ -107,14 +107,14 @@ enum DocumentParser {
 
     @available(macOS 10.15, *)
     static func recognize(surface: DocumentSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
-        try recognizer.recognize(preferred: { DocumentLimits.validSurface(surface) ? MacDocumentReader.Picture.makeSurfaceImage(surface) : nil },
-                                 fallback: { DocumentLimits.validSurface(surface) ? MacDocumentReader.Picture.makeSurfaceBuffer(surface) : nil },
+        try recognizer.recognize(preferred: { DocumentSurfaceImage.make(surface).flatMap(MacDocumentReader.Picture.init(image:)) },
+                                 fallback: { DocumentLimits.validSurface(surface) ? MacDocumentReader.Picture(surface: surface) : nil },
                                  mode: mode, progress: progress, register: register, readers: { runtime ?? DocumentRecognitionRuntime() })
     }
 
     @available(macOS 10.15, *)
     static func recognize(image: PlatformImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
-        guard let picture = MacDocumentReader.Picture.makeImage(image) else { return nil }
+        guard let picture = MacDocumentReader.Picture(image: image) else { return nil }
         return try? recognizer.recognize(picture, mode: mode, readers: runtime ?? DocumentRecognitionRuntime())
     }
 }

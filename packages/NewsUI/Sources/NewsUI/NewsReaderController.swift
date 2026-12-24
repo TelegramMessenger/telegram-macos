@@ -21,7 +21,7 @@ final class NewsReaderController {
     private static let shadowBackoff: Double = 1
     private static let shadowSettle: Double = 0.25
     private static let restoreLandingWait: Double = 0.04
-    private static let readingFlushOrder: CFIndex = 900_000
+    private static let readingFlushOrder = 900_000
     private static let focusWindow: CFTimeInterval = 2
     private static let switchReturnReach: CGFloat = 0.25
     private static let followsGlidePath = ProcessInfo.processInfo.environment["NEWS_READING_GLIDE"] != "0"
@@ -61,7 +61,7 @@ final class NewsReaderController {
     private var pendingReading: Value?
     private var swallowsMomentum = false
     private var momentumActive = false
-    private var readingFlush: CFRunLoopObserver?
+    private var readingFlush: (() -> Void)?
     private var publishedOffset: CGFloat?
     var reading: NewsReadingChannel?
     private let prepareRequests = ValuePromise<Int>(0, ignoreRepeated: true)
@@ -113,7 +113,7 @@ final class NewsReaderController {
     private var latestSelection: Selection?
     private weak var model: NewsFeedModel?
     private(set) var screen: LoomScreenController?
-    private var frameObserver: NSObjectProtocol?
+    private var frameObserver: (() -> Void)?
     private var restoredState: [String: Value] = [:]
     private var restoredReading: Value = .null
 
@@ -318,11 +318,11 @@ final class NewsReaderController {
     }
 
     deinit {
-        if let readingFlush { CFRunLoopObserverInvalidate(readingFlush) }
+        readingFlush?()
         updates.dispose()
         readingTicker.stop()
         jumpTicker.stop()
-        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+        frameObserver?()
     }
 
     private func switchFrontPage(to index: Int) {
@@ -767,8 +767,6 @@ final class NewsReaderController {
 
     func attach() {
         guard frameObserver == nil, let view = screen?.loomView else { return }
-        view.imageReleaseDelay = NewsRowImages.hiddenReleaseDelay
-        view.updatesNativeContentOnScroll = false
         feeds.attach(view: view)
         pages.forEach { $0.feed.placeRestored() }
         viewResized()
@@ -781,8 +779,7 @@ final class NewsReaderController {
         pages.forEach { $0.feed.republishRows() }
         syncPrepareSize()
         publishCurrentReading()
-        view.postsFrameChangedNotifications = true
-        frameObserver = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: view, queue: .main) { [weak self] _ in self?.viewResized() }
+        frameObserver = Hosts.current.observeFrame(of: view) { [weak self] in self?.viewResized() }
     }
 
     private func viewResized() {
@@ -809,12 +806,11 @@ final class NewsReaderController {
 
     private func readingScrollOffset(_ feed: NewsFeedList, at target: CFTimeInterval?) -> (offset: CGFloat, residual: Bool) {
         let model = Self.scrollOffset(of: feed)
-        guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
-              content.animationKeys()?.isEmpty == false, let presented = content.presentation() else {
+        guard let (view, scroll) = Self.scrollView(of: feed), let shown = view.animatedScrollOffset(of: scroll) else {
             lead.rest(at: model, now: ProcessInfo.processInfo.systemUptime)
             return (model, false)
         }
-        let visual = model + (-presented.position.y - scroll.scrollOffset.y)
+        let visual = model + (shown - scroll.scrollOffset.y)
         guard let target else { return (visual, true) }
         return (lead.offset(shown: visual, model: model, now: ProcessInfo.processInfo.systemUptime, target: target), true)
     }
@@ -878,12 +874,10 @@ final class NewsReaderController {
         readingValue = value
         pendingReading = value
         guard readingFlush == nil else { return }
-        let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, Self.readingFlushOrder) { [weak self] _, _ in
+        readingFlush = Hosts.current.beforeCommit(order: Self.readingFlushOrder, idle: false) { [weak self] in
             self?.readingFlush = nil
             self?.flushReading()
         }
-        readingFlush = observer
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     private func flushReading() {
@@ -933,15 +927,8 @@ final class NewsReaderController {
     }
 
     private func resetReadingFramesForGlide() {
-        let feed = frontPage.feed
-        guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
-              let glide = content.glide, reading != nil else { return }
-        let begin = content.convertTime(glide.begin, to: nil)
+        guard let (view, scroll) = Self.scrollView(of: frontPage.feed), view.isGliding(scroll), reading != nil else { return }
         readingTicker.stop()
-        newsJumpNote("\(feed.scrollId) reading glide false keys \(glide.offsets.count)")
-        if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("reading glide false keys \(glide.offsets.count) begin \(String(format: "%.4f", begin - ProcessInfo.processInfo.systemUptime)) duration \(String(format: "%.3f", glide.duration))")
-        }
     }
 
     private func noteReading() {
@@ -962,10 +949,7 @@ final class NewsReaderController {
     }
 
     private func frameInterval() -> CFTimeInterval {
-        if #available(macOS 12.0, *), let rate = frontPage.feed.rows.view?.window?.screen?.maximumFramesPerSecond, rate > 0 {
-            return 1.0 / Double(rate)
-        }
-        return 1.0 / 60.0
+        1.0 / Double(max(1, frontPage.feed.rows.view?.displayRate ?? 60))
     }
 
     private func readingFrame(_ target: CFTimeInterval) {

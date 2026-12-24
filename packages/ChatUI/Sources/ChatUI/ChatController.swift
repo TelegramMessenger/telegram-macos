@@ -84,7 +84,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         chatInteraction.update { state in
             state.isSelecting ? state.withoutSelectionState().withUpdatedRepotMode(nil) : state.withSelectionState()
         }
-        context.window.applyResponderIfNeeded()
+        context.window.refocus()
     }
 
     public var swipeBackUsesDistanceThreshold: Bool {
@@ -201,8 +201,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         alwaysUseAIPreviewDraft = nil
         guard isLoaded() else { return }
         let inputView = genericView.inputView
-        inputView.sendButton.setAIRewriteInProgress(false)
-        guard let animation = alwaysUseAIAnimation else { return }
+        guard let animation = alwaysUseAIAnimation else {
+            inputView.sendButton.rewrite("end")
+            return
+        }
         animation.stop()
         alwaysUseAIAnimation = nil
         if inputView.aiRewriteHeightFloor > 0 {
@@ -343,7 +345,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         Platform.current.compositor.beforeCommit { [weak self] in
             guard let self else { return }
             self.dropsAppearAnimations = false
-            self.genericView.view.dropAppearAnimations()
+            Hosts.current.dropAppearAnimations(self.genericView.view)
         }
     }
 
@@ -352,16 +354,14 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             peer.isGroup || peer.isChannel || peer.isSupergroup || peer.id == context.peerId || peer.id == repliesPeerId || peer.id == verifyCodePeerId || mode.isSavedMessagesThread
                 || peer is TelegramUser && ChatHistoryMetrics.current.wideAvatarsInPrivateChats
         }
-        genericView.loomHistoryList.photos.isEnabled = theme.bubbled && showsAuthors ?? false
+        genericView.loomHistoryList.pins.photos.isEnabled = theme.bubbled && showsAuthors ?? false
     }
 
     func updateHistoryEmptyItem() {
         genericView.updateEmptyHistory(historyView?.theme ?? theme)
     }
 
-    public func pageResized(_ size: NSSize) {
-        chatView?.loomHistoryList.photos.layout()
-    }
+    public func pageResized(_ size: NSSize) {}
 
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
@@ -399,7 +399,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         show(context.account.network.networkSpeedLimitedEvents) { chat, event in
             guard CFAbsoluteTimeGetCurrent() > speedToastUntil, chat.interactiveReadEnabled, chat.page?.isOnScreen == true,
                   chat.navigationController?.controller === chat.page, chat.genericView.view.window === context.window,
-                  Platform.current.application.isActive, context.window.isKeyWindow, context.window.occlusionState.contains(.visible),
+                  Platform.current.application.isActive, context.window.isKeyWindow, context.window.isExposed,
                   !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window) else { return }
             let direction: String
             let factor: Int32
@@ -892,7 +892,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     var isTextFocusOutsideInput: Bool {
-        context.window.hasEditableTextResponder && context.window.firstResponder !== genericView.inputView.textView.responder
+        context.window.hasEditableTextResponder && context.window.focusTarget !== genericView.inputView.textView.responder
     }
 
     public func firstResponder() -> LoomFocusTarget? {
@@ -1172,12 +1172,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
         view.moveReveal(delta: delta)
-        genericView.loomHistoryList.photos.reveal()
+        genericView.loomHistoryList.pins.photos.reveal()
     }
 
     func endSwipeReveal(_ view: ChatSwipeReveal) {
         view.completeReveal()
-        genericView.loomHistoryList.photos.reveal(released: true)
+        genericView.loomHistoryList.pins.photos.reveal(released: true)
     }
 
     public func focusExistingMessage(_ message: Message) -> Void {

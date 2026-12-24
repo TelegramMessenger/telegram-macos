@@ -1,5 +1,5 @@
 import Foundation
-import HostedRows
+import HostedRows; import InputDataUI
 import LoomCore
 import LoomUI
 import LoomWidgets
@@ -38,7 +38,7 @@ final class ChatWidgetSurfaceControl: ChatSurfaceControl, LoomNativePlaybackCont
         container.captureHint = L.plugins.pressEscToExit
         container.released = { [weak history, weak element] in element.map { _ = history?.releaseNative(for: $0) } }
         container.focusMoved = { [weak history] in _ = history?.handle("widgetFocus", [.int(key), .bool($0)]) }
-        container.display(view)
+        container.display(Hosts.current.widgetSurface(view))
     }
 
     func setPlayable(_ playable: Bool) { container.setPlayable(playable) }

@@ -7,8 +7,13 @@ public struct LoomTransferLink {
 
     public init(_ input: String) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URLComponents(string: text), url.scheme?.lowercased() == "ton" else {
+        guard text.prefix(4).lowercased() == "ton:" else {
             (address, amount, comment) = (text, nil, nil)
+            return
+        }
+        guard let url = URLComponents(string: text),
+              url.queryItems?.contains(where: { ["bin", "init", "jetton"].contains($0.name.lowercased()) && $0.value?.isEmpty == false }) != true else {
+            (address, amount, comment) = ("", nil, nil)
             return
         }
         if url.host?.lowercased() == "transfer" {

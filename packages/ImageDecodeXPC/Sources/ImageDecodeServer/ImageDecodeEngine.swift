@@ -6,23 +6,24 @@ import ImageDecodeTransport
 import MacPixels
 import BoundedInflateNative
 import BoundedMemory
+import PlatformImageMac
 import PlatformRasterMac
 import ImageDecodeTransportNative
 import PlatformServices
 
 enum ImageDecodeNative {
-    static let sRGB = MacColorSpaces.native(.sRGB)!
+    static let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
     static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
 }
 
 extension ImageDecodeNamedColorSpace {
-    var native: MacRaster.ColorSpace { MacColorSpaces.native(space) ?? ImageDecodeNative.sRGB }
+    var native: CGColorSpace { MacColorSpaces.native(space) ?? ImageDecodeNative.sRGB }
     var bitmapInfo: UInt32 {
         if self == .sRGB { return ImageDecodeNative.bitmapInfo }
         return CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue | (self == .extendedLinearSRGB ? CGBitmapInfo.floatComponents.rawValue : 0)
     }
 
-    static func preserving(_ space: MacRaster.ColorSpace?) -> ImageDecodeNamedColorSpace {
+    static func preserving(_ space: CGColorSpace?) -> ImageDecodeNamedColorSpace {
         guard let space, space.model == .rgb else { return .sRGB }
         return allCases.first { CFEqual($0.native, space) } ?? .extendedLinearSRGB
     }
@@ -42,8 +43,8 @@ struct DecodeOptions {
     let stickerSide: Double
     let scale: Double
     let opaque: Bool
-    let background: MacRaster.Color?
-    let foreground: MacRaster.Color?
+    let background: CGColor?
+    let foreground: CGColor?
     let slots: [ImageDecodeSVGSlot]
     let slotBytes: Int
     let gifSession: Bool
@@ -107,9 +108,9 @@ struct DecodeOptions {
 
     func inputBytes(_ source: Data) -> Int { source.count + slotBytes + (displayColorSpace?.profile.count ?? 0) }
 
-    private static func color(_ values: [Double]?) -> MacRaster.Color? {
+    private static func color(_ values: [Double]?) -> CGColor? {
         guard let values, values.count == 4, values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
-        return MacRaster.sRGBColor(components: values.map { CGFloat($0) })
+        return CGColor(colorSpace: ImageDecodeNative.sRGB, components: values.map { CGFloat($0) })
     }
 }
 
@@ -473,11 +474,11 @@ public enum ImageDecodeEngine {
             guard let values = svgSlotsDataFromSVG(data, options.size), let filtered = ImageDecodeLimits.filteredProperties(values) else { return nil }
             return metadata(width: width, height: height, type: "public.svg-image", properties: filtered)
         }
-        let image: MacRaster.Image?
+        let image: CGImage?
         switch options.format {
         case .svgNano:
             let slots: [SvgSlotImage] = options.slots.compactMap { slot in
-                guard let image = MacRaster.image(pixels: slot.pixels, width: slot.width, height: slot.height, bytesPerRow: slot.width * 4, space: ImageDecodeNative.sRGB) else { return nil }
+                guard let provider = CGDataProvider(data: slot.pixels as CFData), let image = CGImage(width: slot.width, height: slot.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: slot.width * 4, space: ImageDecodeNative.sRGB, bitmapInfo: CGBitmapInfo(rawValue: ImageDecodeNative.bitmapInfo), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
                 return SvgSlotImage(image, isPattern: slot.pattern)
             }
             image = createSvgImageNano(data, CGSize(width: width, height: height), slots)
@@ -519,7 +520,7 @@ public enum ImageDecodeEngine {
         return max(ImageDecodeLimits.bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight, ImageDecodeLimits.bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth) * 2
     }
 
-    static func render(_ image: MacRaster.Image, options: DecodeOptions, metadata: ImageDecodeReply, budget: ImageDecodeOutputBudget = outputBudget, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
+    static func render(_ image: CGImage, options: DecodeOptions, metadata: ImageDecodeReply, budget: ImageDecodeOutputBudget = outputBudget, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
         let namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.preserving(image.colorSpace) : nil
         let preserveEightBits = options.preserveSourceBitDepth && image.bitsPerComponent <= 8 && namedColorSpace != .extendedLinearSRGB
         let bytesPerPixel = preserveEightBits ? 4 : (namedColorSpace?.bytesPerPixel ?? 4)
@@ -546,13 +547,13 @@ public enum ImageDecodeEngine {
         return reply
     }
 
-    private static func writePixels(_ image: MacRaster.Image, to reply: inout ImageDecodeReply, surfaceLimit: Int?, colorSpace: MacRaster.ColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> Bool {
+    private static func writePixels(_ image: CGImage, to reply: inout ImageDecodeReply, surfaceLimit: Int?, colorSpace: CGColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> Bool {
         let width = reply.pixelWidth, height = reply.pixelHeight, rowBytes = reply.rowBytes
         let staged = namedColorSpace == nil ? ImageDecodeDisplayConversion.converter(source: image, destination: colorSpace) : nil
         let conversion = staged?.converter
         let drawSpace = staged?.source ?? colorSpace
         if let limit = surfaceLimit, let drawn = SurfaceBytes.withBGRASurface(width: width, height: height, bytesPerRow: rowBytes, limit: limit, validate: ImageDecodeLimits.validSurface, draw: { surface in
-            func draw(_ space: MacRaster.ColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
+            func draw(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
                 guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeNative.bitmapInfo) else { return false }
                 context.setBlendMode(.copy)
                 context.interpolationQuality = .high
@@ -569,7 +570,7 @@ public enum ImageDecodeEngine {
             reply.rowBytes = surface.bytesPerRow
             return true
         }) { return drawn }
-        func render(_ space: MacRaster.ColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
+        func render(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
             HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeNative.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
                 context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -587,9 +588,9 @@ public enum ImageDecodeEngine {
 
 enum ImageDecodeDisplayConversion {
     private static let lock = NSLock()
-    private static var converters: [(source: MacRaster.ColorSpace, destination: MacRaster.ColorSpace, converter: CFTypeRef)] = []
+    private static var converters: [(source: CGColorSpace, destination: CGColorSpace, converter: CFTypeRef)] = []
 
-    static func converter(source image: MacRaster.Image, destination: MacRaster.ColorSpace) -> (source: MacRaster.ColorSpace, converter: CFTypeRef)? {
+    static func converter(source image: CGImage, destination: CGColorSpace) -> (source: CGColorSpace, converter: CFTypeRef)? {
         switch image.alphaInfo {
         case .none, .noneSkipFirst, .noneSkipLast:
             break
@@ -608,7 +609,7 @@ enum ImageDecodeDisplayConversion {
         return (source, converter)
     }
 
-    private static func convertible(_ space: MacRaster.ColorSpace) -> Bool {
+    private static func convertible(_ space: CGColorSpace) -> Bool {
         if #available(macOS 11.0, *), CGColorSpaceUsesITUR_2100TF(space) {
             return false
         }

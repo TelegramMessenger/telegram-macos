@@ -33,6 +33,7 @@ public enum DocumentHTMLParser {
     private static let bangClose = Array("!>".utf8)
     private static let hrefBytes = Array("href".utf8)
     private static let styleBytes = Array("style".utf8)
+    private static let copiedLineBreak = Array("Apple-interchange-newline".utf8)
 
     public static func importText(data: Data, sanitized: Bool) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
@@ -352,7 +353,7 @@ public enum DocumentHTMLParser {
                         if !parsed.closing, parsed.name == "body" || parsed.name == "frameset" || !headTags.contains(parsed.name) {
                             return cursor
                         }
-                        cursor = parsed.end
+                        cursor = !parsed.closing && parsed.name != "head" && hidden.contains(parsed.name) ? closing(parsed.name, from: parsed.end) : parsed.end
                         continue
                     }
                 }
@@ -462,6 +463,7 @@ public enum DocumentHTMLParser {
                     continue
                 }
                 if let parsed = tag(at: index) {
+                    let markup = index ..< parsed.end
                     tags += 1
                     guard tags <= maximumTagCount else { return nil }
                     index = parsed.end
@@ -471,7 +473,8 @@ public enum DocumentHTMLParser {
                     }
                     if parsed.traits.contains(.dropped) { continue }
                     if parsed.name == "br" {
-                        guard newline(always: true) else { return nil }
+                        let endsCopy = markup.contains { starts(copiedLineBreak, at: $0) }
+                        guard newline(always: !endsCopy) else { return nil }
                         continue
                     }
                     if parsed.closing {

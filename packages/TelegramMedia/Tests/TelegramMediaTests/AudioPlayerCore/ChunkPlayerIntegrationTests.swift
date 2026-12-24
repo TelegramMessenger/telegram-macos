@@ -9,6 +9,15 @@ import XCTest
 @testable import MediaDecodeServer
 @testable import TelegramMedia
 
+private final class SilentAudio: PlatformAudio {
+    private let clocks: PlatformAudio
+    init(clocks: PlatformAudio) { self.clocks = clocks }
+    func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? { nil }
+    func makeOutputClock() -> PlatformMediaClock { clocks.makeOutputClock() }
+    func makeHostClock() -> PlatformMediaClock { clocks.makeHostClock() }
+    func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
+}
+
 final class ChunkPlayerIntegrationTests: XCTestCase {
     private static let helpers: HeadlessIsolatedHelpers = {
         let helpers = HeadlessIsolatedHelpers(), core = MediaDecodeHelperCore()
@@ -27,7 +36,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     override func setUp() {
         previous = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: Self.helpers, videoSamples: previous as? PlatformVideoSamples))
+        Platform.install(Platform.headless(isolatedHelpers: Self.helpers, videoSamples: previous as? PlatformVideoSamples, audio: previous.map { SilentAudio(clocks: $0.audio) }))
     }
 
     override func tearDown() {
@@ -96,6 +105,21 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     func testPlayAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.play() } }
     func testToggleAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.togglePlayPause(faded: false) } }
+
+    func testAGifPlaysARealFileAndLoops() throws {
+        let file = try makeVideo(frameCount: 9)
+        defer { TempBox.shared.dispose(file) }
+        let surface = GIFPlayerSurface()
+        func seconds() -> Double? { surface.controlTimebase?.seconds }
+        surface.set(data: AVGifData.dataFrom(file.path))
+        XCTAssertTrue(waitUntil { (seconds() ?? 0) > 0.3 })
+        let first = try XCTUnwrap(surface.controlTimebase)
+        XCTAssertTrue(waitUntil { surface.controlTimebase.map { $0 !== first } == true })
+        XCTAssertLessThan(try XCTUnwrap(seconds()), 0.6)
+        XCTAssertNotEqual(surface.layer.status, .failed)
+        surface.set(data: nil)
+        XCTAssertTrue(waitUntil { surface.controlTimebase == nil })
+    }
 
     func testPausedSeekOnlyFinishesForTheLatestFrame() throws {
         try withPlayer(frameCount: 45) { player, view, _ in

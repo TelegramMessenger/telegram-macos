@@ -3,7 +3,7 @@ import AIAssistantUI
 import AssistantStudio
 import AssistantStudioEditor
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import LocalAgent
 import LoomUI
 import LoomCore
@@ -104,7 +104,7 @@ enum LoomDebugEditor {
         DispatchQueue.main.async {
             let now = CACurrentMediaTime()
             guard now - lastStubToast > 1.5 else { return }
-            let window = (origin?.window as? Window) ?? (NSApp.keyWindow as? Window) ?? (NSApp.mainWindow as? Window)
+            let window: PlatformWindow? = origin?.window ?? NSApp.keyWindow ?? NSApp.mainWindow
             guard let window else { return }
             lastStubToast = now
             LoomAppUI.toast(event.line, for: window)

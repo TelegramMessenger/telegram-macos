@@ -167,6 +167,90 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testMusicAndRoundVideosShowTheirInlineKeyboard() throws {
+        installChatDrawnRowsHooksIfNeeded()
+        try cardContext { context, peer, interaction in
+            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
+            context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
+            let music = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "A long enough track title", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+            let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            let titles = [["Like", "Dislike"], ["Download the whole album in the best quality there is"], ["1", "2", "3"]]
+            var data: UInt8 = 0
+            let rows = titles.map { row in
+                ReplyMarkupRow(buttons: row.map { title in
+                    defer { data += 1 }
+                    return ReplyMarkupButton(title: title, titleWhenForwarded: nil, action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([data]))), style: nil)
+                })
+            }
+            let keyboard = ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil)
+            let reactions = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])
+            let ids = titles.enumerated().flatMap { row, titles in titles.indices.map { "markup:\(row):\($0)" } }
+            for file in [music, round] {
+                for render: ChatItemRenderType in [.bubble, .list] {
+                    for (text, attributes) in [("", []), ("Caption", []), ("", [reactions]), ("Caption", [reactions])] as [(String, [MessageAttribute])] {
+                        func item(_ extra: [MessageAttribute]) throws -> ChatCompactMediaAudioItem {
+                            let message = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [file], attributes: attributes + extra).withUpdatedText(text)
+                            let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                            return try XCTUnwrap(prepareRows([entry], interaction: interaction, width: 460).first as? ChatCompactMediaAudioItem)
+                        }
+                        let (plain, item) = (try item([]), try item([keyboard]))
+                        for width: CGFloat in [460, 300, 460] {
+                            let name = "\(item.kind) \(render) \(text) \(attributes.count) \(width)"
+                            _ = plain.makeSize(width, oldWidth: plain.width)
+                            _ = item.makeSize(width, oldWidth: item.width)
+                            XCTAssertEqual(try drawnAnchors(plain, width: width).count, 0, name)
+                            XCTAssertEqual(item.geometry, plain.geometry, name)
+                            let anchors = try drawnAnchors(item, width: width)
+                            XCTAssertEqual(anchors.map(\.id), ids, name)
+                            guard let first = anchors.first, let last = anchors.last else { continue }
+                            let geometry = item.geometry, box = render == .bubble ? geometry.bubble : geometry.media
+                            let above = [box, geometry.media, geometry.caption, geometry.reactions].compactMap { $0?.maxY }.max() ?? 0
+                            XCTAssertGreaterThanOrEqual(first.frame.minY, above + 4, name)
+                            XCTAssertEqual(last.frame.maxY - above, item.height - plain.height, accuracy: 1, name)
+                            XCTAssertEqual(plain.height - above, item.height - last.frame.maxY, accuracy: 1, name)
+                            XCTAssertTrue(anchors.allSatisfy { box.minX <= $0.frame.minX && $0.frame.maxX <= box.maxX && (item.kind == .round || $0.frame.maxX <= width) }, name)
+                            XCTAssertTrue(anchors.indices.allSatisfy { i in anchors.indices.allSatisfy { i == $0 || !anchors[i].frame.intersects(anchors[$0].frame) } }, name)
+                            let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: item.historyRowActions, row: CGRect(x: 0, y: 0, width: width, height: item.height), dx: 0, bubble: item.chromeBubble, time: nil, texts: [], body: nil, selectables: [], regions: [], anchors: anchors)
+                            var clicked: [UInt8] = []
+                            interaction.requestMessageActionCallback = { id, _, callback in
+                                XCTAssertEqual(id, item.parent.id)
+                                clicked += callback.map { [UInt8]($0.data.makeData()) } ?? []
+                            }
+                            func click(_ point: CGPoint) -> Bool { ChatLoomDrawnRegionActions.activateAnchor(target: target, local: point, pressed: point, clickCount: 1) }
+                            XCTAssertTrue(anchors.allSatisfy { click(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }, name)
+                            XCTAssertFalse(click(CGPoint(x: geometry.media.midX, y: geometry.media.midY)), name)
+                            XCTAssertTrue(anchors.allSatisfy { !target.allowsDoubleAction(at: CGPoint(x: $0.frame.midX, y: $0.frame.midY), host: nil) }, name)
+                            XCTAssertTrue(target.allowsDoubleAction(at: CGPoint(x: geometry.media.midX, y: geometry.media.midY), host: nil), name)
+                            XCTAssertTrue(target.allowsDoubleAction(at: CGPoint(x: first.frame.midX, y: first.frame.minY - 1), host: nil), name)
+                            var rich = target
+                            rich.anchors = [(id: ChatLoomDrawnRichText.buttonAnchorId(0), frame: first.frame)]
+                            XCTAssertFalse(rich.allowsDoubleAction(at: CGPoint(x: first.frame.midX, y: first.frame.midY), host: nil), name)
+                            XCTAssertEqual(clicked, Array(0 ..< data), name)
+                            clicked = []
+                            let spoken = item.accessibilityCustomActions ?? []
+                            XCTAssertEqual(spoken.map(\.name), titles.flatMap { $0 }, name)
+                            XCTAssertTrue(spoken.allSatisfy { $0.perform() }, name)
+                            XCTAssertEqual(clicked, Array(0 ..< data), name)
+                            XCTAssertNil(plain.accessibilityCustomActions, name)
+                            interaction.update(animated: false) { $0.withSelectionState() }
+                            XCTAssertNil(item.accessibilityCustomActions, name)
+                            interaction.update(animated: false) { $0.withoutSelectionState() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func drawnAnchors(_ item: ChatCompactMediaAudioItem, width: CGFloat) throws -> [(id: String, frame: CGRect)] {
+        let registry = ChatLoomDrawnRows(textOffset: 0).registry
+        guard case let .registered(row) = try XCTUnwrap(item.audioRow(width: width, live: nil)).admit(key: 1, prefix: "keyboard", palette: LoomTheme.light.identity, registry: registry, images: ChatLoomBubbleImages(limit: 64), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
+            XCTFail("admission failed")
+            return []
+        }
+        return row.anchors
+    }
+
     func testAdminLogRepeatedEditsCardKindsAndReadOnlyTodo() throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, historyInt in

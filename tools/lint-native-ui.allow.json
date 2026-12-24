@@ -27,7 +27,6 @@
     {"path": "packages/InputView/Sources/InputView/ComposerLoomEditor.swift", "patterns": ["appkit-import"], "reason": "the composer's NSTextView editor that the Loom input slot hosts"},
     {"path": "packages/InputTextView/Sources/InputTextView/InputEditingSession+TextEffects.swift", "patterns": ["appkit-import"], "reason": "glyph rects and appearance of the NSTextView rich input for its text effects"},
     {"path": "packages/TelegramTheme/Sources/TelegramTheme/TelegramVectorIcons.swift", "patterns": ["appkit-import"], "reason": "theme icon renderer: rasterises the vector icon table into the NSImages theme.icons hands to native views"},
-    {"path": "TelegramShare/SELottiePlayer.swift", "reason": "the share extension's Lottie player"},
     {"path": "packages/PlatformMac/Sources/PlatformFormulaMac/", "patterns": ["cg-drawing"], "reason": "math formula renderer: draws the PlatformFormulaMark values that SwiftMath lays out"},
     {"path": "packages/PlatformMac/Sources/PlatformGiftMac/", "patterns": ["cg-drawing"], "reason": "gift background renderer: draws the UniqueGiftBackgroundLayers values that UniqueGiftRenderer lays out"},
     {"path": "packages/PlatformMac/Sources/PlatformRasterMac/", "patterns": ["cg-drawing"], "reason": "bitmap contexts of the isolated services and the media code: scales, converts and copies decoded pictures into bounded memory"},

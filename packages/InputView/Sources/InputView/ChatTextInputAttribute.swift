@@ -358,6 +358,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     var normalFontSubstitutions = [NSString: LoomFont]()
     func matchesSubstitution(_ current: Any?, for expected: LoomFont, in range: NSRange) -> Bool {
         guard let current = LoomFont.attribute(current), current.pointSize == expected.pointSize else { return false }
+        #if canImport(AppKit)
         let string = text.substring(with: range)
         let cacheable = expected == normalFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
@@ -373,6 +374,9 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
             normalFontSubstitutions[string as NSString] = resolved
         }
         return current == resolved
+        #else
+        return current == expected
+        #endif
     }
 
     let singleLine = PlatformText.singleLine
@@ -391,7 +395,12 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
         func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: AnyObject?) {
             if let value {
-                if !value.isEqual(old) {
+                #if canImport(AppKit)
+                let same = value.isEqual(old)
+                #else
+                let same = (value as? AnyHashable) == (old as? AnyHashable)
+                #endif
+                if !same {
                     textStorage.addAttribute(key, value: value, range: range)
                 }
             } else if old != nil {
@@ -584,4 +593,3 @@ func continueBulletListIfNeeded(text: NSAttributedString, insertionPoint: Int, b
 
     return nil
 }
-

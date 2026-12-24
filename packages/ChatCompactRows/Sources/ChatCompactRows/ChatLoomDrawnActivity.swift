@@ -296,7 +296,7 @@ extension ChatLoomDrawnCard {
             }
             card.open("badge", frame: container, opacity: morphing || banging ? 0 : 1, keyframes: motion("badge", appear: morphing || banging ? nil : pop))
             card.add(.fill(metrics.icon, colors.text, radius: ActivityRow.iconSize / 2))
-            if let mark = symbolImage(activityBadgeSymbol(activity.state), color: colors.background, size: 9, weight: .bold) {
+            if let mark = Hosts.current.symbol(activityBadgeSymbol(activity.state), color: colors.background, size: 9, weight: .bold) {
                 let markSize = mark.backingSize
                 card.add(.picture(mark, CGRect(origin: ActivityGeometry.centered(markSize, in: metrics.icon), size: markSize), flipped: false))
             }
@@ -367,7 +367,7 @@ extension ChatLoomDrawnCard {
             card.add(.fill(frame, colors.grayForeground, radius: frame.height / 2))
             card.add(.hover(frame, color: .clear, radius: frame.height / 2, tooltip: fields["tip"]?.asString))
             let weight = fields["weight"]?.asString
-            if let image = symbolImage(symbol, color: colors.text, size: size, weight: weight == "bold" ? .bold : weight == "semibold" ? .semibold : .regular) {
+            if let image = Hosts.current.symbol(symbol, color: colors.text, size: size, weight: weight == "bold" ? .bold : weight == "semibold" ? .semibold : .regular) {
                 card.add(.picture(image, ActivityGeometry.buttonImageFrame(image.backingSize, in: frame), flipped: false))
             }
             card.region(region, frame)
@@ -473,8 +473,8 @@ extension ChatLoomDrawnCard {
                                 colors: ColorPalette, keys: (String) -> Value?, into card: inout Self) {
         let icon = ChatHostSelectableText(ChatTextSpans(layout.icon, color: colors.grayText, font: .normal(.short)), width: 20, lines: 1, mode: .textView, mayItems: true)
         let timeLayout = ChatHostSelectableText(ChatTextSpans(time, color: colors.grayText, font: .normal(.small)), width: 40, lines: 1, mode: .textView, mayItems: true)
-        let mark = symbolImage(finished ? "checkmark" : "circle.fill", color: finished ? colors.text : colors.grayText, size: finished ? 9 : 5, weight: .bold)
-        let chevron = layout.hasIO ? symbolImage(layout.expanded ? "chevron.down" : "chevron.right", color: colors.grayText, size: 8, weight: .semibold) : nil
+        let mark = Hosts.current.symbol(finished ? "checkmark" : "circle.fill", color: finished ? colors.text : colors.grayText, size: finished ? 9 : 5, weight: .bold)
+        let chevron = layout.hasIO ? Hosts.current.symbol(layout.expanded ? "chevron.down" : "chevron.right", color: colors.grayText, size: 8, weight: .semibold) : nil
         let chevronSize: CGSize? = layout.hasIO ? (chevron?.backingSize ?? .zero) : nil
         let size = ChatHistoryStatus.size
         let block = ActivityGeometry.height

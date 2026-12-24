@@ -8,6 +8,10 @@ public enum ChatMessageEligibility {
         if threadId == message.threadId && Int64(attribute.messageId.id) == threadId {
             return true
         }
+        if !attribute.isQuote, attribute.messageId.peerId == message.id.peerId, Int64(attribute.messageId.id) == message.threadId,
+           let action = message.associatedMessages[attribute.messageId]?.media.first as? TelegramMediaAction, case .topicCreated = action.action {
+            return true
+        }
         return message.media.first is TelegramMediaGiveawayResults
     }
 

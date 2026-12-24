@@ -1,13 +1,8 @@
-import LoomCore; import Colors; import Foundation; import LoomUI
+import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
 import Postbox
 
-protocol InstantPageStoredFormula: Media {
-    var latex: String { get }
+protocol InstantPageStoredFormula: Media, InstantPageFormula {
     func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment?
-}
-
-public func instantPageFormulaLatex(in media: Media?) -> String? {
-    (media as? InstantPageStoredFormula)?.latex
 }
 
 public enum InstantPageMathMode {

@@ -14,7 +14,7 @@ extension LoomEmbeddedScreen {
     func forwardScroll(to parent: LoomView?) {
         externalScroll = { [weak parent] event in
             guard let parent, let scroll = parent.firstScroll() else { return false }
-            parent.scrollWheel(with: event, scrolling: scroll)
+            parent.scroll(event, in: scroll)
             return true
         }
     }

@@ -12,6 +12,7 @@ final class MediaMovieExport {
     private let url: URL
     private let open: PlatformMovieOpener
     private let isCancelled: () -> Bool
+    var progress: (Double) -> Void = { _ in }
 
     init(_ url: URL, open: @escaping PlatformMovieOpener, isCancelled: @escaping () -> Bool) {
         (self.url, self.open, self.isCancelled) = (url, open, isCancelled)
@@ -60,9 +61,8 @@ final class MediaMovieExport {
         var time: MediaTicks? = range.start
         do {
             var next = try pictures.frame(at: range.start)
-            var format = PlatformMovieFormat(next, soundRate: mix?.rate)
-            format.videoBitRate = settings.videoBitRate
-            if let mix { (format.soundChannels, format.soundBitRate) = (mix.channels, settings.sound.bitRate) }
+            let format = PlatformMovieFormat(width: next.width, height: next.height, look: next.look, soundRate: mix?.rate, videoKilobits: settings.videoBitRate.map { $0 / 1000 },
+                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1)
             guard let opened = open(url, format) else { return false }
             writer = opened
             while let shown = time, shown < range.end {
@@ -70,6 +70,7 @@ final class MediaMovieExport {
                 if shown > range.start { next = try pictures.frame(at: shown) }
                 guard let stamp = (shown - range.start).time, write({ opened.append(next, at: stamp) }) else { return close(opened, at: nil, false) }
                 time = try pictures.time(after: shown)
+                progress(((time ?? range.end) - range.start).seconds / range.duration.seconds)
                 guard try write(mix, until: time ?? range.end, to: opened) else { return close(opened, at: nil, false) }
             }
             guard try write(mix, until: range.end, to: opened) else { return close(opened, at: nil, false) }
@@ -92,8 +93,7 @@ final class MediaMovieExport {
 
     func run(size: (width: Int, height: Int), count: Int, bitRate: Int?, frame: (Int) -> (frame: PlatformVideoFrame, time: PlatformVideoTime)?, end: () -> PlatformVideoTime?) -> Bool {
         guard let first = frame(0), (first.frame.width, first.frame.height) == size else { return false }
-        var format = PlatformMovieFormat(first.frame)
-        format.videoBitRate = bitRate
+        let format = PlatformMovieFormat(width: size.width, height: size.height, look: first.frame.look, videoKilobits: bitRate.map { $0 / 1000 })
         guard let writer = open(url, format) else { return false }
         for index in 0 ..< count {
             guard !isCancelled(), let next = index == 0 ? first : frame(index), format.fits(next.frame),
