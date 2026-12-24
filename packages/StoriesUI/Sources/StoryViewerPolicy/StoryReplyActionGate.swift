@@ -16,7 +16,6 @@ package struct StoryReplyScope<Peer: Equatable, Story: Equatable, Call: Equatabl
     }
 }
 
-/// A deferred reply belongs to the viewer scope in which it started, even if the viewer returns to that scope later.
 package final class StoryReplyActionGate {
     private var revision = UUID()
     private var closed: Bool
