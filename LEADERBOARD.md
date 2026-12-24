@@ -52,7 +52,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@set-night](https://github.com/set-night) | 2028 | Legend | 71 | 10 | 334 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 16 | [@CBEPX](https://github.com/CBEPX) | 1650 | Legend | 26 | 17 | 12 |
+| 16 | [@CBEPX](https://github.com/CBEPX) | 1688 | Legend | 27 | 17 | 12 |
 | 17 | [@Jevga22](https://github.com/Jevga22) | 1500 | Legend | 34 | 15 | 57 |
 | 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 19 | [@null00x](https://github.com/null00x) | 1470 | Legend | 28 | 15 | 353 |
@@ -95,8 +95,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
 | 57 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 58 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
-| 59 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 60 | [@korolevpavel](https://github.com/korolevpavel) | 443 | Core | 21 | 0 | 6 |
+| 59 | [@korolevpavel](https://github.com/korolevpavel) | 468 | Core | 22 | 0 | 6 |
+| 60 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 418 | Core | 15 | 4 | 50 |
 | 62 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 63 | [@vitalikgpt](https://github.com/vitalikgpt) | 406 | Core | 13 | 3 | – |
