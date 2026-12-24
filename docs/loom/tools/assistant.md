@@ -66,12 +66,12 @@ Open the bottom panel's **Plugin** tab to manage the full plugin project in the 
 | --- | --- |
 | Editor streaming marks, AI caret, plain-file mode | `packages/Loom/Sources/LoomTools/Editor/EditorAssistantSupport.swift` |
 | Source-only `.loomplugin` archive writer, integrity hash & signing hook | `packages/LoomPlugins/Sources/LoomPlugins/PluginArchive.swift` |
-| Line diff & 60 Hz edit streamer | `packages/AssistantStudio/Sources/AssistantStudio/StudioDiff.swift` |
-| Draft edit undo ledger (`StudioEditLedger`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioEditLedger.swift` |
-| Tool input guard (`StudioToolGuard`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioToolGuard.swift` |
-| Hosted (`LocalAgentClient`) & scripted models (`StudioModel`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioModel.swift` |
+| Line diff & 60 Hz edit streamer | `packages/AssistantStudio/Sources/StudioCore/StudioDiff.swift` |
+| Draft edit undo ledger (`StudioEditLedger`) | `packages/AssistantStudio/Sources/StudioCore/StudioEditLedger.swift` |
+| Tool input guard (`StudioToolGuard`) | `packages/AssistantStudio/Sources/StudioCore/StudioToolGuard.swift` |
+| Hosted (`LocalAgentClient`) & scripted models (`StudioModel`) | `packages/AssistantStudio/Sources/StudioCore/StudioModel.swift` |
 | Developer session, verification & self-repair loop | `packages/AssistantStudio/Sources/AssistantStudio/StudioDeveloperSession.swift` |
-| Manifest form & validation (`StudioManifestForm`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioManifestForm.swift` |
+| Manifest form & validation (`StudioManifestForm`) | `packages/AssistantStudio/Sources/StudioCore/StudioManifestForm.swift` |
 | Panel, bubble & stage Loom documents (`StudioPanelDocuments` loads them) | `packages/AssistantStudio/Sources/AssistantStudio/Loom/studio.plugin.panel.loom`, `studio.bubble.loom`, `studio.stage.loom`; loader `StudioPanelDocuments.swift` |
 | Plugin panel (`StudioPluginPanel`), standalone assistant bubble (`StudioFloatingBubble`), shared Loom host (`StudioLoomScreen`) & editor workbench | `packages/AssistantStudio/Sources/AssistantStudio/StudioPluginPanel.swift`, `StudioFloatingBubble.swift`, `StudioLoomScreen.swift`, `StudioWorkbench.swift` |
 | Sandboxed extension-point stage (`StudioStage`, `StudioStageWindow`) | `packages/AssistantStudio/Sources/AssistantStudio/StudioStage.swift` |

@@ -1,6 +1,6 @@
 import Foundation
 
-enum StudioResources {
+package enum StudioResources {
     private static func data(_ path: String) -> Data {
         guard let root = Bundle.module.resourceURL,
               let data = try? Data(contentsOf: root.appendingPathComponent("StudioResources/" + path)) else {
@@ -9,17 +9,17 @@ enum StudioResources {
         return data
     }
 
-    static func text(_ path: String) -> String {
+    package static func text(_ path: String) -> String {
         String(decoding: data(path), as: UTF8.self)
     }
 
-    static func text(_ path: String, fields: [(String, String)]) -> String {
+    package static func text(_ path: String, fields: [(String, String)]) -> String {
         fields.reduce(text(path)) { text, field in
             text.replacingOccurrences(of: "{{" + field.0 + "}}", with: field.1)
         }
     }
 
-    static func decode<T: Decodable>(_ type: T.Type, _ path: String) -> T {
+    package static func decode<T: Decodable>(_ type: T.Type, _ path: String) -> T {
         do {
             return try JSONDecoder().decode(type, from: data(path))
         } catch {

@@ -10,7 +10,7 @@ public struct StudioToolGuard {
     public static let persistingTools: Set<String> = ["addon_apply", "addon_rollback", "addon_set_enabled", "addon_remove", "addon_request_permission", "addon_edit_installed"]
     public static let draftTools: Set<String> = ["addon_new", "addon_write"]
     static let projectFree: Set<String> = ["addon_capabilities", "addon_new"]
-    static let hidden: Set<Unicode.Scalar> = Set((0x202A...0x202E).compactMap(Unicode.Scalar.init) + (0x2066...0x2069).compactMap(Unicode.Scalar.init)
+    package static let hidden: Set<Unicode.Scalar> = Set((0x202A...0x202E).compactMap(Unicode.Scalar.init) + (0x2066...0x2069).compactMap(Unicode.Scalar.init)
         + [0x200B, 0x200C, 0x200E, 0x200F, 0x2028, 0x2029, 0xFEFF, 0x00AD, 0x061C].compactMap(Unicode.Scalar.init))
 
     public var projectID: String?
@@ -24,8 +24,8 @@ public struct StudioToolGuard {
 
     public func review(_ name: String, _ params: [String: Any], calls: Int, writes: Int) -> Verdict {
         guard name != "batch" else { return .deny("Add-on tools can't run inside batch; call them one at a time") }
-        guard let spec = AssistantStudio.specs.first(where: { $0.name == name }) else {
-            return .deny("\(name) isn't available in the developer window; tools: \(AssistantStudio.specs.map(\.name).joined(separator: ", "))")
+        guard let spec = StudioToolSpec.all.first(where: { $0.name == name }) else {
+            return .deny("\(name) isn't available in the developer window; tools: \(StudioToolSpec.all.map(\.name).joined(separator: ", "))")
         }
         guard calls < maxCallsPerTurn else { return .deny("The step budget for this request ran out (\(maxCallsPerTurn) tool calls); tell the user what is left") }
         if name == "addon_write", writes >= maxWritesPerTurn { return .deny("At most \(maxWritesPerTurn) writes per request; check and test what you have") }
@@ -91,10 +91,10 @@ public struct StudioToolGuard {
         for scalar in text.unicodeScalars {
             if scalar == "\n" { line += 1 }
             if hidden.contains(scalar) {
-                throw StudioError.denied(String(format: "%@:%d contains the invisible character U+%04X; write visible text only", label, line, scalar.value))
+                throw StudioError.denied("\(label):\(line) contains the invisible character U+\(String(format: "%04X", scalar.value)); write visible text only")
             }
             if scalar.value < 0x20, scalar != "\n", scalar != "\t", scalar != "\r" {
-                throw StudioError.denied(String(format: "%@:%d contains the control character U+%04X", label, line, scalar.value))
+                throw StudioError.denied("\(label):\(line) contains the control character U+\(String(format: "%04X", scalar.value))")
             }
         }
     }

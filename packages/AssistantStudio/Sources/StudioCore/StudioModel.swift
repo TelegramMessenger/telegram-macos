@@ -9,6 +9,12 @@ public struct StudioModelRequest {
     public let prompt: String
     public let projectID: String?
     public let history: [(role: String, text: String)]
+
+    package init(prompt: String, projectID: String?, history: [(role: String, text: String)]) {
+        self.prompt = prompt
+        self.projectID = projectID
+        self.history = history
+    }
 }
 
 public protocol StudioModelSink: AnyObject {
@@ -33,7 +39,7 @@ public final class StudioHostedModel: StudioModel {
     private let complete: Complete
     private let queue = DispatchQueue(label: "AssistantStudio.HostedModel", qos: .userInitiated)
 
-    static let tools: Set<String> = ["addon_capabilities", "addon_new", "addon_read", "addon_write", "addon_check", "addon_test"]
+    package static let tools: Set<String> = ["addon_capabilities", "addon_new", "addon_read", "addon_write", "addon_check", "addon_test"]
 
     public init(label: String = "AI Assistant", complete: @escaping Complete) {
         self.label = label

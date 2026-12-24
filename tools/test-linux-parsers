@@ -86,6 +86,7 @@ SUITES = [
     {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
+    {"package": "AssistantStudio", "suite": "StudioCoreTests", "submodules": ["packages/Loom"], "platform": "linux", "app_data": True, "optimized": False},
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoriesUITests", "submodules": []},
     {"package": "DataUsageUI", "suite": "DataUsageUITests", "submodules": [], "platform": "linux"},

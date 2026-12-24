@@ -1,9 +1,7 @@
 import Foundation
 import LoomCompiler
-import LoomCompilerXPC
 import LoomCore
 import LoomDeveloperBridge
-import LoomPlugins
 import LoomUI
 
 public struct LoomDeveloperProject: Equatable {
@@ -38,7 +36,7 @@ public struct LoomDeveloperDiagnostic: Equatable, Encodable {
         line > 0 ? "\(file):\(line):\(column)" : file
     }
 
-    init(error: Error, file: String, usesCompilerFile: Bool) {
+    package init(error: Error, file: String, usesCompilerFile: Bool) {
         switch error {
         case let error as CompileError:
             self.init(file: (usesCompilerFile ? error.file : nil) ?? file,
@@ -56,6 +54,8 @@ public final class LoomDeveloperProjects {
     static let maxLinked = 32
 
     public let root: URL
+    let metadata: StudioMetadata
+    private let trash: (URL) throws -> URL?
     public var projectsFolder: URL { root.appendingPathComponent("Projects", isDirectory: true) }
     private var linkedFile: URL { root.appendingPathComponent("linked.json") }
 
@@ -75,8 +75,10 @@ public final class LoomDeveloperProjects {
     private var refreshScheduled = false
     private var cachedSettings: (identity: DeveloperDirectory.FileIdentity, value: [String: Any])?
 
-    public init(root: URL) {
+    public init(root: URL, metadata: StudioMetadata, trash: @escaping (URL) throws -> URL?) {
         self.root = root
+        self.metadata = metadata
+        self.trash = trash
         manifests.countLimit = 192
         try? FileManager.default.createDirectory(at: projectsFolder, withIntermediateDirectories: true)
         do { try migrateLinkedFolders() } catch { registrationError = error.localizedDescription }
@@ -89,7 +91,7 @@ public final class LoomDeveloperProjects {
             }
     }
 
-    static func title(_ kind: String) -> String {
+    package static func title(_ kind: String) -> String {
         let words = kind.split(separator: "_").map(String.init)
         guard let first = words.first else { return kind }
         return ([first.prefix(1).uppercased() + first.dropFirst()] + words.dropFirst()).joined(separator: " ")
@@ -126,7 +128,12 @@ public final class LoomDeveloperProjects {
     }
 
     private static func physicalPath(_ folder: URL) -> String? {
-        ((folder.resolvingSymlinksInPath() as NSURL).fileReferenceURL() as NSURL?)?.filePathURL?.path
+        #if os(macOS)
+        return ((folder.resolvingSymlinksInPath() as NSURL).fileReferenceURL() as NSURL?)?.filePathURL?.path
+        #else
+        let path = folder.resolvingSymlinksInPath().path
+        return FileManager.default.fileExists(atPath: path) ? path : nil
+        #endif
     }
 
     private static func overlaps(_ lhs: String, _ rhs: String) -> Bool {
@@ -187,22 +194,27 @@ public final class LoomDeveloperProjects {
             entry = ManifestEntry(identity)
             if Thread.isMainThread { manifests.setObject(entry, forKey: path.path as NSString) }
             do {
-                entry.object = try LoomPluginMetadata.developerObject(data)
-            } catch let pending as LoomPluginMetadataPending {
+                entry.object = try metadata.object(data)
+            } catch {
+                guard let inputs = metadata.pendingInputs(error) else { return summary(entry, folder: path, linked: linked) }
                 entry.pending = true
-                LoomPluginMetadata.prepare(pending.inputs) { [weak self] error in
+                metadata.prepare(inputs) { [weak self, metadata] error in
                     entry.pending = false
                     if error != nil { entry.retryAfter = ProcessInfo.processInfo.systemUptime + 5 }
-                    else { entry.object = try? LoomPluginMetadata.developerObject(data) }
+                    else { entry.object = try? metadata.object(data) }
                     for action in entry.completions { action() }
                     entry.completions.removeAll()
                     self?.scheduleManifestRefresh()
                 }
-            } catch {}
+            }
         }
+        return summary(entry, folder: path, linked: linked)
+    }
+
+    private func summary(_ entry: ManifestEntry, folder path: URL, linked: Bool) -> LoomDeveloperProject {
         let name = (entry.object?["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return LoomDeveloperProject(key: path.path, folder: path, name: name ?? folder.lastPathComponent,
-                                    pluginID: entry.object?["id"] as? String ?? "", linked: linked, modified: Self.latestModification(folder))
+        return LoomDeveloperProject(key: path.path, folder: path, name: name ?? path.lastPathComponent,
+                                    pluginID: entry.object?["id"] as? String ?? "", linked: linked, modified: Self.latestModification(path))
     }
 
     public func manifestForm(_ key: String) throws -> StudioManifestForm {
@@ -210,7 +222,7 @@ public final class LoomDeveloperProjects {
         if Thread.isMainThread, let object = manifests.object(forKey: key as NSString)?.object {
             return StudioManifestForm(object: object)
         }
-        return try StudioManifestForm(json: read(key, path: "plugin.json"))
+        return StudioManifestForm(object: try metadata.object(Data(read(key, path: "plugin.json").utf8)))
     }
 
     private func scheduleManifestRefresh() {
@@ -252,7 +264,7 @@ public final class LoomDeveloperProjects {
         var files = try self.files(key)
         let folder = uniqueFolder(DraftStore.slug(source.name + " copy"))
         if let data = files["plugin.json"] {
-            var manifest = try LoomPluginMetadata.developerObject(data)
+            var manifest = try metadata.object(data)
             manifest["id"] = "dev." + folder.lastPathComponent
             manifest["name"] = String((source.name + " Copy").prefix(60))
             files["plugin.json"] = StudioJSON.data(manifest)
@@ -294,9 +306,7 @@ public final class LoomDeveloperProjects {
             try saveLinked(linkedFolders().filter { $0.standardizedFileURL.path != key })
             return nil
         }
-        var trashed: NSURL?
-        try FileManager.default.trashItem(at: project.folder, resultingItemURL: &trashed)
-        return trashed as URL?
+        return try trash(project.folder)
     }
 
     public func restore(trashed: URL, to folder: URL) throws {
@@ -397,7 +407,7 @@ public final class LoomDeveloperProjects {
         return paths.sorted { Self.order($0) < Self.order($1) }
     }
 
-    static func order(_ path: String) -> String {
+    package static func order(_ path: String) -> String {
         let rank: String
         if path == "plugin.json" { rank = "0" }
         else if path.hasPrefix("documents/") { rank = "1" }
@@ -441,13 +451,13 @@ public final class LoomDeveloperProjects {
     }
 
     public func packageFiles(_ key: String) throws -> [String: Data] {
-        try Self.packageFiles(files(key))
+        try Self.packageFiles(files(key), metadata: metadata)
     }
 
-    public static func packageFiles(_ snapshot: [String: Data]) throws -> [String: Data] {
+    public static func packageFiles(_ snapshot: [String: Data], metadata: StudioMetadata) throws -> [String: Data] {
         var files = DraftStore.packageFiles(snapshot)
         if let data = files["plugin.json"] {
-            var manifest = try LoomPluginMetadata.developerObject(data)
+            var manifest = try metadata.object(data)
             if manifest["format"] == nil { manifest["format"] = 1 }
             if manifest["author"] == nil { manifest["author"] = Self.author }
             if manifest["minimumEngineVersion"] == nil { manifest["minimumEngineVersion"] = "1.0.0" }
@@ -459,11 +469,6 @@ public final class LoomDeveloperProjects {
     }
 
     public static let appExportRefusal = "App access: for your own testing on this Mac only. This plugin can use Telegram's internal functions, so it can't be exported or shared."
-
-    public func exportArchive(_ key: String, compile: LoomPluginPackage.Compile? = nil) throws -> Data {
-        guard access(key) != .app else { throw StudioError.denied(Self.appExportRefusal) }
-        return try LoomPluginArchive.export(files: try packageFiles(key), compile: compile).archive
-    }
 
     public struct RunSettings {
         public var access: LoomDeveloperAccess = .full
@@ -599,39 +604,18 @@ public final class LoomDeveloperProjects {
         runSettings(key).access
     }
 
-    public static func completionData(access: LoomDeveloperAccess, colorTokens: [String] = [], fontStyles: [String] = []) -> LoomCompletionData {
-        let declared = access == .app ? LoomPluginLibraries.appDeclarations() : LoomPluginLibraries.declarations()
-        let libraries = declared.libraries.values.compactMap { library -> LoomLibrary? in
-            let functions = library.functions.filter { $0.sensitive == nil }
-            return functions.isEmpty ? nil : LoomLibrary(name: library.name, summary: library.summary, functions: functions)
-        }.sorted { $0.name < $1.name }
-        var data = LoomCompletionData(colorTokens: colorTokens, fontStyles: fontStyles, libraries: libraries, trust: access.trust)
-        LoomPluginEditor.addReference(to: &data)
-        return data
-    }
-
-    public static var manifestCompletions: [LoomCompletionItem] {
-        StudioManifestForm.catalog.map { LoomCompletionItem(label: $0.id, insert: $0.id, detail: "permission", kind: .value, summary: $0.summary) }
-            + LoomPluginPoint.allCases.map { LoomCompletionItem(label: $0.rawValue, insert: $0.rawValue, detail: "extension point", kind: .enumCase) }
-    }
-
-    public static func diagnose(_ files: [String: Data], compile: LoomPluginPackage.Compile) -> [LoomDeveloperDiagnostic] {
-        checkDocuments(files) { source, path, modules in _ = try compile(source, path, modules) }
-    }
-
-    static func checkDocuments(_ files: [String: Data], check: (String, String, @escaping LoomModuleResolver) throws -> Void) -> [LoomDeveloperDiagnostic] {
+    package static func checkDocuments(_ files: [String: Data], metadata: StudioMetadata, problems: ([String: Any]) -> [String],
+                                       check: (String, String, @escaping LoomModuleResolver) throws -> Void) -> [LoomDeveloperDiagnostic] {
         var out: [LoomDeveloperDiagnostic] = []
         guard let data = files["plugin.json"] else { return [LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: "plugin.json is missing")] }
         let manifest: [String: Any]
-        do { manifest = try LoomPluginMetadata.developerObject(data) }
+        do { manifest = try metadata.object(data) }
         catch { return [LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: (error as? LoomCompilation.Failure)?.message ?? error.localizedDescription)] }
-        if let form = try? StudioManifestForm(json: String(decoding: data, as: UTF8.self)) {
-            for problem in form.problems where !problem.contains("still being prepared") {
-                out.append(LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: problem))
-            }
+        for problem in problems(manifest) where !problem.contains("still being prepared") {
+            out.append(LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: problem))
         }
         for (path, data) in files.sorted(by: { $0.key < $1.key }) where path.hasSuffix(".json") && path.hasPrefix("l10n/") {
-            do { _ = try LoomPluginMetadata.developerObject(data) }
+            do { _ = try metadata.object(data) }
             catch {
                 out.append(LoomDeveloperDiagnostic(file: path, line: 0, column: 0, message: (error as? LoomCompilation.Failure)?.message ?? error.localizedDescription))
             }
@@ -652,8 +636,8 @@ public final class LoomDeveloperProjects {
         return out
     }
 
-    static func checkProjectDocument(_ source: Data, path: String, files: [String: Data],
-                                     check: (String, String, @escaping LoomModuleResolver) throws -> Void) -> LoomDeveloperDiagnostic? {
+    package static func checkProjectDocument(_ source: Data, path: String, files: [String: Data],
+                                             check: (String, String, @escaping LoomModuleResolver) throws -> Void) -> LoomDeveloperDiagnostic? {
         var current = path
         do {
             try check(String(decoding: source, as: UTF8.self), path) { modulePath, importer in
@@ -761,7 +745,7 @@ public final class LoomDeveloperProjects {
         try DeveloperDirectory(root).write("linked.json", bytes: data, preservePermissions: false)
     }
 
-    static func readBounded(_ url: URL, limit: Int) throws -> Data {
+    package static func readBounded(_ url: URL, limit: Int) throws -> Data {
         try DeveloperDirectory(url.deletingLastPathComponent()).read(url.lastPathComponent, limit: limit)
     }
 
@@ -774,11 +758,11 @@ public final class LoomDeveloperProjects {
         return paths
     }
 
-    static func isSource(_ path: String) -> Bool {
+    package static func isSource(_ path: String) -> Bool {
         !path.hasPrefix("assets/")
     }
 
-    static func fileIdentities(_ folder: URL) throws -> [String: DeveloperDirectory.FileIdentity] {
+    package static func fileIdentities(_ folder: URL) throws -> [String: DeveloperDirectory.FileIdentity] {
         let directory = try DeveloperDirectory(folder)
         var identities: [String: DeveloperDirectory.FileIdentity] = [:]
         for path in try folderPaths(directory) {
@@ -787,7 +771,7 @@ public final class LoomDeveloperProjects {
         return identities
     }
 
-    static func readFolder(_ folder: URL, including: (String) -> Bool = { _ in true }) throws -> [String: Data] {
+    package static func readFolder(_ folder: URL, including: (String) -> Bool = { _ in true }) throws -> [String: Data] {
         let directory = try DeveloperDirectory(folder)
         let paths = try folderPaths(directory).filter(including)
         var files: [String: Data] = [:]

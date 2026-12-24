@@ -11,16 +11,16 @@ public struct StudioError: LocalizedError, CustomStringConvertible {
         self.kind = kind
     }
 
-    static func budget(_ description: String) -> StudioError { StudioError(description, kind: "budget") }
-    static func denied(_ description: String) -> StudioError { StudioError(description, kind: "denied") }
-    static func unavailable(_ description: String) -> StudioError { StudioError(description, kind: "unavailable") }
+    package static func budget(_ description: String) -> StudioError { StudioError(description, kind: "budget") }
+    package static func denied(_ description: String) -> StudioError { StudioError(description, kind: "denied") }
+    package static func unavailable(_ description: String) -> StudioError { StudioError(description, kind: "unavailable") }
 }
 
-enum StudioJSON {
-    static func value(_ any: Any?) -> Value {
+package enum StudioJSON {
+    package static func value(_ any: Any?) -> Value {
         switch any {
         case nil, is NSNull: return .null
-        case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): return .bool(n.boolValue)
+        case let n as NSNumber where String(cString: n.objCType) == "c": return .bool(n.boolValue)
         case let n as NSNumber:
             let d = n.doubleValue
             return d == d.rounded() && abs(d) < 1e15 ? .int(n.intValue) : .double(d)
@@ -31,7 +31,7 @@ enum StudioJSON {
         }
     }
 
-    static func any(_ value: Value) -> Any {
+    package static func any(_ value: Value) -> Any {
         switch value {
         case .null: return NSNull()
         case let .bool(b): return b
@@ -44,32 +44,32 @@ enum StudioJSON {
         }
     }
 
-    static func object(_ data: Data) -> [String: Any]? {
+    package static func object(_ data: Data) -> [String: Any]? {
         LoomJSON.decodeUTF8(data, maxBytes: 8 << 20, maxNodes: 100_000).flatMap { any($0) as? [String: Any] }
     }
 
-    static func data(_ object: Any) -> Data {
+    package static func data(_ object: Any) -> Data {
         (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data("{}".utf8)
     }
 }
 
 extension Dictionary where Key == String, Value == Any {
-    func string(_ key: String) -> String? {
+    package func string(_ key: String) -> String? {
         guard let text = self[key] as? String else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    func required(_ key: String) throws -> String {
+    package func required(_ key: String) throws -> String {
         guard let value = string(key) else { throw StudioError("pass \(key)") }
         return value
     }
 
-    func number(_ key: String) -> Double? {
+    package func number(_ key: String) -> Double? {
         (self[key] as? NSNumber).map(\.doubleValue)
     }
 
-    func flag(_ key: String) -> Bool? {
+    package func flag(_ key: String) -> Bool? {
         if let value = self[key] as? Bool { return value }
         if let value = self[key] as? NSNumber { return value.boolValue }
         if let value = self[key] as? String { return ["true", "yes", "1", "on"].contains(value.lowercased()) }

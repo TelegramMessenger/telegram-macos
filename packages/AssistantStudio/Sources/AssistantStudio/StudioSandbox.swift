@@ -53,7 +53,7 @@ final class StudioSandbox {
         case .modal: return .modal(chat)
         case .overlay: return .overlay(entry.overlayTarget ?? .window, peer: chat, payload: .record(["title": .string("Winter Song"), "artist": .string("Lena"), "playing": .bool(true)]))
         case .newMessage, .messageEdit, .messageDelete, .reaction, .readState, .typing, .chatListChange, .call, .storyPosted:
-            return .event(entry.point, StudioFixtureBackend.event(entry.point.eventKind!, chat: chat, message: message))
+            return .event(entry.point, StudioFixtureBackend.event(entry.point.eventKind!, chat: chat.id, message: message.id))
         case .timer: return .timer
         }
     }

@@ -1,24 +1,24 @@
 import Foundation
 
-struct StudioTemplate {
-    let kind: String
-    let summary: String
-    let entries: [[String: Any]]
-    let permissions: [(String, String)]
-    let mock: [String: Any]?
+package struct StudioTemplate {
+    package let kind: String
+    package let summary: String
+    package let entries: [[String: Any]]
+    package let permissions: [(String, String)]
+    package let mock: [String: Any]?
     let modulePaths: [String]
 
     private var folder: String { "Starters/" + kind }
 
-    var source: String { StudioResources.text(folder + "/main.loom") }
-    var test: String { StudioResources.text(folder + "/main.test.loom") }
-    var modules: [String: String] {
+    package var source: String { StudioResources.text(folder + "/main.loom") }
+    package var test: String { StudioResources.text(folder + "/main.test.loom") }
+    package var modules: [String: String] {
         Dictionary(uniqueKeysWithValues: modulePaths.map { path in
             (path, StudioResources.text(folder + "/" + path))
         })
     }
 
-    func document(_ title: String) -> String {
+    package func document(_ title: String) -> String {
         replacingTitle(in: source, with: title)
     }
 
@@ -26,11 +26,11 @@ struct StudioTemplate {
         text.replacingOccurrences(of: "{{TITLE}}", with: title.replacingOccurrences(of: "\"", with: "'"))
     }
 
-    var guideSection: String {
+    package var guideSection: String {
         "## \(kind)\n\n\(summary)\n\n```loom\n\(document("Example").trimmingCharacters(in: .whitespacesAndNewlines))\n```"
     }
 
-    func files(id: String, name: String, title: String) -> [String: String] {
+    package func files(id: String, name: String, title: String) -> [String: String] {
         let manifest: [String: Any] = [
             "format": 1, "id": id, "name": name, "version": "1.0.0", "author": StudioTemplates.author,
             "minimumEngineVersion": "1.0.0", "documents": ["main": "documents/main.loom"],
@@ -53,8 +53,8 @@ struct StudioTemplate {
     }
 }
 
-enum StudioTemplates {
-    static let author = "Dictator"
+package enum StudioTemplates {
+    package static let author = "Dictator"
 
     private static let catalog = StudioResources.objects("starters.json").map { entry -> StudioTemplate in
         guard let kind = entry["kind"] as? String,
@@ -71,11 +71,11 @@ enum StudioTemplates {
         }, mock: entry["mock"] as? [String: Any], modulePaths: entry["modules"] as? [String] ?? [])
     }
 
-    static let kinds = catalog.filter { $0.kind != "empty" }
+    package static let kinds = catalog.filter { $0.kind != "empty" }
 
-    static let empty = catalog.first { $0.kind == "empty" }!
+    package static let empty = catalog.first { $0.kind == "empty" }!
 
-    static func template(_ kind: String) -> StudioTemplate? {
+    package static func template(_ kind: String) -> StudioTemplate? {
         kinds.first { $0.kind == kind }
     }
 }

@@ -1,6 +1,5 @@
 import Foundation
 import LoomUI
-import LoomPlugins
 
 public struct StudioEdit: Codable, Equatable {
     public let seq: Int
@@ -11,28 +10,30 @@ public struct StudioEdit: Codable, Equatable {
     public var undone: Bool
 }
 
-final class StudioEditLedger {
+package final class StudioEditLedger {
     static let maxEntries = 120
     static let maxIndexBytes = 8 * 1024 * 1024
     static let coalesceWindow: TimeInterval = 30
 
-    let root: URL
+    package let root: URL
+    private let metadata: StudioMetadata
     private var loaded: [String: Result<[StudioEdit], StudioError>]
 
-    init(root: URL, prepared: [String: Result<[StudioEdit], StudioError>] = [:]) {
+    package init(root: URL, metadata: StudioMetadata, prepared: [String: Result<[StudioEdit], StudioError>] = [:]) {
         self.root = root
+        self.metadata = metadata
         loaded = prepared
     }
 
-    static func prepare(root: URL) throws -> [String: Result<[StudioEdit], StudioError>] {
+    package static func prepare(root: URL, metadata: StudioMetadata) throws -> [String: Result<[StudioEdit], StudioError>] {
         guard let folders = try? FileManager.default.contentsOfDirectory(atPath: root.path) else { return [:] }
         var prepared: [String: Result<[StudioEdit], StudioError>] = [:]
         for id in folders.sorted() where DraftStore.validPluginID(id) {
             do {
-                prepared[id] = .success(try read(root: root, id: id))
+                prepared[id] = .success(try read(root: root, id: id, metadata: metadata))
             } catch let error as LoomCompilation.Failure where error.transient {
                 throw error
-            } catch let error as LoomPluginMetadataPending {
+            } catch let error where metadata.pendingInputs(error) != nil {
                 throw error
             } catch let error as StudioError {
                 prepared[id] = .failure(error)
@@ -43,24 +44,24 @@ final class StudioEditLedger {
         return prepared
     }
 
-    func entries(_ id: String) -> [StudioEdit] {
+    package func entries(_ id: String) -> [StudioEdit] {
         (try? load(id)) ?? []
     }
 
     private func load(_ id: String) throws -> [StudioEdit] {
         guard DraftStore.validPluginID(id) else { throw StudioError.denied("Invalid draft id") }
         if let cached = loaded[id] { return try cached.get() }
-        let entries = try Self.read(root: root, id: id)
+        let entries = try Self.read(root: root, id: id, metadata: metadata)
         loaded[id] = .success(entries)
         return entries
     }
 
-    private static func read(root: URL, id: String) throws -> [StudioEdit] {
+    private static func read(root: URL, id: String, metadata: StudioMetadata) throws -> [StudioEdit] {
         try checkFolder(root)
         let folder = root.appendingPathComponent(id, isDirectory: true)
         try checkFolder(folder)
         guard let data = try read(folder.appendingPathComponent("index.json"), maximum: maxIndexBytes) else { return [] }
-        return try LoomPluginMetadata.decode([StudioEdit].self, from: data)
+        return try metadata.decode([StudioEdit].self, from: data)
     }
 
     private static func checkFolder(_ url: URL) throws {
@@ -92,7 +93,7 @@ final class StudioEditLedger {
     }
 
     @discardableResult
-    func record(_ id: String, actor: String, summary: String, before: [String: Data], after: [String: Data], coalesce: Bool = false,
+    package func record(_ id: String, actor: String, summary: String, before: [String: Data], after: [String: Data], coalesce: Bool = false,
                 undoFrom: Int? = nil, apply: () throws -> Void = {}) throws -> StudioEdit? {
         guard DraftStore.validPluginID(id) else { return nil }
         let paths = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted()
@@ -141,7 +142,7 @@ final class StudioEditLedger {
         return edit
     }
 
-    func before(_ id: String, seq: Int) -> [String: Data]? {
+    package func before(_ id: String, seq: Int) -> [String: Data]? {
         guard DraftStore.validPluginID(id),
               (try? Self.checkFolder(root)) != nil, (try? Self.checkFolder(folder(id))) != nil,
               let data = try? Self.read(snapshotURL(id, seq), maximum: DraftStore.maxTotalBytes + 64 * 1024) else { return nil }

@@ -1,31 +1,33 @@
 import Foundation
-import LoomPlugins
+import LoomAssetWire
+import LoomAudioPayload
+import LoomModelPayload
 
-final class DraftStore {
+package final class DraftStore {
     static let maxFileBytes = 128 * 1024
-    static let maxAssetBytes = max(LoomPluginLimits.assetImageBytes, LoomPluginPackage.maxModelAssetBytes, LoomPluginPackage.maxAudioAssetBytes)
+    package static let maxAssetBytes = max(2 * 1024 * 1024, Int(ModelPreviewLimits.plugin.maxFileSize), LoomAudioLimits.plugin.maxFileBytes)
     static let maxFiles = 192
-    static let maxTotalBytes = LoomPluginPackage.maxArchive
+    static let maxTotalBytes = LoomAssetArchivePayload.maximumInputBytes
     static let maxDrafts = 32
 
-    let root: URL
-    var linked: [String: URL] = [:]
+    package let root: URL
+    package var linked: [String: URL] = [:]
 
-    init(root: URL) {
+    package init(root: URL) {
         self.root = root
     }
 
-    func isLinked(_ id: String) -> Bool {
+    package func isLinked(_ id: String) -> Bool {
         linked[id] != nil
     }
 
-    static func validPluginID(_ id: String) -> Bool {
+    package static func validPluginID(_ id: String) -> Bool {
         let parts = id.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 2, parts[0] == "assistant" else { return false }
         return identifier(String(parts[1]))
     }
 
-    static func identifier(_ text: String) -> Bool {
+    package static func identifier(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
         guard (1...48).contains(bytes.count), let first = bytes.first, (97...122).contains(first) else { return false }
         return bytes.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
@@ -39,7 +41,7 @@ final class DraftStore {
         "я": "ya", "і": "i", "ї": "yi", "є": "ye", "ґ": "g"
     ]
 
-    static func slug(_ text: String) -> String {
+    package static func slug(_ text: String) -> String {
         var transliterated = ""
         for ch in text.lowercased() {
             if let mapped = cyrillicMap[ch] {
@@ -65,9 +67,9 @@ final class DraftStore {
         return String(out.prefix(40))
     }
 
-    static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(LoomPluginPackage.modelAssetExtensions).union(LoomPluginPackage.audioAssetExtensions)
+    static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(ModelPreviewLimits.pluginExtensions).union(LoomAudioContainer.pluginExtensions)
 
-    static func allowedPath(_ path: String) -> Bool {
+    package static func allowedPath(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard (1...200).contains(path.utf8.count), parts.count <= 4, parts.allSatisfy({ part in
             !part.isEmpty && !part.hasPrefix(".") && part.utf8.allSatisfy {
@@ -82,23 +84,23 @@ final class DraftStore {
         return false
     }
 
-    func folder(_ id: String) -> URL {
+    package func folder(_ id: String) -> URL {
         root.appendingPathComponent(id, isDirectory: true)
     }
 
-    func ids() -> [String] {
+    package func ids() -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         return names.filter(Self.validPluginID).sorted()
     }
 
-    func exists(_ id: String) -> Bool {
+    package func exists(_ id: String) -> Bool {
         if let folder = linked[id] { return FileManager.default.fileExists(atPath: folder.appendingPathComponent("plugin.json").path) }
         guard Self.validPluginID(id) else { return false }
         var info = stat()
         return lstat(folder(id).path, &info) == 0
     }
 
-    func files(_ id: String) throws -> [String: Data] {
+    package func files(_ id: String) throws -> [String: Data] {
         if let folder = linked[id] { return try LoomDeveloperProjects.readFolder(folder) }
         guard Self.validPluginID(id) else { throw StudioError.denied("Invalid draft id") }
         let rootFD = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -200,7 +202,7 @@ final class DraftStore {
         }
     }
 
-    func updated(_ id: String, files: [String: Data], changes: [String: Data?]) throws -> [String: Data] {
+    package func updated(_ id: String, files: [String: Data], changes: [String: Data?]) throws -> [String: Data] {
         guard !changes.isEmpty else { throw StudioError("pass files: {path: text} (null deletes a file)") }
         if !exists(id), ids().count >= Self.maxDrafts {
             throw StudioError.budget("at most \(Self.maxDrafts) drafts; remove an old one with addon_remove or reuse it")
@@ -236,7 +238,7 @@ final class DraftStore {
         }
     }
 
-    func replace(_ id: String, files: [String: Data]) throws {
+    package func replace(_ id: String, files: [String: Data]) throws {
         if let folder = linked[id] {
             try Self.validate(files)
             let current = try LoomDeveloperProjects.readFolder(folder)
@@ -271,7 +273,7 @@ final class DraftStore {
                 try data.write(to: url, options: .atomic)
             }
             if exists(id) {
-                _ = try FileManager.default.replaceItemAt(base, withItemAt: staging)
+                try Self.exchange(base, with: staging)
             } else {
                 try FileManager.default.moveItem(at: staging, to: base)
             }
@@ -281,13 +283,29 @@ final class DraftStore {
         }
     }
 
-    func remove(_ id: String) throws {
+    private static func exchange(_ folder: URL, with staging: URL) throws {
+        #if os(macOS)
+        _ = try FileManager.default.replaceItemAt(folder, withItemAt: staging)
+        #else
+        let previous = folder.deletingLastPathComponent().appendingPathComponent(".replaced-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: previous)
+        do {
+            try FileManager.default.moveItem(at: staging, to: folder)
+        } catch {
+            try FileManager.default.moveItem(at: previous, to: folder)
+            throw error
+        }
+        try? FileManager.default.removeItem(at: previous)
+        #endif
+    }
+
+    package func remove(_ id: String) throws {
         guard !isLinked(id) else { throw StudioError.denied("A Loom Developer project is removed by the user in Loom Developer") }
         guard exists(id) else { return }
         try FileManager.default.removeItem(at: folder(id))
     }
 
-    static func packageFiles(_ files: [String: Data]) -> [String: Data] {
+    package static func packageFiles(_ files: [String: Data]) -> [String: Data] {
         files.filter { !$0.key.hasPrefix("tests/") }
     }
 }

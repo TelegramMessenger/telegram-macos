@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-@testable import AssistantStudio
+@testable import StudioCore
 
 final class DraftStoreReadTests: XCTestCase {
     private var directory = ""

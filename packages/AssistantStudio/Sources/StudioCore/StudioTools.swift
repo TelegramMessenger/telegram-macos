@@ -1,23 +1,23 @@
 
-struct StudioToolSpec {
-    let name: String
-    let title: String
-    let subtitle: String
-    let rule: String
-    let description: String
-    let parameters: [String: [String: Any]]
-    let required: [String]
+package struct StudioToolSpec {
+    package let name: String
+    package let title: String
+    package let subtitle: String
+    package let rule: String
+    package let description: String
+    package let parameters: [String: [String: Any]]
+    package let required: [String]
 
-    var catalogEntry: [String: Any] {
+    package var catalogEntry: [String: Any] {
         ["name": name, "group": "addons", "title": title, "subtitle": subtitle, "rule": rule, "description": description,
          "parameters": parameters, "required": required]
     }
 }
 
-extension AssistantStudio {
-    static let group: [String: String] = ["id": "addons", "title": "Interface add-ons"]
+extension StudioToolSpec {
+    package static let group: [String: String] = ["id": "addons", "title": "Interface add-ons"]
 
-    static let specs = StudioResources.objects("tools.json").map { entry -> StudioToolSpec in
+    package static let all = StudioResources.objects("tools.json").map { entry -> StudioToolSpec in
         guard let name = entry["name"] as? String,
               let title = entry["title"] as? String,
               let subtitle = entry["subtitle"] as? String,
@@ -31,5 +31,5 @@ extension AssistantStudio {
                               description: description, parameters: parameters, required: required)
     }
 
-    public static var toolNames: Set<String> { Set(specs.map(\.name)) }
+    package static let names = Set(all.map(\.name))
 }

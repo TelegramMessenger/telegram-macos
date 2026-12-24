@@ -1,13 +1,13 @@
 import Foundation
 
-struct StudioHunk: Equatable {
-    let oldStart: Int
-    let oldCount: Int
-    let newLines: [String]
+package struct StudioHunk: Equatable {
+    package let oldStart: Int
+    package let oldCount: Int
+    package let newLines: [String]
 }
 
-enum StudioDiff {
-    static func lines(_ text: String) -> [String] {
+package enum StudioDiff {
+    package static func lines(_ text: String) -> [String] {
         var out: [String] = []
         var current = ""
         for character in text {
@@ -21,7 +21,7 @@ enum StudioDiff {
         return out
     }
 
-    static func hunks(_ old: String, _ new: String) -> [StudioHunk] {
+    package static func hunks(_ old: String, _ new: String) -> [StudioHunk] {
         let a = lines(old), b = lines(new)
         var prefix = 0
         while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
@@ -109,7 +109,7 @@ public final class StudioEditStreamer {
     private var active: Job?
     private var generation = 0
     private var clearWork: DispatchWorkItem?
-    private var lastLiveCompile: CFAbsoluteTime = 0
+    private var lastLiveCompile: TimeInterval = 0
 
     public init() {}
 
@@ -219,7 +219,7 @@ public final class StudioEditStreamer {
         writtenCharacters += chunk.count
         surface.mark(inserted: NSRange(location: location, length: typed + length), removed: nil, caret: location + typed + length)
         if chunk.contains("\n") {
-            let now = CFAbsoluteTimeGetCurrent()
+            let now = Date.timeIntervalSinceReferenceDate
             if now - lastLiveCompile >= liveCompileInterval {
                 lastLiveCompile = now
                 surface.compileIfReady()

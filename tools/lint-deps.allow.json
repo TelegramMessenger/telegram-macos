@@ -26,6 +26,8 @@
   "BusinessUI -> small package": "Telegram Business screens (hours, location, intro, links, quick replies, greeting and away messages, chatbot) opened through the registry by settings and premium; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
   "InviteLinksUI -> small package": "Invite link, join and join request screens opened through the registry by the chat, profile and link handlers; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
   "DataUsageUI -> small package": "Data, storage, network and transcription screens opened through the registry; the move onto the Loom API deleted its libraries and the rest of its Swift follows",
+  "StudioCore -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
+  "StudioCore -> LoomTelegramAPI": "The preview account answers the read functions of plugins with fixture records",
   "AssistantStudio -> LoomDeveloperBridge": "Project files use descriptor-relative bounded reads and atomic writes for local developer tools",
   "AuthUI -> small package": "The sign-in screens, opened by the app before an account exists; the phone, password and email fields moved from Swift into their documents",
   "AvatarEditorUI -> small package": "The standalone avatar editor, opened through hooks by the profile, chat, stories, assistant and app actions; the skin migration trimmed it just below the limit",

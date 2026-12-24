@@ -4,14 +4,6 @@ import LoomDeveloperBridge
 import LoomPlugins
 import LoomUI
 
-public enum LoomDeveloperAccess: String, CaseIterable {
-    case full
-    case user
-    case app
-
-    public var trust: LoomTrust { self == .app ? .app : .user }
-}
-
 public protocol LoomDeveloperRunHost: AnyObject {
     var registry: LoomPluginRegistry? { get }
     func install(_ plan: LoomPluginInstall, access: LoomDeveloperAccess, attribution: String, completion: @escaping (Result<Set<String>, Error>) -> Void)

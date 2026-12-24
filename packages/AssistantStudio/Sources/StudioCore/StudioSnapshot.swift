@@ -1,9 +1,9 @@
 import Foundation
 
-enum StudioSnapshot {
-    static let maximumBytes = DraftStore.maxTotalBytes + (64 << 10)
+package enum StudioSnapshot {
+    package static let maximumBytes = DraftStore.maxTotalBytes + (64 << 10)
 
-    static func read(_ url: URL) -> [String: Data]? {
+    package static func read(_ url: URL) -> [String: Data]? {
         guard let details = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
               details.isRegularFile == true, details.isSymbolicLink != true,
               let size = details.fileSize, size <= maximumBytes,
@@ -19,7 +19,7 @@ enum StudioSnapshot {
         return decode(bytes)
     }
 
-    static func decode(_ bytes: Data) -> [String: Data]? {
+    package static func decode(_ bytes: Data) -> [String: Data]? {
         guard (41...maximumBytes).contains(bytes.count), bytes.prefix(8).elementsEqual("bplist00".utf8) else { return nil }
         let start = bytes.startIndex
         let trailer = bytes.endIndex - 32
