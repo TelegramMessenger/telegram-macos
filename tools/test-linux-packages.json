@@ -28,6 +28,7 @@
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
     "InAppSettings": "needs the engine of tools/engine, which the CI job does not have",
     "Localization": "needs the engine of tools/engine, which the CI job does not have",
+    "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",
     "TelegramCallsCore": "needs the engine of tools/engine and the submodule tgcalls, which the CI job does not have",
     "TelegramMediaResources": "needs the engine of tools/engine, which the CI job does not have",
     "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",
