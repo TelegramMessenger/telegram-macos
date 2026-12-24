@@ -57,10 +57,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
 | 19 | [@null00x](https://github.com/null00x) | 1245 | Legend | 25 | 12 | 353 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 1197 | Legend | 20 | 11 | 9 |
-| 21 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 22 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 23 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 24 | [@scarexx](https://github.com/scarexx) | 971 | Legend | 41 | 12 | 154 |
+| 21 | [@scarexx](https://github.com/scarexx) | 1046 | Legend | 42 | 13 | 154 |
+| 22 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 851 | Legend | 21 | 10 | 12 |
 | 26 | [@linkoln-1](https://github.com/linkoln-1) | 849 | Legend | 17 | 9 | – |
 | 27 | [@Jevga22](https://github.com/Jevga22) | 809 | Legend | 25 | 8 | 57 |
