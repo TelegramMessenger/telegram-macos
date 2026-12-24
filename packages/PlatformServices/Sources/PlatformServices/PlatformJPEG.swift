@@ -32,6 +32,8 @@ enum PlatformJPEG {
         let bytes = pixels.premultipliedRGBA
         var scan = Scan()
         var block = Block(repeating: .zero, count: 64)
+        var coefficients = [Int](repeating: 0, count: 3 * 64)
+        let zigzag = Tables.zigzag, scales = tables.scales
         for top in stride(from: 0, to: height, by: 8) {
             let rows = min(8, height - top)
             let start = bytes.startIndex + top * width * 4
@@ -51,10 +53,18 @@ enum PlatformJPEG {
                 }
                 for i in 0..<8 { transform(&block, start: i * 8, step: 1) }
                 for i in 0..<8 { transform(&block, start: i, step: 8) }
-                for i in 0..<64 { block[i] = (block[i] * tables.scales[i]).rounded(.toNearestOrAwayFromZero) }
-                scan.write(block, channel: 0, dc: Tables.dcY.codes, ac: Tables.acY.codes)
-                scan.write(block, channel: 1, dc: Tables.dcC.codes, ac: Tables.acC.codes)
-                scan.write(block, channel: 2, dc: Tables.dcC.codes, ac: Tables.acC.codes)
+                var end = 1
+                for i in 0..<64 {
+                    let value = block[zigzag[i]] * scales[zigzag[i]]
+                    let isZero = all(value .< 0.5 .& value .> -0.5)
+                    if !isZero { end = i + 1 }
+                    coefficients[i] = isZero ? 0 : nearest(value.x)
+                    coefficients[i + 64] = isZero ? 0 : nearest(value.y)
+                    coefficients[i + 128] = isZero ? 0 : nearest(value.z)
+                }
+                scan.write(coefficients, end: end, channel: 0, dc: Tables.dcY.codes, ac: Tables.acY.codes)
+                scan.write(coefficients, end: end, channel: 1, dc: Tables.dcC.codes, ac: Tables.acC.codes)
+                scan.write(coefficients, end: end, channel: 2, dc: Tables.dcC.codes, ac: Tables.acC.codes)
             }
             if scan.bytes.count >= 64 * 1024 {
                 file.append(contentsOf: scan.bytes)
@@ -67,7 +77,11 @@ enum PlatformJPEG {
         return file
     }
 
-    private static func transform(_ block: inout Block, start: Int, step: Int) {
+    static func nearest(_ value: Float) -> Int {
+        Int(value + (value < 0 ? -Float(0.5).nextDown : Float(0.5).nextDown))
+    }
+
+    @inline(__always) private static func transform(_ block: inout Block, start: Int, step: Int) {
         let x0 = block[start], x1 = block[start + step], x2 = block[start + step * 2], x3 = block[start + step * 3]
         let x4 = block[start + step * 4], x5 = block[start + step * 5], x6 = block[start + step * 6], x7 = block[start + step * 7]
         let a = x0 + x7, b = x1 + x6, c = x2 + x5, d = x3 + x4
@@ -95,13 +109,13 @@ enum PlatformJPEG {
         private var buffer = 0
         private var pending = 0
 
-        mutating func write(_ block: Block, channel: Int, dc: [Tables.Code], ac: [Tables.Code]) {
-            let first = Int(block[0][channel])
+        mutating func write(_ coefficients: [Int], end: Int, channel: Int, dc: [Tables.Code], ac: [Tables.Code]) {
+            let start = channel * 64, first = coefficients[start]
             coefficient(first - previous[channel], zeros: 0, table: dc)
             previous[channel] = first
             var zeros = 0
-            for index in Tables.zigzag.dropFirst() {
-                let value = Int(block[index][channel])
+            for index in start + 1..<start + end {
+                let value = coefficients[index]
                 if value == 0 {
                     zeros += 1
                     continue
@@ -113,7 +127,7 @@ enum PlatformJPEG {
                 coefficient(value, zeros: zeros, table: ac)
                 zeros = 0
             }
-            if zeros > 0 { emit(ac[0]) }
+            if zeros > 0 || end < 64 { emit(ac[0]) }
         }
 
         private mutating func coefficient(_ value: Int, zeros: Int, table: [Tables.Code]) {

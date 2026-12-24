@@ -80,6 +80,34 @@ final class PortableImageExportTests: XCTestCase {
         }
     }
 
+    func testJPEGKeepsItsExactBytes() throws {
+        func noise(_ place: Int) -> UInt8 {
+            let mixed = UInt32(place + 1) &* 2_654_435_761
+            return UInt8(truncatingIfNeeded: (mixed ^ mixed >> 15) &* 2_246_822_519 >> 21)
+        }
+        let cases: [(name: String, width: Int, height: Int, quality: Double, digest: UInt64, byte: (Int, Int) -> UInt8)] = [
+            ("colors", 17, 9, 0.1, 16_740_253_786_523_851_447, { $1 == 3 ? 255 : noise($0 * 4 + $1) }),
+            ("grey", 9, 10, 0.83, 10_653_656_300_542_098_324, { $1 == 3 ? 255 : noise($0) }),
+            ("half", 8, 8, 1, 16_059_551_930_203_562_604, { $1 == 3 ? 255 : $0 == 0 ? 132 : 128 }),
+            ("minus half", 8, 8, 1, 3_612_486_439_028_709_414, { $1 == 3 ? 255 : $0 == 0 ? 124 : 128 }),
+        ]
+        for item in cases {
+            let bytes = (0..<item.width * item.height).flatMap { pixel in (0..<4).map { item.byte(pixel, $0) } }
+            let file = try XCTUnwrap(PlatformJPEG.encode(width: item.width, height: item.height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)), quality: item.quality, tagged: false))
+            let digest = file.reduce(14_695_981_039_346_656_037 as UInt64) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+            XCTAssertEqual(digest, item.digest, item.name)
+        }
+    }
+
+    func testJPEGRoundsHalvesAwayFromZero() {
+        let below = Float(0.5).nextDown
+        let cases: [(Float, Int)] = [(0, 0), (-0.0, 0), (below, 0), (0.5, 1), (Float(1.5).nextDown, 1), (1.5, 2), (2.5, 3), (1023.5, 1024), (1024, 1024)]
+        for (value, nearest) in cases {
+            XCTAssertEqual(PlatformJPEG.nearest(value), nearest)
+            XCTAssertEqual(PlatformJPEG.nearest(-value), -nearest)
+        }
+    }
+
     func testEmbeddedProfileSpansJPEGSegmentsAndStaysWholeInTIFF() throws {
         var bytes = Data(repeating: 0x32, count: 65_519 + 4)
         bytes.append(contentsOf: [0x10, 0x20, 0x30])
