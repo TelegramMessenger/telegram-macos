@@ -14,6 +14,12 @@ import InlineStickerLayer
 import InputTextView
 import LoomCore; import LoomUI
 
+private func safeDuration(_ value: Double?) -> Int? {
+    guard let value, value.isFinite else { return nil }
+    return Int(min(max(value, 0), 86400))
+}
+
+
 public func canTranscribeMessage(_ message: Message, context: any AccountContextProtocol) -> Bool {
     guard message.id.namespace == Namespaces.Message.Cloud,
           message.id.peerId.namespace != Namespaces.Peer.SecretChat,
@@ -24,7 +30,7 @@ public func canTranscribeMessage(_ message: Message, context: any AccountContext
     }
     let hasTrial = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0) > 0
     let maxTrialDuration = context.appConfiguration.getGeneralValue("transcribe_audio_trial_duration_max", orElse: 0)
-    return hasTrial && maxTrialDuration > Int(file.duration ?? 0)
+    return hasTrial && maxTrialDuration > safeDuration(file.duration)
 }
 
 public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {

@@ -5,6 +5,12 @@ import TelegramCore
 import Strings
 import SwiftSignalKit
 
+private func safeDuration(_ value: Double?) -> Int? {
+    guard let value, value.isFinite else { return nil }
+    return Int(min(max(value, 0), 86400))
+}
+
+
 public struct ChatExportMediaTypes: OptionSet {
     public let rawValue: Int32
     public static let photos = ChatExportMediaTypes(rawValue: 1 << 0)
@@ -832,7 +838,7 @@ package final class ChatExportRun {
     private func videoDuration(_ file: TelegramMediaFile) -> String? {
         for attribute in file.attributes {
             if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return formatDuration(Int(duration))
+                return formatDuration(safeDuration(duration) ?? 0)
             }
         }
         return nil

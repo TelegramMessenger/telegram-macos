@@ -4,6 +4,12 @@ import TelegramCore
 import LoomCore
 import FoundationUtils
 
+private func safeDuration(_ value: Double?) -> Int? {
+    guard let value, value.isFinite else { return nil }
+    return Int(min(max(value, 0), 86400))
+}
+
+
 public struct ChatMessageAccessibility {
     public struct PollOption {
         public let text: String
@@ -239,7 +245,7 @@ private extension TelegramMediaFile {
     var accessibilityDuration: Int? {
         for attribute in attributes {
             if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return Int(duration)
+                return safeDuration(duration)
             }
         }
         return nil
