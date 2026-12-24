@@ -394,7 +394,7 @@ final class WebappBrowserSession {
             "page": pageMenuItems(for: item),
             "fullscreen": .bool(window?.isFullScreen != false),
         ])
-        var options = LoomMenuOptions(event: view.menuEvent)
+        var options = LoomMenuOptions(event: (view.menuEvent as LoomInputEvent?)?.platformEvent)
         options.images = images
         view.withMenu(options) {
             _ = view.handle(handler, [facts])
@@ -416,7 +416,7 @@ final class WebappBrowserSession {
     }
 
     func showMoreMenu(anchor: String, handler: String) {
-        guard let view = screen?.loomView, let window = view.window,
+        guard let view = screen?.loomView, let window = view.hostWindow,
               let event = moreMenuEvent(anchor: anchor, view: view, window: window) else { return }
         let anchorView = view.interactionView(id: anchor) ?? view
         let signal = account.stateContext().fullState() |> take(1) |> deliverOnMainQueue
@@ -457,7 +457,7 @@ final class WebappBrowserSession {
     }
 
     private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
-        view.menuEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
             ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 

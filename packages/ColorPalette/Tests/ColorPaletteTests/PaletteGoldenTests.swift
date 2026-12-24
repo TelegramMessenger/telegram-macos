@@ -50,7 +50,9 @@ final class PaletteGoldenTests: XCTestCase {
 
     static func describe(_ color: PlatformColor) -> String {
         let color = color.sRGB
-        return "\(Double(color.redComponent)) \(Double(color.greenComponent)) \(Double(color.blueComponent)) \(Double(color.alphaComponent))"
+        return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+            .map { String(format: "%.15g", Double($0)) }
+            .joined(separator: " ")
     }
 
     static func record(_ palette: ColorPalette, keys: [(name: String, path: KeyPath<ColorPalette, PlatformColor>)] = paletteGoldenKeys) -> String {

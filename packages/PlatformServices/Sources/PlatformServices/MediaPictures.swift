@@ -62,6 +62,7 @@ final class MediaPictures {
     private let pictures: PlatformPictures
     private let cursors: [Int32: MediaPictureCursor]
     private let step: MediaFrameStep
+    private var placedLook: PlatformVideoFrame.Look?
     private lazy var renderer: PlatformPictureRenderer = {
         if case let .filter(_, _, renderer?, _) = composition.rule { return renderer }
         return pictures.renderer(managesColor: true)
@@ -75,7 +76,7 @@ final class MediaPictures {
         cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder)) })
         switch composition.rule {
         case let .filter(_, step?, _, _): self.step = step
-        case let .compositor(_, step, _): self.step = step
+        case let .compositor(_, step, _), let .placed(_, step, _): self.step = step
         default:
             let length = Self.gridScale / Float(first.frameRate)
             step = (Self.gridLengths.contains(length) ? Int64(length) : 3000, Int32(Self.gridScale))
@@ -85,7 +86,10 @@ final class MediaPictures {
 
     func time(after time: MediaTicks?) throws -> MediaTicks? {
         guard let time else { return .zero }
-        if case .compositor = composition.rule { return tick(after: time, before: composition.length) }
+        switch composition.rule {
+        case .compositor, .placed: return tick(after: time, before: composition.length)
+        case .plain, .filter: break
+        }
         guard let track = composition.pictures.first else { return nil }
         let next = try cursors[track.id]?.change(after: time)
         if let next { return next < track.end ? next : nil }
@@ -109,16 +113,34 @@ final class MediaPictures {
     }
 
     func frame(at time: MediaTicks) throws -> PlatformVideoFrame {
+        if case let .placed(_, _, transform) = composition.rule, let track = composition.pictures.first, let frame = try cursors[track.id]?.frame(at: time) {
+            let look = placedLook ?? frame.look
+            placedLook = look
+            if frame.look == look, let placed = frame.placed(by: Self.fitted(frame, track, transform), width: size.width, height: size.height) { return placed }
+            guard let image = try image(at: time), let frame = PlatformVideoFrame(image, look: look) else { throw MediaDecodingFailure() }
+            return frame
+        }
         if case .plain = composition.rule, let track = composition.pictures.first, let frame = try cursors[track.id]?.frame(at: time), frame.look == Self.look,
            let turned = frame.turned(by: track.transform), (turned.width, turned.height) == size { return turned }
         guard let image = try image(at: time), let frame = PlatformVideoFrame(image, look: Self.look) else { throw MediaDecodingFailure() }
         return frame
     }
 
+    private static func fitted(_ frame: PlatformVideoFrame, _ track: MediaTimeline, _ transform: AffineTransform) -> AffineTransform {
+        var result = AffineTransform(scaleByX: track.size.width / CGFloat(frame.width), byY: track.size.height / CGFloat(frame.height))
+        result.append(transform)
+        return result
+    }
+
     private func picture(at time: MediaTicks) throws -> PlatformPicture? {
         switch composition.rule {
         case .plain: return try source(at: time)
         case let .filter(_, _, _, render): return render(try source(at: time), time.seconds)
+        case let .placed(size, _, transform):
+            guard let track = composition.pictures.first, let frame = try cursors[track.id]?.frame(at: time) else { return nil }
+            guard let image = frame.image else { throw MediaDecodingFailure() }
+            let edges = CGSize(width: CGFloat(frame.width), height: CGFloat(frame.height))
+            return pictures.picture(image).transformed(by: MediaOrientation.upward(Self.fitted(frame, track, transform), edges, in: size))
         case let .compositor(_, _, instructions):
             guard let instruction = instructions.first(where: { $0.span.contains(time) }) else { return nil }
             var sources: [Int32: PlatformPicture] = [:]

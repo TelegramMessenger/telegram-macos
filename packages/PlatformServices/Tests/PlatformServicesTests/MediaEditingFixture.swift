@@ -10,6 +10,9 @@ final class FixtureMovies: PlatformMediaDecoding {
         var transform = AffineTransform()
         var look = PlatformVideoFrame.Look()
         var sounds: [(rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)] = []
+        var start: Int64 = 0
+        var light: ((Int, Int) -> UInt8)?
+        var tint: ((Int, Int, Int) -> UInt8)?
         var failsAfter = Int.max
         var soundTime: (Int) -> PlatformVideoTime? = { _ in nil }
     }
@@ -25,7 +28,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         guard let movie = movie(url), let zero = PlatformVideoTime(ticks: 0, timescale: 1) else { return nil }
         let length = PlatformVideoTime(ticks: Int64(movie.frames) * movie.step.value, timescale: movie.step.timescale) ?? zero
         let picture = movie.frames == 0 ? nil : PlatformMediaContents.Picture(
-            start: zero, duration: length, size: CGSize(width: movie.size.width, height: movie.size.height), transform: movie.transform,
+            start: PlatformVideoTime(ticks: movie.start, timescale: movie.step.timescale) ?? zero, duration: length, size: CGSize(width: movie.size.width, height: movie.size.height), transform: movie.transform,
             frameRate: Double(movie.step.timescale) / Double(movie.step.value))
         let sounds = movie.sounds.compactMap { sound in
             PlatformVideoTime(ticks: Int64(sound.seconds * Double(sound.rate)), timescale: Int32(sound.rate)).flatMap {
@@ -44,8 +47,13 @@ final class FixtureMovies: PlatformMediaDecoding {
 
         func seek(to time: PlatformVideoTime) -> Bool {
             let step = Double(movie.step.value) / Double(movie.step.timescale)
-            next = max(0, Int(time.seconds / step) - 2)
+            next = max(0, Int((time.seconds - Double(movie.start) / Double(movie.step.timescale)) / step) - 2)
             return true
+        }
+
+        private func tinted(_ tint: (Int, Int, Int) -> UInt8) -> [UInt8] {
+            let width = (movie.size.width + 1) / 2, height = (movie.size.height + 1) / 2
+            return (0 ..< 2).flatMap { plane in (0 ..< width * height).map { tint(plane, $0 % width, $0 / width) } }
         }
 
         func read() -> PlatformMediaRead<PlatformMediaPicture> {
@@ -53,9 +61,10 @@ final class FixtureMovies: PlatformMediaDecoding {
             guard index < movie.frames else { return .ended }
             next = index + 1
             let count = PlatformVideoFrame.bytes(width: movie.size.width, height: movie.size.height), luma = movie.size.width * movie.size.height
-            let planes = [UInt8](repeating: FixtureMovies.level(index), count: luma) + [UInt8](repeating: 128, count: count - luma)
+            let light = movie.light.map { light in (0 ..< luma).map { light($0 % movie.size.width, $0 / movie.size.width) } }
+            let planes = (light ?? [UInt8](repeating: FixtureMovies.level(index), count: luma)) + (movie.tint.map(tinted) ?? [UInt8](repeating: 128, count: count - luma))
             guard let frame = PlatformVideoFrame(width: movie.size.width, height: movie.size.height, look: movie.look, planes: planes),
-                  let time = PlatformVideoTime(ticks: Int64(index) * movie.step.value, timescale: movie.step.timescale) else { return .failed }
+                  let time = PlatformVideoTime(ticks: movie.start + Int64(index) * movie.step.value, timescale: movie.step.timescale) else { return .failed }
             return .next(PlatformMediaPicture(frame: frame, time: time))
         }
     }
