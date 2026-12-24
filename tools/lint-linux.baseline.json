@@ -1,5 +1,5 @@
 {
-  "total": 264,
+  "total": 265,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -59,7 +59,7 @@
     "WalletEngine"
   ],
   "modules": {
-    "AIAssistantUI": ["AssistantMotion", "WidgetHTMLCompiler"],
+    "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
     "ApiCredentials": ["ApiCredentials"],
     "AppAnalytics": ["AppAnalytics"],
     "AssistantStudio": ["StudioCore"],
