@@ -49,6 +49,21 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), Data([4]))
     }
 
+    func testMovedFileNeverReplacesAnotherOne() throws {
+        let source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken"), link = root.appendingPathComponent("link")
+        try Data([1]).write(to: source)
+        try Data([2]).write(to: taken)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("missing"))
+        for url in [taken, link] {
+            XCTAssertThrowsError(try files.moveFile(source.path, toUnused: url.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists) }
+        }
+        XCTAssertThrowsError(try files.moveFile(source.path, toUnused: root.path + "/no/folder"))
+        XCTAssertEqual(try Data(contentsOf: taken), Data([2]))
+        try files.moveFile(source.path, toUnused: root.appendingPathComponent("free").path)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["free", "link", "taken"])
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("free")), Data([1]))
+    }
+
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data().write(to: file)

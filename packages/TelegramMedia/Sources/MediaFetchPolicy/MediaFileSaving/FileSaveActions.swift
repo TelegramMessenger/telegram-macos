@@ -183,7 +183,7 @@ public struct SaveMediaDestination {
         if self.attributes != nil {
             _ = try manager.replaceItemAt(self.url, withItemAt: temporary)
         } else {
-            try manager.moveItem(at: temporary, to: self.url)
+            try Platform.current.regularFiles.moveFile(temporary.path, toUnused: self.url.path)
         }
         Platform.current.workspace.markDownloaded(self.url)
     }
