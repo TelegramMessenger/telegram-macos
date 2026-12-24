@@ -1,16 +1,16 @@
 import Foundation
 
 package enum CallDredSettings {
-    static let customParametersKey = "audio_dred"
+    private struct CustomParameters: Decodable {
+        enum CodingKeys: String, CodingKey {
+            case audioDred = "audio_dred"
+        }
+
+        let audioDred: Bool
+    }
 
     static func serverValue(customParameters: String?) -> Bool? {
-        guard let object = self.object(customParameters), let value = object[self.customParametersKey] as? NSNumber else {
-            return nil
-        }
-        guard CFGetTypeID(value) == CFBooleanGetTypeID() else {
-            return nil
-        }
-        return value.boolValue
+        return customParameters.flatMap { try? JSONDecoder().decode(CustomParameters.self, from: Data($0.utf8)) }?.audioDred
     }
 
     package static func requested(customParameters: String?) -> Bool {
@@ -40,12 +40,5 @@ package enum CallDredSettings {
         let server = self.serverValue(customParameters: customParameters).map { $0 ? "true" : "false" } ?? "absent"
         let weights = weightsSize.map { "\($0) bytes" } ?? "none"
         return "Opus DRED (1:1): server audio_dred \(server), weights \(weights)\(bridgeSupportsDred ? "" : ", not in this build")"
-    }
-
-    private static func object(_ customParameters: String?) -> [String: Any]? {
-        guard let customParameters, let data = customParameters.data(using: .utf8) else {
-            return nil
-        }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }

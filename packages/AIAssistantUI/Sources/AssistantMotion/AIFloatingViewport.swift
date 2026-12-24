@@ -23,19 +23,23 @@ package enum AIFloatingViewport {
     }
 
     package static func rect(_ state: State) -> CGRect {
-        guard !state.animating, !state.space.isEmpty else {
-            return state.space
+        let space = state.space
+        guard !state.animating, !space.isEmpty else {
+            return space
         }
         let reach = state.soap ? max(duckReach, soapReach) : duckReach
         var rect = CGRect(x: state.bubbleCenter.x - reach, y: state.bubbleCenter.y - reach, width: reach * 2, height: reach * 2)
         if let panel = state.panel, !panel.isEmpty {
             rect = rect.union(panel.insetBy(dx: -panelMargin, dy: -panelMargin))
         }
-        let clipped = rect.intersection(state.space).integral
-        guard !clipped.isNull, !clipped.isEmpty else {
-            return state.space
+        let minX = max(rect.minX, space.minX), maxX = min(rect.maxX, space.maxX)
+        let minY = max(rect.minY, space.minY), maxY = min(rect.maxY, space.maxY)
+        guard minX < maxX, minY < maxY else {
+            return space
         }
-        return clipped
+        let clipped = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        let left = minX.rounded(.down), top = minY.rounded(.down)
+        return CGRect(x: left, y: top, width: clipped.maxX.rounded(.up) - left, height: clipped.maxY.rounded(.up) - top)
     }
 
     package static func screenFrame(_ local: CGRect, space: CGRect, flipped: Bool) -> CGRect {

@@ -3,7 +3,7 @@ import PlatformServices
 
 package struct AIFloatingExternalWindow {
     package let number: Int
-    let pid: pid_t
+    let pid: Int32
     package let appName: String
     let bundleId: String?
     package let title: String?
@@ -12,7 +12,7 @@ package struct AIFloatingExternalWindow {
     static let minimumSize = NSSize(width: 80, height: 60)
 
     package static func resolve(number: Int) -> AIFloatingExternalWindow? {
-        guard let info = Platform.current.screens.windowInfo(number: number), info.layer == 0, info.processIdentifier != getpid(),
+        guard let info = Platform.current.screens.windowInfo(number: number), info.layer == 0, info.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               info.frame.width >= minimumSize.width, info.frame.height >= minimumSize.height,
               let app = Platform.current.workspace.runningApplication(processIdentifier: info.processIdentifier), app.canActivate,
               let name = app.localizedName ?? info.ownerName, !name.isEmpty else { return nil }

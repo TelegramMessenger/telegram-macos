@@ -74,7 +74,7 @@ let package = Package(
             name: "CallRulesTests",
             dependencies: ["CallRules"] + engineModules,
             exclude: withoutEngine ? [
-                "CallRemovalTests.swift", "CallTerminationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
+                "CallRemovalTests.swift", "CallTerminationTests.swift", "ConferenceInvitationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
                 "GroupCallDredWeightsSettlingTests.swift", "GroupCallEngineSelectionTests.swift", "IncomingRingingTests.swift", "OpusDredWeightsLoaderTests.swift",
             ] : []),
     ] + (portableOnly ? [] : [
