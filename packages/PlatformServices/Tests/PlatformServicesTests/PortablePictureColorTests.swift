@@ -158,6 +158,20 @@ final class PortablePictureColorTests: XCTestCase {
         }
     }
 
+    func testShadowsKeepSaturatedDisplayP3Colors() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([0, 240, 0, 255, 48, 224, 255, 255]), colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: pixels))
+        let renderer = pictures.renderer(matching: image, blendsInLinearLight: true)
+        let adjusted = pictures.picture(image).applying(.highlightShadow(highlights: 0.7, shadows: 0.4))
+        let result = try XCTUnwrap(renderer.image(adjusted, in: adjusted.extent)?.pixels)
+        XCTAssertEqual(result.colorSpace, .displayP3)
+        let expected = [0, 238, 0, 255, 37, 216, 255, 255]
+        XCTAssertEqual(result.premultipliedRGBA.count, expected.count)
+        for (index, byte) in result.premultipliedRGBA.enumerated() where index < expected.count {
+            XCTAssertLessThanOrEqual(abs(Int(byte) - expected[index]), index % 4 == 3 ? 0 : 1, "byte \(index) is \(byte)")
+        }
+    }
+
     func testStoryAdjustmentsInRenderOrder() throws {
         let pixels: [UInt8] = [0, 0, 0, 0, 112, 112, 112, 255, 80, 56, 20, 128, 61, 111, 88, 192]
         let effects: [PlatformPictureEffect] = [

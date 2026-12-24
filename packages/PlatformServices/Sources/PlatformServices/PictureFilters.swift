@@ -203,6 +203,7 @@ struct PictureHighlightsAndShadows {
         let green = max(0, rgb.y - 0.5 * rgb.x - 0.25 * rgb.z)
         let amount = darken ? min(contrast, 1.7 * peak) * (1 - 0.3 * green) : contrast
         func channel(_ c: Float, _ ratio: Float) -> Float {
+            if linear && c < 0 { return c }
             let base = c - lookup(c).z * weights.y
             let lift = weights.x * (lookup(ratio).w + shift)
             let result = max(0, base + amount * (base - 0.5) + lift)
