@@ -3245,6 +3245,23 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 | Any open state | Another choice | Same state; answers of older choices are no longer current |
 | Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
 
+### Steps of the drawing canvas
+
+`CanvasEditing` in the same target owns what is drawn, the chosen tool, the selection and the history. `EditImageCanvasSession` keeps one and publishes it after each change. A step stores the canvas as it was before the change, without the text that is being typed. At most 100 steps are kept, and a new step drops the redone ones.
+
+| State | Event | Transition |
+|---|---|---|
+| Idle | Stroke, or an element is added, changed, moved to the front or deleted, or everything is cleared | Idle, one step |
+| Idle | Color or size of the selected element, not final | Continuous change, one step |
+| Continuous change | Color or size | Same step; the final value returns to Idle |
+| Continuous change | The color picker opens or closes, or the eyedropper opens | Idle; the next value is a new step |
+| Idle | Color without a selected element that has one, or size without a selected element | The setting of the tool changes, no step |
+| Idle | Undo or redo | The stored canvas; the selection stays while its element exists |
+| Idle | A text is added or opened | Typing; undo, redo and Delete are refused |
+| Typing | Text, color, size or style | Typing, no step |
+| Typing | Commit | Idle; one step if the text changed, and an empty text is removed |
+| Typing | Cancel | Idle; the text returns to what it was, a new one is removed |
+
 ## Isolated image wallpaper preparation
 
 `TelegramPresentationTheme.backgroundMode` keeps only successfully resolved remote wallpapers. A cold image/file/custom wallpaper requested on main returns the existing bundled placeholder and starts one background request per theme. Cache hits return pixels directly. Locks protect state only and are never held over file reads, XPC waits or image generation.
