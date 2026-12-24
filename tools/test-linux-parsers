@@ -213,7 +213,10 @@ FILTER = """
 let portableTargets: Set<String> = %s
 let portableProducts: Set<String> = %s
 let portablePackages: Set<String> = %s
-package.products = []
+package.products.removeAll {
+    guard let program = $0 as? Product.Executable else { return true }
+    return !portableTargets.isSuperset(of: program.targets)
+}
 package.dependencies.removeAll {
     guard case let .fileSystem(name, path) = $0.kind else { return false }
     return !portablePackages.contains(name ?? String(path.split(separator: "/").last ?? ""))

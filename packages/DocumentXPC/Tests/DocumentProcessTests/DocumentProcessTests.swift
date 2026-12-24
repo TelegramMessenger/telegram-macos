@@ -87,6 +87,15 @@ final class DocumentProcessTests: XCTestCase {
         answer { client.importSanitizedText(data: Data(source.utf8), format: .html, completion: $0) }
     }
 
+    private func rich(_ client: DocumentClient, _ source: Data) -> DocumentAttributedText? {
+        answer { client.importSanitizedText(data: source, format: .rtf, completion: $0) }
+    }
+
+    private func pieces(_ value: DocumentAttributedText, where matches: (DocumentTextRun) -> Bool) -> [String] {
+        let units = Array(value.text.utf16)
+        return value.runs.filter(matches).map { String(decoding: units[$0.location ..< $0.location + $0.length], as: UTF16.self) }
+    }
+
     private func outcome(_ service: IsolatedService, _ request: DocumentRequest) throws -> Result<Data, IsolatedServiceError> {
         let message = try XCTUnwrap(request.message)
         do {
@@ -132,6 +141,42 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual([contact.givenName, contact.familyName], ["Иван", "Иванов"])
         XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "ivan@example.org"])
         XCTAssertEqual([contact.birthday?.year, contact.birthday?.month, contact.birthday?.day], [1985, 4, 12])
+    }
+
+    func testQRRecognitionThroughTheHelper() throws {
+        let rows = [0x1fca7f, 0x105941, 0x17425d, 0x17585d, 0x17555d, 0x105041, 0x1fd57f,
+                    0x001c00, 0x090c55, 0x1922a5, 0x1bb3d4, 0x0a0433, 0x1bb265, 0x178d00,
+                    0x19c87f, 0x02be41, 0x01cb5d, 0x0d425d, 0x13975d, 0x0b4041, 0x18d77f]
+        let width = 160, height = 144
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let client = client(service(.documentRecognition))
+        let blank = try image()
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+        for y in 20 ..< 104 {
+            for x in 28 ..< 112 where rows[(y - 20) / 4] & (1 << ((x - 28) / 4)) != 0 {
+                let offset = (y * width + x) * 4
+                pixels[offset] = 0
+                pixels[offset + 1] = 0
+                pixels[offset + 2] = 0
+            }
+        }
+        let picture = try image()
+        let codes = try XCTUnwrap(answer { client.recognize(image: picture, mode: .qr, progress: { _ in }, completion: $0) })
+        XCTAssertEqual(codes.map(\.text), ["tg://test"])
+        let code = try XCTUnwrap(codes.first)
+        XCTAssertEqual(code.kind, .qr)
+        XCTAssertEqual(code.topLeft.x, 28.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.topLeft.y, 124.0 / 144, accuracy: 0.02)
+        XCTAssertEqual(code.bottomRight.x, 112.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.bottomRight.y, 40.0 / 144, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.origin.x, code.topLeft.x, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.origin.y, code.bottomRight.y, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.size.width, 84.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
+        XCTAssertNil(poison)
     }
 
     func testTheClientReadsTextAndContactsThroughBothPrograms() throws {
@@ -192,6 +237,118 @@ final class DocumentProcessTests: XCTestCase {
         ProcessIsolatedBackend.install(directory: Self.programs)
         try checkParsing(.fast)
         XCTAssertEqual(running().count, 1)
+    }
+
+    func testRichTextKeepsItsStylesAndOnlySafeLinksInBothPrograms() throws {
+        func field(_ address: String, _ shown: String) -> String { #"{\field{\*\fldinst{HYPERLINK "\#(address)"}}{\fldrslt \#(shown)}}"# }
+        let head = #"{\rtf1\ansi\ansicpg1251\deff0{\fonttbl{\f0\fcharset204 Arial;}{\f1\fmodern Courier New;}}{\colortbl;\red255\green0\blue0;}"#
+        let styles = #"\pard\qc\f0\fs28 {\b bold} {\i italic} {\ul under} {\strike gone} {\f1 code} {\cf1 red}\par"#
+        let words = #"\pard \'cf\'f0\'e8\'e2\'e5\'f2 \uc1\u1084?\u1080?\u1088? "#
+        let links = [field("https://example.org", "site"), field("javascript:alert(1)", "script"), field("file:///etc/passwd", "disk")].joined(separator: " ")
+        let source = Data((head + styles + words + links + #"\par}"#).utf8)
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let value = try XCTUnwrap(rich(client(service(helper)), source))
+            XCTAssertEqual(value.text, "bold italic under gone code red\nПривет мир site script disk\n")
+            XCTAssertEqual(pieces(value) { $0.bold }, ["bold"])
+            XCTAssertEqual(pieces(value) { $0.italic }, ["italic"])
+            XCTAssertEqual(pieces(value) { $0.underline != nil }, ["under"])
+            XCTAssertEqual(pieces(value) { $0.strikethrough != nil }, ["gone"])
+            XCTAssertEqual(pieces(value) { $0.monospaced }, ["code"])
+            XCTAssertEqual(pieces(value) { $0.foreground == [1, 0, 0, 1] }, ["red"])
+            XCTAssertEqual(pieces(value) { $0.alignment == 1 }.joined(), "bold italic under gone code red\n")
+            XCTAssertEqual(pieces(value) { $0.link != nil }, ["site"])
+            XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
+            XCTAssertEqual(running(helper).count, 1)
+        }
+        let japanese = Data(#"{\rtf1\ansi\ansicpg932 \'93\'fa\'96\'7b}"#.utf8)
+        let reader = client(service())
+        XCTAssertEqual(rich(reader, japanese)?.text, "日本")
+        XCTAssertEqual(rich(reader, Data(#"{\rtf1 \u65279?marked}"#.utf8))?.text, "\u{feff}marked")
+        XCTAssertNil(poison)
+    }
+
+    func testALibreOfficeExportWithAnUnusedSymbolFontAndAnUnnamedOneComesThrough() throws {
+        let export = #"""
+        {\rtf1\ansi\deff3\adeflang1025
+        {\fonttbl{\f0\froman\fprq2\fcharset0 Times New Roman;}{\f1\froman\fprq2\fcharset2 Symbol;}{\f3\froman\fprq2\fcharset0 Liberation Serif{\*\falt Times New Roman};}{\f4\fnil\fprq2\fcharset0 ;}{\f6\fswiss\fprq0\fcharset128 Arial Unicode MS;}}
+        {\colortbl;\red0\green0\blue0;\red0\green0\blue255;}
+        {\stylesheet{\s0\snext0\loch\f3\fs24 Normal;}{\*\cs15\snext15\ulc0\cf2\ul Hyperlink;}}
+        {\*\generator LibreOffice/26.2.4.2$MacOSX_AARCH64}\deftab709
+        \pard\plain \s0\nowidctlpar\cf0\loch\f3\fs24\ql\ltrpar{\b
+        \u1055\'3f\u1088\'3f\u1080\'3f\u1074\'3f\u1077\'3f\u1090\'3f}{
+         }{\loch\hich\dbch\i
+        \u26085\'3f\u26412\'3f\u-30050\'3f}{\loch\hich\dbch
+         \uc0 \u-10179\uc1 \u-8704\'3f }{\f4
+        plain }{{\field{\*\fldinst HYPERLINK "https://example.org/" }{\fldrslt {\ulc0\cf2\ul
+        site}}}}
+        \par }
+        """#
+        let value = try XCTUnwrap(rich(client(service()), Data(export.utf8)))
+        XCTAssertEqual(value.text, "Привет 日本語 😀 plain site\n")
+        XCTAssertEqual(pieces(value) { $0.bold }, ["Привет"])
+        XCTAssertEqual(pieces(value) { $0.italic }, ["日本語"])
+        XCTAssertEqual(pieces(value) { $0.fontName == nil }, ["plain "])
+        XCTAssertFalse(value.runs.contains { $0.fontName == "Symbol" })
+        XCTAssertEqual(pieces(value) { $0.link == "https://example.org/" }, ["site"])
+        XCTAssertEqual(pieces(value) { $0.underline != nil }, ["site"])
+        XCTAssertEqual(pieces(value) { $0.foreground == [0, 0, 1, 1] }, ["site"])
+    }
+
+    func testTextThatStartsWithAByteOrderMarkComesBackAndIsNotRememberedAsDamaged() throws {
+        let client = client(service())
+        let cases = [("<p>\u{feff}x</p>", "\u{feff}x"), ("<p>&#xFEFF;x</p>", "\u{feff}x"), ("<p>y\u{feff}x</p>", "y\u{feff}x"),
+                     ("<p>&#xFEFF;</p>", "\u{feff}"), ("\u{feff}<p>x</p>", "x")]
+        for (source, expected) in cases + cases {
+            let value = try XCTUnwrap(html(client, source), source.debugDescription)
+            XCTAssertEqual(Array(value.text.trimmingCharacters(in: .newlines).utf8), Array(expected.utf8), source.debugDescription)
+        }
+        XCTAssertNil(poison)
+    }
+
+    func testTheRichTextFilePreviewGetsItsTextFromTheProgram() throws {
+        let client = client(service())
+        let file = scratch.appendingPathComponent("note.rtf"), folder = scratch.appendingPathComponent("note.rtfd", isDirectory: true)
+        let source = Data(#"{\rtf1 {\b bold} plain}"#.utf8)
+        try source.write(to: file)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try source.write(to: folder.appendingPathComponent("TXT.rtf"))
+        for url in [file, folder] {
+            var shown: DocumentAttributedText?
+            let preview: (data: Data, ext: String)? = answer { done in
+                DocumentFilePreview.prepareDocument(at: url, client: client, pdf: { content in
+                    guard case let .rich(value) = content else { return nil }
+                    shown = value
+                    return Data("page".utf8)
+                }, completion: done)
+            }
+            XCTAssertEqual(preview?.ext, "pdf", url.lastPathComponent)
+            let value = try XCTUnwrap(shown, url.lastPathComponent)
+            XCTAssertEqual(value.text, "bold plain")
+            XCTAssertEqual(pieces(value) { $0.bold }, ["bold"])
+        }
+        XCTAssertEqual(running().count, 1)
+    }
+
+    func testRichTextThatIsDamagedOrTooLargeIsRefusedAndTheHelperGoesOn() throws {
+        let service = service(), client = client(service), head = "{\\rtf1 "
+        XCTAssertEqual(rich(client, Data((head + "first}").utf8))?.text, "first")
+        let first = running()
+        XCTAssertEqual(first.count, 1)
+        let pages = Data("{\\rtf1\\ansicpg932 ".utf8), units: [UInt8] = [0x93, 0xfa, 0xff]
+        let slowest = pages + Data((pages.count ..< DocumentTextPolicy.maximumInputBytes).map { units[$0 % 3] })
+        let deep = Data((head + String(repeating: "{", count: 10_000)).utf8)
+        for damaged in [Data("{\\rt".utf8), Data([0, 0xff, 0xfe, 0x80]), deep, slowest] {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.text(.sanitizedRTF, nil), data: damaged)), .failure(.rejected(.malformedInput)))
+            XCTAssertNil(rich(client, damaged))
+        }
+        XCTAssertEqual(rich(client, Data((head + "{\\b cut").utf8))?.text, "cut")
+        let over = Data((head + String(repeating: "a", count: DocumentTextPolicy.maximumInputBytes - head.utf8.count + 1)).utf8)
+        XCTAssertNil(rich(client, over))
+        XCTAssertNil(DocumentRequest(.text(.sanitizedRTF, nil), data: over).message)
+        let large = head + String(repeating: "\\b a\\b0 a", count: 8_000) + String(repeating: "b", count: 380_000) + "}"
+        let value = try XCTUnwrap(rich(client, Data(large.utf8)))
+        XCTAssertEqual([value.text.utf16.count, value.runs.count], [396_000, 16_000])
+        XCTAssertEqual(running(), first)
     }
 
     func testDamagedInputIsRefusedAndTheHelperKeepsRunning() throws {
@@ -267,6 +424,64 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(try outcome(helper, iconRequest(icon)), .failure(.rejected(.malformedInput)))
     }
 
+    private func decodedIcon(_ encoded: String, using helper: IsolatedService) throws -> DocumentImagePreview {
+        let input = try XCTUnwrap(Data(base64Encoded: encoded))
+        let reply = try outcome(helper, iconRequest(input)).get()
+        return try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+    }
+
+    func testAdam7IconReconstructsFilteredPassesAndPackedPaletteRows() throws {
+        let helper = service()
+        let gray = try decodedIcon("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAAAAAGy/WlaAAAAV0lEQVR4nGNi4GDx4GBhYfZiVhGTYGRiYVDTYlJRYRASEZOQAjKAgImRmZWdRYiJiYlZhouLi9EcyGLw9Pb1Z+FkhAJmcS4oYNSFiTHYOzg6Obu4urkDAFS7B7d/guhtAAAAAElFTkSuQmCC", using: helper)
+        XCTAssertEqual([gray.width, gray.height], [9, 9])
+        var ramp = Data()
+        for value in UInt8(0) ... 80 { ramp.append(contentsOf: [value, value, value, 255]) }
+        XCTAssertEqual(gray.data, ramp)
+
+        let indexed = try decodedIcon("iVBORw0KGgoAAAANSUhEUgAAAAUAAAADAgMAAAFRXx39AAAACVBMVEX/AAAA/wAAAP8tSs2KAAAAA3RSTlP/gAB/bWh4AAAAF0lEQVR4nGNiYHZgamCewOLA9IApsQEAE3MDZOsY2T8AAAAASUVORK5CYII=", using: helper)
+        let palette: [[UInt8]] = [[255, 0, 0, 255], [0, 128, 0, 128], [0, 0, 0, 0]]
+        var expected = Data()
+        for y in 0 ..< 3 {
+            for x in 0 ..< 5 { expected.append(contentsOf: palette[(x + y) % 3]) }
+        }
+        XCTAssertEqual(indexed.data, expected)
+    }
+
+    func testSixteenBitIconUsesFullTransparencyKeyBeforeRounding() throws {
+        let helper = service()
+        func pixels(_ encoded: String) throws -> Data {
+            try decodedIcon(encoded, using: helper).data
+        }
+        let rgb = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAIAAAAr0DSeAAAABnRSTlMSNP//NFYtpo9tAAAAE0lEQVR4nGMUMvn/3ySMgZEBCAAaGgLROpazlgAAAABJRU5ErkJggg==")
+        XCTAssertEqual(rgb, Data([0, 0, 0, 0, 18, 255, 52, 255]))
+        let gray = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAAnRSTlMBAG+I/HkAAAAOSURBVHicY2JkYGJkBAAAIAAIS+Jj3wAAAABJRU5ErkJggg==")
+        XCTAssertEqual(gray, Data([0, 0, 0, 0, 1, 1, 1, 255]))
+        let rgba = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAYAAAAiJtFnAAAAGklEQVR4nGP8/58BiBoagAQYsDAwMDEyIAEAx4QHAyRs7tIAAAAASUVORK5CYII=")
+        let row = Data([128, 1, 127, 128, 127, 1, 127, 128])
+        XCTAssertEqual(rgba, row + row)
+        let tinyICO = try pixels("AAABAAEAAQEAAAEAIABGAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAABAAAAARAEAAABkovg1wAAAA1JREFUeJxj+c/Q0AAABZUCBN1H7JYAAAAASUVORK5CYII=")
+        XCTAssertEqual(tinyICO, Data([127, 127, 127, 128]))
+    }
+
+    func testInvalidPNGPassesAreRejectedAndTheNextIconStillLoads() throws {
+        let helper = service()
+        let short = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAADUlEQVR4nGNiZGBiBAAAGAAHDXwCWAAAAABJRU5ErkJggg=="
+        let extra = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAD0lEQVR4nGNiZGBiZGQAAAAoAAgf/TQSAAAAAElFTkSuQmCC"
+        let badFilter = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAADklEQVR4nGNiZGBlZAQAACkAC9f/APMAAAAASUVORK5CYII="
+        let badMode = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAALUcPp5AAAACklEQVR4nGNYBQAArACrZgvkawAAAABJRU5ErkJggg=="
+        let invalidPaletteDepth = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABEAMAAAB4W+j4AAAAA1BMVEUAAACnej3aAAAAC0lEQVR4nGNgYAAAAAMAAbitOmMAAAAASUVORK5CYII="
+        let good = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAAnRSTlMBAG+I/HkAAAAOSURBVHicY2JkYGJkBAAAIAAIS+Jj3wAAAABJRU5ErkJggg=="
+        let before = try decodedIcon(good, using: helper)
+        let first = running()
+        XCTAssertEqual(first.count, 1)
+        for encoded in [short, extra, badFilter, badMode, invalidPaletteDepth] {
+            let request = try iconRequest(XCTUnwrap(Data(base64Encoded: encoded)))
+            XCTAssertEqual(try outcome(helper, request), .failure(.rejected(.malformedInput)))
+        }
+        XCTAssertEqual(try decodedIcon(good, using: helper).data, before.data)
+        XCTAssertEqual(running(), first)
+    }
+
     func testIconBoundsAndRecoveryInTheSameHelper() throws {
         let helper = service()
         let indexed = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAACVBMVEUA////AAAAAP/+2OFXAAAAAnRSTlMAgJsrThgAAAAFSURBVHicY5AASWhTuAAAAAVJREFUAAAaABk5VtevAAAAAElFTkSuQmCC"))
@@ -293,7 +508,7 @@ final class DocumentProcessTests: XCTestCase {
         let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
-        requests += [DocumentTextFormat.sanitizedRTF, .sanitizedRTFD].map { DocumentRequest(.text($0, nil), data: bytes) }
+        requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
         requests += [DocumentNativeKind.phone, .wallpaper, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
         requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
         for helper in IsolatedHelper.documentHelpers {
@@ -305,7 +520,7 @@ final class DocumentProcessTests: XCTestCase {
         }
         let service = service(), client = client(service)
         XCTAssertNil(answer { client.renderPDFNatural(data: bytes, completion: $0) } as DocumentPDFPage?)
-        XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtf, completion: $0) } as DocumentAttributedText?)
+        XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtfd, completion: $0) } as DocumentAttributedText?)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
