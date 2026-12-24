@@ -11,6 +11,10 @@ public enum LoomPluginSourceDiff {
         case added(String)
     }
 
+    private enum Step: UInt8 {
+        case add, remove, keep
+    }
+
     public static func unified(from old: [String: Data], to new: [String: Data]) -> String {
         var out: [String] = []
         var size = 0
@@ -39,7 +43,7 @@ public enum LoomPluginSourceDiff {
 
     static func hunks(_ old: [String], _ new: [String]) -> [String] {
         let all = edits(old, new)
-        let changed = all.indices.filter { all[$0] != .same(text(all[$0])) }
+        let changed = all.indices.filter { if case .same = all[$0] { return false } else { return true } }
         guard let first = changed.first else { return [] }
         var groups: [Range<Int>] = []
         var start = max(0, first - contextLines)
@@ -93,25 +97,45 @@ public enum LoomPluginSourceDiff {
         let added = Array(new[prefix..<(new.count - suffix)])
         var middle: [Edit] = []
         if !removed.isEmpty, !added.isEmpty, removed.count * added.count <= maxCells {
-            let width = added.count + 1
-            var table = [Int32](repeating: 0, count: (removed.count + 1) * width)
+            let width = added.count
+            var numbers: [String: Int32] = [:]
+            func number(_ line: String) -> Int32 {
+                let next = Int32(numbers.count)
+                let known = numbers[line, default: next]
+                if known == next { numbers[line] = next }
+                return known
+            }
+            let addedNumbers = added.map(number)
+            var steps = [Step](repeating: .add, count: removed.count * width)
+            var lengths = [Int32](repeating: 0, count: width)
             for i in stride(from: removed.count - 1, through: 0, by: -1) {
-                for j in stride(from: added.count - 1, through: 0, by: -1) {
-                    table[i * width + j] = removed[i] == added[j] ? table[(i + 1) * width + j + 1] + 1
-                        : max(table[(i + 1) * width + j], table[i * width + j + 1])
+                let line = number(removed[i]), row = i * width
+                var right: Int32 = 0, diagonal: Int32 = 0
+                for j in stride(from: width - 1, through: 0, by: -1) {
+                    let below = lengths[j]
+                    if addedNumbers[j] == line {
+                        right = diagonal + 1
+                        steps[row + j] = .keep
+                    } else if below >= right {
+                        right = below
+                        steps[row + j] = .remove
+                    }
+                    lengths[j] = right
+                    diagonal = below
                 }
             }
             var i = 0
             var j = 0
             while i < removed.count, j < added.count {
-                if removed[i] == added[j] {
+                switch steps[i * width + j] {
+                case .keep:
                     middle.append(.same(removed[i]))
                     i += 1
                     j += 1
-                } else if table[(i + 1) * width + j] >= table[i * width + j + 1] {
+                case .remove:
                     middle.append(.removed(removed[i]))
                     i += 1
-                } else {
+                case .add:
                     middle.append(.added(added[j]))
                     j += 1
                 }
@@ -121,12 +145,6 @@ public enum LoomPluginSourceDiff {
             middle = removed.map(Edit.removed) + added.map(Edit.added)
         }
         return old[..<prefix].map(Edit.same) + middle + old[(old.count - suffix)...].map(Edit.same)
-    }
-
-    private static func text(_ edit: Edit) -> String {
-        switch edit {
-        case let .same(line), let .removed(line), let .added(line): return line
-        }
     }
 
     private static func isText(_ data: Data?) -> Bool {
