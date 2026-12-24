@@ -87,4 +87,27 @@ final class AES256Tests: XCTestCase {
         XCTAssertFalse(AES256.applyCounterMode(key: key, counter: counter, input: [1, 2, 3, 4, 5], count: 5, output: &output))
         XCTAssertFalse(AES256.applyCounterMode(key: key, counter: counter, input: [1], count: -1, output: &output))
     }
+
+    func testBitSlicedInverseRoundOperations() {
+        let input = (0 ..< BitSlicedBlocks.byteCount).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 13) }
+        var output = [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount)
+
+        var shifted = BitSlicedBlocks(bytes: input)
+        shifted.shiftRows()
+        shifted.invertShiftRows()
+        shifted.write(to: &output)
+        XCTAssertEqual(output, input)
+
+        var mixed = BitSlicedBlocks(bytes: input)
+        mixed.mixColumns()
+        mixed.invertMixColumns()
+        mixed.write(to: &output)
+        XCTAssertEqual(output, input)
+
+        var substituted = BitSlicedBlocks(bytes: input)
+        substituted.substituteBytes()
+        substituted.invertSubstituteBytes()
+        substituted.write(to: &output)
+        XCTAssertEqual(output, input)
+    }
 }
