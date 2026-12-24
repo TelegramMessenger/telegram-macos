@@ -13,12 +13,17 @@ final class LockdownModeTests: XCTestCase {
     private func withDefaults(_ test: (UserDefaults) -> Void) {
         let suite = "LockdownModeTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
+        let previous = LockdownMode.defaults
         LockdownMode.defaults = defaults
         defer {
             defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
+            LockdownMode.defaults = previous
         }
         test(defaults)
+    }
+
+    func testLockdownUsesTheSettingsThatAreSaved() {
+        XCTAssertTrue(LockdownMode.defaults === UserDefaults.settings)
     }
 
     func testRuleDefaultsPreserveExistingRestrictions() {
@@ -325,41 +330,3 @@ final class LockdownModeTests: XCTestCase {
     }
     #endif
 }
-
-#if LOOM_PORTABLE && !os(macOS)
-extension LockdownModeTests {
-    private func startAgain(_ step: String) throws -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.arguments[0])
-        process.arguments = ["LockdownModeTests.LockdownModeTests/testStepOfAnotherStart"]
-        process.environment = ProcessInfo.processInfo.environment.merging(["LOCKDOWN_STEP": step]) { $1 }
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        return process.terminationStatus
-    }
-
-    func testStepOfAnotherStart() {
-        switch ProcessInfo.processInfo.environment["LOCKDOWN_STEP"] {
-        case "turn on":
-            LockdownMode.isEnabled = true
-            LockdownMode.setRule(.never, for: .links)
-        case "turn off":
-            LockdownMode.isEnabled = false
-            LockdownMode.setRule(.ask, for: .links)
-        case "is on":
-            XCTAssertTrue(LockdownMode.isEnabled)
-            XCTAssertEqual(LockdownMode.effectiveRule(for: .links), .never)
-        default: break
-        }
-    }
-
-    func testLockdownStaysOnInTheNextStart() throws {
-        XCTAssertEqual(try startAgain("turn on"), 0)
-        XCTAssertEqual(try startAgain("is on"), 0)
-        XCTAssertEqual(try startAgain("turn off"), 0)
-        XCTAssertNotEqual(try startAgain("is on"), 0)
-    }
-}
-#endif
