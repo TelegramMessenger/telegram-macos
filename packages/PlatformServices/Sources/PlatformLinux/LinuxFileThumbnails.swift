@@ -43,8 +43,8 @@ final class LinuxFileThumbnails {
     typealias Schedule = (TimeInterval, @escaping () -> Void) -> Void
 
     private enum Job: Hashable {
-        case read(uri: String, modified: Int, flavor: LinuxThumbnailFlavor, cachedAt: Date)
-        case service(LinuxThumbnailRequest, modified: Int)
+        case read(uri: String, modified: Date, flavor: LinuxThumbnailFlavor, cachedAt: Date)
+        case service(LinuxThumbnailRequest, modified: Date)
     }
 
     private let lock = NSLock()
@@ -84,11 +84,12 @@ final class LinuxFileThumbnails {
         let pixels = Int(min(side * scale, 1024).rounded(.up))
         let deliver = self.deliver
         work { [self] in
-            guard let modified = Self.modificationTime(path) else { return deliver { completion(nil) } }
+            guard let modified = Self.modificationDate(path) else { return deliver { completion(nil) } }
             let lookup = Lookup(uri: uri, name: LinuxThumbnailName.md5(uri) + ".png", modified: modified)
             let fitting = LinuxThumbnailFlavor.allCases.filter { $0.pixels >= pixels }
             let answer = { (image: PlatformImage?) in
-                deliver { completion(image.flatMap { Self.fitted($0, side: side, scale: scale) }) }
+                let current = image.flatMap { Self.modificationDate(path) == modified ? $0 : nil }
+                deliver { completion(current.flatMap { Self.fitted($0, side: side, scale: scale) }) }
             }
             cached(lookup, in: fitting) { [self] image in
                 if let image { return answer(image) }
@@ -103,7 +104,7 @@ final class LinuxFileThumbnails {
                 let pending = Pending { [self] in
                     let finish = takeAnswers(job)
                     work { [self] in
-                        guard Self.modificationTime(path) == modified else { return finish(nil) }
+                        guard Self.modificationDate(path) == modified else { return finish(nil) }
                         cached(lookup, in: fitting + smaller, completion: finish)
                     }
                 }
@@ -128,7 +129,7 @@ final class LinuxFileThumbnails {
     private struct Lookup {
         let uri: String
         let name: String
-        let modified: Int
+        let modified: Date
     }
 
     private func cached(_ lookup: Lookup, in flavors: [LinuxThumbnailFlavor], from startIndex: Int = 0,
@@ -145,7 +146,8 @@ final class LinuxFileThumbnails {
             guard first else { return }
             let picture = bus.decodeThumbnail(at: path, maximumPixels: flavor.pixels)
             let finish = takeAnswers(job)
-            guard let picture, picture.uri == lookup.uri, picture.modificationTime.flatMap(Self.seconds) == lookup.modified,
+            guard let picture, picture.uri == lookup.uri, let seconds = picture.modificationTime.flatMap(Self.seconds),
+                  seconds == Int(exactly: lookup.modified.timeIntervalSince1970.rounded(.down)),
                   max(picture.image.width, picture.image.height) <= flavor.pixels else { return finish(nil) }
             return finish(picture.image)
         }
@@ -160,10 +162,6 @@ final class LinuxFileThumbnails {
 
     private static func seconds(_ text: String) -> Int? {
         Int(text.prefix { $0 != "." })
-    }
-
-    private static func modificationTime(_ path: String) -> Int? {
-        modificationDate(path).flatMap { Int(exactly: $0.timeIntervalSince1970.rounded(.down)) }
     }
 
     private static func modificationDate(_ path: String) -> Date? {
