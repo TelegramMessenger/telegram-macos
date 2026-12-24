@@ -375,7 +375,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
     private func notePhotoExpanded(_ expanded: Bool, animated: Bool) {
         guard let event = structure("photoShown", [.bool(expanded), .bool(animated)])?.asString,
               let view = headerItem()?.scrollHost?.screen?.loomView else { return }
-        _ = view.handle(event, [.double(ProcessInfo.processInfo.systemUptime)])
+        _ = view.handle(event, [.double(PlatformClock.now)])
     }
 
     private func frame(_ value: Value?) -> CGRect {

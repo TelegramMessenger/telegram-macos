@@ -57,6 +57,7 @@ int64_t MDDecoderReservingOutputBytes(void) { return MDReservingOutputBytes; }
 
 enum { MDOutputHeadroomSurfaces = 6 };
 enum { MDMaximumInputReadBytes = 512 * 1024 };
+enum { MDSkippedPacketsPerRead = 4096, MDSkippedFramePixels = 1 << 21, MDSkippedPixelsPerRead = 16 * MDSkippedFramePixels };
 
 struct MDSession {
     int fd;
@@ -81,6 +82,8 @@ struct MDSession {
     int audioByteCount;
     int64_t nextAudioTimestamp;
     int64_t nextOutputSample;
+    int64_t target;
+    AVRational targetUnit;
     int stream;
     bool video;
     bool draining;
@@ -334,6 +337,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
     session->stream = -1;
     session->resamplerFormat = AV_SAMPLE_FMT_NONE;
     session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = AV_NOPTS_VALUE;
     if (session->fd < 0 && !read) goto failed;
     session->format = avformat_alloc_context();
     uint8_t *buffer = av_malloc(65536);
@@ -711,11 +715,18 @@ void MDSessionReleaseOutput(MDSession *session) {
     session->audioByteCount = 0;
 }
 
+static bool ends_before_target(const MDSession *session, int64_t timestamp, int64_t duration) {
+    int64_t end;
+    return session->target != AV_NOPTS_VALUE && timestamp != AV_NOPTS_VALUE && duration > 0 && !__builtin_add_overflow(timestamp, duration, &end) &&
+        av_compare_ts(end, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) <= 0;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
     MDSessionReleaseOutput(session);
     AVStream *stream = session->format->streams[session->stream];
+    int64_t skippedPixels = 0;
     for (int attempt = 0; attempt < 16384; attempt++) {
         int result = session->pendingFrame ? 0 : (session->platformDecodes ? session->platform->receive(session->platformContext, stream->codecpar, session->frame) : avcodec_receive_frame(session->codec, session->frame));
         if (result == 0) {
@@ -745,6 +756,14 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             }
             bool timing = timestamp != AV_NOPTS_VALUE && duration >= 0 && !__builtin_mul_overflow(timestamp, stream->time_base.num, &output->pts) && !__builtin_mul_overflow(duration, stream->time_base.num, &output->duration);
             output->timescale = stream->time_base.den;
+            bool isEarly = session->video && timing && ends_before_target(session, timestamp, duration);
+            if (isEarly && skippedPixels < MDSkippedPixelsPerRead) {
+                skippedPixels += FFMAX((int64_t)session->frame->width * session->frame->height, MDSkippedFramePixels);
+                session->pendingFrame = false;
+                av_frame_unref(session->frame);
+                continue;
+            }
+            if (!isEarly) session->target = AV_NOPTS_VALUE;
             bool converted = false;
             if (timing) {
                 if (session->video) {
@@ -788,6 +807,10 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             if (result < 0) break;
         } else {
             if (result < 0 || session->packet->stream_index != session->stream || session->packet->size > 67108864) break;
+            if (session->video) {
+                bool isUnneeded = attempt < MDSkippedPacketsPerRead && ends_before_target(session, session->packet->pts, session->packet->duration);
+                session->codec->skip_frame = isUnneeded ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+            }
             result = session->platformDecodes ? session->platform->send(session->platformContext, session->packet) : avcodec_send_packet(session->codec, session->packet);
             session->thumbnailPacketSent = result >= 0 && !(session->packet->flags & AV_PKT_FLAG_DISCARD);
             if (result < 0) break;
@@ -812,6 +835,8 @@ bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
     av_channel_layout_uninit(&session->resamplerLayout);
     session->resamplerFormat = AV_SAMPLE_FMT_NONE;
     session->nextAudioTimestamp = AV_NOPTS_VALUE;
+    session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
+    session->targetUnit = (AVRational){1, timescale};
     session->draining = false;
     session->pendingFrame = false;
     return true;

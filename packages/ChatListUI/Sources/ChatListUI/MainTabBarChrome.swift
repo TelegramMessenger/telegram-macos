@@ -55,7 +55,7 @@ public final class MainTabBarMenus {
         var options = LoomMenuOptions(event: event, anchor: view, betterInside: true)
         options.images = avatars
         view.withMenu(options) {
-            _ = screen.handle("tabMenu", [.string(kind), .record(LoomRecord(facts)), .string(Locale.current.decimalSeparator ?? ".")])
+            _ = screen.handle("tabMenu", [.string(kind), .record(LoomRecord(facts)), .string(SystemLanguage.formats.decimalSeparator ?? ".")])
         }
         return true
     }
@@ -341,7 +341,7 @@ final class MainTabBarModel {
             .bool(container.allowsTabReordering),
             .bool(container.tabBarHidden),
             .double(Double(scale)),
-            .string(Locale.current.decimalSeparator ?? "."),
+            .string(SystemLanguage.formats.decimalSeparator ?? "."),
             .bool(theme.colors.parent.isMonochrome),
         ])
     }

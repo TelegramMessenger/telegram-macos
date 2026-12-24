@@ -397,9 +397,7 @@ public final class EmojiScreenEffect {
     private func deinitAnimation(key: Key, animated: Bool) {
         let value = animations.removeValue(forKey: key)
         value?.onRemove?()
-        if let view = value?.effect.view {
-            performSubviewRemoval(view, animated: animated)
-        }
+        value?.effect.leave(animated: animated)
         if case let .largeReaction(reaction, _, _) = key.mode, case .custom = reaction {
             let centers = animations.keys.filter {
                 $0.messageId == key.messageId && $0.mode == .largeReactionCenter(reaction)

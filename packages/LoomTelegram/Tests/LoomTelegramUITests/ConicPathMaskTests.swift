@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class ConicPathMaskTests: WindowTestCase {
+extension ConicPathMaskTests {
     private func makeView(_ source: String, window: Bool = false) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
@@ -26,31 +26,6 @@ final class ConicPathMaskTests: WindowTestCase {
         guard let p = (value as? NSValue)?.pointValue else { return XCTFail("not a point", file: file, line: line) }
         XCTAssertEqual(p.x, x, accuracy: 1e-6, file: file, line: line)
         XCTAssertEqual(p.y, y, accuracy: 1e-6, file: file, line: line)
-    }
-
-    func testTheModelParsesListTracksAlone() throws {
-        let k = try XCTUnwrap(LoomKeyframes.parse(.record([
-            "path": .list([.string("M0 0 L1 1"), .string("M0 1 L1 0"), .int(3)]),
-            "gradientColors": .list([.list([.string("#ff0000"), .string("#00ff00")]), .list([.string("#00ff00"), .string("#ff0000")])]),
-            "gradientStops": .list([.list([.int(0), .int(1)]), .string("x"), .list([.double(0.2), .int(1)])]),
-            "times": .list([.int(0), .int(1)]),
-            "pathCurve": .string("easeIn"),
-        ])))
-        XCTAssertTrue(k.values.isEmpty)
-        XCTAssertEqual(k.lists["path"]?.count, 2)
-        XCTAssertEqual(k.lists["gradientColors"]?.count, 2)
-        XCTAssertEqual(k.lists["gradientStops"]?.count, 2)
-        XCTAssertEqual(k.times, [0, 1])
-        XCTAssertEqual(k.trackCurves["path"], .named("easeIn"))
-        XCTAssertEqual(k.trackCount, 3)
-    }
-
-    func testTracksTakeUpToTheFrameCap() throws {
-        let many = Value.list((0..<(LoomKeyframes.maxFrames * 2)).map { Value.int($0) })
-        let k = try XCTUnwrap(LoomKeyframes.parse(.record(["lineWidth": many, "startAngle": many])))
-        XCTAssertEqual(k.values["lineWidth"]?.count, LoomKeyframes.maxFrames)
-        XCTAssertEqual(k.values["startAngle"]?.count, LoomKeyframes.maxFrames)
-        XCTAssertTrue(LoomKeyframes.shapeTracks.contains("lineWidth"))
     }
 
     func testConicGradientMatchesTheLegacyPoints() throws {

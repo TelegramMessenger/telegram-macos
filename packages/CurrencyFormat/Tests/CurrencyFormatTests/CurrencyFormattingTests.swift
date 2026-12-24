@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import CurrencyFormat
 
@@ -15,6 +16,11 @@ final class CurrencyFormattingTests: XCTestCase {
             XCTAssertEqual(formatCurrencyAmount(amount, currency: code), text, code)
             XCTAssertEqual(fractionalToCurrencyAmount(value: Double(amount) / 100, currency: code), amount, code)
         }
+    }
+
+    func testTonAmountsFollowTheSystemRegion() {
+        let decimal = SystemLanguage.formats.decimalSeparator ?? ".", grouping = SystemLanguage.formats.groupingSeparator ?? ","
+        XCTAssertEqual(formatTonAmountText(1_234_500_000_000), "1\(grouping)234\(decimal)5")
     }
 
     func testUnknownCurrencyKeepsItsCode() {

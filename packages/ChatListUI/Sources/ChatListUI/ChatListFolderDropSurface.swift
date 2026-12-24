@@ -121,11 +121,13 @@ final class ChatListFolderDropSurface {
             return
         }
         guard autoscrollTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 60.0, repeats: true, block: { [weak self] _ in
-            self?.tick()
-        })
-        autoscrollTimer = timer
+        autoscrollTimer = Self.timer(1.0 / 60.0, repeats: true) { [weak self] in self?.tick() }
+    }
+
+    private static func timer(_ delay: TimeInterval, repeats: Bool = false, _ action: @escaping () -> Void) -> Foundation.Timer {
+        let timer = Foundation.Timer(timeInterval: delay, repeats: repeats) { _ in action() }
         RunLoop.main.add(timer, forMode: .common)
+        return timer
     }
 
     private func updateTarget(_ point: NSPoint, sender: PlatformDrop, force: Bool = false) -> Bool {
@@ -143,14 +145,12 @@ final class ChatListFolderDropSurface {
 
     private func scheduleHighlightRetry(after delay: TimeInterval) {
         guard highlightTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: max(1.0 / 60.0, delay), repeats: false, block: { [weak self] _ in
+        highlightTimer = Self.timer(max(1.0 / 60.0, delay)) { [weak self] in
             guard let self else { return }
             self.highlightTimer = nil
             guard let sender = self.sender, let point = self.lastUpdate?.key.point else { return }
             _ = self.updateTarget(point, sender: sender, force: true)
-        })
-        highlightTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     private func resolveTarget(_ point: NSPoint, sender: PlatformDrop) -> Bool {
@@ -308,14 +308,12 @@ final class ChatListFolderDropSurface {
             }
         }
         let duration = highlight.map { max(0.16, $0.remaining + 0.02) } ?? (feedback.values.contains(where: { $0.transfersAccent }) ? chatListFolderDropAccentDuration + 0.02 : 0.16)
-        let timer = Foundation.Timer(timeInterval: duration, repeats: false, block: { [weak self] _ in
+        releaseTimer = Self.timer(duration) { [weak self] in
             guard let self else { return }
             self.releaseTimer = nil
             self.clearFeedback()
             if self.sender == nil && self.impact == nil { self.surfaces.clear() }
-        })
-        releaseTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     private func tick() {
@@ -383,11 +381,7 @@ final class ChatListFolderDropSurface {
             let impact = ChatListFolderDropFeedback(filterId: filterId, row: row, contents: contents)
             self.impact = impact
             impact.impact()
-            let timer = Foundation.Timer(timeInterval: 0.34, repeats: false, block: { [weak self] _ in
-                self?.clearImpact()
-            })
-            self.impactTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
+            self.impactTimer = Self.timer(0.34) { [weak self] in self?.clearImpact() }
         })
         if !accepted {
             landing = false
@@ -396,12 +390,10 @@ final class ChatListFolderDropSurface {
             if Platform.current.accessibility.reduceMotion {
                 releaseFeedback()
             } else {
-                let timer = Foundation.Timer(timeInterval: 1.5, repeats: false, block: { [weak self] _ in
+                releaseTimer = Self.timer(1.5) { [weak self] in
                     guard let self, self.landing, self.generation == generation else { return }
                     self.releaseFeedback()
-                })
-                releaseTimer = timer
-                RunLoop.main.add(timer, forMode: .common)
+                }
             }
         }
         return accepted

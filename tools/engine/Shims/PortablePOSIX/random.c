@@ -21,10 +21,20 @@ static bool fill(uint8_t *data, size_t count) {
     return true;
 }
 #else
-extern bool pc_random(uint8_t *data, size_t count);
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <bcrypt.h>
 
 static bool fill(uint8_t *data, size_t count) {
-    return pc_random(data, count);
+    while (count > 0) {
+        ULONG part = count > MAXLONG ? MAXLONG : (ULONG)count;
+        if (BCryptGenRandom(NULL, data, part, BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) {
+            return false;
+        }
+        data += part;
+        count -= part;
+    }
+    return true;
 }
 #endif
 

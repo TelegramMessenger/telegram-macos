@@ -75,7 +75,7 @@ public final class InputSwapSuggestionsPanel {
     private var filesById: [String: TelegramMediaFile] = [:]
     private var filesByMedia: [String: TelegramMediaFile] = [:]
     private var pushed: Value?
-    private var placement: LoomRecord?
+    private var leaving: InputSwapSuggestionsPanel?
     private var scrollObserver: NSObjectProtocol?
 
     public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
@@ -105,14 +105,12 @@ public final class InputSwapSuggestionsPanel {
             screen.onEvent = { [weak self] name, args in
                 switch (name, args.first) {
                 case ("select", .string(let id)?): self?.select(id: id)
-                case ("placement", .record(let placement)?): self?.placement = placement
+                case ("left", _): self?.removeFromSuperview()
                 default: break
                 }
             }
-            screen.view.layer?.masksToBounds = true
-            if #available(macOS 14.0, *) {
-                screen.view.clipsToBounds = true
-            }
+            screen.view.passesThroughUnpainted = true
+            screen.view.autoresizingMask = [.width, .height]
             self.screen = screen
         }
     }
@@ -210,32 +208,22 @@ public final class InputSwapSuggestionsPanel {
         let rect = highlightRect(range, false)
         let anchor = anchorView.rect(rect, toHost: relativeView)
         let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.scrollView.contentView.documentVisibleRect)
-        placement = nil
+        screen.view.frame = relativeView.bounds
         screen.view.runtime.handle("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),
             .bool(visible), .bool(transition.isAnimated), .bool(first), nextRows,
         ])
-        if let placement { applyPlacement(placement, to: screen.view, transition: transition) }
         screen.view.updateNow()
-    }
-
-    private func applyPlacement(_ placement: LoomRecord, to view: LoomView, transition: ContainedViewLayoutTransition) {
-        guard let x = placement["x"]?.asFiniteDouble, let y = placement["y"]?.asFiniteDouble,
-              let width = placement["w"]?.asFiniteDouble, let height = placement["h"]?.asFiniteDouble else { return }
-        let transition: ContainedViewLayoutTransition = placement["move"]?.isTruthy == true ? transition : .immediate
-        view.isHidden = placement["visible"]?.isTruthy != true
-        transition.updateFrame(view: view, frame: NSRect(x: x, y: y, width: width, height: height))
     }
 
     public func removeFromSuperview() {
         screen?.view.removeFromSuperview()
+        leaving = nil
     }
 
     public func close(animated: Bool) {
-        guard let view = screen?.view else { return }
-        performSubviewRemoval(view, animated: animated, completed: { [self] _ in
-            withExtendedLifetime(self) {}
-        })
+        guard animated, screen?.handle("close") == true else { return removeFromSuperview() }
+        leaving = self
     }
 }
 private let emojiSwapQueue = Queue(name: "EmojiSwapSuggestions", qos: .utility)

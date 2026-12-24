@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum FormatterCache {
     private final class Storage {
@@ -30,8 +31,8 @@ public enum FormatterCache {
 
     private static func lockStorage() -> Storage {
         _ = observers
-        let locale = Locale.current.identifier
-        let timeZone = TimeZone.current.identifier
+        let locale = SystemLanguage.formats.identifier
+        let timeZone = NSTimeZone.default.identifier
         lock.lock()
         if let current, current.locale == locale, current.timeZone == timeZone {
             return current
@@ -49,6 +50,7 @@ public enum FormatterCache {
         }
         lock.unlock()
         let formatter = DateFormatter()
+        formatter.locale = SystemLanguage.formats
         configure(formatter)
         lock.lock()
         defer { lock.unlock() }
@@ -69,7 +71,7 @@ public enum FormatterCache {
             return format
         }
         lock.unlock()
-        guard let format = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: Locale.current) else {
+        guard let format = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats) else {
             return nil
         }
         lock.lock()

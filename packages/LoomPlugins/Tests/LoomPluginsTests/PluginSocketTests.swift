@@ -1,5 +1,5 @@
 import Foundation
-import LoomAssetServer
+import LoomAssetCore
 import LoomAssetWire
 import LoomCore
 @_spi(LoomTools) import LoomUI

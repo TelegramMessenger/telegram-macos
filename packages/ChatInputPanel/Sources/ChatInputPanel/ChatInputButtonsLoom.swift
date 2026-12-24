@@ -23,7 +23,7 @@ enum ChatInputButtonsLoomForward {
 }
 
 public extension ChatInputPartScreen {
-    var hostWindow: PlatformWindow? { menuView?.window }
+    var hostWindow: PlatformWindow? { menuView?.hostWindow }
 
     static func iconButton(environment: LoomUIEnvironment, role: String, frame: NSRect) -> ChatInputPartScreen? {
         ChatInputPartScreen(.bundled(id: "chat.input.iconbutton", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame, state: ["s": ["role": .string(role), "off": .bool(role == "ai")]])

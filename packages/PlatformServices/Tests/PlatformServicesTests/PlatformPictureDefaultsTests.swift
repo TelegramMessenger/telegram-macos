@@ -30,9 +30,9 @@ final class PlatformPictureDefaultsTests: XCTestCase {
          platform.imageData(source, typeIdentifier: "public.jpeg"), platform.imageData(source, typeIdentifier: "public.tiff")]
     }
 
-    private func size(ofJPEG file: Data?) throws -> [Int] {
+    private func size(ofJPEG file: Data?, frameMarker: UInt8 = 192) throws -> [Int] {
         let bytes = try XCTUnwrap(file)
-        let frame = try XCTUnwrap(bytes.range(of: Data([255, 192, 0, 17, 8])))
+        let frame = try XCTUnwrap(bytes.range(of: Data([255, frameMarker, 0, 17, 8])))
         let sides = [UInt8](bytes[frame.upperBound ..< frame.upperBound + 4])
         return [Int(sides[2]) << 8 | Int(sides[3]), Int(sides[0]) << 8 | Int(sides[1])]
     }
@@ -44,7 +44,7 @@ final class PlatformPictureDefaultsTests: XCTestCase {
             let png = try XCTUnwrap(platform.pngData(source))
             XCTAssertEqual(png.prefix(4), Data([137, 80, 78, 71]))
             XCTAssertEqual([UInt8](png[16 ..< 24]), [0, 0, UInt8(width >> 8), UInt8(width & 255), 0, 0, UInt8(height >> 8), UInt8(height & 255)])
-            XCTAssertEqual(try size(ofJPEG: platform.jpegData(source, quality: 0.8)), [width, height])
+            XCTAssertEqual(try size(ofJPEG: platform.jpegData(source, quality: 0.8), frameMarker: 194), [width, height])
             XCTAssertEqual(try XCTUnwrap(platform.tiffData(source)).suffix(source.data.count), source.data)
             XCTAssertEqual(platform.imageData(source, typeIdentifier: "public.png"), png)
             XCTAssertEqual(platform.imageData(source, typeIdentifier: "public.tiff"), platform.tiffData(source))

@@ -108,12 +108,12 @@ extension ChatLoomDrawnPoll {
     static let optionMediaSize: CGFloat = 34
     static let optionMediaGap: CGFloat = 8
     static let springDuration: Double = 0.4
-    static let percentAnimationWindow: CFAbsoluteTime = 0.25
+    static let percentAnimationWindow: TimeInterval = 0.25
 
     private struct PercentMemory {
         var value: Int
         var previous: Int
-        var changed: CFAbsoluteTime
+        var changed: TimeInterval
     }
 
     private static var percentMemory: [String: PercentMemory] = [:]
@@ -139,7 +139,7 @@ extension ChatLoomDrawnPoll {
         return chrome.element(element)
     }
 
-    static func percentAnimation(_ key: String, value: Int, now: CFAbsoluteTime) -> (from: Int, to: Int)? {
+    static func percentAnimation(_ key: String, value: Int, now: TimeInterval) -> (from: Int, to: Int)? {
         guard var memory = percentMemory[key] else {
             if percentMemory.count >= 4096 { percentMemory.removeAll(keepingCapacity: true) }
             percentMemory[key] = PercentMemory(value: value, previous: value, changed: 0)
@@ -285,7 +285,7 @@ extension ChatLoomDrawnPoll {
 
         let optionsTop = y
         var optionsHeight: CGFloat = 0
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date().timeIntervalSinceReferenceDate
         let scale = listScale ?? System.backingScale
         guard let plans = optionChromePlans(options, width: viewWidth, scale: scale), plans.count == options.count else { return nil }
         for (option, plan) in zip(options, plans) {
@@ -383,7 +383,7 @@ extension ChatLoomDrawnPoll {
     }
 
     static func currentTimestamp(_ timeDifference: TimeInterval) -> Int32 {
-        Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970 + timeDifference)
+        Int32(Date().timeIntervalSince1970 + timeDifference)
     }
 
     private static let footerDocument = try? LoomScreenSource.bundled(id: "chat.history.poll.footer-presentation", bundle: .module).bundledDocument()
@@ -583,7 +583,7 @@ extension ChatLoomDrawnPoll {
     }
 
     private static func addOption(_ option: ChatLoomPollOption, plan: LoomRecord, rect: CGRect, message: Message, account: Account?,
-                                  token: String, now: CFAbsoluteTime, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+                                  token: String, now: TimeInterval, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let optionKey = option.identifier.base64EncodedString()
         let id = "poll.o\(optionKey)"
         let chat = option.presentation.chat

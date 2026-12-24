@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
@@ -151,6 +154,20 @@ final class PluginTests: PluginArchiveTestCase {
         XCTAssertTrue(LoomPluginPackage.messageDocuments(try LoomPluginPackage(files: files(source: source, entries: [entry(.message, id: "bubble"), entry(.settings)])).manifest).isEmpty)
     }
 
+    private func deflatedArchive(_ members: [String: Data]) -> Data {
+        func fields(_ values: [(Int, Int)]) -> Data {
+            Data(values.flatMap { value, bytes in (0 ..< bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } })
+        }
+        var bodies = Data(), directory = Data()
+        for (name, data) in members.sorted(by: { $0.key < $1.key }) {
+            let body = fields([(1, 1), (data.count, 2), (~data.count, 2)]) + data
+            let entry = fields([(20, 2), (0x0800, 2), (8, 2), (0, 2), (33, 2), (Int(LoomPluginArchive.crc32(data)), 4), (body.count, 4), (data.count, 4), (name.utf8.count, 2), (0, 2)])
+            directory += fields([(0x02014b50, 4), (0x0314, 2)]) + entry + fields([(0, 6), (0o100644 << 16, 4), (bodies.count, 4)]) + Data(name.utf8)
+            bodies += fields([(0x04034b50, 4)]) + entry + Data(name.utf8) + body
+        }
+        return bodies + directory + fields([(0x06054b50, 4), (0, 4), (members.count, 2), (members.count, 2), (directory.count, 4), (bodies.count, 4), (0, 2)])
+    }
+
     func testZipStoredAndDeflatedAndRejectsTampering() throws {
         let root = try scratch(), members = try files()
         for (path, data) in members {
@@ -158,14 +175,18 @@ final class PluginTests: PluginArchiveTestCase {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url)
         }
-        for method in ["-0", "-9"] {
+        var archives = [try LoomPluginArchive.make(members), deflatedArchive(members)]
+        let zip = "/usr/bin/zip"
+        for method in ["-0", "-9"] where FileManager.default.isExecutableFile(atPath: zip) {
             let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            process.executableURL = URL(fileURLWithPath: zip)
             process.arguments = ["-q", "-X", method, "archive-\(method).zip"] + members.keys.sorted()
             process.currentDirectoryURL = root
             try process.run(); process.waitUntilExit()
             XCTAssertEqual(process.terminationStatus, 0)
-            let archive = try Data(contentsOf: root.appendingPathComponent("archive-\(method).zip"))
+            archives.append(try Data(contentsOf: root.appendingPathComponent("archive-\(method).zip")))
+        }
+        for archive in archives {
             XCTAssertEqual(try LoomPluginPackage(archive: archive).files, members)
             XCTAssertThrowsError(try LoomPluginPackage(archive: archive.dropLast()))
             var modified = archive; modified[75] ^= 0x20
@@ -174,7 +195,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testPermissionChecksAtRuntimeAndRuntimeGrantRevocation() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let program = """
         import plugin
         import telegram
@@ -217,7 +238,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testPeerContextRequiresAUserGrantedChatOrMessagePermissionAndVisiblePeer() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(grants: ["stats.read", "gifts.read", "chats.read"], entries: [entry(.sidePanel)]))
         let id = package.manifest.id, registry = try LoomPluginRegistry(pluginTestRoot: scratch())
         try install(package, into: registry, grants: ["stats.read", "gifts.read"])
@@ -256,7 +277,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testEveryExtensionHasTypedContextAndRoutesMatch() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let extensionEntries = LoomPluginPoint.allCases.map { entry($0, trigger: $0 == .link ? "open" : $0 == .command ? "run" : nil) }
         let package = try LoomPluginPackage(files: files(source: "state context = [:]; state invoked = \"\"\non invoke(input) { invoked = input.point }\nText(invoked)",
                                                          grants: ["messages.read", "chats.read", "calls.read", "stories.read", "ui.page", "ui.modal", "ui.overlay"],
@@ -293,7 +314,7 @@ final class PluginTests: PluginArchiveTestCase {
             if context.point.background {
                 var completed = false; session.run { completed = true }; XCTAssertTrue(completed)
             } else {
-                let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 280, height: 180)))
+                let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 280, height: 180)))
                 XCTAssertEqual(view.runtime.value(of: "invoked"), .string(context.point.rawValue))
             }
             session.cancel()
@@ -318,7 +339,7 @@ final class PluginTests: PluginArchiveTestCase {
         try install(netPkg, into: netReg, grants: [])
         let netRt = LoomPluginRuntime(registry: netReg, backend: { nil }, isPeerVisible: { _ in true })
         let netSession = try netRt.open(try XCTUnwrap(netRt.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let netView = try XCTUnwrap(netSession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 220, height: 100)))
+        let netView = try XCTUnwrap(netSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 220, height: 100)))
         for url in ["https://example.com", "https://sub.example.com", "http://example.com", "https://example.com:444", "https://name@example.com"] {
             XCTAssertTrue(netView.handle("fetch", [.string(url)])); pump(0.02)
         }
@@ -398,7 +419,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testBackgroundHandlerReceivesAsynchronousReadAndSkipsOversized() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let asyncProgram = "import telegram\nimport store\nstate contacts = nil from telegram.contacts.list()\non invoke(input) {}\non change(slot) { if slot == \"contacts\" && contacts != nil { emit(\"count\", contacts.count) } }\nText(\"BG\")"
         let reg1 = try LoomPluginRegistry(pluginTestRoot: scratch())
         try install(LoomPluginPackage(files: files(source: asyncProgram, grants: ["contacts.read", "store"], entries: [entry(.timer)])), into: reg1)
@@ -421,7 +442,7 @@ final class PluginTests: PluginArchiveTestCase {
         let item = try XCTUnwrap(rt2.contributions(LoomPluginPoint.settings).first)
         let first = try rt2.open(item, context: .settings)
         let sibling = try rt2.open(item, context: .settings)
-        XCTAssertNotNil(first.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 200, height: 100)))
+        XCTAssertNotNil(first.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 200, height: 100)))
         pump()
         XCTAssertEqual(reg2.record(capPkg.manifest.id)?.enabled, true)
         XCTAssertTrue(reg2.record(capPkg.manifest.id)?.notice?.contains("fewer items") == true)
@@ -431,16 +452,16 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testPanelsCanDockUndockAndRestorePlacement() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let root = try scratch()
         let registry = try LoomPluginRegistry(pluginTestRoot: root)
         try install(LoomPluginPackage(files: files(entries: [entry(.floatingPanel)])), into: registry)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let input = LoomPluginContext.floatingPanel(peer)
         let item = try XCTUnwrap(runtime.contributions(input).first)
-        let window = pluginTestWindow(NSRect(x: 30, y: 30, width: 820, height: 580))
+        let window = pluginTestWindow(CGRect(x: 30, y: 30, width: 820, height: 580))
         let placement = root.appendingPathComponent("panels.json")
-        let slot = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
+        let slot = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
         let dock: LoomPluginPanels.Dock = { content, _ in
             slot.subviews.forEach { $0.removeFromSuperview() }
             if let content { content.frame = slot.bounds; slot.addSubview(content) }
@@ -467,7 +488,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testWriteRequiresAppRenderedConfirmationSheetAndCannotAutoConfirm() throws {
-        let app = NSApplication.shared
+        startPluginTestApplication()
         let root = try scratch()
         let program = """
         import telegram
@@ -482,20 +503,21 @@ final class PluginTests: PluginArchiveTestCase {
         let engine = TelegramMockEngine(preset: .standard)
         let beforeCount = engine.messages(in: "peer:0:42").count
         let runtime = LoomPluginRuntime(registry: registry, backend: { engine }, writeBackend: { engine }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(NSRect(x: 20, y: 20, width: 640, height: 500))
+        let window = pluginTestWindow(CGRect(x: 20, y: 20, width: 640, height: 500))
         defer { window.close() }
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in true })
         defer { interface.dismiss() }
+        interface.openPluginTestModals()
 
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
         let session = try runtime.open(item, context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 260, height: 140)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
         XCTAssertTrue(view.handle("sendNow")); pump()
         XCTAssertEqual(view.runtime.value(of: "errCode"), .string("ERR_PERMISSION_DENIED"))
         XCTAssertEqual(engine.messages(in: "peer:0:42").count, beforeCount)
 
         try registry.allow("messages.write", plugin: package.manifest.id, digest: package.digest)
-        func confirmSheet() -> LoomView? { descendantLoomViews(app.windows).first { $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message" } }
+        func confirmSheet() -> LoomView? { pluginTestModals().first { $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message" } }
         XCTAssertTrue(view.handle("sendNow"))
         XCTAssertTrue(waitFor { confirmSheet() != nil })
         let firstSheet = try XCTUnwrap(confirmSheet())
@@ -508,7 +530,7 @@ final class PluginTests: PluginArchiveTestCase {
 
         let runtime2 = LoomPluginRuntime(registry: registry, backend: { engine }, writeBackend: { engine }, isPeerVisible: { _ in true })
         let session2 = try runtime2.open(item, context: .settings)
-        let view2 = try XCTUnwrap(session2.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 260, height: 140)))
+        let view2 = try XCTUnwrap(session2.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
         XCTAssertTrue(view2.handle("sendNow")); pump()
         XCTAssertEqual(view2.runtime.value(of: "errCode"), .string("ERR_CONFIRMATION_UNAVAILABLE"))
 
@@ -522,6 +544,7 @@ final class PluginTests: PluginArchiveTestCase {
 
         let interface2 = LoomPluginInterface(runtime: runtime2, parent: window, placementFile: root.appendingPathComponent("panels2.json"), theme: { .light }, dock: { _, _ in true })
         defer { interface2.dismiss() }
+        interface2.openPluginTestModals()
         XCTAssertTrue(view2.handle("sendNow"))
         XCTAssertTrue(waitFor { confirmSheet() != nil })
         let approveSheet = try XCTUnwrap(confirmSheet())
@@ -566,7 +589,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testSharedHubDeduplicatesLiveSubscriptionsAcrossPlugins() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let program = "import telegram\nstate contacts = [] from telegram.contacts.list()\nText(\"\\(contacts.count)\")"
         let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
         for id in ["org.example.one", "org.example.two"] {
@@ -579,8 +602,8 @@ final class PluginTests: PluginArchiveTestCase {
         XCTAssertEqual(items.count, 2)
         let s1 = try runtime.open(items[0], context: .settings)
         let s2 = try runtime.open(items[1], context: .settings)
-        let v1 = try XCTUnwrap(s1.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 200, height: 100)))
-        let v2 = try XCTUnwrap(s2.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 200, height: 100)))
+        let v1 = try XCTUnwrap(s1.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 200, height: 100)))
+        let v2 = try XCTUnwrap(s2.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 200, height: 100)))
         XCTAssertEqual(mock.reads.count, 1)
         XCTAssertEqual(v1.runtime.value(of: "contacts")?.asList?.count, 1)
         XCTAssertEqual(v2.runtime.value(of: "contacts")?.asList?.count, 1)
@@ -589,7 +612,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testPluginConfirmActionAttributionAndBackgroundRejection() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let program = """
         import plugin
         state context = [:]
@@ -605,7 +628,7 @@ final class PluginTests: PluginArchiveTestCase {
         var replyValue = true
         runtime.confirmAction = { record, title, _, button, _, done in seen.append((record.manifest.name, title, button)); done(replyValue) }
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertTrue(view.handle("act"))
         XCTAssertTrue(waitFor { view.runtime.value(of: "confirmed") == .string("yes") })
         XCTAssertEqual(seen.first?.0, "Example")
@@ -624,7 +647,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testDynamicChatListBadgePerPeerAndPrivacyEnforcement() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let program = "import plugin\nstate context = [:]\non mark(peerId, label) { plugin.setBadge(peerId, label) }\nText(\"Badge\")"
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: program, grants: ["chats.read"], entries: [entry(.settings)])))
         let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
@@ -634,7 +657,7 @@ final class PluginTests: PluginArchiveTestCase {
         var allow: ((Bool) -> Void)?
         runtime.confirmLocalWrite = { _, _, complete in allow = complete }
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(.sidePanel(peer)).first), context: .sidePanel(peer))
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 100)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 100)))
         XCTAssertEqual(runtime.badgeTitle(for: peer), "Example")
         XCTAssertTrue(view.handle("mark", [.string(peer.id), .string("3 unread")]))
         XCTAssertTrue(waitFor { allow != nil })
@@ -654,7 +677,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testPluginLocalizationPluralRulesAndThemePreservation() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         var members = try files(source: "state n = 2\nVStack { Text(l10n(\"Title\")).id(\"title\"); Text(l10nPlural(\"Items\", n)).id(\"plural\") }", entries: [entry(.floatingPanel)])
         members["l10n/en.json"] = Data(#"{"Title":"Reading List","Items_one":"%d item","Items_other":"%d items"}"#.utf8)
         members["l10n/ru.json"] = Data(#"{"Title":"Список чтения","Items_one":"%d запись","Items_few":"%d записи","Items_many":"%d записей","Items_other":"%d записей"}"#.utf8)
@@ -663,7 +686,7 @@ final class PluginTests: PluginArchiveTestCase {
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
         let session = try runtime.open(item, context: .floatingPanel(peer))
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "ru"), frame: NSRect(x: 0, y: 0, width: 280, height: 140)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "ru"), frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
         XCTAssertEqual(view.element(id: "title")?.style.text, "Список чтения")
         XCTAssertEqual(view.element(id: "plural")?.style.text, "2 записи")
         view.publish("n", .int(5)); view.updateNow()
@@ -675,13 +698,13 @@ final class PluginTests: PluginArchiveTestCase {
 
         runtime.appLocale = { Locale(identifier: "ru") }
         let panel = try runtime.open(item, context: .floatingPanel(peer))
-        let followed = try XCTUnwrap(panel.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 280, height: 140)))
+        let followed = try XCTUnwrap(panel.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
         XCTAssertEqual(followed.element(id: "title")?.style.text, "Список чтения")
         panel.cancel()
     }
 
     func testNavigationAndClipboardBrokersAndSecurity() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let program = """
         import plugin
         state context = [:]
@@ -718,7 +741,7 @@ final class PluginTests: PluginArchiveTestCase {
         runtime.copyTextAction = { copied.append($0); return true }
 
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first), context: .floatingPanel(peer))
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         for h in ["navVisible", "navHidden", "navSecret", "urlHttps"] { XCTAssertTrue(view.handle(h)) }
         XCTAssertTrue(waitFor { approveURL != nil })
         XCTAssertTrue(openedURLs.isEmpty)
@@ -772,7 +795,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testOpenPanelPayloadWidgetSizeAndReinvoke() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let widgetDoc = """
         import plugin
         state context = [:]
@@ -809,14 +832,14 @@ final class PluginTests: PluginArchiveTestCase {
         let widgetItem = try XCTUnwrap(runtime.contributions(.widget(peer, size: .compact)).first)
         XCTAssertEqual(widgetItem.widgetSize, .compact)
         let widgetSession = try runtime.open(widgetItem, context: .widget(peer, size: .compact))
-        let widgetView = try XCTUnwrap(widgetSession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 290, height: 156)))
+        let widgetView = try XCTUnwrap(widgetSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 290, height: 156)))
         XCTAssertEqual(field(widgetView.runtime.value(of: "context") ?? .null, "widgetSize"), .string("compact"))
         for handler in ["drill", "drillHidden", "drillHuge"] { XCTAssertTrue(widgetView.handle(handler)) }
         pump()
         XCTAssertEqual(openedPanels.count, 1)
 
         let panelSession = try runtime.open(openedPanels[0].0, context: openedPanels[0].1)
-        let panelView = try XCTUnwrap(panelSession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 320, height: 240)))
+        let panelView = try XCTUnwrap(panelSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 320, height: 240)))
         XCTAssertEqual(panelView.runtime.value(of: "seen"), .string("r-1"))
         panelSession.reinvoke(.floatingPanel(peer, payload: .record(["itemId": .string("r-2")])))
         XCTAssertEqual(panelView.runtime.value(of: "seen"), .string("r-2"))
@@ -825,7 +848,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testChatInputAccessoryPointAnd64ElementBudget() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let okProgram = "state context = [:]\nHStack { Text(context.inputPrefix ?? \"\").id(\"prefix\") }"
         let heavyProgram = "state items = range(70)\nHStack { for i in items key i { Text(\"\\(i)\") } }"
         let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
@@ -835,11 +858,11 @@ final class PluginTests: PluginArchiveTestCase {
 
         let heavyItem = try XCTUnwrap(runtime.contributions(.chatInputAccessory(peer: peer, prefix: "")).first { $0.pluginID == "org.example.acc-heavy" })
         let heavySession = try runtime.open(heavyItem, context: .chatInputAccessory(peer: peer, prefix: ""))
-        XCTAssertNil(heavySession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 390, height: 44)))
+        XCTAssertNil(heavySession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 390, height: 44)))
         pump()
         XCTAssertEqual(registry.record("org.example.acc-heavy")?.enabled, false)
 
-        let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 420), styleMask: [.titled], backing: .buffered, defer: true)
+        let parent = pluginTestWindow(CGRect(x: 0, y: 0, width: 480, height: 420))
         let interface = LoomPluginInterface(runtime: runtime, parent: parent, placementFile: try scratch().appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
         let handle = try XCTUnwrap(interface.inputAccessory(for: peer, prefix: "/ty"))
         let hostedView = try XCTUnwrap(handle.view as? LoomView)
@@ -855,16 +878,14 @@ final class PluginTests: PluginArchiveTestCase {
 
     func testHostImageDelegationDownscaleAndPrivacyGuard() throws {
         let dim = LoomPluginLimits.hostImagePixelDimension * 2
-        let ctx = try XCTUnwrap(CGContext(data: nil, width: dim, height: dim, bitsPerComponent: 8, bytesPerRow: 0,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let bigImage = try XCTUnwrap(ctx.makeImage())
+        let bigImage = try XCTUnwrap(LoomPictureDrawing(size: CGSize(width: dim, height: dim)).image())
         final class MockHostImages: LoomPluginHostImageProvider {
-            let image: CGImage
+            let image: LoomPixelImage
             var requested: [String] = []
-            var receive: ((CGImage?) -> Void)?
+            var receive: ((LoomPixelImage?) -> Void)?
             var deferred = false
-            init(_ image: CGImage) { self.image = image }
-            func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (CGImage?) -> Void) -> LoomImageRequest? {
+            init(_ image: LoomPixelImage) { self.image = image }
+            func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
                 requested.append(handle.key)
                 if deferred { receive = completion } else { completion(image) }
                 return nil
@@ -874,8 +895,8 @@ final class PluginTests: PluginArchiveTestCase {
         var visible = true
         let images = LoomPluginImages(files: [:], hostProvider: provider, canSeePeer: { visible && $0 == "peer:2:42" },
                                       allows: { ["chats.read", "gifts.read", "messages.read"].contains($0) })
-        func load(_ key: String) -> CGImage? {
-            var out: CGImage?
+        func load(_ key: String) -> LoomPixelImage? {
+            var out: LoomPixelImage?
             _ = images.loadImage(key, size: CGSize(width: 40, height: 40), scale: 2) { img, _ in out = img }
             return out
         }
@@ -891,7 +912,7 @@ final class PluginTests: PluginArchiveTestCase {
         XCTAssertEqual(provider.requested, ["peer:2:42", "sticker:gift:1"])
 
         provider.deferred = true
-        var photoDelivered: CGImage?
+        var photoDelivered: LoomPixelImage?
         var photoCompleted = false
         let photo = "photo:message:2:42:0:10"
         _ = images.loadImage(photo, size: CGSize(width: 40, height: 40), scale: 2) { img, _ in photoDelivered = img; photoCompleted = true }
@@ -905,7 +926,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testMicroBatchedNewMessagesAsyncNotifyAndScheduledNotifications() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let bgProgram = "import plugin\nstate context = [:]\non invoke(input) { let s = await plugin.notify(str(input.batchCount ?? 0)) }\nText(\"\")"
         let uiProgram = """
         import plugin
@@ -949,7 +970,7 @@ final class PluginTests: PluginArchiveTestCase {
 
         let uiItem = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
         let uiSession = try runtime.open(uiItem, context: .floatingPanel(peer))
-        let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+        let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertTrue(uiView.handle("ping"))
         pump()
         uiView.updateNow()
@@ -1002,7 +1023,7 @@ final class PluginTests: PluginArchiveTestCase {
         try install(package, into: registry)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         let storage = registry.storeSession(package.manifest.id)
         XCTAssertTrue(view.handle("save"))
         pump()
@@ -1023,7 +1044,7 @@ final class PluginTests: PluginArchiveTestCase {
     }
 
     func testScheduledMutePolicyAndPluginCap32() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         XCTAssertEqual(LoomPluginRegistry.maxPlugins, 32)
         let targetPeer = LoomPluginPeer(namespace: 2, id: 42)
         let uiProgram = """
@@ -1052,7 +1073,7 @@ final class PluginTests: PluginArchiveTestCase {
         runtime.authorizeMuteScheduleAction = { _, peers, _, _, done in askedPeers = peers; done(true) }
 
         let uiSession = try runtime.open(try XCTUnwrap(runtime.contributions(.floatingPanel(targetPeer)).first), context: .floatingPanel(targetPeer))
-        let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+        let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertTrue(uiView.handle("approve"))
         pump()
         uiView.updateNow()
@@ -1113,9 +1134,30 @@ private final class DeferredContactRead: TelegramReadBackend {
     }
 }
 
-private func descendantLoomViews(_ windows: [NSWindow]) -> [LoomView] {
-    func collect(_ view: NSView) -> [LoomView] {
+#if canImport(AppKit)
+private func pluginTestModals() -> [LoomView] {
+    func collect(_ view: LoomPlatformView) -> [LoomView] {
         ((view as? LoomView).map { [$0] } ?? []) + view.subviews.flatMap(collect)
     }
-    return windows.flatMap { $0.contentView.map(collect) ?? [] }
+    return NSApplication.shared.windows.flatMap { $0.contentView.map(collect) ?? [] }
 }
+
+private extension LoomPluginInterface {
+    func openPluginTestModals() {}
+}
+#else
+private var openModals: [LoomView] = []
+
+private func pluginTestModals() -> [LoomView] { openModals }
+
+private extension LoomPluginInterface {
+    func openPluginTestModals() {
+        presentModal = { request, event, _ in
+            let view = Self.view(request.id, theme: .light, state: request.state)
+            view.onEmit = event
+            openModals.append(view)
+            return LoomPluginModalPresentation(view: view) { openModals.removeAll { $0 === view } }
+        }
+    }
+}
+#endif

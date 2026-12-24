@@ -25,15 +25,30 @@ enum DocumentMarkdownAutolinks {
     private static func isMailName(_ byte: UInt8) -> Bool { ".!#$%&'*+/=?^_`{|}~-".utf8.contains(byte) }
 
     static func web(_ bytes: [UInt8], at start: Int, _ budget: inout DocumentMarkdownBudget) throws -> Int? {
-        guard bytes.starts(with: "www.", at: start), start == 0 || bytes[start - 1].isMarkdownSpace || "*_~(".utf8.contains(bytes[start - 1]) else { return nil }
+        guard start + 3 < bytes.count, bytes[start] == 0x77, bytes[start + 1] == 0x77, bytes[start + 2] == 0x77, bytes[start + 3] == 0x2e else { return nil }
+        if start > 0 {
+            let prev = bytes[start - 1]
+            guard prev.isMarkdownSpace || prev == 0x2a || prev == 0x5f || prev == 0x7e || prev == 0x28 else { return nil }
+        }
         return try end(bytes, from: start, text: start, needsDot: true, &budget)
     }
 
     static func address(_ bytes: [UInt8], colon: Int, _ budget: inout DocumentMarkdownBudget) throws -> (start: Int, end: Int)? {
-        guard bytes.starts(with: "://", at: colon) else { return nil }
+        guard colon + 2 < bytes.count, bytes[colon] == 0x3a, bytes[colon + 1] == 0x2f, bytes[colon + 2] == 0x2f else { return nil }
         var start = colon
         while start > 0, colon - start < 6, bytes[start - 1].isMarkdownLetter { start -= 1 }
-        guard ["http", "https", "ftp"].contains(String(decoding: bytes[start ..< colon], as: UTF8.self).lowercased()) else { return nil }
+        let len = colon - start
+        let isScheme: Bool
+        if len == 4 {
+            isScheme = (bytes[start] | 0x20) == 0x68 && (bytes[start + 1] | 0x20) == 0x74 && (bytes[start + 2] | 0x20) == 0x74 && (bytes[start + 3] | 0x20) == 0x70
+        } else if len == 5 {
+            isScheme = (bytes[start] | 0x20) == 0x68 && (bytes[start + 1] | 0x20) == 0x74 && (bytes[start + 2] | 0x20) == 0x74 && (bytes[start + 3] | 0x20) == 0x70 && (bytes[start + 4] | 0x20) == 0x73
+        } else if len == 3 {
+            isScheme = (bytes[start] | 0x20) == 0x66 && (bytes[start + 1] | 0x20) == 0x74 && (bytes[start + 2] | 0x20) == 0x70
+        } else {
+            isScheme = false
+        }
+        guard isScheme else { return nil }
         let host = colon + 3
         guard host < bytes.count, isHost(bytes.scalar(at: host)) else { return nil }
         return try end(bytes, from: host, text: start, needsDot: false, &budget).map { (start, $0) }
@@ -79,13 +94,15 @@ enum DocumentMarkdownAutolinks {
                 var name = end - 1
                 while name > range.lowerBound, bytes[name - 1].isMarkdownLetter { name -= 1 }
                 if name < end - 1, name > range.lowerBound, bytes[name - 1] == UInt8(ascii: "&") { end = name }
-            } else if !"?!.,:*_~'\"".utf8.contains(last) {
+            } else if !Self.trailingPunctuation[Int(last)] {
                 return end
             }
             end -= 1
         }
         return end
     }
+
+    private static let trailingPunctuation: [Bool] = (0 ..< 256).map { "?!.,:*_~'\"".utf8.contains(UInt8($0)) }
 
     static func mail(_ text: [UInt8], after start: Int) -> (range: Range<Int>, hasScheme: Bool)? {
         var searched = start, hasScheme = false, hasPath = false, hasDot = false

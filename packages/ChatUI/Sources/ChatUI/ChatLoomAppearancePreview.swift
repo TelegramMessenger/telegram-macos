@@ -140,7 +140,7 @@ public final class ChatLoomAppearancePreview {
                 if action == "reply", let item = row as? ChatCompactTextItem, let message = item.message {
                     self.preview.interaction.focusInputField()
                     ChatHistoryRowActions.openReplyMessage(message, interaction: self.preview.interaction)
-                } else if action == "sampleMenu", let event = self.loom.menuEvent {
+                } else if action == "sampleMenu", let event = self.loom.menuInput {
                     if let item = row as? ChatCompactTextItem, let message = item.message {
                         let text = self.sampleMenuText(item.body, index: index, event: event)
                         self.showSampleMenu(for: message, entry: item.entry, text: text,
