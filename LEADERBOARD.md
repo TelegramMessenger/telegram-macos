@@ -138,8 +138,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 100 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 101 | [@0443n](https://github.com/0443n) | 136 | Contributor | 7 | 1 | – |
-| 102 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 103 | [@expl9dE](https://github.com/expl9dE) | 127 | Contributor | 11 | 0 | 3 |
+| 102 | [@expl9dE](https://github.com/expl9dE) | 131 | Contributor | 12 | 0 | 3 |
+| 103 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 104 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
 | 105 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
 | 106 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
