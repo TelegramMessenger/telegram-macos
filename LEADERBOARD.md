@@ -76,9 +76,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 38 | [@shttrkk](https://github.com/shttrkk) | 787 | Legend | 28 | 8 | 21 |
 | 39 | [@Pilot767](https://github.com/Pilot767) | 772 | Legend | 15 | 8 | – |
-| 40 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
-| 42 | [@bozzhik](https://github.com/bozzhik) | 691 | Legend | 15 | 7 | 3 |
+| 40 | [@bozzhik](https://github.com/bozzhik) | 766 | Legend | 16 | 8 | 3 |
+| 41 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 42 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
 | 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 44 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
 | 45 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
