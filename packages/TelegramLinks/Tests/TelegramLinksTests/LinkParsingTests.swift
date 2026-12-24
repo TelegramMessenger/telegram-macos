@@ -116,6 +116,22 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/durov", username: "durov")
     }
 
+    func testATelegramHostInThePathOfAnotherSiteIsNotATelegramLink() {
+        for value in ["x.com/t.me/durov", "x.com//t.me/durov", "bit.ly/t.me/+AbCdEf", "m.vk.co/t.me/durov", "x.com/telegram.me/durov", "x.com/telegram.dog/durov", "ftp://t.me/durov", "t.me/s/telegram.me/durov"] {
+            guard case let .external(link, _) = parse(value) else {
+                XCTFail("Expected an external link: \(value)")
+                continue
+            }
+            XCTAssertEqual(link, value)
+        }
+        guard case .unsupportedScheme = parse("tg://a/t.me/durov") else { return XCTFail("Expected an unsupported scheme") }
+        for domain in ["t.me", "telegram.me", "telegram.dog"] {
+            for scheme in ["", "//", "tg://", "http://", "https://"] {
+                assertPeer("\(scheme)\(domain)/durov", username: "durov")
+            }
+        }
+    }
+
     func testTelegramHostIgnoresCase() {
         for value in ["T.me/Alice", "T.ME/Alice", "https://T.me/Alice", "HTTPS://T.ME/Alice", "Telegram.me/Alice", "https://Telegram.Dog/Alice", "Alice.T.me", "https://Alice.T.Me"] {
             assertPeer(value, username: "Alice")
