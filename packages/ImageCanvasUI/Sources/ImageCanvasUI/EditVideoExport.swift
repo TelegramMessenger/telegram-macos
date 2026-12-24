@@ -120,100 +120,16 @@ struct EditVideoRenderSpec {
 }
 
 enum EditVideoRenderer {
-    private static let source = """
-    float editSigmoid(float value, float strength) {
-        float t = 1.0 / (1.0 - strength);
-        if (value > 0.5) {
-            return 1.0 - pow(2.0 - 2.0 * value, t) * 0.5;
-        }
-        return pow(2.0 * value, t) * 0.5;
-    }
-    vec3 editRaiseShadows(vec3 c) {
-        return -0.003671 * c * c * c + 0.3842 * c * c + 0.3764 * c + 0.2515;
-    }
-    kernel vec4 editAdjustments(__sample s, vec4 a, vec4 b, vec4 tint, vec3 shadowsTint, vec3 highlightsTint, vec2 size) {
-        float shadows = a.x;
-        float highlights = a.y;
-        float contrast = a.z;
-        float fade = a.w;
-        float saturation = b.x;
-        float exposure = b.y;
-        float warmth = b.z;
-        float vignette = b.w;
-        float epsilon = 0.005;
-        vec3 result = clamp(s.rgb, 0.0, 1.0);
-        if (abs(highlights) > epsilon || abs(shadows) > epsilon) {
-            float mappedHighlights = highlights * 0.75 + 1.0;
-            float mappedShadows = shadows * 0.55 + 1.0;
-            float l = dot(result, vec3(0.3, 0.3, 0.3));
-            float shadow = clamp((pow(l, 1.0 / mappedShadows) - 0.76 * pow(l, 2.0 / mappedShadows)) - l, 0.0, 1.0);
-            float highlight = clamp((1.0 - (pow(1.0 - l, 1.0 / (2.0 - mappedHighlights)) - 0.8 * pow(1.0 - l, 2.0 / (2.0 - mappedHighlights)))) - l, -1.0, 0.0);
-            vec3 hs = l > 0.00001 ? (l + shadow + highlight) * (result / l) : result;
-            float cl = (l - 0.5) * 1.5 + 0.5;
-            hs = mix(hs, vec3(1.0), cl * cl * cl * (clamp(mappedHighlights, 1.0, 2.0) - 1.0));
-            float icl = 1.0 - cl;
-            result = mix(hs, vec3(0.0), icl * icl * icl * (1.0 - clamp(mappedShadows, 0.0, 1.0)));
-        }
-        if (abs(contrast) > epsilon) {
-            result = clamp((result - vec3(0.5)) * (contrast * 0.3 + 1.0) + vec3(0.5), 0.0, 1.0);
-        }
-        if (abs(fade) > epsilon) {
-            vec3 curve = -0.9772 * result * result * result + 1.708 * result * result - 0.1603 * result + 0.2878;
-            vec3 faded = result + (curve - result) * 0.9;
-            result = result * (1.0 - fade) + faded * fade;
-        }
-        if (abs(saturation) > epsilon) {
-            float mapped = saturation > 0.0 ? saturation * 1.05 : saturation;
-            mapped += 1.0;
-            float luminance = dot(result, vec3(0.2126, 0.7152, 0.0722));
-            result = clamp(mix(vec3(luminance), result, mapped), 0.0, 1.0);
-        }
-        if (abs(tint.x) > epsilon) {
-            vec3 raised = editRaiseShadows(result);
-            vec3 tinted = mix(result, raised, shadowsTint);
-            result = clamp(mix(result, tinted, tint.x * 2.0), 0.0, 1.0);
-        }
-        if (abs(tint.y) > epsilon) {
-            vec3 lowered = vec3(1.0) - editRaiseShadows(vec3(1.0) - result);
-            vec3 tinted = mix(result, lowered, vec3(1.0) - highlightsTint);
-            result = clamp(mix(result, tinted, tint.y * 2.0), 0.0, 1.0);
-        }
-        if (abs(exposure) > epsilon) {
-            float mag = exposure * 1.045;
-            float power = 1.0 + abs(mag);
-            if (mag < 0.0) {
-                power = 1.0 / power;
-            }
-            result = vec3(1.0) - pow(max(vec3(1.0) - result, vec3(0.0)), vec3(power));
-        }
-        if (abs(warmth) > epsilon) {
-            vec3 yuvVector = warmth > 0.0 ? vec3(0.1765, -0.1255, 0.0902) : -vec3(0.0588, 0.1569, -0.1255);
-            float y = 0.299 * result.r + 0.587 * result.g + 0.114 * result.b;
-            vec3 yuv = vec3(y, (result.b - y) / 1.772, (result.r - y) / 1.402);
-            yuv += 0.375 * warmth * sin(y * 3.14159) * yuvVector;
-            result = vec3(1.402 * yuv.z + yuv.x, yuv.x - (0.299 * 1.402 / 0.587) * yuv.z - (0.114 * 1.772 / 0.587) * yuv.y, 1.772 * yuv.y + yuv.x);
-        }
-        if (abs(vignette) > epsilon) {
-            vec2 uv = destCoord() / size;
-            float distance = length(uv - vec2(0.5)) / sqrt(0.5);
-            float mag = editSigmoid(distance * 0.7, 0.62) * vignette * 0.645;
-            result = mix(pow(max(result, vec3(0.0)), vec3(1.0 / (1.0 - mag))), vec3(0.0), mag * mag);
-        }
-        return vec4(result, s.a);
-    }
-    """
-
-    private static let program = Platform.current.pictures.program(source)
     static let renderer = Platform.current.pictures.renderer(managesColor: false)
 
     static func picture(_ image: CGImage) -> PlatformPicture { Platform.current.pictures.picture(PlatformImage(image)) }
 
-    static func components(_ hex: UInt32?) -> PlatformPictureArgument {
-        .vector([16, 8, 0].map { CGFloat(((hex ?? 0) >> $0) & 0xff) / 255.0 })
+    static func components(_ hex: UInt32?) -> SIMD3<Double> {
+        SIMD3([16, 8, 0].map { Double(((hex ?? 0) >> $0) & 0xff) / 255 })
     }
 
-    static func value(_ tool: EditVideoTool, in tools: [EditVideoTool: Int]) -> CGFloat {
-        return CGFloat(tools[tool] ?? 0) / 100.0
+    static func value(_ tool: EditVideoTool, in tools: [EditVideoTool: Int]) -> Double {
+        return Double(tools[tool] ?? 0) / 100.0
     }
 
     static func adjust(_ image: PlatformPicture, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: PlatformPictureEnhancer?) -> PlatformPicture {
@@ -223,20 +139,20 @@ enum EditVideoRenderer {
         if enhanceValue > 0.005, let enhance {
             result = image.applying(.dissolve(enhance.enhance(image).cropped(to: extent), amount: enhanceValue)).cropped(to: extent)
         }
-        let others = EditVideoTool.allCases.filter { $0 != .enhance }
-        guard let program, others.contains(where: { (tools[$0] ?? 0) != 0 }) || !tint.isDefault else {
-            return result
-        }
-        let a = [.shadows, .highlights, .contrast, .fade].map { value($0, in: tools) }
-        let b = [.saturation, .exposure, .warmth, .vignette].map { value($0, in: tools) }
-        let shadowsIntensity = tint.shadowsColor == nil ? 0 : CGFloat(tint.shadowsIntensity) / 100.0
-        let highlightsIntensity = tint.highlightsColor == nil ? 0 : CGFloat(tint.highlightsIntensity) / 100.0
-        let shifted = result.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        guard let output = program.apply(in: shifted.extent, [.picture(shifted), .vector(a), .vector(b), .vector([shadowsIntensity, highlightsIntensity, 0, 0]),
-            components(tint.shadowsColor), components(tint.highlightsColor), .vector([extent.width, extent.height])]) else {
-            return result
-        }
-        return output.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+        var adjustments = PlatformPictureAdjustments()
+        adjustments.shadows = value(.shadows, in: tools)
+        adjustments.highlights = value(.highlights, in: tools)
+        adjustments.contrast = value(.contrast, in: tools)
+        adjustments.fade = value(.fade, in: tools)
+        adjustments.saturation = value(.saturation, in: tools)
+        adjustments.exposure = value(.exposure, in: tools)
+        adjustments.warmth = value(.warmth, in: tools)
+        adjustments.vignette = value(.vignette, in: tools)
+        adjustments.shadowsTint = tint.shadowsColor == nil ? 0 : Double(tint.shadowsIntensity) / 100
+        adjustments.highlightsTint = tint.highlightsColor == nil ? 0 : Double(tint.highlightsIntensity) / 100
+        adjustments.shadowsColor = components(tint.shadowsColor)
+        adjustments.highlightsColor = components(tint.highlightsColor)
+        return result.applying(.adjustments(adjustments))
     }
 
     static func orient(_ image: PlatformPicture, _ orientation: EditVideoOrientation) -> PlatformPicture {

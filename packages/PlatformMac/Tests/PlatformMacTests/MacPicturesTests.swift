@@ -95,11 +95,31 @@ final class MacPicturesTests: XCTestCase {
         XCTAssertEqual([UInt8](try XCTUnwrap(result.pixels).premultipliedRGBA), Array(rows[800 ..< 11200]))
     }
 
-    func testProgramReceivesPicturesNumbersAndVectors() throws {
-        let program = try XCTUnwrap(pictures.program("kernel vec4 tint(__sample s, float amount, vec3 color) { return vec4(mix(s.rgb, color, amount), s.a); }"))
-        let result = try XCTUnwrap(program.apply(in: source.extent, [.picture(source), .number(1), .vector([0, 1, 0])]))
-        XCTAssertEqual(Array(try bytes(result).prefix(4)), [0, 255, 0, 255])
-        XCTAssertNil(pictures.program("not a program"))
+    func testAdjustmentsMatchThePortableRenderer() throws {
+        var data = Data()
+        for index in 0 ..< 32 {
+            let alpha = index % 4 == 3 ? 128 : 255, red = index * 8
+            data.append(contentsOf: [red, 255 - red, index * 53 % 256, 255].map { UInt8($0 * alpha / 255) })
+        }
+        let image = try XCTUnwrap(PlatformImage(width: 8, height: 4, pixels: PlatformPixels(premultipliedRGBA: data)))
+        let portable = Platform.headless().pictures, renderer = portable.renderer(managesColor: false)
+        let tools: [WritableKeyPath<PlatformPictureAdjustments, Double>] = [
+            \.shadows, \.highlights, \.contrast, \.fade, \.saturation, \.exposure, \.warmth, \.vignette, \.shadowsTint, \.highlightsTint,
+        ]
+        let sets = tools.enumerated().map { ("\($0)", [$1]) } + [("all", tools)]
+        for (name, used) in sets {
+            for amount in [-50, -1, -0.4, 0.4, 1, 50] where amount > 0 || !["7", "8", "9"].contains(name) {
+                var values = PlatformPictureAdjustments()
+                (values.shadowsColor, values.highlightsColor) = (SIMD3(0.3, 0.6, 0.85), SIMD3(0.95, 0.55, 0.5))
+                for tool in used { values[keyPath: tool] = amount }
+                let native = try bytes(pictures.picture(image).applying(.adjustments(values)))
+                let moved = AffineTransform(translationByX: 11, byY: 5)
+                let shifted = pictures.picture(image).transformed(by: moved).applying(.adjustments(values))
+                XCTAssertEqual(try bytes(shifted.transformed(by: AffineTransform(translationByX: -11, byY: -5))), native)
+                let other = try XCTUnwrap(renderer.image(portable.picture(image).applying(.adjustments(values)), in: CGRect(x: 0, y: 0, width: 8, height: 4)))
+                for (a, b) in zip(native, try XCTUnwrap(other.pixels).premultipliedRGBA) { XCTAssertEqual(Int(a), Int(b), accuracy: 1, "\(name), \(amount)") }
+            }
+        }
     }
 
     func testNeutralVignetteAndGrainKeepAnUnboundedColor() throws {
