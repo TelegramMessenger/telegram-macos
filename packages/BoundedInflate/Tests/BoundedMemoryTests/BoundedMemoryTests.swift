@@ -1,9 +1,105 @@
 import BoundedMemory
 import Foundation
+#if BOUNDED_MEMORY_NATIVE
 import IOSurface
+#endif
 import XCTest
 
 final class BoundedMemoryTests: XCTestCase {
+    private func checkRanges<S: ByteStorage>(_ storage: S.Type, _ target: S.Buffer, size: Int) {
+        let bytes = Data((0 ..< 16).map { UInt8($0) })
+        XCTAssertTrue(storage.zero(target))
+        XCTAssertTrue(storage.contains(target, offset: size, count: 0))
+        XCTAssertFalse(storage.contains(target, offset: Int.max, count: Int.max))
+        XCTAssertFalse(storage.write(bytes, range: Int.min ..< Int.max, to: target, at: 0))
+        XCTAssertFalse(storage.write(bytes, range: Int.max ..< Int.max, to: target, at: 0))
+        XCTAssertTrue(storage.write(bytes, range: 16 ..< 16, to: target, at: size))
+        XCTAssertFalse(storage.write(bytes, range: 0 ..< 0, to: target, at: size + 1))
+        for offset in [Int.min, -1, size + 1, Int.max] { XCTAssertFalse(storage.zero(target, offset: offset)) }
+        for (offset, count) in [(-1, 1), (size, 1), (1, size), (0, -1)] { XCTAssertFalse(storage.zero(target, offset: offset, count: count)) }
+        XCTAssertTrue(storage.zero(target, offset: size))
+        XCTAssertTrue(storage.write(bytes, to: target, at: size - 16))
+        XCTAssertFalse(storage.write(bytes, to: target, at: size - 15))
+        XCTAssertFalse(storage.write(bytes, to: target, at: -1))
+        XCTAssertFalse(storage.write(bytes, range: 8 ..< 17, to: target, at: 0))
+        XCTAssertTrue(storage.write(Data(), to: target, at: size))
+        XCTAssertTrue(storage.write(bytes[2...], range: 2 ..< 6, to: target, at: 0))
+        XCTAssertEqual(storage.copy(target, offset: 0, count: 4), Data([4, 5, 6, 7]))
+        XCTAssertTrue(storage.write(bytes[4 ..< 8], to: target, at: 0))
+        XCTAssertEqual(storage.copy(target, offset: 0, count: 4), Data([4, 5, 6, 7]))
+        XCTAssertEqual(storage.copy(target, offset: size - 16, count: 16), bytes)
+        XCTAssertTrue(storage.zero(target, offset: size - 2))
+        XCTAssertEqual(storage.copy(target, offset: size - 4, count: 4), Data([12, 13, 0, 0]))
+        XCTAssertNil(storage.copy(target, offset: size - 15, count: 16))
+        XCTAssertNil(storage.copy(target, offset: 0, count: -1))
+        XCTAssertNil(storage.copy(target, offset: 0, count: Int.max))
+        XCTAssertEqual(storage.copy(target, offset: size, count: 0), Data())
+        XCTAssertNil(storage.copy(target, offset: size + 1, count: 0))
+    }
+
+    private func checkRows<S: ByteStorage>(_ storage: S.Type, _ target: S.Buffer, size: Int) {
+        XCTAssertTrue(storage.zero(target))
+        XCTAssertTrue(storage.write(Data(repeating: 0xFF, count: 64), to: target, at: 0))
+        let source = Data([1, 2, 3, 9, 4, 5, 6, 9])
+        XCTAssertTrue(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
+        XCTAssertEqual(storage.copy(target, offset: 0, count: 11), Data([1, 2, 3, 0, 0, 4, 5, 6, 0, 0, 0xFF]))
+        XCTAssertTrue(storage.writeRows(source.dropFirst(), from: 1, sourceRow: 3, rowBytes: 3, rows: 2, to: target, at: size - 8, targetRow: 4))
+        XCTAssertEqual(storage.copy(target, offset: size - 8, count: 8), Data([3, 9, 4, 0, 5, 6, 9, 0]))
+        XCTAssertTrue(storage.writeRows(source, from: 7, sourceRow: Int.max, rowBytes: 1, rows: 1, to: target, at: size - 1, targetRow: 1))
+        XCTAssertTrue(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 4, rows: 2, to: target, at: 16, targetRow: 4))
+        XCTAssertEqual(storage.copy(target, offset: 16, count: 8), source)
+        let before = storage.copy(target, offset: 0, count: size)
+        XCTAssertFalse(storage.writeRows(source, from: 2, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 2))
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 2, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 0, rows: 2, to: target, at: 0, targetRow: 5))
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 0, to: target, at: 0, targetRow: 5))
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: size - 9, targetRow: 5))
+        for value in [Int.min, -1, Int.max] {
+            XCTAssertFalse(storage.writeRows(source, from: value, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 4))
+            XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: value, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 4))
+            XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: value, rows: 2, to: target, at: 0, targetRow: 4))
+            XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: value, to: target, at: 0, targetRow: 4))
+            XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: value, targetRow: 4))
+            XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: value))
+        }
+        XCTAssertFalse(storage.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: Int.max, to: target, at: 0, targetRow: Int.max))
+        XCTAssertEqual(storage.copy(target, offset: 0, count: size), before)
+    }
+
+    func testDataRangesAndRows() {
+        for size in [64, 65, 4097] {
+            let buffer = DataBytes(Data(count: size + 3).dropFirst(3))
+            checkRanges(DataBytes.self, buffer, size: size)
+            checkRows(DataBytes.self, buffer, size: size)
+            XCTAssertEqual(buffer.data.count, size)
+        }
+    }
+
+    func testDataSlicesAndEmptyRanges() {
+        for size in [0, 1, 13, 14, 15, 16, 255] {
+            let data = Data(repeating: 7, count: size + 1).dropFirst()
+            let buffer = DataBytes(data)
+            XCTAssertTrue(DataBytes.write(data, to: buffer, at: 0))
+            XCTAssertTrue(DataBytes.write(Data(), to: buffer, at: size))
+            XCTAssertFalse(DataBytes.write(data, to: buffer, at: 1))
+            XCTAssertFalse(DataBytes.zero(buffer, offset: 1, count: Int.max))
+            XCTAssertEqual(DataBytes.copy(buffer, offset: size, count: 0), Data())
+            XCTAssertEqual(buffer.data, data)
+            XCTAssertTrue(DataBytes.zero(buffer))
+            XCTAssertEqual(buffer.data, Data(count: size))
+        }
+    }
+
+    func testOverlappingDataWritesUseTheOriginalBytes() {
+        let buffer = DataBytes(Data(0 ..< 64).dropFirst(3))
+        XCTAssertTrue(DataBytes.write(buffer.data, range: 0 ..< 32, to: buffer, at: 1))
+        XCTAssertEqual(buffer.data.dropFirst().prefix(32), Data(3 ..< 35))
+        XCTAssertTrue(DataBytes.writeRows(buffer.data, from: 1, sourceRow: 4, rowBytes: 3, rows: 3, to: buffer, at: 5, targetRow: 5))
+        XCTAssertEqual(DataBytes.copy(buffer, offset: 5, count: 15), Data([3, 4, 5, 0, 0, 7, 8, 9, 0, 0, 11, 12, 13, 0, 0]))
+    }
+
+    #if BOUNDED_MEMORY_NATIVE
     private func surface(rowBytes: Int = 64, height: Int = 1) throws -> IOSurface {
         try XCTUnwrap(IOSurface(properties: [.width: rowBytes / 4, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: kCVPixelFormatType_32BGRA]))
     }
@@ -51,49 +147,61 @@ final class BoundedMemoryTests: XCTestCase {
             } + 1
         }
         XCTAssertEqual(result, 4)
+        enum Failure: Error { case expected }
+        outer.withCrashMarker {
+            let previous = BMCrashCurrent()
+            do {
+                try word.withCrashMarker { throw Failure.expected }
+            } catch {
+                XCTAssertEqual(BMCrashCurrent(), previous)
+            }
+        }
+        XCTAssertEqual(BMCrashCurrent(), 0)
         XCTAssertEqual(word.value, 0)
         XCTAssertEqual(outer.value, 0)
     }
 
     func testSurfaceRangesAreChecked() throws {
         let target = try surface()
-        let size = target.allocationSize
-        let bytes = Data((0 ..< 16).map { UInt8($0) })
-        XCTAssertTrue(SurfaceBytes.zero(target))
-        for offset in [Int.min, -1, size + 1, Int.max] { XCTAssertFalse(SurfaceBytes.zero(target, offset: offset)) }
-        for (offset, count) in [(-1, 1), (size, 1), (1, size), (0, -1)] { XCTAssertFalse(SurfaceBytes.zero(target, offset: offset, count: count)) }
-        XCTAssertTrue(SurfaceBytes.zero(target, offset: size))
-        XCTAssertTrue(SurfaceBytes.write(bytes, to: target, at: size - 16))
-        XCTAssertFalse(SurfaceBytes.write(bytes, to: target, at: size - 15))
-        XCTAssertFalse(SurfaceBytes.write(bytes, to: target, at: -1))
-        XCTAssertFalse(SurfaceBytes.write(bytes, range: 8 ..< 17, to: target, at: 0))
-        XCTAssertTrue(SurfaceBytes.write(Data(), to: target, at: size))
-        XCTAssertTrue(SurfaceBytes.write(bytes[4 ..< 8], to: target, at: 0))
-        XCTAssertEqual(SurfaceBytes.copy(target, offset: 0, count: 4), Data([4, 5, 6, 7]))
-        XCTAssertEqual(SurfaceBytes.copy(target, offset: size - 16, count: 16), bytes)
-        XCTAssertTrue(SurfaceBytes.zero(target, offset: size - 2))
-        XCTAssertEqual(SurfaceBytes.copy(target, offset: size - 4, count: 4), Data([12, 13, 0, 0]))
-        XCTAssertNil(SurfaceBytes.copy(target, offset: size - 15, count: 16))
-        XCTAssertNil(SurfaceBytes.copy(target, offset: 0, count: -1))
-        XCTAssertNil(SurfaceBytes.copy(target, offset: 0, count: Int.max))
-        XCTAssertEqual(SurfaceBytes.copy(target, offset: size, count: 0), Data())
-        XCTAssertNil(SurfaceBytes.copy(target, offset: size + 1, count: 0))
+        checkRanges(SurfaceBytes.self, target, size: target.allocationSize)
     }
 
     func testSurfaceRowsPadAndRejectShortSources() throws {
         let target = try surface()
-        SurfaceBytes.zero(target)
-        XCTAssertTrue(SurfaceBytes.write(Data(repeating: 0xFF, count: 64), to: target, at: 0))
-        let source = Data([1, 2, 3, 9, 4, 5, 6, 9])
-        XCTAssertTrue(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
-        XCTAssertEqual(SurfaceBytes.copy(target, offset: 0, count: 11), Data([1, 2, 3, 0, 0, 4, 5, 6, 0, 0, 0xFF]))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 2, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 2))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 2, rowBytes: 3, rows: 2, to: target, at: 0, targetRow: 5))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 0, rows: 2, to: target, at: 0, targetRow: 5))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 0, to: target, at: 0, targetRow: 5))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: 2, to: target, at: target.allocationSize - 9, targetRow: 5))
-        XCTAssertFalse(SurfaceBytes.writeRows(source, from: 0, sourceRow: 4, rowBytes: 3, rows: Int.max, to: target, at: 0, targetRow: Int.max))
+        checkRows(SurfaceBytes.self, target, size: target.allocationSize)
+    }
+
+    func testOverlappingNativeWritesKeepTheSourceAlive() throws {
+        let target = try surface()
+        XCTAssertTrue(SurfaceBytes.write(Data(0 ..< 64), to: target, at: 0))
+        try autoreleasepool {
+            let source = try XCTUnwrap(BMSurfaceCreateBytesNoCopy(target, 3, 61, true))
+            XCTAssertTrue(target.isInUse)
+            XCTAssertTrue(BMSurfaceWrite(target, 4, source, 0, 32))
+            XCTAssertEqual(SurfaceBytes.copy(target, offset: 4, count: 32), Data(3 ..< 35))
+            XCTAssertTrue(BMSurfaceWriteRows(target, 8, 5, source, 1, 4, 3, 3))
+            XCTAssertEqual(SurfaceBytes.copy(target, offset: 8, count: 15), Data([3, 4, 5, 0, 0, 7, 8, 9, 0, 0, 11, 12, 13, 0, 0]))
+        }
+        XCTAssertFalse(target.isInUse)
+    }
+
+    func testBoardWordRetainsOnlyItsOwnSurface() throws {
+        weak var retained: IOSurface?
+        var word: BoardWord?
+        try autoreleasepool {
+            let board = try surface()
+            retained = board
+            word = try XCTUnwrap(BoardWord(board, offset: 4))
+            XCTAssertEqual(word, BoardWord(board, offset: 4))
+            XCTAssertNotEqual(word, BoardWord(board, offset: 8))
+            XCTAssertNotEqual(word, BoardWord(try surface(), offset: 4))
+            XCTAssertEqual(word?.surface.allocationSize, board.allocationSize)
+        }
+        XCTAssertNotNil(retained)
+        word?.withCrashMarker { XCTAssertNotEqual(BMCrashCurrent(), 0) }
+        XCTAssertEqual(BMCrashCurrent(), 0)
+        word = nil
+        XCTAssertNil(retained)
     }
 
     func testSurfaceViewsKeepTheSurfaceAlive() throws {
@@ -180,4 +288,5 @@ final class BoundedMemoryTests: XCTestCase {
         XCTAssertEqual(contexts.remove(second)?.value, 2)
         XCTAssertEqual(BMContextToken(nil), 0)
     }
+    #endif
 }
