@@ -172,6 +172,7 @@ SUITES = [
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": []},
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedMemoryTests", "submodules": []},
+    {"package": "EntertainmentUI", "suite": "GifPickerStateTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
