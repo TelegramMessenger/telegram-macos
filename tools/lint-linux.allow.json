@@ -23,8 +23,7 @@
     "TelegramXPC/TLottie": "Renders Lottie into IOSurface for the Lottie XPC service",
     "TelegramXPC/WidgetEngineServer": "The widget XPC service, built on the Mac widget sandbox",
     "TelegramXPC/WidgetServiceServer": "Entry point of the widget XPC service",
-    "WidgetRenderXPC/WidgetRenderNative": "IOSurface copies of the widget XPC service",
-    "WidgetRenderXPC/WidgetRenderServer": "Draws widgets with AppKit inside the widget XPC service"
+    "WidgetRenderXPC/WidgetRenderServer": "Draws widgets with the Apple twidget renderer (LiteHTML, TwidgetRenderer) inside the widget XPC service, over LoomAssetServer and PlatformMac; the portable parts are WidgetRenderCore and WidgetRenderNative"
   },
   "linux_libraries": {
     "WalletEngine/wallet_engineFFI": "Rust library with the same C interface on Linux; cargo check --target x86_64-unknown-linux-gnu passes"

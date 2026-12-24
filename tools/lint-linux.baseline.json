@@ -1,5 +1,5 @@
 {
-  "total": 264,
+  "total": 265,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -157,6 +157,6 @@
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],
     "WalletEngine": ["WalletEngineFFI"],
     "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState"],
-    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
+    "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore", "WidgetRenderNative"]
   }
 }
