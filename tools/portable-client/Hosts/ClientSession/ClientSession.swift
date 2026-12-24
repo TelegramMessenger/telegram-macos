@@ -66,8 +66,10 @@ public final class ClientSession {
     private var current: [AccountInfo] = []
     private var primary: AccountRecordId?
     private var authorizing: UnauthorizedAccount?
+    private var shortages: PlatformObservation?
 
-    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil, secrets: PlatformSecrets? = nil) throws {
+    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil, secrets: PlatformSecrets? = nil,
+                memory: PlatformMemoryPressure = Platform.current.memoryPressure) throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         guard let parameters = try ClientStorageKey.load(root: root, secrets: secrets, warn: { Logger.shared.log("Client", $0) }).parameters else {
             throw ClientSessionError("the storage key in \(root) is damaged")
@@ -104,6 +106,15 @@ public final class ClientSession {
             accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
             encryptionParameters: parameters
         )
+        shortages = memory.observe(on: .main) { [weak self] _ in self?.releaseMemory() }
+    }
+
+    private func releaseMemory() {
+        for postbox in current.map(\.account.postbox) {
+            postbox.clearCaches()
+            postbox.releaseMemory()
+        }
+        manager.releaseMemory()
     }
 
     public var apiId: Int32 {
@@ -115,6 +126,7 @@ public final class ClientSession {
     }
 
     deinit {
+        shortages?.cancel()
         records.dispose()
         cleanup.dispose()
         opening.dispose()
