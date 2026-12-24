@@ -116,7 +116,7 @@
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
     "MediaRecorder": ["AppTooltips", "VideoMessageRules", "VoiceRecording"],
-    "ModelPreviewUI": ["ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy"],
+    "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules"],
     "NumberPluralization": ["NumberPluralization"],
