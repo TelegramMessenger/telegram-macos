@@ -326,10 +326,7 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
             
             self.maxSize = self.rect.size.aspectFitted(frame.size)
             
-            var rect = saver.rect.size.bounds
-            rect.origin = NSMakePoint(screen.frame.width - convert_s.width - 30, screen.frame.height - convert_s.height - 50)
-
-            self.setFrame(NSMakeRect(rect.minX, rect.minY, convert_s.width, convert_s.height), display: true, animate: true)
+            self.setFrame(initialPipFrame(size: convert_s, screenFrame: screen.frame, visibleFrame: screen.visibleFrame), display: true, animate: true)
            
         }
     }
@@ -366,6 +363,19 @@ public func pausepip() {
             window.forcePaused = true
         }
     }
+}
+
+func initialPipFrame(size: NSSize, screenFrame: NSRect, visibleFrame: NSRect) -> NSRect {
+    let originX = screenFrame.maxX - size.width - 30
+    let originY = screenFrame.maxY - size.height - 50
+    let maxX = max(visibleFrame.minX, visibleFrame.maxX - size.width)
+    let maxY = max(visibleFrame.minY, visibleFrame.maxY - size.height)
+    return NSMakeRect(
+        min(max(originX, visibleFrame.minX), maxX),
+        min(max(originY, visibleFrame.minY), maxY),
+        size.width,
+        size.height
+    )
 }
 
 func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {
