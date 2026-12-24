@@ -8,6 +8,7 @@ import LoomTelegramAddons
 import LoomAudioPayload
 import LoomModelPayload
 import LoomUI
+import PlatformServices
 
 public struct LoomPluginSignature: Codable {
     public let keyID: String
@@ -138,9 +139,7 @@ public struct LoomPluginPackage {
     }
 
     package static func readFiles(_ folder: URL) throws -> [String: Data] {
-        let root = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard root >= 0 else { throw LoomPluginError.invalid("Package folder is unavailable") }
-        defer { close(root) }
+        guard let root = try? Platform.current.regularFiles.openFolder(folder.path) else { throw LoomPluginError.invalid("Package folder is unavailable") }
         var files: [String: Data] = [:]
         var remaining = Self.maxArchive
         var members = 0
@@ -365,30 +364,14 @@ public struct LoomPluginPackage {
     }
 
     package static func readRegularFile(at url: URL, size: ClosedRange<Int>, openingError: String, sizeError: String) throws -> Data {
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw LoomPluginError.invalid(openingError) }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              size.contains(Int(info.st_size)) else { throw LoomPluginError.invalid(sizeError) }
-        return try readFile(descriptor, size: Int(info.st_size))
+        guard let file = try? Platform.current.regularFiles.openFile(url.path) else { throw LoomPluginError.invalid(openingError) }
+        guard file.kind == .file, size.contains(file.size) else { throw LoomPluginError.invalid(sizeError) }
+        return try readFile(file)
     }
 
-    static func readFile(_ descriptor: Int32, size: Int) throws -> Data {
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-        var data = Data(capacity: size)
-        while data.count <= size {
-            let limit = min(1 << 20, size - data.count + 1)
-            let chunk: Data
-            if #available(macOS 10.15.4, *) {
-                chunk = try file.read(upToCount: limit) ?? Data()
-            } else {
-                chunk = file.readData(ofLength: limit)
-            }
-            if chunk.isEmpty { break }
-            data.append(chunk)
-        }
-        guard data.count == size else { throw LoomPluginError.invalid("Package changed while reading") }
+    private static func readFile(_ file: PlatformOpenFile) throws -> Data {
+        let data = try file.read(upTo: file.size + 1)
+        guard data.count == file.size else { throw LoomPluginError.invalid("Package changed while reading") }
         return data
     }
 
@@ -545,55 +528,29 @@ public struct LoomPluginPackage {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func readFolder(_ fd: Int32, path: String, remaining: inout Int, members: inout Int, files: inout [String: Data]) throws {
-        let duplicate = dup(fd)
-        guard duplicate >= 0 else { throw LoomPluginError.invalid("Cannot read package folder") }
-        guard let directory = fdopendir(duplicate) else {
-            close(duplicate)
-            throw LoomPluginError.invalid("Cannot read package folder")
-        }
-        defer { closedir(directory) }
-        while true {
-            errno = 0
-            guard let entry = readdir(directory) else {
-                if errno != 0 { throw LoomPluginError.invalid("Cannot enumerate package folder") }
-                return
-            }
-            let name = directoryEntryName(&entry.pointee)
-            if name == "." || name == ".." || name == ".DS_Store" || name == ".git" { continue }
+    private static func readFolder(_ folder: PlatformOpenFile, path: String, remaining: inout Int, members: inout Int, files: inout [String: Data]) throws {
+        let isComplete = try folder.forEachMember { name, open in
+            if name == ".DS_Store" || name == ".git" { return }
             members += 1
             guard let name, members <= maxFiles + 16 else { throw LoomPluginError.invalid("Package folder has too many or invalid entries") }
             let relative = path + name
             guard LoomPluginManifest.path(relative), relative.split(separator: "/").count <= 12 else {
                 throw LoomPluginError.invalid("Invalid package member \(relative)")
             }
-            let child = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            guard child >= 0 else { throw LoomPluginError.invalid("Cannot open package member \(relative)") }
-            defer { close(child) }
-            var info = stat()
-            guard fstat(child, &info) == 0 else { throw LoomPluginError.invalid("Cannot stat package member") }
-            if info.st_mode & S_IFMT == S_IFDIR {
+            guard let member = open() else { throw LoomPluginError.invalid("Cannot open package member \(relative)") }
+            if member.kind == .folder {
                 guard relative.contains("/") || ["documents", "assets", "l10n"].contains(relative) else {
                     throw LoomPluginError.invalid("Unexpected package directory")
                 }
-                try readFolder(child, path: relative + "/", remaining: &remaining, members: &members, files: &files)
-                continue
+                return try readFolder(member, path: relative + "/", remaining: &remaining, members: &members, files: &files)
             }
-            guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
-                  info.st_size >= 0, info.st_size <= remaining, allowedPath(relative) else {
+            guard member.kind == .file, member.links == 1, member.size >= 0, member.size <= remaining, allowedPath(relative) else {
                 throw LoomPluginError.invalid("Unsupported package member \(relative)")
             }
-            let bytes = try readFile(child, size: Int(info.st_size))
+            let bytes = try readFile(member)
             remaining -= bytes.count
             files[relative] = bytes
         }
-    }
-
-    static func directoryEntryName(_ entry: inout dirent) -> String? {
-        let characters = Mirror(reflecting: entry.d_name).children.map { $0.value as? CChar ?? 0 }
-        guard let length = characters.firstIndex(of: 0), length > 0 else { return nil }
-        let bytes = characters[..<length].map { UInt8(bitPattern: $0) }
-        let name = String(decoding: bytes, as: UTF8.self)
-        return Array(name.utf8) == bytes ? name : nil
+        guard isComplete else { throw LoomPluginError.invalid("Cannot read package folder") }
     }
 }

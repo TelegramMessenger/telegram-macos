@@ -1,31 +1,35 @@
-#if !canImport(CoreGraphics)
+#if !canImport(IsolatedBulk)
 import Foundation
 import PlatformServices
 
+typealias ImageDecodeBulkMessage = IsolatedInlineBulk
+
 struct ImageDecodeAttachments {
-    private var carried: IsolatedBulkMessage?
+    private var carried: ImageDecodeBulkMessage?
 
     static func read(_ message: IsolatedMessage) -> (Data, Self)? {
-        guard let parts = IsolatedBulkMessage(message), ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: false) else { return nil }
+        guard let parts = ImageDecodeBulkMessage(message), ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: false) else { return nil }
         return (parts.head, Self(carried: parts.count > 0 ? parts : nil))
     }
 
-    init(carried: IsolatedBulkMessage? = nil) { self.carried = carried }
+    init(carried: ImageDecodeBulkMessage? = nil) { self.carried = carried }
 
     var count: Int? { carried?.count }
     func copyPixels() -> Data? { carried?.copyBytes() }
-    func message(head: Data, pixels: Data?) -> IsolatedMessage { IsolatedMessage(head: head, bulk: pixels ?? Data()) }
+    func message(head: Data, pixels: Data?) -> IsolatedMessage { IsolatedInlineBulk.message(head: head, bulk: pixels ?? Data()) }
 }
 
 extension ImageDecodeReply {
     var hasPixels: Bool { pixelCount != nil }
     var hasOneCarrier: Bool { true }
+    func hasValidSurface(bytesPerPixel: Int, maximumPixelSize: Int) -> Bool { true }
     func raster(_ layout: ImageDecodeLayout, colorSpace: PlatformColorSpace) -> PlatformImage? { carriedRaster(layout, colorSpace: colorSpace) }
 }
 
 extension ImageDecodeRequest {
-    static func source(of parts: IsolatedBulkMessage) -> Data? { parts.copyBytes() }
-    static func hasOnlyBytes(_ parts: IsolatedBulkMessage) -> Bool { true }
+    static func source(of parts: ImageDecodeBulkMessage) -> Data? { parts.copyBytes() }
+    static func hasOnlyBytes(_ parts: ImageDecodeBulkMessage) -> Bool { true }
+    static func bulkMessage(head: Data, bulk: Data) -> IsolatedMessage { IsolatedInlineBulk.message(head: head, bulk: bulk) }
 }
 
 extension ImageDecodeLimits {

@@ -1,15 +1,9 @@
 import Foundation
-#if canImport(CommonCrypto)
-import CommonCrypto
-#endif
 
 public struct SHA256Digest {
     public static let byteCount = 32
     private static let blockBytes = 64
 
-    #if canImport(CommonCrypto)
-    private var context: CC_SHA256_CTX = { var context = CC_SHA256_CTX(); CC_SHA256_Init(&context); return context }()
-    #else
     private struct State {
         var h0: UInt32 = 0x6a09e667
         var h1: UInt32 = 0xbb67ae85
@@ -23,7 +17,6 @@ public struct SHA256Digest {
     private var state = State()
     private var pending: [UInt8] = []
     private var length: UInt64 = 0
-    #endif
 
     public init() {}
 
@@ -45,13 +38,6 @@ public struct SHA256Digest {
     }
 
     public mutating func update(_ bytes: [UInt8]) {
-        #if canImport(CommonCrypto)
-        if bytes.count <= Int(UInt32.max) { _ = CC_SHA256_Update(&context, bytes, CC_LONG(bytes.count)); return }
-        stride(from: 0, to: bytes.count, by: Int(UInt32.max)).forEach { start in
-            let end = start > bytes.count - Int(UInt32.max) ? bytes.count : start + Int(UInt32.max), chunk = Array(bytes[start..<end])
-            _ = CC_SHA256_Update(&context, chunk, CC_LONG(chunk.count))
-        }
-        #else
         length &+= UInt64(bytes.count); pending.reserveCapacity(Self.blockBytes)
         var offset = 0
         if !pending.isEmpty {
@@ -61,16 +47,15 @@ public struct SHA256Digest {
             guard pending.count == Self.blockBytes else { return }
             var block = pending
             pending = []
-            Self.compressBlocks(block.span, from: 0, blocks: 1, &state)
+            Self.compressBlocks(block, from: 0, blocks: 1, &state)
             Self.clear(&block)
             block.removeAll(keepingCapacity: true)
             pending = block
         }
         let blocks = (bytes.count - offset) / Self.blockBytes
-        Self.compressBlocks(bytes.span, from: offset, blocks: blocks, &state)
+        Self.compressBlocks(bytes, from: offset, blocks: blocks, &state)
         let rest = offset + blocks * Self.blockBytes
         if rest < bytes.count { pending.append(contentsOf: bytes[rest...]) }
-        #endif
     }
 
     public mutating func update(_ data: Data) {
@@ -94,22 +79,11 @@ public struct SHA256Digest {
     }
 
     public mutating func wipe() {
-        #if canImport(CommonCrypto)
-        _ = memset_s(&context, MemoryLayout<CC_SHA256_CTX>.size, 0, MemoryLayout<CC_SHA256_CTX>.size)
-        #else
         Self.clear(&pending)
         clearWords()
-        #endif
         self = SHA256Digest()
     }
 
-    #if canImport(CommonCrypto)
-    private mutating func finish() -> [UInt8] {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest
-    }
-    #else
     @inline(never)
     private static func clear<Value: FixedWidthInteger>(_ values: inout [Value]) {
         for index in values.indices { values[index] = 0 }
@@ -137,7 +111,7 @@ public struct SHA256Digest {
     private static func sigma1(_ x: UInt32) -> UInt32 { rotateRight(x, 17) ^ rotateRight(x, 19) ^ (x &>> 10) }
 
     @inline(__always)
-    private static func word(_ bytes: Span<UInt8>, _ p: Int) -> UInt32 {
+    private static func word(_ bytes: [UInt8], _ p: Int) -> UInt32 {
         UInt32(bytes[p]) &<< 24 | UInt32(bytes[p &+ 1]) &<< 16 | UInt32(bytes[p &+ 2]) &<< 8 | UInt32(bytes[p &+ 3])
     }
 
@@ -152,7 +126,7 @@ public struct SHA256Digest {
             tail[total &- 1 &- index] = UInt8(truncatingIfNeeded: bitLength)
             bitLength &>>= 8
         }
-        Self.compressBlocks(tail.span, from: 0, blocks: total / Self.blockBytes, &state)
+        Self.compressBlocks(tail, from: 0, blocks: total / Self.blockBytes, &state)
         Self.clear(&tail)
         var digest = [UInt8](repeating: 0, count: 32)
         for (index, word) in [state.h0, state.h1, state.h2, state.h3, state.h4, state.h5, state.h6, state.h7].enumerated() {
@@ -162,6 +136,40 @@ public struct SHA256Digest {
             digest[index * 4 &+ 3] = UInt8(truncatingIfNeeded: word)
         }
         return digest
+    }
+
+    static func stretch(_ first: [UInt8], inner: SHA256Digest, outer: SHA256Digest, iterations: Int) -> [UInt8] {
+        precondition(inner.length == blockBytes && outer.length == blockBytes && first.count == byteCount)
+        var block = first + [0x80] + [UInt8](repeating: 0, count: blockBytes - byteCount - 1)
+        block[blockBytes - 2] = UInt8((blockBytes + byteCount) * 8 / 256)
+        var derived = first
+        defer { clear(&block) }
+        for _ in 1..<iterations {
+            var state = inner.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            store(state, into: &block)
+            state = outer.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            store(state, into: &block)
+            for index in 0..<byteCount { derived[index] ^= block[index] }
+        }
+        return derived
+    }
+
+    @inline(__always)
+    private static func store(_ state: State, into bytes: inout [UInt8]) {
+        store(state.h0, at: 0, into: &bytes); store(state.h1, at: 4, into: &bytes)
+        store(state.h2, at: 8, into: &bytes); store(state.h3, at: 12, into: &bytes)
+        store(state.h4, at: 16, into: &bytes); store(state.h5, at: 20, into: &bytes)
+        store(state.h6, at: 24, into: &bytes); store(state.h7, at: 28, into: &bytes)
+    }
+
+    @inline(__always)
+    private static func store(_ word: UInt32, at place: Int, into bytes: inout [UInt8]) {
+        bytes[place] = UInt8(truncatingIfNeeded: word >> 24)
+        bytes[place &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
+        bytes[place &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
+        bytes[place &+ 3] = UInt8(truncatingIfNeeded: word)
     }
 
     @inline(__always)
@@ -174,7 +182,7 @@ public struct SHA256Digest {
         h = g; g = f; f = e; e = d &+ t1; d = c; c = b; b = a; a = t1 &+ s0 &+ maj
     }
 
-    private static func compressBlocks(_ bytes: Span<UInt8>, from start: Int, blocks: Int, _ state: inout State) {
+    private static func compressBlocks(_ bytes: [UInt8], from start: Int, blocks: Int, _ state: inout State) {
         guard blocks > 0 else { return }
         var h0 = state.h0, h1 = state.h1, h2 = state.h2, h3 = state.h3, h4 = state.h4, h5 = state.h5, h6 = state.h6, h7 = state.h7
         var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7
@@ -314,5 +322,4 @@ public struct SHA256Digest {
         }
         state.h0 = h0; state.h1 = h1; state.h2 = h2; state.h3 = h3; state.h4 = h4; state.h5 = h5; state.h6 = h6; state.h7 = h7
     }
-    #endif
 }

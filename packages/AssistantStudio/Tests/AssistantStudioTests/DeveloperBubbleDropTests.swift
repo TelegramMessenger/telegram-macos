@@ -1,4 +1,5 @@
 import AppKit
+import AssistantStudioEditor
 import LoomCompiler
 import LoomCore
 import LoomPlugins

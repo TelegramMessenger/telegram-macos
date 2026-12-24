@@ -276,11 +276,11 @@ protocol GIFPlaybackSource: AnyObject {
 }
 
 extension IsolatedVideoSource: GIFPlaybackSource {
-    var duration: CMTime { info.duration }
+    var duration: CMTime { info.duration.isNumeric ? CMTime(value: info.duration.value, timescale: info.duration.timescale) : .invalid }
     var displayTransform: CGAffineTransform { info.displayTransform }
 
     func seek(to time: CMTime) {
-        seek(toTimestamp: MediaDecodeTimestamp(time))
+        seek(toTimestamp: time.isNumeric ? MediaDecodeTimestamp(value: time.value, timescale: time.timescale, epoch: time.epoch) : nil)
     }
 
     func takeNextFrame() -> GIFFrameOutput {

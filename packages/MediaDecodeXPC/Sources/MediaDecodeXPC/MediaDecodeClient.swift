@@ -1,23 +1,17 @@
-#if canImport(CoreMedia)
-import CoreMedia
-#endif
 import Foundation
 import PlatformServices
 
 public extension MediaDecodeAudioFrame {
     var presentationTimeSeconds: Double { pts.seconds }
-}
-
-#if canImport(CoreVideo)
-public extension MediaDecodeAudioFrame {
-    var endTimeSeconds: Double { CMTimeAdd(pts, CMTime(value: CMTimeValue(sampleCount), timescale: CMTimeScale(sampleRate))).seconds }
+    var endTimeSeconds: Double { (pts + MediaTime(value: Int64(sampleCount), timescale: Int32(clamping: sampleRate))).seconds }
 
     func presentationSampleIndex(rate: Int32) -> Int64? {
-        pts.value == Int64.min ? nil : CMTimeConvertScale(pts, timescale: rate, method: .roundAwayFromZero).value
+        guard pts.isNumeric, pts.value != Int64.min, rate > 0 else { return nil }
+        let (scaled, overflow) = pts.value.multipliedReportingOverflow(by: Int64(rate)), scale = Int64(pts.timescale)
+        guard !overflow else { return Int64(exactly: (pts.seconds * Double(rate)).rounded(.awayFromZero)) }
+        return scaled / scale + (scaled % scale == 0 ? 0 : scaled.signum())
     }
 }
-
-#endif
 
 public extension MediaDecodeInfo {
     var durationSeconds: Double { duration.seconds }
@@ -764,6 +758,82 @@ public final class MediaDecodeClient {
         }
     }
 
+#if os(Linux)
+    private struct FileProbe {
+        let stream = Int64.random(in: 1 ... Int64.max)
+        let deadline = ProcessInfo.processInfo.systemUptime + MediaDecodeClient.requestTimeout
+        let file: MediaDecodeFile
+        let kind: MediaDecodeCommand.Kind
+        let worker: Worker
+        let epoch: UInt64
+        let service: IsolatedService
+        let finish: (Result<MediaDecodeReply, MediaDecodeError>) -> Void
+
+        var connected: Bool { worker.epoch == epoch && worker.lease != nil }
+
+        func abort(_ error: MediaDecodeError) {
+            if connected {
+                let close = MediaDecodeCommand.close(stream: stream)
+                service.submit(close.kind.id, payload: close.data, timeout: MediaDecodeLimits.timeout, priority: .user) { _ in }
+            }
+            finish(.failure(error))
+        }
+    }
+
+    private func probe(_ command: MediaDecodeCommand, file: MediaDecodeFile, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
+        hold(active)
+        let probe = FileProbe(file: file, kind: command.kind, worker: active, epoch: active.epoch, service: active.service(), finish: completion)
+        send(.probe(stream: probe.stream, size: file.size, timing: command.kind == .timing, fragment: command == .timing(fragment: true)), for: probe)
+    }
+
+    private func send(_ command: MediaDecodePortableCommand, for probe: FileProbe) {
+        guard probe.connected else { return probe.finish(.failure(.interrupted)) }
+        let remaining = probe.deadline - ProcessInfo.processInfo.systemUptime
+        guard remaining > 0 else { return probe.abort(.interrupted) }
+        let kind = command.kind
+        probe.service.submit(kind.id, payload: command.data, timeout: remaining, priority: .background) { result in
+            self.queue.async {
+                switch result {
+                case let .failure(error):
+                    switch error {
+                    case .crashed, .timeLimitExceeded: self.attribute(key: probe.file.key, file: probe.file)
+                    case .cancelled, .deadlineExceeded: return probe.abort(.interrupted)
+                    case .overloaded, .invalidRequest, .unsupportedOperation, .rejected:
+                        if kind == .supply { return probe.abort(MediaDecodeError(error)) }
+                    case .connectionLost, .unavailable, .protocolViolation, .invalidReply: break
+                    }
+                    probe.finish(.failure(MediaDecodeError(error)))
+                case let .success(data):
+                    let message = IsolatedMessage(data)
+                    guard let frames = MediaDecodeFrames(message), frames.surface == nil, frames.answers(kind, surfaces: 0) else { return probe.abort(.invalidReply) }
+                    let reply = frames.reply
+                    switch reply.status {
+                    case .facts where reply.answers(probe.kind, surfaces: 0): probe.finish(.success(reply))
+                    case .rejected: probe.finish(.failure(.rejected))
+                    case .busy: probe.finish(.failure(.busy))
+                    case .unknownStream: probe.finish(.failure(.interrupted))
+                    case .waiting:
+                        guard let need = reply.need, need.fits(probe.file.size) else { return probe.abort(.invalidReply) }
+                        self.supply(need, for: probe)
+                    default: probe.abort(.invalidReply)
+                    }
+                }
+            }
+        }
+    }
+
+    private func supply(_ need: MediaDecodeNeed, for probe: FileProbe) {
+        inputQueue.async {
+            var buffer = [UInt8](repeating: 0, count: need.count)
+            let count = Platform.current.regularFiles.readChunk(probe.file.handle.fileDescriptor, at: need.offset, count: need.count, into: &buffer)
+            let bytes = count.flatMap { (1 ... need.count).contains($0) ? Data(buffer.prefix($0)) : nil }
+            self.queue.async {
+                guard let bytes else { return probe.abort(.rejected) }
+                self.send(.session(.supply(stream: probe.stream, offset: need.offset, bytes: bytes)), for: probe)
+            }
+        }
+    }
+#else
     private func probe(_ command: MediaDecodeCommand, file: MediaDecodeFile, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
         submit(command, file: file.handle, priority: .background, to: active) { result in
             switch result {
@@ -776,6 +846,7 @@ public final class MediaDecodeClient {
             }
         }
     }
+#endif
 
     public func timing(path: String, fragment: Bool = false, completion: @escaping (Result<MediaDecodeTiming, MediaDecodeError>) -> Void) {
         probe(.timing(fragment: fragment), path: path) { result in
@@ -787,6 +858,9 @@ public final class MediaDecodeClient {
     }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
+#if os(Linux)
+        guard !path.utf8.contains(0) else { return completion(.failure(.rejected)) }
+#endif
         let fileExtension = URL(fileURLWithPath: path).pathExtension.lowercased()
         guard fileExtension.utf8.count <= 16 else { return completion(.failure(.rejected)) }
         queue.async {
@@ -933,9 +1007,3 @@ private final class MediaDecodeFrameLease {
 
     deinit { client.releaseFrame(token, id: id, frame: frame) }
 }
-
-#if !canImport(CoreVideo)
-extension MediaDecodeStream {
-    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) { seek(to: time?.mediaTime ?? .invalid, completion: completion) }
-}
-#endif

@@ -109,7 +109,6 @@ public final class StudioPluginPanel {
         let screen = StudioLoomScreen(document: StudioPanelDocuments.pluginPanel, localize: session.studio.environment.localize, frame: frame)
         self.screen = screen
         view = screen.view
-        view.setAccessibilityIdentifier("developer.pluginPanel")
         view.runtime.set("starters", .list(AssistantStudio.starters().map { .record(["kind": .string($0.kind), "summary": .string($0.summary)]) }))
         view.onEmit = { [weak self] name, args in self?.trigger(name, args) }
         screen.onRefresh = { [weak self] in self?.refresh() }
@@ -271,7 +270,7 @@ public final class StudioPluginPanel {
         }
     }
 
-    func run(entry: String, prepared: Bool = false) {
+    package func run(entry: String, prepared: Bool = false) {
         if let onRun {
             onRun(entry)
             return
@@ -281,7 +280,7 @@ public final class StudioPluginPanel {
         do {
             let package = try session.studio.compilePackage(id)
             let stage = try StudioStage(package: package)
-            try stage.open(entry: entry, dark: view.effectiveAppearance.loomIsDark)
+            try stage.open(entry: entry, dark: StudioTelegramTheme.isDark)
             self.stage?.close()
             self.stage = StudioStageWindow.present(stage)
         } catch {

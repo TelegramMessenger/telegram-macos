@@ -41,6 +41,7 @@ public protocol PlatformCompositor: AnyObject {
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool
     func setPaused(_ paused: Bool, for host: PlatformHost)
     func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool
+    func makeFrameSurface(width: Int, height: Int, pixelFormat: UInt32) -> PlatformFrameSurface?
 }
 
 public extension PlatformCompositor {
@@ -48,6 +49,7 @@ public extension PlatformCompositor {
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool { rects.isEmpty }
     func setPaused(_ paused: Bool, for host: PlatformHost) {}
     func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool { false }
+    func makeFrameSurface(width: Int, height: Int, pixelFormat: UInt32) -> PlatformFrameSurface? { nil }
 
     @discardableResult func batch<T>(animated: Bool? = nil, _ body: () throws -> T) rethrows -> T {
         begin(animated: animated)

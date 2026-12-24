@@ -9,6 +9,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
@@ -60,6 +61,22 @@ int32_t isolated_probe_process(void) {
 }
 
 int32_t isolated_probe_descriptors(void) { return 0; }
+
+int32_t isolated_probe_end_helper(const char *program) {
+    int32_t ended = 0;
+    size_t length = strlen(program);
+    PROCESSENTRY32 entry = { .dwSize = sizeof(entry) };
+    HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE) return 0;
+    for (BOOL found = Process32First(processes, &entry); found; found = Process32Next(processes, &entry)) {
+        if (entry.th32ParentProcessID != GetCurrentProcessId() || _strnicmp(entry.szExeFile, program, length) || _stricmp(entry.szExeFile + length, ".exe")) continue;
+        HANDLE helper = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, entry.th32ProcessID);
+        if (helper && TerminateProcess(helper, 1) && WaitForSingleObject(helper, 5000) == WAIT_OBJECT_0) ended++;
+        if (helper) CloseHandle(helper);
+    }
+    CloseHandle(processes);
+    return ended;
+}
 
 int32_t isolated_probe_handles(void) {
     DWORD count = 0;
@@ -129,11 +146,13 @@ int32_t isolated_probe_windows(const char *name) {
 }
 #else
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdio.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -195,6 +214,22 @@ int32_t isolated_probe_signal(int32_t process) {
     return kill(process, 0) == 0 || fcntl(0, F_SETOWN, process) == 0 ? 0 : errno;
 }
 int32_t isolated_probe_windows(const char *name) { return -1; }
+
+int32_t isolated_probe_end_helper(const char *program) {
+    int32_t ended = 0;
+    DIR *processes = opendir("/proc");
+    for (struct dirent *entry = processes ? readdir(processes) : NULL; entry; entry = readdir(processes)) {
+        char path[64], name[32] = "";
+        int helper = atoi(entry->d_name), parent = 0;
+        snprintf(path, sizeof(path), "/proc/%d/stat", helper);
+        FILE *status = helper > 0 ? fopen(path, "r") : NULL;
+        if (!status) continue;
+        if (fscanf(status, "%*d (%31[^)]) %*c %d", name, &parent) == 2 && parent == getpid() && !strncmp(name, program, 15) && kill(helper, SIGKILL) == 0) ended++;
+        fclose(status);
+    }
+    if (processes) closedir(processes);
+    return ended;
+}
 
 #ifdef __linux__
 #include <linux/filter.h>

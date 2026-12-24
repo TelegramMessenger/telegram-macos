@@ -16,7 +16,6 @@ final class NewsReaderController {
     private static let bandMargin: CGFloat = 60
     private static let landingInset: CGFloat = 12
     private static let latestDuration: Double = 0.4
-    private static let presentationLead: Double = 0.5
     private static let shadowBudget: CFTimeInterval = 0.006
     private static let shadowPause: Double = 0.03
     private static let shadowBackoff: Double = 1
@@ -80,7 +79,7 @@ final class NewsReaderController {
     private let warm = Atomic<Warm?>(value: nil)
     private let pageAnchors = Atomic<[Int: String]>(value: [:])
     private let readingTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
-    private var visualSample: (offset: CGFloat, time: CFTimeInterval)?
+    private var lead = NewsReadingLead()
     private let preparers: [NewsReaderPreparer]
     private var jumpUntil: CFTimeInterval = 0
     private var pendingJump: String?
@@ -89,8 +88,8 @@ final class NewsReaderController {
     private var jumpMotion: JumpMotion?
     private var jumpGestureBegan = false
     private let jumpTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
-    private var pageHolds: [Int: (anchor: CGFloat, shift: CGFloat)] = [:]
-    private var readingHold: (anchor: CGFloat, shift: CGFloat)? {
+    private var pageHolds: [Int: NewsReadingHold] = [:]
+    private var readingHold: NewsReadingHold? {
         get { pageHolds[front.page] }
         set { pageHolds[front.page] = newValue }
     }
@@ -638,9 +637,9 @@ final class NewsReaderController {
             }
         } else {
             let shown = readingScrollOffset(feed, at: nil).offset
-            let shift = readingHoldShift(at: shown)
-            if model > 0.5, let row = readingPostRow(probe: shown + readingLine(at: shown) + shift),
-               let found = feed.modeAnchor(stableId: row.stableId, line: feed.contentInsets.top + readingLine(at: shown) + shift, shown: shown - model, keepsTop: true), let top = found.screenTop {
+            let shift = readingHold?.shift(at: shown) ?? 0
+            if model > 0.5, let row = readingPostRow(probe: shown + readingLine.line(at: shown) + shift),
+               let found = feed.modeAnchor(stableId: row.stableId, line: feed.contentInsets.top + readingLine.line(at: shown) + shift, shown: shown - model, keepsTop: true), let top = found.screenTop {
                 anchor = NewsFeedModeAnchor(stableId: found.stableId, screenTop: max(top, feed.contentInsets.top), line: found.line, fraction: found.fraction)
             }
         }
@@ -650,7 +649,7 @@ final class NewsReaderController {
         let back = anchor.map { NewsFeedModeAnchor(stableId: $0.stableId, screenTop: returnTop ?? $0.screenTop, line: $0.line, fraction: $0.fraction) }
         switchReturn = SwitchReturn(page: front.page, mode: mode.other, anchor: back, top: anchor.flatMap { feed.screenTop(stableId: $0.stableId) }, jump: jumpSerial)
         if let anchor, let row = feed.item(stableId: anchor.stableId) {
-            holdReading(on: feed.rectOf(item: row), at: Self.scrollOffset(of: feed))
+            readingHold = readingLine.hold(on: feed.rectOf(item: row), at: Self.scrollOffset(of: feed))
         } else {
             readingHold = nil
         }
@@ -735,9 +734,9 @@ final class NewsReaderController {
         guard shownFeed != 2, !isSliding else { return nil }
         let feed = frontPage.feed
         let offset = Self.scrollOffset(of: feed)
-        let shift = readingHoldShift(at: offset)
-        let anchor = readingPostRow(probe: offset + readingLine(at: offset) + shift).flatMap { row in
-            feed.modeAnchor(stableId: row.stableId, line: feed.contentInsets.top + readingLine(at: offset) + shift, keepsTop: readingHold != nil)
+        let shift = readingHold?.shift(at: offset) ?? 0
+        let anchor = readingPostRow(probe: offset + readingLine.line(at: offset) + shift).flatMap { row in
+            feed.modeAnchor(stableId: row.stableId, line: feed.contentInsets.top + readingLine.line(at: offset) + shift, keepsTop: readingHold != nil)
         }
         let snapshots = pages.map { $0.feed.takeSnapshot(headers: false) }
         let kept = Set(snapshots.compactMap { $0 }.flatMap { $0.retained.values.map(\.stableId) })
@@ -812,47 +811,23 @@ final class NewsReaderController {
         let model = Self.scrollOffset(of: feed)
         guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
               content.animationKeys()?.isEmpty == false, let presented = content.presentation() else {
-            visualSample = (model, ProcessInfo.processInfo.systemUptime)
+            lead.rest(at: model, now: ProcessInfo.processInfo.systemUptime)
             return (model, false)
         }
         let visual = model + (-presented.position.y - scroll.scrollOffset.y)
         guard let target else { return (visual, true) }
-        let now = ProcessInfo.processInfo.systemUptime
-        var offset = visual
-        if target > now, let last = visualSample, now - last.time > 0.002, now - last.time < 0.05 {
-            let velocity = (visual - last.offset) / CGFloat(now - last.time)
-            offset = visual + velocity * CGFloat((target - now) * Self.presentationLead)
-            if (model - visual) * (model - offset) < 0 { offset = model }
-        }
-        visualSample = (visual, now)
-        return (offset, true)
+        return (lead.offset(shown: visual, model: model, now: ProcessInfo.processInfo.systemUptime, target: target), true)
     }
 
     private func readingProbe(scrollOffset: CGFloat? = nil) -> CGFloat {
         let offset = scrollOffset ?? Self.scrollOffset(of: frontPage.feed)
-        return offset + readingLine(at: offset) + readingHoldShift(at: offset)
+        return readingLine.probe(at: offset, hold: readingHold)
     }
 
-    private func readingLine(at offset: CGFloat) -> CGFloat {
-        let feed = frontPage.feed
-        return min(max(0, feed.frame.height - feed.contentInsets.top) / 3, max(0, offset))
-    }
-
-    private func holdReading(on rect: NSRect, at offset: CGFloat) {
-        let natural = offset + readingLine(at: offset)
-        readingHold = rect.height > 0 && (natural < rect.minY || natural >= rect.maxY) ? (offset, rect.minY + 1 - natural) : nil
-    }
-
-    private func readingHoldShift(at offset: CGFloat) -> CGFloat {
-        guard let hold = readingHold else { return 0 }
-        let span = abs(hold.shift)
-        let travelled = abs(offset - hold.anchor)
-        return span > 0 && travelled < span ? hold.shift * (1 - travelled / span) : 0
-    }
+    private var readingLine: NewsReadingLine { NewsReadingLine(height: frontPage.feed.frame.height, topInset: frontPage.feed.contentInsets.top) }
 
     private func releaseReadingHoldIfPassed() {
-        guard let hold = readingHold, abs(Self.scrollOffset(of: frontPage.feed) - hold.anchor) >= abs(hold.shift) else { return }
-        readingHold = nil
+        if readingHold?.isPassed(at: Self.scrollOffset(of: frontPage.feed)) == true { readingHold = nil }
     }
 
     private func readingIndex(probe: CGFloat? = nil) -> Int? {
@@ -943,8 +918,7 @@ final class NewsReaderController {
         let feed = frontPage.feed
         let probe = readingProbe(scrollOffset: scrollOffset)
         guard let row = readingPostRow(probe: probe), let post = row.feedPost else { return .null }
-        let rect = feed.rectOf(item: row)
-        let fraction = rect.height > 0 ? Double(min(1, max(0, (probe - rect.minY) / rect.height))) : 0
+        let fraction = NewsReadingLine.fraction(of: probe, in: feed.rectOf(item: row))
         return .record(["identity": .string(post.identity), "avatar": .string(LoomPeerAvatars.name(post.peer.id)), "fraction": .double(fraction), "jump": .bool(jump), "page": .int(front.page)])
     }
 
@@ -1102,7 +1076,7 @@ final class NewsReaderController {
         }
         landing = Landing(target: target, top: targetTop - finalScroll)
         readingTicker.stop()
-        holdReading(on: feed.rectOf(index: targetIndex), at: finalScroll)
+        readingHold = readingLine.hold(on: feed.rectOf(index: targetIndex), at: finalScroll)
         let landingReading = readingAt(scrollOffset: finalScroll, jump: true)
         NewsFeedTrace.log("jump reading \(landingReading) final \(finalScroll) model \(scroll.scrollOffset.y)")
         NewsFeedTrace.log("jump pass \(NewsFeedTrace.ms(from: started)) ms")

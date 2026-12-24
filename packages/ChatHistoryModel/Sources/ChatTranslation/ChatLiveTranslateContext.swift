@@ -111,8 +111,7 @@ private func chatTranslationNeedsTranslation(_ texts: [String], toLang: String) 
             while !remaining.isEmpty {
                 let sample = String(remaining.prefix(256))
                 remaining = remaining.dropFirst(sample.count)
-                let language = TextLanguageDetector.hypotheses(for: sample, maximum: 1).first
-                if let language, language.value >= 0.9, chatTranslationLanguageCode(language.key.rawValue) != target { return true }
+                if TextLanguageDetector.probabilityOfAnotherLanguage(in: sample, than: { chatTranslationLanguageCode($0.rawValue) == target }) >= 0.9 { return true }
             }
         }
     }

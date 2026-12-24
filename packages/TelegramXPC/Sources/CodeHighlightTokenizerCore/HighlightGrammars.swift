@@ -9,32 +9,34 @@ struct HighlightGrammars {
         let inside: Int?
     }
 
-    struct Token {
+    struct Rule {
         let name: Int
         let kind: UInt32
-        let patterns: [Int]
+        let number: Int
+        let pattern: Int
     }
 
     static let embedded = 0
     static let embeddedName = 1
 
     private(set) var patterns: [Pattern] = []
-    private(set) var grammars: [[Token]] = []
+    private(set) var grammars: [[Rule]] = []
     private(set) var languages: [String: Int] = [:]
 
     init(_ bytes: [UInt8], kind: (String) -> UInt32) throws {
-        var reader = Reader(bytes: bytes), names = ["embedded-language": Self.embedded, "embedded-language-name": Self.embeddedName]
+        var reader = Reader(bytes: bytes), names: [String: (name: Int, kind: UInt32)] = [:]
+        for (name, text) in ["embedded-language", "embedded-language-name"].enumerated() { names[text] = (name, kind(text)) }
         for _ in 0 ..< (try reader.word()) { patterns.append(try Self.pattern(try reader.text(), kind)) }
         for _ in 0 ..< (try reader.word()) {
-            var tokens: [Token] = []
+            var rules: [Rule] = []
             for _ in 0 ..< (try reader.byte()) {
-                let text = String(decoding: try reader.text(), as: UTF8.self), name = names[text] ?? names.count
-                names[text] = name
+                let text = String(decoding: try reader.text(), as: UTF8.self), known = names[text] ?? (names.count, kind(text))
+                if known.name == names.count { names[text] = known }
                 let indices = try (0 ..< (try reader.byte())).map { _ in try reader.word() }
                 guard indices.allSatisfy(patterns.indices.contains) else { throw HighlightError.pattern }
-                tokens.append(Token(name: name, kind: kind(text), patterns: indices))
+                for (number, pattern) in indices.enumerated() { rules.append(Rule(name: known.name, kind: known.kind, number: number, pattern: pattern)) }
             }
-            grammars.append(tokens)
+            grammars.append(rules)
         }
         for _ in 0 ..< (try reader.word()) {
             let name = String(decoding: try reader.text(), as: UTF8.self)
@@ -47,12 +49,14 @@ struct HighlightGrammars {
 
     private static func pattern(_ item: [UInt8], _ kind: (String) -> UInt32) throws -> Pattern {
         guard let start = item.firstIndex(of: UInt8(ascii: "/")), let end = item.lastIndex(of: UInt8(ascii: "/")), start < end else { throw HighlightError.pattern }
-        let options = item[(end + 1)...].split(separator: UInt8(ascii: ","), omittingEmptySubsequences: false)
-        guard options.count == 3 else { throw HighlightError.pattern }
-        let flags = options[0], inside = String(decoding: options[2], as: UTF8.self)
+        let options = item[(end + 1)...]
+        guard let first = options.firstIndex(of: UInt8(ascii: ",")), let last = options.lastIndex(of: UInt8(ascii: ",")), first < last, !options[(first + 1) ..< last].contains(UInt8(ascii: ",")) else {
+            throw HighlightError.pattern
+        }
+        let flags = options[..<first], name = options[(first + 1) ..< last], inside = last + 1 < item.count ? String(decoding: options[(last + 1)...], as: UTF8.self) : ""
         guard inside.isEmpty || Int(inside) != nil else { throw HighlightError.pattern }
         return Pattern(source: Array(item[(start + 1) ..< end]), ignoresCase: flags.contains(UInt8(ascii: "i")), isMultiline: flags.contains(UInt8(ascii: "m")), keepsLead: flags.contains(UInt8(ascii: "l")),
-                       isGreedy: flags.contains(UInt8(ascii: "y")), kind: kind(String(decoding: options[1], as: UTF8.self)), inside: Int(inside))
+                       isGreedy: flags.contains(UInt8(ascii: "y")), kind: name.isEmpty ? 0 : kind(String(decoding: name, as: UTF8.self)), inside: inside.isEmpty ? nil : Int(inside))
     }
 
     private struct Reader {

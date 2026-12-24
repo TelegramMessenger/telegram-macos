@@ -110,6 +110,51 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertEqual(quotedContact.organizationName, "Кафе Ёлка")
     }
 
+    private func cardFields(_ version: String, _ lines: String...) throws -> [String] {
+        let text = (["BEGIN:VCARD", "VERSION:\(version)"] + lines + ["TEL:1", "END:VCARD", ""]).joined(separator: "\r\n")
+        let contact = try XCTUnwrap(DocumentVCardParser.contact(Data(text.utf8)) { $0 }, text)
+        return [contact.familyName, contact.givenName, contact.jobTitle]
+    }
+
+    func testReadableTextIsNotDecodedAgain() throws {
+        for version in ["2.1", "3.0", "4.0"] {
+            for charset in ["", ";CHARSET=UTF-8", ";CHARSET=windows-1251", ";CHARSET=ISO-8859-1", ";CHARSET=macintosh"] {
+                XCTAssertEqual(try cardFields(version, "N\(charset):Иванов;Jörg;;;", "TITLE\(charset):山田 🚀"), ["Иванов", "Jörg", "山田 🚀"], version + charset)
+            }
+        }
+    }
+
+    func testQuotedPrintableUsesTheNamedCharset() throws {
+        let names = [
+            ("KOI8-R", "=E9=D7=C1=CE", "Иван"), ("koi8-u", "=E9=D7=C1=CE", "Иван"), ("ISO-8859-5", "=B8=D2=D0=DD", "Иван"),
+            ("windows-1251", "=C8=E2=E0=ED", "Иван"), ("windows-1252", "O=92Brien", "O’Brien"), ("windows-1250", "Wa=B3=EAsa", "Wałęsa"),
+            ("ISO-8859-2", "Wa=B3=EAsa", "Wałęsa"), ("ISO-8859-1", "M=FCller", "Müller"), ("ISO-8859-15", "=A4", "€"),
+            ("ISO-8859-7", "=C1=E8", "Αθ"), ("windows-1253", "=C1=E8", "Αθ"), ("ISO-8859-9", "=DDz", "İz"), ("windows-1254", "=DDz", "İz"),
+            ("SHIFT_JIS", "=8ER=93c", "山田"), ("EUC-JP", "=BB=B3=C5=C4", "山田"), ("EUC-JP", "A=A4=A2=A5=A2=BB=FE=F4=A4=8E=B1", "Aあア時瑤ｱ"), ("GB2312", "=CD=F5", "王"), ("GBK", "=CD=F5", "王"), ("GB18030", "=CD=F5", "王"),
+            ("BIG5", "=A4=FD", "王"), ("EUC-KR", "=B1=E8", "김"), ("macintosh", "M=9Fller", "Müller"), ("UTF-8", "=E7=8E=8B", "王")
+        ]
+        for (charset, source, name) in names {
+            XCTAssertEqual(try cardFields("2.1", "N;CHARSET=\(charset);ENCODING=QUOTED-PRINTABLE:\(source);\(source);;;"), [name, name, ""], charset)
+        }
+    }
+
+    func testQuotedPrintableWithoutACharsetPrefersUTF8() throws {
+        XCTAssertEqual(try cardFields("2.1", "N;ENCODING=QUOTED-PRINTABLE:=D0=98=D0=B2;M=C3=BCller;;;"), ["Ив", "Müller", ""])
+        XCTAssertEqual(try cardFields("2.1", "N;ENCODING=QUOTED-PRINTABLE:M=9Fller;J=9Arg;;;"), ["Müller", "Jörg", ""])
+    }
+
+    func testQuotedPrintableLineBreaksKeepSpacesAndSplitEscapes() throws {
+        let title = "TITLE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:"
+        for (source, expected) in [
+            ("Head of the=\r\n sales team", "Head of the sales team"), ("Head of the =\r\nsales team", "Head of the sales team"),
+            ("=D0=98=\r\n =D0=B2", "И в"), ("=D0=98\r\n =D0=B2", "Ив"), ("=D0=\r\n 98=D0=B2", "Ив")
+        ] {
+            XCTAssertEqual(try cardFields("2.1", title + source)[2], expected, source)
+        }
+        XCTAssertEqual(try cardFields("2.1", "TITLE;ENCODING=\r\n QUOTED-PRINTABLE:Head=\r\n of sales")[2], "Head of sales")
+        XCTAssertEqual(try cardFields("3.0", "TITLE:a=\r\n b")[2], "a=b")
+    }
+
     func testParameterDotKeepsThePropertyAndEmptyNameDoesNotEraseFormattedName() throws {
         let dotted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nX-SOCIALPROFILE;type=twitter;x-user=john.doe:https://example.org/john\r\nADR;TYPE=HOME;LABEL=\"1 Main St.\":;;1 Main St.;London;;SW1;UK\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
         let dottedContact = try XCTUnwrap(DocumentVCardParser.contact(dotted) { $0 })

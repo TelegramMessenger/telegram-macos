@@ -1,5 +1,8 @@
-import FoundationUtils
+@testable import FoundationUtils
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class DateAndMessageTests: XCTestCase {
     override func tearDown() {
@@ -27,6 +30,33 @@ final class DateAndMessageTests: XCTestCase {
         XCTAssertEqual(DateUtils.string(forLastSeen: old), DateUtils.string(forMessageListDate: old))
     }
 
+    #if os(Windows)
+    func testOldDatesFollowTheClockOfTheirYear() throws {
+        var zone = DYNAMIC_TIME_ZONE_INFORMATION(), index: DWORD = 0, calendar = Calendar(identifier: .gregorian)
+        func name() -> [UInt16] { Mirror(reflecting: zone.TimeZoneKeyName).children.compactMap { $0.value as? UInt16 } }
+        while !name().starts(with: Array("Russian Standard Time".utf16)) {
+            guard EnumDynamicTimeZoneInformation(index, &zone) == 0 else { throw XCTSkip("Windows has no Moscow time") }
+            index += 1
+        }
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Moscow"))
+        for timestamp in stride(from: time_t(1_375_315_200), to: 1_798_761_600, by: 100_801) {
+            let date = Date(timeIntervalSince1970: TimeInterval(timestamp)), local = DateUtils.local(timestamp, in: zone)
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: date)
+            let expected = [parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second, parts.weekday, calendar.ordinality(of: .day, in: .year, for: date)]
+            let fields = [local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec, local.tm_wday + 1, local.tm_yday + 1]
+            XCTAssertEqual(fields.map { Int($0) }, expected, "\(date)")
+        }
+        let flight = DateUtils.local(-275_227_200, in: zone)
+        XCTAssertEqual([flight.tm_year, flight.tm_mon, flight.tm_mday, flight.tm_wday, flight.tm_yday], [61, 3, 12, 3, 101])
+    }
+
+    func testAnUnknownZoneAndExtremeDatesFallBackToUTC() {
+        let utc = DateUtils.local(1_404_216_000, in: DYNAMIC_TIME_ZONE_INFORMATION())
+        XCTAssertEqual([utc.tm_year, utc.tm_mon, utc.tm_mday, utc.tm_hour, utc.tm_min], [114, 6, 1, 12, 0])
+        XCTAssertEqual([time_t.min, .max].map { DateUtils.local($0).tm_year + 1900 }, [1601, 30828])
+    }
+    #endif
+
     func testALongMessageBreaksAtTheBestPlaceAndLosesNothing() {
         XCTAssertEqual(cut_long_message("short", 10), ["short"])
         XCTAssertEqual(cut_long_message("", 10), [""])
@@ -38,14 +68,23 @@ final class DateAndMessageTests: XCTestCase {
         XCTAssertEqual(cut_long_message("👨‍👩‍👧👨‍👩‍👧", 10), ["👨‍👩‍👧", "👨‍👩‍👧"])
     }
 
-    private func formerParts(_ message: String, _ limit: Int) -> [String] {
+    func testKeepsTheLastPartWhenItFitsExactly() {
+        let limit = 4096
+        let text = String(repeating: "a", count: limit - 4) + " \u{1f600}b"
+        let first = String(repeating: "a", count: limit - 2) + "\n\n"
+        XCTAssertEqual(cut_long_message(text, limit), [text])
+        XCTAssertEqual(cut_long_message(first + text, limit), [first, text])
+        XCTAssertEqual(cut_long_message(text + "c", limit), [String(repeating: "a", count: limit - 4) + " ", "\u{1f600}bc"])
+    }
+
+    private func referenceParts(_ message: String, _ limit: Int) -> [String] {
         let text = NSString(string: message)
         if text.length < limit { return [message] }
         var parts: [String] = [], start = 0
         while start < text.length {
             let chunk = NSString(string: text.substring(with: NSRange(location: start, length: min(limit, text.length - start))))
             var index = chunk.length
-            if index >= limit {
+            if start + index < text.length {
                 func cut(_ matches: (Int) -> Bool) -> Int? { stride(from: chunk.length, to: 0, by: -1).first(where: matches) }
                 func isIn(_ set: CharacterSet) -> (Int) -> Bool { { chunk.substring(with: NSRange(location: $0 - 1, length: 1)).rangeOfCharacter(from: set) != nil } }
                 index = cut { chunk.substring(with: NSRange(location: max(0, $0 - 2), length: 2)) == "\n\n" } ?? cut(isIn(.newlines)) ?? cut(isIn(.whitespaces)) ?? index
@@ -56,12 +95,12 @@ final class DateAndMessageTests: XCTestCase {
         return parts
     }
 
-    func testPartsMatchTheFormerCode() {
+    func testPartsMatchTheReference() {
         let alphabet = ["a", "б", " ", "\n", "\n\n", "\t", "\u{2028}", "\u{a0}", "\r\n", "x", "y"]
         var random = SystemRandomNumberGenerator()
         for index in 0 ..< 4000 {
             let limit = [2, 3, 7, 16][index % 4], text = (0 ..< Int.random(in: 0 ... 60, using: &random)).map { _ in alphabet.randomElement(using: &random)! }.joined()
-            XCTAssertEqual(cut_long_message(text, limit), formerParts(text, limit), text.debugDescription)
+            XCTAssertEqual(cut_long_message(text, limit), referenceParts(text, limit), text.debugDescription)
         }
         let emoji = String(repeating: "👩\u{200d}🚀🇳🇴ab", count: 900), parts = cut_long_message(emoji, 4096)
         XCTAssertEqual(parts.joined(), emoji)

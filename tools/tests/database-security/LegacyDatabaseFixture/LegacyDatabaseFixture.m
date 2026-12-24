@@ -1,16 +1,30 @@
 #import "LegacyDatabaseFixture.h"
-#import <BuildConfig/BuildConfig.h>
 #import <CryptoUtils/Crypto.h>
 #import <MurMurHash32/MurMurHash32.h>
 
-@interface DeviceSpecificEncryptionParameters (LegacyFixture)
+@interface LegacyEncryptionParameters: NSObject
+@property (nonatomic, strong, readonly) NSData *key;
+@property (nonatomic, strong, readonly) NSData *salt;
 - (instancetype)initWithKey:(NSData *)key salt:(NSData *)salt;
+@end
+
+@implementation LegacyEncryptionParameters
+
+- (instancetype)initWithKey:(NSData *)key salt:(NSData *)salt {
+    self = [super init];
+    if (self != nil) {
+        _key = key;
+        _salt = salt;
+    }
+    return self;
+}
+
 @end
 
 @interface LegacyAppEncryptionParameters: NSObject
 -(id)initWithPath:(NSString *)path;
 -(void)applyPasscode:(NSString *)passcode;
--(DeviceSpecificEncryptionParameters *)decrypt;
+-(LegacyEncryptionParameters *)decrypt;
 +(NSString *)defaultKey;
 @end
 
@@ -84,13 +98,13 @@
 }
 
 -(void)change:(NSString * _Nonnull)passcode {
-    DeviceSpecificEncryptionParameters *parameters = [self decrypt];
+    LegacyEncryptionParameters *parameters = [self decrypt];
     [self applyPasscode:passcode];
     [self reencrypt: parameters];
 
 }
 -(void)remove {
-    DeviceSpecificEncryptionParameters *parameters = [self decrypt];
+    LegacyEncryptionParameters *parameters = [self decrypt];
     [self applyPasscode:[LegacyAppEncryptionParameters defaultKey]];
     [self reencrypt: parameters];
 }
@@ -135,7 +149,7 @@
     }
 }
 
--(void)reencrypt:(DeviceSpecificEncryptionParameters * _Nullable)parameters {
+-(void)reencrypt:(LegacyEncryptionParameters * _Nullable)parameters {
 
     if (parameters == nil) {
         [[NSFileManager defaultManager] removeItemAtPath:self.path error:nil];
@@ -175,7 +189,7 @@
     return [params decrypt] == nil;
 }
 
--(DeviceSpecificEncryptionParameters * _Nullable)decrypt {
+-(LegacyEncryptionParameters * _Nullable)decrypt {
     NSData *currentData = [NSData dataWithContentsOfFile:self.path];
     NSData *decrypted = CryptoAES(NO, self->key, self->iv, currentData);
     if (decrypted == nil || decrypted.length < 32 + 16 + 4) {
@@ -191,7 +205,7 @@
     int hash = murMurHash32Data([decrypted subdataWithRange:NSMakeRange(0, 32 + 16)]);
 
     if (innerHash == hash) {
-        return [[DeviceSpecificEncryptionParameters alloc] initWithKey:key salt:salt];
+        return [[LegacyEncryptionParameters alloc] initWithKey:key salt:salt];
     }
 
     return nil;
@@ -205,7 +219,7 @@
 NSData *LegacyDatabaseOpen(NSString *root, NSString *passcode) {
     LegacyAppEncryptionParameters *parameters = [[LegacyAppEncryptionParameters alloc] initWithPath:root];
     if (passcode != nil) { [parameters applyPasscode:passcode]; }
-    DeviceSpecificEncryptionParameters *result = [parameters decrypt];
+    LegacyEncryptionParameters *result = [parameters decrypt];
     if (result == nil) { return nil; }
     NSMutableData *data = [result.key mutableCopy];
     [data appendData:result.salt];

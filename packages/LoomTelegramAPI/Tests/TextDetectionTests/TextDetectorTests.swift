@@ -66,7 +66,7 @@ final class TextDetectorTests: XCTestCase {
     }
 
     func testScannerAgreesWithTheSystemDetectorOnRealNumbers() {
-        for number in ["+1 415 555 2671", "+998901234567", "+7 (916) 123-45-67", "+44 20 7946 0958", "(415) 555-2671", "8 916 123 45 67", "89161234567", "020 7946 0958", "01.23.45.67.89"] {
+        for number in ["+1 415 555 2671", "+998901234567", "+7 (916) 123-45-67", "+44 20 7946 0958", "(415) 555-2671", "8 916 123 45 67", "89161234567", "020 7946 0958", "01.23.45.67.89", "+86 10 6552 9988", "+86 755 8888 8888", "+33 (0)1 23 45 67 89", "+91 (0)22 2778 2183"] {
             for text in [number, "Call \(number) today", "(\(number)), ok"] {
                 XCTAssertEqual(PhoneNumberScanner.ranges(in: text), TextDetector.matches(in: text, links: false, phoneNumbers: true).map(\.range), text)
             }

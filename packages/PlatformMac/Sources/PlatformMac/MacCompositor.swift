@@ -90,8 +90,8 @@ public final class MacHostedLayers {
 
     public init() {}
 
-    public func attach(_ token: String, to parent: CALayer) -> PlatformSurface? {
-        guard let layer = make?(token) else { return nil }
+    public func attach(_ token: String, to parent: PlatformSurface) -> PlatformSurface? {
+        guard let parent = parent.nativeLayer, let layer = make?(token) else { return nil }
         layer.zPosition = 0
         parent.addSublayer(layer)
         return layer

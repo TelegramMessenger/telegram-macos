@@ -2,6 +2,7 @@ import Colors; import Foundation; import LoomUI
 import InputTextView
 import ChatInputText
 import InstantPageRendering
+import LinkPreviewLayout
 import LoomCore
 import LoomUI
 import Postbox
@@ -81,16 +82,10 @@ struct ArticleMedia {
 
 extension InstantPageTextLine {
     func pointerSpan(_ link: NSRange, in string: InstantPageText) -> (x: CGFloat, width: CGFloat) {
-        let text = string.string as NSString, end = NSMaxRange(range)
+        let end = NSMaxRange(range)
         let continues = NSMaxRange(link) == end && end < string.length && string.span(at: end)?.url != nil
-        func edge(_ index: Int) -> CGFloat {
-            let offset = line.offset(at: index)
-            guard index > range.location else { return offset }
-            let previous = text.rangeOfComposedCharacterSequence(at: index - 1).location
-            return (offset + line.offset(at: previous)) / 2
-        }
-        let a = edge(link.location), b = continues && !isRTL ? frame.width : edge(NSMaxRange(link))
-        return (min(a, b), abs(b - a))
+        return ArticleTextGeometry.linkSpan(link, in: line, start: range.location, width: frame.width, text: string.string as NSString,
+                                            continues: continues, isRightToLeft: isRTL)
     }
 
     func links(in text: InstantPageText) -> [(range: NSRange, item: InstantPageUrlItem)] {
@@ -103,31 +98,12 @@ extension InstantPageTextLine {
 extension InstantPageTextItem {
     func selectionRange(line: InstantPageTextLine, x: CGFloat, byWord: Bool) -> NSRange? {
         guard byWord else { return text.length > 0 ? NSRange(location: 0, length: text.length) : nil }
-        let text = self.text.string as NSString
-        let index = line.line.index(at: CGPoint(x: x, y: 0))
-        func isWord(_ i: Int) -> Bool {
-            guard i >= 0, i < text.length else { return false }
-            let tidy = text.substring(with: NSRange(location: i, length: 1)).trimmingCharacters(in: .alphanumerics)
-            return tidy.isEmpty || tidy == "_" || tidy == "\u{FFFD}"
-        }
-        guard isWord(index) else { return nil }
-        var lower = index, upper = index
-        while isWord(lower - 1) { lower -= 1 }
-        while isWord(upper + 1) { upper += 1 }
-        return NSRange(location: lower, length: upper - lower + 1)
+        return ArticleTextGeometry.word(at: line.line.index(at: CGPoint(x: x, y: 0)), in: text.string as NSString)
     }
 
     func select(_ range: NSRange) {
         for line in lines {
-            let part = NSIntersectionRange(line.range, range)
-            guard part.length > 0 else {
-                line.selectRect = .zero
-                continue
-            }
-            let start = line.line.offset(at: part.location)
-            let end = line.line.offset(at: NSMaxRange(part))
-            let frame = alignedLineFrame(line)
-            line.selectRect = CGRect(x: frame.minX + start, y: frame.minY - 2, width: end - start, height: frame.height + 6)
+            line.selectRect = ArticleTextGeometry.selection(range, in: line.line, lineRange: line.range, frame: alignedLineFrame(line))
         }
     }
 }

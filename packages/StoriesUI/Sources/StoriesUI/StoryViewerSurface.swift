@@ -46,6 +46,14 @@ func storiesBundleStickerFile(_ name: String) -> TelegramMediaFile {
 struct StoryReactionAction {
     let item: UpdateMessageReaction
     let fromRect: CGRect?
+
+    var pick: StoryReactionPick<TelegramMediaFile> {
+        switch item {
+        case let .builtin(text): return .builtin(text)
+        case let .custom(id, file): return .custom(id, file)
+        case .stars: return .stars
+        }
+    }
 }
 
 private let storedTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
@@ -1694,19 +1702,13 @@ enum StoryViewerLoomLibrary {
 
         func makeLikeAction() -> (StoryReactionAction) -> Void {
             return { [weak self, context] reaction in
-                switch reaction.item {
-                case .builtin:
-                    self?.current?.inputView?.like(reaction, resetIfNeeded: false)
-                case let .custom(_, file):
-                    if let file, file.isPremiumEmoji, !context.isPremium {
-                        LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
-                            AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, .premiumStickers, false, darkAppearance, nil))
-                        })
-                    } else {
-                        self?.current?.inputView?.like(reaction, resetIfNeeded: false)
-                    }
-                case .stars:
-                    break
+                switch reaction.pick.like(subscribed: context.isPremium, premiumEmoji: \.isPremiumEmoji) {
+                case .apply: self?.current?.inputView?.like(reaction, resetIfNeeded: false)
+                case .offerPremium:
+                    LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
+                        AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, .premiumStickers, false, darkAppearance, nil))
+                    })
+                case .ignore: break
                 }
             }
         }
@@ -1717,27 +1719,21 @@ enum StoryViewerLoomLibrary {
                 let analyticsContext = self?.captureStoryReplyContext(entryId) ?? Analytics.shared.unresolvedContext()
                 let presentation = analyticsContext.beginPresentation()
                 defer { presentation.end() }
-                switch reaction.item {
-                case let .builtin(value):
-                    self?.handleSendText(input: .init(inputText: value.normalizedEmoji), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
+                switch reaction.pick.reply(subscribed: context.isPremium, premiumEmoji: \.isPremiumEmoji, text: \.customEmojiText) {
+                case let .apply((text, custom)):
+                    let input = custom.map { ChatTextInputState(inputText: text, selectionRange: 0..<0, attributes: [.animated(0..<text.length, text, $0.id, $0.file, nil)]) }
+                    self?.handleSendText(input: input ?? .init(inputText: text.normalizedEmoji), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
                     self?.playReaction(reaction)
-                case let .custom(fileId, file):
-                    guard let file, let text = file.customEmojiText else { return }
-                    if file.isPremiumEmoji, !context.isPremium {
-                        let premiumAction = interactions?.captureReplyAction()
-                        let premiumPresentation = analyticsContext.beginPresentation()
-                        LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
-                            withExtendedLifetime(premiumPresentation) {
-                                guard premiumAction?() == true else { return }
-                                FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.hostWindow, .premiumStickers, false, darkAppearance, analyticsContext: analyticsContext)
-                            }
-                        })
-                    } else {
-                        self?.handleSendText(input: .init(inputText: text, selectionRange: 0..<0, attributes: [.animated(0..<text.length, text, fileId, file, nil)]), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
-                        self?.playReaction(reaction)
-                    }
-                case .stars:
-                    break
+                case .offerPremium:
+                    let premiumAction = interactions?.captureReplyAction()
+                    let premiumPresentation = analyticsContext.beginPresentation()
+                    LoomAppUI.toast(L.emojiPack.premiumAlert, for: context.hostWindow, callback: { _ in
+                        withExtendedLifetime(premiumPresentation) {
+                            guard premiumAction?() == true else { return }
+                            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.hostWindow, .premiumStickers, false, darkAppearance, analyticsContext: analyticsContext)
+                        }
+                    })
+                case .ignore: break
                 }
             }
         }

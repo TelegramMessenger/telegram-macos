@@ -52,7 +52,7 @@ func audioReply(_ records: [MediaDecodeAudioRecord], ended: Bool = false, need: 
 }
 
 func packet(_ byte: UInt8 = 1, samples: Int = 441, pts: Int64 = 0) -> MediaDecodeAudioRecord {
-    MediaDecodeAudioRecord(data: Data(repeating: byte, count: samples * 4), pts: CMTime(value: pts, timescale: 48000), sampleCount: samples)
+    MediaDecodeAudioRecord(data: Data(repeating: byte, count: samples * 4), pts: MediaTime(value: pts, timescale: 48000), sampleCount: samples)
 }
 
 final class Locked<Value> {
@@ -118,7 +118,7 @@ final class FakeMediaHelper {
     var closed: [Int64] { commands.compactMap { if case let .close(id) = $0 { return id } else { return nil } } }
     var opened: [Int64] { commands.compactMap { if case let .open(id, _, _, _, _) = $0 { return id } else { return nil } } }
     var released: [Int64] { commands.flatMap { command -> [Int64] in if case let .release(_, frames) = command { return frames } else { return [] } } }
-    var sought: [CMTime] { commands.compactMap { if case let .seek(_, value, timescale, _) = $0 { return CMTime(value: value, timescale: timescale) } else { return nil } } }
+    var sought: [MediaTime] { commands.compactMap { if case let .seek(_, value, timescale, _) = $0 { return MediaTime(value: value, timescale: timescale) } else { return nil } } }
     func count(_ kind: MediaDecodeCommand.Kind) -> Int { commands.filter { $0.kind == kind }.count }
     func answer(_ script: Script?) { state.withLock { $0.script = script } }
     func crash() { state.current.last?(.crash) }
@@ -184,7 +184,7 @@ extension XCTestCase {
     func readStream(_ stream: MediaDecodeStream) throws -> Result<MediaDecodeOutput?, MediaDecodeError> { try awaitValue { stream.read(completion: $0) } }
     func readVideo(_ stream: MediaDecodeStream) throws -> MediaDecodeVideoFrame? { if case let .video(frame)? = try readStream(stream).get() { return frame } else { return nil } }
     func readAudio(_ stream: MediaDecodeStream) throws -> MediaDecodeAudioFrame? { if case let .audio(frame)? = try readStream(stream).get() { return frame } else { return nil } }
-    func seekStream(_ stream: MediaDecodeStream, to time: CMTime) throws -> Bool { try awaitValue { stream.seek(to: time, completion: $0) } }
+    func seekStream(_ stream: MediaDecodeStream, to time: MediaTime) throws -> Bool { try awaitValue { stream.seek(to: time, completion: $0) } }
 
     func expectReadFailure(_ stream: MediaDecodeStream, _ expected: MediaDecodeError, file: StaticString = #filePath, line: UInt = #line) throws {
         guard case let .failure(error) = try readStream(stream) else { return XCTFail("read succeeded", file: file, line: line) }

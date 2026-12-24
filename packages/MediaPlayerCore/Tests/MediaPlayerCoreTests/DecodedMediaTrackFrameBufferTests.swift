@@ -4,8 +4,8 @@ import SwiftSignalKit
 import XCTest
 
 private extension MediaTrackFrame {
-    var position: CMTime { CMSampleBufferGetPresentationTimeStamp(sampleBuffer) }
-    var duration: CMTime { CMSampleBufferGetDuration(sampleBuffer) }
+    var position: CMTime { CMSampleBufferGetPresentationTimeStamp(sampleBuffer as! CMSampleBuffer) }
+    var duration: CMTime { CMSampleBufferGetDuration(sampleBuffer as! CMSampleBuffer) }
 }
 @testable import MediaPlayerCore
 
@@ -72,27 +72,27 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
 
     func testDecodedAudioSharesOnlyTheFormatAcrossPackets() throws {
         func packet(_ count: Int, start: Int64, rate: Int = 44100, channels: Int = 2) -> MediaTrackFrame? {
-            let time = CMTime(value: start, timescale: Int32(rate))
-            let duration = CMTime(value: Int64(count), timescale: Int32(rate))
             let data = Data(repeating: start == 0 ? 0 : 1, count: count * channels * 2)
-            return isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: count, sampleRate: rate, channels: channels, pts: time, duration: duration), reset: start == 0)
+            return isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: count, sampleRate: rate, channels: channels, pts: .init(value: start, timescale: Int32(rate)), duration: .init(value: Int64(count), timescale: Int32(rate))), reset: start == 0)
         }
 
         let first = try XCTUnwrap(packet(441, start: 0))
         let second = try XCTUnwrap(packet(1024, start: 441))
+        let firstSample = first.sampleBuffer as! CMSampleBuffer
+        let secondSample = second.sampleBuffer as! CMSampleBuffer
         XCTAssertTrue(first.resetDecoder)
         XCTAssertFalse(second.resetDecoder)
         XCTAssertEqual(first.duration, second.position)
         XCTAssertEqual(second.duration, CMTime(value: 1024, timescale: 44100))
-        XCTAssertEqual(CMSampleBufferGetNumSamples(first.sampleBuffer), 441)
-        XCTAssertEqual(CMSampleBufferGetNumSamples(second.sampleBuffer), 1024)
-        let firstData = try XCTUnwrap(CMSampleBufferGetDataBuffer(first.sampleBuffer))
-        let secondData = try XCTUnwrap(CMSampleBufferGetDataBuffer(second.sampleBuffer))
+        XCTAssertEqual(CMSampleBufferGetNumSamples(firstSample), 441)
+        XCTAssertEqual(CMSampleBufferGetNumSamples(secondSample), 1024)
+        let firstData = try XCTUnwrap(CMSampleBufferGetDataBuffer(firstSample))
+        let secondData = try XCTUnwrap(CMSampleBufferGetDataBuffer(secondSample))
         XCTAssertFalse(firstData === secondData)
         XCTAssertEqual(CMBlockBufferGetDataLength(firstData), 441 * 4)
         XCTAssertEqual(CMBlockBufferGetDataLength(secondData), 1024 * 4)
-        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(first.sampleBuffer))
-        XCTAssertTrue(format === CMSampleBufferGetFormatDescription(second.sampleBuffer))
+        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(firstSample))
+        XCTAssertTrue(format === CMSampleBufferGetFormatDescription(secondSample))
         XCTAssertNil(packet(441, start: 0, rate: 48000))
         XCTAssertNil(packet(441, start: 0, channels: 1))
     }

@@ -5,7 +5,7 @@ import SwiftSignalKit
 import LottiePlayer
 import TelegramMedia
 import Postbox
-import TelegramMediaPlayer
+import MediaDecodeXPC
 
 public struct EditImageCanvasStickerAnimation: Equatable, Codable {
     public enum Kind: String, Codable {
@@ -116,69 +116,64 @@ final class EditImageCanvasStickerFrameSource {
 }
 
 private final class EditImageCanvasWebmReader {
-    private let path: String
-    private var source: SoftwareVideoSource
-    private var position: Int = -1
+    private let source: IsolatedVideoSource
+    private let available = DispatchSemaphore(value: 0)
+    private let fps: Double
+    private var position = -1
     private var reachedEnd = false
     private var current: LoomPixelImage?
-    private let fps: Double
     let frameCount: Int
 
     init?(path: String) {
-        self.path = path
-        let counter = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: false)
-        var count = 0
-        var lastPosition: Double = 0
-        while count < 1800 {
-            let (frame, _, _, loop) = counter.readFrame(maxPts: nil)
-            guard let frame = frame else {
-                break
-            }
+        guard let source = IsolatedVideoSource.openAndWait(path: path) else { return nil }
+        self.source = source
+        source.setOnAvailable { [available] in _ = available.signal() }
+        var count = 0, lastPosition = 0.0
+        while count < 1800, let frame = Self.next(source, available) {
             count += 1
-            let time = frame.position
-            let position = time.timescale > 0 ? Double(time.value) / Double(time.timescale) : .nan
-            if position.isFinite {
-                lastPosition = max(lastPosition, position)
-            }
-            if loop {
-                break
-            }
+            lastPosition = max(lastPosition, frame.presentationTimestamp?.seconds ?? 0)
         }
-        guard count > 0 else {
-            return nil
-        }
-        let reportedFps = Double(counter.getFramerate())
-        let fps: Double
-        if reportedFps > 0 {
-            fps = reportedFps
+        guard count > 0 else { return nil }
+        if source.framerate > 0 {
+            fps = Double(source.framerate)
         } else if count > 1, lastPosition > 0 {
             fps = Double(count - 1) / lastPosition
         } else {
             fps = Double(editImageCanvasAnimationFps)
         }
-        self.fps = fps
-        self.source = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: false)
-        self.frameCount = max(1, Int((Double(count) / fps * Double(editImageCanvasAnimationFps)).rounded()))
+        frameCount = max(1, Int((Double(count) / fps * Double(editImageCanvasAnimationFps)).rounded()))
+        source.seek(toTimestamp: .zero)
+    }
+
+    private static func next(_ source: IsolatedVideoSource, _ available: DispatchSemaphore) -> MediaDecodeVideoFrame? {
+        let deadline = DispatchTime.now() + 10
+        while true {
+            switch source.takeFrame(loop: false) {
+            case let .value(frame): return frame
+            case .waiting: guard available.wait(timeout: deadline) == .success else { return nil }
+            case .end, .failed: return nil
+            }
+        }
     }
 
     func image(at index: Int) -> LoomPixelImage? {
         let target = Int(Double(index) * fps / Double(editImageCanvasAnimationFps))
         if target < position {
-            source = SoftwareVideoSource(path: path, hintVP9: true, unpremultiplyAlpha: false)
+            source.seek(toTimestamp: .zero)
             position = -1
             reachedEnd = false
         }
+        var latest: MediaDecodeVideoFrame?
         while position < target, !reachedEnd {
-            let (frame, _, _, loop) = source.readFrame(maxPts: nil)
-            guard let frame = frame else {
+            guard let frame = Self.next(source, available) else {
                 reachedEnd = true
                 break
             }
             position += 1
-            reachedEnd = loop
-            if position == target || loop {
-                current = Platform.current.videoMedia?.image(fromSampleBuffer: frame.sampleBuffer).flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
-            }
+            latest = frame
+        }
+        if let latest {
+            current = isolatedMediaImage(latest, info: source.info, maximumSize: CGSize(width: source.info.width, height: source.info.height))
         }
         return current
     }

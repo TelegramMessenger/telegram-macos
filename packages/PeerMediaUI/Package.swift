@@ -43,10 +43,12 @@ package = Package(
     targets: [
         .target(name: "PeerMediaPaging", dependencies: pagingModules),
         .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + pagingModules),
+        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
         .target(
             name: "PeerMediaUI",
             dependencies: [
-                "PeerMediaPaging",
+                "PeerMediaPaging", "SharedMediaRows",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -70,17 +72,19 @@ package = Package(
 } else {
     let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
     if engine.isEmpty {
-        FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+        FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
         exit(1)
     }
     let engineModules = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { Target.Dependency.product(name: $0, package: "TelegramEngine") }
     package = Package(
         name: "PeerMediaUI",
         products: [.library(name: "PeerMediaPaging", targets: ["PeerMediaPaging"])],
-        dependencies: [.package(name: "TelegramEngine", path: engine)],
+        dependencies: [.package(path: "../Loom"), .package(name: "TelegramEngine", path: engine)],
         targets: [
             .target(name: "PeerMediaPaging", dependencies: engineModules),
             .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + engineModules),
+            .target(name: "SharedMediaRows", dependencies: engineModules + [.product(name: "LoomCore", package: "Loom")]),
+            .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows"] + engineModules + [.product(name: "LoomCore", package: "Loom")]),
         ]
     )
 }

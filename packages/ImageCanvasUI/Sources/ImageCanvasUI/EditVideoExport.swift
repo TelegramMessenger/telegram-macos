@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import PlatformServices
+import LoomCore; import LoomGeometry; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -167,8 +167,8 @@ enum EditVideoRenderer {
         }
         transform = transform.rotated(by: CGFloat(orientation.degrees) * .pi / 180.0)
         transform = transform.translatedBy(x: -width / 2.0, y: -height / 2.0)
-        let moved = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        return moved.transformed(by: transform).cropped(to: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
+        let moved = image.transformed(by: AffineTransform(translationByX: -extent.minX, byY: -extent.minY))
+        return moved.transformed(by: AffineTransform(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty)).cropped(to: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
     }
 
     static func cropRect(_ crop: CGRect?, in size: CGSize) -> CGRect {
@@ -201,15 +201,15 @@ enum EditVideoRenderer {
         if let overlay = spec.overlayAtTime?(time) ?? spec.overlay {
             let extent = image.extent
             let overlayImage = picture(overlay)
-            let scaled = overlayImage.transformed(by: CGAffineTransform(scaleX: extent.width / overlayImage.extent.width, y: extent.height / overlayImage.extent.height).concatenating(CGAffineTransform(translationX: extent.minX, y: extent.minY)))
+            let scaled = overlayImage.transformed(by: AffineTransform(m11: extent.width / overlayImage.extent.width, m12: 0, m21: 0, m22: extent.height / overlayImage.extent.height, tX: extent.minX, tY: extent.minY))
             image = scaled.composited(over: image).cropped(to: extent)
         }
         image = orient(image, spec.orientation)
         let oriented = image.extent.size
         let rect = cropRect(spec.crop, in: oriented)
-        image = image.cropped(to: rect).transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+        image = image.cropped(to: rect).transformed(by: AffineTransform(translationByX: -rect.minX, byY: -rect.minY))
         if let outputSize = outputSize, rect.width > 0, rect.height > 0 {
-            image = image.transformed(by: CGAffineTransform(scaleX: outputSize.width / rect.width, y: outputSize.height / rect.height))
+            image = image.transformed(by: AffineTransform(scaleByX: outputSize.width / rect.width, byY: outputSize.height / rect.height))
             image = image.cropped(to: CGRect(origin: .zero, size: outputSize))
         }
         return image
@@ -264,7 +264,7 @@ enum EditVideoExport {
         }
         let scale = min(1.0, maxSide / max(size.width, size.height))
         let target = CGSize(width: max(1, floor(size.width * scale)), height: max(1, floor(size.height * scale)))
-        image = image.transformed(by: CGAffineTransform(scaleX: target.width / size.width, y: target.height / size.height))
+        image = image.transformed(by: AffineTransform(scaleByX: target.width / size.width, byY: target.height / size.height))
         return EditVideoRenderer.renderer.image(image, in: CGRect(origin: .zero, size: target))?.cgImage
     }
 

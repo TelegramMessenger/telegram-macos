@@ -118,7 +118,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: true)
         let id = try XCTUnwrap(session.state.selectedEntityId)
         session.deleteSelected()
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
 
         session.addText()
         session.updateEditorText("Draft")
@@ -129,7 +129,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: true)
         XCTAssertEqual(session.state.entities.map(\.id), [id])
         XCTAssertTrue(session.state.canRedo)
-        session.restoreHistory(from: \.redo, to: \.undo)
+        session.restoreHistory(.redo)
         XCTAssertTrue(session.state.entities.isEmpty)
     }
 
@@ -144,9 +144,9 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.updateEditorText("")
         session.finishTextEditing(commit: true)
         XCTAssertTrue(session.state.entities.isEmpty)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(id)?.text?.string, "First")
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertTrue(session.state.entities.isEmpty)
         XCTAssertFalse(session.state.canUndo)
     }
@@ -167,7 +167,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: false)
         XCTAssertNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertNotNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
 
@@ -175,8 +175,28 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.updateEditorText("Second")
         session.finishTextEditing(commit: true)
         XCTAssertFalse(session.state.canRedo)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
+    }
+
+    func testAChangeAfterTheColorPickerClosesHasItsOwnUndoStep() throws {
+        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let shape = EditImageCanvasEntity(id: 3, content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.1, size: CGSize(width: 100, height: 100))),
+            position: CGPoint(x: 400, y: 300), referenceSize: CGSize(width: 800, height: 600))
+        let session = canvasFixture(image, [shape])
+        session.updateState(false) { $0.selectedEntityId = shape.id }
+        let red = EditImageCanvasColor(red: 1, green: 0, blue: 0, alpha: 1)
+        session.showColorPicker()
+        session.selectColor(EditImageCanvasColor(red: 0, green: 0, blue: 1, alpha: 1), final: false)
+        session.selectColor(red, final: false)
+        session.hideColorPicker()
+        XCTAssertEqual(session.state.undo.count, 1)
+        session.selectColor(EditImageCanvasColor(red: 0, green: 1, blue: 0, alpha: 1), final: true)
+        XCTAssertEqual(session.state.undo.count, 2)
+        session.restoreHistory(.undo)
+        XCTAssertEqual(session.state.entity(shape.id)?.color, red)
+        session.restoreHistory(.undo)
+        XCTAssertEqual(session.state.entity(shape.id)?.color, .white)
     }
 
     func testCanvasGesturesKeepTheirThresholdsAndUndoSteps() throws {
@@ -330,10 +350,11 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(text(), "a\n\"")
         XCTAssertEqual(editor.input.string, text())
 
-        session.updateSelectedText { $0.alignment = .right }
+        session.updateSelectedText { ($0.alignment, $0.style) = (.right, .regular) }
         XCTAssertEqual(editor.input.selectedRange(), NSRange(location: 3, length: 0))
         let style = editor.input.attributedString().attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(style?.alignment, .right)
+        XCTAssertNotNil(editor.input.attributedString().attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow)
         XCTAssertFalse(editor.input.layout.lineFragments.isEmpty)
 
         try key(36, "\r", .command)

@@ -5,12 +5,14 @@ struct HighlightTokens {
         var length = 0
         var name = -1
         var kind: UInt32 = 0
+        var bytes: Int32 = -1
         var children = -1
 
         var isToken: Bool { children >= 0 }
     }
 
     private(set) var nodes: [Node] = []
+    private var bytes: [ByteSet] = []
 
     subscript(index: Int) -> Node { nodes[index] }
 
@@ -27,6 +29,14 @@ struct HighlightTokens {
         let list = makeList()
         insert(Node(length: length), after: list, in: list)
         return list
+    }
+
+    mutating func bytes(of index: Int, _ text: [UInt8], from start: Int) -> ByteSet {
+        if nodes[index].bytes < 0 {
+            nodes[index].bytes = Int32(bytes.count)
+            bytes.append(ByteSet(of: text[start ..< (start + nodes[index].length)]))
+        }
+        return bytes[Int(nodes[index].bytes)]
     }
 
     @discardableResult mutating func insert(_ node: Node, after previous: Int, in list: Int) -> Int {

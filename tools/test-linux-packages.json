@@ -25,10 +25,12 @@
   ],
   "blocked": {
     "CallsMediaIsolation": "its tests need the FFmpeg and libopus builds of core-xprojects; the rest is Objective-C++ over XPC and IOSurface",
-    "InAppSettings": "needs the engine of stage.py --engine, which the CI job does not have",
-    "Localization": "needs the engine of stage.py --engine, which the CI job does not have",
-    "TelegramMediaResources": "needs the engine of stage.py --engine, which the CI job does not have",
+    "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
+    "InAppSettings": "needs the engine of tools/engine, which the CI job does not have",
+    "Localization": "needs the engine of tools/engine, which the CI job does not have",
+    "TelegramCallsCore": "needs the engine of tools/engine and the submodule tgcalls, which the CI job does not have",
+    "TelegramMediaResources": "needs the engine of tools/engine, which the CI job does not have",
     "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",
-    "ThemeSettings": "needs the engine of stage.py --engine, which the CI job does not have"
+    "ThemeSettings": "needs the engine of tools/engine, which the CI job does not have"
   }
 }

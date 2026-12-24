@@ -67,23 +67,10 @@ final class StoryCaptionLinkHover {
     }
 }
 
-final class StoryChromeCaptionState {
+final class StoryChromeCaptionState: LoomStoryCaptionState {
     var value: ChatTextSpans?
-    var content: LoomCaptionContent?
-    var paint = LoomCaptionSurface.Presentation()
-    var revealed = false
-    var animated = false
-    var serial = 0
-    var appear = false
-    var lineCount = -1
-    var width: CGFloat = -1
-    var links: [String: LoomCaptionContent.Link] = [:]
-    var headers: [NSRange] = []
-    var emojis: [String: InlineStickerItem] = [:]
     var interactions = TextViewInteractions()
-    var repost: StoryChromeRepostContent?
-    var repostText = ""
-    var repostTextVisible = false
+    var repostContent: StoryChromeRepostContent?
     let repostDisposable = MetaDisposable()
 
     deinit {
@@ -97,13 +84,7 @@ extension StoryChromeView {
         let value = captionValue(text: text, entities: entities, arguments: arguments)
         let content = LoomCaptionContent(value.captionSpans())
         state.value = value
-        if state.content?.isEqual(to: content) != true {
-            state.content = content
-            state.paint = LoomCaptionSurface.Presentation()
-            state.lineCount = -1
-        }
-        state.revealed = revealed
-        state.animated = animated
+        state.show(content, revealed: revealed, animated: animated)
         state.interactions = LinkHooks.shared.globalLinkExecutor()
         captionArguments = arguments
         layoutCaption()
@@ -113,9 +94,7 @@ extension StoryChromeView {
         let state = captionState
         guard state.content != nil else { return }
         state.value = nil
-        state.content = nil
-        state.lineCount = -1
-        state.animated = false
+        state.clear()
         layoutCaption()
     }
 
@@ -138,89 +117,38 @@ extension StoryChromeView {
     func layoutCaption() {
         let state = captionState
         state.width = bounds.width
-        var fields: LoomRecord = ["on": .bool(false), "animated": .bool(state.animated), "repost": repostRecord()]
+        let fields: LoomRecord
         if let content = state.content {
             fields = captionFields(content, state: state)
-            fields["repost"] = repostRecord()
         } else {
+            fields = state.emptyFields
             captionText.removeAll()
             view.nativeParagraphText = nil
             captionHover.move(target: nil, view: view, interactions: state.interactions, value: { _ in nil })
-            state.links = [:]
-            state.headers = []
-            state.emojis = [:]
+            state.removeTargets()
         }
         handle("setCaption", [.record(fields), .double(bounds.width)])
     }
 
     private func captionFields(_ content: LoomCaptionContent, state: StoryChromeCaptionState) -> LoomRecord {
-        let width = bounds.width - 20
-        let lineLimit = state.revealed ? nil : 2
-        var shape = content.measure(width: width, lineLimit: lineLimit)
-        let overflows = shape.truncated
+        let color = darkAppearance.colors.text
+        let fold = LoomStoryCaptionFold(content, width: bounds.width, revealed: state.revealed) {
+            LoomCaptionContent(LoomCaptionSpans(spans: [.init(L.storyItem.textShowMore, font: .bold(.text), color: color.cgColor)], formats: []))
+        }
         var more: Value = .null
-        if overflows, !state.revealed {
-            let moreContent = LoomCaptionContent(LoomCaptionSpans(spans: [.init(L.storyItem.textShowMore, font: .bold(.text), color: darkAppearance.colors.text.cgColor)], formats: []))
-            let moreShape = moreContent.measure(width: .greatestFiniteMagnitude, lineLimit: nil)
-            shape = content.measure(width: width, lineLimit: lineLimit, reserve: moreShape.size.width)
-            let moreLayout = LoomCaptionSurface(content: moreContent, shape: moreShape, presentation: LoomCaptionSurface.Presentation()).hosted
-            more = .record(["text": captionSpans("captionMore", text: moreContent.text, layout: moreLayout),
-                            "w": .double(Double(moreShape.size.width)), "h": .double(Double(moreShape.size.height))])
+        if let line = fold.more {
+            let layout = LoomCaptionSurface(content: line.content, shape: line.shape, presentation: LoomCaptionSurface.Presentation()).hosted
+            more = fold.moreRecord(captionSpans("captionMore", text: line.content.text, layout: layout))
         } else {
             captionText.unregister("captionMore")
         }
-        if shape.lines.count != state.lineCount {
-            state.lineCount = shape.lines.count
-            state.serial += 1
-            state.appear = state.animated
-        }
-        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: state.paint)
-        let layout = captionLayout(content, shape: shape, surface: surface, state: state)
+        state.settle(fold.shape)
+        let surface = LoomCaptionSurface(content: content, shape: fold.shape, presentation: state.paint)
+        let layout = state.layout(content, shape: fold.shape, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor,
+                                  snap: { $0.toScreenPixel }, isEmoji: { ($0 as? InlineStickerItem)?.customEmojiAttribute != nil })
         view.nativeParagraphText = content.shaped
         applyCaptionContentFilter()
-        let headers: [Value] = surface.codeHeaders.enumerated().map { index, header in
-            .record(["index": .int(index), "x": .double(Double(header.rect.minX)), "y": .double(Double(header.rect.minY)),
-                     "w": .double(Double(header.rect.width)), "h": .double(Double(header.rect.height))])
-        }
-        state.headers = surface.codeHeaders.map(\.firstLine)
-        return [
-            "on": .bool(true), "revealed": .bool(state.revealed), "animated": .bool(state.animated),
-            "overflows": .bool(overflows), "serial": .int(state.serial), "appear": .bool(state.appear),
-            "textW": .double(Double(shape.size.width)), "textH": .double(Double(shape.size.height)),
-            "text": captionSpans("caption", text: content.text, layout: layout), "more": more, "headers": .list(headers),
-            "spoken": .string(String.spokenLabel(content.spokenText)),
-        ]
-    }
-
-    private func captionLayout(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, surface: LoomCaptionSurface, state: StoryChromeCaptionState) -> LoomHostTextLayout? {
-        var links: [String: LoomCaptionContent.Link] = [:]
-        for (index, link) in content.links.enumerated() {
-            links[String(index)] = link
-        }
-        state.links = links
-        state.emojis = [:]
-        guard let hosted = surface.hosted, content.shaped.length > 0 else { return nil }
-        var placed: [(range: NSRange, id: String, rect: CGRect)] = []
-        for mark in content.marks {
-            guard let item = mark.value as? InlineStickerItem, item.customEmojiAttribute != nil,
-                  let rect = hosted.embeddedRect(for: mark.range)?.toScreenPixel, rect.width > 10 else { continue }
-            let id = "storyCaption.emoji.\(state.serial).\(placed.count)"
-            state.emojis[id] = item
-            placed.append((mark.range, id, rect))
-        }
-        let spoilers: [(range: NSRange, rect: CGRect)]
-        if state.paint.spoilersVisible {
-            spoilers = []
-        } else {
-            let ranges = shape.lines.flatMap { line in content.spoilers.compactMap { $0.intersection(line.range) } }
-            spoilers = Array(zip(ranges, surface.spoilerRects)).map { (range: $0.0, rect: $0.1) }
-        }
-        let paint = state.paint
-        return LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
-                                  string: content.shaped.string, paletteIdentity: 0, supported: true, links: content.hitLinks, fills: hosted.fills,
-                                  spoilers: spoilers, spoilerColor: darkAppearance.colors.text.withAlphaComponent(1).cgColor, emojis: placed,
-                                  decoration: hosted.decoration, inlineMediaTint: darkAppearance.colors.text.cgColor,
-                                  onSpoilerReveal: { paint.spoilersVisible = true })
+        return state.fields(fold, text: captionSpans("caption", text: content.text, layout: layout), more: more, spoken: String.spokenLabel(content.spokenText))
     }
 
     private func captionSpans(_ id: String, text: String, layout: LoomHostTextLayout?) -> Value {
@@ -247,9 +175,7 @@ extension StoryChromeView {
         case "captionLink":
             if let target = arguments.first?.asString { openCaptionLink(target) }
         case "captionCopyCode":
-            if let index = arguments.first?.asInt, state.headers.indices.contains(index), let content = state.content {
-                state.interactions.copyToClipboard?(content.codeText(from: state.headers[index]))
-            }
+            if let code = arguments.first?.asInt.flatMap(state.codeText) { state.interactions.copyToClipboard?(code) }
         default:
             return false
         }
@@ -259,12 +185,15 @@ extension StoryChromeView {
     private func openCaptionLink(_ target: String) {
         let state = captionState
         let event = currentEvent
-        if let date = state.links[target]?.value as? TextViewFormattedDateData {
+        let link: LoomCaptionContent.Link
+        switch state.target(target) {
+        case let .date(date):
             let items = date.contextMenuItems()
             if !items.isEmpty, let event { LoomMenuHost.present(items, event: event, for: surfaceAnchor()) }
             return
+        case let .link(value): link = value
+        case nil: return
         }
-        guard let link = state.links[target] else { return }
         if let event, event.kind == .mouseUp, let window = view.window,
            let hit = view.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
@@ -278,7 +207,7 @@ extension StoryChromeView {
     }
 
     func captionEmoji(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        guard let item = captionState.emojis[id] else { return nil }
+        guard let item = captionState.emojis[id] as? InlineStickerItem else { return nil }
         return LoomAnimatedEmoji.make(item, size: size, tint: tint, context: context)
     }
 
@@ -317,40 +246,23 @@ extension StoryChromeView {
 
     func setRepost(_ content: StoryChromeRepostContent?, arguments: StoryArguments?) {
         let state = captionState
-        guard content != state.repost else { return }
-        state.repost = content
+        guard content != state.repostContent else { return }
+        state.repostContent = content
+        state.repost = content.map {
+            LoomStoryCaptionRepost(name: $0.name, channel: $0.channel, group: $0.group, placeholder: L.voiceOver.commonStory, loadsText: $0.storyId != nil && arguments != nil)
+        }
         state.repostDisposable.set(nil)
         guard let content else {
             layoutCaption()
             return
         }
-        state.repostText = L.voiceOver.commonStory
         if let storyId = content.storyId, let arguments {
-            state.repostTextVisible = true
             state.repostDisposable.set(((arguments.actions?.loadForward(storyId) ?? Promise(nil)).get() |> deliverOnMainQueue).start(next: { [weak self] item in
                 guard let self else { return }
-                let state = self.captionState
-                if let item {
-                    state.repostText = item.text
-                }
-                state.repostTextVisible = !(item?.text.isEmpty == true || item == nil)
+                self.captionState.repost?.load(item?.text)
                 self.layoutCaption()
             }))
-        } else {
-            state.repostTextVisible = false
         }
         layoutCaption()
-    }
-
-    private func repostRecord() -> Value {
-        let state = captionState
-        guard let content = state.repost else { return .null }
-        return .record([
-            "name": .string(content.name),
-            "channel": .bool(content.channel),
-            "group": .bool(content.group),
-            "text": .string(state.repostText),
-            "textVisible": .bool(state.repostTextVisible)
-        ])
     }
 }

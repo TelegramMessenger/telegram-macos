@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 import LoomCore
 import LoomUI
+import NewsRules
 
 final class NewsInterestsRowItem: NewsRow {
     struct Chip {

@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -37,7 +38,7 @@ let package = Package(
         .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
-        .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
+        .target(name: "PlatformDocumentMac", dependencies: ["MacPixels", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(
             name: "PlatformModelMac",
@@ -119,6 +120,7 @@ let package = Package(
                 "PlatformColorMac",
                 "PlatformFormulaMac",
                 "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/PlatformMac"),
@@ -151,3 +153,13 @@ let package = Package(
             resources: [.copy("AudioFixtures")]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+package.targets.first { $0.name == "PlatformLoom" }?.dependencies = ["PlatformMac"]
+}

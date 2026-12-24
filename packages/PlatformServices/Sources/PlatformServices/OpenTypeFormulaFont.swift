@@ -118,7 +118,9 @@ struct FontBytes {
 
     func uint(_ offset: Int, _ size: Int) -> Int? {
         guard offset >= 0, offset <= bytes.count - size else { return nil }
-        return bytes[offset..<offset + size].reduce(0) { $0 << 8 | Int($1) }
+        var value = 0
+        for at in offset..<offset + size { value = value << 8 | Int(bytes[at]) }
+        return value
     }
 
     func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
@@ -246,34 +248,38 @@ private struct GlyphOutlines {
 }
 
 private struct OutlinePen {
-    var stack: [Int] = []
+    var stack: [Int]
     private(set) var box = CGRect.missing
     private(set) var elements: [FormulaOutlineElement]?
     private var x = 0
     private var y = 0
 
-    init(elements: [FormulaOutlineElement]? = nil) { self.elements = elements }
+    init(elements: [FormulaOutlineElement]? = nil) {
+        self.elements = elements
+        stack = []
+        stack.reserveCapacity(48)
+    }
 
     mutating func draw(_ command: UInt8) -> Bool {
-        let s = stack
-        stack = []
+        defer { stack.removeAll(keepingCapacity: true) }
+        let count = stack.count
         switch command {
-        case 4 where s.count >= 1: move(0, s[s.count - 1])
-        case 21 where s.count >= 2: move(s[s.count - 2], s[s.count - 1])
-        case 22 where s.count >= 1: move(s[s.count - 1], 0)
-        case 5 where s.count % 2 == 0:
-            for i in stride(from: 0, to: s.count, by: 2) { line(s[i], s[i + 1]) }
+        case 4 where count >= 1: move(0, stack[count - 1])
+        case 21 where count >= 2: move(stack[count - 2], stack[count - 1])
+        case 22 where count >= 1: move(stack[count - 1], 0)
+        case 5 where count % 2 == 0:
+            for i in stride(from: 0, to: count, by: 2) { line(stack[i], stack[i + 1]) }
         case 6, 7:
-            for (i, length) in s.enumerated() { (command == 6) == (i % 2 == 0) ? line(length, 0) : line(0, length) }
-        case 8 where s.count % 6 == 0:
-            for i in stride(from: 0, to: s.count, by: 6) { curve(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]) }
-        case 30 where s.count % 4 < 2, 31 where s.count % 4 < 2:
-            for i in stride(from: 0, to: s.count - 3, by: 4) {
-                let last = s.count - i == 5 ? s[i + 4] : 0
+            for i in 0..<count { (command == 6) == (i % 2 == 0) ? line(stack[i], 0) : line(0, stack[i]) }
+        case 8 where count % 6 == 0:
+            for i in stride(from: 0, to: count, by: 6) { curve(stack[i], stack[i + 1], stack[i + 2], stack[i + 3], stack[i + 4], stack[i + 5]) }
+        case 30 where count % 4 < 2, 31 where count % 4 < 2:
+            for i in stride(from: 0, to: count - 3, by: 4) {
+                let last = count - i == 5 ? stack[i + 4] : 0
                 if (command == 31) == (i % 8 == 0) {
-                    curve(s[i], 0, s[i + 1], s[i + 2], last, s[i + 3])
+                    curve(stack[i], 0, stack[i + 1], stack[i + 2], last, stack[i + 3])
                 } else {
-                    curve(0, s[i], s[i + 1], s[i + 2], s[i + 3], last)
+                    curve(0, stack[i], stack[i + 1], stack[i + 2], stack[i + 3], last)
                 }
             }
         default: return false
@@ -290,11 +296,11 @@ private struct OutlinePen {
 
     private mutating func line(_ dx: Int, _ dy: Int) {
         if elements == nil {
-            curve(0, 0, dx, dy, 0, 0)
+            box = box.combined(with: NSMakeRect(Double(x) + Double(min(0, dx)), Double(y) + Double(min(0, dy)), Double(abs(dx)), Double(abs(dy))))
         } else {
-            (x, y) = (x + dx, y + dy)
-            elements?.append(.line(Self.point(x, y)))
+            elements?.append(.line(Self.point(x + dx, y + dy)))
         }
+        (x, y) = (x + dx, y + dy)
     }
 
     private mutating func curve(_ dx1: Int, _ dy1: Int, _ dx2: Int, _ dy2: Int, _ dx3: Int, _ dy3: Int) {
@@ -311,9 +317,21 @@ private struct OutlinePen {
 
     private static func span(_ start: Int, _ first: Int, _ second: Int, _ third: Int) -> (low: Double, high: Double) {
         let a = Double(first - 2 * second + third), b = Double(first - second), c = Double(first), root = (b * b - a * c).squareRoot()
-        let turns = (a == 0 ? [c / (2 * b)] : [(b + root) / a, (b - root) / a]).filter { $0 > 0 && $0 < 1 }
-        let offsets = turns.map { t in t * (3 * c + t * (a * t - 3 * b)) } + [0, Double(first + second + third)]
-        return (Double(start) + (offsets.min() ?? 0), Double(start) + (offsets.max() ?? 0))
+        let end = Double(first + second + third)
+        var low = min(0, end), high = max(0, end)
+        func turn(_ t: Double) {
+            guard t > 0, t < 1 else { return }
+            let offset = t * (3 * c + t * (a * t - 3 * b))
+            low = min(low, offset)
+            high = max(high, offset)
+        }
+        if a == 0 {
+            turn(c / (2 * b))
+        } else {
+            turn((b + root) / a)
+            turn((b - root) / a)
+        }
+        return (Double(start) + low, Double(start) + high)
     }
 }
 

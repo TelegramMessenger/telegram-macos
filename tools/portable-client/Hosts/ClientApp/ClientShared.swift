@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import Postbox
+import SharedMediaRows
 import SwiftSignalKit
 import TelegramCore
 
@@ -85,54 +86,13 @@ enum ClientSharedRow {
         return Int((Calendar.current.dateInterval(of: .month, for: date)?.start ?? date).timeIntervalSince1970)
     }
 
-    static func links(_ message: Message) -> [String] {
-        let text = message.text as NSString
-        return (message.textEntitiesAttribute?.entities ?? []).compactMap { entity in
-            let range = entity.range.clamped(to: 0 ..< text.length)
-            switch entity.type {
-            case let .TextUrl(url): return url
-            case .Url, .Email: return range.isEmpty ? nil : text.substring(with: NSRange(location: range.lowerBound, length: range.count))
-            default: return nil
-            }
-        }
-    }
-
-    static func host(_ link: String) -> String {
-        let host = URL(string: ClientLink.address(link))?.host ?? link
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
     static func value(_ message: Message, _ kind: ClientSharedKind, author: String, image: String, restricted: Bool = false) -> Value {
-        var fields: [String: Value] = ["id": .string(key(message.id)), "messageId": .int(Int(message.id.id)), "timestamp": .int(Int(message.timestamp)), "month": .int(month(message.timestamp)), "image": .string(restricted ? "" : image)]
-        if restricted {
-            fields["restricted"] = true
-            return .record(LoomRecord(fields))
-        }
-        func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
-        let file = message.media.lazy.compactMap { $0 as? TelegramMediaFile }.first
-        switch kind {
-        case .media: fields["seconds"] = file?.duration.map { .double($0) } ?? .null
-        case .files:
-            fields["name"] = .string(file?.fileName ?? "")
-            fields["bytes"] = file?.size.map { .int(Int($0)) } ?? .null
-        case .links:
-            var page: TelegramMediaWebpageLoadedContent?
-            for case let .Loaded(content) in message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }) { page = page ?? content }
-            let link = links(message).first ?? page?.url ?? "", body = page?.text ?? message.text
-            fields["link"] = .string(link)
-            fields["host"] = .string(host(link))
-            fields["name"] = text(page?.title ?? page?.websiteName)
-            fields["text"] = .string(body == link ? "" : String(body.prefix(300)))
-        case .music:
-            fields["fileName"] = text(file?.fileName)
-            fields["size"] = file?.size.map { .int(Int($0)) } ?? .null
-            fields["duration"] = file?.duration.map { .double($0) } ?? .null
-            for case let .Audio(_, _, title, performer, _) in file?.attributes ?? [] { (fields["title"], fields["performer"]) = (text(title), text(performer)) }
-        case .voice:
-            fields["author"] = .string(author)
-            fields["duration"] = file?.duration.map { .double($0) } ?? .null
-        }
-        return .record(LoomRecord(fields))
+        let place: [String: Value] = ["id": .string(key(message.id)), "messageId": .int(Int(message.id.id)), "timestamp": .int(Int(message.timestamp)), "month": .int(month(message.timestamp)), "image": .string(restricted ? "" : image)]
+        if restricted { return .record(LoomRecord(place.merging(["restricted": true]) { $1 })) }
+        let media = message.media.first { $0 is TelegramMediaFile || $0 is TelegramMediaWebpage }
+        var fields = kind == .media ? ["seconds": (media as? TelegramMediaFile)?.duration.map(Value.double) ?? .null] : SharedMediaRow(kind.tag).fields(message, media, author: author)
+        fields["subtitle"] = fields["subtitle"]?.asString.map { .string(String($0.prefix(300))) }
+        return .record(LoomRecord(fields.merging(place) { $1 }))
     }
 }
 

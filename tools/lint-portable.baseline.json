@@ -1,52 +1,14 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 9,
-  "packages": {
-    "BoundedInflate": 2,
-    "DocumentXPC": 1,
-    "ImageDecodeXPC": 1,
-    "MediaDecodeXPC": 3,
-    "WidgetRenderXPC": 2
-  },
-  "files": {
-    "packages/BoundedInflate/Sources/ContentDigest/AES256.swift": ["CommonCrypto"],
-    "packages/BoundedInflate/Sources/ContentDigest/SHA256Digest.swift": ["CommonCrypto"],
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentPixels.swift": ["IOSurface"],
-    "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodePixels.swift": ["IOSurface"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeValidation/PortableMediaTime.swift": ["CoreMedia"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeClient.swift": ["CoreMedia"],
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeProtocol.swift": ["CoreMedia"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["IOSurface"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
-  },
+  "total": 0,
+  "packages": {},
+  "files": {},
   "drawing_total": 0,
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 135,
+  "apple_total": 8,
   "apple": {
-    "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": 1,
-    "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8,
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": 8,
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentPixelEncoding.swift": 6,
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentServiceWarmup.swift": 3,
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentSubjectLifting.swift": 5,
-    "packages/DocumentXPC/Sources/DocumentServer/DocumentSurfaceImage.swift": 10,
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentAppleValues.swift": 1,
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentIsolatedService.swift": 1,
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentPixels.swift": 6,
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentReceivedPDFWire.swift": 12,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 21,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeOptions.swift": 1,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodePixels.swift": 5,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeRequest.swift": 1,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeNativeImages.swift": 3,
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeHelperStream.swift": 3,
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeImages.swift": 4,
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/MediaDecodeThumbnail.swift": 10,
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeFrames.swift": 6,
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeProtocol.swift": 1,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": 5,
-    "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": 14
+    "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8
   }
 }

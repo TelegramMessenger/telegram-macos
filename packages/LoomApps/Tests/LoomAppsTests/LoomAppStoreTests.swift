@@ -38,13 +38,28 @@ final class LoomAppStoreTests: XCTestCase {
         XCTAssertEqual(store.approved("notes"), ["chats.read"])
     }
 
-    func testRefusesSymlinksAndBadInput() throws {
+    func testRefusesSymlinks() throws {
         let store = LoomAppStore(root: root)
         try store.save(LoomAppManifest(id: "notes", title: "Notes"))
-        let folder = root.appendingPathComponent("notes")
-        try FileManager.default.removeItem(at: folder.appendingPathComponent("main.loom"))
-        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("main.loom"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+        let target = root.appendingPathComponent("target.loom")
+        try Data("Text(\"x\")".utf8).write(to: target)
+        let source = root.appendingPathComponent("notes").appendingPathComponent("main.loom")
+        try FileManager.default.removeItem(at: source)
+        do {
+            try FileManager.default.createSymbolicLink(at: source, withDestinationURL: target)
+        } catch {
+            #if os(Windows)
+            throw XCTSkip("this account can't create symbolic links")
+            #else
+            throw error
+            #endif
+        }
         XCTAssertThrowsError(try store.source("notes"))
+    }
+
+    func testRefusesBadInput() throws {
+        let store = LoomAppStore(root: root)
+        try store.save(LoomAppManifest(id: "notes", title: "Notes"))
         XCTAssertThrowsError(try store.save(LoomAppManifest(id: "notes", title: "Notes"), icon: Data("not a png".utf8)))
         XCTAssertThrowsError(try store.writeSource("missing", "Text(\"x\")"))
         XCTAssertThrowsError(try store.source("../notes"))

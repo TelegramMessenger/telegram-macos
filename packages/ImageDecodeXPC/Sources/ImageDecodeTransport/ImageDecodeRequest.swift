@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(IOSurface)
+#if canImport(IsolatedBulk)
 import IsolatedBulk
 #endif
 import PlatformServices
@@ -25,23 +25,23 @@ public struct ImageDecodeRequest {
     }
 
     public init?(_ message: IsolatedMessage) {
-        guard let parts = IsolatedBulkMessage(message), Self.hasOnlyBytes(parts), (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
+        guard let parts = ImageDecodeBulkMessage(message), Self.hasOnlyBytes(parts), (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
               let source = Self.source(of: parts) else { return nil }
         self.init(parts, source: source)
     }
 
     init?(describing message: IsolatedMessage) {
-        guard let parts = IsolatedBulkMessage(message) else { return nil }
+        guard let parts = ImageDecodeBulkMessage(message) else { return nil }
         self.init(parts, source: Data())
     }
 
-    private init?(_ parts: IsolatedBulkMessage, source: Data) {
+    private init?(_ parts: ImageDecodeBulkMessage, source: Data) {
         guard let request = IsolatedReader.read(parts.head, { try ImageDecodeRequest(&$0, source: source) }) else { return nil }
         self = request
     }
 
     static func accepts(_ message: IsolatedMessage) -> Bool {
-        guard let parts = IsolatedBulkMessage(message), hasOnlyBytes(parts) else { return false }
+        guard let parts = ImageDecodeBulkMessage(message), hasOnlyBytes(parts) else { return false }
         return (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count)
     }
 
@@ -68,7 +68,7 @@ public struct ImageDecodeRequest {
             $0.put($1.pattern)
             $0.put($1.pixels)
         }
-        return IsolatedMessage(head: head.data, bulk: source)
+        return Self.bulkMessage(head: head.data, bulk: source)
     }
 
     private init(_ reader: inout IsolatedReader, source: Data) throws {

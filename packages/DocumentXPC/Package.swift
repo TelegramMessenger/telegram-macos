@@ -48,6 +48,30 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
+#if os(Linux) || os(Windows)
+let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
+let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
+package.dependencies.removeAll { ["PlatformMac", "Svg", "SwiftMath", "libphonenumber"].contains($0.name) }
+package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.targets.removeAll { macOnly.contains($0.name) }
+for target in package.targets where target.name == "DocumentXPC" {
+    target.linkerSettings = nil
+    target.dependencies.removeAll {
+        switch $0 {
+        case let .productItem(_, package, _, _): return package == "PlatformMac"
+        case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
+        @unknown default: return false
+        }
+    }
+}
+package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentXPC", platform]))
+package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
+package.products += services.map { .executable(name: $0, targets: [$0]) }
+package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
+#else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -59,3 +83,4 @@ if portableOnly {
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }
+#endif

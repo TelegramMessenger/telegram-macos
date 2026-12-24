@@ -29,11 +29,13 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeXPCTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "LoomCompilerXPC", "suite": "LoomAssetHelperTests", "submodules": ["packages/Loom"], "optimized": False},
@@ -41,7 +43,7 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "AudioDecodeXPCTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
-    {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "submodules": ["packages/Loom"], "platform": "linux", "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
+    {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
@@ -51,6 +53,7 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
+    {"package": "LockdownMode", "suite": "LockdownModeTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
@@ -60,6 +63,7 @@ SUITES = [
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": []},
     {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
+    {"package": "ModelPreviewUI", "suite": "ModelPreviewClientTests", "submodules": ["packages/Loom"]},
     {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": ["packages/Loom"]},
     {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "submodules": []},
@@ -81,9 +85,13 @@ SUITES = [
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "ChatDrawnRulesTests", "submodules": []},
+    {"package": "ChatDrawnRows", "suite": "BubbleTextTests", "submodules": ["packages/Loom"]},
+    {"package": "ChatDrawnRows", "suite": "RichMessageLayoutTests", "submodules": ["packages/Loom"]},
     {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
+    {"package": "ChatCompactRows", "suite": "ReactionsLayoutTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "InputView", "suite": "InputViewTests", "submodules": []},
     {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "submodules": []},
+    {"package": "NeuralActivityViews", "suite": "NeuralActivityViewsTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "RichTextEditorViews", "suite": "EditorTextGeometryTests", "submodules": []},
     {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": []},
     {"package": "WalletUI", "suite": "WalletUITests", "submodules": []},
@@ -97,10 +105,12 @@ SUITES = [
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
+    {"package": "BroadcastPlayback", "suite": "BroadcastPlaybackTests", "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "submodules": [], "platform": "linux"},
     {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "AIAssistantUI", "suite": "AssistantMotionTests", "submodules": []},
+    {"package": "AIAssistantUI", "suite": "AssistantRulesTests", "submodules": []},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "submodules": ["packages/Loom"], "platform": "linux", "app_data": True, "optimized": False},
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
@@ -117,10 +127,13 @@ SUITES = [
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "submodules": []},
+    {"package": "TelegramMedia", "suite": "AudioFeatureExtractionTests", "submodules": []},
+    {"package": "TelegramMedia", "suite": "WallpaperCacheCoreTests", "submodules": []},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": []},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "EmojiAnimationsTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "LinkPreviewLayoutTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
@@ -128,6 +141,8 @@ SUITES = [
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
     {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
+    {"package": "InputTextView", "suite": "CaptionTextTests", "submodules": ["packages/Loom"]},
+    {"package": "InputTextView", "suite": "MessageSelectionTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "submodules": []},
@@ -143,6 +158,7 @@ SUITES = [
     {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
     {"package": "PreviewSenderUI", "suite": "PreviewSenderRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -341,6 +357,9 @@ def described(package, scratch, prefix):
 
 
 def run(entry, scratch, prefix):
+    os.environ.pop("LOOM_PORTABLE_WEBP", None)
+    if entry.get("webp"):
+        os.environ["LOOM_PORTABLE_WEBP"] = "1"
     package = ROOT / "packages" / entry["package"]
     targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)

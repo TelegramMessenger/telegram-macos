@@ -299,9 +299,9 @@ final class EditImageCanvasArea {
     init(size: CGSize, image: LoomPixelImage) {
         viewport = CanvasViewport(size: size, imageSize: image.size)
         self.drawView = EditImageCanvasMedia(photo: image)
-        stage.layer.masksToBounds = true
+        (stage.nativeContent as? LoomPlatformLayer)?.masksToBounds = true
         surface = drawView.makeSurface(size: .zero, scale: System.backingScale, sampling: false)
-        if let surface { stage.layer.addSublayer(surface.layer) }
+        if let surface { (stage.nativeContent as? LoomPlatformLayer)?.addSublayer(surface.layer) }
         layoutContent()
         stage.resized = { [weak self] size in self?.resize(size) }
     }
@@ -437,7 +437,7 @@ final class EditImageCanvasArea {
             var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: layout.metrics.dimension("size") * k),
                 .foregroundColor: layout.color.ink, .paragraphStyle: paragraph.attribute]
             if case let .record(shade) = layout.metrics["shade"] {
-                attributes[.shadow] = PlatformTextShadow(color: PlatformColor.black.withAlphaComponent(shade.dimension("alpha")),
+                attributes[PlatformTextShadow.key] = PlatformTextShadow(color: PlatformColor.black.withAlphaComponent(shade.dimension("alpha")),
                     offset: CGSize(width: 0, height: -shade.dimension("y") * k), blur: shade.dimension("blur") * k).attribute
             }
             content.linePadding = layout.metrics.dimension("padding") * k
@@ -459,7 +459,7 @@ final class EditImageCanvasArea {
         caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: unit * k, scale: System.backingScale)
         if let layer = caption?.layer {
             layer.position = rect.origin
-            captions.layer.addSublayer(layer)
+            (captions.nativeContent as? LoomPlatformLayer)?.addSublayer(layer)
         }
         input.redraw()
     }
@@ -499,7 +499,7 @@ final class EditImageCanvasArea {
     }
 
     func pointer(_ phase: String, at point: CGPoint) {
-        let event = Platform.current.input.nativeEvent
+        let event = Platform.current.input.currentEvent
         switch phase {
         case "down":
             press(at: point, clickCount: event?.clickCount ?? 1)
@@ -561,14 +561,10 @@ final class EditImageCanvasArea {
             dragMode = .none
             return
         }
-        guard let toolState = state.tools[tool] else {
-            dragMode = .none
-            return
-        }
         let frame = contentFrame
         let point = CGPoint(x: location.x - frame.minX, y: location.y - frame.minY)
-        let width = EditImageCanvasMetrics.strokeWidth(tool: tool, size: toolState.size / zoom, canvasSize: imageSize) * viewScale
-        let color = tool.hasColor ? toolState.color : EditImageCanvasColor.white
+        let width = EditImageCanvasMetrics.strokeWidth(tool: tool, size: state.toolState.size / zoom, canvasSize: imageSize) * viewScale
+        let color = tool.hasColor ? state.drawingColor : EditImageCanvasColor.white
         drawView.activeTouch = EditImageDrawTouch(action: tool.action, point: point, canvasSize: frame.size, color: color.platformColor, width: width)
         dragMode = .stroke
 
@@ -585,11 +581,8 @@ final class EditImageCanvasArea {
             return
         }
         let state = session.state
-        guard let toolState = state.tools[state.tool] else {
-            return
-        }
         let action: EditImageDrawTouch.Action
-        var color = toolState.color
+        var color = state.toolState.color
         switch state.tool {
         case .eraser:
             action = .eraseAll
@@ -918,7 +911,7 @@ final class EditImageCanvasArea {
         media.blurImage = drawView.blurImage
         guard let sampling = media.makeSurface(size: size, scale: 1, sampling: true) else { return nil }
         media.update(state)
-        return LoomLayerSnapshot.image(of: sampling, space: deviceColorSpace)
+        return LoomArtwork.image(of: sampling, space: deviceColorSpace)
     }
 }
 

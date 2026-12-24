@@ -77,13 +77,8 @@ final class NewsFeedRows {
     var defersOffscreenWidth = false
     var quietRows = Set<AnyHashable>()
     var eagerBudget: CFTimeInterval = recordBudget
-    var buildRange: Range<CGFloat>?
-    var keepRange: Range<CGFloat>?
-    var preparedRange: (range: Range<CGFloat>, until: CFTimeInterval)?
-    var headKeep: CGFloat = 0
+    var reach = NewsRowReach()
     var dropsAll = false
-    var viewportRange: Range<CGFloat>?
-    var leadsDown = true
     var republish: (() -> Void)?
     var galleryMoved: (() -> Void)?
     var avatarPlan: [AnyHashable: NewsStickyAvatars.RowAvatar] = [:]
@@ -332,16 +327,6 @@ final class NewsFeedRows {
         }
     }
 
-    private func isOutsideKeep(top: CGFloat, height: CGFloat) -> Bool {
-        guard let keep = keepRange, top >= headKeep else { return false }
-        if let prepared = preparedRange, ProcessInfo.processInfo.systemUptime < prepared.until, top + height > prepared.range.lowerBound, top < prepared.range.upperBound { return false }
-        return top + height < keep.lowerBound || top > keep.upperBound
-    }
-
-    private func isVisible(top: CGFloat, height: CGFloat) -> Bool {
-        viewportRange.map { top < $0.upperBound && top + height > $0.lowerBound } ?? false
-    }
-
     func payloadJobs(_ candidates: [NewsRow]) -> [NewsPayloadPrefetcher.Job] {
         lock.lock()
         defer { lock.unlock() }
@@ -538,7 +523,7 @@ final class NewsFeedRows {
             } else if let post = item as? NewsPostRowItem {
                 let previous = items[key] as? NewsPostRowItem
                 peers.append(post.post.peer)
-                if rowState[key]?.morphUntil == nil, dropsAll || isOutsideKeep(top: itemTop, height: item.height) {
+                if rowState[key]?.morphUntil == nil, dropsAll || reach.evicts(top: itemTop, height: item.height, at: now) {
                     evicted.insert(key)
                     if previous === post, !post.hasPayload, let kept = keptHeaderStub(key: key, post: post) {
                         ids.append(kept)
@@ -549,7 +534,7 @@ final class NewsFeedRows {
                     items[key] = item
                     continue
                 }
-                if previous === post, rowState[key]?.morphUntil == nil, let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound,
+                if previous === post, rowState[key]?.morphUntil == nil, reach.isOutsideBuild(top: itemTop, height: item.height),
                    let cached = rowState[key]?.postCache, cached.item === post, cached.width == rowWidth, cached.theme == currentTheme {
                     ids.append(cached.value)
                     lazyKeys.insert(key)
@@ -571,17 +556,12 @@ final class NewsFeedRows {
                 var times = rowState[key]?.postTimes ?? NewsPostRowTimes()
                 if let previous, previous !== post { times.advance(from: previous, to: post, now: now) }
                 rowState[key, default: RowEphemeral()].postTimes = times
-                func deferPost(outside range: Range<CGFloat>? = nil, state: NewsPostRowState? = nil) {
-                    let distance: CGFloat = range.map { r in
-                        let below = itemTop > r.upperBound
-                        let gap = below ? itemTop - r.upperBound : r.lowerBound - (itemTop + item.height)
-                        return below == leadsDown ? gap : gap * 4
-                    } ?? 0
+                func deferPost(distance: CGFloat = 0, state: NewsPostRowState? = nil) {
                     deferredPosts.append((ids.count, key, StubSource(post: post, times: times, state: state, rowWidth: rowWidth), distance))
                     ids.append(Self.headerStub(key: key, post: post))
                 }
-                if let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound, rowState[key]?.postCache?.item !== post {
-                    deferPost(outside: range)
+                if reach.isOutsideBuild(top: itemTop, height: item.height), rowState[key]?.postCache?.item !== post {
+                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height))
                     items[key] = item
                     continue
                 }
@@ -590,9 +570,9 @@ final class NewsFeedRows {
                     ids.append(cached.value)
                     stubbedKeys.remove(key)
                     stubSources[key] = nil
-                } else if let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound {
-                    deferPost(outside: range, state: state)
-                } else if !post.hasPayload, !isVisible(top: itemTop, height: item.height) {
+                } else if reach.isOutsideBuild(top: itemTop, height: item.height) {
+                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height), state: state)
+                } else if !post.hasPayload, !reach.isVisible(top: itemTop, height: item.height) {
                     deferPost()
                 } else {
                     var builtState = state

@@ -17,6 +17,9 @@ import LoomWidgets
 import TelegramUtils
 import InputDataUI
 
+extension AIAssistantRecord: AssistantHistoryRecord {}
+extension AIAssistantHistory: AssistantHistoryRecords {}
+
 public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCustomComposer {
     public static let title = L.aiAssistant.chatContentsTitle
     public static let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_990_777_001))
@@ -164,8 +167,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var listingTurns = false
     private var restoredHistory = false
     private var restoringTurns: Bool { !resumes.isEmpty }
-    private var fileRetry: String?
-    private var failedFile: String?
     private var nativeTurns: [Int: String] = [:]
     private var checkingDelivery = false
     private var deliveryRetryScheduled = false
@@ -202,7 +203,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         listingTurns = false
         for id in removed {
             streaming.removeValue(forKey: id)
-            groupBubbles.removeValue(forKey: id)
         }
         forgetRecordState(removed)
     }
@@ -400,7 +400,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 self.retryStatus(waiting)
             }
             if connection.isOnline {
-                if !wasOnline { self.fileRetry = nil }
+                if !wasOnline { self.outbox.reconnected() }
                 self.recoverTurns()
                 self.drainOutbox()
             }
@@ -481,53 +481,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard !restoredHistory, history.isStorageAvailable, !LocalAgentPasscodeGate.shared.isLocked else { return }
         restoredHistory = true
         history.upgradeVideos()
-        for record in history.records where AIAssistantChatContents.isCompactCard(record) && record.kind != .summary && record.widget?.data?.contains("\"running\"") == true {
-            history.update(id: record.id) { $0.widget?.data = AIAssistantCompactWidget.data(state: "failed", count: 0, error: L.aiAssistant.chatContentsCompactionInterrupted) }
-        }
-        let empty = history.records.filter { !$0.outgoing && $0.kind == .text && $0.text.isEmpty && $0.widget == nil && $0.attachment == nil && $0.voice == nil && $0.speaker == nil && $0.draft == nil }
-        var resumable: [String: (activity: Int32?, placeholder: Int32?, started: TimeInterval?)] = [:]
-        if let last = empty.last(where: { $0.turn != nil }), let turn = last.turn {
-            resumable[turn] = (nil, last.id, nil)
-        }
-        let abandoned = empty.filter { record in record.turn.map { resumable[$0]?.placeholder != record.id } ?? true }
-        if !abandoned.isEmpty {
-            removeRecords(Set(abandoned.map(\.id)))
-        }
-        for record in history.records where AIAssistantChatContents.isLegacyStop(record) {
-            history.update(id: record.id) {
-                $0.kind = .text
-                $0.text = ""
-                $0.widget = AIAssistantActivityWidget.stopped(start: 0, end: 0, continueAfter: nil)
-            }
-        }
-        restoreApprovals()
-        for record in history.records where record.draft?.state == .pending && (record.draft?.direct != true || record.draft?.peer == nil) {
-            history.update(id: record.id) { $0.draft?.state = .expired }
-        }
-        var backgroundRecords: [(record: Int32, task: Int)] = []
-        for record in history.records where record.widget.map({ AIAssistantActivityWidget.isActivity($0.html) }) == true {
-            if let task = record.widget?.data.flatMap(AIAssistantActivityWidget.task) {
-                if record.widget?.data.flatMap(AIAssistantActivityWidget.isRunning) == true {
-                    backgroundRecords.append((record.id, task))
-                }
-                continue
-            }
-            if let turn = record.turn, let data = record.widget?.data, AIAssistantActivityWidget.isRunning(data) {
-                let started = ((try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any])?["start"].flatMap { ($0 as? NSNumber)?.doubleValue }
-                resumable[turn] = (record.id, resumable[turn]?.placeholder, started)
-                continue
-            }
-            if let data = record.widget?.data.flatMap(AIAssistantActivityWidget.interrupted) {
-                history.update(id: record.id) { $0.widget?.data = data }
-            }
-        }
-        if !resumable.isEmpty {
-            for (_, value) in resumable {
-                if let placeholder = value.placeholder {
-                    streaming[placeholder] = ""
-                }
-            }
-            resumeTurns(resumable.map { TurnResume(turn: $0.key, activity: $0.value.activity, placeholder: $0.value.placeholder, started: $0.value.started) })
+        let restoration = AssistantRestoration(history.records.compactMap { record in Self.unfinished(record).map { (record.id, record.turn, $0) } })
+        apply(restoration.edits)
+        if !restoration.turns.isEmpty {
+            resumeTurns(restoration.turns.map { TurnResume(turn: $0.id, activity: $0.card, placeholder: $0.bubble, started: $0.started) })
         }
         for record in history.records where AIAssistantChatContents.isCompactCard(record) && (record.widget?.data?.utf8.count ?? 0) > AIAssistantWidgetData.maxBytes {
             let data = record.widget?.data.map(AIAssistantCompactWidget.refit)
@@ -536,9 +493,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if history.isStorageAvailable && history.records.isEmpty && conversationId == AIAssistantConversation.mainId {
             history.append(outgoing: false, text: AIAssistantChatContents.welcomeText)
         }
-        if !backgroundRecords.isEmpty {
+        if !restoration.tasks.isEmpty {
             disposables.add((service.perform(account: accountPeerId.toInt64()) { $0.tasks() } |> deliverOnMainQueue).start(next: { [weak self] tasks in
-                self?.settleBackground(backgroundRecords, tasks: tasks)
+                self?.settleBackground(restoration.tasks, tasks: tasks)
             }))
         }
         if history.records.contains(where: { AIAssistantLoopWidget.card($0).map { !$0.ended } ?? false }) {
@@ -546,6 +503,24 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 self?.refreshLoops()
             }
         }
+    }
+
+    private static func unfinished(_ record: AIAssistantRecord) -> AssistantUnfinished? {
+        if isLegacyStop(record) { return .stoppedText }
+        let data = record.widget?.data
+        if isCompactCard(record), record.kind != .summary, data?.contains("\"running\"") == true { return .compaction }
+        if record.approval != nil || record.draft != nil || record.widget?.html == AIAssistantConfirmWidget.html {
+            let isPending = record.draft.map { $0.state == .pending } ?? (AIAssistantConfirmWidget.state(data) == .pending)
+            if record.approval != nil { return .question(canAskAgain: isPending) }
+            return isPending && (record.draft?.direct != true || record.draft?.peer == nil) ? .question(canAskAgain: false) : nil
+        }
+        if let widget = record.widget {
+            guard AIAssistantActivityWidget.isActivity(widget.html), let data, AIAssistantActivityWidget.isRunning(data) else { return nil }
+            if let task = AIAssistantActivityWidget.task(data) { return .task(task) }
+            let object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any]
+            return .steps(since: (object?["start"] as? NSNumber)?.doubleValue)
+        }
+        return !record.outgoing && record.kind == .text && record.text.isEmpty && record.attachment == nil && record.voice == nil && record.speaker == nil ? .words : nil
     }
 
     private var reconcileScheduled = false
@@ -2323,7 +2298,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             guard open else { return }
             let started = (params["started"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970
             let activity = AIAssistantActivity(started: started, title: AIAssistantChatContents.goalTitle(condition))
-            let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: AIAssistantActivityWidget.html, width: 0, height: 0, data: activity.data))
+            let record = history.append(outgoing: false, text: "", widget: Self.activityCard(activity.data))
             card = (activity, record.id)
             goalCards[id] = card
         }
@@ -2368,7 +2343,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             if let record = history.records.last(where: { $0.widget?.data.flatMap(AIAssistantActivityWidget.task) == task }) {
                 card = (activity, record.id)
             } else if state == "running" {
-                let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: AIAssistantActivityWidget.html, width: 0, height: 0, data: activity.data))
+                let record = history.append(outgoing: false, text: "", widget: Self.activityCard(activity.data))
                 card = (activity, record.id)
             } else {
                 return
@@ -2453,15 +2428,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
             if decision == .settleDone { acknowledgeQueuedTurn(resume.turn) }
             resume.finished?(nil)
-            if let placeholder = resume.placeholder {
-                streaming.removeValue(forKey: placeholder)
-                removeRecords([placeholder])
-            }
-            if let id = resume.activity, let data = record(withId: id)?.widget?.data {
-                if let settled = decision == .settleDone ? AIAssistantActivityWidget.settled(data, state: "done") : AIAssistantActivityWidget.interrupted(data) {
-                    updateActivity(id, data: settled)
-                }
-            }
+            if let placeholder = resume.placeholder { apply([.remove(placeholder)]) }
+            if let card = resume.activity { apply([.settleCard(card, decision == .settleDone ? .done : .failed)]) }
         }
         publish()
     }
@@ -2503,21 +2471,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         for stop in Array(stops.values) { stop() }
     }
 
-    private var groupBubbles: [Int32: Int] = [:]
-
     public func messageMenuItems(_ message: Message) -> [ContextMenuItem] {
-        guard Thread.isMainThread, let group, let agent = groupBubbles[recordId(message.id)] else { return [] }
+        guard Thread.isMainThread, let group, let record = record(withId: recordId(message.id)), streaming[record.id] != nil, let agent = record.agent else { return [] }
         let chat = chatKey
         let service = self.service
         return [Self.menuItem(L.aiAssistant.chatContentsStopAgent(agentName(agent)), icon: "menu_stop_poll", destructive: true) { [weak self] in
             self?.disposables.add(service.perform { $0.cancelGroup(chatKey: chat, group: group, agent: agent) }.start())
         }]
-    }
-
-    private struct GroupBubbleKey: Hashable {
-        let agent: Int
-        let round: Int?
-        let summary: Bool
     }
 
     private func beginRequest(finished: ((String?) -> Void)?) -> Int? {
@@ -2531,25 +2491,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }
         pending += 1
         return generation
-    }
-
-    private func appendStreamingDelta(_ text: String, to id: Int32) {
-        let wasEmpty = streaming[id]?.isEmpty ?? true
-        streaming[id, default: ""] += text
-        if wasEmpty, !text.isEmpty {
-            kindPipe.putNext(())
-        }
-    }
-
-    private func storePartialReply(_ id: Int32?) {
-        guard let id else { return }
-        let partial = (streaming.removeValue(forKey: id) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if partial.isEmpty {
-            removeRecords([id])
-        } else {
-            history.update(id: id) { $0.text = partial }
-            bump(id)
-        }
     }
 
     private func acceptsRequest(startedIn generation: Int, done: Bool, retire: () -> Void) -> Bool {
@@ -2573,45 +2514,27 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func requestGroup(_ body: @escaping (LocalAgentClient, @escaping (LocalAgentGroupEvent) -> Void) -> Result<LocalAgentGroupResult, LocalAgentError>, transcript: ((String) -> Void)? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
         guard let born = beginRequest(finished: finished) else { return }
-        let startedAt = Date().timeIntervalSince1970
-        let asked = history.records.last(where: { $0.outgoing })?.id
-        var open: [Int: GroupBubbleKey] = [:]
-        var bubbles: [GroupBubbleKey: Int32] = [:]
+        var answer = AssistantGroupAnswer(started: Date().timeIntervalSince1970, in: history)
         var activities: [Int: AIAssistantActivity] = [:]
-        var replies: [String] = []
         var firstReply: String?
-        var done = false
         chats?.loadGroups()
         let announce: () -> Void = { [weak self] in
             guard let self, let firstReply else { return }
-            let more = replies.count - 1
+            let more = answer.replies.count - 1
             self.onIncoming?(Incoming(unread: 0, text: more > 0 ? firstReply + L.aiAssistant.chatContentsMoreReplies(more) : firstReply))
         }
         let token = nextStop
         nextStop += 1
-        let place: (GroupBubbleKey) -> Int32 = { [unowned self] key in
-            if let id = bubbles[key] { return id }
-            let record = self.history.append(outgoing: false, text: "", agent: key.agent, agentName: self.agentName(key.agent), round: key.round, summary: key.summary ? true : nil)
-            bubbles[key] = record.id
-            self.streaming[record.id] = ""
-            self.groupBubbles[record.id] = key.agent
-            return record.id
-        }
-        let close: (GroupBubbleKey) -> Void = { [unowned self] key in
-            guard let id = bubbles.removeValue(forKey: key) else { return }
-            self.groupBubbles.removeValue(forKey: id)
-            self.storePartialReply(id)
-        }
         let retire: () -> Void = { [weak self] in
             guard let self else { return }
-            done = true
+            answer.abandon()
             self.stops.removeValue(forKey: token)
             self.completeDelivery(delivery)
             self.finishRequest()
             finished?(nil)
         }
         let handle: (LocalAgentGroupEvent) -> Void = { [weak self] event in
-            guard let self, !done, self.generation == born else { return }
+            guard let self, !answer.isOver, self.generation == born else { return }
             self.completeDelivery(delivery)
             switch event {
             case let .transcript(spoken):
@@ -2621,17 +2544,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 }
                 return
             case let .start(agent, round, summary):
-                let key = GroupBubbleKey(agent: agent, round: round, summary: summary)
-                open[agent] = key
-                _ = place(key)
+                self.apply(answer.start(AssistantSpeaker(agent: agent, round: round, summary: summary), in: self.history))
                 self.kindPipe.putNext(())
                 self.schedulePublish()
                 return
             case let .delta(agent, text):
-                let key = open[agent] ?? GroupBubbleKey(agent: agent, round: nil, summary: false)
-                let id = place(key)
-                if open[agent] == nil { open[agent] = key }
-                self.appendStreamingDelta(text, to: id)
+                self.apply(answer.write(text, by: agent, in: self.history))
                 self.schedulePublish()
                 return
             case let .progress(agent, progress):
@@ -2642,67 +2560,32 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 }
                 return
             case let .reply(agent, text, round, summary):
-                let exact = GroupBubbleKey(agent: agent, round: round, summary: summary)
-                let key = bubbles[exact] != nil ? exact : open[agent] ?? exact
-                let id = place(key)
-                bubbles.removeValue(forKey: key)
-                self.groupBubbles.removeValue(forKey: id)
-                self.streaming.removeValue(forKey: id)
-                if open[agent] == key { open[agent] = nil }
-                let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if reply.isEmpty {
-                    self.removeRecords([id])
-                } else {
-                    let name = self.agentName(agent)
-                    self.history.update(id: id) {
-                        $0.text = reply
-                        $0.round = round
-                        $0.summary = summary ? true : nil
-                        $0.agentName = name
-                    }
-                    self.bump(id)
-                    replies.append(reply)
-                    if firstReply == nil { firstReply = name + ": " + reply }
+                let known = answer.replies.count
+                self.apply(answer.reply(text, by: AssistantSpeaker(agent: agent, round: round, summary: summary), in: self.history))
+                if let reply = answer.replies.last, answer.replies.count > known {
+                    if firstReply == nil { firstReply = self.agentName(agent) + ": " + reply }
                     self.onIncoming?(Incoming(notifies: false))
                 }
             case let .silent(agent, round, summary):
-                let exact = GroupBubbleKey(agent: agent, round: round, summary: summary)
-                let key = bubbles[exact] != nil ? exact : open[agent] ?? exact
-                if let id = bubbles.removeValue(forKey: key) {
-                    self.groupBubbles.removeValue(forKey: id)
-                    self.streaming.removeValue(forKey: id)
-                    self.removeRecords([id])
-                }
-                if open[agent] == key { open[agent] = nil }
+                self.apply(answer.pass(AssistantSpeaker(agent: agent, round: round, summary: summary)))
             case let .error(agent, text):
                 guard let agent else { return }
-                if let key = open.removeValue(forKey: agent) { close(key) }
-                self.history.append(outgoing: false, text: AIAssistantChatContents.describe(.agent(text)), kind: .error, agent: agent, agentName: self.agentName(agent))
+                self.apply(answer.fail(agent, error: text))
             case let .stopped(agent):
                 guard let agent else { return }
-                if let key = open.removeValue(forKey: agent) {
-                    close(key)
-                    self.history.append(outgoing: false, text: "", widget: AIAssistantActivityWidget.stopped(start: Int32(startedAt), end: Int32(Date().timeIntervalSince1970), continueAfter: nil), agent: agent, agentName: self.agentName(agent))
-                }
+                self.apply(answer.stop(agent, in: self.history, now: Date().timeIntervalSince1970))
             case .round, .done:
                 return
             }
             self.kindPipe.putNext(())
             self.publish()
         }
-        func closeBubbles(_ contents: AIAssistantChatContents) {
-            done = true
-            contents.stops.removeValue(forKey: token)
-            for key in Array(bubbles.keys) { close(key) }
-            open.removeAll()
-        }
         let stop: () -> Void = { [weak self] in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
-            closeBubbles(self)
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
+            self.stops.removeValue(forKey: token)
+            self.apply(answer.stop(in: self.history, now: Date().timeIntervalSince1970))
             self.completeDelivery(delivery)
             self.finishRequest()
-            self.history.append(outgoing: false, text: "", widget: AIAssistantActivityWidget.stopped(start: Int32(startedAt), end: Int32(Date().timeIntervalSince1970), continueAfter: nil))
-            self.kindPipe.putNext(())
             self.publish()
             announce()
             finished?(nil)
@@ -2714,23 +2597,25 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             body(client, { event in Queue.mainQueue().async { handle(event) } })
         }
         disposables.add((work |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
-            closeBubbles(self)
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
+            self.stops.removeValue(forKey: token)
+            self.apply(answer.finish())
             self.completeDelivery(delivery)
             self.finishRequest()
             self.publish()
             announce()
-            finished?(replies.last)
+            finished?(answer.replies.last)
         }, error: { [weak self] error in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
             if error == .stopped {
                 stop()
                 return
             }
-            closeBubbles(self)
+            self.stops.removeValue(forKey: token)
+            self.apply(answer.finish())
             self.finishRequest()
             if self.retryDelivery(delivery, error: error) { return }
-            self.reportRequestError(error, asked: asked)
+            self.reportRequestError(error, asked: answer.asked)
             announce()
             failed?()
             finished?(nil)
@@ -3044,44 +2929,39 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         notifyAgent(approvalNotes.removeFirst())
     }
 
-    private func restoreApprovals() {
+    private func askAgain(_ id: Int32) {
+        guard let record = record(withId: id), let approval = record.approval else { return }
         let now = Date()
-        for record in history.records {
-            guard let approval = record.approval else {
-                if record.draft == nil, record.widget?.html == AIAssistantConfirmWidget.html, AIAssistantConfirmWidget.state(record.widget?.data) == .pending {
-                    let expired = AIAssistantConfirmWidget.expired(record.widget?.data)
-                    history.update(id: record.id) { $0.widget?.data = expired }
-                }
-                continue
-            }
-            let pending = record.draft.map { $0.state == .pending } ?? (AIAssistantConfirmWidget.state(record.widget?.data) == .pending)
-            let expires = Date(timeIntervalSince1970: TimeInterval(approval.expires))
-            guard pending, approvals.restore(record.id, expires: expires) else {
-                let expired = AIAssistantConfirmWidget.expired(record.widget?.data)
-                history.update(id: record.id) {
-                    $0.approval = nil
-                    if $0.draft?.state == .pending { $0.draft?.state = .expired }
-                    if $0.draft == nil { $0.widget?.data = expired }
-                }
-                continue
-            }
-            let confirmation = LocalAgentConfirmation(title: approval.fingerprint.title, text: approval.fingerprint.text, actionTitle: approval.fingerprint.action)
-            if record.draft != nil {
-                history.update(id: record.id) { $0.draft?.direct = true }
-            } else {
-                history.update(id: record.id) { $0.widget?.data = AIAssistantConfirmWidget.data(confirmation, state: .pending, expires: approval.expires, always: record.always) }
-            }
-            if let remote = approval.remote, let draft = record.draft {
-                var asked = confirmation
-                asked.chatKey = chatKey
-                asked.draft = LocalAgentConfirmation.Draft(chat: draft.chat, text: record.text, peer: draft.peer, tool: draft.tool, params: draft.params)
-                asked.always = record.always?.offer
-                asked.oneTime = record.always?.once
-                asked.reset = record.always?.reset
-                let pending = LocalAgentPendingConfirmation(asked, timeout: max(1, expires.timeIntervalSince(now)), now: now, id: remote)
-                observeRemote(pending, record: record.id)
-                LocalAgentRemoteConfirmation.resume(pending)
-            }
+        let expires = Date(timeIntervalSince1970: TimeInterval(approval.expires))
+        guard approvals.restore(id, expires: expires) else {
+            expire(id)
+            return
+        }
+        let confirmation = LocalAgentConfirmation(title: approval.fingerprint.title, text: approval.fingerprint.text, actionTitle: approval.fingerprint.action)
+        if record.draft != nil {
+            history.update(id: id) { $0.draft?.direct = true }
+        } else {
+            history.update(id: id) { $0.widget?.data = AIAssistantConfirmWidget.data(confirmation, state: .pending, expires: approval.expires, always: record.always) }
+        }
+        if let remote = approval.remote, let draft = record.draft {
+            var asked = confirmation
+            asked.chatKey = chatKey
+            asked.draft = LocalAgentConfirmation.Draft(chat: draft.chat, text: record.text, peer: draft.peer, tool: draft.tool, params: draft.params)
+            asked.always = record.always?.offer
+            asked.oneTime = record.always?.once
+            asked.reset = record.always?.reset
+            let pending = LocalAgentPendingConfirmation(asked, timeout: max(1, expires.timeIntervalSince(now)), now: now, id: remote)
+            observeRemote(pending, record: id)
+            LocalAgentRemoteConfirmation.resume(pending)
+        }
+    }
+
+    private func expire(_ id: Int32) {
+        let expired = AIAssistantConfirmWidget.expired(record(withId: id)?.widget?.data)
+        history.update(id: id) {
+            $0.approval = nil
+            if $0.draft?.state == .pending { $0.draft?.state = .expired }
+            if $0.draft == nil { $0.widget?.data = expired }
         }
     }
 
@@ -3413,48 +3293,43 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         return records
     }
 
+    private var offerParent: String? {
+        guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
+              stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value,
+              chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false else { return nil }
+        return parent
+    }
+
     private func drainOutbox() {
-        guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, outbox.active == nil,
-              connection.isOnline, history.isStorageAvailable, let head = outbox.first else { return }
-        if let changed = outbox.queued.first(where: { $0.delivery?.native?.change != nil }), let native = changed.delivery?.native {
-            if let turn = native.turn, let change = native.change {
-                applyNativeChange(changed.id, turn: turn, change: change)
-            } else {
-                offerToDictator(changed, after: native.after)
-            }
-            return
-        }
-        guard compactingId == nil else { return }
-        if pending > 0 {
-            guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
-                  stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value else { return }
-            if chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false, let offer = outbox.nextNativeOffer(after: parent) {
-                offerToDictator(offer.record, after: offer.after)
-            }
-            return
-        }
-        guard fileRetry != head.token else { return }
-        if head.attempted, group == nil, attachment?.turnHandler == nil {
+        guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, connection.isOnline else { return }
+        switch outbox.step(compacting: compactingId != nil, answering: pending > 0, checksTurns: group == nil && attachment?.turnHandler == nil, parent: { offerParent }) {
+        case .wait:
+            break
+        case let .change(record, turn, change):
+            applyNativeChange(record.id, turn: turn, change: change)
+        case let .offer(record, after):
+            offerToDictator(record, after: after)
+        case let .check(head):
             let chat = chatKey
             checkQueuedDelivery({ $0.turns(chat: chat) }, next: { contents, listed in
-                guard contents.outbox.first?.token == head.token else {
+                switch contents.outbox.recover(head, listed: listed) {
+                case .restart:
                     contents.drainOutbox()
-                    return
-                }
-                if let known = listed.first(where: { $0.clientTurn == head.token }) {
-                    if known.state == "queued", head.native != nil {
-                        contents.updateNativeTurn(head.token, turn: known.id)
-                        contents.scheduleDeliveryRetry()
-                    } else {
-                        contents.adoptTurn(known, token: head.token)
-                    }
-                } else if let record = contents.history.records.first(where: { $0.delivery?.token == head.token }), let native = record.delivery?.native {
-                    contents.offerToDictator(record, after: native.after)
-                } else {
+                case let .queued(turn):
+                    contents.outbox.accept(head.token, turn: turn)
+                    contents.scheduleDeliveryRetry()
+                case let .delivered(turn):
+                    contents.completeDelivery(head.token)
+                    contents.acknowledgeQueuedTurn(turn)
+                case let .adopt(turn):
+                    contents.adoptTurn(turn, token: head.token)
+                case let .offer(record, after):
+                    contents.offerToDictator(record, after: after)
+                case .deliver:
                     contents.beginDelivery()
                 }
             })
-        } else {
+        case .deliver:
             beginDelivery()
         }
     }
@@ -3473,18 +3348,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }))
     }
 
-    private func updateNativeTurn(_ token: String, turn: String) {
-        guard let record = history.records.first(where: { $0.delivery?.token == token }), record.delivery?.native?.turn != turn else { return }
-        history.update(id: record.id) { $0.delivery?.native?.turn = turn }
-        history.flush()
-    }
-
     private func adoptTurn(_ turn: LocalAgentTurnInfo, token: String) {
-        if turn.delivered == "message" {
-            completeDelivery(token)
-            acknowledgeQueuedTurn(turn.id)
-            return
-        }
         guard outbox.claim(token) else { return }
         request({ client, onTranscript, onProgress, onDelta in
             client.attach(turn: turn.id, onTranscript: onTranscript, onProgress: onProgress, onDelta: onDelta)
@@ -3506,14 +3370,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func offerToDictator(_ record: AIAssistantRecord, after: String) {
         guard let delivery = record.delivery else { return }
-        if delivery.native == nil {
-            history.update(id: record.id) {
-                $0.delivery?.attempted = true
-                $0.delivery?.native = .init(after: after)
-            }
-        }
-        history.flush()
-        guard !history.hasUnsavedRecords else {
+        guard outbox.offer(record, after: after) else {
             scheduleDeliveryRetry()
             return
         }
@@ -3527,7 +3384,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             client.queueTurn(chat: chat, after: after, clientTurn: delivery.token, text: record.text, own: delivery.typed ?? record.text, prefix: prefix, suffix: suffix(), agent: agent, history: past, title: title)
         }, next: { contents, turn in
             if let turn {
-                contents.updateNativeTurn(delivery.token, turn: turn.id)
+                contents.outbox.accept(delivery.token, turn: turn.id)
             } else {
                 contents.returnToLocalQueue(record.id)
             }
@@ -3536,11 +3393,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func returnToLocalQueue(_ id: Int32) {
-        if let change = record(withId: id)?.delivery?.native?.change {
-            outbox.resolveChange(id, change: change, applied: true)
-        }
-        history.update(id: id) { $0.delivery?.native = nil }
-        history.flush()
+        outbox.returnToLocal(id)
         bumpAndPublish(id)
     }
 
@@ -3586,7 +3439,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard let token else { return }
         let records = history.records.filter { $0.delivery?.token == token }
         guard !records.isEmpty else { return }
-        if failedFile == token { failedFile = nil }
         outbox.finish(token)
         for record in records {
             bump(record.id)
@@ -3606,16 +3458,18 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func retryDelivery(_ token: String?, error: LocalAgentError) -> Bool {
-        guard let token, outbox.active == token else { return false }
-        if !Self.canReconnect(error), history.isStorageAvailable {
+        switch outbox.fail(token, canReconnect: Self.canReconnect(error)) {
+        case .unrelated:
+            return false
+        case .final:
             completeDelivery(token)
             return false
+        case .retry:
+            for record in history.records where record.delivery?.token == token { bump(record.id) }
+            scheduleDeliveryRetry()
+            publish()
+            return true
         }
-        for record in history.records where record.delivery?.token == token { bump(record.id) }
-        outbox.release(token)
-        scheduleDeliveryRetry()
-        publish()
-        return true
     }
 
     private func deliverText(_ record: AIAssistantRecord, delivery: AIAssistantRecord.Delivery) {
@@ -3876,16 +3730,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func fileDeliveryFailed(_ token: String, message: String) {
         guard outbox.active == token else { return }
         for record in history.records where record.delivery?.token == token { bump(record.id) }
-        outbox.release(token)
+        let isNew = outbox.holdFiles(token)
         publish()
-        if failedFile != token {
-            failedFile = token
-            appendError(message)
-        }
-        fileRetry = token
+        if isNew { appendError(message) }
         Queue.mainQueue().after(30) { [weak self] in
-            guard let self, self.fileRetry == token else { return }
-            self.fileRetry = nil
+            guard let self, self.outbox.resumeFiles(token) else { return }
             self.drainOutbox()
         }
     }
@@ -4250,29 +4099,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     static let queuedText = L.aiAssistant.chatContentsQueued
 
-    private func settleResumed(_ resume: TurnResume?, state: String) {
-        guard let resume, let id = resume.activity, let data = record(withId: id)?.widget?.data, let settled = AIAssistantActivityWidget.settled(data, state: state) else { return }
-        updateActivity(id, data: settled)
-    }
-
     private func request(_ body: @escaping (LocalAgentClient, @escaping (String) -> Void, @escaping ([String: Any]) -> Void, @escaping (String) -> Void) -> Result<String, LocalAgentError>, customTurn: (prompt: String, handler: AIAssistantAttachment.TurnHandler)? = nil, transcript: ((String) -> Void)? = nil, replyAgent: Int? = nil, resume: TurnResume? = nil, continueAfter: Int32? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
         guard let born = beginRequest(finished: finished) else { return }
-        let asked = history.records.last(where: { $0.outgoing })?.id
-        let reattachesActivity = resume.map { $0.activity != nil && $0.placeholder == nil } ?? false
-        let placeholder = reattachesActivity ? nil : resume?.placeholder.flatMap(record(withId:)) ?? history.append(outgoing: false, text: "", agent: replyAgent, agentName: replyAgent.map(agentName))
-        if let placeholder { streaming[placeholder.id] = "" }
-        var replyId: Int32? = placeholder?.id
-        var shown = resume?.shown ?? ""
-        let startedAt = resume?.started ?? Date().timeIntervalSince1970
-        let activity = AIAssistantActivity(started: startedAt)
-        var activityId: Int32? = resume?.activity
-        var turnId: String? = resume?.turn
-        var queued = false
-        var done = false
+        let started = resume?.started ?? Date().timeIntervalSince1970
+        let activity = AIAssistantActivity(started: started)
+        var answer = AssistantAnswer(started: started, by: replyAgent.map { AssistantSpeaker(agent: $0) }, turn: resume?.turn, card: resume?.activity, shown: resume?.shown ?? "")
         let token = nextStop
         nextStop += 1
         func releaseRequest(_ contents: AIAssistantChatContents) {
-            done = true
             contents.nativeTurns.removeValue(forKey: token)
             contents.stops.removeValue(forKey: token)
             contents.handOffs.removeValue(forKey: token)
@@ -4280,6 +4114,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let retire: () -> Void = { [weak self] in
             guard let self else { return }
             self.completeDelivery(delivery)
+            answer.abandon()
             releaseRequest(self)
             self.finishRequest()
             finished?(nil)
@@ -4287,92 +4122,47 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let showActivity: () -> Void = { [weak self] in
             guard let self, !activity.isEmpty, self.generation == born else { return }
             self.liveStatus = activity.headline
-            if let id = activityId {
-                self.updateActivity(id, data: activity.data)
-            } else {
-                let widget = AIAssistantRecord.Widget(html: AIAssistantActivityWidget.html, width: 0, height: 0, data: activity.data)
-                var converted: Int32?
-                if let id = replyId {
-                    let text = self.streaming.removeValue(forKey: id) ?? ""
-                    shown += text
-                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        self.history.update(id: id) {
-                            $0.text = ""
-                            $0.widget = widget
-                        }
-                        converted = id
-                    } else {
-                        self.history.update(id: id) { $0.text = text }
-                    }
-                    self.bump(id)
-                    replyId = nil
-                }
-                let id = converted ?? self.history.append(outgoing: false, text: "", widget: widget).id
-                activityId = id
-                if let turnId { self.history.update(id: id) { $0.turn = turnId } }
-                self.kindPipe.putNext(())
-            }
+            self.apply(answer.show(activity.data, in: self.history))
             self.schedulePublish()
+        }
+        func lastSteps(_ contents: AIAssistantChatContents, _ state: AIAssistantActivity.State) -> String? {
+            activity.finish(state)
+            guard !activity.isEmpty else { return nil }
+            contents.liveStatus = nil
+            contents.schedulePublish()
+            return activity.data
         }
         let onProgress: ([String: Any]) -> Void = { [weak self] progress in
             Queue.mainQueue().async {
                 guard self?.generation == born else { return }
                 if let details = activity.details(progress) {
-                    if let id = activityId { self?.storeToolDetails(id, details) }
+                    if let id = answer.card { self?.storeToolDetails(id, details) }
                     return
                 }
-                if activity.apply(progress) { showActivity() }
+                if !answer.isOver, activity.apply(progress) { showActivity() }
             }
         }
         let onDelta: (String) -> Void = { [weak self] delta in
             Queue.mainQueue().async {
-                guard let self, !done, self.generation == born else { return }
-                if let id = replyId {
-                    self.appendStreamingDelta(delta, to: id)
-                } else if let card = activityId, let last = self.history.records.last, last.id == card, let widget = last.widget {
-                    self.history.update(id: card) {
-                        $0.text = ""
-                        $0.widget = nil
-                    }
-                    self.bump(card)
-                    let moved = self.history.append(outgoing: false, text: "", widget: widget, agent: last.agent, agentName: last.agentName)
-                    if let turnId { self.history.update(id: moved.id) { $0.turn = turnId } }
-                    self.widgetMedia[moved.id] = self.widgetMedia.removeValue(forKey: card)
-                    self.moveToolDetails(from: card, to: moved.id)
-                    activityId = moved.id
-                    replyId = card
-                    self.streaming[card] = delta
-                    self.kindPipe.putNext(())
-                } else {
-                    let record = self.history.append(outgoing: false, text: "")
-                    replyId = record.id
-                    if let turnId { self.history.update(id: record.id) { $0.turn = turnId } }
-                    self.streaming[record.id] = delta
-                    self.kindPipe.putNext(())
-                }
+                guard let self, !answer.isOver, self.generation == born else { return }
+                self.apply(answer.write(delta, in: self.history))
                 self.schedulePublish()
             }
         }
         let sink = LocalAgentTurnSink(clientTurn: delivery ?? UUID().uuidString.lowercased()) { [weak self] event in
             Queue.mainQueue().async {
-                guard let self, !done, self.generation == born else { return }
+                guard let self, !answer.isOver, self.generation == born else { return }
                 switch event {
                 case let .turn(id):
-                    turnId = id
                     self.nativeTurns[token] = id
-                    for record in [replyId, activityId].compactMap({ $0 }) {
-                        self.history.update(id: record) { $0.turn = id }
-                    }
+                    self.apply(answer.join(id))
                     self.completeDelivery(delivery)
                     self.drainOutbox()
                 case .queued:
-                    queued = true
+                    answer.queue()
                     self.liveStatus = AIAssistantChatContents.queuedText
                 case .started:
-                    if queued {
-                        queued = false
-                        self.liveStatus = nil
-                    }
+                    if answer.leaveQueue() { self.liveStatus = nil }
                 }
             }
         }
@@ -4391,19 +4181,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
         }
         let stop: () -> Void = { [weak self] in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
             self.completeDelivery(delivery)
             releaseRequest(self)
-            activity.finish(.stopped)
-            showActivity()
-            if activity.isEmpty { self.settleResumed(resume, state: "stopped") }
-            self.storePartialReply(replyId)
+            let target = continueAfter.flatMap(self.record(withId:)).flatMap { AIAssistantChatContents.canContinue($0) ? $0.id : nil }
+            self.apply(answer.stop(steps: lastSteps(self, .stopped), in: self.history, now: Date().timeIntervalSince1970, continueAfter: target))
             self.finishRequest()
-            if activity.isEmpty && resume?.activity == nil {
-                let target = continueAfter.flatMap(self.record(withId:)).flatMap { AIAssistantChatContents.canContinue($0) ? $0.id : nil }
-                self.history.append(outgoing: false, text: "", widget: AIAssistantActivityWidget.stopped(start: Int32(startedAt), end: Int32(Date().timeIntervalSince1970), continueAfter: target))
-                self.kindPipe.putNext(())
-            }
             self.publish()
             finished?(nil)
         }
@@ -4414,11 +4197,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             stop()
         }
         handOffs[token] = { [weak self] expectLater in
-            guard let self, !done, self.generation == born, activity.dropHandedOff(expectLater: expectLater) else { return false }
-            if activity.isEmpty, let id = activityId {
-                activityId = nil
+            guard let self, !answer.isOver, self.generation == born, activity.dropHandedOff(expectLater: expectLater) else { return false }
+            if activity.isEmpty, answer.card != nil {
                 self.liveStatus = nil
-                self.removeRecords([id])
+                self.apply(answer.dropCard())
                 self.kindPipe.putNext(())
                 self.publish()
             } else {
@@ -4426,6 +4208,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
             return true
         }
+        apply(answer.begin(in: history, placeholder: resume?.placeholder))
         kindPipe.putNext(())
         publish()
         let work: Signal<String, LocalAgentError>
@@ -4451,84 +4234,33 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
         }
         disposables.add((work |> deliverOnMainQueue).start(next: { [weak self] reply in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
             self.completeDelivery(delivery)
             releaseRequest(self)
-            activity.finish(.done)
-            showActivity()
-            if activity.isEmpty {
-                self.settleResumed(resume, state: "done")
-            } else {
-                Queue.mainQueue().after(Double(AIAssistantActivityWidget.settleSeconds) + 0.5) { [weak self] in self?.publish() }
-            }
-            let rest = !shown.isEmpty && reply.hasPrefix(shown) ? String(reply.dropFirst(shown.count)) : reply
-            let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-            let silent = text.isEmpty
-            if silent, let id = activityId, let data = self.record(withId: id)?.widget?.data, let kept = AIAssistantActivityWidget.kept(data) {
-                self.updateActivity(id, data: kept)
-            }
-            if !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { self.onIncoming?(Incoming()) }
-            if let id = replyId {
-                self.streaming.removeValue(forKey: id)
-                if silent {
-                    self.removeRecords([id])
-                } else if AIAssistantStatusWidget.isQueuedReply(text) {
-                    self.history.update(id: id) {
-                        $0.text = ""
-                        $0.widget = AIAssistantStatusWidget.widget(.queued, after: asked, detail: AIAssistantStatusWidget.queuedDetail(text))
-                    }
-                    self.bump(id)
-                } else {
-                    self.history.update(id: id) { $0.text = text }
-                    self.bump(id)
-                }
-                self.finishRequest()
-                self.publish()
-            } else {
-                self.finishRequest()
-                if silent {
-                    self.publish()
-                } else if AIAssistantStatusWidget.isQueuedReply(text) {
-                    self.history.append(outgoing: false, text: "", widget: AIAssistantStatusWidget.widget(.queued, after: asked, detail: AIAssistantStatusWidget.queuedDetail(text)))
-                    self.publish()
-                } else {
-                    self.appendIncoming(text)
-                }
-            }
+            let steps = lastSteps(self, .done)
+            self.apply(answer.finish(reply, steps: steps, in: self.history))
+            if steps != nil { Queue.mainQueue().after(Double(AIAssistantActivityWidget.settleSeconds) + 0.5) { [weak self] in self?.publish() } }
+            self.finishRequest()
+            self.publish()
             finished?(reply)
         }, error: { [weak self] error in
-            guard let self, self.acceptsRequest(startedIn: born, done: done, retire: retire) else { return }
+            guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
             if error == .stopped {
                 stop()
                 return
             }
             releaseRequest(self)
             let failure = turnFailure.with { $0 }
-            if failure == nil, let turnId, Self.canReconnect(error) {
-                var placeholder = replyId
-                if let id = replyId, let partial = self.streaming.removeValue(forKey: id), !partial.isEmpty {
-                    self.history.update(id: id) { $0.text = partial }
-                    self.bump(id)
-                    placeholder = nil
-                }
-                if placeholder == nil {
-                    placeholder = self.history.append(outgoing: false, text: "", agent: replyAgent, agentName: replyAgent.map(self.agentName)).id
-                }
-                if let placeholder {
-                    self.history.update(id: placeholder) { $0.turn = turnId }
-                    self.streaming[placeholder] = ""
-                }
+            if failure == nil, let turn = answer.turn, Self.canReconnect(error) {
+                self.apply(answer.suspend(in: self.history))
                 self.history.flush()
                 self.completeDelivery(delivery)
-                self.resumeTurns([TurnResume(turn: turnId, activity: activityId, placeholder: placeholder, started: startedAt, finished: finished)])
+                self.resumeTurns([TurnResume(turn: turn, activity: answer.card, placeholder: answer.bubble, started: started, finished: finished)])
                 self.finishRequest()
                 self.publish()
                 return
             }
-            activity.finish(.failed)
-            showActivity()
-            if activity.isEmpty { self.settleResumed(resume, state: "failed") }
-            self.storePartialReply(replyId)
+            self.apply(answer.fail(steps: lastSteps(self, .failed), in: self.history))
             self.finishRequest()
             if let record = Self.failureRecord(failure, in: self.history) {
                 self.completeDelivery(delivery)
@@ -4540,10 +4272,112 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 finished?(nil)
                 return
             }
-            self.reportRequestError(error, asked: asked, resumed: resume != nil)
+            self.reportRequestError(error, asked: answer.asked, resumed: resume != nil)
             failed?()
             finished?(nil)
         }))
+    }
+
+    private func apply(_ edits: [AssistantHistoryEdit]) {
+        var changesStatus = false
+        for edit in edits {
+            switch edit {
+            case let .openBubble(id, speaker):
+                add(id, by: speaker)
+                streaming[id] = ""
+                changesStatus = true
+            case let .write(words, id):
+                if !words.isEmpty, streaming[id]?.isEmpty != false { changesStatus = true }
+                streaming[id, default: ""] += words
+            case let .closeBubble(id, text):
+                closeBubble(id) { $0.text = text }
+            case let .answer(text, id, speaker, asked):
+                let status = AIAssistantStatusWidget.isQueuedReply(text) ? AIAssistantStatusWidget.widget(.queued, after: asked, detail: AIAssistantStatusWidget.queuedDetail(text)) : nil
+                if let id {
+                    closeBubble(id) {
+                        $0.text = status == nil ? text : ""
+                        if let status { $0.widget = status }
+                    }
+                } else if let status {
+                    history.append(outgoing: false, text: "", widget: status)
+                } else {
+                    AIAssistantChatContents.append(text, to: history, agent: speaker?.agent, agentName: speaker.map { agentName($0.agent) })
+                }
+            case let .reply(text, id, speaker):
+                let name = agentName(speaker.agent)
+                closeBubble(id) {
+                    $0.text = text
+                    $0.round = speaker.round
+                    $0.summary = speaker.summary ? true : nil
+                    $0.agentName = name
+                }
+            case let .addCard(id, data, speaker):
+                add(id, widget: Self.activityCard(data), by: speaker)
+                changesStatus = true
+            case let .showCard(id, data):
+                closeBubble(id) {
+                    $0.text = ""
+                    $0.widget = Self.activityCard(data)
+                }
+                changesStatus = true
+            case let .updateCard(id, data):
+                updateActivity(id, data: data)
+            case let .moveCard(id, moved):
+                guard let card = record(withId: id) else { continue }
+                closeBubble(id) {
+                    $0.text = ""
+                    $0.widget = nil
+                }
+                history.append(outgoing: false, text: "", widget: card.widget, agent: card.agent, agentName: card.agentName)
+                widgetMedia[moved] = widgetMedia.removeValue(forKey: id)
+                moveToolDetails(from: id, to: moved)
+                changesStatus = true
+            case let .settleCard(id, state):
+                if let data = record(withId: id)?.widget?.data.flatMap({ AIAssistantActivityWidget.settled($0, state: state.rawValue) }) { updateActivity(id, data: data) }
+            case let .keepCard(id):
+                if let data = record(withId: id)?.widget?.data.flatMap(AIAssistantActivityWidget.kept) { updateActivity(id, data: data) }
+            case let .addStopped(id, start, end, continueAfter, speaker):
+                add(id, widget: AIAssistantActivityWidget.stopped(start: start, end: end, continueAfter: continueAfter), by: speaker)
+                changesStatus = true
+            case let .addError(text, speaker):
+                history.append(outgoing: false, text: Self.describe(.agent(text)), kind: .error, agent: speaker.agent, agentName: agentName(speaker.agent))
+            case .announce:
+                onIncoming?(Incoming())
+            case let .askAgain(id):
+                askAgain(id)
+            case let .expire(id):
+                expire(id)
+            case let .failCompaction(id):
+                history.update(id: id) { $0.widget?.data = AIAssistantCompactWidget.data(state: "failed", count: 0, error: L.aiAssistant.chatContentsCompactionInterrupted) }
+            case let .replaceStoppedText(id):
+                history.update(id: id) {
+                    $0.kind = .text
+                    $0.text = ""
+                    $0.widget = AIAssistantActivityWidget.stopped(start: 0, end: 0, continueAfter: nil)
+                }
+            case let .link(id, turn):
+                history.update(id: id) { $0.turn = turn }
+            case let .remove(id):
+                streaming.removeValue(forKey: id)
+                removeRecords([id])
+            }
+        }
+        if changesStatus { kindPipe.putNext(()) }
+    }
+
+    private func add(_ id: Int32, widget: AIAssistantRecord.Widget? = nil, by speaker: AssistantSpeaker?) {
+        let record = history.append(outgoing: false, text: "", widget: widget, agent: speaker?.agent, agentName: speaker.map { agentName($0.agent) }, round: speaker?.round, summary: speaker?.summary == true ? true : nil)
+        assert(record.id == id)
+    }
+
+    private func closeBubble(_ id: Int32, _ mutate: (inout AIAssistantRecord) -> Void) {
+        streaming.removeValue(forKey: id)
+        history.update(id: id, mutate)
+        bump(id)
+    }
+
+    private static func activityCard(_ data: String) -> AIAssistantRecord.Widget {
+        AIAssistantRecord.Widget(html: AIAssistantActivityWidget.html, width: 0, height: 0, data: data)
     }
 
     private func updateActivity(_ id: Int32, data: String) {
@@ -4646,9 +4480,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         publish()
     }
 
-    static func append(_ text: String, to history: AIAssistantHistory) {
+    static func append(_ text: String, to history: AIAssistantHistory, agent: Int? = nil, agentName: String? = nil) {
         let split = AIAssistantServiceNote.split(text)
-        history.append(outgoing: false, text: split.body)
+        history.append(outgoing: false, text: split.body, agent: agent, agentName: agentName)
         if let note = split.note {
             let record = history.append(outgoing: false, text: note)
             history.update(id: record.id) { $0.service = true }

@@ -2,208 +2,450 @@
 import Foundation
 import IsolatedProcess
 import MediaDecodeValidation
-import MediaDecodeXPC
 import PlatformServices
 import XCTest
 @testable import MediaDecodeServer
+@testable import MediaDecodeXPC
+
+private final class ClipInput: MediaDecodeInputSource {
+    private let data: Data
+    private let read: (Data) -> Data?
+
+    init(_ data: Data, read: @escaping (Data) -> Data? = { $0 }) { (self.data, self.read) = (data, read) }
+
+    func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
+        let start = min(Int(offset), data.count)
+        if let bytes = read(data.subdata(in: start ..< min(start + Int(count), data.count))) { reply(bytes) }
+    }
+}
+
+private final class WatchedBackend: IsolatedBackend {
+    private let backend = ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+    private let lock = NSLock()
+    private var started: [Int32] = []
+    var helpers: [Int32] { lock.withLock { started } }
+
+    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
+        let before = Self.children()
+        var isStarted = false
+        return try backend.launch(helper) { [self] event in
+            if !isStarted {
+                isStarted = true
+                let new = Self.children().subtracting(before)
+                XCTAssertEqual(new.count, 1)
+                if new.count == 1 { lock.withLock { started += new } }
+            }
+            events(event)
+        }
+    }
+
+    private static func children() -> Set<Int32> {
+        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
+        return Set(tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int32($0) } })
+    }
+}
 
 final class MediaDecodeProcessTests: XCTestCase {
-    private func service(_ helper: IsolatedHelper = .portableMediaDecode) -> IsolatedService {
+    private static let film = Data(base64Encoded: MediaDecodeSessionTests.losslessVP9)!
+    private static let movie = Data(base64Encoded: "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")!
+    private static let transparent = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJVEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEXTbuMU6uEHFO7a1OsggI/7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8yuAQAAAAAAAEPXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDglLCBELqBEJqBAlPAgQFVsIRVuYEBElTDZ9Rzc9FjwItjxYgAAAAAAAAAAWfInEWjh0VOQ09ERVJEh49MYXZjIGxpYnZweC12cDlnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjEwMDAwMDAwMAAfQ7Z1QMnngQCgQMOh54EAAACCSYNCAADwAPYAOCQcGAAAACAAAB8j////13zbAKm7/84///mul1N6//OP//5rpdTev/zj//+a6XU3r/849dr6wGGpS+1ldAcZy////7IjTqtH3AN7S3////GCycsD+1WSwAB1odem1e6BAaXQgkmDQgAA8AD2ADgkHBgAAAAgAAAe/////ZLP+tB1f//9mB//90LvRwsf/+zA//+6F3o4WP//Zgf//dC70cLH//swNHgBbG2hfDr9W9+8AAAcU7trkbuPs4EAt4r3gQHxggFw8IED")!
+    private static let tenBit = Data(base64Encoded: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIKEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggH07AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBZAAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgkLCBELqBEJqBAlWwhFW5gQESVMNn1HNz0WPAi2PFiAAAAAAAAAABZ8icRaOHRU5DT0RFUkSHj0xhdmMgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMTAwMDAwMDAwAB9DtnVAgueBAKP9gQAAgJJJg0IAAHgAewAcEg4MAAAAEAAAHyP////tv6tUfOTdX+vv//+zj//9/k3+juB3///Zx//+/yb/R3A7///s4///f5N/o7gd///2cf7CUp79gFL/RUhTfiS/5Rby98SX////3aIYeDj5YG7sn////1zmVtXYfjoCEAAcU7trkbuPs4EAt4r3gQHxggFs8IED")!
+
+    private static func service(_ helper: IsolatedHelper = .mediaDecode) -> IsolatedService {
         let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         return Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory)).isolatedService(helper)
     }
 
-    private func client(_ service: IsolatedService, _ data: Data) -> MediaDecodePortableClient {
-        MediaDecodePortableClient(service: service, size: Int64(data.count)) { need in
-            guard need.fits(Int64(data.count)) else { throw MediaDecodeError.invalidReply }
-            return data.dropFirst(Int(need.offset)).prefix(need.count)
-        }
+    private func client() -> MediaDecodeClient {
+        let service = Self.service(), standby = Self.service(.mediaDecodeStandby)
+        return MediaDecodeClient(standby: { standby }) { service }
     }
 
-    private func video(_ client: MediaDecodePortableClient, index: Int) async throws -> Int64 {
-        guard case let .video(id, pts, duration, pixels)? = try await client.read() else {
-            throw MediaDecodeError.invalidReply
+    private func value<Value>(_ start: (@escaping (Value) -> Void) -> Void) throws -> Value {
+        let answered = DispatchSemaphore(value: 0)
+        var result: Value?
+        start { value in
+            result = value
+            answered.signal()
         }
+        guard answered.wait(timeout: .now() + 20) == .success else { throw MediaDecodeError.unavailable }
+        return try XCTUnwrap(result)
+    }
+
+    private func open(_ data: Data, audio: Bool = false, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeStream {
+        try value { client.open(input: ClipInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, audio: audio, completion: $0) }.get()
+    }
+
+    private func picture(_ stream: MediaDecodeStream) throws -> MediaDecodeVideoFrame? {
+        guard case let .video(frame)? = try value({ stream.read(completion: $0) }).get() else { return nil }
+        return frame
+    }
+
+    private func check(_ frame: MediaDecodeVideoFrame?, _ index: Int, line: UInt = #line) {
         let reference = MediaDecodeSessionTests.pictures[index]
-        XCTAssertEqual(pts, MediaDecodeTimestamp(value: reference.pts, timescale: 1000))
-        XCTAssertEqual(duration, MediaDecodeTimestamp(value: 100, timescale: 1000))
-        XCTAssertEqual(pixels.bytes, [Data(reference.luma), Data(reference.chroma)])
-        return id
+        XCTAssertEqual(frame?.pts, MediaTime(value: reference.pts, timescale: 1000), line: line)
+        XCTAssertEqual(frame?.duration, MediaTime(value: 100, timescale: 1000), line: line)
+        XCTAssertEqual(frame?.pixels.native?.format, .videoRange, line: line)
+        XCTAssertEqual(frame?.pixels.native?.bytes, reference.luma + reference.chroma, line: line)
     }
 
-    func testWebMThroughBothServices() async throws {
-        let clip = try XCTUnwrap(Data(base64Encoded: MediaDecodeSessionTests.losslessVP9))
-        for helper in [IsolatedHelper.portableMediaDecode, .portableMediaDecodeStandby] {
-            let stream = client(service(helper), clip)
-            let info = try await stream.open()
-            XCTAssertEqual([info.width, info.height], [16, 16])
-            XCTAssertEqual(info.frameRate, 10)
-            let first = try await video(stream, index: 0)
-            try await stream.seek(to: XCTUnwrap(MediaDecodeTimestamp(value: 700, timescale: 1000)), releasing: [first])
-            let sought = try await video(stream, index: 5)
-            do {
-                try await stream.release([first])
-                XCTFail("Reused a released frame")
-            } catch MediaDecodeError.rejected {}
-            try await stream.release([sought])
-            await stream.close()
-        }
+    private func firstFrame(_ data: Data, _ width: Int, _ height: Int, in client: MediaDecodeClient, read: @escaping (Data) -> Data? = { $0 }) throws -> MediaDecodeFirstFrame {
+        let size = CGSize(width: width, height: height)
+        return try value { client.firstFrame(input: ClipInput(data, read: read), size: Int64(data.count), identity: UUID().uuidString, maximumSize: size, completion: $0) }.get()
     }
 
-    func testInvalidSupplyReleasesAdmissionAndAStaleIDCannotReleaseANewFrame() throws {
-        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0)
-        let service = HeadlessIsolatedHelpers.service(.portableMediaDecode, work: core.answer)
-        let clip = try XCTUnwrap(Data(base64Encoded: MediaDecodeSessionTests.losslessVP9))
-        let open = MediaDecodeCommand.open(stream: 1, size: Int64(clip.count), audio: false, hardware: false, ignoreEditList: false)
-        func send(_ command: MediaDecodeCommand) throws -> MediaDecodeReply {
-            let data = try service.submitAndWait(command.kind.id, payload: command.data, timeout: 3)
-            return try XCTUnwrap(MediaDecodePortableReply(data, for: command.kind)).reply
+    private static func movie(_ matrix: [Double], corner: Int32 = 1 << 30, pixels: [Int32]) -> Data {
+        var data = movie
+        func write(_ values: [Int32], _ offset: Int, after name: String) {
+            let start = data.range(of: Data(name.utf8))!.upperBound + offset
+            data.replaceSubrange(start ..< start + values.count * 4, with: values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
         }
-        func frame() throws -> Int64 {
-            let start = try send(open)
-            XCTAssertEqual(start.need, MediaDecodeNeed(offset: 0, count: clip.count))
-            let info = try send(.supply(stream: 1, offset: 0, bytes: clip))
-            XCTAssertEqual(info.status, .opened)
-            let result = try send(.read(stream: 1, released: []))
-            guard result.status == .frame else { throw MediaDecodeError.invalidReply }
-            return result.values[3]
+        let values = matrix.map { Int32($0 * 65536) }
+        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, pixels[0] * 16 * 65536 / pixels[1], 8 * 65536], 40, after: "tkhd")
+        write(pixels, 0, after: "pasp")
+        return data
+    }
+
+    private func facts(_ movie: Data, timing: Bool, in service: IsolatedService) throws -> MediaDecodeReply {
+        let probe = MediaDecodePortableCommand.probe(stream: 1, size: Int64(movie.count), timing: timing)
+        var reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(probe.kind.id, payload: probe.data, timeout: 10)))).reply
+        while reply.status == .waiting, let need = reply.need {
+            let supply = MediaDecodeCommand.supply(stream: 1, offset: need.offset, bytes: movie.dropFirst(Int(need.offset)).prefix(need.count))
+            reply = try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(supply.kind.id, payload: supply.data, timeout: 10)))).reply
         }
-        XCTAssertEqual(try send(open).status, .waiting)
-        XCTAssertEqual(try send(.supply(stream: 1, offset: 1, bytes: clip)).status, .rejected)
-        let old = try frame()
-        XCTAssertEqual(try send(.close(stream: 1)).status, .done)
-        let current = try frame()
-        XCTAssertNotEqual(current, old)
-        for ids in [[old], [current, old], [current, current]] {
-            XCTAssertThrowsError(try send(.release(stream: 1, frames: ids))) { error in
-                XCTAssertEqual(error as? IsolatedServiceError, .rejected(.malformedInput))
+        return reply
+    }
+
+    func testBothHelpersAnswerTheClientOfTheApp() throws {
+        let client = client()
+        XCTAssertTrue(try value { client.prewarm(completion: $0) })
+    }
+
+    func testAFilmPlaysToItsEndAndAfterASeek() throws {
+        let stream = try open(Self.film, in: client())
+        XCTAssertEqual([stream.info.width, stream.info.height], [16, 16])
+        XCTAssertEqual(stream.info.frameRate, 10)
+        for index in 0 ..< 10 { check(try picture(stream), index) }
+        XCTAssertNil(try picture(stream))
+        XCTAssertTrue(try value { stream.seek(toSeconds: 0.7, preferredTimescale: 1000, completion: $0) })
+        check(try picture(stream), 7)
+        stream.close()
+    }
+
+    func testAFilmGoesOnWhereItStoppedAfterItsHelperIsKilled() throws {
+        let backend = WatchedBackend(), service = Platform.headless(isolatedHelpers: backend).isolatedService(.mediaDecode)
+        let stream = try open(Self.film, in: MediaDecodeClient { service })
+        for index in 0 ..< 10 {
+            if index == 3 || index == 6 {
+                let helpers = backend.helpers
+                XCTAssertEqual(helpers.count, index / 3)
+                XCTAssertEqual(kill(try XCTUnwrap(helpers.last), SIGKILL), 0)
             }
+            check(try picture(stream), index)
         }
-        XCTAssertEqual(try send(.release(stream: 1, frames: [current])).status, .done)
-        XCTAssertEqual(try send(.close(stream: 1)).status, .done)
+        XCTAssertEqual(Set(backend.helpers).count, 3)
+        stream.close()
     }
 
-    func testStreamCanResumeAfterReachingTheFrameLimit() async throws {
-        let clip = try XCTUnwrap(Data(base64Encoded: MediaDecodeSessionTests.losslessVP9))
-        let stream = client(service(), clip)
-        _ = try await stream.open()
-        var held: [Int64] = []
+    func testAFilmWaitsWhileTheAppHoldsAllItsPictures() throws {
+        let stream = try open(Self.film, in: client())
+        var held: [MediaDecodeVideoFrame?] = []
         for index in 0 ..< MediaDecodeCommand.maximumReleasedFrames {
-            if index == 10 { try await stream.seek(to: .zero) }
-            held.append(try await video(stream, index: index % 10))
+            if index == 10 { XCTAssertTrue(try value { stream.seek(to: .zero, completion: $0) }) }
+            held.append(try picture(stream))
         }
-        do {
-            _ = try await stream.read()
-            XCTFail("Exceeded the frame limit")
-        } catch MediaDecodeError.busy {}
-        try await stream.release(held)
-        _ = try await video(stream, index: held.count % 10)
-        await stream.close()
+        XCTAssertThrowsError(try picture(stream)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
+        check(held.last ?? nil, 5)
+        held.removeAll()
+        Thread.sleep(forTimeInterval: 0.5)
+        check(try picture(stream), 6)
+        stream.close()
     }
 
-    func testAudioSamplesAndEndOfStream() async throws {
-        let (wave, samples) = MediaDecodeSessionTests.pcm()
-        let stream = client(service(), wave)
-        let info = try await stream.open(audio: true)
-        XCTAssertEqual([info.sampleRate, info.channels], [44100, 2])
+    func testTransparentAndTenBitPicturesKeepTheirValues() throws {
+        let client = client()
+        func plane(_ step: Int = 1, _ value: (Int, Int) -> Int) -> [UInt8] { (0 ..< 16 / step).flatMap { y in (0 ..< 16 / step).map { UInt8(value($0, y)) } } }
+        func chroma(_ value: (Int, Int) -> (Int, Int)) -> [UInt8] {
+            (0 ..< 8).flatMap { y in (0 ..< 8).flatMap { x -> [UInt8] in
+                let pair = value(x, y)
+                return [UInt8(pair.0), UInt8(pair.1)]
+            } }
+        }
+        let transparent = try XCTUnwrap(try picture(open(Self.transparent, in: client))?.pixels.native)
+        XCTAssertEqual(transparent.format, .videoRangeAlpha)
+        XCTAssertEqual(transparent.bytes, plane { 16 + $0 * 8 + $1 } + chroma { (90 + $0, 160 - $1) } + plane { $0 * 16 + $1 })
+        let tenBit = try XCTUnwrap(try picture(open(Self.tenBit, in: client))?.pixels.native)
+        XCTAssertEqual(tenBit.format, .videoRange)
+        XCTAssertEqual(tenBit.bytes, plane { (64 + $0 * 32 + $1 * 3 + 2) / 4 } + chroma { ((360 + $0 + 2) / 4, (640 - $1 + 2) / 4) })
+    }
+
+    func testSoundKeepsEverySample() throws {
+        let (wave, samples) = MediaDecodeSessionTests.pcm(), stream = try open(wave, audio: true, in: client())
+        XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2])
         var data = Data()
-        while let frame = try await stream.read() {
-            guard case let .audio(packets) = frame else { return XCTFail("Expected PCM") }
-            for packet in packets {
-                XCTAssertEqual(packet.ptsValue, Int64(data.count / 4))
-                XCTAssertEqual(packet.ptsTimescale, 44100)
-                XCTAssertEqual(packet.sampleCount * 4, packet.data.count)
-                data.append(packet.data)
-            }
-            if data.count > samples.count { return XCTFail("Unexpected extra samples") }
+        while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get(), data.count < samples.count {
+            XCTAssertEqual(frame.pts, MediaTime(value: Int64(data.count / 4), timescale: 44100))
+            data += frame.data
         }
         XCTAssertEqual(data, samples)
-        await stream.close()
+        stream.close()
     }
 
-    private func movie() throws -> Data {
-        try XCTUnwrap(Data(base64Encoded: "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"))
+    func testTwoFilmsAndASoundAreOpenInOneHelper() throws {
+        let client = client(), (wave, samples) = MediaDecodeSessionTests.pcm()
+        let films = try (0 ..< 2).map { _ in try open(Self.film, in: client) }, sound = try open(wave, audio: true, in: client)
+        for index in 0 ..< 10 { try films.forEach { check(try picture($0), index) } }
+        guard case let .audio(frame)? = try value({ sound.read(completion: $0) }).get() else { return XCTFail("no sound") }
+        XCTAssertEqual(frame.data, samples.prefix(frame.data.count))
+        (films + [sound]).forEach { $0.close() }
     }
 
-    func testMetadataAndTimingFromBothTracks() async throws {
-        let data = try movie()
-        let service = service()
-        let metadata = try await client(service, data).metadata()
-        XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
-        let timing = try await client(service, data).timing()
+    func testManyStreamsPlayAtOnce() throws {
+        let client = client(), (wave, samples) = MediaDecodeSessionTests.pcm()
+        DispatchQueue.concurrentPerform(iterations: 16) { stream in
+            do {
+                if stream % 4 == 3 {
+                    let stream = try open(wave, audio: true, in: client)
+                    var data = Data()
+                    while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get() { data += frame.data }
+                    XCTAssertEqual(data, samples)
+                } else {
+                    let stream = try open(Self.film, in: client)
+                    for index in 0 ..< 10 { check(try picture(stream), index) }
+                }
+            } catch { XCTFail("\(stream): \(error)") }
+        }
+    }
+
+    func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {
+        let client = client()
+        let turned = try firstFrame(Self.movie, 32, 32, in: client)
+        XCTAssertEqual([turned.image.width, turned.image.height], [8, 32])
+        XCTAssertEqual(turned.image.pixels?.premultipliedRGBA, Data([200, 16].flatMap { luma in (0 ..< 128).flatMap { _ in [luma, luma, luma, 255] } }))
+        let short = try firstFrame(Self.film, 8, 12, in: client) { $0.count <= 4 ? $0.prefix(2) : $0 }
+        let reference = MediaDecodeSessionTests.pictures[0]
+        let luma = (0 ..< 64).map { index -> UInt8 in
+            let from = index / 8 * 32 + index % 8 * 2
+            return UInt8(([0, 1, 16, 17].reduce(0) { $0 + Int(reference.luma[from + $1]) } + 2) / 4)
+        }
+        let expected = try XCTUnwrap(MediaPlaneBuffer(format: .videoRange, width: 8, height: 8, bytes: luma + reference.chroma.prefix(32)))
+        XCTAssertEqual(short.sourceSize, CGSize(width: 16, height: 16))
+        XCTAssertEqual(short.image.pixels?.premultipliedRGBA, expected.image?.pixels?.premultipliedRGBA)
+    }
+
+    func testDamagedFilesAreRefusedAndTheNextOneOpens() throws {
+        let client = client()
+        for data in [Self.film.prefix(40), Data(Self.film.reversed()), Self.movie.prefix(1000)] {
+            XCTAssertThrowsError(try open(data, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+            XCTAssertThrowsError(try firstFrame(data, 32, 32, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        }
+        XCTAssertThrowsError(try open(Self.film, in: client) { _ in Data() }) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        check(try picture(open(Self.film, in: client)), 0)
+    }
+
+    func testClosingWhileTheHelperWaitsForInputFreesItsStream() throws {
+        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0), freed = expectation(description: "freed")
+        let service = HeadlessIsolatedHelpers.service(.mediaDecode) { request, isCancelled in
+            defer { if request.operation == MediaDecodeCommand.Kind.close.id { freed.fulfill() } }
+            return core.answer(request, isCancelled: isCancelled)
+        }
+        freed.assertForOverFulfill = false
+        let client = MediaDecodeClient { service }, cancellation = MediaDecodeOpenCancellation(), asked = expectation(description: "asked for input"), closed = expectation(description: "closed")
+        let silent = ClipInput(Self.film) { _ in
+            asked.fulfill()
+            return nil
+        }
+        client.openCancellableLocalInput(silent, size: Int64(Self.film.count), identity: "silent", audio: false, cancellation: cancellation) { result in
+            if case .failure(.closed) = result { closed.fulfill() }
+        }
+        wait(for: [asked], timeout: 10)
+        XCTAssertThrowsError(try open(Self.film, in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
+        cancellation.cancel()
+        wait(for: [closed, freed], timeout: 10)
+        check(try picture(open(Self.film, in: client)), 0)
+    }
+
+    func testABadSupplyEndsOnlyItsOwnStream() throws {
+        let core = PortableMediaDecodeService(maximum: 2, reservedForAudio: 0), service = HeadlessIsolatedHelpers.service(.mediaDecode, work: core.answer)
+        func send(_ command: MediaDecodeCommand) throws -> MediaDecodeReply {
+            try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(command.kind.id, payload: command.data, timeout: 10)))).reply
+        }
+        func open(_ stream: Int64) throws -> MediaDecodeReply { try send(.open(stream: stream, size: Int64(Self.film.count), audio: false, hardware: false, ignoreEditList: false)) }
+        var other = try open(2)
+        for bytes in [Self.film, nil] {
+            XCTAssertEqual(try open(1).status, .waiting)
+            XCTAssertEqual(try open(3).status, .busy)
+            XCTAssertEqual(try send(.supply(stream: 1, offset: bytes == nil ? 0 : 1, bytes: bytes)).status, .rejected)
+            XCTAssertEqual(try send(.read(stream: 1, released: [])).status, .unknownStream)
+        }
+        XCTAssertEqual(try send(.release(stream: 1, frames: [1])).status, .done)
+        XCTAssertEqual(try send(.close(stream: 1)).status, .done)
+        while other.status == .waiting, let need = other.need {
+            other = try send(.supply(stream: 2, offset: need.offset, bytes: Self.film.dropFirst(Int(need.offset)).prefix(need.count)))
+        }
+        XCTAssertEqual(other.status, .opened)
+    }
+
+    private func appClient(_ helper: IsolatedHelper = .mediaDecode) -> MediaDecodeClient {
+        let process = Self.service(helper)
+        return MediaDecodeClient(service: { process })
+    }
+
+    private func file(_ data: Data, ext: String) throws -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+        try data.write(to: url)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
+        return url.path
+    }
+
+    private func probe<T>(_ start: (@escaping (Result<T, MediaDecodeError>) -> Void) -> Void) throws -> T {
+        try value(start).get()
+    }
+
+    func testAppProbesBothTracksThroughBothServices() throws {
+        let path = try file(Self.movie, ext: "mp4")
+        for helper in [IsolatedHelper.mediaDecode, .mediaDecodeStandby] {
+            let client = appClient(helper)
+            let metadata = try probe { client.metadata(path: path, completion: $0) }
+            XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+            let timing = try probe { client.timing(path: path, completion: $0) }
+            XCTAssertEqual(timing.audio?.duration, 1)
+            XCTAssertEqual(timing.video?.start, 5)
+            XCTAssertEqual(timing.video?.duration, 1)
+            XCTAssertEqual(timing.videoCodecName, "h264")
+        }
+    }
+
+    func testAppProbesAudioBeyondFirstReadAndFallsBackFromFragmentTiming() throws {
+        func little(_ size: Int) -> Data {
+            Data([0, 8, 16, 24].map { UInt8(truncatingIfNeeded: size >> $0) })
+        }
+        let (pcm, samples) = MediaDecodeSessionTests.pcm()
+        var wave = pcm
+        let padding = Data(count: 128 * 1024)
+        wave.insert(contentsOf: Data("JUNK".utf8) + little(padding.count) + padding, at: 12)
+        wave.replaceSubrange(4 ..< 8, with: little(wave.count - 8))
+        let path = try file(wave, ext: "wav")
+        let client = appClient()
+        let duration = Double(samples.count) / (44100 * 4)
+        let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+        XCTAssertEqual(try XCTUnwrap(timing.audio).duration, duration, accuracy: 0.000001)
+        XCTAssertNil(timing.video)
+        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        XCTAssertEqual(metadata.audioDuration, duration, accuracy: 0.000001)
+        XCTAssertFalse(metadata.hasVideo)
+    }
+
+    func testAppReadsDecodeTimeFromAudioFragment() throws {
+        func words(_ values: Int...) -> Data {
+            Data(values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
+        }
+        func box(_ name: String, _ bytes: Data) -> Data {
+            words(8 + bytes.count) + Data(name.utf8) + bytes
+        }
+        let tkhd = box("tkhd", words(0, 0, 0, 1))
+        let mdhd = box("mdhd", words(0, 0, 0, 48000))
+        let hdlr = box("hdlr", words(0, 0) + Data("soun".utf8))
+        let audio = box("trak", tkhd + box("mdia", mdhd + hdlr))
+        let stsd = box("stsd", words(0, 1, 8) + Data("avc1".utf8))
+        let videoHeader = box("hdlr", words(0, 0) + Data("vide".utf8))
+        let videoMedia = box("mdia", mdhd + videoHeader + box("minf", box("stbl", stsd)))
+        let video = box("trak", box("tkhd", words(0, 0, 0, 2)) + videoMedia)
+        let tfhd = box("tfhd", words(8, 1, 1024))
+        let tfdt = box("tfdt", words(0, 96000))
+        let moof = box("moof", box("traf", tfhd + tfdt + box("trun", words(0, 3))))
+        let client = appClient()
+        for tracks in [audio, audio + video] {
+            let path = try file(box("moov", tracks) + moof, ext: "m4s")
+            let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+            XCTAssertEqual(timing.audio?.start, 2)
+            XCTAssertEqual(timing.audio?.duration, 0.064)
+            XCTAssertNil(timing.video)
+            XCTAssertNil(timing.videoCodecName)
+        }
+    }
+
+    func testAppClosesProbeWhenHelperRequestsBytesPastEnd() throws {
+        let closed = expectation(description: "closed probe")
+        var stream: Int64?
+        let process = HeadlessIsolatedHelpers.service(.mediaDecode, work: { request, _ in
+            guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodePortableCommand(kind, request.payload) else {
+                return .failure(.malformedInput)
+            }
+            switch command {
+            case .session(.warmUp): break
+            case let .probe(id, size, _, _):
+                stream = id
+                let need = MediaDecodeNeed(offset: size - 1, count: 2)
+                return .success(MediaDecodeFrames.message(MediaDecodeReply(.waiting, need: need)).data)
+            case let .session(.close(id)):
+                XCTAssertEqual(id, stream)
+                closed.fulfill()
+            default: return .failure(.malformedInput)
+            }
+            return .success(MediaDecodeFrames.message(MediaDecodeReply(.done)).data)
+        })
+        let client = MediaDecodeClient(service: { process })
+        let path = try file(Self.movie, ext: "mp4")
+        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .invalidReply)
+        }
+        wait(for: [closed], timeout: MediaDecodeLimits.timeout)
+    }
+
+    func testAppRejectsTruncatedMediaAndLongExtensionsThenProbesAgain() throws {
+        let client = appClient()
+        let data = Self.movie
+        let path = try file(data.prefix(40), ext: "mp4")
+        let longExtension = try file(data, ext: String(repeating: "a", count: 17))
+        for input in [path, longExtension] {
+            XCTAssertThrowsError(try probe { client.metadata(path: input, completion: $0) }) {
+                XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+            }
+        }
+        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+        }
+        try data.write(to: URL(fileURLWithPath: path))
+        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        XCTAssertEqual(metadata.title, "Motion résumé")
+        XCTAssertThrowsError(try probe { client.metadata(path: path + "\u{0}.mp3", completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+        }
+    }
+
+    func testTimingAndMetadataAreReadInParts() throws {
+        let service = Self.service()
+        let metadata = try facts(Self.movie, timing: false, in: service), timing = try XCTUnwrap(MediaDecodeTiming(values: facts(Self.movie, timing: true, in: service).values))
+        XCTAssertEqual(MediaDecodeMetadata(values: metadata.values, title: metadata.title, performer: metadata.performer),
+                       MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+        XCTAssertEqual(metadata.values[3 ... 4].map(MediaDecodeWire.double), [8, 32])
         XCTAssertEqual(timing.audio?.duration, 1)
         XCTAssertEqual(timing.video?.start, 5)
         XCTAssertEqual(timing.video?.duration, 1)
         XCTAssertEqual(timing.videoCodecName, "h264")
     }
 
-    func testThumbnailUsesDisplayMatrixAndSampleAspectRatio() async throws {
-        let movie = try movie()
-        let pixels = try await client(service(), movie).thumbnail(width: 32, height: 32)
-        XCTAssertEqual([pixels.layout[0].width, pixels.layout[0].height], [8, 32])
-        XCTAssertEqual(pixels.color, MediaDecodePlanes.Color(matrix: 2, primaries: 1, transfer: 2, fullRange: true))
-        XCTAssertEqual(pixels.bytes[0], Data(repeating: 200, count: 128) + Data(repeating: 16, count: 128))
-    }
-
-    func testThumbnailAndTruncatedInput() async throws {
-        let clip = try XCTUnwrap(Data(base64Encoded: MediaDecodeSessionTests.losslessVP9))
-        let service = service()
-        let partial = MediaDecodePortableClient(service: service, size: Int64(clip.count)) { need in
-            clip.dropFirst(Int(need.offset)).prefix(need.count <= 4 ? min(2, need.count) : need.count)
+    func testMetadataGivesTheDisplayedSize() throws {
+        let service = Self.service(), upright = [1.0, 0, 0, 1], quarter = [0.0, 1, -1, 0]
+        func check(_ movie: Data, _ size: [Double], _ name: String) throws {
+            let reply = try facts(movie, timing: false, in: service)
+            XCTAssertNotNil(MediaDecodeMetadata(values: reply.values), name)
+            XCTAssertEqual(reply.values.count == 9 ? reply.values[3 ... 4].map(MediaDecodeWire.double) : [], size, name)
         }
-        let pixels = try await partial.thumbnail(width: 8, height: 12)
-        XCTAssertEqual(pixels.bytes.map(\.count), [64, 32])
-        XCTAssertEqual(pixels.bytes[0].prefix(3), Data([19, 21, 23]))
-        do {
-            _ = try await client(service, clip.prefix(40)).open()
-            XCTFail("Opened a truncated clip")
-        } catch MediaDecodeError.rejected {}
-    }
-
-    private actor DelayedInput {
-        var reply: CheckedContinuation<Data, Never>?
-
-        func read(_ waiting: XCTestExpectation) async -> Data {
-            await withCheckedContinuation {
-                reply = $0
-                waiting.fulfill()
+        for (name, matrix, turned) in [("0°", upright, false), ("90°", quarter, true), ("180°", [-1, 0, 0, -1], false), ("270°", [0, -1, 1, 0], true),
+                                       ("mirrored", [-1, 0, 0, 1], false), ("mirrored and turned", [0, 1, 1, 0], true)] {
+            for (pixels, width) in [([1, 1], 16.0), ([2, 1], 32), ([1, 2], 8), ([4, 3], 64.0 / 3)] as [([Int32], Double)] {
+                try check(Self.movie(matrix, pixels: pixels), turned ? [8, width] : [width, 8], "\(name), pixels \(pixels)")
             }
         }
-
-        func resume(_ data: Data) {
-            reply?.resume(returning: data)
-            reply = nil
+        try check(Self.movie([2, 0, 0, 1], pixels: [2, 1]), [64, 8], "stretched")
+        try check(Self.movie([0, 2, -1, 0], pixels: [2, 1]), [8, 64], "stretched and turned")
+        for (name, movie, width) in [("no inverse", Self.movie([1, 1, 1, 1], pixels: [2, 1]), 32.0), ("empty", Self.movie([0, 0, 0, 0], pixels: [2, 1]), 32),
+                                     ("perspective", Self.movie(quarter, corner: 1, pixels: [2, 1]), 32), ("too large", Self.movie([4096, 0, 0, 4096], pixels: [2, 1]), 32),
+                                     ("wide pixels", Self.movie(upright, pixels: [101, 1]), 16), ("narrow pixels", Self.movie(upright, pixels: [1, 17]), 16)] {
+            try check(movie, [width, 8], name)
         }
-    }
-
-    func testCancellationWhileWaitingForInputReturnsTheStreamSlot() async throws {
-        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0)
-        let service = HeadlessIsolatedHelpers.service(.portableMediaDecode, work: core.answer)
-        let clip = try XCTUnwrap(Data(base64Encoded: MediaDecodeSessionTests.losslessVP9))
-        let waiting = expectation(description: "requested input")
-        let delayed = DelayedInput()
-        let first = MediaDecodePortableClient(service: service, size: Int64(clip.count)) { _ in await delayed.read(waiting) }
-        let completed = expectation(description: "cancelled without waiting for input")
-        let open = Task {
-            defer { completed.fulfill() }
-            return try await first.open()
-        }
-        await fulfillment(of: [waiting], timeout: 3)
-        let next = client(service, clip)
-        do {
-            _ = try await next.open()
-            XCTFail("Exceeded the stream limit")
-        } catch MediaDecodeError.busy {}
-        open.cancel()
-        await fulfillment(of: [completed], timeout: 3)
-        await delayed.resume(clip)
-        do {
-            _ = try await open.value
-            XCTFail("Completed a cancelled open")
-        } catch is CancellationError {}
-        _ = try await next.open()
-        _ = try await video(next, index: 0)
-        await next.close()
     }
 }
 #endif

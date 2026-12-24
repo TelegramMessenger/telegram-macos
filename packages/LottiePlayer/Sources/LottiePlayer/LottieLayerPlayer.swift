@@ -51,7 +51,7 @@ public final class LottieLayerPlayer: LottieFramePlayback {
         rendering?.context?.playAgain()
     }
 
-    func resize(_ size: CGSize) {
+    public func resize(_ size: CGSize) {
         layer.frame.size = size
         [rendering, outgoing].forEach { $0?.layer.frame = CGRect(origin: .zero, size: size) }
     }

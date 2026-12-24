@@ -257,6 +257,7 @@ let package = Package(
         module("ChatPollRules", ["FoundationUtils", "Postbox", "TelegramCore"]),
         module("PollDraftRules"),
         module("EmojiCatalog", ["LoomCore", "Postbox", "TelegramCore"]),
+        module("SharedMediaRows", ["LoomCore", "Postbox", "TelegramCore"]),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: tests),
         module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
@@ -265,7 +266,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "EmojiCatalog", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "PollDraftRules", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "PollDraftRules", "SettingsRules", "SharedMediaRows", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
             ],
             path: "Sources/ClientApp",
             exclude: ["Calls/OngoingCallContext.swift", "Calls/Group"],
@@ -277,7 +278,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "EmojiCatalog", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "EmojiCatalog", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SharedMediaRows", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: tests
         ),

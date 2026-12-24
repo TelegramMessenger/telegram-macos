@@ -17,9 +17,14 @@ private extension InstantPageFontTraits {
             let face: LoomFontWeight = weight == .bold ? .bold : weight == .semibold ? .semibold : .medium
             return LoomFont.serif(size, weight: face, italic: italic)
         case .serif, .fixed:
+            #if canImport(CoreText)
             let name = family == .serif ? "Georgia" : "Menlo"
             let suffix = (weight == .bold ? "Bold" : "") + (italic ? "Italic" : "")
             return LoomFont.named(suffix.isEmpty ? name : "\(name)-\(suffix)", size: size)
+            #else
+            let design: LoomFontFamily = family == .serif ? .serif : .monospaced
+            return design.font(size, weight: weight == .bold ? .bold : .regular, italic: italic)
+            #endif
         }
     }
 }

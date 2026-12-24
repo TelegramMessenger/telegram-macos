@@ -31,6 +31,14 @@ public final class StudioDeveloperSession: StudioModelSink {
         public var night: String?
     }
 
+    package static let placeholderPath = "assistant:start"
+    package static let placeholder = #"""
+    VStack(spacing: 10, alignment: .leading) {
+        Text("No project yet").font(size: 20, weight: .semibold)
+        Text("Click the AI Assistant button in the toolbar to describe a plugin, or open the Plugin tab in the bottom panel to pick a starter.").font(size: 13).color(.secondary).fillWidth()
+    }.padding(24).fillWidth()
+    """#
+
     public let studio: AssistantStudio
     public var model: StudioModel {
         didSet { if isBusy { stop() } }
@@ -642,8 +650,8 @@ public final class StudioDeveloperSession: StudioModelSink {
     private func stream(id: String, paths: [String], old: [String: String]) {
         let files = (try? studio.draftFiles(id)) ?? [:]
         if paths.contains(currentPath), files[currentPath] == nil {
-            currentPath = files.keys.filter { !$0.hasPrefix("assets/") }.min { Self.fileOrder($0) < Self.fileOrder($1) } ?? StudioWorkbench.placeholderPath
-            surface?.show(path: currentPath, text: files[currentPath].map { String(decoding: $0, as: UTF8.self) } ?? StudioWorkbench.placeholder)
+            currentPath = files.keys.filter { !$0.hasPrefix("assets/") }.min { Self.fileOrder($0) < Self.fileOrder($1) } ?? Self.placeholderPath
+            surface?.show(path: currentPath, text: files[currentPath].map { String(decoding: $0, as: UTF8.self) } ?? Self.placeholder)
         }
         let texts = paths.filter { !$0.hasPrefix("assets/") }
         let ordered = texts.filter { $0 != currentPath }.sorted { Self.fileOrder($0) < Self.fileOrder($1) } + texts.filter { $0 == currentPath }
@@ -665,8 +673,8 @@ public final class StudioDeveloperSession: StudioModelSink {
                 currentPath = main
                 surface.show(path: main, text: String(decoding: after[main]!, as: UTF8.self))
             } else {
-                currentPath = StudioWorkbench.placeholderPath
-                surface.show(path: currentPath, text: StudioWorkbench.placeholder)
+                currentPath = Self.placeholderPath
+                surface.show(path: currentPath, text: Self.placeholder)
             }
         }
         changed()
@@ -735,7 +743,7 @@ public final class StudioDeveloperSession: StudioModelSink {
     }
 
     private func currentProblems() -> [String] {
-        ((surface as? StudioEditorAdapter)?.problems ?? []) + Self.testFailures(lastTests)
+        (surface?.problems ?? []) + Self.testFailures(lastTests)
     }
 
     func notice(_ text: String, status: String = "") {

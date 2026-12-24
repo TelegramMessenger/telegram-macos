@@ -462,26 +462,16 @@ private func resolveFormat(
         return value
     }
 
-    if let value = _LocalizedStringFor(
-        baseKey + pluralForm.name,
-        asciiHash: pluralHashes?.hash(for: pluralForm),
-        primary: primary,
-        secondary: secondary,
-        returnNilIfMissing: true
-    ) {
-        return value
+    func text(for form: PluralizationForm) -> String? {
+        let value = _LocalizedStringFor(baseKey + form.name, asciiHash: pluralHashes?.hash(for: form), primary: primary, secondary: secondary, returnNilIfMissing: true)
+        guard form == .one, count32 != 1, let singular = value, let general = _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary) else { return value }
+        let omitsCount = argumentLayout(singular as NSString).count < argumentLayout(general as NSString).count
+        return omitsCount ? nil : singular
     }
+    if let value = text(for: pluralForm) { return value }
     if count32 == 0 {
         let naturalForm = numberPluralizationForm(pluralizationHash, count32)
-        if naturalForm != .zero, naturalForm != .other, let value = _LocalizedStringFor(
-            baseKey + naturalForm.name,
-            asciiHash: pluralHashes?.hash(for: naturalForm),
-            primary: primary,
-            secondary: secondary,
-            returnNilIfMissing: true
-        ) {
-            return value
-        }
+        if naturalForm != .zero, naturalForm != .other, let value = text(for: naturalForm) { return value }
     }
     return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
 }

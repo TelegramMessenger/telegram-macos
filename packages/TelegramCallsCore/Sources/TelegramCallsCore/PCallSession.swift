@@ -7,7 +7,6 @@ import Postbox
 import LoomCore
 import LoomUI
 
-import TgVoipWebrtc
 import TelegramContext
 import TelegramUtils
 
@@ -17,11 +16,6 @@ public enum PresentationCallConferenceState {
 }
 
 public enum ScreenCaptureLaunchError {
-}
-
-func mutedAfterScreenCapturePicker(mutedAtOpen: Bool, isMuted: Bool, wantsToSpeak: Bool) -> Bool {
-    let changedInPicker = wantsToSpeak == mutedAtOpen
-    return changedInPicker ? !wantsToSpeak : isMuted
 }
 
 public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
@@ -120,7 +114,7 @@ public class PCallSession {
     private let isVideoAvailable: Bool
     private var videoIsForceDisabled: Bool
     public private(set) var isScreenCapture: Bool
-    private var screenCaptureSource: VideoSourceMac?
+    private var screenCaptureSource: String?
     
     private let incomingConferenceSource: EngineMessage.Id?
     private let conferenceStableId: Int64?
@@ -411,7 +405,7 @@ public class PCallSession {
                     
                     if self.videoCapturer != nil {
                         if let screenCaptureSource {
-                            initialOutput.screencast = screenCaptureSource.deviceIdKey()
+                            initialOutput.screencast = screenCaptureSource
                         } else {
                             initialOutput.video = self.devices.camera.first(where: { self.devicesContext.currentCameraId == $0.uniqueID })?.uniqueID
                         }
@@ -592,9 +586,7 @@ public class PCallSession {
         }
     }
     
-    public func enableScreenCapture(_ source: VideoSourceMac) {
-        let id = source.deviceIdKey()
-        
+    public func enableScreenCapture(_ id: String) {
         let requestVideo: Bool = self.videoCapturer == nil
         if self.videoCapturer == nil {
             let videoCapturer = CallCamera(id)
@@ -604,7 +596,7 @@ public class PCallSession {
         
         self.isOutgoingVideoPaused = true
         self.isScreenCapture = true
-        self.screenCaptureSource = source
+        self.screenCaptureSource = id
         
         if let videoCapturer = self.videoCapturer, requestVideo {
             self.ongoingContext?.requestVideo(videoCapturer)

@@ -11,29 +11,6 @@ public struct PlatformPixels: Equatable {
     }
 }
 
-private extension PlatformPixels {
-    func averaged(from source: (width: Int, height: Int), to target: (width: Int, height: Int)) -> PlatformPixels {
-        let bytes = [UInt8](premultipliedRGBA)
-        var result = [UInt8]()
-        result.reserveCapacity(target.width * target.height * 4)
-        func span(_ index: Int, _ count: Int, _ length: Int) -> Range<Int> {
-            let start = index * length / count
-            return start ..< max(start + 1, (index + 1) * length / count)
-        }
-        for y in 0 ..< target.height {
-            let rows = span(y, target.height, source.height)
-            for x in 0 ..< target.width {
-                let columns = span(x, target.width, source.width)
-                for channel in 0 ..< 4 {
-                    let sum = rows.reduce(0) { sum, row in columns.reduce(sum) { $0 + Int(bytes[(row * source.width + $1) * 4 + channel]) } }
-                    result.append(UInt8(sum / (rows.count * columns.count)))
-                }
-            }
-        }
-        return PlatformPixels(premultipliedRGBA: Data(result), colorSpace: colorSpace)
-    }
-}
-
 public protocol PlatformImageStorage: AnyObject {
     var identity: AnyObject { get }
     var hasFloatingPointComponents: Bool { get }
@@ -51,6 +28,10 @@ public extension PlatformImageStorage {
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? { nil }
 }
 
+public protocol PlatformImageSource: AnyObject {
+    var platformImage: PlatformImage { get }
+}
+
 public struct PlatformImage: Equatable {
     public let width: Int
     public let height: Int
@@ -62,8 +43,13 @@ public struct PlatformImage: Equatable {
     }
 
     init?(memory source: AnyObject) {
-        guard let buffer = source as? PlatformPixelBuffer else { return nil }
-        self = buffer.image
+        if let buffer = source as? PlatformPixelBuffer {
+            self = buffer.image
+        } else if let source = source as? PlatformImageSource {
+            self = source.platformImage
+        } else {
+            return nil
+        }
     }
 
     public static let empty = PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data(count: 4)))!
@@ -92,7 +78,8 @@ public struct PlatformImage: Equatable {
               width <= PlatformPixels.byteLimit / 4 / height,
               let matched = source.converted(to: colorSpace ?? source.colorSpace) else { return nil }
         if width == self.width, height == self.height { return matched }
-        return matched.averaged(from: (self.width, self.height), to: (width, height))
+        let result = PlatformPixels.averaged([UInt8](matched.premultipliedRGBA), from: (self.width, self.height), to: (width, height), rounded: false)
+        return PlatformPixels(premultipliedRGBA: Data(result), colorSpace: matched.colorSpace)
     }
     public func resized(width: Int, height: Int) -> PlatformImage? {
         pixels(width: width, height: height).flatMap { PlatformImage(width: width, height: height, pixels: $0) }

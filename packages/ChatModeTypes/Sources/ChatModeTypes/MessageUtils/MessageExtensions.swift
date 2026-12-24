@@ -6,6 +6,12 @@ import TelegramMediaImages
 import TelegramUtils
 
 public extension Message {
+    var isOnlyEmoji: Bool {
+        media.isEmpty && replyMarkup == nil && adAttribute == nil
+            && entities.allSatisfy { if case .CustomEmoji = $0.type { return true } else { return false } }
+            && text.unicodeScalars.lazy.filter { $0 != " " && $0 != "\n" }.isOnlyEmoji
+    }
+
     var replyMarkup:ReplyMarkupMessageAttribute? {
         for attr in attributes {
             if let attr = attr as? ReplyMarkupMessageAttribute {

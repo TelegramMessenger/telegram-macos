@@ -60,30 +60,6 @@ python -B package.py C:\client\Telegram-windows-x64 --smoke
 
 Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
 
-## Engine for the repository's packages
-
-`stage.py --engine <folder>` stages only the engine: Postbox, TelegramCore, SwiftSignalKit, TelegramApi, the modules and shims they need and the sources of the Rust library. The folder is a Swift package of its own. The packages `FoundationUtils`, `InstantPageRendering` (its `InstantPageCore`), `Localization`, `InAppSettings`, `ThemeSettings`, `TelegramMediaResources`, `SharedCore` and `ChatMessageContent` (its `EmojiAnimations`) take these modules from it on Linux and Windows when `TELEGRAM_ENGINE` holds the folder's absolute path:
-
-```sh
-git submodule update --init -- submodules/telegram-ios
-git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
-python3 -B tools/portable-client/stage.py --engine <folder>
-export TELEGRAM_ENGINE=<folder>
-swift build --package-path packages/SharedCore
-swift build --package-path packages/Localization
-swift build --package-path packages/InAppSettings
-swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
-```
-
-In PowerShell set it with `$env:TELEGRAM_ENGINE = "<folder>"`. A public checkout gets `submodules/telegram-ios` as described in [Build](#build).
-
-- Without the variable the packages stop with a message that names it. `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, and so do `InstantPageCore`, without its `Article` folder, and `EmojiAnimations`, without the files its `Package.swift` excludes, so their parser tests need no engine.
-- Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, run inside the folder because of its `.cargo/config.toml`, and ALSA on Linux. `CLIENT_NATIVE_LIBRARY` names another folder for that library.
-- The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
-- Run the command again after the submodule or this folder changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that already holds another package. The patch is applied to the engine's files only, and `--save` works only with a full tree.
-- On macOS the packages use the submodules and ignore the variable. `LOOM_PORTABLE=1 swift package describe` shows the Linux and Windows graph there.
-- The image `swift:6.4.4-noble` has no Python: run `apt-get update && apt-get install -y python3` in it first, and `git config --global --add safe.directory '*'` if the checkout belongs to another user.
-
 ## Package
 
 `python3 package.py <new folder>` in the tree does all of this in release mode, collects a folder that runs on a machine without Swift and packs it beside that folder. A release build takes 5 to 25 minutes, most of it in the generated API module.
@@ -134,11 +110,11 @@ Every paragraph starts at the edge its language starts at, and the Left and Righ
 
 Voice calls need the call engine, tgcalls with WebRTC, as one shared library called `call_engine`. Name its folder in `CLIENT_CALLS_LIBRARY` (an absolute path) for `swift build`, `swift test` and `package.py`, which puts the library beside the program. On Windows also have it on the `PATH` for the tests. Without the variable the client builds without calls: the call button doesn't show, and a press on a call in a chat says that calls are unavailable.
 
-On Linux `calls.py` builds it ([Calls/README.md](Calls/README.md)); the folder is `<folder>/<arch>/lib`. For Windows there is no build script yet ([#2838](https://github.com/TelegramMessenger/telegram-macos/issues/2838)): the library is made of `packages/TelegramCallsCore/Sources/CCallEngine` and tgcalls, with `CALL_ENGINE_BUILD` defined for the three C++ files, and exports only the functions of `include/call_engine.h`. To check a library, run `swift test --filter CallLoopbackTests`: two calls in one process connect and compare the tones they hear, without a sound device.
+On Linux `calls.py` builds it ([its README](../../core-xprojects/calls/README.md)); the folder is `<folder>/<arch>/lib`. For Windows there is no build script yet ([#2838](https://github.com/TelegramMessenger/telegram-macos/issues/2838)): the library is made of `packages/TelegramCallsCore/Sources/CCallEngine` and tgcalls, with `CALL_ENGINE_BUILD` defined for the three C++ files, and exports only the functions of `include/call_engine.h`. To check a library, run `swift test --filter CallLoopbackTests`: two calls in one process connect and compare the tones they hear, without a sound device.
 
-`ClientCall` follows the Mac app's own rules (`CallStep` and `callTone` in [CallState.swift](../../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift)). `ClientCalls` places calls from a chat, a profile or an earlier call, answers them, and shows the app's documents `call.peer` and `calls.navigationbar`. The client has one window, so the call covers it. The arrow or Escape goes back to the chats, and the bar above the chat brings the call back. The app's `LoomAppDataCallDevices` answers the call settings, and a device chosen there, plugged in or unplugged reaches the running call.
+`ClientCall` follows the Mac app's own rules (`CallStep` and `callTone` in [CallState.swift](../../packages/TelegramCallsCore/Sources/CallRules/CallState.swift)). `ClientCalls` places calls from a chat, a profile or an earlier call, answers them, and shows the app's documents `call.peer` and `calls.navigationbar`. The client has one window, so the call covers it. The arrow or Escape goes back to the chats, and the bar above the chat brings the call back. The app's `LoomAppDataCallDevices` answers the call settings, and a device chosen there, plugged in or unplugged reaches the running call.
 
-`ClientGroupCall` shows video chats and conference calls with the app's document `calls.groupcall`. The call itself is the app's `GroupCallSession`, and `GroupCallRoom` answers the document, both compiled as they are from `TelegramCallsCore` and `GroupCallScreenUI`. You join from the button in the header of a chat with a running video chat, from a conference call message, by answering a ringing invitation, or from a `t.me/call` link. A one-to-one call that the other side turns into a conference moves there by itself.
+`ClientGroupCall` shows video chats and conference calls with the app's document `calls.groupcall`. The call itself is the app's `GroupCallSession`, and `GroupCallRoom` answers the document, both compiled as they are from `CallSessions` and `GroupCallScreenUI`. You join from the button in the header of a chat with a running video chat, from a conference call message, by answering a ringing invitation, or from a `t.me/call` link. A one-to-one call that the other side turns into a conference moves there by itself.
 
 The rules are in `GroupCallRoom`, which the Mac uses too: which videos are asked for and in what quality (the document says how large each tile is), who can be invited, which reactions are offered, and what happens when a camera fails. The client only draws the pictures (`ClientRoomVideo`), opens the pickers and plays the sounds. A video isn't requested while the call is hidden. Your camera is the one chosen behind the gear. On Linux the desktop's own dialog chooses the shared screen.
 
@@ -156,14 +132,10 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 
 | Path | What it is |
 |---|---|
-| `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch. `--engine` does this for the engine alone |
-| `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
-| `generated.py` | Makes the sources that are not in Git with flatc and Lean |
-| `package.py` | Builds in release mode, packs and checks the package |
-| `calls.py`, `Calls/` | Builds the call engine for Linux x64 and arm64: `libcall_engine.so` with tgcalls, WebRTC M159 and OpenSSL 3.5.10, with clang 18 in release mode, in 4 to 16 minutes. [Calls/README.md](Calls/README.md) has the packages and every version and flag |
-| `Patches/client.patch` | Edits to telegram-ios sources that Windows and Linux need |
-| `Shims/` | Portable replacements for Apple and ObjC modules |
-| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the tree runs every kind of proxy against servers on the same machine |
+| `stage.py` | Stages the engine with [tools/engine](../engine/README.md), copies the client and the packages it takes and applies `Patches/client.patch` |
+| `package.json` | Names the parts of the package for [tools/package-app](../package-app/README.md) |
+| `Patches/client.patch` | Edits to the Loom sources the client takes |
+| `Shims/` | C targets of the client. The replacements for Apple modules are in `tools/engine/Shims` |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp/ClientServices.swift` | Puts the services of the system under the client before the window opens: the sandboxed helpers first, on Linux then `LinuxPlatform` from Loom's `LinuxPortal`, which `stage.py` copies as a target of its own (`DESKTOP_TARGETS`) |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
@@ -172,6 +144,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientApp/ClientPolls.swift` | Making a poll with `poll.new.loom` and its voters with `poll.results.loom`. The rules that turn a draft into a poll and load the voters are the app's own files `NewPollDraft.swift`, `NewPollModel.swift` and `LoomAppDataPollVoters.swift` |
 | `Loom/client.attach.loom` | The menu of the paper clip: the rows and rules of `chat.input.attach.menu.logic.loom` |
 | `Hosts/ClientApp/ClientCalls.swift`, `ClientCall.swift`, `ClientGroupCall.swift`, `ClientTones.swift` | Voice calls: the call and its engine, the call screen and bar, group calls, and the tones and short sounds |
+| `packages/PeerMediaUI/Sources/SharedMediaRows`, `Hosts/ClientApp/ClientShared.swift` | What a row of a shared file, link, music track or voice message says, from the module that the Mac app uses, and the paging and pictures of the shared media of a profile |
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, MP4 videos inspected by the playback helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list and its folder tabs, chat, composer, pages, dialogs and menus |
@@ -181,23 +154,14 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Loom/client.service.loom` | The service messages that `chat.service.presentation.loom` leaves to other views: gifts, offers, prizes and calls |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
-| `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 with AAC, ALAC, FLAC, MP3 or Opus sound), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`. `playback/vp9` compiles the VP9 decoder of the libvpx that Telegram-iOS pins, with its NEON, SSE2, SSSE3 and AVX2 C code selected for the processor at run time, and without its assembly and threads |
+| `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player over [core-xprojects/playback](../../core-xprojects/playback/README.md), a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 with AAC, ALAC, FLAC, MP3 or Opus sound), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`.  |
 | `Hosts/MediaPlayback` | `PlaybackSession`: serves byte ranges of one file to the helper and receives frames and samples. A video comes as I420 planes with its colour matrix and the way it was filmed, the rest as RGBA |
 | `Hosts/ClientApp/ClientFilm.swift` | Plays the frames. `ClientVideoSurface` is the client's `PlatformVideoSurface`: it takes planes from any thread, keeps only the newest frame and turns it into a Loom image when the window draws |
 | `Hosts/ClientProbe` | Command-line client that signs in on the test servers, prints the chat list and sends a message |
 
-## Change a patched file
+## Tests of the scripts
 
-Edit it in `<folder>/tree`, then record it and stage again:
-
-```sh
-python3 -B tools/portable-client/stage.py --save <folder>
-python3 -B tools/portable-client/stage.py <folder>
-```
-
-`--save` compares with the unpatched copy in `<folder>/base`, so stage once before editing. It leaves the parts of the patch that still give the tree's files as they are. Edit shims, hosts and `Package.swift` here, not in the tree.
-
-Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client -p 'test_*.py'`.
+`python3 -B -m unittest discover -s tools/portable-client -p 'test_*.py'`
 
 ## Limits
 

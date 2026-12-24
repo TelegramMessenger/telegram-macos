@@ -17,6 +17,20 @@ public func pullText(from message:Message, mediaViewType: MessageTextMediaViewTy
     return (string: pulled.text.nsstring, justSpoiled: pulled.justSpoiled)
 }
 
+func listPreview(_ media: Media?, innerSubject: EngineMessageReplyInnerSubject?) -> (label: String, text: String, entities: [MessageTextEntity])? {
+    if let poll = media as? TelegramMediaPoll {
+        if case let .pollOption(id) = innerSubject, let option = poll.options.first(where: { $0.opaqueIdentifier == id }) {
+            return ("📊 ", option.text, option.entities)
+        }
+        return ("📊 ", poll.text, poll.textEntities)
+    }
+    guard let todo = media as? TelegramMediaTodo else { return nil }
+    if case let .todoItem(id) = innerSubject, let item = todo.items.first(where: { $0.id == id }) {
+        return (todo.completions.contains { $0.id == id } ? "✅ " : "☑️ ", item.text, item.entities)
+    }
+    return ("☑️ ", todo.text, todo.textEntities)
+}
+
 func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> (text: String, justSpoiled: String) {
     var messageText = message.text
     if messageText.isEmpty {
@@ -145,22 +159,9 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
             messageText = "🎮 \(game.title)"
         case let invoice as TelegramMediaInvoice:
             messageText = invoice.title
-        case let poll as TelegramMediaPoll:
-            if case let .pollOption(opaqueIdentifier) = innerSubject, let option = poll.options.first(where: { $0.opaqueIdentifier == opaqueIdentifier }) {
-                messageText = "📊 \(option.text)"
-            } else {
-                messageText = "📊 \(poll.text)"
-            }
-        case let todo as TelegramMediaTodo:
-            if case let .todoItem(todoItemId) = innerSubject, let item = todo.items.first(where: { $0.id == todoItemId }) {
-                let completed = todo.completions.contains(where: { $0.id == todoItemId })
-                if completed {
-                    messageText = "✅ \(item.text)"
-                } else {
-                    messageText = "☑️ \(item.text)"
-                }
-            } else {
-                messageText = "☑️ \(todo.text)"
+        case is TelegramMediaPoll, is TelegramMediaTodo:
+            if let list = listPreview(media, innerSubject: innerSubject) {
+                messageText = list.label + list.text
             }
         case let story as TelegramMediaStory:
             if message.isExpiredStory {

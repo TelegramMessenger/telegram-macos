@@ -37,12 +37,47 @@ enum ExportFiles {
         }
     }
 
-    static func code(_ error: Error) -> Int32 {
-        guard let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError else {
-            return EIO
+    static func windowsCode(_ error: Error) -> DWORD? {
+        guard let raw = (error as NSError).userInfo[NSUnderlyingErrorKey] else {
+            return nil
         }
-        let value = Int32(truncatingIfNeeded: underlying.code)
-        return underlying.domain == NSPOSIXErrorDomain ? value : code(DWORD(bitPattern: value))
+        if let underlying = raw as? NSError {
+            guard underlying.domain != NSPOSIXErrorDomain else {
+                return nil
+            }
+            return DWORD(bitPattern: Int32(truncatingIfNeeded: underlying.code))
+        }
+        for child in Mirror(reflecting: raw).children where child.label == "code" {
+            if let value = child.value as? DWORD {
+                return value
+            }
+            if let value = child.value as? Int {
+                return DWORD(bitPattern: Int32(truncatingIfNeeded: value))
+            }
+        }
+        return nil
+    }
+
+    static func code(_ error: Error) -> Int32 {
+        if let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError {
+            let value = Int32(truncatingIfNeeded: underlying.code)
+            return underlying.domain == NSPOSIXErrorDomain ? value : code(DWORD(bitPattern: value))
+        }
+        if let raw = windowsCode(error) {
+            return code(raw)
+        }
+        if let cocoa = error as? CocoaError {
+            switch cocoa.code {
+            case .fileNoSuchFile, .fileReadNoSuchFile: return ENOENT
+            case .fileReadNoPermission, .fileWriteNoPermission: return EACCES
+            case .fileWriteVolumeReadOnly: return EROFS
+            case .fileWriteOutOfSpace: return ENOSPC
+            case .fileWriteFileExists: return EEXIST
+            case .fileReadInvalidFileName, .fileWriteInvalidFileName: return EINVAL
+            default: break
+            }
+        }
+        return EIO
     }
 
     static func extendedPath(_ path: String) -> [UInt16] {

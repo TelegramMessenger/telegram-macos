@@ -1,17 +1,10 @@
 import Foundation
 import Strings
-import TelegramUtils
-import TelegramTheme
+import Colors
 import PlatformServices; import FoundationUtils
 import TelegramCore
-import SwiftSignalKit
-import RangeSet
-
 import Postbox
 import ChatInputText
-
-
-
 import LoomCore; import LoomUI
 
 public struct InstantPageTextMarkedItem {
@@ -197,7 +190,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     case let .marked(text): return styled(text, .marker)
     case let .phone(text, phone): return styled(text, .bold, url: InstantPageUrlItem(url: "tel:\(phone)", webpageId: nil), secondStyle: .underline)
     case let .image(id, dimensions):
-        if let formula = styleStack.media[id] as? InstantPageFormulaMedia {
+        if let formula = styleStack.media[id] as? InstantPageStoredFormula {
             let span = styleStack.span(formula.latex)
             let color = span.color ?? .black
             let size = span.font?.pointSize ?? 16
