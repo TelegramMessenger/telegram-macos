@@ -29,7 +29,7 @@ A maintainer or the review bot rates every merged pull request:
 | good | ×1.0 | merged after small fixes |
 | fair | ×0.7 | needed several rounds |
 
-The perf arena is closed for now. The points it paid stay.
+The [perf arena](https://github.com/TelegramMessenger/Loom/blob/main/tools/arena/README.md) pays extra points for beating a speed record: round *n* of a bench pays 50 × 1.25^(n−1), up to 300, and ×1.5 for a gain of 15% or more. **GPUI memory pays up to ×3** ([Loom#630](https://github.com/TelegramMessenger/Loom/issues/630)): ×1.5 from a 15% cut, ×2 from 30%, ×3 from 50%.
 
 **GPUI recount, 23 December 2026.** GPUI made up about 40% of all points because we had rated small changes there too high. Every GPUI pull request merged before 22:00 UTC that day now counts by the same rules for everyone: each separate bug fix earns at most 3 points, an optimisation without a before and after measurement in its description earns 0, and measured optimisations and new features count half. From now on each separate GPUI bug fix earns at most 3 points, also when one pull request holds many of them, and optimisations need a measurement. This corrects our own ratings: we reviewed the ten contributors with the most activity there and found no cheating. The numbers in older comments under pull requests are out of date.
 
@@ -114,13 +114,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 75 | [@ballisarium](https://github.com/ballisarium) | 236 | Regular | 10 | 1 | – |
 | 76 | [@synt2x](https://github.com/synt2x) | 235 | Regular | 20 | 0 | 3 |
 | 77 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
-| 78 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 79 | [@le-sanzhar](https://github.com/le-sanzhar) | 209 | Regular | 5 | 2 | 9 |
-| 80 | [@vitalikgpt](https://github.com/vitalikgpt) | 203 | Regular | 9 | 1 | – |
-| 81 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 82 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 83 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 188 | Regular | 5 | 2 | – |
-| 84 | [@artembyblik337](https://github.com/artembyblik337) | 183 | Regular | 12 | 0 | – |
+| 78 | [@artembyblik337](https://github.com/artembyblik337) | 221 | Regular | 13 | 0 | – |
+| 79 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 80 | [@le-sanzhar](https://github.com/le-sanzhar) | 209 | Regular | 5 | 2 | 9 |
+| 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 203 | Regular | 9 | 1 | – |
+| 82 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 83 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
+| 84 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 188 | Regular | 5 | 2 | – |
 | 85 | [@toolittlecakes](https://github.com/toolittlecakes) | 179 | Regular | 8 | 0 | – |
 | 86 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 87 | [@lickovan2](https://github.com/lickovan2) | 169 | Regular | 7 | 3 | – |
@@ -136,19 +136,19 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 97 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 98 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 99 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 100 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
-| 101 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
-| 102 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
-| 103 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
-| 104 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
-| 105 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
-| 106 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 107 | [@expl9dE](https://github.com/expl9dE) | 111 | Contributor | 8 | 0 | 3 |
-| 108 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 109 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 110 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 111 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
-| 112 | [@Zebatuq](https://github.com/Zebatuq) | 88 | Contributor | 3 | 0 | – |
+| 100 | [@Zebatuq](https://github.com/Zebatuq) | 126 | Contributor | 4 | 0 | – |
+| 101 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
+| 102 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
+| 103 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
+| 104 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
+| 105 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
+| 106 | [@melonqww](https://github.com/melonqww) | 115 | Contributor | 3 | 2 | – |
+| 107 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
+| 108 | [@expl9dE](https://github.com/expl9dE) | 111 | Contributor | 8 | 0 | 3 |
+| 109 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
+| 110 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 111 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 112 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
 | 113 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 114 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 115 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
