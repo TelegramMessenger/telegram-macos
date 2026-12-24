@@ -23,8 +23,12 @@ struct DocumentMarkdownBlocks {
     private(set) var blocks = [DocumentMarkdownBlock(kind: .document, parent: 0)]
     private(set) var references: DocumentMarkdownReferences
     private var open = [0]
+    private(set) var fencedLines: Set<Int> = []
+    private var collectFencedLines = false
+    private var lineIndex = 0
 
-    init(_ bytes: [UInt8], _ budget: inout DocumentMarkdownBudget) throws {
+    init(_ bytes: [UInt8], _ budget: inout DocumentMarkdownBudget, collectFencedLines: Bool = false) throws {
+        self.collectFencedLines = collectFencedLines
         references = DocumentMarkdownReferences(limit: bytes.count)
         var start = 0
         while start < bytes.count {
@@ -33,6 +37,7 @@ struct DocumentMarkdownBlocks {
             var line = DocumentMarkdownLine(bytes, from: start, to: end)
             try read(&line, &budget)
             start = end + 1
+            lineIndex += 1
         }
         try close(to: 1, &budget)
     }
@@ -47,7 +52,12 @@ struct DocumentMarkdownBlocks {
     private mutating func read(_ line: inout DocumentMarkdownLine, _ budget: inout DocumentMarkdownBudget) throws {
         var depth = 1
         while depth < open.count, let isOpen = continues(open[depth], &line) {
-            guard isOpen else { return try close(to: depth, &budget) }
+            guard isOpen else {
+                if collectFencedLines, case .fencedCode = blocks[open[depth]].kind {
+                    fencedLines.insert(lineIndex)
+                }
+                return try close(to: depth, &budget)
+            }
             depth += 1
         }
         let canContinueParagraph = isParagraph(tip)
@@ -168,6 +178,7 @@ struct DocumentMarkdownBlocks {
             blocks[tip].width = line.skipMarker(marker)
             return true
         case let .fence(mark, length):
+            if collectFencedLines { fencedLines.insert(lineIndex) }
             try add(.fencedCode(mark: mark, length: length, indent: line.text - line.offset))
             let info = line.bytes.markdownTrimmed(line.text + length ..< line.end)
             blocks[tip].info = line.bytes.markdownUnescaped(info)
@@ -186,7 +197,10 @@ struct DocumentMarkdownBlocks {
 
     private mutating func addText(_ line: DocumentMarkdownLine, _ budget: inout DocumentMarkdownBudget) throws {
         switch blocks[tip].kind {
-        case .indentedCode, .fencedCode:
+        case .fencedCode:
+            if collectFencedLines { fencedLines.insert(lineIndex) }
+            return line.appendRest(to: &blocks[tip].content)
+        case .indentedCode:
             return line.appendRest(to: &blocks[tip].content)
         case let .html(block):
             line.appendRest(to: &blocks[tip].content)
