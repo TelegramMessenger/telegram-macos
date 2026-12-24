@@ -138,11 +138,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 100 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 101 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 102 | [@0443n](https://github.com/0443n) | 126 | Contributor | 6 | 1 | – |
-| 103 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
-| 104 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
-| 105 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
-| 106 | [@expl9dE](https://github.com/expl9dE) | 117 | Contributor | 10 | 0 | 3 |
+| 102 | [@expl9dE](https://github.com/expl9dE) | 127 | Contributor | 11 | 0 | 3 |
+| 103 | [@0443n](https://github.com/0443n) | 126 | Contributor | 6 | 1 | – |
+| 104 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 125 | Contributor | 3 | 2 | – |
+| 105 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
+| 106 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
 | 107 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
 | 108 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
 | 109 | [@Kapuletti27](https://github.com/Kapuletti27) | 116 | Contributor | 3 | 1 | – |
