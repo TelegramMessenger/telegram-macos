@@ -188,16 +188,16 @@ struct ModalHeaderBadge: Equatable {
 
 public struct ModalHeaderData {
     public let title, subtitle: String?
-    public let image: CGImage?
+    public let image: LoomPixelImage?
     public let handler: (() -> Void)?
     public let isCloseButton: Bool
     public let accessibilityLabel: String?
     let badge: ModalHeaderBadge?
     let letter: Value
-    init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
+    init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
         (self.title, self.subtitle, self.image, self.handler, self.isCloseButton, self.accessibilityLabel, self.badge, self.letter) = (title, subtitle, image, handler, isCloseButton, accessibilityLabel, badge, letter)
     }
-    public init(title: String? = nil, subtitle: String? = nil, image: CGImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil) {
+    public init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil) {
         self.init(title: title, subtitle: subtitle, image: image, handler: handler, isCloseButton: isCloseButton, accessibilityLabel: accessibilityLabel, badge: nil, letter: .null)
     }
 }
@@ -255,7 +255,7 @@ struct ModalFooterState: Equatable {
     var hidden = false
     var loading = false
     var destructive = false
-    var image: CGImage?
+    var image: LoomPixelImage?
     var badge = ""
     var imageInset: CGFloat = 6
     var shadow = false
@@ -317,11 +317,11 @@ final class ModalChromeRecord {
 }
 
 enum ModalChromeState {
-    static func images(controller: ModalPresentable, interactions: ModalInteractions?) -> [String: CGImage] {
+    static func images(controller: ModalPresentable, interactions: ModalInteractions?) -> [String: LoomPixelImage] {
         let header = controller.modalHeader
         return ["modal.left": header?.left?.image, "modal.right": header?.right?.image, "modal.acceptImage": interactions?.footerState.image].compactMapValues { $0 }
     }
-    static func initialState(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: CGImage], bounds: NSSize, size: NSSize) -> [String: Value] {
+    static func initialState(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: LoomPixelImage], bounds: NSSize, size: NSSize) -> [String: Value] {
         let surface = ContainerLayout.evaluate("surface", [.bool(controller.isFullScreen), .bool(controller.containerBackground == .clear),
             .bool(controller.contentBelowBackground), .bool(controller.hasBorder), .bool(controller.isVisualEffectBackground),
             .double(controller.background.alphaComponent)])
@@ -335,7 +335,7 @@ enum ModalChromeState {
             "bw": .double(Double(bounds.width)), "bh": .double(Double(bounds.height)),
         ]) { $1 }
     }
-    static func chromeValues(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: CGImage]) -> [String: Value] {
+    static func chromeValues(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: LoomPixelImage]) -> [String: Value] {
         let page = (controller as? LoomNavigationHost)?.controller as? LoomScreenController
         return [
             "layerListHeight": .double(Double(page?.listHeight ?? 0)), "fitLayer": page?.meta["fitLayer"] ?? .bool(false),
@@ -369,7 +369,7 @@ enum ModalChromeState {
         return context
     }
     private static func contrast(_ color: PlatformColor) -> LoomRecord { ContainerLayout.evaluate("contrast", [.double(color.sRGB.lightness)]) }
-    private static func headerButton(_ data: ModalHeaderData?, side: String, images: [String: CGImage], glass: Value) -> Value {
+    private static func headerButton(_ data: ModalHeaderData?, side: String, images: [String: LoomPixelImage], glass: Value) -> Value {
         guard let data else { return .null }
         let image = images[side == "left" ? "modal.left" : "modal.right"]
         let facts: Value = .record(["label": data.accessibilityLabel.map(Value.string) ?? .null, "letter": data.letter,
@@ -378,7 +378,7 @@ enum ModalChromeState {
         return .record(ContainerLayout.evaluate("button", [facts, .bool(side == "left"), .string(localizedString("VoiceOver.Common.Close")),
             .string(localizedString("VoiceOver.Common.Back")), .double(ContainerLayout.metric("button"))]))
     }
-    private static func headerValue(controller: ModalPresentable, images: [String: CGImage], page: LoomScreenController?) -> Value {
+    private static func headerValue(controller: ModalPresentable, images: [String: LoomPixelImage], page: LoomScreenController?) -> Value {
         guard let header = controller.modalHeader else { return .null }
         let glass = contrast(controller.modalTheme.listBackground)["glass"]!
         return .record([
@@ -434,7 +434,7 @@ public extension ModalPresentable {
     var handleAllEvents: Bool { true }
     var containerBackground: PlatformColor { presentation.colors.background }
     var modalCornerRadius: CGFloat { cornerRadius }
-    var modalBackgroundColor: CGColor? { containerBackground.cgColor }
+    var modalBackgroundColor: LoomColor? { containerBackground.cgColor }
     func modalDidResize(_ size: NSSize, animated: Bool) {}
     func close() { close(animationType: .common) }
     func close(animationType: ModalAnimationCloseBehaviour) { modal?.close(animationType: animationType) }

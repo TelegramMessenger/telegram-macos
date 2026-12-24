@@ -177,9 +177,12 @@ private final class StorageUsageInstantVideo: LoomLayerProvider {
 }
 
 private final class LowDiskWarningOwner {}
+private weak var openLowDiskWarning: LowDiskWarningOwner?
 
 public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
+    guard openLowDiskWarning == nil else { return }
     let owner = LowDiskWarningOwner()
+    openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
     let info = L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace)))
     showModalAlert(for: context.window, data: ModalAlertData(title: L.system.memoryWarningHeader, info: info, ok: L.system.memoryWarningOK, mode: .confirm(text: L.system.memoryWarningDataAndStorage, isThird: true)), completion: { result in

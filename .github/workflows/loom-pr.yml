@@ -1,11 +1,9 @@
-name: Loom PR
+name: Loom merge
 
-# Runs untrusted pull request code. Hosted runners only, no secrets, read-only
-# token, no persisted credentials. Only pushes to loom save caches.
+# Runs only after a merge into loom (owner 2026-12-24): pull requests are tested by
+# the maintainers, so they start no CI. Hosted runners only, no secrets, read-only
+# token, no persisted credentials.
 on:
-  pull_request:
-    branches: [loom]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [loom]
     paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/BLOCKED_CONTRIBUTORS']
@@ -16,9 +14,10 @@ permissions:
 # Lints run on Linux, where runners are plentiful. macOS runners are few.
 # The xcode-27 jobs are off (owner 2026-12-23) so no paid larger runner can be billed.
 
+# One run at a time; of the merges that wait, only the newest is kept.
 concurrency:
-  group: loom-pr-${{ github.event_name == 'push' && github.ref_name || (github.event.action == 'labeled' && github.event.label.name != 'run-ci') && github.run_id || github.event.number }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: loom-merge
+  cancel-in-progress: false
 
 env:
   CMAKE_POLICY_VERSION_MINIMUM: "3.5"

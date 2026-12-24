@@ -70,6 +70,83 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
+    func testRemovingTheSourceDuringASharedDecodeDropsBothPreviews() throws {
+        try store(.normal, width: 128, height: 64)
+        var widths: [Int?] = []
+        bus.onDecode = { [unowned self] in
+            self.bus.onDecode = nil
+            self.load(side: 64, scale: 1) { widths.append($0?.width) }
+            do { try FileManager.default.removeItem(at: self.file) } catch { XCTFail(String(describing: error)) }
+        }
+        load(side: 64, scale: 2) { widths.append($0?.width) }
+        XCTAssertEqual(widths, [nil, nil])
+        XCTAssertEqual(bus.decoded, ["normal:128"])
+        XCTAssertTrue(bus.requests.isEmpty)
+    }
+
+    private func requireSubsecondTimes() throws {
+        func modified() throws -> Date {
+            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        }
+        let original = try modified()
+        try setModified(1_700_000_000.875)
+        let updated = try modified()
+        try setModified(1_700_000_000.75)
+        try XCTSkipIf(original == updated, "The fixture needs subsecond file times")
+    }
+
+    func testSameSecondEditStartsANewDecode() throws {
+        try requireSubsecondTimes()
+        try store(.normal, width: 128, height: 64)
+        var first: [Int?] = [], second: [Int?] = []
+        bus.onDecode = { [unowned self] in
+            self.bus.onDecode = nil
+            do { try self.setModified(1_700_000_000.875) } catch { XCTFail(String(describing: error)) }
+            self.load(side: 64, scale: 2) { second.append($0?.width) }
+        }
+        load(side: 64, scale: 2) { first.append($0?.width) }
+        XCTAssertEqual(first, [nil])
+        XCTAssertEqual(second, [128])
+        XCTAssertEqual(bus.decoded, ["normal:128", "normal:128"])
+        XCTAssertTrue(bus.requests.isEmpty)
+    }
+
+    func testSameSecondEditDoesNotJoinAnOlderServiceRequest() throws {
+        try requireSubsecondTimes()
+        bus.answers = false
+        var first: [Int?] = [], second: [Int?] = []
+        load(side: 64, scale: 2) { first.append($0?.width) }
+        try setModified(1_700_000_000.875)
+        load(side: 64, scale: 2) { second.append($0?.width) }
+        XCTAssertEqual(bus.requests.map(\.flavor), [.normal, .normal])
+        try store(.normal, width: 128, height: 64)
+        bus.finish.first?()
+        XCTAssertEqual(first, [nil])
+        XCTAssertTrue(second.isEmpty && bus.decoded.isEmpty)
+        bus.finish.last?()
+        timers.forEach { $0() }
+        XCTAssertEqual(first, [nil])
+        XCTAssertEqual(second, [128])
+        XCTAssertEqual(bus.decoded, ["normal:128"])
+        XCTAssertEqual(bus.cancellations, 2)
+    }
+
+    func testEditDuringSmallerFallbackDecodeAfterTimeout() throws {
+        try store(.normal, width: 128, height: 64)
+        bus.answers = false
+        bus.onDecode = { [unowned self] in
+            do { try self.setModified(1_700_000_100) } catch { XCTFail(String(describing: error)) }
+        }
+        var widths: [Int?] = []
+        load(side: 100, scale: 2) { widths.append($0?.width) }
+        timers.forEach { $0() }
+        bus.finish.forEach { $0() }
+        XCTAssertEqual(widths, [nil])
+        XCTAssertEqual(bus.requests.map(\.flavor), [.large])
+        XCTAssertEqual(bus.decoded, ["normal:128"])
+        XCTAssertEqual(bus.cancellations, 1)
+    }
+
     func testSharedInvalidDecodeResumesEachLookup() throws {
         try store(.large, width: 257, height: 64)
         bus.answers = false

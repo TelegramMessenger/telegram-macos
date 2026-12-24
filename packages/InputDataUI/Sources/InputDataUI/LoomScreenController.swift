@@ -837,7 +837,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     private var hasClearBackground: Bool { document.meta["background"]?.asString == "clear" }
     private var containerBackground: PaletteColor? { document.meta["containerBackground"]?.asString.flatMap(PaletteColor.init(stringValue:)) }
-    open override var backdorColor: CGColor {
+    open override var backdorColor: LoomColor {
         if let key = containerBackground { return presentation.colors[key].cgColor }
         return hasClearBackground ? .clear : super.backdorColor
     }
@@ -1290,7 +1290,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var isPopoverScreen = false, popoverAutoclose = true
     open override var isAutoclosePopover: Bool { popoverAutoclose }
-    open override var popoverBackgroundColor: CGColor {
+    open override var popoverBackgroundColor: LoomColor {
         if let slot = meta["popoverBackgroundState"]?.asString, (loomView?.runtime.value(of: slot) ?? pending[slot])?.asString == "clear" { return .clear }
         guard isPopoverScreen else { return super.popoverBackgroundColor }
         guard let token = meta["popoverBackground"]?.asString else { return .clear }

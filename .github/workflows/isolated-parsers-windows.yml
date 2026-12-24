@@ -2,70 +2,15 @@ name: Isolated parsers on Windows
 
 # Runs untrusted pull request code: hosted runner, no secrets, read-only token,
 # no persisted credentials. The covered suites are listed in tools/test-linux-parsers.
+# Started by hand only (owner 2026-12-24): pull requests start no CI.
 on:
-  pull_request:
-    branches: [loom]
-    paths:
-      - 'packages/*XPC/**'
-      - 'packages/ApiCredentials/**'
-      - 'packages/AvatarEditorUI/**'
-      - 'packages/BoundedInflate/**'
-      - 'packages/ChatCore/**'
-      - 'packages/ChatDrawnRows/**'
-      - 'packages/ChatExportUI/**'
-      - 'packages/ChatHeaderPanels/**'
-      - 'packages/ChatHistoryPosition/**'
-      - 'packages/ChatListUI/**'
-      - 'packages/ChatMessageContent/**'
-      - 'packages/ChatModeTypes/**'
-      - 'packages/ColorPalette/**'
-      - 'packages/CurrencyFormat/**'
-      - 'packages/EntertainmentUI/**'
-      - 'packages/FoundationUtils/**'
-      - 'packages/GalleryUI/**'
-      - 'packages/HLSPlayback/**'
-      - 'packages/HTMLBubbles/**'
-      - 'packages/HotKey/**'
-      - 'packages/ImageCanvasUI/**'
-      - 'packages/ImageDecodePortable/**'
-      - 'packages/InputTextView/**'
-      - 'packages/InstantPageRendering/**'
-      - 'packages/LottiePlayer/**'
-      - 'packages/MediaDecodeXPC/**'
-      - 'packages/MediaRecorder/**'
-      - 'packages/ModelPreviewUI/**'
-      - 'packages/NumberPluralization/**'
-      - 'packages/PeerInfoUI/**'
-      - 'packages/StatisticsUI/**'
-      - 'packages/Strings/**'
-      - 'packages/Svg/**'
-      - 'packages/SwiftMath/**'
-      - 'packages/TelegramCallsCore/**'
-      - 'packages/TelegramMedia/**'
-      - 'packages/TelegramMediaImages/**'
-      - 'packages/UniqueGiftRenderer/**'
-      - 'packages/WebAppUI/**'
-      - 'packages/LiveCaptions/**'
-      - 'packages/Loom'
-      - 'packages/LoomStore/**'
-      - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
-      - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
-      - 'packages/LoomTelegramAPI/**'
-      - 'packages/RichTextEditorViews/**'
-      - 'packages/PlatformIsolation/**'
-      - 'packages/PlatformServices/**'
-      - 'core-xprojects/libwebp/*.tar.gz'
-      - 'submodules/*'
-      - 'tools/loom-bindings'
-      - 'tools/loom_app_data.py'
-      - 'tools/test-linux-parsers'
-      - '.github/workflows/isolated-parsers-windows.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: isolated-parsers-windows-${{ github.event.number }}
+  group: isolated-parsers-windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

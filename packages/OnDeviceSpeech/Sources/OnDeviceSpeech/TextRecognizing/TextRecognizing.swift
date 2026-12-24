@@ -1,5 +1,5 @@
 #if os(macOS)
-import DocumentXPC; import LoomGeometry; import MacPixels; import PlatformServices
+import DocumentXPC; import LoomCore; import LoomGeometry; import MacPixels; import PlatformServices
 import SwiftSignalKit
 import Foundation
 import Postbox
@@ -171,7 +171,7 @@ public final class TextRecognizing {
             }
         }
     }
-    public static func recognize(_ cgImage: CGImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+    public static func recognize(_ cgImage: LoomPixelImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
         recognize(PlatformImage(cgImage), postbox: postbox, stableId: stableId, failsWhenUnavailable: failsWhenUnavailable)
     }
 

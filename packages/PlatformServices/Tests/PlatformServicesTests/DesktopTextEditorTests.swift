@@ -129,9 +129,9 @@ final class DesktopTextEditorTests: XCTestCase {
 
     func testACancelledCompositionBringsBackTheTextItReplaced() {
         let editor = editor("a aaa a", bold: [at(2, 3)]), start = DesktopTextState(text: "a aaa a", selection: at(2, 3))
-        for preedit in ["k", "かな", "a"] {
-            editor.setSelectedRange(at(2, 3))
-            let length = preedit.utf16.count
+        editor.setMarkedText("x", selectedRange: at(1), replacementRange: at(0, 7))
+        XCTAssertTrue(editor.take(start))
+        for (preedit, length) in [("k", 1), ("かな", 2), ("a", 1)] {
             editor.take(DesktopTextState(text: "a \(preedit) a", selection: at(2 + length), marked: at(2, length)))
             XCTAssertFalse(editor.take(DesktopTextState(text: "a  a", selection: at(2))))
             XCTAssertEqual(editor.state, start)

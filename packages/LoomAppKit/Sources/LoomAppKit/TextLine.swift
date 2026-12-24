@@ -4,7 +4,6 @@ import Strings
 
 public typealias KeyboardKey = Strings.KeyboardKey
 public typealias TextLine = CTLine
-public typealias TextRun = CTRun
 public typealias PlatformResponder = NSResponder
 public typealias TextAlignment = NSTextAlignment
 public extension CATransform3D { static let identity = CATransform3DIdentity }
