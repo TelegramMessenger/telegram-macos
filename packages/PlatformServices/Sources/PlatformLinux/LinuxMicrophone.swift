@@ -1,0 +1,38 @@
+import Foundation
+import PlatformServices
+
+public protocol LinuxMicrophoneBus: AnyObject {
+    func record(device: UInt32?, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformObservation
+}
+
+final class LinuxMicrophone: PlatformMicrophone {
+    let sampleRate = 48000
+    private let queue: DispatchQueue
+    private let lock = NSLock()
+    private var handler: ((PlatformMicrophoneEvent) -> Void)?
+    private var recording: PlatformObservation?
+
+    init(bus: LinuxMicrophoneBus, device: UInt32?, queue: DispatchQueue, handler: @escaping (PlatformMicrophoneEvent) -> Void) throws {
+        (self.queue, self.handler) = (queue, handler)
+        let recording = try bus.record(device: device) { [weak self] event in
+            queue.async { [weak self] in self?.deliver(event) }
+        }
+        lock.withLock { self.recording = recording }
+    }
+
+    deinit { stop() }
+
+    func stop() {
+        let recording: PlatformObservation? = lock.withLock {
+            defer { (self.recording, handler) = (nil, nil) }
+            return self.recording
+        }
+        recording?.cancel()
+    }
+
+    private func deliver(_ event: PlatformMicrophoneEvent) {
+        let handler = lock.withLock { self.handler }
+        if event == .lost { stop() }
+        handler?(event)
+    }
+}

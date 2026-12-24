@@ -17,6 +17,15 @@ final class ClientServicesTests: XCTestCase {
     private func url(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text)) }
 
     #if os(Linux)
+    private final class SilentBus: LinuxMicrophoneBus {
+        func record(device: UInt32?, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformObservation { throw PlatformMicrophoneError.denied }
+    }
+
+    func testTheMicrophoneIsReachedAfterInstall() {
+        Platform.install(ClientServices.linux(portal: nil, notifications: nil, microphone: SilentBus()))
+        XCTAssertThrowsError(try Platform.current.captureDevices.startMicrophone(uniqueID: nil, on: .main) { _ in }) { XCTAssertEqual($0 as? PlatformMicrophoneError, .denied) }
+    }
+
     func testLinksOpenThroughThePortalAfterInstall() throws {
         let portal = Portal()
         Platform.install(ClientServices.linux(portal: portal, notifications: nil))
@@ -122,6 +131,15 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertTrue(paths.wait(self) { $0 == .unknown })
     }
     #elseif os(Windows)
+    private final class SilentHost: WindowsMicrophoneHost {
+        func open(endpoint: String?, ready: @escaping () -> Void) -> Result<WindowsMicrophoneSource, WindowsMicrophoneFailure> { .failure(WindowsMicrophoneFailure(.denied)) }
+    }
+
+    func testTheMicrophoneIsReachedAfterInstall() {
+        Platform.install(ClientServices.windows(shell: Shell(), displays: Displays(), microphone: SilentHost()))
+        XCTAssertThrowsError(try Platform.current.captureDevices.startMicrophone(uniqueID: nil, on: .main) { _ in }) { XCTAssertEqual($0 as? PlatformMicrophoneError, .denied) }
+    }
+
     func testLinksAndFilesOpenThroughTheShellAfterInstall() throws {
         let shell = Shell()
         Platform.install(ClientServices.windows(shell: shell, displays: Displays()))

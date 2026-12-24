@@ -1,3 +1,4 @@
+import ChatPollRules
 import ClientPlatform
 import Foundation
 import LoomCore
@@ -70,7 +71,14 @@ final class ClientLabels {
         return tenths % 10 == 0 || tenths >= 1000 ? "\(tenths / 10)\(unit)" : "\(tenths / 10).\(tenths % 10)\(unit)"
     }
 
-    func votes(_ poll: ClientPoll) -> String { poll.total > 0 ? counted(poll.totalKey, poll.total) : text(poll.totalKey) }
+    func votes(_ poll: ChatPollRules) -> String {
+        let key = "Chat.\(poll.isQuiz ? "Quiz" : "Poll").TotalVotes"
+        return poll.total > 0 ? counted(poll.isQuiz ? key : key + "1", poll.total) : text(key + (poll.poll.isClosed ? "ResultEmpty" : "Empty"))
+    }
+
+    func kind(_ poll: ChatPollRules) -> String {
+        text("Chat.Poll.Type." + (poll.poll.isClosed ? "Closed" : (poll.poll.publicity == .public ? "" : "Anonymous") + (poll.isQuiz ? "Quiz" : poll.poll.publicity == .public ? "Public" : "")))
+    }
 
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
@@ -85,6 +93,11 @@ final class ClientLabels {
         let at = date(timestamp)
         if Calendar.current.isDateInToday(at) { return text("Date.Today") }
         return (Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year) ? day : year).string(from: at)
+    }
+
+    func planned(_ timestamp: Int32) -> String {
+        if timestamp == scheduleWhenOnlineTimestamp { return text("Chat.Date.ScheduledUntilOnline") }
+        return Calendar.current.isDateInToday(date(timestamp)) ? text("Chat.Date.ScheduledForToday") : text("Chat.Date.ScheduledFor", heading(timestamp))
     }
 
     func title(_ peer: Peer?) -> String {
@@ -207,6 +220,11 @@ final class ClientLabels {
     func isOnline(_ view: PeerView) -> Bool {
         guard let peer = peerViewMainPeer(view), peer.id != account, case let .present(until)? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return false }
         return until > Int32(Date().timeIntervalSince1970)
+    }
+
+    func seen(_ view: PeerView) -> String {
+        guard let peer = peerViewMainPeer(view), peer.id != account, case .present? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return "" }
+        return isOnline(view) ? "online" : "offline"
     }
 
     func presence(_ view: PeerView, _ peer: Peer) -> String {

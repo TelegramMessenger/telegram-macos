@@ -66,7 +66,7 @@ public enum DocumentReply {
         case .receivedPDF: return picture(reply).map { DocumentReceivedPDFWire.accepts(metadata: $0.metadata, surface: $0.surface) } == true
         case .liftSubject:
             if reply.data.isEmpty { return reply.attachments.isEmpty }
-            return picture(reply).map { DocumentSubjectWire.accepts($0.metadata, surface: $0.surface) != nil } == true
+            return picture(reply).map { DocumentSubjectWire.accepts($0.metadata, layout: DocumentLimits.surfaceLayout($0.surface)) != nil } == true
         case .naturalPDF, .text, .native, .recognize: return reply.bulkCount.map { (1 ... maximumBytes(request.kind)).contains($0) } == true
         }
     }

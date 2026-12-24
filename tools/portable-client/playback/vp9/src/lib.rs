@@ -22,6 +22,7 @@ unsafe extern "C" {
 
 const ONE_FRAME: u8 = 0b110_11_000;
 
+#[derive(Default)]
 pub struct Picture {
     pub planes: [Vec<u8>; 3],
     pub strides: [usize; 3],
@@ -31,37 +32,57 @@ pub struct Picture {
     pub is_full_range: bool,
 }
 
-pub struct Decoder(NonNull<c_void>);
+pub struct Decoder {
+    raw: NonNull<c_void>,
+    packet: Vec<u8>,
+}
 
 unsafe impl Send for Decoder {}
 
 impl Decoder {
     pub fn new() -> Option<Self> {
-        unsafe { client_vp9_open() }.map(Self)
+        unsafe { client_vp9_open() }.map(|raw| Self { raw, packet: Vec::new() })
     }
 
-    pub fn decode_frame(&mut self, data: &[u8]) -> Result<Option<Picture>, ()> {
+    pub fn decode_frame_into(&mut self, data: &[u8], picture: &mut Picture) -> Result<bool, ()> {
         let size = u32::try_from(data.len()).ok().filter(|size| *size > 0).ok_or(())?;
-        let packet = [data, &[ONE_FRAME], &size.to_le_bytes(), &[ONE_FRAME]].concat();
+        self.packet.clear();
+        self.packet.reserve(data.len() + 6);
+        self.packet.extend_from_slice(data);
+        self.packet.push(ONE_FRAME);
+        self.packet.extend_from_slice(&size.to_le_bytes());
+        self.packet.push(ONE_FRAME);
         let mut shown = Shown { planes: [null(); 3], strides: [0; 3], width: 0, height: 0, is_bt709: 0, is_full_range: 0 };
-        match unsafe { client_vp9_decode(self.0, packet.as_ptr(), packet.len() as u32, &mut shown) } {
-            0 => return Ok(None),
+        match unsafe { client_vp9_decode(self.raw, self.packet.as_ptr(), self.packet.len() as u32, &mut shown) } {
+            0 => return Ok(false),
             1 if shown.width > 0 && shown.height > 0 => {}
             _ => return Err(()),
         }
         let (width, height) = (shown.width as usize, shown.height as usize);
         let strides = shown.strides.map(|stride| stride as usize);
         let sizes = [(width, height), (width.div_ceil(2), height.div_ceil(2)), (width.div_ceil(2), height.div_ceil(2))];
-        let planes = std::array::from_fn(|index| {
+        for index in 0..3 {
             let (columns, rows) = sizes[index];
-            unsafe { slice::from_raw_parts(shown.planes[index], strides[index] * (rows - 1) + columns) }.to_vec()
-        });
-        Ok(Some(Picture { planes, strides, width, height, is_bt709: shown.is_bt709 != 0, is_full_range: shown.is_full_range != 0 }))
+            let source = unsafe { slice::from_raw_parts(shown.planes[index], strides[index] * (rows - 1) + columns) };
+            picture.planes[index].clear();
+            picture.planes[index].extend_from_slice(source);
+        }
+        picture.strides = strides;
+        picture.width = width;
+        picture.height = height;
+        picture.is_bt709 = shown.is_bt709 != 0;
+        picture.is_full_range = shown.is_full_range != 0;
+        Ok(true)
+    }
+
+    pub fn decode_frame(&mut self, data: &[u8]) -> Result<Option<Picture>, ()> {
+        let mut picture = Picture::default();
+        self.decode_frame_into(data, &mut picture).map(|shown| shown.then_some(picture))
     }
 }
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        unsafe { client_vp9_close(self.0) }
+        unsafe { client_vp9_close(self.raw) }
     }
 }

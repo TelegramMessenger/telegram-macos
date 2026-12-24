@@ -27,7 +27,10 @@ final class ClientPages {
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
     var folder: (Int32) -> Void = { _ in }
+    var topic: (PeerAndThreadId) -> Void = { _ in }
     var emoji: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
+    var icon: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
+    weak var media: ClientMedia?
     private struct Page {
         let id: String
         let screen: Screen
@@ -146,9 +149,9 @@ final class ClientPages {
         while !stack.isEmpty { back() }
     }
 
-    func push(_ id: String, _ screen: Screen, title: String = "") {
+    func push(_ id: String, _ screen: Screen, title: String = "", focus: [String] = []) {
         _ = stack.last?.screen.send("willDisappear")
-        push(Page(id: id, screen: screen, title: title))
+        push(Page(id: id, screen: screen, title: title, focus: focus))
         guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
         screen.settled = { [weak self, weak screen] in
             let isChanged = settled()
@@ -188,19 +191,20 @@ final class ClientPages {
         let _ = (account.engine.peers.supportPeerId() |> deliverOnMainQueue).start(next: { [weak self] in if let id = $0 { self?.chat(id) } })
     }
 
-    func profile(_ id: PeerId) {
+    func profile(_ id: PeerId, topic: Int64? = nil) {
         guard let page = make("client.profile") else { return }
-        page.emitted = { [weak self] name, arguments in self?.handle(id, name, arguments.first?.asString ?? "") ?? false }
-        push(Page(id: "client.profile", screen: page, peer: id, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
+        let place = PeerAndThreadId(peerId: id, threadId: topic)
+        page.emitted = { [weak self] name, arguments in self?.handle(place, name, arguments.first?.asString ?? "") ?? false }
+        push(Page(id: "client.profile", screen: page, peer: id, facts: ClientProfile(page, place, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
     }
 
-    private func handle(_ id: PeerId, _ name: String, _ value: String) -> Bool {
-        let engine = account.engine
+    private func handle(_ place: PeerAndThreadId, _ name: String, _ value: String) -> Bool {
+        let engine = account.engine, id = place.peerId
         switch (name, value) {
         case ("copy", _): _ = Screen.copy(value)
         case ("member", _): if let member = Int64(value) { profile(PeerId(member)) }
         case ("action", "message"): chat(id)
-        case ("action", "mute"): let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
+        case ("action", "mute"): let _ = engine.peers.togglePeerMuted(peerId: id, threadId: place.threadId).start()
         case ("action", "join"): let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()
         case ("action", "leave"): leave(id)
         case ("action", "block"):

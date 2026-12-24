@@ -18,13 +18,14 @@
     "Svg",
     "SwiftMath",
     "TelegramIconsTheme",
-    "UniqueGiftRenderer"
+    "UniqueGiftRenderer",
+    "WidgetRenderXPC"
   ],
   "blocked": {
     "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt",
-    "InAppSettings": "needs submodules/telegram-ios, waits for Cross-platform 261",
-    "Localization": "needs submodules/telegram-ios, waits for Cross-platform 261",
-    "TelegramMediaResources": "needs submodules/telegram-ios, waits for Cross-platform 261",
-    "ThemeSettings": "needs submodules/telegram-ios, waits for Cross-platform 261"
+    "InAppSettings": "needs the engine of stage.py --engine, which the CI job does not have",
+    "Localization": "needs the engine of stage.py --engine, which the CI job does not have",
+    "TelegramMediaResources": "needs the engine of stage.py --engine, which the CI job does not have",
+    "ThemeSettings": "needs the engine of stage.py --engine, which the CI job does not have"
   }
 }

@@ -1,18 +1,9 @@
-import BoundedMemory
 import Foundation
-import IOSurface
 import PlatformServices
-import WidgetRenderCore
-import WidgetRenderNative
-import WidgetRenderXPC
+@_spi(WidgetRenderServer) import WidgetRenderCore
+@_spi(WidgetRenderServer) import WidgetRenderXPC
 
 final class WidgetFrameRing {
-    struct Slot {
-        let allocation: WidgetSurfaceAllocation
-        var surface: IOSurface { allocation.surface }
-        let target: PlatformLayerTarget
-    }
-
     enum Outcome {
         case idle
         case unchanged
@@ -26,21 +17,22 @@ final class WidgetFrameRing {
     }
 
     private let targets: PlatformLayerTargets
+    private let buffers: WidgetFrameBuffers<WidgetSurfaceAllocation>
     private var renderer: PlatformLayerRenderer?
     private lazy var placeholder = targets.makePlaceholder()
-    private(set) var slots: [Slot] = []
-    private(set) var pixelWidth = 0
-    private(set) var pixelHeight = 0
-    private var frames = WidgetFrameSlots()
-    var skipped: Int { frames.skipped }
-    var rendered: Int { frames.rendered }
-    var pending: Bool { frames.pending }
+
+    var count: Int { buffers.count }
+    var isEmpty: Bool { count == 0 }
+    var skipped: Int { buffers.skipped }
+    var rendered: Int { buffers.rendered }
+    var pending: Bool { buffers.pending }
     static var beginFrameCalls = 0
     static var renderEvaluations = 0
 
-    init?() {
-        guard let targets = Platform.current.compositor.layerTargets else { return nil }
+    init?(targets: PlatformLayerTargets? = Platform.current.compositor.layerTargets) {
+        guard let targets else { return nil }
         self.targets = targets
+        buffers = WidgetFrameBuffers(targets: targets, makeSurface: WidgetSurfaceAllocation.makeFrame)
     }
 
     var colorMatrix: WidgetColorMatrix?
@@ -49,111 +41,41 @@ final class WidgetFrameRing {
         return renderer?.nextFrameTime ?? .infinity
     }
 
-    private static let colorSpace: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
-
-    private func makeSlot(width: Int, height: Int) -> Slot? {
-        guard WidgetSurfaceLayout.acceptable(width: width, height: height), let surface = IOSurface(properties: [
-            .width: width,
-            .height: height,
-            .bytesPerElement: 4,
-            .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat,
-        ]), let allocation = WidgetSurfaceAllocation(surface) else {
-            return nil
-        }
-        if let space = WidgetFrameRing.colorSpace {
-            IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, space)
-        }
-        guard let target = targets.makeTarget(surface: surface) else { return nil }
-        return Slot(allocation: allocation, target: target)
+    func resize(pixelWidth: Int, pixelHeight: Int) -> [(Int, WidgetSurfaceAllocation)] {
+        let made = buffers.resize(pixelWidth: pixelWidth, pixelHeight: pixelHeight)
+        if !made.isEmpty { renderer?.target(buffers.target(0)) }
+        return made
     }
 
-    var isEmpty: Bool {
-        return slots.isEmpty
-    }
+    func grow() -> (Int, WidgetSurfaceAllocation)? { buffers.grow() }
 
-    func resize(pixelWidth: Int, pixelHeight: Int) -> [(Int, IOSurface)] {
-        guard pixelWidth > 0, pixelHeight > 0 else { return [] }
-        let width = pixelWidth
-        let height = pixelHeight
-        guard width != self.pixelWidth || height != self.pixelHeight || slots.isEmpty else {
-            return []
-        }
-        guard WidgetSurfaceLayout.acceptable(width: width, height: height) else {
-            return []
-        }
-        var made: [Slot] = []
-        for _ in 0 ..< WidgetRenderXPCInterface.initialSlots {
-            guard let slot = makeSlot(width: width, height: height) else {
-                return []
-            }
-            made.append(slot)
-        }
-        slots = made
-        self.pixelWidth = width
-        self.pixelHeight = height
-        frames.reset(count: made.count)
-        if let renderer = renderer, let first = made.first {
-            renderer.target(first.target)
-        }
-        return made.enumerated().map { ($0.offset, $0.element.surface) }
-    }
-
-    func grow() -> (Int, IOSurface)? {
-        guard frames.canGrow, let slot = makeSlot(width: pixelWidth, height: pixelHeight), let index = frames.grow() else {
-            return nil
-        }
-        slots.append(slot)
-        return (index, slot.surface)
-    }
-
-    func trimToShown() -> (Int, IOSurface)? {
-        guard let shown = frames.trimToShown() else {
-            return nil
-        }
-        let kept = slots[shown]
-        slots = [kept]
-        if let placeholder = placeholder {
-            renderer?.target(placeholder)
-        }
-        return (0, kept.surface)
+    func trimToShown() -> (Int, WidgetSurfaceAllocation)? {
+        guard let kept = buffers.trimToShown() else { return nil }
+        detachRenderer()
+        return kept
     }
 
     func release() {
-        if let placeholder = placeholder {
+        detachRenderer()
+        buffers.release()
+    }
+
+    private func detachRenderer() {
+        if let placeholder {
             renderer?.target(placeholder)
         } else {
             renderer = nil
         }
-        slots.removeAll()
-        pixelWidth = 0
-        pixelHeight = 0
-        frames.reset(count: 0)
     }
 
-    func invalidate() { frames.invalidate() }
-
-    func shownFrame(_ frame: Int) {
-        frames.acknowledge(frame)
-    }
-
-    private func freeSlot() -> Int? {
-        return frames.free { IOSurfaceIsInUse(slots[$0].surface) }
-    }
-
-    private func clear(_ slot: Slot) -> Bool {
-        if slot.target.clear() { return true }
-        let surface = slot.surface
-        guard surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return false }
-        SurfaceBytes.zero(surface)
-        surface.unlock(options: [], seed: nil)
-        return true
-    }
+    func invalidate() { buffers.invalidate() }
+    func shownFrame(_ frame: Int) { buffers.shownFrame(frame) }
 
     func render(root: AnyObject, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
-        guard !slots.isEmpty else {
+        guard !isEmpty else {
             return .idle
         }
-        let free = freeSlot()
+        let free = buffers.free { $0.frameInUse }
         let renderer: PlatformLayerRenderer
         if let existing = self.renderer {
             renderer = existing
@@ -161,15 +83,15 @@ final class WidgetFrameRing {
             guard let free = free else {
                 return .blocked
             }
-            renderer = (placeholder ?? slots[free].target).makeRenderer(root: root)
+            renderer = (placeholder ?? buffers.target(free)).makeRenderer(root: root)
             self.renderer = renderer
         }
-        let bounds = CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight)
-        if renderer.place(root, in: bounds) { frames.invalidate() }
-        if let free { renderer.target(slots[free].target) }
+        let bounds = CGRect(x: 0, y: 0, width: buffers.pixelWidth, height: buffers.pixelHeight)
+        if renderer.place(root, in: bounds) { buffers.invalidate() }
+        if let free { renderer.target(buffers.target(free)) }
         WidgetFrameRing.beginFrameCalls += 1
         let slot: Int
-        switch frames.decide(changed: renderer.begin(), available: free) {
+        switch buffers.decide(changed: renderer.begin(), available: free) {
         case .unchanged:
             renderer.end(drawing: nil)
             return .unchanged
@@ -181,33 +103,18 @@ final class WidgetFrameRing {
         }
         let finish = beforeRender()
         defer { finish() }
-        guard clear(slots[slot]) else {
+        guard buffers.clear(slot, fallback: { $0.clearFrame() }) else {
             renderer.end(drawing: nil)
             return .blocked
         }
         renderer.end(drawing: bounds)
 
-        let rendered = Rendered(number: frames.send(slot), slot: slot)
         let matrix = colorMatrix
-        let surface = slots[slot].surface
-        let queued = slots[slot].target.enqueueCompletion(readback: matrix != nil) {
-            matrix?.apply(to: surface)
-            DispatchQueue.main.async { completion(rendered) }
-        }
-        if !queued {
-            surface.lock(options: .readOnly, seed: nil)
-            surface.unlock(options: .readOnly, seed: nil)
-            matrix?.apply(to: surface)
-            completion(rendered)
-        }
-        return .rendered
-    }
-}
-
-extension WidgetColorMatrix {
-    func apply(to surface: IOSurface) {
-        guard WidgetSurfaceAllocation.acceptable(surface), surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return }
-        defer { surface.unlock(options: [], seed: nil) }
-        _ = WRSurfaceApplyColorMatrix(surface as IOSurfaceRef, coefficients, coefficients.count, Self.divisor)
+        let submitted = buffers.submit(slot, readback: matrix != nil, synchronize: { $0.synchronizeFrame() }, process: {
+            matrix?.apply(to: $0)
+        }, completion: { number in
+            completion(Rendered(number: number, slot: slot))
+        })
+        return submitted ? .rendered : .blocked
     }
 }

@@ -43,7 +43,13 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.products = []
 package.dependencies = []
 package.targets.removeAll { $0.name == "AppTooltips" }
@@ -53,4 +59,4 @@ recorder?.dependencies = []
 let tests = package.targets.first { $0.name == "MediaRecorderTests" }
 tests?.path = "Tests/MediaRecorderTests/PCM"
 tests?.dependencies = ["MediaRecorder"]
-#endif
+}

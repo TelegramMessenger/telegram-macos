@@ -37,4 +37,8 @@ public struct DocumentSurfaceLayout {
     public func isValid(width expectedWidth: Int, height expectedHeight: Int, pixelBytes expectedPixelBytes: Int, format: UInt32) -> Bool {
         expectedWidth > 0 && expectedWidth <= 8192 && expectedHeight > 0 && expectedHeight <= 8192 && (expectedPixelBytes == 4 || expectedPixelBytes == 8) && width == expectedWidth && height == expectedHeight && pixelBytes == expectedPixelBytes && bytesPerRow >= width * pixelBytes && bytesPerRow <= DocumentLimits.maximumPixelBytes / height && allocationSize >= bytesPerRow * height && allocationSize <= DocumentLimits.maximumPixelBytes && planeCount == 0 && pixelFormat == format
     }
+
+    public func holds(_ subject: DocumentSubject, alignedRow: @autoclosure () -> Int) -> Bool {
+        subject.isValid && isValid(width: subject.width, height: subject.height, pixelBytes: 4, format: Self.format(pixelBits: 32, info: 0)) && bytesPerRow <= alignedRow()
+    }
 }

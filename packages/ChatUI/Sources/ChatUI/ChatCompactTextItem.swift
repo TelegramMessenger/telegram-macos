@@ -80,8 +80,8 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private let statusLook: ChatHistoryStatus.Look
     let neighbors: MessageBubbleImageNeighbors
     var leading: Bool { geometry?.leading ?? isIncoming }
-    var mask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
-    private(set) var shimmerMask: CGImage?
+    var mask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
+    private(set) var shimmerMask: LoomPixelImage?
     let previewReply: ReplyModel?
     private(set) var geometry: ChatCompactRowGeometry?
     private(set) var body: ChatHostSelectableText?
@@ -120,7 +120,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         let text: ChatHostSelectableText
         let size: CGSize
         let width: CGFloat
-        let mask: CGImage?
+        let mask: LoomPixelImage?
     }
     private var showMoreText: ShowMore?
     private(set) var richLayout: InstantPageV2Layout?
@@ -963,12 +963,12 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
 
 
-    var stateIcon: CGImage? {
+    var stateIcon: LoomPixelImage? {
         if let stampMarks { return stampMarks.sent ? statusLook.icon("stateIcon") : nil }
         return isIncoming || sending || isFailed || typingDraft || chatInteraction.isLogInteraction ? nil : statusLook.icon("stateIcon")
     }
 
-    var readIcon: CGImage? {
+    var readIcon: LoomPixelImage? {
         if let stampMarks { return stampMarks.read ? statusLook.icon("readIcon") : nil }
         return stateIcon != nil && isRead ? statusLook.icon("readIcon") : nil
     }
@@ -1530,7 +1530,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         guard bodyText == nil || ChatLoomTextBubble.valid(bodyFrame), let right = geometry.rightFrames ?? (typingDraft ? ChatCompactRowGeometry.RightFrames(width: 0) : nil), date == nil || right.date != nil else { return nil }
         let timeFrame = right.date?.offsetBy(dx: stamp.minX, dy: stamp.minY)
         guard timeFrame.map({ ChatLoomTextBubble.valid($0) }) ?? true else { return nil }
-        func check(_ image: CGImage?, _ rect: CGRect?) -> ChatLoomTextBubble.Check? {
+        func check(_ image: LoomPixelImage?, _ rect: CGRect?) -> ChatLoomTextBubble.Check? {
             guard let image, let rect else { return nil }
             return ChatLoomTextBubble.Check(image: image, frame: rect.offsetBy(dx: stamp.minX, dy: stamp.minY))
         }
@@ -1826,7 +1826,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 }
 
 extension TelegramTextLayout {
-    func blockMask(color: PlatformColor) -> CGImage? {
+    func blockMask(color: PlatformColor) -> LoomPixelImage? {
         let text = label.string as NSString
         let visible = lines.filter { $0.range.length != 1 || text.character(at: $0.range.location) != 10 }
         let rects = LoomSelectionShape.lineRects(visible.map { ($0.frame, $0.flush) }, width: size.width, join: 10, padding: (5, 3, 2))

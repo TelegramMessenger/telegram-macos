@@ -26,6 +26,7 @@ enum LinuxFileIcons {
 
         func names(in theme: LinuxIconTheme, database: Database = system) -> [String] {
             let name: String
+            let literal: Bool
             switch self {
             case let .path(path):
                 guard !path.utf8.contains(0) else { return [] }
@@ -34,21 +35,86 @@ enum LinuxFileIcons {
                 if FileManager.default.fileExists(atPath: path, isDirectory: &directory), directory.boolValue {
                     return ["folder", "inode-directory"]
                 }
+                literal = true
                 name = (path as NSString).lastPathComponent
             case let .fileExtension(value):
                 let ext = value.hasPrefix(".") ? String(value.dropFirst()) : value
                 if ext.isEmpty { return ["unknown"] }
                 guard ext.utf8.count <= 255, !ext.unicodeScalars.contains(where: { $0 == "/" || $0 == "\\" || $0.value == 0 }) else { return [] }
+                literal = false
                 name = "file." + ext
             }
-            guard let mime = theme.mimeType(forFileName: name) else { return ["unknown"] }
+            guard let mime = theme.mimeType(forFileName: name) ?? database.globType?(name, literal) else { return ["unknown"] }
             return database.names(for: mime.lowercased())
         }
     }
 
-    private static let system = Database(ProcessInfo.processInfo.environment, home: NSHomeDirectory())
+    private static let system: Database = Database(ProcessInfo.processInfo.environment, home: NSHomeDirectory()) { systemGlobs.type(for: $0, literal: $1) }
+
+    private static let systemGlobs = Globs(system.directories)
+
+    private struct Globs {
+        private struct Rule {
+            let type: String
+            let weight: Int
+            let exact: String?
+            let directory: Int
+        }
+
+        private var rules: [String: [Rule]] = [:]
+
+        init(_ directories: [String]) {
+            var deleted = Set<String>()
+            for (index, directory) in directories.enumerated() {
+                guard let data = FileManager.default.contents(atPath: directory + "/mime/globs2") else { continue }
+                var removed = Set<String>()
+                for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+                    let fields = line.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
+                    guard fields.count >= 3, let weight = Int(fields[0]), (0...100).contains(weight) else { continue }
+                    let type = fields[1].lowercased()
+                    guard Database.validType(type), !deleted.contains(type) else { continue }
+                    let pattern = String(fields[2])
+                    if pattern == "__NOGLOBS__" {
+                        removed.insert(type)
+                        continue
+                    }
+                    let body = pattern.dropFirst(pattern.hasPrefix("*.") ? 2 : 0)
+                    guard !body.isEmpty, !body.contains(where: { "*?[\\/".contains($0) }) else { continue }
+                    let sensitive = fields.count > 3 && fields[3].split(separator: ",").contains("cs")
+                    let rule = Rule(type: type, weight: weight, exact: sensitive ? pattern : nil, directory: index)
+                    rules[pattern.lowercased(), default: []].append(rule)
+                }
+                deleted.formUnion(removed)
+            }
+        }
+
+        func type(for name: String, literal: Bool) -> String? {
+            guard name.utf8.count <= 260 else { return nil }
+            var best: (Int, Int, Int, Int)?
+            var type: String?
+            func consider(_ pattern: String) {
+                guard let candidates = rules[pattern.lowercased()] else { return }
+                for rule in candidates where rule.exact == nil || rule.exact == pattern {
+                    let rank = (rule.weight, pattern.utf8.count, rule.exact == nil ? 0 : 1, -rule.directory)
+                    if let best, best >= rank {
+                        if best == rank && type != rule.type { type = nil }
+                        continue
+                    }
+                    best = rank
+                    type = rule.type
+                }
+            }
+            if literal && !name.contains("*") { consider(name) }
+            if best == nil {
+                for dot in name.indices where name[dot] == "." { consider("*" + name[dot...]) }
+            }
+            return type
+        }
+    }
 
     struct Database {
+        fileprivate var directories: [String] = []
+        fileprivate var globType: ((String, Bool) -> String?)?
         private var aliases: [String: String] = [:]
         private var icons: [String: String] = [:]
         private var parents: [String: [String]] = [:]
@@ -56,7 +122,7 @@ enum LinuxFileIcons {
 
         init(generic: [String: String]) { self.generic = generic }
 
-        init(_ environment: [String: String], home: String) {
+        init(_ environment: [String: String], home: String, globType: ((String, Bool) -> String?)? = nil) {
             func value(_ name: String, _ fallback: String) -> String { environment[name].flatMap { $0.isEmpty ? nil : $0 } ?? fallback }
             let dataHome = environment["XDG_DATA_HOME"] ?? ""
             let directories = [dataHome.hasPrefix("/") ? dataHome : home + "/.local/share"] + value("XDG_DATA_DIRS", "/usr/local/share:/usr/share").components(separatedBy: ":")
@@ -77,7 +143,9 @@ enum LinuxFileIcons {
                 read("icons", icon: true) { icons[$0] = icons[$0] ?? $1 }
                 read("subclasses", icon: false) { parents[$0, default: []].append($1) }
                 read("generic-icons", icon: true) { generic[$0] = generic[$0] ?? $1 }
+                self.directories.append(directory)
             }
+            self.globType = globType ?? Globs(self.directories).type
         }
 
         private static func validName<S: StringProtocol>(_ name: S) -> Bool {
@@ -85,7 +153,7 @@ enum LinuxFileIcons {
                 name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ".+-_".contains($0)) }
         }
 
-        private static func validType(_ type: String) -> Bool {
+        fileprivate static func validType(_ type: String) -> Bool {
             let parts = type.split(separator: "/", omittingEmptySubsequences: false)
             return type.utf8.count <= 255 && parts.count == 2 && parts.allSatisfy(validName)
         }

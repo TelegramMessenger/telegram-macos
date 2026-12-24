@@ -37,6 +37,8 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
+    private(set) lazy var schedule: ClientSchedule = sample ? ClientSampleSchedule(account.postbox) : ClientEngineSchedule(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
@@ -133,7 +135,7 @@ final class ClientAccount: LoomAppDataBackend {
             if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { Self.configValue($0.data?[key]) }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return contacts.read(fields) ?? categories.read(fields)
+        default: return contacts.read(fields) ?? categories.read(fields) ?? topics.read(fields)
         }
     }
 
@@ -271,12 +273,12 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     func people(_ ids: [PeerId]) -> Signal<Value, NoError> {
-        combineLatest(ids.map { account.postbox.peerView(id: $0) }) |> deliverOnMainQueue |> map { [labels, avatars] views in
+        combineLatest(ids.map { account.postbox.peerView(id: $0) }) |> deliverOnMainQueue |> map { [labels, avatars, own = account.peerId] views in
             .list(views.compactMap { view -> Value? in
                 guard let peer = peerViewMainPeer(view) else { return nil }
                 let user = peer as? TelegramUser
                 let kind = user.map { $0.botInfo == nil ? "user" : "bot" } ?? (labels.isGroup(peer) ? "group" : peer is TelegramChannel ? "channel" : "user")
-                return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
+                return ["id": .string(String(peer.id.toInt64())), "kind": .string(kind), "isSelf": .bool(peer.id == own), "presence": ["status": .string(labels.seen(view))], "title": .string(labels.person(peer)), "status": .string(labels.status(view)), "statusColor": "secondary", "username": .string(peer.addressName ?? ""),
                         "avatar": .string(avatars.name(peer)), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
                         "bot": .bool(user?.botInfo != nil), "user": .bool(user != nil), "group": .bool(labels.isGroup(peer)), "channel": .bool(peer is TelegramChannel && !labels.isGroup(peer))]
             })
@@ -348,7 +350,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (signal |> deliverOnMainQueue).start(error: { call.fail(.string(code($0))) }, completed: { call.reply(.null) })
         }
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
-        if let answer = editing.write(request.fields) {
+        if let answer = editing.write(request.fields) ?? topics.write(request.fields) {
             var result = Value.null
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return

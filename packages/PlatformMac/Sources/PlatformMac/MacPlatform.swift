@@ -68,6 +68,10 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
         return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
     }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
+    public func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { MacH264Encoder(configuration: configuration) }
+    public func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { MacVideoEncoder(configuration) }
+    public func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { MacVideoFileExport(request) }
+    public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { MacVideoEditSession(url: url) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 

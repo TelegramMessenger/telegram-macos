@@ -2,9 +2,19 @@
 
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package = Package(
     name: "FeatureScreensUI",
+    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
         .target(
             name: "FeatureScreensUI",
@@ -13,9 +23,12 @@ let package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
-    ]
+    ] + (engine.isEmpty ? [] : [
+        .target(name: "AdminLogFacts", dependencies: engineModules),
+        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
+    ])
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("ApiCredentials", "../ApiCredentials"),
@@ -38,7 +51,7 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
 
-let package = Package(
+package = Package(
     name: "FeatureScreensUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -55,10 +68,13 @@ let package = Package(
         .target(
             name: "CrashSignalMarker",
             path: "Sources/CrashSignalMarker"),
+        .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
+        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
         .target(
             name: "FeatureScreensUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "AdminLogFacts",
                 "CrashSignalMarker",
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -95,4 +111,4 @@ let package = Package(
             path: "Tests/FeatureScreensUITests"),
     ]
 )
-#endif
+}

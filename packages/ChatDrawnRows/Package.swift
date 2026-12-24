@@ -3,7 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "ChatDrawnRows", platforms: [.macOS(.v10_13)], products: [.library(name: "ChatDrawnRows", targets: ["ChatDrawnRows"])],
     dependencies: [
         .package(path: "../Loom"), .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
@@ -26,10 +33,10 @@ let package = Package(
         ]),
     ]
 )
-#else
-let package = Package(name: "ChatDrawnRows", dependencies: [.package(path: "../PlatformServices")], targets: [
+} else {
+package = Package(name: "ChatDrawnRows", dependencies: [.package(path: "../PlatformServices")], targets: [
     .target(name: "ChatDrawnRows", path: "Sources/ChatDrawnRows/Portable"),
     .testTarget(name: "ChatDrawnRowsTests", dependencies: ["ChatDrawnRows"]),
     .target(name: "LinkProgressHit", dependencies: ["PlatformServices"]), .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
 ])
-#endif
+}

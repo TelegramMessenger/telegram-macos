@@ -196,11 +196,10 @@ final class PluginPortableHostTests: XCTestCase {
 
     func testComposerFocusNeedsAClickOrControlJInTheSameWindow() {
         let window = PluginMemoryWindow(frame: .zero), other = PluginMemoryWindow(frame: .zero)
-        let capsLock = PlatformModifierFlags(rawValue: 1 << 16)
         func accepts(_ event: PluginTestEvent?) -> Bool { LoomPluginRuntime.isComposerFocusGesture(event, window: window) }
         XCTAssertTrue(accepts(PluginTestEvent(.mouseDown, window: window)))
         XCTAssertTrue(accepts(PluginTestEvent(.mouseUp, window: window)))
-        XCTAssertTrue(accepts(PluginTestEvent(.keyDown, window: window, characters: "J", modifiers: [.control, capsLock, .function, .numericPad])))
+        XCTAssertTrue(accepts(PluginTestEvent(.keyDown, window: window, characters: "J", modifiers: [.control, .capsLock, .function, .numericPad])))
         for refused in [
             PluginTestEvent(.mouseUp, window: other), PluginTestEvent(.mouseUp), PluginTestEvent(.rightMouseUp, window: window),
             PluginTestEvent(.mouseMoved, window: window), PluginTestEvent(.keyDown, window: window, characters: "j"),

@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "GroupCallScreenUI",
     targets: [
         .target(
@@ -15,7 +22,7 @@ let package = Package(
             path: "Tests/GroupCallScreenUITests/Portable"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -35,7 +42,7 @@ let deps: [(String, String)] = [
     ("TgVoipWebrtc", "../../submodules/tgcalls"),
 ]
 
-let package = Package(
+package = Package(
     name: "GroupCallScreenUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -80,4 +87,4 @@ let package = Package(
             ]),
     ]
 )
-#endif
+}

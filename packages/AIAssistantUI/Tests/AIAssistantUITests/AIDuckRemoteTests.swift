@@ -420,10 +420,10 @@ final class AIDuckRemoteTests: XCTestCase {
         let file = mkstemp(&template)
         unlink(String(cString: template))
         ftruncate(file, 64)
-        XCTAssertFalse(AIDuckRemote.isSharedMemory(file, 64))
+        XCTAssertFalse(AIDuckLink.isSharedMemory(file, 64))
         close(file)
         let folder = open("/tmp", O_RDONLY)
-        XCTAssertFalse(AIDuckRemote.isSharedMemory(folder, 0))
+        XCTAssertFalse(AIDuckLink.isSharedMemory(folder, 0))
         close(folder)
     }
 

@@ -163,6 +163,8 @@ public extension PlatformImage {
 
     var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
 
+    internal var nsImageAtPixelSize: NSImage? { cgImage.map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) } }
+
     var cgImage: CGImage? {
         if let native = storage as? MacImage { return native.image }
         guard let pixels, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb else { return nil }

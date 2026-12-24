@@ -2,8 +2,15 @@
 import PackageDescription
 import Foundation
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
     dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
@@ -21,7 +28,7 @@ let package = Package(
         ])
     ]
 )
-#else
+} else {
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let libraries = ["FFmpeg/build/ffmpeg/lib", "libvpx/build/libvpx/lib", "libopus/build/libopus/lib", "dav1d/build/dav1d/lib"]
 
@@ -35,7 +42,7 @@ ffmpegLinkerSettings += ffmpegLibraryNames.map { (name: String) -> LinkerSetting
 ffmpegLinkerSettings.append(LinkerSetting.linkedLibrary("iconv", .when(platforms: [.macOS])))
 ffmpegLinkerSettings += ffmpegFrameworkNames.map { (name: String) -> LinkerSetting in LinkerSetting.linkedFramework(name, .when(platforms: [.macOS])) }
 
-let package = Package(
+package = Package(
     name: "MediaDecodeXPC",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -60,4 +67,4 @@ let package = Package(
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")])
     ]
 )
-#endif
+}

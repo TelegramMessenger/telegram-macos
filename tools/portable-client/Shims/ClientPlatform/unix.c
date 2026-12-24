@@ -132,9 +132,12 @@ bool client_instance(const char *folder, const char *message, void (*received)(c
     unlink(address.sun_path);
     deliver = received;
     instance = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    if (bind(instance, (const struct sockaddr *)&address, sizeof(address)) == 0 && chmod(address.sun_path, 0600) == 0 && listen(instance, 8) == 0
+    if (instance >= 0 && bind(instance, (const struct sockaddr *)&address, sizeof(address)) == 0 && chmod(address.sun_path, 0600) == 0 && listen(instance, 8) == 0
         && pthread_create(&thread, NULL, attend, NULL) == 0) {
         pthread_detach(thread);
+    } else if (instance >= 0) {
+        close(instance);
+        instance = -1;
     }
     return false;
 }
@@ -152,10 +155,12 @@ void client_main_queue_drain(void) {}
 #endif
 
 static int32_t pass(const uint8_t *data, int32_t count, uint8_t *result, int32_t capacity) {
-    if (count > capacity) {
+    if (count < 0 || count > capacity) {
         return -1;
     }
-    memcpy(result, data, (size_t)count);
+    if (count > 0) {
+        memcpy(result, data, (size_t)count);
+    }
     return count;
 }
 

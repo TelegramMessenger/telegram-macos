@@ -110,6 +110,22 @@ final class DesktopTextEditorTests: XCTestCase {
         XCTAssertFalse(editor.canUndo)
     }
 
+    func testACancelledCompositionBringsBackTheTextItReplaced() {
+        let editor = editor("a aaa a", bold: [at(2, 3)]), start = DesktopTextState(text: "a aaa a", selection: at(2, 3))
+        for preedit in ["k", "かな", "a"] {
+            editor.setSelectedRange(at(2, 3))
+            let length = preedit.utf16.count
+            editor.take(DesktopTextState(text: "a \(preedit) a", selection: at(2 + length), marked: at(2, length)))
+            XCTAssertFalse(editor.take(DesktopTextState(text: "a  a", selection: at(2))))
+            XCTAssertEqual(editor.state, start)
+            editor.setMarkedText(preedit, selectedRange: at(length), replacementRange: at(NSNotFound))
+            editor.setMarkedText("", selectedRange: at(0), replacementRange: at(NSNotFound))
+            XCTAssertEqual(editor.state, start)
+        }
+        XCTAssertEqual(bolds(editor), [at(2, 3)])
+        XCTAssertFalse(editor.canUndo)
+    }
+
     func testUndoDuringCompositionReturnsToTheTextBeforeIt() {
         let editor = editor("a")
         editor.take(DesktopTextState(text: "akan", selection: at(4), marked: at(1, 3)))
@@ -145,6 +161,93 @@ final class DesktopTextEditorTests: XCTestCase {
         XCTAssertTrue(editor.canRedo)
         editor.insertText("b", replacementRange: at(NSNotFound))
         XCTAssertFalse(editor.canRedo)
+    }
+
+    private func type(_ text: String, in editor: DesktopTextEditor) {
+        for character in text {
+            let caret = editor.selectedRange().location, value = (editor.string as NSString).replacingCharacters(in: at(caret), with: String(character))
+            editor.take(DesktopTextState(text: value, selection: at(caret + character.utf16.count)))
+        }
+    }
+
+    private func undoSteps(_ editor: DesktopTextEditor) -> [String] {
+        var steps: [String] = []
+        while editor.canUndo {
+            editor.undo()
+            steps.append(editor.string)
+        }
+        return steps
+    }
+
+    func testTypedCharactersAreOneUndoStep() {
+        let editor = editor("so ", bold: [at(0, 2)])
+        type("aaa cafe\u{301} 👍🏼 ok", in: editor)
+        editor.undo()
+        XCTAssertEqual(editor.state, DesktopTextState(text: "so ", selection: at(3)))
+        XCTAssertEqual(bolds(editor), [at(0, 2)])
+        XCTAssertFalse(editor.canUndo)
+        editor.redo()
+        XCTAssertEqual(editor.string, "so aaa cafe\u{301} 👍🏼 ok")
+        type("!", in: editor)
+        XCTAssertEqual(undoSteps(editor), ["so aaa cafe\u{301} 👍🏼 ok", "so "])
+    }
+
+    func testALongDraftCanBeUndoneToItsStart() {
+        let editor = editor("draft: ")
+        type(String(repeating: "word ", count: 100), in: editor)
+        XCTAssertEqual(undoSteps(editor), ["draft: "])
+    }
+
+    func testDeletedCharactersAreTheirOwnUndoStep() {
+        let editor = editor()
+        type("one 👍🏼", in: editor)
+        for text in ["one ", "one"] { editor.take(DesktopTextState(text: text, selection: at(text.utf16.count))) }
+        type("s", in: editor)
+        XCTAssertEqual(undoSteps(editor), ["one", "one 👍🏼", ""])
+    }
+
+    func testDeletedWordsAreOneUndoStep() {
+        let editor = editor("one two three")
+        for text in ["one two ", "one ", "one"] { editor.take(DesktopTextState(text: text, selection: at(text.utf16.count))) }
+        editor.undo()
+        XCTAssertEqual(editor.state, DesktopTextState(text: "one two three", selection: at(13)))
+        XCTAssertFalse(editor.canUndo)
+        editor.redo()
+        XCTAssertEqual(editor.string, "one")
+    }
+
+    func testLinesPastesAndReplacementsAreSeparateUndoSteps() {
+        let editor = editor()
+        type("ab\ncd", in: editor)
+        editor.take(DesktopTextState(text: "ab\ncd pasted", selection: at(12)))
+        type("!", in: editor)
+        editor.take(DesktopTextState(text: "ab\ncd pasted!", selection: at(0, 2)))
+        editor.take(DesktopTextState(text: "x\ncd pasted!", selection: at(1)))
+        type("yz", in: editor)
+        editor.take(DesktopTextState(text: "xyw\ncd pasted!", selection: at(3)))
+        XCTAssertEqual(undoSteps(editor), ["xyz\ncd pasted!", "ab\ncd pasted!", "ab\ncd pasted", "ab\ncd", "ab\n", "ab", ""])
+    }
+
+    func testMovingTheCaretEndsTheUndoStep() {
+        let editor = editor()
+        type("ab", in: editor)
+        editor.take(DesktopTextState(text: "ab", selection: at(0)))
+        editor.take(DesktopTextState(text: "ab", selection: at(2)))
+        type("cd", in: editor)
+        editor.setSelectedRange(at(1))
+        type("x", in: editor)
+        XCTAssertEqual(undoSteps(editor), ["abcd", "ab", ""])
+    }
+
+    func testCompositionsAndChangesFromCodeEndTheUndoStep() {
+        let editor = editor()
+        type("a", in: editor)
+        editor.take(DesktopTextState(text: "ak", selection: at(2), marked: at(1, 1)))
+        editor.take(DesktopTextState(text: "aか", selection: at(2)))
+        type("b", in: editor)
+        editor.insertText("c", replacementRange: at(NSNotFound))
+        type("d", in: editor)
+        XCTAssertEqual(undoSteps(editor), ["aかbc", "aかb", "aか", "a", ""])
     }
 
     func testARegisteredActionMovesBetweenUndoAndRedo() {
@@ -214,6 +317,49 @@ final class DesktopTextEditorTests: XCTestCase {
         XCTAssertEqual(Set(editor.typingAttributes.keys), [Self.bold])
         editor.setSelectedRange(at(2))
         XCTAssertEqual(Set(editor.typingAttributes.keys), [Self.bold, Self.link])
+    }
+
+    func testTypingAfterADeletionTakesTheFormattingAtTheCaret() {
+        for (text, bold, kept, expected) in [("one two", at(4, 3), "one ", []), ("one two", at(0, 3), "one", [at(0, 4)]), ("one", at(0, 3), "", [])] {
+            let editor = editor(text, bold: [bold])
+            editor.take(DesktopTextState(text: kept, selection: at(kept.utf16.count)))
+            type("x", in: editor)
+            XCTAssertEqual(bolds(editor), expected, text)
+            editor.undo()
+            editor.undo()
+            XCTAssertEqual(bolds(editor), [bold], text)
+            editor.redo()
+            type("x", in: editor)
+            XCTAssertEqual(bolds(editor), expected, text)
+        }
+    }
+
+    func testTypingOverASelectionTakesTheFormattingBeforeIt() {
+        for (selection, text, expected) in [(at(4, 3), "one x", []), (at(5, 2), "one tx", [at(4, 2)]), (at(0, 7), "x", [])] {
+            let editor = editor("one two", bold: [at(4, 3)])
+            editor.setSelectedRange(selection)
+            editor.take(DesktopTextState(text: text, selection: at(text.utf16.count)))
+            XCTAssertEqual(bolds(editor), expected, text)
+            editor.undo()
+            XCTAssertEqual(editor.state, DesktopTextState(text: "one two", selection: selection))
+            XCTAssertEqual(bolds(editor), [at(4, 3)])
+        }
+    }
+
+    func testALinkGrowsOnlyFromTheInside() {
+        let whole = [at(0, 10), at(10, 3)]
+        for (selection, expected) in [(at(3), whole), (at(6), whole), (at(0), [at(1, 9), at(10, 3)]), (at(9), [at(0, 9), at(10, 3)]), (at(12), [at(0, 9), at(9, 3)]), (at(9, 3), [at(0, 9)]), (at(0, 9), [at(0, 1), at(1, 3)])] {
+            let editor = DesktopTextEditor(), text = NSMutableAttributedString(string: "to me now by", attributes: [Self.link: "b"])
+            editor.inherits = { attributes, inside in inside ? attributes : attributes.filter { $0.key != Self.link } }
+            text.addAttribute(Self.link, value: "a", range: at(0, 9))
+            text.addAttribute(Self.bold, value: true, range: at(3, 3))
+            editor.reset(text, selection: selection)
+            editor.take(DesktopTextState(text: (editor.string as NSString).replacingCharacters(in: selection, with: "x"), selection: at(selection.location + 1)))
+            let typed = editor.attributedString()
+            var links: [NSRange] = []
+            typed.enumerateAttribute(Self.link, in: at(0, typed.length)) { value, range, _ in if value != nil { links.append(range) } }
+            XCTAssertEqual(links, expected, "\(selection)")
+        }
     }
 
     func testAChosenTypingStyleIsUsedUntilTheCaretMoves() {

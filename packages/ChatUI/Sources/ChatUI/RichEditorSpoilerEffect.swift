@@ -36,7 +36,7 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
 
     var isRevealed: Bool { surface.runtime.value(of: "revealed")?.isTruthy == true }
 
-    func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
+    func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {
         let area = wordRects.reduce(Float.zero) { $0 + Float($1.width * $1.height) }
         surface.performPresentationUpdate {
             surface.runtime.handle("measure", [.double(size.width), .double(size.height), .double(Double(area))])

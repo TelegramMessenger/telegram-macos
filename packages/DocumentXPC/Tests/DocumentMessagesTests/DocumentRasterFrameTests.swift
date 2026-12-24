@@ -174,4 +174,20 @@ final class DocumentRasterFrameTests: XCTestCase {
             XCTAssertFalse(DocumentSurfaceLayout(width: width, height: 8, pixelBytes: 8, bytesPerRow: 64, allocationSize: 512, planeCount: 0, pixelFormat: 0x52476841).isValid(width: width, height: 8, pixelBytes: 8, format: 0x52476841))
         }
     }
+
+    func testALiftedSubjectNeedsItsOwnTightlyPackedSurface() {
+        func layout(width: Int = 10, height: Int = 20, pixelBytes: Int = 4, row: Int = 64, allocation: Int = 1280, planes: Int = 0, format: UInt32 = 0x52474241) -> DocumentSurfaceLayout {
+            DocumentSurfaceLayout(width: width, height: height, pixelBytes: pixelBytes, bytesPerRow: row, allocationSize: allocation, planeCount: planes, pixelFormat: format)
+        }
+        let subject = DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertTrue(layout().holds(subject, alignedRow: 64))
+        XCTAssertTrue(layout(row: 40, allocation: 800).holds(subject, alignedRow: 64))
+        XCTAssertFalse(layout(row: 128, allocation: 2560).holds(subject, alignedRow: 64))
+        for bad in [layout(width: 11), layout(height: 21, allocation: 1344), layout(pixelBytes: 8), layout(row: 39), layout(allocation: 1279), layout(planes: 1), layout(format: 0x42475241), layout(width: .max)] {
+            XCTAssertFalse(bad.holds(subject, alignedRow: { XCTFail("the row of a refused surface was computed"); return 64 }()))
+        }
+        XCTAssertFalse(layout().holds(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 0, height: 1)), alignedRow: 64))
+        let wide = DocumentSubject(width: DocumentLimits.maximumSubjectSide + 1, height: 1, rect: subject.rect)
+        XCTAssertFalse(layout(width: wide.width, height: 1, row: wide.width * 4, allocation: wide.width * 4).holds(wide, alignedRow: .max))
+    }
 }

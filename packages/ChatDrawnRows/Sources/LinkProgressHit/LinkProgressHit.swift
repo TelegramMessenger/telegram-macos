@@ -11,9 +11,9 @@ package enum LinkProgressHit: Equatable {
     }
 
     package static func resolve(_ anchors: [(id: String, frame: CGRect)], local: CGPoint, pressed: CGPoint) -> Self? {
-        guard let anchor = anchors.last(where: { NSPointInRect(local, $0.frame.normalized) }), NSPointInRect(pressed, anchor.frame.normalized) else { return nil }
+        guard let anchor = anchors.last(where: { $0.frame.covers(local) }), anchor.frame.covers(pressed) else { return nil }
         if anchor.id == "webpage" || anchor.id == "webpage:action" || anchor.id == "webpage:media" {
-            return anchors.last { $0.id == "webpage" && NSPointInRect(local, $0.frame.normalized) }.map { .block($0.frame) }
+            return anchors.last { $0.id == "webpage" && $0.frame.covers(local) }.map { .block($0.frame) }
         }
         return anchor.id.hasPrefix("markup:") ? .button(anchor.frame) : nil
     }

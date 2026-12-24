@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -92,8 +93,27 @@ class LintLinuxTests(unittest.TestCase):
         self.package("Base", [target("Base")], sources={"Base": base})
         self.package("Feature", [target("Feature", product("Base", "Base")), target("FeatureTests", kind="test")], [("packages", "Base")], sources={"Feature": feature})
 
-    def test_the_manifest_is_read_as_linux_reads_it(self):
-        self.assertEqual(lint.linux_view("#if os(macOS)\n#elseif os(Linux)\n#endif"), "#if false\n#elseif true\n#endif")
+    def test_the_manifest_is_read_as_the_named_system_reads_it(self):
+        source = "#if os(macOS)\n#elseif os(Linux)\n#endif"
+        self.assertEqual(lint.view(source, "Linux"), "#if false\n#elseif true\n#endif")
+        self.assertEqual(lint.view(source, "macOS"), "#if true\n#elseif false\n#endif")
+
+    def test_a_package_that_takes_the_engine_is_read_with_its_mac_graph(self):
+        manifest = """// swift-tools-version:5.5
+import Foundation
+import PackageDescription
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]
+let package = Package(name: portableOnly ? "Portable" : "Mac")
+"""
+        self.write("packages/Base/Package.swift", manifest)
+        with unittest.mock.patch.dict(os.environ, {"LOOM_PORTABLE": "1"}):
+            for linux, name in ((False, "Mac"), (True, "Portable")):
+                self.assertEqual(self.originals[1](os.path.join(self.root, "packages/Base"), linux, self.cache)["name"], name)
 
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
@@ -142,6 +162,12 @@ class LintLinuxTests(unittest.TestCase):
         self.package("tree", [target("Core")], folder="engine")
         self.assertIn("Feature/Feature: compiles", self.run_lint("Feature", "--engine", os.path.join(self.root, "engine/tree"))[1])
         self.assertIn("Feature/Feature: blocked by the engine tree", self.run_lint("Feature")[1])
+
+    def test_engine_takes_a_package_of_the_repository(self):
+        self.package("Services", [target("Services")])
+        self.package("Feature", [target("Feature", product("Core", "Core"))], [("submodules", "Core")])
+        self.package("tree", [target("Core", product("Services", "Services"))], [("elsewhere", "Services")], folder="engine")
+        self.assertIn("Feature/Feature: compiles", self.run_lint("Feature", "--engine", os.path.join(self.root, "engine/tree"))[1])
 
     def test_skips_recorded_modules_without_the_engine_instead_of_failing(self):
         self.test_engine_modules_replace_the_submodules()

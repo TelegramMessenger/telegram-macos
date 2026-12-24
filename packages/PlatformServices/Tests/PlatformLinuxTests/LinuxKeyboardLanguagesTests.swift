@@ -46,6 +46,16 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
         XCTAssertNil(registry.resolve(gnomeSources: sources, activeSourceIndex: 1).keyboardLanguage)
     }
 
+    func testGnomeIBusLanguagesFollowEngineIDsAndSourceOrder() throws {
+        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
+        let sources = [("xkb", "us+intl"), ("ibus", "pinyin"), ("ibus", "mozc-jp"), ("xkb", "us+ru"), ("ibus", "other")]
+        let engines = ["pinyin": "zh_CN", "mozc-jp": "ja", "other": "mul", "us+ru": "de"]
+        let result = registry.resolve(gnomeSources: sources, activeSourceIndex: 1, ibusLanguages: engines)
+        XCTAssertEqual(result.keyboardLanguages, ["en", "zh", "ja", "ru"])
+        XCTAssertEqual(result.keyboardLanguage, "zh")
+        XCTAssertNil(registry.resolve(gnomeSources: sources, activeSourceIndex: 4, ibusLanguages: engines).keyboardLanguage)
+    }
+
     func testInputReadsNewGroupWithoutRebuildingTheRegistry() throws {
         let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
         let host = Host(registry.resolve(layouts: "us,ca", activeGroup: 0))

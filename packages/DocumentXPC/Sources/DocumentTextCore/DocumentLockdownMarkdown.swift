@@ -10,8 +10,8 @@ public enum DocumentLockdownMarkdown {
 
     private static let code = #"|((?<![^\n])[ \t]*```(?:[\s\S]*?```|[\s\S]*)|```[\s\S]*?```|`[^`\n]+`)"#
     private static let imgTagRegex = try? NSRegularExpression(pattern: #"<img\b[^<>]*>"# + code, options: [.caseInsensitive])
-    private static let imageRegex = try? NSRegularExpression(pattern: #"!\[([^\[\]]*)\]"# + target + code, options: [.caseInsensitive])
-    private static let linkRegex = try? NSRegularExpression(pattern: #"(?<!!)\[([^\[\]]+)\]"# + target + code, options: [.caseInsensitive])
+    static let imageRegex = try? NSRegularExpression(pattern: #"!\[([^\[\]]*)\]"# + target + code, options: [.caseInsensitive])
+    static let linkRegex = try? NSRegularExpression(pattern: #"(?<!!)\[([^\[\]]+)\]"# + target + code, options: [.caseInsensitive])
 
     private static func label(_ template: String, alt: String, host: String) -> String {
         template.components(separatedBy: "{alt}").map { $0.replacingOccurrences(of: "{host}", with: host) }.joined(separator: alt)
@@ -19,8 +19,8 @@ public enum DocumentLockdownMarkdown {
 
     public static func sanitize(_ markdown: String, labels: DocumentMarkdownLockdown) -> String? {
         guard labels.isValid, markdown.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
-        guard var text = replace(imgTagRegex, in: markdown, with: { _ in "" }) else { return nil }
-        guard let images = replace(imageRegex, in: text, with: { groups in
+        guard let text = replace(imgTagRegex, containing: "<", in: markdown, with: { _ in "" }) else { return nil }
+        guard let images = replace(imageRegex, containing: "![", in: text, with: { groups in
             let alt = groups[1].trimmingCharacters(in: .whitespaces)
             let host = host(unescaped(groups[2]))
             switch (alt.isEmpty, host) {
@@ -34,14 +34,20 @@ public enum DocumentLockdownMarkdown {
                 return ""
             }
         }) else { return nil }
-        text = images
-        return replace(linkRegex, in: text) { groups in
+        return replace(linkRegex, containing: "](", in: images) { groups in
             let label = groups[1]
             guard let host = host(unescaped(groups[2])) else {
                 return label
             }
             return label.lowercased().contains(host.lowercased()) ? label : "\(label) (\(host))"
         }
+    }
+
+    static func maskingUnclosedLinks(_ text: String) -> String {
+        var units = Array(text.utf16)
+        let unclosed = DocumentMarkdownScanner.unclosedLinks(units)
+        for index in unclosed { units[index] = 120 }
+        return unclosed.isEmpty ? text : String(decoding: units, as: UTF16.self)
     }
 
     private static func unescaped(_ link: String) -> String {
@@ -74,8 +80,9 @@ public enum DocumentLockdownMarkdown {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    private static func replace(_ regex: NSRegularExpression?, in text: String, with transform: @escaping ([String]) -> String) -> String? {
+    private static func replace(_ regex: NSRegularExpression?, containing mark: String, in text: String, with transform: @escaping ([String]) -> String) -> String? {
         guard let regex = regex else { return nil }
+        guard text.range(of: mark, options: .literal) != nil else { return text }
         let source = text as NSString
         let totalLength = source.length
         var result = ""
@@ -84,7 +91,7 @@ public enum DocumentLockdownMarkdown {
         var matchCount = 0
         var failed = false
         var reserved = false
-        regex.enumerateMatches(in: text, range: NSRange(location: 0, length: totalLength)) { match, _, stop in
+        regex.enumerateMatches(in: mark == "<" ? text : maskingUnclosedLinks(text), range: NSRange(location: 0, length: totalLength)) { match, _, stop in
             guard let match = match else { return }
             let groupCount = match.numberOfRanges - 1
             guard match.range(at: groupCount).location == NSNotFound else { return }

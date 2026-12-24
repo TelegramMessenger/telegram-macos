@@ -1,18 +1,31 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "FoundationUtils",
     products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
+    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
-        .target(name: "FoundationUtils", exclude: ["FileDownloadSignal.swift", "ResourcesQueue.swift", "TextLanguageDetector.swift"]),
-        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"], exclude: ["TextLanguageDetectorTests.swift"]),
+        .target(
+            name: "FoundationUtils",
+            dependencies: engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")],
+            exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"]),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "FoundationUtils",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -50,4 +63,4 @@ let package = Package(
             resources: [.copy("Fixtures")]),
     ]
 )
-#endif
+}

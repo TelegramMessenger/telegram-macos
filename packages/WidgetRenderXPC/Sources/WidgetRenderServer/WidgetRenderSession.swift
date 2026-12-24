@@ -1,8 +1,8 @@
+import Foundation
 import PlatformMac
 import PlatformServices
 import LoomAssetServer
 import LoomAssetWire
-import AppKit
 import LiteHTML
 import TwidgetRenderer
 import WidgetRenderCore
@@ -10,7 +10,7 @@ import WidgetRenderXPC
 import WidgetSandbox
 
 final class WidgetRenderSession: WidgetRenderServiceXPC {
-    private var client: WidgetRenderClientChannel<IOSurface>?
+    private var client: WidgetRenderClientChannel<AnyObject>?
     private var generation = 0
     private var sizes = 0
     private let permitted: Bool
@@ -22,7 +22,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
     private var visible = true
     private var settings = WidgetRenderSettings()
     private var lastState = WidgetRenderState()
-    private var pressed: PlatformHost?
+    private let pointer = WidgetInputDispatcher()
     private var pacing = WidgetFramePacing(now: ProcessInfo.processInfo.systemUptime)
     private var startup = WidgetRenderStartupGate()
     var waitsForContent: Bool { startup.waitsForContent }
@@ -33,8 +33,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
     static let idleTrimDelay: TimeInterval = 2
     static let trimDelay: TimeInterval = 1
     private var destroyed = false
-    private var placeholders: [String: CALayer] = [:]
-    private var placed: [String: Bool] = [:]
+    private var placeholders = WidgetSurfacePlaceholders()
     private var lastSurfaces: [WidgetRemoteSurface]?
 
     private static let aliveLock = NSLock()
@@ -51,7 +50,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         aliveLock.unlock()
     }
 
-    init(client: WidgetRenderClientChannel<IOSurface>?, permitted: Bool) {
+    init(client: WidgetRenderClientChannel<AnyObject>?, permitted: Bool) {
         self.client = client
         self.permitted = permitted
         WidgetRenderSession.count(1)
@@ -102,7 +101,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         WidgetRenderSession.configureWatchdog(renderer)
         self.renderer = renderer
         _ = WidgetRenderSession.menus
-        WidgetRenderSession.menuOwners.setObject(self, forKey: renderer.view)
+        WidgetRenderSession.menuOwners.set(self, for: renderer.view)
         self.ring = ring
         self.settings = settings
         apply(settings)
@@ -143,11 +142,11 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         return nil
     }
 
-    private static let menuOwners = NSMapTable<NSView, WidgetRenderSession>.weakToWeakObjects()
+    private static let menuOwners = WeakOwners<WidgetRenderSession>()
 
     private static let menus: Void = {
         WidgetRendererEnvironment.presentMenu = { items, anchor, view, _, completion in
-            guard let session = menuOwners.object(forKey: view) else {
+            guard let session = menuOwners.owner(of: view) else {
                 return completion(nil)
             }
             session.presentMenu(items, anchor: anchor, completion: completion)
@@ -197,7 +196,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
             renderer.prefersBottomResize = settings.prefersBottomResize
         }
         if let rgba = settings.selectionColor, rgba.count == 4, rgba.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) {
-            renderer.textSelectionColor = NSColor(srgbRed: CGFloat(rgba[0]), green: CGFloat(rgba[1]), blue: CGFloat(rgba[2]), alpha: CGFloat(rgba[3]))
+            renderer.textSelectionColor = PlatformColor(red: CGFloat(rgba[0]), green: CGFloat(rgba[1]), blue: CGFloat(rgba[2]), alpha: CGFloat(rgba[3])).nsColor
         }
         let anchor = settings.resizeAnchor.flatMap(WidgetResizeAnchor.init(rawValue:))
         if renderer.resizeAnchor != anchor {
@@ -212,44 +211,18 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
         if hosts {
             renderer.surfaceLayout = { [weak self] token, size, _, active in
-                self?.surfaceLaidOut(token, size: size, active: active)
+                self?.placeholders.laidOut(token, size: size, active: active)
+                DispatchQueue.main.async { self?.reportSurfaces() }
             }
             renderer.surfaceLayer = { [weak self] token in
-                self?.placeholder(token)
+                guard let self = self, !self.destroyed else { return nil }
+                return self.placeholders.surface(token, make: MacStillLayer.make)?.nativeLayer
             }
         } else {
             renderer.surfaceLayer = nil
             renderer.surfaceLayout = nil
             placeholders.removeAll()
-            placed.removeAll()
             reportSurfaces()
-        }
-    }
-
-    private func placeholder(_ token: String) -> CALayer? {
-        guard !destroyed else {
-            return nil
-        }
-        if let existing = placeholders[token] {
-            return existing
-        }
-        guard placeholders.count < WidgetRenderXPCInterface.maxSurfaces else {
-            return nil
-        }
-        let layer = MacStillLayer.make()
-        placeholders[token] = layer
-        return layer
-    }
-
-    private func surfaceLaidOut(_ token: String, size: CGSize, active: Bool) {
-        if size.width < 1 || size.height < 1 {
-            placed[token] = nil
-            placeholders[token] = nil
-        } else if placeholders[token] != nil {
-            placed[token] = active
-        }
-        DispatchQueue.main.async { [weak self] in
-            self?.reportSurfaces()
         }
     }
 
@@ -257,13 +230,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         guard !destroyed, let stage = stage else {
             return
         }
-        let surfaces = placed.keys.sorted().compactMap { token -> WidgetRemoteSurface? in
-            guard let layer = placeholders[token], layer.superlayer != nil else {
-                return nil
-            }
-            return WidgetRemoteSurface(token: token, rect: layer.frame, active: placed[token] ?? false)
-        }
-        let bounded = WidgetRemoteSurface.bounded(surfaces, within: stage.size)
+        let bounded = placeholders.shown(within: stage.size)
         guard bounded != lastSurfaces else {
             return
         }
@@ -271,13 +238,13 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         client?.surfaces(WidgetRenderReplyEncoder.encode(bounded))
     }
 
-    private func announce(_ surfaces: [(Int, IOSurface)]) {
+    private func announce(_ surfaces: [(Int, WidgetSurfaceAllocation)]) {
         if !surfaces.isEmpty {
             generation += 1
             client?.reset()
         }
-        for (slot, surface) in surfaces {
-            client?.surface(slot, surface: surface)
+        for (slot, allocation) in surfaces {
+            client?.surface(slot, surface: allocation.surface)
         }
         if !surfaces.isEmpty {
             pacing.surfacesReplaced()
@@ -359,11 +326,11 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
         switch outcome {
         case .blocked:
-            guard pacing.blocked(now: now, slots: ring.slots.count), let (slot, surface) = ring.grow() else {
+            guard pacing.blocked(now: now, slots: ring.count), let (slot, allocation) = ring.grow() else {
                 return scheduleAnimationFrame(now + WidgetFramePacing.retryDelay)
             }
             pacing.unblocked()
-            client?.surface(slot, surface: surface)
+            client?.surface(slot, surface: allocation.surface)
             DispatchQueue.main.async { [weak self] in
                 self?.tickGuarded()
             }
@@ -408,12 +375,12 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
         idleTrimArmed = false
         timer.fireDate = .distantFuture
-        guard let ring = ring, let (slot, surface) = ring.trimToShown() else {
+        guard let ring = ring, let (slot, allocation) = ring.trimToShown() else {
             return
         }
         generation += 1
         client?.reset()
-        client?.surface(slot, surface: surface)
+        client?.surface(slot, surface: allocation.surface)
     }
 
     private func scheduleAnimationFrame(_ time: CFTimeInterval) {
@@ -717,7 +684,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
             }
             pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)
             let location = stage.windowPoint(CGPoint(x: x, y: y))
-            guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+            guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: location, in: stage.window)?.nativeEvent else {
                 return WidgetRemoteAnswer(ok: false)
             }
             return WidgetRemoteAnswer(ok: renderer.menuClick(atWindowPoint: location, event: event))
@@ -743,62 +710,9 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
             return
         }
         pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)
-        let location = stage.windowPoint(CGPoint(x: input.x, y: input.y))
-        let flags = NSEvent.ModifierFlags(rawValue: input.modifiers).intersection([.shift, .control, .option, .command, .capsLock])
-        let number = stage.window.windowNumber
-        let time = ProcessInfo.processInfo.systemUptime
-        func mouse(_ type: NSEvent.EventType) -> NSEvent? {
-            return NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags, timestamp: time, windowNumber: number, context: nil, eventNumber: 0, clickCount: max(0, min(input.clickCount, 3)), pressure: type == .leftMouseUp || type == .mouseMoved ? 0 : 1)
-        }
-        switch input.kind {
-        case .down:
-            let target = stage.hit(location)
-            pressed = target
-            if let event = mouse(.leftMouseDown) {
-                target?.deliver(event)
-            }
+        if pointer.dispatch(input, on: stage.native) {
             pushState()
-        case .drag:
-            if let event = mouse(.leftMouseDragged) {
-                (pressed ?? stage.hit(location))?.deliver(event)
-            }
-        case .up:
-            let target = pressed ?? stage.hit(location)
-            pressed = nil
-            if let event = mouse(.leftMouseUp) {
-                target?.deliver(event)
-            }
-            pushState()
-        case .move:
-            if let event = mouse(.mouseMoved) {
-                stage.hit(location)?.deliver(event)
-            }
-        case .exit:
-            if let event = NSEvent.enterExitEvent(with: .mouseExited, location: location, modifierFlags: flags, timestamp: time, windowNumber: number, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
-                for host in WidgetRenderSession.descendants(of: stage.content) {
-                    host.deliver(event)
-                }
-            }
-        case .scroll:
-            guard input.deltaX.isFinite, input.deltaY.isFinite, let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: input.precise ? .pixel : .line, wheelCount: 2, wheel1: Int32(min(Double(Int32.max), max(Double(Int32.min), input.deltaY.rounded()))), wheel2: Int32(min(Double(Int32.max), max(Double(Int32.min), input.deltaX.rounded()))), wheel3: 0) else {
-                return
-            }
-            cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: input.deltaY)
-            cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: input.deltaX)
-            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: input.deltaY)
-            cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: input.deltaX)
-            cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(min(input.phase, 255)))
-            cgEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(min(input.momentumPhase, 255)))
-            cgEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: input.precise ? 1 : 0)
-            cgEvent.location = CGPoint(x: stage.window.frame.minX + location.x, y: (Platform.current.screens.primary?.frame.height ?? 0) - (stage.window.frame.minY + location.y))
-            if let event = NSEvent(cgEvent: cgEvent) {
-                stage.hit(location)?.deliver(event)
-            }
         }
-    }
-
-    private static func descendants(of host: PlatformHost) -> [PlatformHost] {
-        return [host] + host.subhosts.flatMap { descendants(of: $0) }
     }
 
     func destroy() {
@@ -827,7 +741,6 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         renderer?.surfaceLayer = nil
         renderer?.surfaceLayout = nil
         placeholders.removeAll()
-        placed.removeAll()
         renderer?.destroy()
         renderer = nil
         stage?.close()

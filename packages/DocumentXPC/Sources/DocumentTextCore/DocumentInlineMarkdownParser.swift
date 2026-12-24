@@ -152,13 +152,14 @@ public enum DocumentInlineMarkdownParser {
 
         let text = String(utf16CodeUnits: out, count: out.count)
         let takenCount = entities.count
+        let lastCloser = arriving ? out.lastIndex(of: 41) ?? -1 : -1
         for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {
             let range = match.range
             guard !overlaps(entities, count: takenCount, range), let url = match.url, let safe = translatedLink(url) else { continue }
             if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.count { continue }
             if arriving, url.lowercased().hasPrefix("tg:"), range.lowerBound >= 2,
                out[range.lowerBound - 2] == 93, out[range.lowerBound - 1] == 40,
-               !out[range.upperBound...].contains(41) { continue }
+               lastCloser < range.upperBound { continue }
             entities.append(Entity(range: range, type: .TextUrl(url: safe)))
             guard entities.count <= DocumentTextPolicy.maximumRuns else { return nil }
         }
@@ -371,7 +372,7 @@ public enum DocumentInlineMarkdownParser {
         return low < count && entities[low].range.overlaps(range)
     }
 
-    private static let tableSeparator = try! NSRegularExpression(pattern: "^\\s*\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$")
+    static let tableSeparator = try! NSRegularExpression(pattern: "^\\s*+(?:\\|\\s*+)?+:?-{3,}+:?\\s*+(?:\\|\\s*+:?-{3,}+:?\\s*+)+\\|?\\s*+$")
 
     private static func isSpaceOnly(_ scalar: Unicode.Scalar) -> Bool {
         scalar == " " || scalar == "\t" || (scalar.value >= 128 && CharacterSet.whitespaces.contains(scalar))
@@ -491,8 +492,6 @@ public enum DocumentInlineMarkdownParser {
     }
 
     private static let inlineCode = try! NSRegularExpression(pattern: "`+[^`]*`+")
-    private static let parenFormula = try! NSRegularExpression(pattern: "(?<!\\\\)\\\\\\(.+?\\\\\\)")
-    private static let dollarFormula = try! NSRegularExpression(pattern: "(?<![\\\\$])\\$(?=\\S)[^$]*?(?:\\\\[A-Za-z]+|[\\^_{}])[^$]*?(?<=\\S)\\$(?!\\$)")
 
     public static func hasInlineFormula(_ line: Substring) -> Bool {
         let hasDollar = line.utf8.contains(36)
@@ -500,8 +499,7 @@ public enum DocumentInlineMarkdownParser {
         guard hasDollar || containsEscapedParen(line) || (hasBacktick && line.utf8.contains(92) && line.utf8.contains(40)) else { return false }
         let text = String(line)
         let stripped = hasBacktick ? inlineCode.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "") : text
-        let range = NSRange(stripped.startIndex..., in: stripped)
-        return parenFormula.firstMatch(in: stripped, range: range) != nil || dollarFormula.firstMatch(in: stripped, range: range) != nil
+        return DocumentMarkdownScanner.hasFormula(Array(stripped.utf16))
     }
 
     private static func isBareUrl(_ text: String) -> Bool {

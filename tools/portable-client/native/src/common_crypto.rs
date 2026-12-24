@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 
+use aes::Block;
 use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray};
 use hmac::{Hmac, Mac};
 use md5::Md5;
@@ -7,6 +8,9 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
 use crate::memory::{input, output};
+
+#[cfg(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"), not(any(aes_armv8, doc, doctest))))]
+compile_error!("AES would run in software: build inside the tree, where .cargo/config.toml sets --cfg aes_armv8, and add that flag to your own Rust flags if you set any");
 
 const SUCCESS: i32 = 0;
 const PARAM_ERROR: i32 = -4300;
@@ -41,12 +45,28 @@ impl Hash {
         }
     }
 
-    fn finish(self) -> Vec<u8> {
+    fn finish_into(self, out: &mut [u8; 64]) -> usize {
         match self {
-            Hash::Md5(hash) => hash.finalize().to_vec(),
-            Hash::Sha1(hash) => hash.finalize().to_vec(),
-            Hash::Sha256(hash) => hash.finalize().to_vec(),
-            Hash::Sha512(hash) => hash.finalize().to_vec(),
+            Hash::Md5(hash) => {
+                let digest = hash.finalize();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
+            Hash::Sha1(hash) => {
+                let digest = hash.finalize();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
+            Hash::Sha256(hash) => {
+                let digest = hash.finalize();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
+            Hash::Sha512(hash) => {
+                let digest = hash.finalize();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
         }
     }
 }
@@ -63,9 +83,10 @@ pub unsafe extern "C" fn pc_hash_update(hash: *mut Hash, data: *const u8, length
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_hash_finish(hash: *mut Hash, out: *mut u8) {
-    let digest = unsafe { Box::from_raw(hash) }.finish();
+    let mut digest = [0u8; 64];
+    let len = unsafe { Box::from_raw(hash) }.finish_into(&mut digest);
     if !out.is_null() {
-        unsafe { output(out, digest.len()) }.copy_from_slice(&digest);
+        unsafe { output(out, len) }.copy_from_slice(&digest[..len]);
     }
 }
 
@@ -93,11 +114,23 @@ impl Hmacs {
         }
     }
 
-    fn finish(self) -> Vec<u8> {
+    fn finish_into(self, out: &mut [u8; 64]) -> usize {
         match self {
-            Hmacs::Sha1(mac) => mac.finalize().into_bytes().to_vec(),
-            Hmacs::Sha256(mac) => mac.finalize().into_bytes().to_vec(),
-            Hmacs::Sha512(mac) => mac.finalize().into_bytes().to_vec(),
+            Hmacs::Sha1(mac) => {
+                let digest = mac.finalize().into_bytes();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
+            Hmacs::Sha256(mac) => {
+                let digest = mac.finalize().into_bytes();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
+            Hmacs::Sha512(mac) => {
+                let digest = mac.finalize().into_bytes();
+                out[..digest.len()].copy_from_slice(&digest);
+                digest.len()
+            }
         }
     }
 }
@@ -126,16 +159,18 @@ pub unsafe extern "C" fn CCHmacFinal(context: *mut HmacContext, out: *mut u8) {
     if state.is_null() {
         return;
     }
-    let digest = unsafe { Box::from_raw(state) }.finish();
-    unsafe { output(out, digest.len()) }.copy_from_slice(&digest);
+    let mut digest = [0u8; 64];
+    let len = unsafe { Box::from_raw(state) }.finish_into(&mut digest);
+    unsafe { output(out, len) }.copy_from_slice(&digest[..len]);
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn CCHmac(algorithm: u32, key: *const u8, key_length: usize, data: *const u8, length: usize, out: *mut u8) {
     if let Some(mut state) = Hmacs::new(algorithm, unsafe { input(key, key_length) }) {
         state.update(unsafe { input(data, length) });
-        let digest = state.finish();
-        unsafe { output(out, digest.len()) }.copy_from_slice(&digest);
+        let mut digest = [0u8; 64];
+        let len = state.finish_into(&mut digest);
+        unsafe { output(out, len) }.copy_from_slice(&digest[..len]);
     }
 }
 
@@ -187,12 +222,28 @@ impl Aes {
             Aes::Aes256(aes) => aes.decrypt_block(block),
         }
     }
+
+    fn encrypt_blocks(&self, blocks: &mut [Block]) {
+        match self {
+            Aes::Aes128(aes) => aes.encrypt_blocks(blocks),
+            Aes::Aes192(aes) => aes.encrypt_blocks(blocks),
+            Aes::Aes256(aes) => aes.encrypt_blocks(blocks),
+        }
+    }
+
+    fn decrypt_blocks(&self, blocks: &mut [Block]) {
+        match self {
+            Aes::Aes128(aes) => aes.decrypt_blocks(blocks),
+            Aes::Aes192(aes) => aes.decrypt_blocks(blocks),
+            Aes::Aes256(aes) => aes.decrypt_blocks(blocks),
+        }
+    }
 }
 
-fn xor(target: &mut [u8; 16], other: &[u8]) {
-    for (value, mask) in target.iter_mut().zip(other) {
-        *value ^= mask;
-    }
+#[inline]
+fn xor16(target: &mut [u8; 16], other: &[u8; 16]) {
+    let mixed = u128::from_ne_bytes(*target) ^ u128::from_ne_bytes(*other);
+    *target = mixed.to_ne_bytes();
 }
 
 enum Mode {
@@ -209,45 +260,177 @@ pub struct Cryptor {
 }
 
 impl Cryptor {
-    unsafe fn process(&mut self, data: *const u8, out: *mut u8, length: usize) {
-        if let Mode::Ctr { stream, used } = &mut self.mode {
-            for index in 0..length {
-                if *used == 16 {
-                    *stream = self.vector;
-                    self.aes.encrypt(stream);
-                    for byte in self.vector.iter_mut().rev() {
-                        *byte = byte.wrapping_add(1);
-                        if *byte != 0 {
-                            break;
-                        }
-                    }
-                    *used = 0;
-                }
-                unsafe { *out.add(index) = *data.add(index) ^ stream[*used] };
-                *used += 1;
-            }
-            return;
-        }
-        for offset in (0..length).step_by(16) {
-            let source: [u8; 16] = unsafe { std::ptr::read_unaligned(data.add(offset).cast()) };
-            let mut block = source;
-            let chained = matches!(self.mode, Mode::Cbc);
-            if self.encrypt {
-                if chained {
-                    xor(&mut block, &self.vector);
-                }
-                self.aes.encrypt(&mut block);
-                if chained {
-                    self.vector = block;
+    fn process_ctr(&mut self, src: Option<&[u8]>, dst: &mut [u8]) {
+        let Mode::Ctr { stream, used } = &mut self.mode else { return };
+        let mut offset = 0usize;
+        let total = dst.len();
+        if *used < 16 {
+            let take = (16 - *used).min(total);
+            if let Some(src) = src {
+                for index in 0..take {
+                    dst[index] = src[index] ^ stream[*used + index];
                 }
             } else {
-                self.aes.decrypt(&mut block);
-                if chained {
-                    xor(&mut block, &self.vector);
-                    self.vector = source;
+                for index in 0..take {
+                    dst[index] ^= stream[*used + index];
                 }
             }
-            unsafe { std::ptr::write_unaligned(out.add(offset).cast(), block) };
+            *used += take;
+            offset += take;
+            if offset == total {
+                return;
+            }
+        }
+
+        let mut counter = u128::from_be_bytes(self.vector);
+        let mut blocks = [Block::default(); 32];
+
+        while total - offset >= 512 {
+            for block in &mut blocks {
+                *block = GenericArray::from(counter.to_be_bytes());
+                counter = counter.wrapping_add(1);
+            }
+            self.aes.encrypt_blocks(&mut blocks);
+            if let Some(src) = src {
+                for (lane, block) in blocks.iter().enumerate() {
+                    let pos = offset + lane * 16;
+                    let src_word = u128::from_ne_bytes(src[pos..pos + 16].try_into().unwrap());
+                    let key_word = u128::from_ne_bytes(block.as_slice().try_into().unwrap());
+                    dst[pos..pos + 16].copy_from_slice(&(src_word ^ key_word).to_ne_bytes());
+                }
+            } else {
+                for (lane, block) in blocks.iter().enumerate() {
+                    let pos = offset + lane * 16;
+                    let dst_word = u128::from_ne_bytes(dst[pos..pos + 16].try_into().unwrap());
+                    let key_word = u128::from_ne_bytes(block.as_slice().try_into().unwrap());
+                    dst[pos..pos + 16].copy_from_slice(&(dst_word ^ key_word).to_ne_bytes());
+                }
+            }
+            offset += 512;
+        }
+
+        let rem_blocks = (total - offset) / 16;
+        if rem_blocks > 0 {
+            for block in &mut blocks[..rem_blocks] {
+                *block = GenericArray::from(counter.to_be_bytes());
+                counter = counter.wrapping_add(1);
+            }
+            self.aes.encrypt_blocks(&mut blocks[..rem_blocks]);
+            if let Some(src) = src {
+                for (lane, block) in blocks[..rem_blocks].iter().enumerate() {
+                    let pos = offset + lane * 16;
+                    let src_word = u128::from_ne_bytes(src[pos..pos + 16].try_into().unwrap());
+                    let key_word = u128::from_ne_bytes(block.as_slice().try_into().unwrap());
+                    dst[pos..pos + 16].copy_from_slice(&(src_word ^ key_word).to_ne_bytes());
+                }
+            } else {
+                for (lane, block) in blocks[..rem_blocks].iter().enumerate() {
+                    let pos = offset + lane * 16;
+                    let dst_word = u128::from_ne_bytes(dst[pos..pos + 16].try_into().unwrap());
+                    let key_word = u128::from_ne_bytes(block.as_slice().try_into().unwrap());
+                    dst[pos..pos + 16].copy_from_slice(&(dst_word ^ key_word).to_ne_bytes());
+                }
+            }
+            offset += rem_blocks * 16;
+        }
+
+        let tail = total - offset;
+        if tail > 0 {
+            *stream = counter.to_be_bytes();
+            counter = counter.wrapping_add(1);
+            self.aes.encrypt(stream);
+            if let Some(src) = src {
+                for index in 0..tail {
+                    dst[offset + index] = src[offset + index] ^ stream[index];
+                }
+            } else {
+                for index in 0..tail {
+                    dst[offset + index] ^= stream[index];
+                }
+            }
+            *used = tail;
+        }
+        self.vector = counter.to_be_bytes();
+    }
+
+    fn process_blocks(&mut self, src: Option<&[u8]>, dst: &mut [u8]) {
+        let chained = matches!(self.mode, Mode::Cbc);
+        if self.encrypt && chained {
+            let mut iv = self.vector;
+            for offset in (0..dst.len()).step_by(16) {
+                let mut block: [u8; 16] = match src {
+                    Some(src) => src[offset..offset + 16].try_into().unwrap(),
+                    None => dst[offset..offset + 16].try_into().unwrap(),
+                };
+                xor16(&mut block, &iv);
+                self.aes.encrypt(&mut block);
+                iv = block;
+                dst[offset..offset + 16].copy_from_slice(&block);
+            }
+            self.vector = iv;
+            return;
+        }
+
+        let mut blocks = [Block::default(); 32];
+        let mut saved = [[0u8; 16]; 32];
+        let mut offset = 0usize;
+        while offset < dst.len() {
+            let count = ((dst.len() - offset) / 16).min(32);
+            for lane in 0..count {
+                let pos = offset + lane * 16;
+                let chunk: [u8; 16] = match src {
+                    Some(src) => src[pos..pos + 16].try_into().unwrap(),
+                    None => dst[pos..pos + 16].try_into().unwrap(),
+                };
+                if chained {
+                    saved[lane] = chunk;
+                }
+                blocks[lane] = GenericArray::from(chunk);
+            }
+            if self.encrypt {
+                self.aes.encrypt_blocks(&mut blocks[..count]);
+            } else {
+                self.aes.decrypt_blocks(&mut blocks[..count]);
+            }
+            if chained {
+                let mut prev = self.vector;
+                for lane in 0..count {
+                    let pos = offset + lane * 16;
+                    let mut plain: [u8; 16] = blocks[lane].as_slice().try_into().unwrap();
+                    xor16(&mut plain, &prev);
+                    prev = saved[lane];
+                    dst[pos..pos + 16].copy_from_slice(&plain);
+                }
+                self.vector = prev;
+            } else {
+                for lane in 0..count {
+                    let pos = offset + lane * 16;
+                    dst[pos..pos + 16].copy_from_slice(blocks[lane].as_slice());
+                }
+            }
+            offset += count * 16;
+        }
+    }
+
+    unsafe fn process(&mut self, data: *const u8, out: *mut u8, length: usize) {
+        if length == 0 {
+            return;
+        }
+        let is_ctr = matches!(self.mode, Mode::Ctr { .. });
+        if data == out.cast_const() {
+            let buf = unsafe { output(out, length) };
+            if is_ctr {
+                self.process_ctr(None, buf);
+            } else {
+                self.process_blocks(None, buf);
+            }
+        } else {
+            let (src, dst) = unsafe { (input(data, length), output(out, length)) };
+            if is_ctr {
+                self.process_ctr(Some(src), dst);
+            } else {
+                self.process_blocks(Some(src), dst);
+            }
         }
     }
 }
@@ -338,27 +521,33 @@ pub unsafe extern "C" fn pc_aes_ige(encrypt: bool, key: *const u8, key_length: u
         return false;
     }
     let (iv, data) = unsafe { (output(iv, 32), output(data, length)) };
-    let (first, second) = iv.split_at_mut(16);
-    let (cipher_iv, plain_iv) = (first, second);
-    for chunk in data.chunks_exact_mut(16) {
-        let mut source = [0u8; 16];
-        source.copy_from_slice(chunk);
-        let mut block = source;
-        if encrypt {
-            xor(&mut block, cipher_iv);
+    let mut cipher_iv: [u8; 16] = iv[..16].try_into().unwrap();
+    let mut plain_iv: [u8; 16] = iv[16..32].try_into().unwrap();
+    if encrypt {
+        for chunk in data.chunks_exact_mut(16) {
+            let source: [u8; 16] = chunk.try_into().unwrap();
+            let mut block = source;
+            xor16(&mut block, &cipher_iv);
             aes.encrypt(&mut block);
-            xor(&mut block, plain_iv);
-            cipher_iv.copy_from_slice(&block);
-            plain_iv.copy_from_slice(&source);
-        } else {
-            xor(&mut block, plain_iv);
-            aes.decrypt(&mut block);
-            xor(&mut block, cipher_iv);
-            plain_iv.copy_from_slice(&block);
-            cipher_iv.copy_from_slice(&source);
+            xor16(&mut block, &plain_iv);
+            cipher_iv = block;
+            plain_iv = source;
+            chunk.copy_from_slice(&block);
         }
-        chunk.copy_from_slice(&block);
+    } else {
+        for chunk in data.chunks_exact_mut(16) {
+            let source: [u8; 16] = chunk.try_into().unwrap();
+            let mut block = source;
+            xor16(&mut block, &plain_iv);
+            aes.decrypt(&mut block);
+            xor16(&mut block, &cipher_iv);
+            plain_iv = block;
+            cipher_iv = source;
+            chunk.copy_from_slice(&block);
+        }
     }
+    iv[..16].copy_from_slice(&cipher_iv);
+    iv[16..32].copy_from_slice(&plain_iv);
     true
 }
 
@@ -405,15 +594,62 @@ mod tests {
 
     #[test]
     fn cbc_matches_nist() {
-        let (key, plain) = (bytes(KEY), bytes(PLAIN));
+        let plain = bytes(PLAIN);
         let iv: Vec<u8> = (0..16).collect();
-        let (mut sealed, mut opened) = ([0u8; 32], [0u8; 32]);
-        unsafe {
-            assert!(pc_aes_cbc(true, key.as_ptr(), 32, iv.as_ptr(), plain.as_ptr(), sealed.as_mut_ptr(), 32));
-            assert!(pc_aes_cbc(false, key.as_ptr(), 32, iv.as_ptr(), sealed.as_ptr(), opened.as_mut_ptr(), 32));
+        for (key, expected) in [
+            ("2b7e151628aed2a6abf7158809cf4f3c", "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2"),
+            ("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b", "4f021db243bc633d7178183a9fa071e8b4d9ada9ad7dedf4e5e738763f69145a"),
+            (KEY, "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d"),
+        ] {
+            let key = bytes(key);
+            let (mut sealed, mut opened) = ([0u8; 32], [0u8; 32]);
+            unsafe {
+                assert!(pc_aes_cbc(true, key.as_ptr(), key.len(), iv.as_ptr(), plain.as_ptr(), sealed.as_mut_ptr(), 32));
+                assert!(pc_aes_cbc(false, key.as_ptr(), key.len(), iv.as_ptr(), sealed.as_ptr(), opened.as_mut_ptr(), 32));
+            }
+            assert_eq!(sealed.to_vec(), bytes(expected));
+            assert_eq!(opened.to_vec(), plain);
         }
-        assert_eq!(sealed.to_vec(), bytes("f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d"));
-        assert_eq!(opened.to_vec(), plain);
+    }
+
+    #[test]
+    fn ecb_matches_nist() {
+        let key = bytes(KEY);
+        let mut data = bytes(PLAIN);
+        for (operation, expected) in [(0, "f3eed1bdb5d2a03c064b5a7e3db181f8591ccb10d410ed26dc5ba74a31362870"), (1, PLAIN)] {
+            let place = data.as_mut_ptr();
+            assert!(unsafe { one_shot(operation, 1, key.as_ptr(), 32, std::ptr::null(), place, place, 32) });
+            assert_eq!(data, bytes(expected));
+        }
+    }
+
+    #[test]
+    fn page_matches_openssl_and_opens_in_place_in_any_steps() {
+        let (key, iv) = (bytes(KEY), (0..16).collect::<Vec<u8>>());
+        let page: Vec<u8> = (0..4096).map(|index| (index * 7 + index / 256) as u8).collect();
+        let mut sealed = vec![0u8; 4096];
+        assert!(unsafe { pc_aes_cbc(true, key.as_ptr(), 32, iv.as_ptr(), page.as_ptr(), sealed.as_mut_ptr(), 4096) });
+        assert_eq!(Sha256::digest(&sealed).to_vec(), bytes("8e403e7a3a640e64dbba89637f2ba43b430b0f76cbeb700bff9a9e0c69704dcb"));
+        for step in [16, 32, 496, 512, 528, 1040, 4096] {
+            let (mut opened, mut apart) = (sealed.clone(), vec![0u8; 4096]);
+            unsafe {
+                let (mut cryptor, mut other) = (std::ptr::null_mut(), std::ptr::null_mut());
+                assert_eq!(CCCryptorCreate(1, 0, 0, key.as_ptr(), 32, iv.as_ptr(), &mut cryptor), 0);
+                assert_eq!(CCCryptorCreate(1, 0, 0, key.as_ptr(), 32, iv.as_ptr(), &mut other), 0);
+                for start in (0..4096).step_by(step) {
+                    let size = step.min(4096 - start);
+                    let place = opened[start..].as_mut_ptr();
+                    assert_eq!(CCCryptorUpdate(cryptor, place, 0, place, 0, std::ptr::null_mut()), 0);
+                    assert_eq!(CCCryptorUpdate(cryptor, place, size, place, size, std::ptr::null_mut()), 0);
+                    assert_eq!(CCCryptorUpdate(other, sealed[start..].as_ptr(), size, apart[start..].as_mut_ptr(), size, std::ptr::null_mut()), 0);
+                }
+                assert_eq!(CCCryptorUpdate(cryptor, sealed.as_ptr(), 15, opened.as_mut_ptr(), 15, std::ptr::null_mut()), ALIGNMENT_ERROR);
+                assert_eq!(CCCryptorUpdate(cryptor, sealed.as_ptr(), 32, opened.as_mut_ptr(), 16, std::ptr::null_mut()), BUFFER_TOO_SMALL);
+                CCCryptorRelease(cryptor);
+                CCCryptorRelease(other);
+            }
+            assert_eq!((&opened, &apart), (&page, &page), "{step}");
+        }
     }
 
     #[test]
@@ -465,5 +701,139 @@ mod tests {
         let mut out = [0u8; 20];
         assert_eq!(unsafe { CCKeyDerivationPBKDF(2, b"password".as_ptr(), 8, b"salt".as_ptr(), 4, 1, 2, out.as_mut_ptr(), 20) }, 0);
         assert_eq!(out.to_vec(), bytes("ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957"));
+    }
+
+    fn ctr_reference(aes: &Aes, vector: &mut [u8; 16], stream: &mut [u8; 16], used: &mut usize, src: &[u8], dst: &mut [u8]) {
+        for index in 0..src.len() {
+            if *used == 16 {
+                *stream = *vector;
+                aes.encrypt(stream);
+                for byte in vector.iter_mut().rev() {
+                    *byte = byte.wrapping_add(1);
+                    if *byte != 0 {
+                        break;
+                    }
+                }
+                *used = 0;
+            }
+            dst[index] = src[index] ^ stream[*used];
+            *used += 1;
+        }
+    }
+
+    fn blocks_reference(aes: &Aes, encrypt: bool, chained: bool, vector: &mut [u8; 16], src: &[u8], dst: &mut [u8]) {
+        for offset in (0..src.len()).step_by(16) {
+            let source: [u8; 16] = src[offset..offset + 16].try_into().unwrap();
+            let mut block = source;
+            if encrypt {
+                if chained {
+                    for (a, b) in block.iter_mut().zip(vector.iter()) {
+                        *a ^= b;
+                    }
+                }
+                aes.encrypt(&mut block);
+                if chained {
+                    *vector = block;
+                }
+            } else {
+                aes.decrypt(&mut block);
+                if chained {
+                    for (a, b) in block.iter_mut().zip(vector.iter()) {
+                        *a ^= b;
+                    }
+                    *vector = source;
+                }
+            }
+            dst[offset..offset + 16].copy_from_slice(&block);
+        }
+    }
+
+    #[test]
+    fn multiblock_ctr_cbc_ecb_match_reference_and_in_place() {
+        for &key_len in &[16usize, 24, 32] {
+            let key: Vec<u8> = (0..key_len).map(|i| (i * 19 + 3) as u8).collect();
+            let iv: [u8; 16] = core::array::from_fn(|i| 0xf0u8.wrapping_add(i as u8));
+            let input: Vec<u8> = (0..4113).map(|i| ((i * 37 + 11) & 0xff) as u8).collect();
+
+            let aes = Aes::new(&key).unwrap();
+            let (mut ref_vec, mut ref_stream, mut ref_used) = (iv, [0u8; 16], 16usize);
+            let mut want_ctr = vec![0u8; input.len()];
+            ctr_reference(&aes, &mut ref_vec, &mut ref_stream, &mut ref_used, &input, &mut want_ctr);
+
+            let mut out_ctr = vec![0u8; input.len()];
+            let mut in_place_ctr = input.clone();
+            unsafe {
+                let mut c1 = std::ptr::null_mut();
+                let mut c2 = std::ptr::null_mut();
+                assert_eq!(CCCryptorCreateWithMode(0, 4, 0, 0, iv.as_ptr(), key.as_ptr(), key_len, std::ptr::null(), 0, 0, 0, &mut c1), 0);
+                assert_eq!(CCCryptorCreateWithMode(0, 4, 0, 0, iv.as_ptr(), key.as_ptr(), key_len, std::ptr::null(), 0, 0, 0, &mut c2), 0);
+                let mut pos = 0usize;
+                for &step in &[3usize, 13, 17, 129, 255, 513, 1024, input.len()] {
+                    let take = step.min(input.len() - pos);
+                    if take == 0 {
+                        break;
+                    }
+                    let mut moved = 0;
+                    assert_eq!(CCCryptorUpdate(c1, input[pos..].as_ptr(), take, out_ctr[pos..].as_mut_ptr(), take, &mut moved), 0);
+                    assert_eq!(CCCryptorUpdate(c2, in_place_ctr[pos..].as_ptr(), take, in_place_ctr[pos..].as_mut_ptr(), take, &mut moved), 0);
+                    pos += take;
+                }
+                CCCryptorRelease(c1);
+                CCCryptorRelease(c2);
+            }
+            assert_eq!(out_ctr, want_ctr);
+            assert_eq!(in_place_ctr, want_ctr);
+
+            let aligned = &input[..4096];
+            for &(mode, chained) in &[(1u32, false), (2u32, true)] {
+                for &encrypt in &[true, false] {
+                    let mut v_ref = iv;
+                    let mut want = vec![0u8; aligned.len()];
+                    blocks_reference(&aes, encrypt, chained, &mut v_ref, aligned, &mut want);
+                    let mut got = vec![0u8; aligned.len()];
+                    let mut inplace = aligned.to_vec();
+                    unsafe {
+                        let op = (!encrypt) as u32;
+                        assert!(one_shot(op, mode, key.as_ptr(), key_len, iv.as_ptr(), aligned.as_ptr(), got.as_mut_ptr(), aligned.len()));
+                        assert!(one_shot(op, mode, key.as_ptr(), key_len, iv.as_ptr(), inplace.as_ptr(), inplace.as_mut_ptr(), inplace.len()));
+                    }
+                    assert_eq!(got, want, "key_len={key_len} mode={mode} encrypt={encrypt}");
+                    assert_eq!(inplace, want, "in-place key_len={key_len} mode={mode} encrypt={encrypt}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stack_digests_and_hmacs_match_crates() {
+        let msg = b"telegram portable client native crypto digest verification";
+        let key = b"super-secret-hmac-key";
+        for &(kind, expected_len) in &[(0i32, 16usize), (1, 20), (2, 32), (3, 64)] {
+            let mut out = vec![0u8; expected_len];
+            unsafe {
+                let h = pc_hash_create(kind);
+                pc_hash_update(h, msg.as_ptr(), msg.len());
+                pc_hash_finish(h, out.as_mut_ptr());
+            }
+            match kind {
+                0 => assert_eq!(out, Md5::digest(msg).as_slice()),
+                1 => assert_eq!(out, Sha1::digest(msg).as_slice()),
+                2 => assert_eq!(out, Sha256::digest(msg).as_slice()),
+                3 => assert_eq!(out, Sha512::digest(msg).as_slice()),
+                _ => unreachable!(),
+            }
+        }
+        for &(alg, expected_len) in &[(0u32, 20usize), (2, 32), (4, 64)] {
+            let (mut one, mut streamed) = (vec![0u8; expected_len], vec![0u8; expected_len]);
+            unsafe {
+                CCHmac(alg, key.as_ptr(), key.len(), msg.as_ptr(), msg.len(), one.as_mut_ptr());
+                let mut ctx = HmacContext { state: std::ptr::null_mut() };
+                CCHmacInit(&mut ctx, alg, key.as_ptr(), key.len());
+                CCHmacUpdate(&mut ctx, msg.as_ptr(), 17);
+                CCHmacUpdate(&mut ctx, msg[17..].as_ptr(), msg.len() - 17);
+                CCHmacFinal(&mut ctx, streamed.as_mut_ptr());
+            }
+            assert_eq!(one, streamed);
+        }
     }
 }

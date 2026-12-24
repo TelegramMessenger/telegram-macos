@@ -1,4 +1,4 @@
-use crate::{pictures::fit, video::convert};
+use crate::pictures::fit;
 use client_vp9::{Decoder, Picture};
 use std::ops::Range;
 
@@ -165,8 +165,14 @@ struct Arena {
 }
 
 impl Arena {
-    fn decode(&self, decoder: &mut Decoder, range: Range<usize>) -> Option<Option<Picture>> {
-        self.frames[range].iter().try_fold(None, |last, frame| Some(decoder.decode_frame(&self.data[frame.clone()]).ok()?.or(last)))
+    fn decode_into(&self, decoder: &mut Decoder, range: Range<usize>, out: &mut Picture) -> Option<bool> {
+        let mut shown = false;
+        for frame in &self.frames[range] {
+            if decoder.decode_frame_into(&self.data[frame.clone()], out).ok()? {
+                shown = true;
+            }
+        }
+        Some(shown)
     }
 }
 
@@ -216,7 +222,10 @@ pub struct Webm {
     packets: Vec<Packet>,
     colour: Decoder,
     alpha: Option<Decoder>,
+    colour_frame: Picture,
+    alpha_frame: Picture,
     arena: Arena,
+    scratch: crate::video::ConvertScratch,
     next: usize,
     shown: Option<u64>,
 }
@@ -225,7 +234,7 @@ impl Webm {
     pub fn open(mut data: &[u8], edge: u32, fps: u32) -> Option<Self> {
         let (mut scale, mut ticks, mut time, mut track) = (1_000_000, None, 0, None);
         let (mut colours, mut alphas) = (Budget { largest: 0, left: MAX_PIXELS }, Budget { largest: 0, left: MAX_PIXELS });
-        let mut arena = Arena::default();
+        let mut arena = Arena { data: Vec::with_capacity(data.len()), frames: Vec::new() };
         let mut packets: Vec<Packet> = Vec::new();
         while !data.is_empty() {
             let (id, body) = element(&mut data)?;
@@ -275,11 +284,20 @@ impl Webm {
             interval,
             colour: Decoder::new()?,
             alpha: if packets[0].alpha.is_empty() { None } else { Some(Decoder::new()?) },
+            colour_frame: Picture::default(),
+            alpha_frame: Picture::default(),
             packets,
             arena,
+            scratch: crate::video::ConvertScratch::default(),
             next: 0,
             shown: None,
         })
+    }
+
+    pub fn remaining(&self, from: u64) -> usize {
+        let rewinding = self.next > 0 && from <= self.packets[self.next - 1].start;
+        let start = if rewinding { 0 } else { self.next };
+        self.packets.len().saturating_sub(start)
     }
 
     pub fn write_frames(&mut self, from: u64, mut batch: crate::Batch) -> Option<Vec<u8>> {
@@ -291,21 +309,43 @@ impl Webm {
             && let Some(packet) = self.packets.get(self.next)
         {
             self.next += 1;
-            let colour = self.arena.decode(&mut self.colour, packet.colour.clone())?;
-            let alpha = match &mut self.alpha {
-                Some(decoder) => self.arena.decode(decoder, packet.alpha.clone())?,
-                None => None,
+            let has_colour = self.arena.decode_into(&mut self.colour, packet.colour.clone(), &mut self.colour_frame)?;
+            let has_alpha = match &mut self.alpha {
+                Some(decoder) => self.arena.decode_into(decoder, packet.alpha.clone(), &mut self.alpha_frame)?,
+                None => false,
             };
             let is_due = packet.start >= from && self.shown.is_none_or(|shown| packet.start + 2000 >= shown + self.interval);
             if is_due
-                && let Some(colour) = colour
-                && (alpha.is_some() || packet.alpha.is_empty())
+                && has_colour
+                && (has_alpha || packet.alpha.is_empty())
             {
-                convert(&colour, alpha.as_ref(), self.size, batch.push(packet.start))?;
+                let alpha = has_alpha.then_some(&self.alpha_frame);
+                crate::video::convert_with_scratch(&self.colour_frame, alpha, self.size, batch.push(packet.start), &mut self.scratch)?;
                 self.shown = Some(packet.start);
             }
         }
         let has_ended = self.next == self.packets.len();
         (self.shown.is_some() || !has_ended).then(|| batch.finish(has_ended))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remaining_matches_emitted_frames_across_partial_reads_and_rewind() {
+        let data = include_bytes!("../tests/media/sticker.webm");
+        let mut webm = Webm::open(data, 128, 30).unwrap();
+        let bytes = webm.size.0 as usize * webm.size.1 as usize * 4;
+        assert_eq!(webm.remaining(0), 30);
+
+        let first = webm.write_frames(0, crate::Batch::new(10, bytes)).unwrap();
+        assert_eq!(u64::from_le_bytes(first[16..24].try_into().unwrap()), 10);
+        assert_eq!(webm.remaining(333_000), 20);
+
+        let rest = webm.write_frames(333_000, crate::Batch::new(20, bytes)).unwrap();
+        assert_eq!(u64::from_le_bytes(rest[16..24].try_into().unwrap()), 20);
+        assert_eq!(webm.remaining(0), 30);
     }
 }

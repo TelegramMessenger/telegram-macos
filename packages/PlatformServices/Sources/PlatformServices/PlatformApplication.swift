@@ -147,6 +147,7 @@ public struct PlatformModifierFlags: OptionSet, Hashable {
 
     public init(rawValue: UInt) { self.rawValue = rawValue }
 
+    public static let capsLock = PlatformModifierFlags(rawValue: 1 << 16)
     public static let shift = PlatformModifierFlags(rawValue: 1 << 17)
     public static let control = PlatformModifierFlags(rawValue: 1 << 18)
     public static let option = PlatformModifierFlags(rawValue: 1 << 19)

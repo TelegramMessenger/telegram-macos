@@ -1,6 +1,5 @@
 import AssetBytes
 import Foundation
-import AVFoundation
 import PlatformServices
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
@@ -44,9 +43,8 @@ enum MediaDecodeThumbnail {
     }
 }
 
-final class MediaDecodeThumbnailInput {
+struct MediaDecodeThumbnailInput {
     private let input: PlatformRegularFiles.AssetInput<AssetByteLoader.Source>
-    private var loader: AssetByteLoader?
 
     init?(file: FileHandle, snapshot: Bool = true) {
         let url = snapshot ? FileManager.default.temporaryDirectory.appendingPathComponent("media-input-" + UUID().uuidString + ".mp4") : nil
@@ -55,31 +53,22 @@ final class MediaDecodeThumbnailInput {
         self.input = input
     }
 
-    func asset(fileExtension: String) -> AVURLAsset {
-        let ext = fileExtension.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 122).contains($0) }) ? fileExtension : ""
-        if let url = input.snapshotURL(fileExtension: ext) { return AVURLAsset(url: url) }
-        let contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
-        let asset = AVURLAsset(url: URL(string: "tgmedia://local/media." + ext)!)
-        let loader = AssetByteLoader(label: "org.telegram.media.thumbnail-input", contentType: contentType, isWholeAvailable: true) { [source = input.source] in source }
-        loader.attach(to: asset)
-        self.loader = loader
-        return asset
+    func asset(fileExtension: String) -> AssetFile {
+        let url = MediaDecodeMetadataProbe.assetURL(fileExtension: fileExtension, snapshot: input.snapshotURL)
+        let loader = url.isFileURL ? nil : AssetByteLoader(label: "org.telegram.media.thumbnail-input", fileExtension: url.pathExtension, source: input.source)
+        return AssetFile(url: url, loader: loader)
     }
 }
 
 extension MediaDecodeMetadataProbe {
     static func read(file: FileHandle, fileExtension: String, snapshot: Bool = true) -> (values: [Int64], title: String?, performer: String?)? {
         guard let input = MediaDecodeThumbnailInput(file: file, snapshot: snapshot) else { return nil }
-        let asset = input.asset(fileExtension: fileExtension)
         return withExtendedLifetime(input) {
-            let video = asset.tracks(withMediaType: .video).first.map { ($0.naturalSize.applying($0.preferredTransform), Double($0.nominalFrameRate)) }
-            let audio = asset.tracks(withMediaType: .audio).first?.timeRange
-            guard let values = facts(duration: asset.duration.seconds, audio: audio.map { ($0.duration.seconds, $0.start.seconds) }, video: video) else { return nil }
-            let metadata = asset.commonMetadata
-            func text(_ identifier: AVMetadataIdentifier) -> String? {
-                boundedText(AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier).compactMap(\.stringValue).first { !$0.isEmpty })
-            }
-            return (values, text(.commonIdentifierTitle), text(.commonIdentifierArtist))
+            let asset = input.asset(fileExtension: fileExtension)
+            let tracks = AssetMetadata.tracks(in: asset)
+            guard let values = facts(duration: tracks.duration, audio: tracks.audio, video: tracks.video) else { return nil }
+            let tags = AssetMetadata.commonTags(in: asset) { !$0.isEmpty }
+            return (values, boundedText(tags.title), boundedText(tags.artist))
         }
     }
 }

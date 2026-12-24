@@ -40,20 +40,30 @@ TREES = {
     "Sources/LeanMimalloc": IOS / "third-party/lean-runtime/mimalloc",
     "Sources/LeanRuntime": IOS / "third-party/lean-runtime/lean",
     "engine": IOS / "third-party/mtproto-engine",
-    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
 }
 
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
-    "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
 }
+
+CLIENT_SHIMS = {"ClientPlatform"}
+CLIENT = {
+    **{name: HERE / name for name in ("package.py", "playback")},
+    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "LICENSE vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
+    **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
+}
+ENGINE_PARTS = (".cargo", "Sources", "engine", "native")
+ENGINE_MODULES = "let engineModules: Set<String> = ["
+SERVICES_PACKAGE = 'let servicesPackage = "'
 
 PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
-    "ClientApp/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
+    "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
+    "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "FoundationUtils/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
@@ -90,6 +100,7 @@ APP = {
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     **{f"Composer/{name}.swift": PACKAGES / f"ChatCore/Sources/ChatCore/{name}.swift" for name in ("ChatInterfaceInputContext", "TelegramCommandAutocomplete")},
     "Composer/RecentUsedEmoji.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/RecentUsedEmoji.swift",
+    **{f"Emoji/{name}.swift": PACKAGES / f"EntertainmentUI/Sources/EntertainmentUI/{name}.swift" for name in ("EmojiesItemStore", "EmojiesPack")},
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }
@@ -100,22 +111,23 @@ LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
-    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders", "header-control")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
     "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
-    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn inputcontext message.menu actions.menu input.keyboard input.keyboard.view".split()},
+    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.picker app.date_picker settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn inputcontext history.separator.layout history.metrics header.monoforum message.menu actions.menu input.send.menu input.dictation.items input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
     "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
-    "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
+    **{name: "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom" for name in ("channel.visibility", "forum.topic")},
     **{f"invite.{name}": "packages/InviteLinksUI/Sources/InviteLinksUI/Loom" for name in ("links", "edit", "details")},
+    "entertainment.emojies": "packages/EntertainmentUI/Sources/EntertainmentUI/Loom",
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
     "chat.reactions.bar": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
@@ -129,12 +141,16 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          **{f"client.key.{name}": {"file": f"Icon_InlineBot{file}.svg"} for name, file in {"url": "Url", "share": "Share", "profile": "Profile", "webapp": "Web", "copy": "Copy"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
+         **{f"icon.monoforum{name}": {"file": f"Icon_{file}.svg"} for name, file in {"Toggle": "MonoforumToggle", "Pin": "Monoforum_Pin", "Lock": "Monoforum_Lock"}.items()},
          "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
          **{f"client.folder.{name}": {"file": f"Icon_Filter{name}.svg"} for name in "PrivateChats NonContacts LargeGroups Channels Bots Muted Read Archive".split()},
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
          "theme:Icon_InviteLink_Subscription": {"file": "Icon_InviteLink_Subscription.svg"},
          **{f"icon.folderShare{name}": {"file": "Icon_InviteViaLink.svg", "plate": f"circle:{color}:0:35", "tint": "accentText"} for name, color in {"Link": "accent", "RevokedLink": "palette.redUI"}.items()},
+         "theme:Icon_EmojiTabRecent": {"file": "Icon_EmojiTabRecent.svg"},
+         "theme:Icon_EmojiLock:grayIcon": {"file": "Icon_EmojiLock.svg", "tint": "grayIcon"},
+         "theme:Icon_Premium_Plus:#ffffff": {"file": "Icon_Premium_Plus.svg", "tint": "#ffffff"},
          "theme:Icon_Pip_Close:white": {"file": "Icon_Pip_Close.svg", "tint": "#ffffff"},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
@@ -280,10 +296,8 @@ def credentials(text, environment):
     return values
 
 
-def build_base(base, cache):
-    for name in ("Package.swift", "package.py"):
-        copy(HERE / name, base / name)
-    for name in ("native", "playback"):
+def build_engine(base, cache):
+    for name in (".cargo", "native"):
         copy(HERE / name, base / name)
     for name, source in SWIFT_SOURCES.items():
         copy(source, base / "Sources" / name)
@@ -305,14 +319,8 @@ def build_base(base, cache):
     for name in DROPPED:
         (base / name).unlink()
     for shim in sorted((HERE / "Shims").iterdir()):
-        if shim.is_dir():
+        if shim.is_dir() and shim.name not in CLIENT_SHIMS:
             copy(shim, base / "Sources" / shim.name)
-    for host in sorted((HERE / "Hosts").glob("*")):
-        copy(host, base / "Sources" / host.name)
-    build_app(base, cache)
-    configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
-    identifier, secret = credentials(configuration, os.environ)
-    write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
     for module in [*SWIFT_SOURCES, "FlatSerialization", "TelegramApi"]:
         for path in (base / "Sources" / module).rglob("*.swift"):
             text = read(path)
@@ -335,6 +343,19 @@ def app_colors(themes):
         if isinstance(theme, dict):
             theme["colors"] = {**keys, **theme["colors"]}
     write(themes, json.dumps(found, indent=1))
+
+
+def build_base(base, cache):
+    build_engine(base, cache)
+    copy(HERE / "Package.swift", base / "Package.swift")
+    for name, source in CLIENT.items():
+        copy(source, base / name)
+    for host in sorted((HERE / "Hosts").glob("*")):
+        copy(host, base / "Sources" / host.name)
+    build_app(base, cache)
+    configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
+    identifier, secret = credentials(configuration, os.environ)
+    write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
 
 
 def loom_source(cache):
@@ -413,7 +434,7 @@ def build_app(base, cache):
 
 def shimmed(name):
     parts = Path(name).parts
-    if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
+    if parts[0] in {".cargo", "Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
         return True
     if parts[0] != "Sources" or len(parts) < 3:
         return False
@@ -439,10 +460,12 @@ def save(pristine, tree):
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
-def patch(base, pristine=None):
+def patch(base, pristine=None, engine=False):
     changes = {}
     for name, section in files.sections(PATCH.read_bytes()).items() if PATCH.exists() else ():
         path = extended(base / name)
+        if engine and not extended(base.joinpath(*Path(name).parts[:2])).exists():
+            continue
         try:
             changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
         except ValueError as error:
@@ -457,10 +480,41 @@ def patch(base, pristine=None):
             path.unlink(missing_ok=True)
 
 
+def stage_client(scratch, output, cache):
+    build_base(scratch, cache)
+    patch(scratch, output / "base")
+    files.mirror(scratch, output / "tree", kept=files.BUILT)
+    return output / "tree"
+
+
+def engine_manifest(modules):
+    before, start, after = read(HERE / "Package.swift").partition(ENGINE_MODULES)
+    after = after.replace(SERVICES_PACKAGE, SERVICES_PACKAGE + (PACKAGES / "PlatformServices").resolve().as_posix(), 1)
+    return before + start + ", ".join(f'"{name}"' for name in sorted(modules)) + after
+
+
+def check_engine_folder(output):
+    manifest = extended(output / "Package.swift")
+    taken = [name for name in ("Package.swift", *ENGINE_PARTS) if os.path.lexists(extended(output / name))]
+    if taken and not (manifest.is_file() and f'{ENGINE_MODULES}"' in read(manifest)):
+        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier --engine: choose another folder")
+
+
+def stage_engine(scratch, output, cache):
+    build_engine(scratch, cache)
+    patch(scratch, engine=True)
+    write(output / "Package.swift", engine_manifest(os.listdir(scratch / "Sources")))
+    for name in ENGINE_PARTS:
+        files.mirror(scratch / name, output / name, kept=files.BUILT)
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stage the portable Telegram client sources")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--save", action="store_true", help="record edits made in the staged tree as Patches/client.patch")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--save", action="store_true", help="record edits made in the staged tree as Patches/client.patch")
+    modes.add_argument("--engine", action="store_true", help="stage only the engine as a Swift package, for TELEGRAM_ENGINE")
     options = parser.parse_args()
     output = options.output.resolve()
     tree = output / "tree"
@@ -475,14 +529,14 @@ def main():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
     check_paths(REPO, output, tempfile.gettempdir())
+    if options.engine:
+        check_engine_folder(output)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
-        build_base(base, cache)
-        patch(base, pristine)
-        files.mirror(base, tree, kept=files.BUILT)
-    print(tree)
+        staged = (stage_engine if options.engine else stage_client)(base, output, cache)
+    print(staged)
 
 
 if __name__ == "__main__":

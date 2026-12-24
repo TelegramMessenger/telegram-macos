@@ -1,5 +1,17 @@
 // swift-tools-version:5.9
 import PackageDescription
+import Foundation
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+if portableOnly && engine.isEmpty {
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    exit(1)
+}
 let mac: TargetDependencyCondition? = .when(platforms: [.macOS])
 let coreLibraries = Context.packageDirectory + "/../../core-xprojects"
 let package = Package(
@@ -131,3 +143,24 @@ let package = Package(
         ),
     ]
 )
+
+let engineModules = [
+    "Crc32", "CryptoUtils", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "LeanRuntime", "LeanSyncCoreC",
+    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "Postbox", "RangeSet", "Reachability",
+    "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
+]
+let portableModules = [
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "TelegramIconsTheme",
+    "TelegramMediaResources", "ThemeSettings",
+]
+if portableOnly {
+    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"])]
+    package.dependencies = [.package(name: "TelegramEngine", path: engine)] + portableModules.map { .package(name: $0, path: "../" + $0) }
+    package.targets = [
+        .target(name: "TGUIKit"),
+        .target(
+            name: "SharedCore",
+            dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }
+                + [.product(name: "Colors", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings")]),
+    ]
+}

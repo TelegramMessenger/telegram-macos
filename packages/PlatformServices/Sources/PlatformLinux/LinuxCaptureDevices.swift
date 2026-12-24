@@ -37,10 +37,12 @@ private struct LinuxDevices: Equatable {
 public final class LinuxCaptureDevices: PlatformCaptureDevices {
     private let root: URL
     private let interval: TimeInterval
+    private let microphone: LinuxMicrophoneBus?
 
-    public init(root: URL = URL(fileURLWithPath: "/"), interval: TimeInterval = 3) {
+    public init(root: URL = URL(fileURLWithPath: "/"), interval: TimeInterval = 3, microphone: LinuxMicrophoneBus? = nil) {
         self.root = root.resolvingSymlinksInPath()
         self.interval = interval
+        self.microphone = microphone
     }
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { LinuxCaptureInput($0, capturesVideo: true) } }
@@ -64,6 +66,12 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
         timer.resume()
         watch.follow(PlatformBlockObservation { timer.cancel() })
         return watch
+    }
+
+    public func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+        let device = uniqueID.flatMap { id in sound("capture").first { $0.device.id == id }?.number }
+        guard let microphone, uniqueID == nil || device != nil else { throw PlatformMicrophoneError.unavailable }
+        return try LinuxMicrophone(bus: microphone, device: device, queue: queue, handler: handler)
     }
 
     public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation {

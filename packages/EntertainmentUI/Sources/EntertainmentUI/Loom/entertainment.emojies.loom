@@ -817,7 +817,7 @@ component PickerBody(footer) {
                         } else if section.kind == "spacer" {
                             ColorFill(color: "clear") {}.frame(height: section.height).fillWidth().id(section.id)
                         }
-                    }
+                    }.rowHeight(sectionHeight(section))
                 }.loadMore(threshold: 200, hasMore: freshResults()?.more == true, loading: searchLoading(), token: count(freshResults()?.items ?? []))
                 ColorFill(color: "clear") {}.frame(height: footer ? 8 : 56 + data.bottomInset).fillWidth()
             }.id("pickerScroll").fillWidth().fillHeight().bendsBottom(popupMaterial != "")

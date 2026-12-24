@@ -109,8 +109,3 @@ extension LoomMediaBatch where Group == ItemCollectionId, Key == MediaId, Item =
         }
     }
 }
-
-struct EmojiesInstalledView {
-    let packs: [EmojiesPack]
-    let lists: EmojiesLoomSession.Lists
-}

@@ -21,10 +21,9 @@ let package = Package(
     ],
     targets: [
         .target(name: "ImageDecodeValidation"),
-        .target(name: "ImageDecodeTransportNative", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("IOSurface")]),
+        .target(name: "ImageDecodeTransportNative"),
         .target(name: "ImageDecodeTransport", dependencies: [
             "ImageDecodeValidation",
-            "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac"),
             .product(name: "PlatformRasterMac", package: "PlatformMac"),
@@ -60,7 +59,6 @@ let package = Package(
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
-            .linkedFramework("ImageIO"),
             .linkedFramework("IOSurface"),
             .linkedFramework("Accelerate"),
         ]),

@@ -3,7 +3,13 @@
 import Foundation
 import PackageDescription
 
-let nativeLibrary = Context.environment["CLIENT_NATIVE_LIBRARY"] ?? "native/target/release"
+let engineModules: Set<String> = []
+
+let servicesPackage = ""
+
+let services: Target.Dependency = engineModules.isEmpty ? "PlatformServices" : .product(name: "PlatformServices", package: "PlatformServices")
+
+let nativeLibrary = Context.environment["CLIENT_NATIVE_LIBRARY"] ?? Context.packageDirectory + "/native/target/release"
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? "host/gpui/target/release"
 
@@ -186,7 +192,7 @@ let package = Package(
         module("Reachability", ["SwiftSignalKit"]),
         module("MurMurHash32", ["MurMurHashC"]),
         module("WebProxyTransport", ["ClientNative", commonCrypto]),
-        module("NetworkPrimitives", ["ClientNative", commonCrypto, "CryptoUtils", "EncryptionProvider", "PlatformServices"]),
+        module("NetworkPrimitives", ["ClientNative", commonCrypto, "CryptoUtils", "EncryptionProvider", services]),
         module("ManagedFile", ["SwiftSignalKit"]),
         module("RangeSet"),
         module("Emoji"),
@@ -243,6 +249,8 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         module("AlbumGeometry"),
+        module("FoundationUtils"),
+        module("ChatPollRules", ["FoundationUtils", "Postbox", "TelegramCore"]),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
         module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
@@ -250,7 +258,7 @@ let package = Package(
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
@@ -262,10 +270,16 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),
     ],
     cxxLanguageStandard: .cxx20
 )
+
+if !engineModules.isEmpty {
+    package.dependencies = [.package(path: servicesPackage)]
+    package.products = engineModules.sorted().map { .library(name: $0, targets: [$0]) }
+    package.targets.removeAll { !engineModules.contains($0.name) }
+}

@@ -36,7 +36,7 @@ struct ChatRichTextButtonDraft: Equatable {
     static func applying(_ result: Value, to initial: ButtonRef) -> ButtonRef? {
         guard case let .record(fields) = result else { return nil }
         var button = initial
-        if let label = fields["label"]?.asString, label != initial.labelText { button.label = label.isEmpty ? [] : [TextRun(text: label)] }
+        if let label = fields["label"]?.asString, label != initial.labelText { button.label = label.isEmpty ? [] : [.init(text: label)] }
         let text = fields["actionText"]?.asString ?? ""
         switch fields["actionKind"]?.asString {
         case "url": button.action = .url(text)

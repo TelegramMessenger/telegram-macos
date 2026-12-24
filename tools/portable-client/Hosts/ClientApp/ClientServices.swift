@@ -29,7 +29,7 @@ enum ClientServices {
 
     static func install() {
         let links = program().map(links)
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
@@ -39,13 +39,13 @@ enum ClientServices {
     }
 
     static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
-                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil) -> PlatformServicing {
+                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil, microphone: LinuxMicrophoneBus? = nil) -> PlatformServicing {
         let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
         workspace?.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
                                  appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) })
+                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) }, captureDevices: LinuxCaptureDevices(microphone: microphone))
     }
     #elseif os(Windows)
     static let secrets: PlatformSecrets? = nil
@@ -55,19 +55,19 @@ enum ClientServices {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
 
     static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
                         settings: WindowsSettingsSource? = nil, links: WindowsLinkHandler? = nil, idle: WindowsIdleTime? = nil,
-                        network: WindowsNetworkSource? = nil) -> PlatformServicing {
+                        network: WindowsNetworkSource? = nil, microphone: WindowsMicrophoneHost? = nil) -> PlatformServicing {
         let workspace = WindowsWorkspace(shell: shell, base: Platform.headless().workspace)
         workspace.linkHandler = links
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
                                  appearance: settings.map { WindowsAppearanceCenter(source: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) })
+                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone))
     }
     #else
     static let secrets: PlatformSecrets? = nil

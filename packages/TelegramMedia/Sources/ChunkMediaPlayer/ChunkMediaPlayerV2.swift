@@ -4,7 +4,7 @@ import AVFoundation
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import IOSurface
+import PlatformServices
 import TelegramMediaPlayer
 import MediaPlayerCore
 import MediaDecodeXPC
@@ -237,7 +237,8 @@ public final class ChunkMediaPlayerV2 {
     private var seekTimestamp: Double = 0.0
     private var pendingSeekTimestamp: Double?
     private var pendingVideoFrameTimestamp: Double?
-    private var pendingVideoFramePresentation: (surfaceId: IOSurfaceID?, enqueuedAt: Double)?
+    private lazy var seekFrameDisplay = Platform.current.makeVideoFrameDisplay(for: self.videoRenderer, sample: CMSampleBuffer.self)
+    private var pendingVideoFramePresentation: PlatformVideoFramePresentation?
     private let renderGeneration = Atomic<Int>(value: 0)
     private var pendingContinuePlaybackAfterSeekToTimestamp: Double?
     private var shouldNotifySeeked: Bool = false
@@ -562,25 +563,14 @@ public final class ChunkMediaPlayerV2 {
             self.updateTimerState()
         }
 
-        if let presentation = self.pendingVideoFramePresentation {
-            let elapsed = CACurrentMediaTime() - presentation.enqueuedAt
-            let isReady: Bool
-            if elapsed >= 0.25 {
-                isReady = true
-            } else if #available(macOS 14.4, *), let surfaceId = presentation.surfaceId, self.playerNode?.preventsCapture != true {
-                let displayedSurface = self.videoRenderer.sampleBufferRenderer.displayedPixelBuffer().flatMap { CVPixelBufferGetIOSurface($0)?.takeUnretainedValue() }
-                isReady = displayedSurface.map { IOSurfaceGetID($0) } == surfaceId
-            } else if #available(macOS 14.4, *) {
-                isReady = elapsed >= 1.0 / 30.0 && self.videoRenderer.isReadyForDisplay
-            } else {
-                isReady = elapsed >= 1.0 / 30.0
-            }
-            if isReady {
-                self.pendingVideoFrameTimestamp = nil
-                self.pendingVideoFramePresentation = nil
-                self.videoIsRequestingMediaData = false
-                self.resetMediaDataStarvation()
-            }
+        if let presentation = self.pendingVideoFramePresentation,
+           presentation.isReady(at: CACurrentMediaTime(), preventsCapture: self.playerNode?.preventsCapture == true,
+                                displayedFrame: self.seekFrameDisplay?.displayedFrame() ?? (false, nil),
+                                isReadyForDisplay: self.seekFrameDisplay?.isReadyForDisplay() ?? true) {
+            self.pendingVideoFrameTimestamp = nil
+            self.pendingVideoFramePresentation = nil
+            self.videoIsRequestingMediaData = false
+            self.resetMediaDataStarvation()
         }
 
         if self.isSoundEnabled && self.hasSound == true {
@@ -1222,7 +1212,7 @@ public final class ChunkMediaPlayerV2 {
                                 if reportsDimensions, dimensions == nil {
                                     self.onVideoFrameDimensions?(Self.presentationDimensions(seekFrame))
                                 }
-                                self.presentVideoSeekFrame(seekFrame, seekId: seekId)
+                                self.presentVideoSeekFrame(seekFrame, on: videoTarget, seekId: seekId)
                             } else if needsRearm {
                                 self.videoIsRequestingMediaData = false
                                 self.noteVideoStarvation(didEnqueue: didEnqueue)
@@ -1281,23 +1271,21 @@ public final class ChunkMediaPlayerV2 {
         }
     }
 
-    private func presentVideoSeekFrame(_ sampleBuffer: CMSampleBuffer, seekId: Int) {
-        let didEnqueue = self.renderGeneration.with { generation in
-            guard generation == seekId else {
-                return false
-            }
-            if #available(macOS 14.0, *) {
-                self.videoRenderer.sampleBufferRenderer.enqueue(sampleBuffer)
+    private func presentVideoSeekFrame(_ sampleBuffer: CMSampleBuffer, on target: AVQueuedSampleBufferRendering, seekId: Int) {
+        let display = self.seekFrameDisplay
+        let presentation = self.renderGeneration.with { generation -> PlatformVideoFramePresentation? in
+            guard generation == seekId else { return nil }
+            let frameID: UInt32?
+            if let display {
+                frameID = display.enqueue(sampleBuffer)
             } else {
-                self.videoRenderer.enqueue(sampleBuffer)
+                target.enqueue(sampleBuffer)
+                frameID = nil
             }
-            return true
+            return PlatformVideoFramePresentation(frameID: frameID, enqueuedAt: CACurrentMediaTime())
         }
-        guard didEnqueue else {
-            return
-        }
-        let surface = CMSampleBufferGetImageBuffer(sampleBuffer).flatMap { CVPixelBufferGetIOSurface($0)?.takeUnretainedValue() }
-        self.pendingVideoFramePresentation = (surface.map { IOSurfaceGetID($0) }, CACurrentMediaTime())
+        guard let presentation else { return }
+        self.pendingVideoFramePresentation = presentation
         if !self.didNotifySentVideoFrames {
             self.didNotifySentVideoFrames = true
             if #available(macOS 14.4, *) {

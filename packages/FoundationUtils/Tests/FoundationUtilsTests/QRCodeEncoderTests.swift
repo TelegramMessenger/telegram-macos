@@ -1,8 +1,5 @@
 import XCTest
 @testable import FoundationUtils
-#if canImport(CoreImage)
-import CoreImage
-#endif
 
 final class QRCodeEncoderTests: XCTestCase {
     func testKnownCode() throws {
@@ -63,7 +60,6 @@ final class QRCodeEncoderTests: XCTestCase {
         XCTAssertFalse(code[0, code.size])
     }
 
-    #if canImport(CoreImage)
     private var samples: [String] {
         let link = "https://t.me/proxy?server=1.2.3.4&port=443&secret=ee00112233445566778899"
         return ["a", "https://t.me/telegram", link, "ton://transfer/UQAREREREREREREREREREREREREREREREREREREREREREbvW", "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"]
@@ -72,37 +68,19 @@ final class QRCodeEncoderTests: XCTestCase {
             }
     }
 
-    func testSizeMatchesCoreImage() throws {
-        for text in samples {
-            for correction in QRCodeEncoder.Correction.allCases {
-                let filter = try XCTUnwrap(CIFilter(name: "CIQRCodeGenerator"))
-                filter.setValue(Data(text.utf8), forKey: "inputMessage")
-                filter.setValue(correction.rawValue, forKey: "inputCorrectionLevel")
-                let expected = try XCTUnwrap(filter.outputImage).extent.width - 2
-                XCTAssertEqual(QRCodeEncoder(text, correction: correction).map { CGFloat($0.size) }, expected, "\(text) \(correction)")
-            }
+    func testCodesThatCoreImageMeasuredAndRead() throws {
+        let checked: [(QRCodeEncoder.Correction, [Int], UInt64)] = [
+            (.low, [21, 25, 33, 29, 33, 21, 21, 21, 25, 29, 29, 29, 33, 37, 33, 37, 41, 37, 41, 45, 37, 49, 45, 41, 53, 45, 45, 53, 45, 45, 57, 45, 49, 61, 45, 49, 61, 45, 53, 65, 45, 53, 69, 45, 57, 69, 45], 0xbb5406ad64fcc4f3),
+            (.medium, [21, 25, 33, 33, 33, 21, 21, 21, 25, 29, 33, 29, 37, 41, 37, 41, 45, 37, 49, 49, 41, 53, 49, 45, 57, 49, 49, 61, 49, 53, 65, 49, 53, 65, 49, 57, 69, 49, 57, 73, 49, 61, 77, 49, 61, 77, 49], 0xd5048f5216d3f5d2),
+            (.quartile, [21, 29, 41, 37, 37, 21, 21, 21, 29, 33, 37, 33, 41, 49, 41, 49, 53, 45, 57, 57, 49, 61, 57, 53, 65, 57, 57, 69, 57, 61, 77, 57, 61, 77, 57, 65, 81, 57, 69, 85, 57, 69, 89, 57, 73, 93, 57], 0xd7e763bec54e128a),
+            (.high, [21, 29, 45, 41, 45, 21, 25, 21, 33, 37, 41, 37, 49, 53, 45, 53, 61, 49, 61, 65, 57, 69, 65, 57, 77, 65, 61, 81, 65, 65, 85, 65, 69, 89, 65, 73, 93, 65, 77, 97, 65, 81, 97, 65, 81, 105, 65], 0x321aa0cfb087fa86),
+        ]
+        XCTAssertEqual(checked.map(\.0), QRCodeEncoder.Correction.allCases)
+        for (correction, sizes, digest) in checked {
+            let codes = try samples.map { try XCTUnwrap(QRCodeEncoder($0, correction: correction)) }
+            XCTAssertEqual(codes.map(\.size), sizes, "\(correction)")
+            let modules = codes.lazy.flatMap { code in (0 ..< code.size * code.size).lazy.map { code[$0 % code.size, $0 / code.size] } }
+            XCTAssertEqual(modules.reduce(14_695_981_039_346_656_037) { ($0 ^ ($1 ? 1 : 0)) &* 1_099_511_628_211 }, digest, "\(correction)")
         }
     }
-
-    func testScannerReadsText() throws {
-        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil))
-        for text in samples {
-            for correction in QRCodeEncoder.Correction.allCases {
-                let code = try XCTUnwrap(QRCodeEncoder(text, correction: correction))
-                let feature = detector.features(in: try image(code)).first as? CIQRCodeFeature
-                XCTAssertEqual(feature?.messageString, text, "\(correction)")
-            }
-        }
-    }
-
-    private func image(_ code: QRCodeEncoder) throws -> CIImage {
-        let module = 6, side = (code.size + 8) * module
-        let pixels = (0 ..< side * side).map { index -> UInt8 in
-            code[index % side / module - 4, index / side / module - 4] ? 0 : 255
-        }
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData))
-        let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        return CIImage(cgImage: try XCTUnwrap(image))
-    }
-    #endif
 }

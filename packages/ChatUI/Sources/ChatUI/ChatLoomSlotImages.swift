@@ -1,10 +1,11 @@
 import Foundation
+import LoomCore
 import LoomUI
 
 final class ChatLoomImageMap: LoomImageSource {
     private static var counter = 0
     let prefix: String
-    var images: [String: CGImage] = [:]
+    var images: [String: LoomPixelImage] = [:]
 
     init(prefix: String, unique: Bool = false) {
         if unique {
@@ -15,7 +16,7 @@ final class ChatLoomImageMap: LoomImageSource {
         }
     }
 
-    func name(_ slot: String, _ image: CGImage?) -> String {
+    func name(_ slot: String, _ image: LoomPixelImage?) -> String {
         guard let image else { return "" }
         let key = "\(prefix)\(slot):\(UInt(bitPattern: ObjectIdentifier(image).hashValue))"
         images[key] = image
@@ -30,7 +31,7 @@ final class ChatLoomImageMap: LoomImageSource {
         name.hasPrefix(prefix)
     }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(images[name], false)
         return nil
     }

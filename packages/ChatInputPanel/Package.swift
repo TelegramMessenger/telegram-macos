@@ -68,10 +68,16 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
 for target in package.targets { target.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")] }
 package.targets[0].sources = ["ChatDictationPCM.swift", "ChatInputDictationEngine.swift", "ChatInputDictationText.swift"]
 package.targets[1].dependencies.append("ChatInputPanel")
-#endif
+}

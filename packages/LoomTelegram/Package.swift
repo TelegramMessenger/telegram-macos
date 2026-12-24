@@ -9,11 +9,17 @@ platformTestDependencies += [
 ]
 #endif
 #if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if !portableOnly {
 platformTestDependencies += [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
 ]
-#endif
+}
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
 
@@ -79,6 +85,6 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
+if portableOnly {
 package.targets.removeAll { $0.name == "LoomTelegramUITests" }
-#endif
+}

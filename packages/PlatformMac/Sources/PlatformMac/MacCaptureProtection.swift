@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import CoreVideo
+import PlatformRasterMac
 import PlatformServices
 
 final class MacCaptureProtection: PlatformCaptureProtection {
@@ -30,11 +31,7 @@ final class MacCaptureProtection: PlatformCaptureProtection {
             mask.position = .zero
             mask.bounds = frame
             layer.mask = mask
-            if #available(macOS 14.0, *) {
-                mask.sampleBufferRenderer.enqueue(sample)
-            } else {
-                mask.enqueue(sample)
-            }
+            mask.enqueueVideoSample(sample)
         } else {
             return false
         }
@@ -69,4 +66,36 @@ final class MacCaptureProtection: PlatformCaptureProtection {
         attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
         return sample
     }()
+}
+
+private extension AVSampleBufferDisplayLayer {
+    func enqueueVideoSample(_ sample: CMSampleBuffer) {
+        if #available(macOS 14.0, *) {
+            sampleBufferRenderer.enqueue(sample)
+        } else {
+            enqueue(sample)
+        }
+    }
+}
+
+private func videoFrameID(_ buffer: CVPixelBuffer) -> UInt32? {
+    guard let surface = CVPixelBufferGetIOSurface(buffer) else { return nil }
+    return MacRaster.surfaceID(surface.takeUnretainedValue())
+}
+
+extension MacPlatform {
+    public func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? {
+        guard let layer = display as? AVSampleBufferDisplayLayer else { return nil }
+        return PlatformVideoFrameDisplay<CMSampleBuffer>(enqueue: { sample in
+            layer.enqueueVideoSample(sample)
+            guard #available(macOS 14.4, *) else { return nil }
+            return CMSampleBufferGetImageBuffer(sample).flatMap(videoFrameID)
+        }, displayedFrame: {
+            guard #available(macOS 14.4, *), !layer.preventsCapture else { return (false, nil) }
+            return (true, layer.sampleBufferRenderer.displayedPixelBuffer().flatMap(videoFrameID))
+        }, isReadyForDisplay: {
+            guard #available(macOS 14.4, *) else { return true }
+            return layer.isReadyForDisplay
+        }) as? PlatformVideoFrameDisplay<Sample>
+    }
 }

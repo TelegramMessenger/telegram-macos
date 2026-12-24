@@ -87,10 +87,10 @@ final class MediaDecodeThumbnailTests: XCTestCase {
             let file = try FileHandle(forReadingFrom: original)
             var input = MediaDecodeThumbnailInput(file: file)
             try Data([2]).write(to: original)
-            let initial = try XCTUnwrap(input).asset(fileExtension: "../bad").url
+            let initial = try XCTUnwrap(input).asset(fileExtension: "../bad").urlAsset.url
             guard initial.isFileURL else { throw XCTSkip("Filesystem cannot clone descriptors") }
             XCTAssertEqual(initial.pathExtension, "mp4")
-            let url = try XCTUnwrap(input).asset(fileExtension: "m4a").url
+            let url = try XCTUnwrap(input).asset(fileExtension: "m4a").urlAsset.url
             XCTAssertFalse(FileManager.default.fileExists(atPath: initial.path))
             XCTAssertEqual(url.pathExtension, "m4a")
             try FileManager.default.removeItem(at: original)
@@ -104,17 +104,31 @@ final class MediaDecodeThumbnailTests: XCTestCase {
     func testOccupiedExtensionKeepsTheSnapshotAndPreservesTheOtherFile() throws {
         try withTempFile { original in
             var input = MediaDecodeThumbnailInput(file: try FileHandle(forReadingFrom: original))
-            let snapshot = try XCTUnwrap(input).asset(fileExtension: "mp4").url
+            let snapshot = try XCTUnwrap(input).asset(fileExtension: "mp4").urlAsset.url
             guard snapshot.isFileURL else { throw XCTSkip("Filesystem cannot clone descriptors") }
             let occupied = snapshot.appendingPathExtension("m4a")
             try Data([2]).write(to: occupied, options: .withoutOverwriting)
             defer { try? FileManager.default.removeItem(at: occupied) }
-            XCTAssertEqual(try XCTUnwrap(input).asset(fileExtension: "m4a").url, snapshot)
+            XCTAssertEqual(try XCTUnwrap(input).asset(fileExtension: "m4a").urlAsset.url, snapshot)
             XCTAssertEqual(try Data(contentsOf: snapshot), Data([1]))
             input = nil
             XCTAssertFalse(FileManager.default.fileExists(atPath: snapshot.path))
             XCTAssertEqual(try Data(contentsOf: occupied), Data([2]))
         }
+    }
+
+    func testByteLoaderLivesWithItsAsset() throws {
+        let url = fixtureURL("tools/tests/video-playback/fixtures/h264.mp4")
+        weak var loader: AnyObject?
+        try autoreleasepool {
+            var input = MediaDecodeThumbnailInput(file: try FileHandle(forReadingFrom: url), snapshot: false)
+            let asset = try XCTUnwrap(input).asset(fileExtension: "mp4").urlAsset
+            input = nil
+            loader = asset.resourceLoader.delegate
+            XCTAssertNotNil(loader)
+            XCTAssertEqual(asset.duration.seconds, 3, accuracy: 0.001)
+        }
+        XCTAssertNil(loader)
     }
 
     func testProbeUsesOpenDescriptorAfterPathReplacementWithoutSeeking() throws {
@@ -137,14 +151,23 @@ final class MediaDecodeThumbnailTests: XCTestCase {
         for snapshot in [true, false] {
             for name in ["h264", "hevc", "h264-rotated"] {
                 let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4")
-                let input = try XCTUnwrap(MediaDecodeThumbnailInput(file: FileHandle(forReadingFrom: url), snapshot: snapshot))
+                let file = try FileHandle(forReadingFrom: url)
+                let input = try XCTUnwrap(MediaDecodeThumbnailInput(file: file, snapshot: snapshot))
                 try withExtendedLifetime(input) {
-                    let asset = input.asset(fileExtension: "mp4"), baseline = AVURLAsset(url: url)
+                    let asset = input.asset(fileExtension: "mp4").urlAsset, baseline = AVURLAsset(url: url)
                     if !snapshot { XCTAssertEqual(asset.url.scheme, "tgmedia") }
                     XCTAssertEqual(asset.duration, baseline.duration)
                     let track = try XCTUnwrap(asset.tracks(withMediaType: .video).first), reference = try XCTUnwrap(baseline.tracks(withMediaType: .video).first)
                     XCTAssertEqual(track.naturalSize, reference.naturalSize)
                     XCTAssertEqual(track.preferredTransform, reference.preferredTransform)
+                    let result = try XCTUnwrap(MediaDecodeMetadataProbe.read(file: file, fileExtension: "mp4", snapshot: snapshot))
+                    let audio = try XCTUnwrap(baseline.tracks(withMediaType: .audio).first).timeRange
+                    let size = reference.naturalSize.applying(reference.preferredTransform)
+                    let expected = MediaDecodeMetadataProbe.facts(duration: baseline.duration.seconds, audio: (audio.duration.seconds, audio.start.seconds),
+                                                                  video: (size, Double(reference.nominalFrameRate)))
+                    XCTAssertEqual(result.values, expected)
+                    XCTAssertNil(result.title)
+                    XCTAssertNil(result.performer)
                 }
             }
         }

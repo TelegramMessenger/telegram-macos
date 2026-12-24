@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "WebAppUI",
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
@@ -13,13 +20,15 @@ let package = Package(
         .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
         .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/Portable"),
         .target(name: "BrowserFind", path: "BrowserFind"),
+        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
+        .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )
-#else
+} else {
 let deps: [String: String] = [:]
 
-let package = Package(
+package = Package(
     name: "WebAppUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -28,6 +37,7 @@ let package = Package(
     dependencies: [
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
+        .package(path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
@@ -40,10 +50,13 @@ let package = Package(
     ],
     targets: [
         .target(name: "BrowserFind", path: "BrowserFind"),
+        .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
+        .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .target(
             name: "WebAppUI",
             dependencies: [
                 "BrowserFind",
+                "MiniAppSecurity",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -64,6 +77,7 @@ let package = Package(
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 "WebAppUI",
+                "MiniAppSecurity",
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
@@ -77,4 +91,4 @@ let package = Package(
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )
-#endif
+}

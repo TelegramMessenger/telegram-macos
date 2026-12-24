@@ -1,0 +1,118 @@
+#if !os(Windows)
+import Foundation
+@testable import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class LinuxThemeFilesTests: XCTestCase {
+    private final class Bus: PortalAppearanceBus {
+        var snapshot: PortalAppearanceSnapshot?
+        var changed: ((PortalAppearanceSignal) -> Void)?
+
+        func read(_ reply: @escaping (PortalAppearanceSnapshot?) -> Void) { reply(snapshot) }
+
+        func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation {
+            changed = handler
+            return PlatformBlockObservation {}
+        }
+    }
+
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("theme-\(UUID().uuidString)")
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    private func write(_ text: String, to path: String) throws {
+        let file = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: file)
+    }
+
+    private func files(_ desktop: String, _ environment: [String: String] = [:]) -> LinuxThemeFiles? {
+        LinuxThemeFiles(["XDG_CURRENT_DESKTOP": desktop, "XDG_CONFIG_DIRS": "relative:" + root.path + "/system"].merging(environment) { $1 }, home: root.path)
+    }
+
+    private func scheme(_ desktop: String, _ environment: [String: String] = [:]) -> Int? { files(desktop, environment)?.read().colorScheme }
+
+    func testGTKSettingsChooseTheScheme() throws {
+        XCTAssertEqual(files("sway")?.read(), PortalAppearanceSnapshot())
+        for (settings, expected) in [("gtk-theme-name=Adwaita-dark", 1), ("gtk-theme-name = Mint-Y-Dark-Aqua", 1), ("gtk-theme-name=Arc-Darker", 2), ("gtk-theme-name=Adwaita", 2),
+                                     ("gtk-theme-name=Adwaita\ngtk-application-prefer-dark-theme=1", 1), ("gtk-application-prefer-dark-theme=TRUE", 1),
+                                     ("gtk-theme-name=Adwaita-dark\ngtk-application-prefer-dark-theme=0", 1), ("#gtk-theme-name=Adwaita-dark\ngtk-application-prefer-dark-theme=false", 2)] {
+            try write("[Settings]\r\n\(settings)\r\n", to: ".config/gtk-3.0/settings.ini")
+            XCTAssertEqual(scheme("sway"), expected, settings)
+        }
+        XCTAssertEqual(scheme("sway", ["GTK_THEME": "Adwaita:dark"]), 1)
+        try write("[Other]\ngtk-theme-name=Adwaita-dark\n", to: ".config/gtk-3.0/settings.ini")
+        XCTAssertNil(scheme("sway"))
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: "system/gtk-3.0/settings.ini")
+        XCTAssertEqual(scheme("sway"), 1)
+        XCTAssertEqual(scheme("sway", ["GTK_THEME": "Adwaita"]), 2)
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: "own/gtk-4.0/settings.ini")
+        XCTAssertEqual(scheme("sway", ["XDG_CONFIG_HOME": root.path + "/own"]), 2)
+    }
+
+    func testXfceThemeComesBeforeTheGTKFile() throws {
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: ".config/gtk-3.0/settings.ini")
+        try write("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <channel name="xsettings" version="1.0">
+          <property name="Net" type="empty">
+            <property name="ThemeName" type="string" value="Greybird-dark"/>
+            <property name="IconThemeName" type="string" value="elementary"/>
+          </property>
+        </channel>
+        """, to: ".config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml")
+        XCTAssertEqual(scheme("XFCE"), 1)
+        XCTAssertEqual(scheme("i3"), 2)
+    }
+
+    func testPlasmaUsesItsColorsAndAnimationSpeed() throws {
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: ".config/gtk-3.0/settings.ini")
+        XCTAssertNil(scheme("KDE"))
+        try write("[General]\nColorScheme=BreezeDark\n\n[KDE]\nAnimationDurationFactor=0\n", to: "system/kdeglobals")
+        XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: 1, enableAnimations: false))
+        for (color, expected) in [("239,240,241", 2), ("32,35,38", 1), ("192,192,192", 2), ("191,191,191,255", 1), ("300,0,0", 1)] {
+            try write("[Colors:View]\nBackgroundNormal=0,0,0\n[Colors:Window]\nBackgroundNormal=\(color)\n[KDE]\nAnimationDurationFactor=0.5\n", to: ".config/kdeglobals")
+            XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: expected, enableAnimations: true), color)
+        }
+    }
+
+    func testDesktopsWithTheirOwnSchemeIgnoreTheFiles() {
+        for desktop in ["GNOME", "ubuntu:GNOME", "X-Cinnamon", "MATE", "Budgie", "Unity:Unity7:ubuntu", "Pantheon", "COSMIC"] { XCTAssertNil(files(desktop), desktop) }
+    }
+
+    func testFilesFillInForThePortalAndFollowChanges() throws {
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\ngtk-enable-animations=0\n", to: ".config/gtk-3.0/settings.ini")
+        let bus = Bus()
+        var poll: (() -> Void)?
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        var changes = 0, displayChanges = 0
+        let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
+        defer { tokens.forEach { $0.cancel() } }
+        XCTAssertEqual(appearance.effectiveAppearance, .dark)
+        XCTAssertTrue(appearance.reduceMotion)
+
+        bus.snapshot = PortalAppearanceSnapshot(colorScheme: 0, enableAnimations: true)
+        bus.changed?(.changed)
+        XCTAssertEqual(appearance.effectiveAppearance, .dark)
+        XCTAssertTrue(appearance.reduceMotion)
+        XCTAssertEqual(changes, 0)
+
+        bus.snapshot = PortalAppearanceSnapshot(colorScheme: 2)
+        bus.changed?(.changed)
+        XCTAssertEqual(appearance.effectiveAppearance, .light)
+        poll?()
+        XCTAssertEqual(changes, 1)
+
+        bus.snapshot = nil
+        bus.changed?(.invalidated)
+        XCTAssertEqual(appearance.effectiveAppearance, .dark)
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: ".config/gtk-3.0/settings.ini")
+        poll?()
+        poll?()
+        XCTAssertEqual(appearance.effectiveAppearance, .light)
+        XCTAssertFalse(appearance.reduceMotion)
+        XCTAssertEqual([changes, displayChanges], [3, 1])
+    }
+}
+#endif

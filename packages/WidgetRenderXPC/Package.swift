@@ -1,6 +1,7 @@
 // swift-tools-version:5.5
 
 import PackageDescription
+import Foundation
 
 let package = Package(
     name: "WidgetRenderXPC",
@@ -28,6 +29,7 @@ let package = Package(
             name: "WidgetRenderCore",
             dependencies: [
                 "WidgetRenderContract",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedInflateNative", package: "BoundedInflate", condition: .when(platforms: [.macOS])),
                 .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])),
             ],
@@ -91,3 +93,15 @@ let package = Package(
             path: "Tests/WidgetRenderXPCTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    package.dependencies.removeAll { ["PlatformMac", "Loom", "WidgetSandbox", "twidget"].contains($0.name) }
+    package.products.removeAll { ["WidgetRenderXPC", "WidgetRenderServer"].contains($0.name) }
+    package.targets.removeAll { ["WidgetRenderXPC", "WidgetRenderNative", "WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+}

@@ -5,9 +5,10 @@ import PlatformServices
 
 private final class MacAudioPCMBuffer: PlatformAudioBuffer {
     let buffer: AVAudioPCMBuffer
+    let endTime: Double
     var frameCount: Int64 { Int64(buffer.frameLength) }
     var sampleRate: Double { buffer.format.sampleRate }
-    init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
+    init(_ buffer: AVAudioPCMBuffer, endTime: Double) { (self.buffer, self.endTime) = (buffer, endTime) }
 }
 
 final class MacAACEncoder: PlatformAACEncoder {
@@ -36,7 +37,8 @@ final class MacAACEncoder: PlatformAACEncoder {
         guard frameCount > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)) else { return nil }
         buffer.frameLength = AVAudioFrameCount(frameCount)
         let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frameCount), into: buffer.mutableAudioBufferList)
-        return status == noErr ? MacAudioPCMBuffer(buffer) : nil
+        guard status == noErr else { return nil }
+        return MacAudioPCMBuffer(buffer, endTime: (CMSampleBufferGetPresentationTimeStamp(sample) + CMSampleBufferGetDuration(sample)).seconds)
     }
 
     func encode(_ buffer: PlatformAudioBuffer) -> [Data]? {

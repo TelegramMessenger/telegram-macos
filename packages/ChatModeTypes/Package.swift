@@ -3,7 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -26,6 +33,7 @@ let package = Package(
             .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
             .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         ]),
+        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore"]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "InlineStickerLayer", "OnDeviceSpeech",
@@ -37,9 +45,17 @@ let package = Package(
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]
 )
-#else
-let package = Package(name: "ChatModeTypes", targets: [
-    .target(name: "PreviewRanges"),
-    .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
-])
-#endif
+} else {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package = Package(
+    name: "ChatModeTypes",
+    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
+    targets: [
+        .target(name: "PreviewRanges"),
+        .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
+    ] + (engine.isEmpty ? [] : [
+        .target(name: "ChatPermissions", dependencies: engineModules, exclude: ["GroupPermissions.swift", "Strings+ChatPermissions.swift"]),
+        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions"] + engineModules),
+    ]))
+}
