@@ -26,6 +26,7 @@ let pictureDependencies: [Target.Dependency] = [
 ]
 let pictureTargets: [Target] = [
     .target(name: "CallPictures", dependencies: pictureDependencies),
+    .testTarget(name: "CallPicturesTests", dependencies: ["CallPictures"] + pictureDependencies),
 ]
 
 let package: Package
