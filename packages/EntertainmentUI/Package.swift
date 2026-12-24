@@ -2,6 +2,11 @@
 
 import PackageDescription
 
+let pickerTargets: [Target] = [
+    .target(name: "PickerHitTest"), .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+    .target(name: "GifPickerState"), .testTarget(name: "GifPickerStateTests", dependencies: ["GifPickerState"]),
+]
+
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -23,14 +28,12 @@ package = Package(
         .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "PickerHitTest"),
-        .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+    targets: pickerTargets + [
         .target(name: "EntertainmentUI", dependencies: [
             "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"), "GifPickerState",
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
             "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes", .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -38,8 +41,5 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "EntertainmentUI", targets: [
-    .target(name: "PickerHitTest"),
-    .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
-])
+package = Package(name: "EntertainmentUI", targets: pickerTargets)
 }
