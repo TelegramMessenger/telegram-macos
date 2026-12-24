@@ -107,7 +107,7 @@ public enum CanvasVectorGeometry {
         let longSide = max(canvasWidth, canvasHeight)
         let arrowLength = max(max(10.0, longSide * 0.02), lineWidth * 3.0)
         var origin: (x: Double, y: Double)?
-        for point in dense.reversed().prefix(200) {
+        for point in dense.reversed() {
             if hypot(point.x - last.x, point.y - last.y) > arrowLength * 0.5 {
                 origin = point
                 break
