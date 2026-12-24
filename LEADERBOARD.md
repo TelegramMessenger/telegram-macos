@@ -62,9 +62,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@scarexx](https://github.com/scarexx) | 837 | Legend | 32 | 12 | 154 |
 | 24 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 25 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
-| 26 | [@roxyash](https://github.com/roxyash) | 688 | Legend | 14 | 6 | 6 |
-| 27 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 28 | [@ludislav](https://github.com/ludislav) | 651 | Legend | 23 | 4 | 30 |
+| 26 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
+| 27 | [@roxyash](https://github.com/roxyash) | 688 | Legend | 14 | 6 | 6 |
+| 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 29 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 30 | [@Breakdownx](https://github.com/Breakdownx) | 604 | Legend | 15 | 7 | 3 |
 | 31 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
