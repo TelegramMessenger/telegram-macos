@@ -14,19 +14,19 @@ public enum Star_TransactionPurpose: Equatable {
         public let fromProfile: Bool
         public let upgraded: Bool
         public let prepaidUpgradeHash: String?
-        let transferStars: Int64?
-        let canExportDate: Int32?
-        let reference: StarGiftReference?
+        package let transferStars: Int64?
+        package let canExportDate: Int32?
+        package let reference: StarGiftReference?
         public let sender: EnginePeer?
-        let saverId: Int64?
-        let canTransferDate: Int32?
-        let canResaleDate: Int32?
+        package let saverId: Int64?
+        package let canTransferDate: Int32?
+        package let canResaleDate: Int32?
         public let dropOriginalDetailsStars: Int64?
         public let canUpgrade: Bool
         public let number: Int32?
         public let isRefunded: Bool
-        let canCraftAt: Int32?
-        let craftChancePermille: Int32?
+        package let canCraftAt: Int32?
+        package let craftChancePermille: Int32?
         public let upgradeStars: Int64?
     }
 
@@ -54,20 +54,22 @@ public enum Star_TransactionPurpose: Equatable {
         ))
     }
 
-    var giftDetails: GiftDetails? {
+    package var giftDetails: GiftDetails? {
         guard case let .starGift(details) = self else { return nil }
         return details
     }
 }
 
 extension StarGift.UniqueGift {
-    var loomRecord: Value {
+    package var loomRecord: Value {
         var backdrop: Value = .null
         var patternId: Int64 = 0
+        var sticker: Value = .null
         var attributes: [Value] = []
         for attribute in self.attributes {
             switch attribute {
-            case let .model(name, _, rarity, _):
+            case let .model(name, file, rarity, _):
+                if case .null = sticker { sticker = .string("sticker:\(file.fileId.id)") }
                 attributes.append(giftAttribute("model", name, rarity))
             case let .pattern(name, file, rarity):
                 patternId = file.fileId.id
@@ -89,7 +91,7 @@ extension StarGift.UniqueGift {
             "slug": .string(self.slug),
             "name": .string(self.title),
             "number": .int(Int(self.number)),
-            "sticker": self.file.map { .string("sticker:\($0.fileId.id)") } ?? .null,
+            "sticker": sticker,
             "backdrop": backdrop,
             "attributes": .list(attributes),
             "value": value ?? .null,

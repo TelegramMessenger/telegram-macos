@@ -34,7 +34,7 @@ private let validTimecodePreviousSet: CharacterSet = {
 }()
 
 public struct ApplicationSpecificEntityType {
-    static let Timecode: Int32 = 1
+    package static let Timecode: Int32 = 1
 }
 
 private enum CurrentEntityType {

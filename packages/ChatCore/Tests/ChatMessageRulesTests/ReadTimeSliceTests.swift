@@ -1,5 +1,5 @@
 import XCTest
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class ReadTimeSliceTests: XCTestCase {
     func testSliceSplitsAtTheEndOfActivity() {

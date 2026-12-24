@@ -2,11 +2,7 @@ import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-#if SHARE
-import TelegramContextShare
-#else
 import TelegramContext
-#endif
 
 public struct ReadTimeSlice: Equatable {
     public var totalMs: Int
@@ -17,7 +13,7 @@ public struct ReadTimeSlice: Equatable {
         self.activeMs = activeMs
     }
 
-    public static func between(_ start: CFAbsoluteTime, _ end: CFAbsoluteTime, activeUntil: CFAbsoluteTime) -> ReadTimeSlice {
+    public static func between(_ start: TimeInterval, _ end: TimeInterval, activeUntil: TimeInterval) -> ReadTimeSlice {
         let elapsed = max(0, end - start)
         let active = max(0, min(end, activeUntil) - start)
         return ReadTimeSlice(totalMs: Int(elapsed * 1000), activeMs: Int(min(active, elapsed) * 1000))
@@ -48,10 +44,10 @@ public final class MessageReadMetricsManager {
     private struct MessageTrackingState {
         public let viewId: Int64
         public let messageId: MessageId
-        public var startTime: CFAbsoluteTime
+        public var startTime: TimeInterval
         public var accumulatedTimeMs: Int
         public var accumulatedActiveTimeMs: Int
-        public var lastTickTime: CFAbsoluteTime
+        public var lastTickTime: TimeInterval
         public var postHeight: CGFloat
         public var viewportHeight: CGFloat
         public var seenTop: CGFloat
@@ -73,10 +69,10 @@ public final class MessageReadMetricsManager {
 
     private var batchTimer: SwiftSignalKit.Timer?
     private var finalizeTimer: SwiftSignalKit.Timer?
-    private let trackingLimit: CFAbsoluteTime = 300
+    private let trackingLimit: TimeInterval = 300
 
-    private var lastUserActivityTime: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
-    private let userActivityTimeout: CFAbsoluteTime = 15.0
+    private var lastUserActivityTime: TimeInterval = Date.timeIntervalSinceReferenceDate
+    private let userActivityTimeout: TimeInterval = 15.0
     private var isGloballyPaused: Bool = false
 
     public init(context: any AccountContextProtocol, peerId: PeerId) {
@@ -134,21 +130,21 @@ public final class MessageReadMetricsManager {
     }
 
     public func recordUserActivity() {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         if !isGloballyPaused {
             accumulateAll(until: now)
         }
         lastUserActivityTime = now
     }
 
-    private func accumulate(_ state: inout MessageTrackingState, until now: CFAbsoluteTime) {
+    private func accumulate(_ state: inout MessageTrackingState, until now: TimeInterval) {
         let slice = ReadTimeSlice.between(state.lastTickTime, now, activeUntil: lastUserActivityTime + userActivityTimeout)
         state.accumulatedTimeMs += slice.totalMs
         state.accumulatedActiveTimeMs += slice.activeMs
         state.lastTickTime = now
     }
 
-    private func accumulateAll(until now: CFAbsoluteTime) {
+    private func accumulateAll(until now: TimeInterval) {
         for (id, var state) in trackingStates where state.confirmed {
             accumulate(&state, until: now)
             trackingStates[id] = state
@@ -158,7 +154,7 @@ public final class MessageReadMetricsManager {
     public func pause() {
         guard !isGloballyPaused else { return }
         isGloballyPaused = true
-        accumulateAll(until: CFAbsoluteTimeGetCurrent())
+        accumulateAll(until: Date.timeIntervalSinceReferenceDate)
         finalizeTimer?.invalidate()
         finalizeTimer = nil
     }
@@ -166,7 +162,7 @@ public final class MessageReadMetricsManager {
     public func resume() {
         guard isGloballyPaused else { return }
         isGloballyPaused = false
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         for (id, var state) in trackingStates {
             if state.confirmed {
                 state.lastTickTime = now
@@ -214,7 +210,7 @@ public final class MessageReadMetricsManager {
 
     private func confirmTracking(messageId: MessageId) {
         guard var state = trackingStates[messageId], !state.confirmed else { return }
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         state.confirmed = true
         state.startTime = now
         state.lastTickTime = now
@@ -246,7 +242,7 @@ public final class MessageReadMetricsManager {
 
         if state.confirmed {
             if !isGloballyPaused {
-                accumulate(&state, until: CFAbsoluteTimeGetCurrent())
+                accumulate(&state, until: Date.timeIntervalSinceReferenceDate)
             }
 
             if state.accumulatedTimeMs >= 300 {
@@ -281,7 +277,7 @@ public final class MessageReadMetricsManager {
     private func finalizeExpired() {
         finalizeTimer = nil
         guard !isGloballyPaused else { return }
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Date.timeIntervalSinceReferenceDate
         let expired = trackingStates.values.filter { $0.confirmed && now - $0.startTime >= trackingLimit }.map { $0.messageId }
         for id in expired {
             finalizeTracking(messageId: id)
@@ -294,7 +290,7 @@ public final class MessageReadMetricsManager {
         finalizeTimer = nil
         guard !isGloballyPaused else { return }
         guard let deadline = trackingStates.values.filter({ $0.confirmed }).map({ $0.startTime + trackingLimit }).min() else { return }
-        let timer = SwiftSignalKit.Timer(timeout: max(0, deadline - CFAbsoluteTimeGetCurrent()), repeat: false, completion: { [weak self] in
+        let timer = SwiftSignalKit.Timer(timeout: max(0, deadline - Date.timeIntervalSinceReferenceDate), repeat: false, completion: { [weak self] in
             self?.finalizeExpired()
         }, queue: .mainQueue())
         finalizeTimer = timer

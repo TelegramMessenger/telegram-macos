@@ -43,7 +43,7 @@ public final class ChatMessageThrottledProcessingManager {
         delay: Double = 1.0,
         submitInterval: Double? = nil,
         queue: Queue = messagesViewQueue,
-        now: @escaping () -> Double = CFAbsoluteTimeGetCurrent,
+        now: @escaping () -> Double = { Date.timeIntervalSinceReferenceDate },
         schedule: @escaping (Double, Queue, @escaping () -> Void) -> Disposable = ChatMessageThrottledProcessingManager.startTimer,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {

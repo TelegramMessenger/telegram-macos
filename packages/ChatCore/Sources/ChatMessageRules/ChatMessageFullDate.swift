@@ -30,7 +30,7 @@ public struct ChatMessageFullDate {
         self.signature = signature
         self.editDate = editDate
         forwardDate = includesForward ? message.forwardInfo?.date : nil
-        edited = message.editedAttribute != nil
+        edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
         cloud = message.id.namespace == Namespaces.Message.Cloud
     }
 

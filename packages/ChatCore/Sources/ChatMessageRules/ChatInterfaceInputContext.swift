@@ -1,5 +1,4 @@
 import Foundation
-import InputView
 import Strings
 
 public struct PossibleContextQueryTypes: OptionSet {
@@ -97,7 +96,7 @@ private func isSingleEmojiSelection(_ slice: Substring) -> Bool {
     return String(slice).isSingleEmoji
 }
 
-private func hasNonLetterCharacter(_ text: String) -> Bool {
+package func hasNonLetterCharacter(_ text: String) -> Bool {
     for byte in text.utf8 {
         if byte >= 0x80 {
             return !text.trimmingCharacters(in: letterCharacterSet).isEmpty
@@ -153,11 +152,11 @@ private func isTriggerValid(
     return true
 }
 
-public func textInputStateContextQueryRangeAndType(
-    _ inputState: ChatTextInputState,
+public func textInputContextQueryRangeAndType(
+    in inputText: String,
+    selection: Range<Int>,
     includeContext: Bool = true
 ) -> (Range<String.Index>, PossibleContextQueryTypes, Range<String.Index>?)? {
-    let inputText = inputState.inputText
     guard !inputText.isEmpty else {
         return nil
     }
@@ -168,14 +167,14 @@ public func textInputStateContextQueryRangeAndType(
 
     let utf16 = inputText.utf16
     let utf16Count = utf16.count
-    let clampedLower = min(max(0, inputState.selectionRange.lowerBound), utf16Count)
-    let clampedUpper = min(max(0, inputState.selectionRange.upperBound), utf16Count)
+    let clampedLower = min(max(0, selection.lowerBound), utf16Count)
+    let clampedUpper = min(max(0, selection.upperBound), utf16Count)
     let maxUtfIndex = utf16.index(utf16.startIndex, offsetBy: clampedLower)
     guard let maxIndex = maxUtfIndex.samePosition(in: inputText), maxIndex != inputText.startIndex else {
         return nil
     }
 
-    if let commandQueryRange = TelegramCommandAutocomplete.queryRange(in: inputText, cursorUTF16Offset: inputState.selectionRange.lowerBound) {
+    if let commandQueryRange = TelegramCommandAutocomplete.queryRange(in: inputText, cursorUTF16Offset: selection.lowerBound) {
         return (commandQueryRange, [.command], nil)
     }
 
@@ -213,47 +212,4 @@ public func textInputStateContextQueryRangeAndType(
     }
 
     return hasNonLetterCharacter(inputText) ? nil : (index ..< maxIndex, .emojiFast, nil)
-}
-
-func inputContextQueryForChatPresentationIntefaceState(
-    _ chatPresentationInterfaceState: ChatPresentationInterfaceState,
-    includeContext: Bool
-) -> ChatPresentationInputQuery {
-    let inputState = chatPresentationInterfaceState.effectiveInput
-    guard let (possibleQueryRange, possibleTypes, additionalStringRange) = textInputStateContextQueryRangeAndType(inputState, includeContext: includeContext) else {
-        return chatPresentationInterfaceState.botMenu?.revealed == true ? .command("") : .none
-    }
-
-    if chatPresentationInterfaceState.state == .editing,
-       possibleTypes != [.contextRequest],
-       possibleTypes != [.mention],
-       possibleTypes != [.emoji] {
-        return .none
-    }
-
-    if chatPresentationInterfaceState.botMenu?.revealed == true {
-        return .command("")
-    }
-
-    let query = String(inputState.inputText[possibleQueryRange])
-    switch possibleTypes {
-    case .hashtag:
-        return .hashtag(query)
-    case .mention:
-        let isAtStart = inputState.inputText.startIndex == inputState.inputText.index(before: possibleQueryRange.lowerBound)
-        return .mention(query: query, includeRecent: isAtStart && chatPresentationInterfaceState.state == .normal)
-    case .command:
-        return .command(query)
-    case .contextRequest:
-        guard let additionalStringRange else { return .none }
-        return .contextRequest(addressName: query, query: String(inputState.inputText[additionalStringRange]))
-    case let types where types.contains(.stickers):
-        return inputState.isFirstAnimatedEmoji(query) ? .none : .stickers(query.basicEmoji.0)
-    case .emoji:
-        return .emoji(query, firstWord: hasNonLetterCharacter(query))
-    case .emojiFast:
-        return .emoji(query, firstWord: true)
-    default:
-        return .none
-    }
 }

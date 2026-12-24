@@ -1,6 +1,5 @@
 import XCTest
-@testable import ChatCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class ChatBotForumControlsTests: XCTestCase {
     func testInvitedBotUsesComposerWhileHistoryLoadsAndKeepsExplicitStartActions() {

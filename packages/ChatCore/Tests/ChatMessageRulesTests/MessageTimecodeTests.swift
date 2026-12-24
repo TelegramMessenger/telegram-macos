@@ -1,7 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import ChatCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class MessageTimecodeTests: XCTestCase {
     func testParseTimecodeStringValidAndInvalidInputs() {

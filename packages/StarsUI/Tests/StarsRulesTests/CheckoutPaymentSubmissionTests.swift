@@ -1,5 +1,5 @@
 import XCTest
-@testable import StarsUI
+@testable import StarsRules
 final class CheckoutPaymentSubmissionTests: XCTestCase {
     func testSecondPayWhileAPaymentIsInFlightIsRefused() {
         let submission = CheckoutPaymentSubmission()

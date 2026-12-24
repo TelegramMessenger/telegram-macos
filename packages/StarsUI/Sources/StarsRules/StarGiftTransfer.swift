@@ -1,17 +1,12 @@
-import InputDataUI
-import AppAnalytics
-import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomAppKit
-import TelegramUtils
 
-enum StarGiftTransferOutcome: Equatable {
+package enum StarGiftTransferOutcome: Equatable {
     case transferred
     case failed(TransferStarGiftError)
 }
 
-func starGiftTransferOutcome(_ transfer: Signal<Never, TransferStarGiftError>) -> Signal<StarGiftTransferOutcome, NoError> {
+package func starGiftTransferOutcome(_ transfer: Signal<Never, TransferStarGiftError>) -> Signal<StarGiftTransferOutcome, NoError> {
     return (transfer
     |> map { _ -> StarGiftTransferOutcome in }
     |> then(.single(.transferred)))
@@ -21,29 +16,16 @@ func starGiftTransferOutcome(_ transfer: Signal<Never, TransferStarGiftError>) -
     |> deliverOnMainQueue
 }
 
-func starGiftTransferIsPrepaid(_ transferStars: Int64?) -> Bool {
+package func starGiftTransferIsPrepaid(_ transferStars: Int64?) -> Bool {
     return (transferStars ?? 0) == 0
 }
 
-func presentStarGiftTransferFailure(_ error: TransferStarGiftError, window: Window) {
-    switch error {
-    case .disallowedStarGift:
-        LoomAppUI.info(L.gift.sendDisallowError, for: window)
-    case .generic:
-        LoomAppUI.info(L.unscoped.unknownError, for: window)
+package func starGiftOriginalDetailsRemovalOutcome(_ removal: Signal<Never, DropStarGiftOriginalDetailsError>) -> Signal<Bool, NoError> {
+    return (removal
+    |> map { _ -> Bool in }
+    |> then(.single(true))
+    |> `catch` { _ -> Signal<Bool, NoError> in
+        return .single(false)
     }
-}
-
-func startStarGiftTransfer(_ transfer: Signal<Never, TransferStarGiftError>, analytics: AnalyticsContext? = nil, window: @escaping () -> Window) {
-    let outcome = starGiftTransferOutcome(transfer)
-    _ = (analytics?.preservingPresentation(outcome) ?? outcome).startStandalone(next: { outcome in
-        switch outcome {
-        case .transferred:
-            let presentation = analytics?.beginPresentation()
-            LoomAppUI.success(for: window(), seconds: 1.5)
-            delay(1.5) { presentation?.end() }
-        case let .failed(error):
-            presentStarGiftTransferFailure(error, window: window())
-        }
-    })
+    |> deliverOnMainQueue)
 }

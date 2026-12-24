@@ -3,8 +3,8 @@ import LoomCore
 import SwiftSignalKit
 import TelegramCore
 
-final class GiftWearAction {
-    enum Outcome {
+package final class GiftWearAction {
+    package enum Outcome {
         case applied
         case failed
         case premiumRequired
@@ -13,23 +13,25 @@ final class GiftWearAction {
 
     private let disposable = MetaDisposable()
     private var pending: (token: UUID, call: LoomCall)?
-    private(set) var isActive = true
+    package private(set) var isActive = true
 
-    func setActive(_ active: Bool) {
+    package init() {}
+
+    package func setActive(_ active: Bool) {
         self.isActive = active
         if !active {
             self.reset()
         }
     }
 
-    func reset() {
+    package func reset() {
         self.disposable.set(nil)
         let call = self.pending?.call
         self.pending = nil
         call?.fail(.string("cancelled"))
     }
 
-    func perform(_ signal: Signal<Outcome, NoError>, call: LoomCall, completion: @escaping (Outcome) -> Void) {
+    package func perform(_ signal: Signal<Outcome, NoError>, call: LoomCall, completion: @escaping (Outcome) -> Void) {
         guard isActive, pending == nil else { return call.fail("cancelled") }
         let token = UUID()
         pending = (token, call)

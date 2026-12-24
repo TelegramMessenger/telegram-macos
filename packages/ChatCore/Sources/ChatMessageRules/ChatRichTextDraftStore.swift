@@ -1,20 +1,30 @@
 import Foundation
 
-struct ChatRichTextDraftKey: Hashable {
-    let accountId: Int64
-    let peerId: Int64
-    let threadId: Int64?
-    let isWelcome: Bool
-    var isCustomEditor: Bool = false
-    var isWithoutHistory: Bool = false
-    var assistantConversation: Int32?
+package struct ChatRichTextDraftKey: Hashable {
+    package let accountId: Int64
+    package let peerId: Int64
+    package let threadId: Int64?
+    package let isWelcome: Bool
+    package var isCustomEditor: Bool = false
+    package var isWithoutHistory: Bool = false
+    package var assistantConversation: Int32?
+
+    package init(accountId: Int64, peerId: Int64, threadId: Int64?, isWelcome: Bool, isCustomEditor: Bool = false, isWithoutHistory: Bool = false, assistantConversation: Int32? = nil) {
+        self.accountId = accountId
+        self.peerId = peerId
+        self.threadId = threadId
+        self.isWelcome = isWelcome
+        self.isCustomEditor = isCustomEditor
+        self.isWithoutHistory = isWithoutHistory
+        self.assistantConversation = assistantConversation
+    }
 }
 
-final class ChatRichTextDraftRevision {
+package final class ChatRichTextDraftRevision {
     private let lock = NSLock()
     private var valid = true
 
-    var isValid: Bool {
+    package var isValid: Bool {
         lock.lock()
         defer { lock.unlock() }
         return valid
@@ -35,19 +45,21 @@ private final class WeakChatRichTextDraftRevision {
     }
 }
 
-final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
+package final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
     private let lock = NSLock()
     private var values: [ChatRichTextDraftKey: Value] = [:]
     private var origins: [ChatRichTextDraftKey: Origin] = [:]
     private var revisions: [ChatRichTextDraftKey: [WeakChatRichTextDraftRevision]] = [:]
 
-    func value(for key: ChatRichTextDraftKey) -> Value? {
+    package init() {}
+
+    package func value(for key: ChatRichTextDraftKey) -> Value? {
         lock.lock()
         defer { lock.unlock() }
         return values[key]
     }
 
-    func entry(for key: ChatRichTextDraftKey) -> (value: Value, origin: Origin?)? {
+    package func entry(for key: ChatRichTextDraftKey) -> (value: Value, origin: Origin?)? {
         lock.lock()
         defer { lock.unlock() }
         guard let value = values[key] else { return nil }
@@ -55,7 +67,7 @@ final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
     }
 
     @discardableResult
-    func set(_ value: Value?, for key: ChatRichTextDraftKey, origin: Origin? = nil) -> Bool {
+    package func set(_ value: Value?, for key: ChatRichTextDraftKey, origin: Origin? = nil) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         let origin = value == nil ? nil : origin
@@ -68,7 +80,7 @@ final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
         return true
     }
 
-    func captureRevision(for key: ChatRichTextDraftKey) -> ChatRichTextDraftRevision {
+    package func captureRevision(for key: ChatRichTextDraftKey) -> ChatRichTextDraftRevision {
         lock.lock()
         defer { lock.unlock() }
         revisions = revisions.compactMapValues { values in

@@ -1,13 +1,8 @@
 import XCTest
 import SwiftSignalKit
-@testable import StarsUI
+@testable import StarsRules
 
 final class StarGiftPurchaseTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
     private enum PurchaseError {
         case failed
     }

@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import XCTest
-@testable import StatisticsUI
+@testable import StatisticsCharts
 
 final class StatisticsChartColumnsTests: XCTestCase {
     private func graph(_ color: String = "#112233") -> [String: Any] {

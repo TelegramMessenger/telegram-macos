@@ -6,15 +6,17 @@ public enum PaymentProvider : Equatable {
     case smartglocal(String?)
 }
 
-func parseRequestedPaymentMethod(paymentForm: BotPaymentForm?) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
-    guard let nativeProvider = paymentForm?.nativeProvider,
-          nativeProvider.name == "stripe" || nativeProvider.name == "smartglocal",
-          let paramsData = nativeProvider.params.data(using: .utf8),
-          let nativeParams = (try? JSONSerialization.jsonObject(with: paramsData)) as? [String: Any] else {
+package func parseRequestedPaymentMethod(paymentForm: BotPaymentForm?) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
+    paymentForm?.nativeProvider.flatMap { requestedPaymentMethod(provider: $0.name, params: $0.params) }
+}
+
+package func requestedPaymentMethod(provider: String, params: String) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
+    guard provider == "stripe" || provider == "smartglocal",
+          let nativeParams = (try? JSONSerialization.jsonObject(with: Data(params.utf8))) as? [String: Any] else {
         return nil
     }
 
-    if nativeProvider.name == "stripe" {
+    if provider == "stripe" {
         guard let publishableKey = nativeParams["publishable_key"] as? String else {
             return nil
         }

@@ -1,10 +1,16 @@
 import LoomCore
 
-final class GiftRecordCache {
-    struct Environment {
+package final class GiftRecordCache {
+    package struct Environment {
         let theme: AnyObject
         let language: AnyObject
         let liquidGlass: Bool
+
+        package init(theme: AnyObject, language: AnyObject, liquidGlass: Bool) {
+            self.theme = theme
+            self.language = language
+            self.liquidGlass = liquidGlass
+        }
 
         func same(_ other: Environment) -> Bool {
             theme === other.theme && language === other.language && liquidGlass == other.liquidGlass
@@ -19,7 +25,9 @@ final class GiftRecordCache {
 
     private var entries: [String: Entry] = [:]
 
-    func value<Input: Equatable>(_ key: String, input: Input, environment: Environment, build: () -> Value) -> Value {
+    package init() {}
+
+    package func value<Input: Equatable>(_ key: String, input: Input, environment: Environment, build: () -> Value) -> Value {
         if let entry = entries[key], entry.environment.same(environment), let old = entry.input as? Input, old == input {
             return entry.value
         }
@@ -28,12 +36,12 @@ final class GiftRecordCache {
         return value
     }
 
-    func keep(_ keys: Set<String>) {
+    package func keep(_ keys: Set<String>) {
         let stale = entries.keys.filter { !keys.contains($0) }
         for key in stale { entries.removeValue(forKey: key) }
     }
 
-    func removeAll() {
+    package func removeAll() {
         entries.removeAll()
     }
 }

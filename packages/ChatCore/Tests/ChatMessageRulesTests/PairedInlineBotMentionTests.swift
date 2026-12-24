@@ -1,6 +1,5 @@
 import XCTest
-@testable import ChatCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class PairedInlineBotMentionTests: XCTestCase {
     private struct Candidate: Equatable {

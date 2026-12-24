@@ -100,7 +100,7 @@ SUITES = [
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
-    {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
+    {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
     {"package": "ChatHeaderPanels", "suite": "PinnedPreviewReuseTests", "submodules": []},
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},

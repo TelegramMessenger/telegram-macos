@@ -1,6 +1,6 @@
 import SwiftSignalKit
 
-func starGiftPurchaseSignal<T, E>(count: Int, session: StarPurchaseSession, closesSessionOnCompletion: Bool = true, make: @escaping () -> Signal<T, E>) -> Signal<T, E>? {
+package func starGiftPurchaseSignal<T, E>(count: Int, session: StarPurchaseSession, closesSessionOnCompletion: Bool = true, make: @escaping () -> Signal<T, E>) -> Signal<T, E>? {
     guard count > 0, let id = session.begin() else {
         return nil
     }

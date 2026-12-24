@@ -2,12 +2,12 @@ import Localization
 import LoomCore
 import TelegramCore
 
-struct StarsPaymentFormFailure {
-    let code: String
-    let serverMessage: String?
+package struct StarsPaymentFormFailure {
+    package let code: String
+    package let serverMessage: String?
     private let localizationKey: String?
 
-    init(_ error: SendBotPaymentFormError) {
+    package init(_ error: SendBotPaymentFormError) {
         switch error {
         case .alreadyPaid: (code, localizationKey, serverMessage) = ("alreadyPaid", "Checkout.ErrorInvoiceAlreadyPaid", nil)
         case .generic: (code, localizationKey, serverMessage) = ("generic", "UnknownError", nil)
@@ -20,20 +20,20 @@ struct StarsPaymentFormFailure {
         }
     }
 
-    var previewArguments: [Value] {
+    package var previewArguments: [Value] {
         [.string(code), .string(serverMessage ?? "")]
     }
 
-    var checkoutArguments: [Value] {
+    package var checkoutArguments: [Value] {
         if let serverMessage { return [.string(code), .string(serverMessage)] }
         return [.string(code)]
     }
 
-    var auctionArguments: [Value] {
+    package var auctionArguments: [Value] {
         [localizationKey.map(Value.string) ?? .null, serverMessage.map(Value.string) ?? .null]
     }
 
-    var localizedText: String {
+    package var localizedText: String {
         serverMessage ?? translate(key: localizationKey ?? "UnknownError", [])
     }
 }

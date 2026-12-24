@@ -1,24 +1,26 @@
 import Foundation
 
-enum StarPurchaseSessionClose: Equatable {
+package enum StarPurchaseSessionClose: Equatable {
     case cancelled
     case detached
     case alreadyClosed
 }
 
-final class StarPurchaseSession {
+package final class StarPurchaseSession {
     private let lock = NSLock()
     private var open = true
     private var pending: UUID?
     private var paying = false
 
-    var isOpen: Bool {
+    package init() {}
+
+    package var isOpen: Bool {
         lock.lock()
         defer { lock.unlock() }
         return open
     }
 
-    func begin() -> UUID? {
+    package func begin() -> UUID? {
         lock.lock()
         defer { lock.unlock() }
         guard open, pending == nil else { return nil }
@@ -27,14 +29,14 @@ final class StarPurchaseSession {
         return id
     }
 
-    func isCurrent(_ id: UUID) -> Bool {
+    package func isCurrent(_ id: UUID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return open && pending == id
     }
 
     @discardableResult
-    func markPaying(_ id: UUID) -> Bool {
+    package func markPaying(_ id: UUID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard open, pending == id else { return false }
@@ -43,7 +45,7 @@ final class StarPurchaseSession {
     }
 
     @discardableResult
-    func finish(_ id: UUID, paid: Bool = false) -> Bool {
+    package func finish(_ id: UUID, paid: Bool = false) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard pending == id else { return false }
@@ -54,7 +56,7 @@ final class StarPurchaseSession {
     }
 
     @discardableResult
-    func close() -> StarPurchaseSessionClose {
+    package func close() -> StarPurchaseSessionClose {
         lock.lock()
         defer { lock.unlock() }
         guard open else { return .alreadyClosed }

@@ -2,8 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import XCTest
-@testable import ChatCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class PollAccessibilityTests: XCTestCase {
     private func percents(votes: [Int32?], selected: Int? = 0, isClosed: Bool = false, hideResults: Bool = false) -> [Int?] {

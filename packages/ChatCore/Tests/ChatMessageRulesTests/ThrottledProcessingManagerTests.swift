@@ -2,7 +2,7 @@ import XCTest
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class ThrottledProcessingManagerTests: XCTestCase {
     private final class ManualClock {

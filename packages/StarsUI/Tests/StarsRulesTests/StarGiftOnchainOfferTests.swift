@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import Postbox
 import TelegramCore
-@testable import StarsUI
+@testable import StarsRules
 
 final class StarGiftOnchainOfferTests: XCTestCase {
     override class func setUp() {

@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-@testable import ChatUI
+@testable import ChatMessageRules
 
 final class ChatWalletTransferRecipientTests: XCTestCase {
     private let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))

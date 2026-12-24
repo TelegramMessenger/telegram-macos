@@ -1,8 +1,9 @@
+package final class CheckoutPaymentSubmission {
+    package private(set) var isInFlight = false
 
-final class CheckoutPaymentSubmission {
-    private(set) var isInFlight = false
+    package init() {}
 
-    func begin() -> Bool {
+    package func begin() -> Bool {
         guard !isInFlight else {
             return false
         }
@@ -10,7 +11,7 @@ final class CheckoutPaymentSubmission {
         return true
     }
 
-    func finish() {
+    package func finish() {
         isInFlight = false
     }
 }

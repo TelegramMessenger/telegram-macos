@@ -1,12 +1,10 @@
-import TelegramContext
-
 import Foundation
 import Postbox
+import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
-import SwiftSignalKit
-
-func searchPeerMembers(context: any AccountContextProtocol, peerId: PeerId, chatLocation: ChatLocation, query: String) -> Signal<[Peer], NoError> {
+package func searchPeerMembers(context: any AccountContextProtocol, peerId: PeerId, chatLocation: ChatLocation, query: String) -> Signal<[Peer], NoError> {
     guard peerId.namespace == Namespaces.Peer.CloudChannel else {
         return context.engine.peers.searchGroupMembers(peerId: peerId, query: query) |> map { $0.map { $0._asPeer() } }
     }

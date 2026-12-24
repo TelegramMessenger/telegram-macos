@@ -1,7 +1,7 @@
 import LoomCore
 import TelegramCore
 import XCTest
-@testable import StarsUI
+@testable import StarsRules
 
 final class StarsPaymentFormFailureTests: XCTestCase {
     func testPaymentSurfacesPreserveTheirArgumentsAndText() {
