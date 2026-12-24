@@ -117,7 +117,6 @@ static void writeCrashMarker(int signalNumber, const EXCEPTION_POINTERS *excepti
     }
     crashMarkerWriter = thread;
     HANDLE file = openCrashFile(&crashMarkerFile);
-    readCrashQueue();
     if (file != NULL) {
         size_t length = appendCrashNumber(crashText, 0, signalNumber);
         crashText[length++] = ' ';
@@ -125,6 +124,9 @@ static void writeCrashMarker(int signalNumber, const EXCEPTION_POINTERS *excepti
         crashText[length++] = '\n';
         length = appendCrashLine(crashText, length, sizeof(crashText), "bundle ", crashMarkerBundleVersion);
         writeCrashText(file, length);
+    }
+    readCrashQueue();
+    if (file != NULL) {
         writeCrashText(file, appendCrashLine(crashText, 0, sizeof(crashText), "queue ", crashQueue));
         writeCrashText(file, crashThreadLine());
         CloseHandle(file);

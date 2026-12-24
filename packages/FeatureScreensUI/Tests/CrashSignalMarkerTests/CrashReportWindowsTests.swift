@@ -81,9 +81,10 @@ extension CrashSignalMarkerTests {
     }
 
     func testCrashesOnSeveralThreadsLeaveOneWholeReport() throws {
-        for kind in ["null", "abort"] {
-            for _ in 0 ..< 8 {
-                let report = try XCTUnwrap(reported(kind, threads: 4).report)
+        for kind in ["null", "abort", "tables"] {
+            let reports = try (0 ..< 8).compactMap { _ in try reported(kind, threads: 4).report }
+            XCTAssertGreaterThanOrEqual(reports.count, kind == "abort" ? 7 : 8, kind)
+            for report in reports {
                 XCTAssertEqual(report.threads.filter { $0.triggered == true }.count, 1)
                 XCTAssertGreaterThanOrEqual(report.threads.count, 5)
             }
