@@ -80,10 +80,6 @@ public typealias ChatContextQueryResult = (ChatPresentationInputQuery?, Signal<C
 
 private let emptyQueryResult: ChatContextQueryResult = (nil, .single({ _ in nil }))
 
-private func matches(_ peer: Peer, query: String) -> Bool {
-    return peer.indexName.matchesByTokens(query) || peer.addressName?.lowercased().hasPrefix(query) == true
-}
-
 private func emojiQueryResult(_ inputQuery: ChatPresentationInputQuery, query: String, firstWord: Bool, forSearch: Bool, context: any AccountContextProtocol) -> ChatContextQueryResult {
     if !query.isEmpty {
         let matches: Signal<([String], [TelegramMediaFile]), NoError> = AppActions.perform(.chatInterfaceInputSource, context).map { inputSource in
@@ -133,18 +129,7 @@ private func recentMentionParticipants(context: any AccountContextProtocol, peer
                 guard !(entry.message.extendedMedia is TelegramMediaAction), allows(entry.message) else { return nil }
                 return entry.message.author?.id
             }
-            var sorted = participants.sorted { lhs, rhs in
-                switch (latestIds.firstIndex(of: lhs.id), latestIds.firstIndex(of: rhs.id)) {
-                case let (lhsIndex?, rhsIndex?): return lhsIndex < rhsIndex
-                case (nil, _?): return false
-                case (_?, nil): return true
-                case (nil, nil): return lhs.displayTitle < rhs.displayTitle
-                }
-            }
-            if includeOwnAccountFirst, let index = sorted.firstIndex(where: { $0.id == context.peerId }) {
-                sorted.move(at: index, to: 0)
-            }
-            return sorted
+            return ComposerSuggestions.ordered(participants, latestAuthors: latestIds, first: includeOwnAccountFirst ? context.peerId : nil, title: { $0.displayTitle })
         }
     }
 }
@@ -155,8 +140,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
         return emptyQueryResult
     case let .hashtag(query):
         let hashtags: Signal<ChatContextQueryUpdate, NoError> = context.engine.messages.recentlyUsedHashtags() |> map { hashtags -> ChatContextQueryUpdate in
-            let normalizedQuery = query.lowercased()
-            let result = hashtags.filter { $0.lowercased().hasPrefix(normalizedQuery) }
+            let result = ComposerSuggestions.hashtags(hashtags, query: query)
             return { _ in return .hashtags(query, result, chatPresentationInterfaceState.peer.flatMap(EnginePeer.init)) }
         }
         
@@ -186,8 +170,6 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
     case let .emoji(query, firstWord):
         return emojiQueryResult(inputQuery, query: query, firstWord: firstWord, forSearch: false, context: context)
     case let .mention(query: query, includeRecent: includeRecent):
-        let normalizedQuery = query.lowercased()
-        
         if let global = chatPresentationInterfaceState.peer {
             var inlineSignal: Signal<[(Peer, Double)], NoError> = .single([])
             if includeRecent {
@@ -206,21 +188,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             let members = recentMentionParticipants(context: context, peerId: global.id, chatLocation: location, query: query, includeOwnAccountFirst: false)
             let participants = combineLatest(inlineSignal, pairedSignal, members)
                 |> map { recent, paired, participants -> ChatContextQueryUpdate in
-                    
-                    let filteredRecent = recent.filter { $0.1 >= 0.14 && matches($0.0, query: normalizedQuery) }.map { $0.0 }
-                    
-                    let filteredParticipants = participants.filter ({ peer in
-                        guard peer.id != context.peerId, !peer.rawDisplayTitle.isEmpty else {
-                            return false
-                        }
-                        if global.isChannel, let peer = peer as? TelegramUser, peer.botInfo?.inlinePlaceholder == nil {
-                            return false
-                        }
-                        return matches(peer, query: normalizedQuery) || (peer.addressName == nil && normalizedQuery.isEmpty)
-                    })
-                    
-                    let mentions = PairedInlineBotMention.merge(paired: paired, recent: filteredRecent, participants: filteredParticipants, query: normalizedQuery, id: { $0.id }, username: { $0.addressName }, nameMatches: { $0.indexName.matchesByTokens(normalizedQuery) })
-                    
+                    let mentions = ComposerSuggestions.mentions(members: participants, recentBots: recent, pairedBot: paired, query: query, account: context.peerId, isChannel: global.isChannel, title: { $0.rawDisplayTitle })
                     return { _ in return .mentions(mentions) }
             }
             
@@ -233,14 +201,14 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
 
         if let menu = chatPresentationInterfaceState.chatMode.customChatContents?.menuCommands {
             let bot = EnginePeer(menu.bot)
-            let commands = menu.commands.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: bot, command: $0) }
+            let commands = ComposerSuggestions.commands(menu.commands, query: query, text: { $0.text }).map { ChatInputCommand(peer: bot, command: $0) }
             return (inputQuery, .single({ _ in return .commands(commands) }))
         }
 
         if let contents = chatPresentationInterfaceState.chatMode.customChatContents, let inputCommands = contents.inputCommands, let bot = contents.avatarPeer {
             let peer = EnginePeer(bot)
             return (inputQuery, inputCommands |> map { list in
-                let commands = list.filter { $0.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: peer, command: $0) }
+                let commands = ComposerSuggestions.commands(list, query: query, text: { $0.text }).map { ChatInputCommand(peer: peer, command: $0) }
                 return { _ in return .commands(commands) }
             })
         }
@@ -252,14 +220,14 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                     return emptyQueryResult
                 }
                 let shortcuts = context.engine.accountData.shortcutMessageList(onlyRemote: true) |> map { list -> ChatContextQueryUpdate in
-                    let found = list.items.filter { $0.shortcut.lowercased().hasPrefix(normalizedQuery) }
+                    let found = ComposerSuggestions.commands(list.items, query: query, text: { $0.shortcut.lowercased() })
                     return { _ in return .shortcut(found, "/\(normalizedQuery)") }
                 }
                 return (inputQuery, shortcuts |> then(shortcuts))
             } else {
                 let commands = context.engine.peers.peerCommands(id: peer.id)
                     |> map { commands -> ChatContextQueryUpdate in
-                        let matching = commands.commands.filter { $0.command.text.hasPrefix(normalizedQuery) }.map { ChatInputCommand(peer: $0.peer, command: $0.command) }
+                        let matching = ComposerSuggestions.commands(commands.commands, query: query, text: { $0.command.text }).map { ChatInputCommand(peer: $0.peer, command: $0.command) }
                         return { _ in return .commands(matching) }
                 }
                 
@@ -340,23 +308,9 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
         }
 
         let result = combineLatest(participants, peers, selfPeer) |> map { participants, peers, selfPeer -> ChatContextQueryUpdate in
-
-            var participants = participants
-
-            for peer in selfPeer where !participants.contains(where: { $0.id == peer.id }) {
-                participants.insert(peer, at: 0)
-            }
-
-            participants.append(contentsOf: peers.filter { $0.isSupergroup })
-            
-            let filteredParticipants = participants.filter { peer in
-                if !includeNameless, peer.addressName?.isEmpty != false { return false }
-                if filterSelf, peer.id == context.peerId { return false }
-                if !includeInlineBots, let peer = peer as? TelegramUser, peer.botInfo?.inlinePlaceholder != nil { return false }
-                if peer.displayTitle == L.peer.deletedUser { return false }
-                return matches(peer, query: normalizedQuery) || (peer.addressName == nil && normalizedQuery.isEmpty)
-            }
-            
+            let filteredParticipants = ComposerSuggestions.searchedMentions(members: participants, chats: peers.filter { $0.isSupergroup }, account: selfPeer.first, query: query,
+                                                                            includesNameless: includeNameless, includesInlineBots: includeInlineBots, excluded: filterSelf ? context.peerId : nil,
+                                                                            isDeleted: { $0.displayTitle == L.peer.deletedUser })
             return { _ in return .mentions(filteredParticipants) }
         }
         
