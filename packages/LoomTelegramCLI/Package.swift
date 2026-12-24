@@ -1,6 +1,12 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let package = Package(
     name: "LoomTelegramCLI",
     platforms: [.macOS(.v10_13)],
@@ -21,12 +27,12 @@ let package = Package(
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                .product(name: "LoomCommandLine", package: "Loom", condition: .when(platforms: [.macOS])),
-                .product(name: "LoomTools", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])),
+                .product(name: portableOnly ? "LoomTools" : "LoomCommandLine", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerCore", package: "LoomCompilerXPC"),
-            ]),
+            ],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
