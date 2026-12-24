@@ -32,6 +32,25 @@ final class PlatformPNGTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(PlatformPNG.encode(width: 512, height: 512, premultipliedRGBA: noise)).count, bytes)
     }
 
+    func testEachRowUsesTheFilterThatSuitsIt() throws {
+        var random = SeededBytes()
+        let side = 256
+        let starts = (0 ..< side * 3).map { _ in Int(random.next()) }, steps = (0 ..< side * 3).map { _ in Int(random.next()) % 16 }
+        func picture(_ value: (Int, Int, Int) -> Int) -> [UInt8] {
+            (0 ..< side * side * 4).map { $0 % 4 == 3 ? 255 : UInt8(truncatingIfNeeded: value($0 / 4 % side, $0 / 4 / side, $0 % 4)) }
+        }
+        let down = picture { starts[$0 * 3 + $2] + steps[$0 * 3 + $2] * $1 }
+        let across = picture { starts[$1 * 3 + $2] + steps[$1 * 3 + $2] * $0 }
+        let both = picture { column, row, _ in column / 8 * 40 + row * 20 }
+        for (pixels, filter) in [(down, 2), (across, 1), (both, 4)] {
+            let png = try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: pixels))
+            XCTAssertEqual(try decoded(png, width: side, height: side), pixels)
+            let rows = try filteredRows(png)
+            let used = (1 ..< side).filter { Int(rows[$0 * (side * 4 + 1)]) == filter }
+            XCTAssertGreaterThan(used.count, side / 2, "filter \(filter)")
+        }
+    }
+
     func testCodeLengthsStayWithinTheLimit() {
         var frequencies = [1, 1]
         while frequencies.count < 40 { frequencies.append(frequencies[frequencies.count - 1] + frequencies[frequencies.count - 2]) }
@@ -63,17 +82,26 @@ private struct SeededBytes {
 
 private struct BadPNG: Error {}
 
+private func bigEndian(_ file: [UInt8], _ index: Int) -> Int {
+    file[index ..< index + 4].reduce(0) { $0 << 8 | Int($1) }
+}
+
+private func filteredRows(_ png: Data) throws -> [UInt8] {
+    let file = [UInt8](png)
+    guard file.count > 57, 41 + bigEndian(file, 33) + 16 == file.count else { throw BadPNG() }
+    var reader = Inflate(bytes: Array(file[43 ..< 41 + bigEndian(file, 33) - 4]))
+    return try reader.read()
+}
+
 private func decoded(_ png: Data, width: Int, height: Int) throws -> [UInt8] {
     let file = [UInt8](png)
-    func long(_ index: Int) -> Int { file[index ..< index + 4].reduce(0) { $0 << 8 | Int($1) } }
-    guard long(16) == width, long(20) == height, 41 + long(33) + 16 == file.count else { throw BadPNG() }
-    var reader = Inflate(bytes: Array(file[43 ..< 41 + long(33) - 4]))
-    let rows = try reader.read()
+    guard file.count > 57, bigEndian(file, 16) == width, bigEndian(file, 20) == height else { throw BadPNG() }
+    let rows = try filteredRows(png)
     let stride = width * 4
     guard rows.count == height * (stride + 1) else { throw BadPNG() }
     var low = 1, high = 0
     for byte in rows { low = (low + Int(byte)) % 65521; high = (high + low) % 65521 }
-    guard long(41 + long(33) - 4) == high << 16 | low else { throw BadPNG() }
+    guard bigEndian(file, 41 + bigEndian(file, 33) - 4) == high << 16 | low else { throw BadPNG() }
     var pixels = [UInt8]()
     for row in 0 ..< height {
         for column in 0 ..< stride {
