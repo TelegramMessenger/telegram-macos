@@ -19,7 +19,6 @@ let package = Package(
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "Strings", path: "../Strings"),
@@ -89,7 +88,6 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "MacPixels", package: "PlatformMac"),
-            .product(name: "libwebp", package: "libwebp"),
         ]),
     ]
 )
