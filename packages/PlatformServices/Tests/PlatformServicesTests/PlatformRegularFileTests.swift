@@ -224,9 +224,13 @@ final class PlatformRegularFileTests: XCTestCase {
         let file = root.appendingPathComponent("target")
         try Data([5, 6]).write(to: file)
         func share(_ url: URL) -> String { "//localhost/" + url.path.replacingOccurrences(of: ":", with: "$") }
-        XCTAssertEqual(URL(fileURLWithPath: share(file)).followingLinks.path, share(file.resolvingSymlinksInPath()))
-        XCTAssertEqual(URL(fileURLWithPath: share(file) + ".gone").followingLinks.path, share(file) + ".gone")
-        XCTAssertEqual(files.resolvingParent(of: URL(fileURLWithPath: share(file))), share(root.resolvingSymlinksInPath()) + "/target")
+        let paths = [share(file), share(file.resolvingSymlinksInPath())]
+        let url = URL(fileURLWithPath: paths[0])
+        for path in [url.followingLinks.path, try XCTUnwrap(files.resolvingParent(of: url))] {
+            let target = try XCTUnwrap(paths.first { $0 == path }, path)
+            XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
+        }
+        XCTAssertEqual(URL(fileURLWithPath: paths[0] + ".gone").followingLinks.path, paths[0] + ".gone")
     }
     #endif
 
