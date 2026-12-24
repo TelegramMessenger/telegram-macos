@@ -15,7 +15,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     }
 
     static let capacity = 6
-    private static let decoding = DispatchQueue(label: "media.player.pixels", qos: .userInitiated)
+    static let decoding = DispatchQueue(label: "media.player.pixels", qos: .userInitiated)
 
     private let layer: LoomVideoLayer
     private var entries: [Entry] = []

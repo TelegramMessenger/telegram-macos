@@ -1,8 +1,6 @@
-#if !canImport(AppKit)
 import Foundation
-import PlatformServices
 
-final class PortableSampleClock: PlatformMediaClock {
+public final class PortableMediaClock: PlatformMediaClock {
     private let now: () -> Double
     private let lock = NSLock()
     private var speed = 0.0
@@ -12,20 +10,20 @@ final class PortableSampleClock: PlatformMediaClock {
     private var limit: Double?
     private var isStalled = false
 
-    init(now: @escaping () -> Double) {
+    public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
         anchorTime = now()
     }
 
-    var nativeClock: AnyObject { self }
-    var seconds: Double { lock.withLock { current() } }
-    var rate: Double { lock.withLock { isStalled ? 0 : speed } }
-    var requestedRate: Double { lock.withLock { speed } }
+    public var nativeClock: AnyObject { self }
+    public var seconds: Double { lock.withLock { current() } }
+    public var rate: Double { lock.withLock { isStalled ? 0 : speed } }
+    public var requestedRate: Double { lock.withLock { speed } }
     var estimate: Double { lock.withLock { running() } }
 
-    func setRate(_ rate: Double) -> Bool { change(rate: rate, at: nil) }
-    func setTime(_ seconds: Double) { _ = change(rate: nil, at: seconds) }
-    func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool { change(rate: rate, at: seconds) }
+    public func setRate(_ rate: Double) -> Bool { change(rate: rate, at: nil) }
+    public func setTime(_ seconds: Double) { _ = change(rate: nil, at: seconds) }
+    public func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool { change(rate: rate, at: seconds) }
 
     func change(rate: Double?, at seconds: Double?) -> Bool {
         lock.withLock {
@@ -41,9 +39,16 @@ final class PortableSampleClock: PlatformMediaClock {
         }
     }
 
-    func follow(_ position: Double?, until end: Double) {
+    func follow(_ position: Double, until end: Double) {
         lock.withLock {
-            if let position { anchor(position) }
+            anchor(position)
+            (limit, isStalled) = (end, false)
+        }
+    }
+
+    func correct(by difference: Double, until end: Double) {
+        lock.withLock {
+            anchor(running() + difference)
             (limit, isStalled) = (end, false)
         }
     }
@@ -82,4 +87,3 @@ final class PortableSampleClock: PlatformMediaClock {
         return reached
     }
 }
-#endif

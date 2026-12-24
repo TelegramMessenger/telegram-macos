@@ -87,8 +87,8 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Sources/MediaPlayerCore",
-            sources: ["PortableSampleAudio.swift", "PortableSampleBuffers.swift", "PortableSampleClock.swift", "PortableSampleRequests.swift",
-                      "PortableSampleSpeaker.swift", "PortableSampleSynchronizer.swift", "PortableSampleVideoLayer.swift", "PortableSampleVideoQueue.swift"]),
+            sources: ["PortableSampleAudio.swift", "PortableSampleBuffers.swift", "PortableSampleRequests.swift", "PortableSampleSynchronizer.swift",
+                      "PortableSampleVideoLayer.swift", "PortableSampleVideoQueue.swift"]),
         .testTarget(name: "MediaPlayerVideoTests", dependencies: ["MediaPlayerVideo", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomUI", package: "Loom"),
                                                                   .product(name: "LoomCore", package: "Loom"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC")]),
     ]

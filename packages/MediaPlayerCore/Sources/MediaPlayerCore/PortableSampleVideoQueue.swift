@@ -16,11 +16,12 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
     private var isPumping = false
     private var isClosed = false
     private var appliedGeneration = 0
+    private var newest: MediaTime?
     private var awaited: (buffer: MediaDecodeSampleBuffer, id: UInt32)?
     private var lastID: UInt32 = 0
     private var shownID: UInt32?
 
-    init(_ display: LoomVideoLayer, layer: PortableSampleVideoLayer, clock: PortableSampleClock) {
+    init(_ display: LoomVideoLayer, layer: PortableSampleVideoLayer, clock: PortableMediaClock) {
         self.display = display
         self.layer = layer
         layer.presented = { [weak self] in self?.presented($0) }
@@ -40,6 +41,10 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         guard let sample = PortableSample.read(sample), PortableSample.picture(sample.buffer) != nil else { return }
         lock.withLock {
             guard !isClosed else { return }
+            if sample.display == .normal {
+                guard newest.map({ sample.buffer.position > $0 }) ?? true else { return }
+                newest = sample.buffer.position
+            }
             pending.append(sample)
             guard !isPumping else { return }
             isPumping = true
@@ -98,7 +103,7 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         let generation: Int = lock.withLock {
             self.generation += 1
             pending.removeAll()
-            awaited = nil
+            (awaited, newest) = (nil, nil)
             return self.generation
         }
         onMain {

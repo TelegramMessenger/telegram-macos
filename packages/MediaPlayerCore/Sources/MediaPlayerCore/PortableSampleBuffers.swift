@@ -7,6 +7,7 @@ import PlatformServices
 
 final class PortableSample {
     static let sampleRate: Int32 = 44100
+    static let channels = 2
     static let bytesPerFrame = 4
 
     let buffer: MediaDecodeSampleBuffer
