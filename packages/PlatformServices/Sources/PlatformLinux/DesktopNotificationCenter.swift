@@ -29,7 +29,7 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     }
 
     private struct Post {
-        let request: PlatformNotificationRequest
+        var request: PlatformNotificationRequest
         let completion: ((Error?) -> Void)?
     }
 
@@ -114,9 +114,11 @@ public final class DesktopNotificationCenter: PlatformNotifications {
 
     public func removePending(identifiers: [String]) {
         run { center in
-            let removedSent = center.store.removePending(identifiers: identifiers).compactMap { center.sent.removeValue(forKey: $0) }
+            let removed = center.store.cancelPending(identifiers: identifiers)
+            let removedSent = removed.tickets.compactMap { center.sent.removeValue(forKey: $0) }
             let removedQueued = center.queued.filter { identifiers.contains($0.request.identifier) }
             center.queued.removeAll { identifiers.contains($0.request.identifier) }
+            for id in removed.banners.values { center.bus.close(id: id) }
             (removedSent + removedQueued).forEach { center.finish($0, .cancelled) }
         }
     }
@@ -202,6 +204,7 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     }
 
     private func apply(_ update: DesktopNotificationStore.Update) {
+        for ticket in update.supersededTickets { sent[ticket]?.request.image = nil }
         for event in update.events {
             deliver { [weak self] in
                 switch event {
