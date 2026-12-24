@@ -1,5 +1,5 @@
 {
-  "total": 164,
+  "total": 165,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -63,6 +63,7 @@
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickersShare"],
     "InputTextView": ["RichTextPasteCore"],
+    "InstantPageRendering": ["InstantPageCore"],
     "InstantPageUI": ["InstantPageState"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsStreams", "TinyASR"],
     "Localization": ["Localization"],

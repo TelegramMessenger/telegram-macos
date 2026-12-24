@@ -1,7 +1,7 @@
 import XCTest
 @testable import CodeHighlightXPC
 
-final class CodeHighlightValidationTests: XCTestCase {
+final class CodeHighlightFailurePolicyTests: XCTestCase {
     private func withTempPoisonFile(_ body: (URL) throws -> Void) throws {
         let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CODE_HIGHLIGHT_TEST_SCRATCH"] ?? NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -63,11 +63,30 @@ final class CodeHighlightValidationTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: file).count, size)
         }
         try withTempPoisonFile { file in
+            let limit = CodeHighlightFailurePolicy.maximumFailures * 64
+            let kept = String(repeating: "07", count: 32), dropped = String(repeating: "09", count: 32)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try (Data(repeating: 9, count: 32) + Data(repeating: 7, count: limit)).write(to: file)
+            let tail = CodeHighlightFailurePolicy(poisonFile: file)
+            XCTAssertTrue(tail.contains(key: kept, language: "swift", now: 0))
+            XCTAssertFalse(tail.contains(key: dropped, language: "swift", now: 0))
+            XCTAssertEqual(try Data(contentsOf: file).count, 32)
+        }
+        try withTempPoisonFile { file in
             let key = CodeHighlightClient.key(code: "bad", language: "swift")
             var pf = CodeHighlightFailurePolicy(poisonFile: file); pf.record(key: key, language: "swift", now: 0)
             var bytes = try Data(contentsOf: file); bytes.append(contentsOf: [1, 2, 3]); try bytes.write(to: file)
             XCTAssertTrue(CodeHighlightFailurePolicy(poisonFile: file).contains(key: key, language: "swift", now: 1000))
             XCTAssertEqual(try Data(contentsOf: file).count, 32)
+        }
+        try withTempPoisonFile { file in
+            let target = file.appendingPathExtension("target")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([5]).write(to: target)
+            guard (try? FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)) != nil else { return }
+            var pf = CodeHighlightFailurePolicy(poisonFile: file); pf.record(key: CodeHighlightClient.key(code: "bad", language: "swift"), language: "swift", now: 0)
+            XCTAssertEqual(try Data(contentsOf: target), Data([5]))
+            XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
         }
         try withTempPoisonFile { file in
             let key = CodeHighlightClient.key(code: "bad", language: "swift")

@@ -108,7 +108,7 @@
   "LottiePlayer -> TelegramMediaPlayer": "Uses MediaTrackFrame for animated WebM sticker frame delivery.",
   "SceneEffects -> LottiePlayer": "Plays confetti and emoji effect animations without depending on video or HLS playback.",
   "TelegramTheme -> ApiCredentials": "Wallpaper image and metadata paths use the configured application container.",
-  "InstantPageRendering -> CodeHighlightXPC": "Requests validated syntax spans for rich messages and Instant View.",
+  "InstantPageCore -> CodeHighlightXPC": "Requests validated syntax spans for rich messages and Instant View.",
   "InstantPageUI -> InstantPageRendering": "Uses shared rich text layout, media and rendering helpers for the article screen.",
   "ThemeInk -> LoomUI": "Render shared theme documents through LoomContextInk for the app and share extension.",
   "RichTextEditorViews -> RichTextEditorCore": "Uses the shared document and editing model for the AppKit canvas.",

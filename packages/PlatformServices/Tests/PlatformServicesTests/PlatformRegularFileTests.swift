@@ -136,6 +136,43 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: content.path))
     }
 
+    func testAppendingAndRangeReadsStayInsideOneRegularFile() throws {
+        let file = root.appendingPathComponent("записи.bin")
+        XCTAssertNil(files.append([1], to: file.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try Data().write(to: file)
+        let empty = try XCTUnwrap(files.readFile(file.path) { 0 ..< $0 })
+        XCTAssertEqual(empty.bytes, [])
+        XCTAssertEqual(empty.length, 0)
+        XCTAssertEqual(files.append([1, 2, 3], to: file.path), 3)
+        XCTAssertEqual(files.append([4, 5], to: file.path), 2)
+        let tail = try XCTUnwrap(files.readFile(file.path) { $0 - 3 ..< $0 })
+        XCTAssertEqual(tail.bytes, [3, 4, 5])
+        XCTAssertEqual(tail.length, 5)
+        XCTAssertEqual(files.readFile(file.path) { _ in 4 ..< 9 }?.bytes, [5])
+        for path in [root.path, root.path + "/missing", file.path + "\0"] {
+            XCTAssertNil(files.readFile(path) { 0 ..< $0 })
+            XCTAssertNil(files.append([6], to: path))
+        }
+        XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3, 4, 5]))
+    }
+
+    func testAPrivateDirectoryIsCreatedOnceAndFilesAreNotDirectories() throws {
+        let directory = root.appendingPathComponent("private")
+        XCTAssertFalse(files.isOwnedDirectory(directory.path))
+        XCTAssertTrue(files.createPrivateDirectory(directory.path))
+        XCTAssertTrue(files.isOwnedDirectory(directory.path))
+        XCTAssertFalse(files.createPrivateDirectory(directory.path))
+        XCTAssertFalse(files.createPrivateDirectory(root.path + "/missing/private"))
+        let file = directory.appendingPathComponent("file")
+        try Data([1]).write(to: file)
+        XCTAssertFalse(files.isOwnedDirectory(file.path))
+        #if !os(Windows)
+        let mode = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o700)
+        #endif
+    }
+
     func testLinksAreNotFollowedWhenReadingOrRemoving() throws {
         let target = root.appendingPathComponent("target")
         let link = root.appendingPathComponent("TXT.rtf")
@@ -152,6 +189,8 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertFalse(files.isLink(target.path))
         XCTAssertTrue(files.isLink(link.path))
         XCTAssertNil(files.readFile(link, maximumBytes: 7))
+        XCTAssertNil(files.readFile(link.path) { 0 ..< $0 })
+        XCTAssertNil(files.append([7], to: link.path))
         XCTAssertNil(files.readFile(root, member: "TXT.rtf", maximumBytes: 7))
         let path = try XCTUnwrap(files.resolvingParent(of: link))
         XCTAssertTrue(files.isLink(path))
@@ -183,6 +222,7 @@ final class PlatformRegularFileTests: XCTestCase {
         var paths = [file.path, root.path + "/missing", root.path + "\0"]
         let link = root.appendingPathComponent("link")
         if (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)) != nil { paths.append(link.path) }
+        XCTAssertFalse(files.isOwnedDirectory(link.path))
         for path in paths {
             XCTAssertNil(files.withLockedDirectory(path) { XCTFail(path) })
         }

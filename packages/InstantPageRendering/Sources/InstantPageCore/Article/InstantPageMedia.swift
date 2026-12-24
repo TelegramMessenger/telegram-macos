@@ -2,6 +2,18 @@ import Strings
 import Postbox
 import TelegramCore
 
+public struct InstantPageUrlItem: Hashable {
+    public let url: String
+    public let webpageId: MediaId?
+    public let tonAddress: String?
+
+    public init(url: String, webpageId: MediaId?, tonAddress: String? = nil) {
+        self.url = url
+        self.webpageId = webpageId
+        self.tonAddress = tonAddress
+    }
+}
+
 public struct InstantPageMedia: ValueEquatable {
     public let index: Int
     public let media: Media

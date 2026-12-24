@@ -1,7 +1,9 @@
-struct MarkdownAnchors {
+package struct MarkdownAnchors {
     private var suffixes: [String: Int] = [:]
 
-    mutating func anchor(for heading: String) -> String? {
+    package init() {}
+
+    package mutating func anchor(for heading: String) -> String? {
         let base = Self.slug(heading)
         guard !base.isEmpty else { return nil }
         var anchor = base

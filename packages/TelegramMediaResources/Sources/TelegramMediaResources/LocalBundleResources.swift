@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 
@@ -12,7 +13,7 @@ public enum LocalBundleResources {
     private static let exported = Atomic<[String: String]>(value: [:])
     private static let directory: String = {
         let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("remote-animations-\(getpid())-\(UUID().uuidString)")
-        mkdir(path, 0o700)
+        _ = Platform.current.regularFiles.createPrivateDirectory(path)
         return path
     }()
 
@@ -46,8 +47,7 @@ public enum LocalBundleResources {
         if let path = exported.with({ $0[key] }) {
             return path
         }
-        var info = stat()
-        guard lstat(directory, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR, info.st_uid == getuid() else {
+        guard Platform.current.regularFiles.isOwnedDirectory(directory) else {
             return nil
         }
         let path = (directory as NSString).appendingPathComponent("\(UUID().uuidString).\(ext)")

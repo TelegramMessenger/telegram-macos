@@ -23,8 +23,8 @@ public struct InstantPageV2Layout {
         self.draftGroupItems = draftGroupItems
     }
 
-    public var codeHighlights: [InstantPageCodeHighlight] {
-        var result: [InstantPageCodeHighlight] = []
+    public var codeHighlights: [InstantPageCodeHighlight<InstantPageTextLine>] {
+        var result: [InstantPageCodeHighlight<InstantPageTextLine>] = []
         self.visitItems { item in
             if case let .codeBlock(block) = item, let highlight = block.textItem.codeHighlight {
                 result.append(highlight)
@@ -1189,14 +1189,18 @@ private func layoutCodeBlockV2(
         let themeKeys = context.codeSyntaxThemeKeys
         let textColor = context.codeTextColor
         let plain = spans
-        let ranges = textItem.lines.map(\.range)
+        let lines = textItem.lines
         textItem.codeHighlight = InstantPageCodeHighlight(
             key: InstantPageCodeHighlightKey(code: plain.string, language: language),
             complete: highlighted != nil
         ) {
             guard let colored = applyCodeSyntaxV2(to: plain, language: language, theme: theme, themeKeys: themeKeys, baseTextColor: textColor) else { return nil }
             let typesetter = colored.label.typesetter
-            return ranges.map { typesetter.line($0) }
+            return lines.map {
+                InstantPageTextLine(line: typesetter.line($0.range), range: $0.range, frame: $0.frame, strikethroughItems: $0.strikethroughItems, markedItems: $0.markedItems,
+                                    imageItems: $0.imageItems, formulaItems: $0.formulaItems, buttonItems: $0.buttonItems, anchorItems: $0.anchorItems,
+                                    spoilerItems: $0.spoilerItems, emojiItems: $0.emojiItems, isRTL: $0.isRTL, characterRects: $0.characterRects)
+            }
         }
     }
 

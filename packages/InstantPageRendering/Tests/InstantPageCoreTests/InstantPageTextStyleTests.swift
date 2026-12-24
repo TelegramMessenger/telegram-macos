@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import InstantPageRendering
+@testable import InstantPageCore
 
 struct MixedStyleArticleSize {
     let paragraph, header, heading, script, offset: CGFloat

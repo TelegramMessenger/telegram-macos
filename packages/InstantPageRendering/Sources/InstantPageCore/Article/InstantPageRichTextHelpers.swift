@@ -1,7 +1,7 @@
 import TelegramCore
 
-let markdownTaskListUncheckedNumber = "\u{001f}tg-md-task:unchecked"
-let markdownTaskListCheckedNumber = "\u{001f}tg-md-task:checked"
+package let markdownTaskListUncheckedNumber = "\u{001f}tg-md-task:unchecked"
+package let markdownTaskListCheckedNumber = "\u{001f}tg-md-task:checked"
 
 public func instantPageRichTextFromBlocks(_ blocks: [InstantPageBlock]) -> RichText {
     var parts: [RichText] = []

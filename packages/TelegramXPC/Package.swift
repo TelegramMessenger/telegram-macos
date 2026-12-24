@@ -138,6 +138,7 @@ let package = Package(
             ],
             path: "Sources/CodeHighlightServer"),
         .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
+        .testTarget(name: "CodeHighlightFailurePolicyTests", dependencies: ["CodeHighlightXPC"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
             dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
@@ -292,3 +293,27 @@ let package = Package(
     ],
     cxxLanguageStandard: .cxx20
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    let macPackages: Set = ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"]
+    let macTargets: Set = [
+        "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPCTests", "CodeHighlightServer", "CodeHighlightXPCTests", "LottieRenderServer", "LottieRenderXPCTests",
+        "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests",
+    ]
+    package.dependencies.removeAll {
+        guard case let .fileSystem(name, _) = $0.kind else { return false }
+        return macPackages.contains(name ?? "")
+    }
+    package.products.removeAll { macTargets.contains($0.name) }
+    package.targets.removeAll { macTargets.contains($0.name) }
+    package.targets.first { $0.name == "AudioDecodeHelperCoreTests" }?.dependencies.removeAll {
+        guard case .targetItem("AudioDecodeServer", _) = $0 else { return false }
+        return true
+    }
+}

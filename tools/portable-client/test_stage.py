@@ -359,7 +359,7 @@ class EngineTests(FolderTests):
         needed = {name for module, names in re.findall(r'^        module\("(\w+)", \[(.*?)\]', text, re.M | re.S) if module in modules for name in re.findall(r'"(\w+)"', names)}
         self.assertEqual(needed - modules, set())
         self.assertIn(f'let servicesPackage = "{(stage.PACKAGES / "PlatformServices").resolve().as_posix()}"\n', text)
-        for package in ("FoundationUtils", "InAppSettings", "Localization", "SharedCore", "TelegramMediaResources", "ThemeSettings"):
+        for package in ("FoundationUtils", "InAppSettings", "InstantPageRendering", "Localization", "SharedCore", "TelegramMediaResources", "ThemeSettings"):
             manifest = files.read(stage.PACKAGES / package / "Package.swift")
             listed = re.search(r"let engineModules = \[(.*?)\]", manifest, re.S)
             used = set(re.findall(r'name: "(\w+)", package: (?:portableOnly \? )?"TelegramEngine"', manifest)) | set(re.findall(r'"(\w+)"', listed.group(1) if listed else ""))

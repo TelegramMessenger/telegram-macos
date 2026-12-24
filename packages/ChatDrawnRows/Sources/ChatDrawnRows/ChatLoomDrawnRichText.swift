@@ -161,7 +161,7 @@ public final class ChatLoomDrawnRichTextRefresh {
         for handler in handlers { handler.handle(item) }
     }
 
-    public static func observe(_ highlight: InstantPageCodeHighlight, item: HostedRowItem) {
+    public static func observe(_ highlight: InstantPageCodeHighlight<InstantPageTextLine>, item: HostedRowItem) {
         highlight.refresh(owner: item) { [weak item] changed in
             guard changed else { return }
             DispatchQueue.main.async {
@@ -451,7 +451,7 @@ public struct ChatLoomDrawnRichTextContent {
                 ChatLoomDrawnRichTextRefresh.observe(highlight, item: owner)
             }
         }
-        let lines = item.lines.enumerated().map { colored?[$0.offset] ?? $0.element.line }
+        let lines = (colored ?? item.lines).map(\.line)
         var origins: [CGPoint] = []
         var fills: [(rect: CGRect, color: CGColor)] = []
         var emojis: [ChatLoomDrawnRichTextHost.Emoji] = []

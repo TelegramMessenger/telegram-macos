@@ -95,6 +95,66 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func readFile(_ path: String, range: (UInt64) -> Range<UInt64>) -> (bytes: [UInt8], length: UInt64)? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let file = openFile(path, GENERIC_READ) else { return nil }
+        defer { CloseHandle(file.handle) }
+        let range = range(file.length)
+        var position = LARGE_INTEGER(), count: DWORD = 0
+        position.QuadPart = LONGLONG(range.lowerBound)
+        var bytes = [UInt8](repeating: 0, count: range.count)
+        guard SetFilePointerEx(file.handle, position, nil, DWORD(FILE_BEGIN)), ReadFile(file.handle, &bytes, DWORD(bytes.count), &count, nil) else { return nil }
+        return (Array(bytes.prefix(Int(count))), file.length)
+        #else
+        let descriptor = open(path, readFlags | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_size >= 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return nil }
+        let range = range(UInt64(info.st_size))
+        var bytes = [UInt8](repeating: 0, count: range.count)
+        let count = pread(descriptor, &bytes, bytes.count, off_t(range.lowerBound))
+        guard count >= 0 else { return nil }
+        return (Array(bytes.prefix(count)), UInt64(info.st_size))
+        #endif
+    }
+
+    public func append(_ bytes: [UInt8], to path: String) -> Int? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let file = openFile(path, DWORD(FILE_APPEND_DATA)) else { return nil }
+        defer { CloseHandle(file.handle) }
+        var count: DWORD = 0
+        return WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) ? Int(count) : -1
+        #else
+        let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        return write(descriptor, bytes, bytes.count)
+        #endif
+    }
+
+    public func createPrivateDirectory(_ path: String) -> Bool {
+        guard !path.utf8.contains(0) else { return false }
+        #if os(Windows)
+        return CreateDirectoryW(Array(path.utf16) + [0], nil)
+        #else
+        return mkdir(path, 0o700) == 0
+        #endif
+    }
+
+    public func isOwnedDirectory(_ path: String) -> Bool {
+        guard !path.utf8.contains(0) else { return false }
+        #if os(Windows)
+        let attributes = GetFileAttributesW(Array(path.utf16) + [0])
+        return attributes != INVALID_FILE_ATTRIBUTES && attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 && attributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0
+        #else
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) && info.st_uid == getuid()
+        #endif
+    }
+
     public func withLockedDirectory<R>(_ path: String, _ body: () throws -> R) rethrows -> R? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
@@ -129,6 +189,18 @@ public struct PlatformRegularFiles {
     }
 
     #if os(Windows)
+    private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
+        guard let handle = CreateFileW(Array(path.utf16) + [0], access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
+                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0 else {
+            CloseHandle(handle)
+            return nil
+        }
+        return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow))
+    }
+
     private func readFile(_ path: String, _ member: String?, _ maximum: Int) -> (bytes: [UInt8], isMember: Bool)? {
         let options = DWORD(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         guard let handle = CreateFileW(Array(path.utf16) + [0], GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE),

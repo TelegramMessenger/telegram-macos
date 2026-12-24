@@ -1,5 +1,5 @@
 import XCTest
-@testable import InstantPageRendering
+@testable import InstantPageCore
 
 final class MarkdownAnchorsTests: XCTestCase {
     private func anchors(_ headings: [String]) -> [String?] {

@@ -3,7 +3,7 @@ import Foundation
 import LoomCore
 import XCTest
 import CodeHighlightXPC
-@testable import InstantPageRendering
+@testable import InstantPageCore
 
 final class CodeSyntaxTests: XCTestCase {
     private let font = LoomFont.systemFont(ofSize: 13)
@@ -29,17 +29,6 @@ final class CodeSyntaxTests: XCTestCase {
         XCTAssertEqual(theme.color(for: .regex), PlatformColor(0x00ff00))
         XCTAssertEqual(theme.color(for: .variable), PlatformColor(0x00ff00))
         XCTAssertEqual(theme.color(for: .important), PlatformColor(0xff8000))
-    }
-
-    func testHighlightAppliesOnlyColorAndRequiresMatchingSource() {
-        let text = InstantPageText(InstantPageSpan(face: .init("let ok", font: font)))
-        let color = [(range: NSRange(0..<3), color: PlatformColor(0xff0000))]
-        XCTAssertNil(text.highlighting(("var ok", color)))
-        let result = text.highlighting(("let ok", color))
-        XCTAssertEqual(result?.span(at: 0)?.color, PlatformColor(0xff0000))
-        XCTAssertEqual(result?.span(at: 0)?.font, font)
-        XCTAssertNil(result?.span(at: 3)?.color)
-        XCTAssertEqual(result?.string, "let ok")
     }
 
     func testHighlightRequiresTheExactUTF16SliceBeforePainting() {

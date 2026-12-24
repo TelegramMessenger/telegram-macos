@@ -47,14 +47,14 @@ public enum InstantPageTextStyle<Color> {
     case link(Bool)
 }
 
-struct InstantPageFontTraits: Equatable {
-    enum Family { case sans, serif, weightedSerif, fixed }
-    enum Weight { case regular, medium, semibold, bold }
+package struct InstantPageFontTraits: Equatable {
+    package enum Family { case sans, serif, weightedSerif, fixed }
+    package enum Weight { case regular, medium, semibold, bold }
 
-    var family = Family.sans
-    var size: CGFloat = 16.0
-    var weight = Weight.regular
-    var italic = false
+    package var family = Family.sans
+    package var size: CGFloat = 16.0
+    package var weight = Weight.regular
+    package var italic = false
 }
 
 public struct InstantPageTextAnchorItem {
@@ -62,29 +62,31 @@ public struct InstantPageTextAnchorItem {
     public let empty: Bool
 }
 
-struct InstantPageResolvedTextStyle<Color> {
-    var font = InstantPageFontTraits()
-    var baseline: CGFloat?
-    var lineSpacingFactor: CGFloat?
-    var underline = false
-    var strikethrough = false
-    var color: Color?
-    var marker: Color?
-    var anchor: InstantPageTextAnchorItem?
+package struct InstantPageResolvedTextStyle<Color> {
+    package var font = InstantPageFontTraits()
+    package var baseline: CGFloat?
+    package var lineSpacingFactor: CGFloat?
+    package var underline = false
+    package var strikethrough = false
+    package var color: Color?
+    package var marker: Color?
+    package var anchor: InstantPageTextAnchorItem?
 }
 
-struct InstantPageTextStyles<Color> {
+package struct InstantPageTextStyles<Color> {
     private var items: [InstantPageTextStyle<Color>] = []
 
-    mutating func push(_ item: InstantPageTextStyle<Color>) {
+    package init() {}
+
+    package mutating func push(_ item: InstantPageTextStyle<Color>) {
         items.append(item)
     }
 
-    mutating func pop() {
+    package mutating func pop() {
         _ = items.popLast()
     }
 
-    func resolve() -> InstantPageResolvedTextStyle<Color> {
+    package func resolve() -> InstantPageResolvedTextStyle<Color> {
         var style = InstantPageResolvedTextStyle<Color>()
         var fontSize: CGFloat?, baselineOffset: CGFloat?
         var fontSerif: Bool?, fontFixed: Bool?, underline: Bool?, link: Bool?

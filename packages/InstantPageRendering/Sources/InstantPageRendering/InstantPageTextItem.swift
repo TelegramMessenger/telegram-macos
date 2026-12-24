@@ -14,19 +14,6 @@ import InputView
 
 import LoomCore; import LoomUI; import LoomAppKit
 
-public struct InstantPageUrlItem: Hashable {
-    public let url: String
-    public let webpageId: MediaId?
-    public let tonAddress: String?
-    
-    public init(url: String, webpageId: MediaId?, tonAddress: String? = nil) {
-        self.url = url
-        self.webpageId = webpageId
-        self.tonAddress = tonAddress
-    }
-
-}
-
 public struct InstantPageTextMarkedItem {
     public let frame: CGRect
     public let color: PlatformColor
@@ -112,7 +99,7 @@ public final class InstantPageTextLine {
 
 
 public final class InstantPageTextItem {
-    public var codeHighlight: InstantPageCodeHighlight?
+    public var codeHighlight: InstantPageCodeHighlight<InstantPageTextLine>?
     public let text: InstantPageText
     public let label: LoomCoreTextBackend.Label
     public let lines: [InstantPageTextLine]

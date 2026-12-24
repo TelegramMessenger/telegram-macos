@@ -123,7 +123,7 @@ public final class ArticlePreview {
     private var forwards = false
     private var isSection = false
     private var replaysPress = false
-    private var highlights: [InstantPageCodeHighlight] = [] {
+    private var highlights: [InstantPageCodeHighlight<InstantPageTextLine>] = [] {
         didSet {
             let kept = Set(highlights.map(ObjectIdentifier.init))
             for highlight in oldValue where !kept.contains(ObjectIdentifier(highlight)) { highlight.removeObserver(owner: self) }
@@ -511,7 +511,7 @@ private extension ArticlePreview {
         }
 
         let shift = kind == "title" ? CGPoint(x: -item.frame.minX, y: -item.frame.minY) : .zero
-        let shaped = item.codeHighlight?.lines ?? item.lines.map(\.line)
+        let shaped = (item.codeHighlight?.lines ?? item.lines).map(\.line)
         let host = item.label.hostLayout(
             lines: shaped, origins: frames.map { CGPoint(x: $0.minX, y: $0.maxY) }, size: item.frame.size, lineHeight: item.lines.first?.frame.height ?? 0,
             paletteIdentity: view.theme.identity, spoilers: concealed ? spoilers : [], spoilerColor: PlatformColor.clear.cgColor,
