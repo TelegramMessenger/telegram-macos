@@ -68,6 +68,15 @@ final class InstantPageTableRulesTests: XCTestCase {
         XCTAssertEqual(normalized, rows)
     }
 
+    func testEmptyTablesAndRowsKeepOnlyTheBorder() {
+        for rows in [[], [row()], [row(), row()]] {
+            XCTAssertEqual(tableRowsWithClampedSpans(rows), rows)
+            for mode in [InstantPageTableRowMode.reader, .richMessage] {
+                XCTAssertEqual(layoutInstantPageTableRows(rows, columnWidths: [], borderWidth: 2, mode: mode, makeCell: { _, _, _, _ in ((), 20) }, finalize: { _, _ in XCTFail() }), 2)
+            }
+        }
+    }
+
     func testPlacedCellsSkipColumnsCoveredFromEarlierRows() {
         var columns = InstantPageTableColumns()
         func place(_ cells: [InstantPageTableCell], in row: Int) -> [Range<Int>] {

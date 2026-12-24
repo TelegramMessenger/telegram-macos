@@ -164,6 +164,8 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertTrue(files.isOwnedDirectory(directory.path))
         XCTAssertFalse(files.createPrivateDirectory(directory.path))
         XCTAssertFalse(files.createPrivateDirectory(root.path + "/missing/private"))
+        XCTAssertFalse(files.createPrivateDirectory(root.path + "/other\0"))
+        XCTAssertFalse(files.isOwnedDirectory(directory.path + "\0"))
         let file = directory.appendingPathComponent("file")
         try Data([1]).write(to: file)
         XCTAssertFalse(files.isOwnedDirectory(file.path))

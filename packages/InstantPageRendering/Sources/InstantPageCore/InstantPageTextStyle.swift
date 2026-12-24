@@ -47,46 +47,53 @@ public enum InstantPageTextStyle<Color> {
     case link(Bool)
 }
 
-package struct InstantPageFontTraits: Equatable {
-    package enum Family { case sans, serif, weightedSerif, fixed }
-    package enum Weight { case regular, medium, semibold, bold }
+@usableFromInline package struct InstantPageFontTraits: Equatable {
+    @usableFromInline package enum Family { case sans, serif, weightedSerif, fixed }
+    @usableFromInline package enum Weight { case regular, medium, semibold, bold }
 
-    package var family = Family.sans
-    package var size: CGFloat = 16.0
-    package var weight = Weight.regular
-    package var italic = false
+    @usableFromInline package var family = Family.sans
+    @usableFromInline package var size: CGFloat = 16.0
+    @usableFromInline package var weight = Weight.regular
+    @usableFromInline package var italic = false
 }
 
 public struct InstantPageTextAnchorItem {
     public let name: String
     public let empty: Bool
+
+    @inlinable init(name: String, empty: Bool) {
+        self.name = name
+        self.empty = empty
+    }
 }
 
-package struct InstantPageResolvedTextStyle<Color> {
-    package var font = InstantPageFontTraits()
-    package var baseline: CGFloat?
-    package var lineSpacingFactor: CGFloat?
-    package var underline = false
-    package var strikethrough = false
-    package var color: Color?
-    package var marker: Color?
-    package var anchor: InstantPageTextAnchorItem?
+@usableFromInline package struct InstantPageResolvedTextStyle<Color> {
+    @usableFromInline package var font = InstantPageFontTraits()
+    @usableFromInline package var baseline: CGFloat?
+    @usableFromInline package var lineSpacingFactor: CGFloat?
+    @usableFromInline package var underline = false
+    @usableFromInline package var strikethrough = false
+    @usableFromInline package var color: Color?
+    @usableFromInline package var marker: Color?
+    @usableFromInline package var anchor: InstantPageTextAnchorItem?
+
+    @inlinable init() {}
 }
 
-package struct InstantPageTextStyles<Color> {
-    private var items: [InstantPageTextStyle<Color>] = []
+@usableFromInline package struct InstantPageTextStyles<Color> {
+    @usableFromInline var items: [InstantPageTextStyle<Color>] = []
 
     package init() {}
 
-    package mutating func push(_ item: InstantPageTextStyle<Color>) {
+    @inlinable package mutating func push(_ item: InstantPageTextStyle<Color>) {
         items.append(item)
     }
 
-    package mutating func pop() {
+    @inlinable package mutating func pop() {
         _ = items.popLast()
     }
 
-    package func resolve() -> InstantPageResolvedTextStyle<Color> {
+    @inlinable package func resolve() -> InstantPageResolvedTextStyle<Color> {
         var style = InstantPageResolvedTextStyle<Color>()
         var fontSize: CGFloat?, baselineOffset: CGFloat?
         var fontSerif: Bool?, fontFixed: Bool?, underline: Bool?, link: Bool?

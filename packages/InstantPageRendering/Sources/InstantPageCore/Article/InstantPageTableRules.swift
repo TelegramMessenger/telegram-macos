@@ -36,31 +36,42 @@ package struct InstantPageTableColumns {
     }
 }
 
-struct InstantPageTableRowSpans<Cell> {
-    private struct Span {
-        let row: Int
-        let column: Int
-        let colspan: Int
-        let rowspan: Int
-        let minimumHeight: CGFloat
-        let cell: Cell
+@usableFromInline struct InstantPageTableRowSpans<Cell> {
+    @usableFromInline struct Span {
+        @usableFromInline let row: Int
+        @usableFromInline let column: Int
+        @usableFromInline let colspan: Int
+        @usableFromInline let rowspan: Int
+        @usableFromInline let minimumHeight: CGFloat
+        @usableFromInline let cell: Cell
+
+        @inlinable init(row: Int, column: Int, colspan: Int, rowspan: Int, minimumHeight: CGFloat, cell: Cell) {
+            self.row = row
+            self.column = column
+            self.colspan = colspan
+            self.rowspan = rowspan
+            self.minimumHeight = minimumHeight
+            self.cell = cell
+        }
     }
 
-    private var spans: [Int: [Span]] = [:]
-    private var heights: [Int: CGFloat] = [:]
+    @usableFromInline var spans: [Int: [Span]] = [:]
+    @usableFromInline var heights: [Int: CGFloat] = [:]
 
-    func hasSpans(in row: Int) -> Bool {
+    @inlinable init() {}
+
+    @inlinable func hasSpans(in row: Int) -> Bool {
         return spans[row] != nil
     }
 
-    mutating func add(row: Int, column: Int, colspan: Int, rowspan: Int, height: CGFloat, cell: Cell) {
+    @inlinable mutating func add(row: Int, column: Int, colspan: Int, rowspan: Int, height: CGFloat, cell: Cell) {
         let span = Span(row: row, column: column, colspan: colspan, rowspan: rowspan, minimumHeight: height, cell: cell)
         for coveredRow in row ..< row + rowspan {
             spans[coveredRow, default: []].append(span)
         }
     }
 
-    func skipCoveredColumns(in row: Int, column: inout Int, x: inout CGFloat, columnWidths: [CGFloat]) {
+    @inlinable func skipCoveredColumns(in row: Int, column: inout Int, x: inout CGFloat, columnWidths: [CGFloat]) {
         guard let rowSpans = spans[row] else { return }
         for span in rowSpans.sorted(by: { $0.column < $1.column }) where span.column == column {
             x = tableSpanWidth(columnWidths, column: column, span: span.colspan, initial: x)
@@ -68,7 +79,7 @@ struct InstantPageTableRowSpans<Cell> {
         }
     }
 
-    mutating func finish(row: Int, height: CGFloat, finalize: (Cell, CGFloat) -> Void) -> CGFloat {
+    @inlinable mutating func finish(row: Int, height: CGFloat, finalize: (Cell, CGFloat) -> Void) -> CGFloat {
         heights[row] = height
         guard let rowSpans = spans[row] else { return height }
         var rowHeight = height
@@ -98,11 +109,11 @@ struct InstantPageTableRowSpans<Cell> {
     }
 }
 
-package enum InstantPageTableRowMode {
+@usableFromInline package enum InstantPageTableRowMode {
     case reader, richMessage
 }
 
-package func layoutInstantPageTableRows<Cell>(
+@inlinable package func layoutInstantPageTableRows<Cell>(
     _ rows: [InstantPageTableRow],
     columnWidths: [CGFloat],
     borderWidth: CGFloat,
@@ -161,7 +172,7 @@ package func layoutInstantPageTableRows<Cell>(
     return totalHeight + borderWidth
 }
 
-func tableSpanWidth(_ columnWidths: [CGFloat], column: Int, span: Int, initial: CGFloat = 0.0) -> CGFloat {
+@inlinable func tableSpanWidth(_ columnWidths: [CGFloat], column: Int, span: Int, initial: CGFloat = 0.0) -> CGFloat {
     var width = initial
     let end = min(column + span, columnWidths.count)
     guard column < end else { return width }
