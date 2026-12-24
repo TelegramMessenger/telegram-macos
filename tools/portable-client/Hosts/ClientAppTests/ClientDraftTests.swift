@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Postbox
+import TelegramCore
 import XCTest
 
 final class ClientDraftTests: XCTestCase {
@@ -51,5 +52,52 @@ final class ClientDraftTests: XCTestCase {
         XCTAssertEqual(draft.input.string, "Second")
         draft.closeQuote()
         XCTAssertEqual(draft.input.string, "Unsent")
+    }
+
+    func testEditOutcomeKeepsDraftUntilConfirmed() {
+        var draft = ClientMain.Draft()
+        let composed = Updated_ChatTextInputState(string: "Unsent", selectionRange: 1..<4)
+        draft.input = composed
+        draft.reply = (first, "Mira", "When?")
+        draft.forward = [first]
+        draft.edit = (second, "Old", Updated_ChatTextInputState(string: "Old"))
+        let session = draft.editSession
+        draft.input = Updated_ChatTextInputState(string: "Updated", selectionRange: 1..<3)
+        let input = draft.input
+        XCTAssertEqual(session, draft.editSession)
+        var pending = ClientMain.PendingEdits()
+        guard let failed = pending.begin(second) else { return XCTFail("missing request") }
+        XCTAssertNil(pending.begin(second))
+        XCTAssertNil(pending.resolve(second, failed, .progress(0.5)))
+        XCTAssertEqual(pending.resolve(second, failed, .done(false)), false)
+        XCTAssertEqual(draft.input, input)
+        XCTAssertNotNil(draft.edit)
+        guard let retry = pending.begin(second) else { return XCTFail("missing retry") }
+        XCTAssertNotEqual(retry, failed)
+        XCTAssertNil(pending.resolve(second, failed, .done(true)))
+        XCTAssertEqual(pending.resolve(second, retry, .done(true)), true)
+        XCTAssertNil(pending.resolve(second, retry, .done(false)))
+        XCTAssertTrue(draft.finishEdit(session: session, input: input))
+        XCTAssertNil(draft.edit)
+        XCTAssertEqual(draft.input, composed)
+        XCTAssertEqual(draft.reply?.id, first)
+        XCTAssertEqual(draft.forward, [first])
+    }
+
+    func testEditCompletionCannotClearNewerInputOrSession() {
+        var draft = ClientMain.Draft()
+        draft.edit = (second, "Old", Updated_ChatTextInputState(string: "Submitted"))
+        let session = draft.editSession, input = draft.input
+        draft.input = Updated_ChatTextInputState(string: "Newer")
+        XCTAssertFalse(draft.finishEdit(session: session, input: input))
+        XCTAssertEqual(draft.input.string, "Newer")
+        draft.closeQuote()
+        draft.edit = (second, "Old", input)
+        XCTAssertFalse(draft.finishEdit(session: session, input: input))
+        XCTAssertNotNil(draft.edit)
+        var pending = ClientMain.PendingEdits()
+        guard let request = pending.begin(second) else { return XCTFail("missing request") }
+        pending.removeAll()
+        XCTAssertNil(pending.resolve(second, request, .done(true)))
     }
 }
