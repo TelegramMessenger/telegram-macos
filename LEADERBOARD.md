@@ -44,7 +44,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3566 | Legend | 77 | 28 | 2133 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 2757 | Legend | 101 | 21 | 614 |
 | 7 | [@lincoln-study](https://github.com/lincoln-study) | 2670 | Legend | 54 | 36 | 50 |
-| 8 | [@lexeler](https://github.com/lexeler) | 2571 | Legend | 37 | 26 | 9 |
+| 8 | [@lexeler](https://github.com/lexeler) | 2646 | Legend | 38 | 27 | 9 |
 | 9 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 65 | 23 | – |
 | 11 | [@set-night](https://github.com/set-night) | 1850 | Legend | 61 | 10 | 334 |
