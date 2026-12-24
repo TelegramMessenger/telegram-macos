@@ -119,9 +119,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 165 | Regular | 8 | 1 | – |
 | 82 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 83 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
-| 84 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 85 | [@artembyblik337](https://github.com/artembyblik337) | 153 | Regular | 9 | 0 | – |
+| 83 | [@artembyblik337](https://github.com/artembyblik337) | 163 | Regular | 10 | 0 | – |
+| 84 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
+| 85 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
 | 86 | [@addavriance](https://github.com/addavriance) | 150 | Regular | 2 | 2 | – |
 | 87 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 88 | [@toolittlecakes](https://github.com/toolittlecakes) | 141 | Contributor | 7 | 0 | – |
