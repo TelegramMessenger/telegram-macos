@@ -96,8 +96,8 @@ public struct EditedImageData : Equatable {
     }
 
     private static func paintLayers(over image: LoomPixelImage?, size: CGSize, paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) -> [PlatformPicture]? {
-        let pictures = Platform.current.pictures, deep = image?.bitmapInfo.contains(.floatComponents) == true
-        let space = (deep ? nil : image?.colorSpace).flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+        let pictures = Platform.current.pictures, deep = image.map { PlatformImage($0).storage.hasFloatingPointComponents } == true
+        let space = (deep ? nil : image?.rgbSpace) ?? LoomRasterSpace.sRGB
         let blurs = paintings.contains { $0.action == .blur || $0.action == .blurAll }, plain = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1))
         let blur = !blurs ? nil : image.map(editImageCanvasBlurredImage) ?? pictures.renderer(managesColor: true).image(plain, in: CGRect(x: 0, y: 0, width: 1, height: 1))?.cgImage
         guard !blurs || blur != nil else { return nil }
@@ -114,7 +114,7 @@ public struct EditedImageData : Equatable {
             layers.append(ink)
         }
         if !entities.isEmpty {
-            guard let overlay = onDeepStack({ EditImageCanvasMedia().overlay(entities, size: size).flatMap { LoomLayerSnapshot.image(of: $0, space: space) } }) else { return nil }
+            guard let overlay = onDeepStack({ EditImageCanvasMedia().overlay(entities, size: size).flatMap { LoomArtwork.image(of: $0, space: space) } }) else { return nil }
             layers.append(pictures.picture(PlatformImage(overlay)))
         }
         return layers

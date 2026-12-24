@@ -30,7 +30,7 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
 MODULE_TYPES = (*CHECKED, "system", "binary")
-HOST_VIEW = {"packages/Loom"}
+HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
@@ -547,7 +547,7 @@ def main(argv):
     parser.add_argument("--errors", type=int, default=5, help="errors to print per module (default 5, 0 for all)")
     parser.add_argument("--update-baseline", action="store_true", help="record the modules that pass now; never drops one that fails")
     parser.add_argument("--engine", default=os.environ.get("LINUX_ENGINE_TREE"),
-                        help="tree staged by tools/portable-client/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
+                        help="folder staged by tools/engine/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
     parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"], help="Linux processor (default: this machine's)")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
     parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
@@ -620,7 +620,7 @@ def main(argv):
     print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded, {len(mac)} Mac only), in {time.time() - started:.0f} s")
     if skipped:
         needs = sorted({name for pair in skipped for name in checker.results[known[pair]]["by"]})
-        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/portable-client/stage.py <folder> stages the engine into <folder>/tree, "
+        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/engine/stage.py <folder> stages the engine for --engine, "
               "scripts/configure_frameworks.sh builds the native libraries")
     unchecked = [pair for pair in failed if checker.results[known[pair]].get("absent")]
     if unchecked:

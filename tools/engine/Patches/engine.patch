@@ -1,0 +1,1747 @@
+--- a/Sources/Emoji/EmojiUtils.swift
++++ b/Sources/Emoji/EmojiUtils.swift
+@@ -1,6 +1,4 @@
+ import Foundation
+-import CoreText
+-import AVFoundation
+ 
+ public extension Character {
+     var isSimpleEmoji: Bool {
+--- a/Sources/LeanRuntime/include/lean/lean.h
++++ b/Sources/LeanRuntime/include/lean/lean.h
+@@ -44,7 +44,10 @@
+ #define LEAN_OBJECT_SIZE_DELTA     8
+ #define LEAN_MAX_SMALL_OBJECT_SIZE 4096
+ 
+-#ifdef _MSC_VER
++#ifdef __clang__
++#define LEAN_ALLOCA(s) __builtin_alloca(s)
++#define LEAN_NORETURN __attribute__((noreturn))
++#elif defined(_MSC_VER)
+ #define LEAN_ALLOCA(s) _alloca(s)
+ #include <stdnoreturn.h>
+ #define LEAN_NORETURN _Noreturn
+--- a/Sources/LeanRuntime/runtime/init_module.cpp
++++ b/Sources/LeanRuntime/runtime/init_module.cpp
+@@ -10,10 +10,8 @@
+ #include "runtime/object.h"
+ #include "runtime/io.h"
+ #include "runtime/stack_overflow.h"
+-#include "runtime/process.h"
+ #include "runtime/mutex.h"
+ #include "runtime/init_module.h"
+-#include "runtime/libuv.h"
+ #include "runtime/cadical.h"
+ 
+ namespace lean {
+@@ -38,8 +36,6 @@
+     lean_initialize_runtime_module();
+ }
+ void finalize_runtime_module() {
+-    finalize_stack_overflow();
+-    finalize_process();
+     finalize_mutex();
+     finalize_thread();
+     finalize_io();
+--- a/Sources/MTProtoRustEngine/RustContextActions.swift
++++ b/Sources/MTProtoRustEngine/RustContextActions.swift
+@@ -433,8 +433,7 @@
+             self.report(success: false)
+             return
+         }
+-        let token = authToken as AnyObject
+-        if token.isEqual(context.authTokenForDatacenter(withId: destinationDatacenterId)) {
++        if let token = authToken as? AnyHashable, let current = context.authTokenForDatacenter(withId: destinationDatacenterId) as? AnyHashable, token == current {
+             self.report(success: true)
+             return
+         }
+@@ -443,7 +442,7 @@
+             self.context = context
+             self.masterDatacenterId = masterDatacenterId
+             self.destinationDatacenterId = destinationDatacenterId
+-            self.authToken = token
++            self.authToken = authToken as AnyObject
+             self.logPrefix = "[MTProtoRust transfer dc\(masterDatacenterId)->dc\(destinationDatacenterId)]"
+             let timer = SwiftSignalKit.Timer(timeout: RustDatacenterTransferAuthAction.attemptTimeout, repeat: false, completion: { [weak self] in
+                 guard let self = self else {
+--- a/Sources/MTProtoRustEngine/RustContextListener.swift
++++ b/Sources/MTProtoRustEngine/RustContextListener.swift
+@@ -13,8 +13,7 @@
+         super.init()
+     }
+ 
+-    @objc(contextDatacenterAuthInfoUpdated:datacenterId:authInfo:selector:)
+-    func authInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector) {
++    func contextDatacenterAuthInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector) {
+         self.queue.async { [weak self] in
+             self?.session?.contextAuthInfoUpdated(datacenterId: datacenterId, authInfo: authInfo, selector: selector)
+         }
+@@ -22,35 +21,30 @@
+ }
+ 
+ final class RustContextListener: RustContextAuthInfoListener, MTContextChangeListener {
+-    @objc(contextDatacenterAuthTokenUpdated:datacenterId:authToken:)
+     func contextDatacenterAuthTokenUpdated(_ context: MTContext, datacenterId: Int, authToken: Any?) {
+         self.queue.async { [weak self] in
+             self?.session?.contextAuthTokenUpdated(datacenterId: datacenterId, authToken: authToken)
+         }
+     }
+ 
+-    @objc(contextDatacenterAuthInfoRequestFailed:datacenterId:selector:)
+     func contextDatacenterAuthInfoRequestFailed(_ context: MTContext, datacenterId: Int, selector: MTDatacenterAuthInfoSelector) {
+         self.queue.async { [weak self] in
+             self?.session?.contextAuthInfoRequestFailed(datacenterId: datacenterId, selector: selector)
+         }
+     }
+ 
+-    @objc(contextDatacenterAuthTokenTransferFailed:datacenterId:)
+     func contextDatacenterAuthTokenTransferFailed(_ context: MTContext, datacenterId: Int) {
+         self.queue.async { [weak self] in
+             self?.session?.contextAuthTokenTransferFailed(datacenterId: datacenterId)
+         }
+     }
+ 
+-    @objc(contextDatacenterTransportSchemesUpdated:datacenterId:shouldReset:)
+     func contextDatacenterTransportSchemesUpdated(_ context: MTContext, datacenterId: Int, shouldReset: Bool) {
+         self.queue.async { [weak self] in
+             self?.session?.contextTransportSchemesUpdated(datacenterId: datacenterId, shouldReset: shouldReset)
+         }
+     }
+ 
+-    @objc(contextApiEnvironmentUpdated:apiEnvironment:)
+     func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment) {
+         self.queue.async { [weak self] in
+             self?.session?.contextApiEnvironmentUpdated(apiEnvironment)
+--- a/Sources/MTProtoRustEngine/RustContextRegistry.swift
++++ b/Sources/MTProtoRustEngine/RustContextRegistry.swift
+@@ -1,6 +1,5 @@
+ import TelegramCore
+ import Foundation
+-import ObjectiveC
+ import SwiftSignalKit
+ import NetworkPrimitives
+ import MTProtoRustEngineMapping
+@@ -41,12 +40,20 @@
+     }
+ }
+ 
++private final class RustWeakContext {
++    weak var value: MTContext?
++
++    init(_ value: MTContext) {
++        self.value = value
++    }
++}
++
+ /// What the bridge knows about one MTContext across its sessions: the main session (an authorization is
+ /// exported through it), and the evidence about each datacenter's permanent key that the logout check
+ /// weighs (`rustEnginePermanentKeyUnknownDenial`). Kept on the context itself, so every engine of the
+ /// context (a live switch makes a new one) sees the same state. Times are `rustEngineMonotonicNow()`.
+ final class RustContextRegistry {
+-    private static var associationKey: UInt8 = 0
++    private static var registries: [ObjectIdentifier: (context: RustWeakContext, registry: RustContextRegistry)] = [:]
+     private static let creationLock = RustEngineLock()
+     /// Permanent keys per datacenter whose last sign of being known is remembered.
+     private static let knownKeysKept = 8
+@@ -56,11 +63,13 @@
+         defer {
+             RustContextRegistry.creationLock.unlock()
+         }
+-        if let existing = objc_getAssociatedObject(context, &RustContextRegistry.associationKey) as? RustContextRegistry {
+-            return existing
++        RustContextRegistry.registries = RustContextRegistry.registries.filter { $0.value.context.value != nil }
++        let key = ObjectIdentifier(context)
++        if let existing = RustContextRegistry.registries[key] {
++            return existing.registry
+         }
+         let registry = RustContextRegistry()
+-        objc_setAssociatedObject(context, &RustContextRegistry.associationKey, registry, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
++        RustContextRegistry.registries[key] = (RustWeakContext(context), registry)
+         return registry
+     }
+ 
+--- a/Sources/MTProtoRustEngine/RustEngineEvent.swift
++++ b/Sources/MTProtoRustEngine/RustEngineEvent.swift
+@@ -60,7 +60,7 @@
+ 
+     init(_ event: UnsafePointer<MTEvent>) {
+         let raw = event.pointee
+-        self.rawKind = raw.kind.rawValue
++        self.rawKind = UInt32(truncatingIfNeeded: raw.kind.rawValue)
+         self.requestId = raw.request_id
+         self.code = raw.code
+         self.flags = raw.flags
+--- a/Sources/MTProtoRustEngine/RustEngineRuntime.swift
++++ b/Sources/MTProtoRustEngine/RustEngineRuntime.swift
+@@ -1,7 +1,5 @@
++import ClientNative
+ import Foundation
+-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+-import AppKit
+-#endif
+ import SwiftSignalKit
+ import NetworkPrimitives
+ import TelegramCore
+@@ -153,9 +151,6 @@
+     private var isNetworkAvailableValue: Bool = true
+     private let networkQueue = DispatchQueue(label: "org.telegram.MTProtoRust.network")
+     private var networkWatcher: RustNetworkWatcher?
+-    private var streamHost: AnyObject?
+-    private var carrierStreams: RustCarrierStreams?
+-    private var carrierStreamIds = Set<UInt64>()
+     private var networkKey: Data?
+     private var unresolvedRoutersSince: [String: Double] = [:]
+     private static let routerResolveWait: Double = 2.0
+@@ -195,26 +190,9 @@
+         }
+         networkWatcher.start()
+         if let engine = self.engine {
+-            if #available(macOS 10.14, iOS 12.0, *) {
+-                self.streamHost = RustStreamHost(engine: engine)
+-            }
+-            self.carrierStreams = RustCarrierStreams(engine: engine)
+-            var callbacks = rustStreamHostCallbacks()
+-            mt_engine_set_stream_host(engine, &callbacks)
++            pc_carriers_attach(engine)
+         }
+         self.networkAvailability = MTNetworkAvailability(delegate: self)
+-        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+-        // NSWorkspace is unavailable in Mac Catalyst; the app's scene activation covers wake there as on iOS.
+-        let engine = self.engine
+-        self.wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil, using: { [weak self] _ in
+-            guard let engine = engine else {
+-                return
+-            }
+-            self?.updateNetworkKey()
+-            rustEngineImportantLog("[MTProtoRust] system woke up, resetting connections")
+-            mt_engine_reset_connections(engine)
+-        })
+-        #endif
+     }
+ 
+     var isNetworkAvailable: Bool {
+@@ -256,57 +234,7 @@
+ 
+     /// WEB proxies go over the WEB proxy carrier, which this engine drives itself.
+     var carriesWebProxy: Bool {
+-        return self.carrierStreams != nil
+-    }
+-
+-    private func isCarrierStream(_ stream: UInt64) -> Bool {
+-        self.lock.lock()
+-        defer {
+-            self.lock.unlock()
+-        }
+-        return self.carrierStreamIds.contains(stream)
+-    }
+-
+-    func openStream(_ stream: UInt64, host: String, port: UInt16, serverName: String?, alpn: [String], carrier: Bool) {
+-        if carrier, let carrierStreams = self.carrierStreams {
+-            self.lock.lock()
+-            self.carrierStreamIds.insert(stream)
+-            self.lock.unlock()
+-            carrierStreams.open(stream: stream)
+-        } else if !carrier, #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
+-            streamHost.open(stream: stream, host: host, port: port, serverName: serverName, alpn: alpn)
+-        } else if let engine = self.engine {
+-            "unavailable".withCString { pointer in
+-                mt_stream_closed(engine, stream, MTString(data: pointer, length: strlen(pointer)))
+-            }
+-        }
+-    }
+-
+-    func writeStream(_ stream: UInt64, data: Data) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.write(stream: stream, data: data)
+-        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
+-            streamHost.write(stream: stream, data: data)
+-        }
+-    }
+-
+-    func closeStream(_ stream: UInt64) {
+-        self.lock.lock()
+-        let carrier = self.carrierStreamIds.remove(stream) != nil
+-        self.lock.unlock()
+-        if carrier {
+-            self.carrierStreams?.close(stream: stream)
+-        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
+-            streamHost.close(stream: stream)
+-        }
+-    }
+-
+-    func resumeStream(_ stream: UInt64) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.resume(stream: stream)
+-        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
+-            streamHost.resume(stream: stream)
+-        }
++        return self.engine != nil
+     }
+ 
+     fileprivate func dispatch(handle: MTSessionHandle, event: RustEngineEvent) {
+@@ -344,27 +272,7 @@
+     }
+ 
+     private func networkIdentityComplete() -> Bool {
+-        #if os(macOS)
+-        let unresolved = RustNetworkIdentity.unresolvedRouters()
+-        let now = ProcessInfo.processInfo.systemUptime
+-        self.unresolvedRoutersSince = self.unresolvedRoutersSince.filter { unresolved.contains($0.key) }
+-        for router in unresolved where self.unresolvedRoutersSince[router] == nil {
+-            self.unresolvedRoutersSince[router] = now
+-        }
+-        guard let since = self.unresolvedRoutersSince.values.max() else {
+-            return true
+-        }
+-        let deadline = since + RustEngineRuntime.routerResolveWait
+-        if now >= deadline {
+-            return true
+-        }
+-        self.networkQueue.asyncAfter(deadline: .now() + (deadline - now)) { [weak self] in
+-            self?.applyNetworkKey()
+-        }
+-        return false
+-        #else
+         return self.networkWatcher?.hasPath ?? false
+-        #endif
+     }
+ 
+     func networkAvailabilityChanged(_ networkAvailability: MTNetworkAvailability!, networkIsAvailable: Bool) {
+@@ -408,12 +316,4 @@
+     assert(RustEngineAuthKeyCreatedFlags.permanent == UInt32(MTAuthKeyCreatedPermanent))
+     assert(RustEngineVerificationKind.apns.rawValue == Int32(MTVerificationKindApns))
+     assert(RustEngineVerificationKind.recaptcha.rawValue == Int32(MTVerificationKindRecaptcha))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextDatacenterAuthInfoUpdated:datacenterId:authInfo:selector:")))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextDatacenterAuthTokenUpdated:datacenterId:authToken:")))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextDatacenterAuthInfoRequestFailed:datacenterId:selector:")))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextDatacenterAuthTokenTransferFailed:datacenterId:")))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextDatacenterTransportSchemesUpdated:datacenterId:shouldReset:")))
+-    assert(RustContextListener.instancesRespond(to: NSSelectorFromString("contextApiEnvironmentUpdated:apiEnvironment:")))
+-    assert(!RustContextListener.instancesRespond(to: NSSelectorFromString("isContextNetworkAccessAllowed:")))
+-    assert(!RustContextListener.instancesRespond(to: NSSelectorFromString("contextLoggedOut:")))
+ }
+--- a/Sources/MTProtoRustEngine/RustKeySession.swift
++++ b/Sources/MTProtoRustEngine/RustKeySession.swift
+@@ -8,7 +8,6 @@
+ private final class RustKeySessionListener: NSObject, MTContextChangeListener {
+     weak var session: RustKeySession?
+ 
+-    @objc(contextDatacenterTransportSchemesUpdated:datacenterId:shouldReset:)
+     func contextDatacenterTransportSchemesUpdated(_ context: MTContext, datacenterId: Int, shouldReset: Bool) {
+         guard let session = self.session else {
+             return
+@@ -18,7 +17,6 @@
+         }
+     }
+ 
+-    @objc(contextApiEnvironmentUpdated:apiEnvironment:)
+     func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment) {
+         guard let session = self.session else {
+             return
+--- a/Sources/ManagedFile/ManagedFile.swift
++++ b/Sources/ManagedFile/ManagedFile.swift
+@@ -28,7 +28,7 @@
+         self.queue = queue
+         self.mode = mode
+         let fileMode: Int32
+-        let accessMode: UInt16
++        let accessMode: posix_mode_t
+         switch mode {
+             case .read:
+                 fileMode = POSIX_O_RDONLY
+--- a/Sources/Postbox/IpcPipe.swift
++++ b/Sources/Postbox/IpcPipe.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import SwiftSignalKit
+ 
++#if canImport(Darwin)
+ func ipcNotify(basePath: String, data: Int64) {
+     DispatchQueue.global(qos: .default).async {
+         let path = basePath + ".ipc"
+@@ -52,4 +53,11 @@
+         return disposable
+     }
+ }
++#else
++func ipcNotify(basePath: String, data: Int64) {
++}
+ 
++func ipcNotifications(basePath: String) -> Signal<Int64, Void> {
++    return .never()
++}
++#endif
+--- a/Sources/Postbox/MediaBox.swift
++++ b/Sources/Postbox/MediaBox.swift
+@@ -1208,7 +1208,7 @@
+             func finishRead(offset: Int64, length: Int64, fileSize: Int64, read: (Int64, Int) -> Data) {
+                 let start = min(offset, fileSize)
+                 let count = min(length, fileSize - start)
+-                let data = count > 0 && count <= maximumReadSize ? posix_read(start, Int(count)) : Data()
++                let data = count > 0 && count <= maximumReadSize ? read(start, Int(count)) : Data()
+                 subscriber.putNext((data, true))
+                 subscriber.putCompletion()
+             }
+--- a/Sources/Postbox/MediaBoxContent.swift
++++ b/Sources/Postbox/MediaBoxContent.swift
+@@ -236,7 +236,6 @@
+         } else {
+             posix_unlink(markerPath)
+         }
+-        let descriptor = dirfd(handle)
+         var watermark = scanStarted - environment.watermarkSlack
+         var complete = true
+         var removed = 0
+@@ -255,7 +254,7 @@
+                 continue
+             }
+             var info = posix_stat()
+-            if fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) != 0 {
++            if posix_lstat(directory + "/" + name, &info) != 0 {
+                 if errno != ENOENT {
+                     complete = false
+                 }
+@@ -268,7 +267,7 @@
+             if let changedSince = changedSince, changed < changedSince {
+                 continue
+             }
+-            let file = openat(descriptor, name, POSIX_O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
++            let file = posix_open(directory + "/" + name, POSIX_O_RDONLY)
+             if file < 0 {
+                 if errno != ENOENT {
+                     watermark = min(watermark, changed)
+@@ -289,7 +288,7 @@
+             guard case .unverifiable = format else {
+                 continue
+             }
+-            if unlinkat(descriptor, name, 0) == 0 {
++            if posix_unlink(directory + "/" + name) == 0 {
+                 removed += 1
+             } else if errno != ENOENT {
+                 watermark = min(watermark, changed)
+--- a/Sources/Postbox/MediaBoxEncryptionMigration.swift
++++ b/Sources/Postbox/MediaBoxEncryptionMigration.swift
+@@ -21,10 +21,10 @@
+     let device: posix_dev_t
+     let inode: posix_ino_t
+     let size: posix_off_t
+-    let modified: timespec
++    let modified: posix_timespec
+     let changed: Int
+ 
+-    init(directory: String, names: [String], device: posix_dev_t, inode: posix_ino_t, size: posix_off_t, modified: timespec, changed: Int = 0) {
++    init(directory: String, names: [String], device: posix_dev_t, inode: posix_ino_t, size: posix_off_t, modified: posix_timespec, changed: Int = 0) {
+         self.directory = directory
+         self.names = names
+         self.device = device
+@@ -130,7 +130,6 @@
+             posix_closedir(handle)
+         }
+         let readDirectoryEntry = environment.readDirectoryEntry
+-        let descriptor = dirfd(handle)
+         let batchLimit = max(1, batchSize)
+         var incomplete = false
+         var batch: [MediaBoxEncryptionMigrationGroup] = []
+@@ -158,7 +157,7 @@
+                 continue
+             }
+             var info = posix_stat()
+-            if fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) != 0 {
++            if posix_lstat(directory + "/" + name, &info) != 0 {
+                 if errno != ENOENT {
+                     incomplete = true
+                 }
+@@ -241,7 +240,7 @@
+         if posix_statfsPath(path, &info) != 0 {
+             return false
+         }
+-        return (info.f_flags & UInt32(MNT_LOCAL)) != 0
++        return (info.f_flags & POSIX_MNT_LOCAL) != 0
+     }
+ 
+     static func renameUpdatesChangeTime(directory: String, afterWait: (String) -> Void = { _ in }) -> Bool {
+@@ -322,7 +321,7 @@
+         let queue = Queue(name: "org.telegram.Postbox.MediaBoxEncryptionMigration", qos: .background)
+         let basePath = self.basePath
+         queue.async { [weak self] in
+-            setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE)
++            posix_throttle_disk()
+             var result = MediaBoxEncryptionMigrationResult()
+             guard let cipher = self?.encryption.writeCipher() else {
+                 completion(result)
+--- a/Sources/Postbox/MediaBoxFileCipher.swift
++++ b/Sources/Postbox/MediaBoxFileCipher.swift
+@@ -693,18 +693,12 @@
+         if self.isEncrypted {
+             return EINVAL
+         }
+-        if fclonefileat(self.fd, AT_FDCWD, destinationPath, 0) == 0 {
+-            return 0
+-        }
+-        if errno == EEXIST {
+-            return EEXIST
+-        }
+         let destination = posix_open(destinationPath, POSIX_O_WRONLY | POSIX_O_CREAT | POSIX_O_EXCL, POSIX_S_IRUSR | POSIX_S_IWUSR)
+         if destination < 0 {
+             return errno
+         }
+         posix_lseek(self.fd, 0, SEEK_SET)
+-        let status = fcopyfile(self.fd, destination, nil, copyfile_flags_t(COPYFILE_DATA))
++        let status = posix_copy_contents(self.fd, destination)
+         let copyError = errno
+         posix_close(destination)
+         if status != 0 {
+--- a/Sources/Postbox/MediaBoxFileMap.swift
++++ b/Sources/Postbox/MediaBoxFileMap.swift
+@@ -87,7 +87,7 @@
+                     
+                     memcpy(&truncationSizeValue, bytes, 8)
+                     
+-                    let calculatedCrc = Crc32(bytes, Int32(dataCount))
++                    let calculatedCrc = Crc32(Data(bytes: bytes, count: dataCount))
+                     if calculatedCrc != crc {
+                         return false
+                     }
+@@ -156,7 +156,7 @@
+                     
+                     memcpy(&truncationSizeValue, bytes, 4)
+                     
+-                    let calculatedCrc = Crc32(bytes, Int32(dataCount))
++                    let calculatedCrc = Crc32(Data(bytes: bytes, count: dataCount))
+                     if calculatedCrc != crc {
+                         return false
+                     }
+@@ -229,7 +229,7 @@
+                 buffer.write(&intervalOffset, offset: 0, length: 8)
+                 buffer.write(&intervalLength, offset: 0, length: 8)
+             }
+-            var crc: UInt32 = Crc32(buffer.memory.advanced(by: 4 + 4 + 4), Int32(buffer.length - (4 + 4 + 4)))
++            var crc: UInt32 = Crc32(Data(bytes: buffer.memory.advanced(by: 4 + 4 + 4), count: buffer.length - (4 + 4 + 4)))
+             memcpy(buffer.memory.advanced(by: 4), &crc, 4)
+             let written = file.write(buffer.memory, count: buffer.length)
+             assert(written == buffer.length)
+--- a/Sources/Postbox/MediaBoxPurgeJournal.swift
++++ b/Sources/Postbox/MediaBoxPurgeJournal.swift
+@@ -35,15 +35,9 @@
+         MediaBoxPurgeJournal.liveInstancesLock.unlock()
+     }
+ 
+-    static func startTime(of process: pid_t) -> Int64? {
+-        var info = kinfo_proc()
+-        var size = MemoryLayout<kinfo_proc>.stride
+-        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, process]
+-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else {
+-            return nil
+-        }
+-        let start = info.kp_proc.p_starttime
+-        return Int64(start.tv_sec) * 1_000_000 + Int64(start.tv_usec)
++    static func startTime(of process: Int32) -> Int64? {
++        let started = posix_process_start(process)
++        return started == 0 ? nil : started
+     }
+ 
+     func abandoned() -> Set<String> {
+--- a/Sources/Postbox/MessageHistoryViewState.swift
++++ b/Sources/Postbox/MessageHistoryViewState.swift
+@@ -328,7 +328,7 @@
+     }
+     
+     init(timestamp: Int32) {
+-        var t = Int(timestamp)
++        var t = time_t(timestamp)
+         var timeinfo = posix_tm()
+         posix_gmtime_r(&t, &timeinfo)
+         self.year = timeinfo.tm_year
+--- a/Sources/Postbox/SqliteValueBox.swift
++++ b/Sources/Postbox/SqliteValueBox.swift
+@@ -147,7 +147,9 @@
+         let valueData = sqlite3_column_blob(statement, Int32(index))
+         
+         let valueMemory = malloc(Int(valueLength))!
+-        memcpy(valueMemory, valueData, Int(valueLength))
++        if let valueData {
++            memcpy(valueMemory, valueData, Int(valueLength))
++        }
+         return ReadBuffer(memory: valueMemory, length: Int(valueLength), freeWhenDone: true)
+     }
+     
+@@ -165,7 +167,9 @@
+         let valueData = sqlite3_column_blob(statement, Int32(index))
+         
+         let key = ValueBoxKey(length: Int(valueLength))
+-        memcpy(key.memory, valueData, Int(valueLength))
++        if let valueData {
++            memcpy(key.memory, valueData, Int(valueLength))
++        }
+         return key
+     }
+     
+--- a/Sources/Postbox/StorageBox/StorageBox.swift
++++ b/Sources/Postbox/StorageBox/StorageBox.swift
+@@ -12,9 +12,7 @@
+ }
+ 
+ private func md5Hash(_ data: Data) -> HashId {
+-    let hashData = data.withUnsafeBytes { bytes -> Data in
+-        return CryptoMD5(bytes.baseAddress!, Int32(bytes.count))
+-    }
++    let hashData = CryptoMD5(data)
+     return HashId(data: hashData)
+ }
+ 
+--- a/Sources/Postbox/StringIndexTokens.swift
++++ b/Sources/Postbox/StringIndexTokens.swift
+@@ -7,6 +7,26 @@
+     case transliterated
+ }
+ 
++private func stringWordRanges(_ string: String) -> [NSRange] {
++    var ranges: [NSRange] = []
++    var start = 0
++    var position = 0
++    for scalar in string.unicodeScalars {
++        let length = scalar.value > 0xffff ? 2 : 1
++        if scalar.properties.isIdeographic {
++            ranges.append(NSRange(location: start, length: position - start))
++            ranges.append(NSRange(location: position, length: length))
++            start = position + length
++        } else if !(CharacterSet.alphanumerics.contains(scalar) || scalar == "_" || scalar.properties.canonicalCombiningClass != .notReordered) {
++            ranges.append(NSRange(location: start, length: position - start))
++            start = position + length
++        }
++        position += length
++    }
++    ranges.append(NSRange(location: start, length: position - start))
++    return ranges
++}
++
+ public func stringIndexTokens(_ string: String, transliteration: StringIndexTokenTransliteration) -> [ValueBoxKey] {
+     var nsString = string.lowercased() as NSString
+     
+@@ -23,16 +43,11 @@
+         nsString = postboxTransformedString(nsString, transliteration == .transliterated, transliteration == .combined) as NSString
+     }
+     
+-    let flag = UInt(kCFStringTokenizerUnitWord)
+-    let tokenizer = CFStringTokenizerCreate(kCFAllocatorDefault, nsString, CFRangeMake(0, nsString.length), flag, CFLocaleCopyCurrent())
+-    var tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+     var tokens: [ValueBoxKey] = []
+     
+     var addedTokens = Set<ValueBoxKey>()
+-    while tokenType != [] {
+-        let currentTokenRange = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+-        
+-        if currentTokenRange.location >= 0 && currentTokenRange.length != 0 {
++    for currentTokenRange in stringWordRanges(nsString as String) {
++        if currentTokenRange.length != 0 {
+             let token = ValueBoxKey(length: currentTokenRange.length * 2)
+             nsString.getCharacters(token.memory.assumingMemoryBound(to: unichar.self), range: NSMakeRange(currentTokenRange.location, currentTokenRange.length))
+             if !addedTokens.contains(token) {
+@@ -40,7 +55,6 @@
+                 addedTokens.insert(token)
+             }
+         }
+-        tokenType = CFStringTokenizerAdvanceToNextToken(tokenizer)
+     }
+     
+     return tokens
+--- a/Sources/SwiftSignalKit/Queue.swift
++++ b/Sources/SwiftSignalKit/Queue.swift
+@@ -49,7 +49,7 @@
+     
+     public func isCurrent() -> Bool {
+         if self.specialIsMainQueue {
+-            if pthread_main_np() != 0 {
++            if Thread.isMainThread {
+                 return true
+             }
+             return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
+--- a/Sources/SwiftSignalKit/ThreadPool.swift
++++ b/Sources/SwiftSignalKit/ThreadPool.swift
+@@ -58,29 +58,20 @@
+     return lhs === rhs
+ }
+ 
+-private let threadPoolCurrentKey: pthread_key_t = {
+-    var key = pthread_key_t()
+-    pthread_key_create(&key, nil)
+-    return key
+-}()
++private let threadPoolCurrentKey = "SwiftSignalKit.ThreadPool"
+ 
+-@objc public final class ThreadPool: NSObject {
++public final class ThreadPool: NSObject {
+     private let threadCount: Int
+     private let threadPriority: Double
+     private let idleTimeout: Double
+     private var queues: [ThreadPoolQueue] = []
+     private var takenQueues: [ThreadPoolQueue] = []
+-    private var mutex: pthread_mutex_t
+-    private var condition: pthread_cond_t
++    private let condition = NSCondition()
+     private var liveThreads: Int = 0
+     private var startingThreads: Int = 0
+     private var waitingThreads: Int = 0
+     private var signaledThreads: Int = 0
+     
+-    @objc class func threadEntryPoint(_ threadPool: ThreadPool) {
+-        threadPool.threadMain()
+-    }
+-    
+     public convenience init(threadCount: Int, threadPriority: Double) {
+         self.init(threadCount: threadCount, threadPriority: threadPriority, idleTimeout: 10.0)
+     }
+@@ -91,27 +82,16 @@
+         self.threadCount = threadCount
+         self.threadPriority = threadPriority
+         self.idleTimeout = idleTimeout
+-        self.mutex = pthread_mutex_t()
+-        self.condition = pthread_cond_t()
+-        pthread_mutex_init(&self.mutex, nil)
+-        pthread_cond_init(&self.condition, nil)
+         
+         super.init()
+     }
+     
+-    deinit {
+-        pthread_mutex_destroy(&self.mutex)
+-        pthread_cond_destroy(&self.condition)
+-    }
+-    
+     private func threadMain() {
+-        pthread_setspecific(threadPoolCurrentKey, Unmanaged.passUnretained(self).toOpaque())
+-        
+-        let seconds = self.idleTimeout.rounded(.down)
+-        var idleTimeout = timespec(tv_sec: Int(seconds), tv_nsec: Int((self.idleTimeout - seconds) * 1_000_000_000.0))
++        Thread.current.threadDictionary[threadPoolCurrentKey] = ObjectIdentifier(self)
++
+         var queue: ThreadPoolQueue?
+         
+-        pthread_mutex_lock(&self.mutex)
++        self.condition.lock()
+         self.startingThreads -= 1
+         
+         while true {
+@@ -128,12 +108,12 @@
+             var timedOut = false
+             while self.queues.isEmpty && !timedOut {
+                 self.waitingThreads += 1
+-                let result = pthread_cond_timedwait_relative_np(&self.condition, &self.mutex, &idleTimeout)
++                let signaled = self.condition.wait(until: Date(timeIntervalSinceNow: self.idleTimeout))
+                 self.waitingThreads -= 1
+                 if self.signaledThreads > 0 {
+                     self.signaledThreads -= 1
+                 }
+-                timedOut = result == ETIMEDOUT
++                timedOut = !signaled
+             }
+             
+             if self.queues.isEmpty {
+@@ -147,7 +127,7 @@
+             queue = next
+             
+             let spawnCount = self.scheduleLocked()
+-            pthread_mutex_unlock(&self.mutex)
++            self.condition.unlock()
+             
+             self.spawnThreads(spawnCount)
+             
+@@ -158,11 +138,11 @@
+                 }
+             }
+             
+-            pthread_mutex_lock(&self.mutex)
++            self.condition.lock()
+         }
+         
+-        pthread_mutex_unlock(&self.mutex)
+-        pthread_setspecific(threadPoolCurrentKey, nil)
++        self.condition.unlock()
++        Thread.current.threadDictionary.removeObject(forKey: threadPoolCurrentKey)
+     }
+     
+     private func scheduleLocked() -> Int {
+@@ -171,7 +151,7 @@
+         while unclaimed > 0 {
+             if self.waitingThreads > self.signaledThreads {
+                 self.signaledThreads += 1
+-                pthread_cond_signal(&self.condition)
++                self.condition.signal()
+             } else if self.liveThreads < self.threadCount {
+                 self.liveThreads += 1
+                 self.startingThreads += 1
+@@ -186,16 +166,18 @@
+     
+     private func spawnThreads(_ count: Int) {
+         for _ in 0 ..< count {
+-            let thread = Thread(target: ThreadPool.self, selector: #selector(ThreadPool.threadEntryPoint(_:)), object: self)
++            let thread = Thread { self.threadMain() }
++            #if canImport(Darwin)
+             thread.threadPriority = self.threadPriority
++            #endif
+             thread.start()
+         }
+     }
+     
+     var liveThreadCount: Int {
+-        pthread_mutex_lock(&self.mutex)
++        self.condition.lock()
+         let count = self.liveThreads
+-        pthread_mutex_unlock(&self.mutex)
++        self.condition.unlock()
+         return count
+     }
+     
+@@ -205,14 +187,14 @@
+     }
+     
+     fileprivate func workOnQueue(_ queue: ThreadPoolQueue, action: () -> ()) {
+-        pthread_mutex_lock(&self.mutex)
++        self.condition.lock()
+         action()
+         var spawnCount = 0
+         if !self.queues.contains(queue) && !self.takenQueues.contains(queue) {
+             self.queues.append(queue)
+             spawnCount = self.scheduleLocked()
+         }
+-        pthread_mutex_unlock(&self.mutex)
++        self.condition.unlock()
+         self.spawnThreads(spawnCount)
+     }
+     
+@@ -221,6 +203,6 @@
+     }
+     
+     public func isCurrentThreadInPool() -> Bool {
+-        return pthread_getspecific(threadPoolCurrentKey) == Unmanaged.passUnretained(self).toOpaque()
++        return Thread.current.threadDictionary[threadPoolCurrentKey] as? ObjectIdentifier == ObjectIdentifier(self)
+     }
+ }
+--- a/Sources/TelegramApi/Buffer.swift
++++ b/Sources/TelegramApi/Buffer.swift
+@@ -293,7 +293,9 @@
+             }
+         }
+         
+-        memcpy(self.data?.advanced(by: Int(self._size)), bytes, Int(length))
++        if let data = self.data {
++            memcpy(data.advanced(by: Int(self._size)), bytes, Int(length))
++        }
+         self._size += length
+     }
+     
+@@ -308,7 +310,9 @@
+             }
+         }
+         
+-        memcpy(self.data?.advanced(by: Int(self._size)), buffer.data, Int(buffer._size))
++        if let data = self.data, let source = buffer.data {
++            memcpy(data.advanced(by: Int(self._size)), source, Int(buffer._size))
++        }
+         self._size += buffer._size
+     }
+     
+--- a/Sources/TelegramCore/Account/Account.swift
++++ b/Sources/TelegramCore/Account/Account.swift
+@@ -725,24 +725,15 @@
+ }
+ 
+ func sha1Digest(_ data : Data) -> Data {
+-    return data.withUnsafeBytes { rawBytes -> Data in
+-        let bytes = rawBytes.baseAddress!
+-        return CryptoSHA1(bytes, Int32(data.count))
+-    }
++    return CryptoSHA1(data)
+ }
+ 
+ func sha256Digest(_ data : Data) -> Data {
+-    return data.withUnsafeBytes { rawBytes -> Data in
+-        let bytes = rawBytes.baseAddress!
+-        return CryptoSHA256(bytes, Int32(data.count))
+-    }
++    return CryptoSHA256(data)
+ }
+ 
+ func sha512Digest(_ data : Data) -> Data {
+-    return data.withUnsafeBytes { rawBytes -> Data in
+-        let bytes = rawBytes.baseAddress!
+-        return CryptoSHA512(bytes, Int32(data.count))
+-    }
++    return CryptoSHA512(data)
+ }
+ 
+ private func isValidSRPGroup(encryptionProvider: EncryptionProvider, g: Int32, p: Data, keychain: MTKeychain) -> Bool {
+--- a/Sources/TelegramCore/Authorization.swift
++++ b/Sources/TelegramCore/Authorization.swift
+@@ -90,6 +90,7 @@
+         #endif
+         
+         var cloudValue: [Data] = []
++        #if canImport(Darwin)
+         if let list = NSUbiquitousKeyValueStore.default.object(forKey: "T_SLTokens") as? [String] {
+             cloudValue = list.compactMap { string -> Data? in
+                 guard let stringData = string.data(using: .utf8) else {
+@@ -98,6 +99,7 @@
+                 return Data(base64Encoded: stringData)
+             }
+         }
++        #endif
+         for data in cloudValue {
+             if !tokens.contains(data) {
+                 tokens.insert(data, at: 0)
+@@ -108,8 +110,10 @@
+             tokens.removeLast(tokens.count - 20)
+         }
+         
++        #if canImport(Darwin)
+         NSUbiquitousKeyValueStore.default.set(tokens.map { $0.base64EncodedString() }, forKey: "T_SLTokens")
+         NSUbiquitousKeyValueStore.default.synchronize()
++        #endif
+         
+         transaction.setStoredLoginTokens(tokens)
+     }).start()
+@@ -143,6 +147,7 @@
+ 
+ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccountManagerTypes>, account: UnauthorizedAccount, phoneNumber: String, apiId: Int32, apiHash: String, pushNotificationConfiguration: AuthorizationCodePushNotificationConfiguration?, firebaseSecretStream: Signal<[String: String], NoError>, syncContacts: Bool, disableAuthTokens: Bool = false, forcedPasswordSetupNotice: @escaping (Int32) -> (NoticeEntryKey, CodableEntry)?) -> Signal<SendAuthorizationCodeResult, AuthorizationCodeRequestError> {
+     var cloudValue: [Data] = []
++    #if canImport(Darwin)
+     if let list = NSUbiquitousKeyValueStore.default.object(forKey: "T_SLTokens") as? [String] {
+         cloudValue = list.compactMap { string -> Data? in
+             guard let stringData = string.data(using: .utf8) else {
+@@ -151,6 +156,7 @@
+             return Data(base64Encoded: stringData)
+         }
+     }
++    #endif
+     return accountManager.transaction { transaction -> [Data] in
+         return transaction.getStoredLoginTokens()
+     }
+--- a/Sources/TelegramCore/Network/FetchV2.swift
++++ b/Sources/TelegramCore/Network/FetchV2.swift
+@@ -278,14 +278,7 @@
+                 if decryptedData.count % 16 != 0 {
+                     Logger.shared.log("FetchV2", "\(loggingIdentifier): not decrypting part \(offset) ..< \(offset + data.count) (decryptedData.count % 16 != 0)")
+                 }
+-                let decryptedDataCount = decryptedData.count
+-                decryptedData.withUnsafeMutableBytes { rawBytes -> Void in
+-                    let bytes = rawBytes.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                    self.aesIv.withUnsafeMutableBytes { rawIv -> Void in
+-                        let iv = rawIv.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                        MTAesDecryptBytesInplaceAndModifyIv(bytes, decryptedDataCount, self.aesKey, iv)
+-                    }
+-                }
++                MTAesDecryptInplaceAndModifyIv(&decryptedData, self.aesKey, &self.aesIv)
+                 if self.offset + decryptedData.count > self.decryptedSize {
+                     decryptedData.count = Int(self.decryptedSize) - self.offset
+                 }
+--- a/Sources/TelegramCore/Network/MultipartFetch.swift
++++ b/Sources/TelegramCore/Network/MultipartFetch.swift
+@@ -30,15 +30,8 @@
+             var decryptedData = data
+             assert(decryptedSize != nil)
+             assert(decryptedData.count % 16 == 0)
+-            let decryptedDataCount = decryptedData.count
+             assert(offset == self.currentSize)
+-            decryptedData.withUnsafeMutableBytes { rawBytes -> Void in
+-                let bytes = rawBytes.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                self.aesIv.withUnsafeMutableBytes { rawIv -> Void in
+-                    let iv = rawIv.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                    MTAesDecryptBytesInplaceAndModifyIv(bytes, decryptedDataCount, self.aesKey, iv)
+-                }
+-            }
++            MTAesDecryptInplaceAndModifyIv(&decryptedData, self.aesKey, &self.aesIv)
+             if self.currentSize + Int64(decryptedData.count) > self.decryptedSize! {
+                 decryptedData.count = Int(self.decryptedSize! - self.currentSize)
+             }
+--- a/Sources/TelegramCore/Network/MultipartUpload.swift
++++ b/Sources/TelegramCore/Network/MultipartUpload.swift
+@@ -18,10 +18,7 @@
+ }
+ 
+ private func md5(_ data: Data) -> Data {
+-    return data.withUnsafeBytes { rawBytes -> Data in
+-        let bytes = rawBytes.baseAddress!
+-        return CryptoMD5(bytes, Int32(data.count))
+-    }
++    return CryptoMD5(data)
+ }
+ 
+ final class MultipartUploadState {
+@@ -56,16 +53,10 @@
+                 encryptedData.count = encryptedData.count + paddingSize
+             }
+             let encryptedDataCount = encryptedData.count
+-            encryptedData.withUnsafeMutableBytes { rawBytes -> Void in
+-                let bytes = rawBytes.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                if paddingSize != 0 {
+-                    arc4random_buf(bytes.advanced(by: encryptedDataCount - paddingSize), paddingSize)
+-                }
+-                self.aesIv.withUnsafeMutableBytes { rawIv -> Void in
+-                    let iv = rawIv.baseAddress!.assumingMemoryBound(to: UInt8.self)
+-                    MTAesEncryptBytesInplaceAndModifyIv(bytes, encryptedDataCount, self.aesKey, iv)
+-                }
++            if paddingSize != 0 {
++                encryptedData.replaceSubrange((encryptedDataCount - paddingSize) ..< encryptedDataCount, with: (0 ..< paddingSize).map { _ in UInt8.random(in: 0 ... 255) })
+             }
++            MTAesEncryptInplaceAndModifyIv(&encryptedData, self.aesKey, &self.aesIv)
+             self.effectiveSize += Int64(encryptedData.count)
+             return encryptedData
+         } else {
+--- a/Sources/TelegramCore/Network/Network.swift
++++ b/Sources/TelegramCore/Network/Network.swift
+@@ -457,9 +457,6 @@
+ /// `awaitsLaunchLead`: an authorized main-app account's network, whose main session sends the account's first sync request
+ /// of the process alone (launch sync time, Part 3); never in an extension.
+ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializationArguments, supplementary: Bool, datacenterId: Int, keychain: Keychain, basePath: String, testingEnvironment: Bool, languageCode: String?, proxySettings: ProxySettings?, networkSettings: NetworkSettings?, phoneNumber: String?, useRequestTimeoutTimers: Bool, appConfiguration: AppConfiguration, awaitsLaunchLead: Bool) -> Signal<Network, NoError> {
+-    // TelegramApi's field accessors are inlined into this module; trap if it was built against a
+-    // different TelegramApi layout (stale objects from an incremental non-Bazel build).
+-    tlVerifyClientLayout()
+     return Signal { subscriber in
+         let queue = Queue()
+         queue.async {
+--- a/Sources/TelegramCore/Network/NetworkContext.swift
++++ b/Sources/TelegramCore/Network/NetworkContext.swift
+@@ -3,17 +3,51 @@
+ import NetworkPrimitives
+ import SwiftSignalKit
+ 
+-@objc public protocol MTContextChangeListener: AnyObject {
+-    @objc optional func contextDatacenterAuthInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector)
+-    @objc optional func contextDatacenterAuthTokenUpdated(_ context: MTContext, datacenterId: Int, authToken: Any?)
+-    @objc optional func contextDatacenterAuthInfoRequestFailed(_ context: MTContext, datacenterId: Int, selector: MTDatacenterAuthInfoSelector)
+-    @objc optional func contextDatacenterAuthTokenTransferFailed(_ context: MTContext, datacenterId: Int)
+-    @objc optional func contextDatacenterTransportSchemesUpdated(_ context: MTContext, datacenterId: Int, shouldReset: Bool)
+-    @objc optional func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment)
+-    @objc optional func contextLoggedOut(_ context: MTContext)
+-    @objc optional func contextDatacenterPermanentKeyUnknown(_ context: MTContext, datacenterId: Int, authKeyId: Int64)
++public protocol MTContextChangeListener: AnyObject {
++    func contextDatacenterAuthInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector)
++    func contextDatacenterAuthTokenUpdated(_ context: MTContext, datacenterId: Int, authToken: Any?)
++    func contextDatacenterAuthInfoRequestFailed(_ context: MTContext, datacenterId: Int, selector: MTDatacenterAuthInfoSelector)
++    func contextDatacenterAuthTokenTransferFailed(_ context: MTContext, datacenterId: Int)
++    func contextDatacenterTransportSchemesUpdated(_ context: MTContext, datacenterId: Int, shouldReset: Bool)
++    func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment)
++    func contextLoggedOut(_ context: MTContext)
++    func contextDatacenterPermanentKeyUnknown(_ context: MTContext, datacenterId: Int, authKeyId: Int64)
+ }
+ 
++public extension MTContextChangeListener {
++    func contextDatacenterAuthInfoUpdated(_ context: MTContext, datacenterId: Int, authInfo: MTDatacenterAuthInfo?, selector: MTDatacenterAuthInfoSelector) {
++    }
++
++    func contextDatacenterAuthTokenUpdated(_ context: MTContext, datacenterId: Int, authToken: Any?) {
++    }
++
++    func contextDatacenterAuthInfoRequestFailed(_ context: MTContext, datacenterId: Int, selector: MTDatacenterAuthInfoSelector) {
++    }
++
++    func contextDatacenterAuthTokenTransferFailed(_ context: MTContext, datacenterId: Int) {
++    }
++
++    func contextDatacenterTransportSchemesUpdated(_ context: MTContext, datacenterId: Int, shouldReset: Bool) {
++    }
++
++    func contextApiEnvironmentUpdated(_ context: MTContext, apiEnvironment: MTApiEnvironment) {
++    }
++
++    func contextLoggedOut(_ context: MTContext) {
++    }
++
++    func contextDatacenterPermanentKeyUnknown(_ context: MTContext, datacenterId: Int, authKeyId: Int64) {
++    }
++}
++
++private final class WeakContextListener {
++    weak var value: MTContextChangeListener?
++
++    init(_ value: MTContextChangeListener) {
++        self.value = value
++    }
++}
++
+ public final class MTTransportScheme {
+     public let address: MTDatacenterAddress
+ 
+@@ -46,8 +80,8 @@
+     public var tempKeyExpiration: Int32 = 86400
+     private var environment: MTApiEnvironment
+     public var apiEnvironment: MTApiEnvironment { sync { environment } }
+-    private let observers = NSHashTable<AnyObject>.weakObjects()
+-    private var listeners: [MTContextChangeListener] { observers.allObjects.compactMap { $0 as? MTContextChangeListener } }
++    private var observers: [WeakContextListener] = []
++    private var listeners: [MTContextChangeListener] { observers.compactMap { $0.value } }
+     private var store: MTKeychain?
+     private var keys: [Int64: MTDatacenterAuthInfo] = [:]
+     private var tokens: [Int: Any] = [:]
+@@ -72,7 +106,7 @@
+     private var lastProbe: [Int: Double] = [:]
+     private var retries: [Int: Double] = [:]
+     private var blocked = Set<Int>()
+-    @objc public var loggedOutCheckTimeout: Double = 120
++    public var loggedOutCheckTimeout: Double = 120
+ 
+     public init(serialization: MTSerialization, encryptionProvider: EncryptionProvider, apiEnvironment: MTApiEnvironment, isTestingEnvironment: Bool, useTempAuthKeys: Bool) {
+         self.serialization = serialization
+@@ -107,8 +141,16 @@
+         }
+     }
+ 
+-    public func add(_ observer: MTContextChangeListener) { sync { observers.add(observer) } }
+-    public func remove(_ observer: MTContextChangeListener) { sync { observers.remove(observer) } }
++    public func add(_ observer: MTContextChangeListener) {
++        sync {
++            observers = observers.filter { $0.value != nil && $0.value !== observer } + [WeakContextListener(observer)]
++        }
++    }
++    public func remove(_ observer: MTContextChangeListener) {
++        sync {
++            observers = observers.filter { $0.value != nil && $0.value !== observer }
++        }
++    }
+     public func globalTime() -> Double { Date().timeIntervalSince1970 + globalTimeDifference() }
+     public func globalTimeDifference() -> Double { sync { difference } }
+     public func setGlobalTimeDifference(_ value: Double) {
+@@ -123,7 +165,7 @@
+         performBatchUpdates { [self] in
+             guard let updated = update(self.environment) else { return }
+             self.environment = updated
+-            for listener in self.listeners { listener.contextApiEnvironmentUpdated?(self, apiEnvironment: updated) }
++            for listener in self.listeners { listener.contextApiEnvironmentUpdated(self, apiEnvironment: updated) }
+         }
+     }
+ 
+@@ -147,7 +189,7 @@
+             guard !addressSet.addressList.isEmpty, forceUpdateSchemes || addresses[id] != addressSet else { return }
+             addresses[id] = addressSet
+             store?.setObject(addresses, forKey: "datacenterAddressSetById", group: "persistent")
+-            for listener in listeners { listener.contextDatacenterTransportSchemesUpdated?(self, datacenterId: id, shouldReset: forceUpdateSchemes) }
++            for listener in listeners { listener.contextDatacenterTransportSchemesUpdated(self, datacenterId: id, shouldReset: forceUpdateSchemes) }
+         }
+     }
+ 
+@@ -202,7 +244,7 @@
+             guard id != 0, authInfo != nil || keys[key] != nil else { return }
+             keys[key] = authInfo
+             store?.setObject(keys, forKey: "datacenterAuthInfoById", group: "persistent")
+-            for listener in listeners { listener.contextDatacenterAuthInfoUpdated?(self, datacenterId: id, authInfo: authInfo, selector: selector) }
++            for listener in listeners { listener.contextDatacenterAuthInfoUpdated(self, datacenterId: id, authInfo: authInfo, selector: selector) }
+         }
+     }
+ 
+@@ -232,7 +274,7 @@
+         performBatchUpdates { [self] in
+             guard id > 0, selector == .persistent, self.makers[id] == nil, !self.blocked.contains(id), let factory = self.authActionFactory else { return }
+             if let current = self.keys[self.index(id, selector)] {
+-                for listener in self.listeners { listener.contextDatacenterAuthInfoUpdated?(self, datacenterId: id, authInfo: current, selector: selector) }
++                for listener in self.listeners { listener.contextDatacenterAuthInfoUpdated(self, datacenterId: id, authInfo: current, selector: selector) }
+                 return
+             }
+             if isCdn && self.cdnKeys(id).isEmpty {
+@@ -266,7 +308,7 @@
+     }
+ 
+     private func keyFailed(_ id: Int) {
+-        retry(id) { $1.contextDatacenterAuthInfoRequestFailed?($0, datacenterId: id, selector: .persistent) }
++        retry(id) { $1.contextDatacenterAuthInfoRequestFailed($0, datacenterId: id, selector: .persistent) }
+     }
+ 
+     public func authTokenForDatacenter(withId id: Int) -> Any? { sync { tokens[id] } }
+@@ -274,7 +316,7 @@
+         sync {
+             tokens[id] = authToken
+             store?.setObject(tokens, forKey: "authTokenById", group: "persistent")
+-            for listener in listeners { listener.contextDatacenterAuthTokenUpdated?(self, datacenterId: id, authToken: authToken) }
++            for listener in listeners { listener.contextDatacenterAuthTokenUpdated(self, datacenterId: id, authToken: authToken) }
+         }
+     }
+ 
+@@ -310,7 +352,7 @@
+         performBatchUpdates { [self] in
+             guard let id = self.transfers.first(where: { $0.value === action })?.key else { return }
+             self.transfers[id] = nil
+-            self.retry(-id) { $1.contextDatacenterAuthTokenTransferFailed?($0, datacenterId: id) }
++            self.retry(-id) { $1.contextDatacenterAuthTokenTransferFailed($0, datacenterId: id) }
+         }
+     }
+ 
+@@ -328,8 +370,8 @@
+                     guard !success, let error = action.bindError, error.errorCode == 400, error.errorDescription == "ENCRYPTED_MESSAGE_INVALID",
+                           self.authInfoForDatacenter(withId: id, selector: .persistent)?.authKeyId == info.authKeyId else { return }
+                     for listener in self.listeners {
+-                        listener.contextDatacenterPermanentKeyUnknown?(self, datacenterId: id, authKeyId: info.authKeyId)
+-                        listener.contextLoggedOut?(self)
++                        listener.contextDatacenterPermanentKeyUnknown(self, datacenterId: id, authKeyId: info.authKeyId)
++                        listener.contextLoggedOut(self)
+                     }
+                 }
+             }
+--- a/Sources/TelegramCore/Network/NetworkTelemetryReporter.swift
++++ b/Sources/TelegramCore/Network/NetworkTelemetryReporter.swift
+@@ -31,7 +31,7 @@
+     if object is NSNull {
+         return .null
+     } else if let value = object as? NSNumber {
+-        if CFGetTypeID(value) == CFBooleanGetTypeID() {
++        if [66, 99].contains(value.objCType.pointee) {
+             return .bool(value.boolValue)
+         } else {
+             return .number(value.doubleValue)
+--- a/Sources/TelegramCore/PendingMessages/PendingMessageUploadedContent.swift
++++ b/Sources/TelegramCore/PendingMessages/PendingMessageUploadedContent.swift
+@@ -720,18 +720,7 @@
+             if data.complete {
+                 if data.size < 5 * 1024 * 1024, let fileData = data.read() {
+                     let md5 = IncrementalMD5()
+-                    fileData.withUnsafeBytes { rawBytes -> Void in
+-                        let bytes = rawBytes.baseAddress!.assumingMemoryBound(to: Int8.self)
+-
+-                        var offset = 0
+-                        let bufferSize = 32 * 1024
+-                        
+-                        while offset < fileData.count {
+-                            let partSize = min(fileData.count - offset, bufferSize)
+-                            md5.update(bytes.advanced(by: offset), count: Int32(partSize))
+-                            offset += bufferSize
+-                        }
+-                    }
++                    md5.update(fileData)
+                     
+                     let res = md5.complete()
+                     
+--- a/Sources/TelegramCore/State/AccountStateManager.swift
++++ b/Sources/TelegramCore/State/AccountStateManager.swift
+@@ -143,9 +143,7 @@
+         let auxiliaryMethods: AccountAuxiliaryMethods
+         private let ignoresShortSentMessages: Bool
+         
+-        #if os(macOS)
+         let audioFileTranscriptionUpdatesPipe = ValuePipe<AudioFileTranscription>()
+-        #endif
+ 
+         private var updateService: UpdateMessageService?
+         private let updateServiceDisposable = MetaDisposable()
+@@ -591,11 +589,9 @@
+         
+         func addUpdateGroups(_ groups: [UpdateGroup]) {
+             self.queue.async {
+-                #if os(macOS)
+                 for result in audioFileTranscriptionsFromUpdates(groups.flatMap { $0.updates }) {
+                     self.audioFileTranscriptionUpdatesPipe.putNext(result)
+                 }
+-                #endif
+                 if let core = self.core {
+                     core.pushed(groups)
+                 } else if self.operations.absorbUpdateGroups(groups) {
+@@ -1893,13 +1889,11 @@
+         }
+     }
+     
+-    #if os(macOS)
+     func audioFileTranscriptionUpdates() -> Signal<AudioFileTranscription, NoError> {
+         return self.impl.signalWith { impl, subscriber in
+             return impl.audioFileTranscriptionUpdatesPipe.signal().start(next: subscriber.putNext)
+         }
+     }
+-    #endif
+ 
+     public func updatedStarsBalance() -> Signal<[PeerId: StarsAmount], NoError> {
+         return self.impl.signalWith { impl, subscriber in
+--- a/Sources/TelegramCore/State/AccountViewTracker.swift
++++ b/Sources/TelegramCore/State/AccountViewTracker.swift
+@@ -2432,13 +2432,7 @@
+     public func callListView(type: CallListViewType, index: MessageIndex, count: Int) -> Signal<CallListView, NoError> {
+         if let account = self.account {
+             let granularity: Int32 = 60 * 60 * 24
+-            let timezoneOffset: Int32 = {
+-                let nowTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+-                var now: time_t = time_t(nowTimestamp)
+-                var timeinfoNow: posix_tm = posix_tm()
+-                posix_localtime_r(&now, &timeinfoNow)
+-                return Int32(timeinfoNow.tm_gmtoff)
+-            }()
++            let timezoneOffset = Int32(TimeZone.current.secondsFromGMT())
+             
+             let groupingPredicate: (Message, Message) -> Bool = { lhs, rhs in
+                 let lhsTimestamp = ((lhs.timestamp + timezoneOffset) / (granularity)) * (granularity)
+--- a/Sources/TelegramCore/State/LaunchSyncTimeline.swift
++++ b/Sources/TelegramCore/State/LaunchSyncTimeline.swift
+@@ -207,17 +207,7 @@
+ 
+ /// This process's start as the kernel recorded it, in seconds since 1970.
+ func launchSyncProcessStartTime() -> Double? {
+-    var info = kinfo_proc()
+-    var size = MemoryLayout<kinfo_proc>.stride
+-    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, posix_getpid()]
+-    let result = mib.withUnsafeMutableBufferPointer { mib -> Int32 in
+-        return sysctl(mib.baseAddress, 4, &info, &size, nil, 0)
+-    }
+-    if result != 0 || size == 0 {
+-        return nil
+-    }
+-    let start = info.kp_proc.p_starttime
+-    return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000.0
++    return nil
+ }
+ 
+ /// An account's launch timeline (`LaunchSyncTimelineRecord`), fed from any thread, logging each line it makes as
+--- a/Sources/TelegramCore/State/ManagedConsumePersonalMessagesActions.swift
++++ b/Sources/TelegramCore/State/ManagedConsumePersonalMessagesActions.swift
+@@ -15,9 +15,7 @@
+ }
+ 
+ private func md5Hash(_ data: Data) -> Md5Hash {
+-    let hashData = data.withUnsafeBytes { bytes -> Data in
+-        return CryptoMD5(bytes.baseAddress!, Int32(bytes.count))
+-    }
++    let hashData = CryptoMD5(data)
+     return Md5Hash(data: hashData)
+ }
+ 
+--- a/Sources/TelegramCore/State/PendingMessageManager.swift
++++ b/Sources/TelegramCore/State/PendingMessageManager.swift
+@@ -1182,6 +1182,17 @@
+                     self.addContextActivityIfNeeded(context, peerId: PeerActivitySpace(peerId: peerId, category: activityCategory))
+                     self.updatePendingMediaUploads()
+                     context.uploadDisposable.set((uploadSignal
++                    |> deliverOn(self.queue)
++                    |> `catch` { [weak self] _ -> Signal<PendingMessageUploadedContentResult, NoError> in
++                        guard let self else {
++                            return .complete()
++                        }
++                        self.notifyMessageFailure(ids: [contextId], code: "internal")
++                        return failMessages(postbox: self.postbox, ids: [contextId])
++                        |> mapToSignal { _ in
++                            return .complete()
++                        }
++                    }
+                     |> deliverOn(self.queue)).start(next: { [weak self] next in
+                         if let strongSelf = self {
+                             assert(strongSelf.queue.isCurrent())
+--- a/Sources/TelegramCore/State/Serialization.swift
++++ b/Sources/TelegramCore/State/Serialization.swift
+@@ -281,10 +281,10 @@
+         return nil
+     }
+     
+-    public func exportAuthorization(_ datacenterId: Int32, data: AutoreleasingUnsafeMutablePointer<NSData?>) -> MTExportAuthorizationResponseParser!
++    public func exportAuthorization(_ datacenterId: Int32, data: inout NSData?) -> MTExportAuthorizationResponseParser!
+     {
+         let functionContext = Api.functions.auth.exportAuthorization(dcId: datacenterId)
+-        data.pointee = functionContext.1.makeData() as NSData
++        data = functionContext.1.makeData() as NSData
+         return { data -> MTExportedAuthorizationData? in
+             if let exported = functionContext.2.parse(Buffer(data: data)) {
+                 switch exported {
+@@ -302,9 +302,9 @@
+         return Api.functions.auth.importAuthorization(id: authId, bytes: Buffer(data: bytes)).1.makeData()
+     }
+     
+-    public func requestDatacenterAddress(with data: AutoreleasingUnsafeMutablePointer<NSData?>) -> MTRequestDatacenterAddressListParser! {        
++    public func requestDatacenterAddress(with data: inout NSData?) -> MTRequestDatacenterAddressListParser! {        
+         let (_, buffer, parser) = Api.functions.help.getConfig()
+-        data.pointee = buffer.makeData() as NSData
++        data = buffer.makeData() as NSData
+         return { response -> MTDatacenterAddressListData? in
+             if let config = parser.parse(Buffer(data: response)) {
+                 switch config {
+@@ -315,14 +315,14 @@
+                             switch option {
+                                 case let .dcOption(dcOptionData):
+                                     let (flags, id, ipAddress, port, secret) = (dcOptionData.flags, dcOptionData.id, dcOptionData.ipAddress, dcOptionData.port, dcOptionData.secret)
+-                                    if addressDict[id as NSNumber] == nil {
+-                                        addressDict[id as NSNumber] = []
++                                    if addressDict[NSNumber(value: id)] == nil {
++                                        addressDict[NSNumber(value: id)] = []
+                                     }
+                                     let preferForMedia = (flags & (1 << 1)) != 0
+                                     let restrictToTcp = (flags & (1 << 2)) != 0
+                                     let isCdn = (flags & (1 << 3)) != 0
+                                     let preferForProxy = (flags & (1 << 4)) != 0
+-                                    addressDict[id as NSNumber]!.append(MTDatacenterAddress(ip: ipAddress, port: UInt16(port), preferForMedia: preferForMedia, restrictToTcp: restrictToTcp, cdn: isCdn, preferForProxy: preferForProxy, secret: secret?.makeData()))
++                                    addressDict[NSNumber(value: id)]!.append(MTDatacenterAddress(ip: ipAddress, port: UInt16(port), preferForMedia: preferForMedia, restrictToTcp: restrictToTcp, cdn: isCdn, preferForProxy: preferForProxy, secret: secret?.makeData()))
+                                     break
+                             }
+                         }
+@@ -334,13 +334,13 @@
+         }
+     }
+     
+-    public func requestNoop(_ data: AutoreleasingUnsafeMutablePointer<NSData?>!) -> MTRequestNoopParser! {
++    public func requestNoop(_ data: inout NSData?) -> MTRequestNoopParser! {
+         let (_, buffer, parser) = Api.functions.help.test()
+-        data.pointee = buffer.makeData() as NSData
++        data = buffer.makeData() as NSData
+         
+         return { response -> AnyObject? in
+             if let _ = parser.parse(Buffer(data: response)) {
+-                return true as NSNumber
++                return NSNumber(value: true)
+             } else {
+                 return nil
+             }
+--- a/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaWidget.swift
++++ b/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaWidget.swift
+@@ -1,7 +1,6 @@
+ import Foundation
+ import Postbox
+ import NetworkPrimitives
+-import zlib
+ 
+ /// A widget message's media (`messageMediaWidget flags:# is_copy:flags.0?true can_query:flags.1?true
+ /// background_query:flags.2?true width:int height:int payload:bytes public_data:flags.3?string
+@@ -58,17 +57,9 @@
+     /// `html` compressed as the server compresses it, zlib at level 9 (for local messages); nil only if compression fails.
+     public convenience init?(html: String, width: Int32, height: Int32) {
+         let source = Data(html.utf8)
+-        var payload = Data(count: Int(compressBound(uLong(source.count))))
+-        var length = uLongf(payload.count)
+-        let status = payload.withUnsafeMutableBytes { output in
+-            source.withUnsafeBytes { input in
+-                compress2(output.bindMemory(to: Bytef.self).baseAddress, &length, input.bindMemory(to: Bytef.self).baseAddress, uLong(source.count), 9)
+-            }
+-        }
+-        guard status == Z_OK else {
++        guard let payload = MTGzip.compress(source) else {
+             return nil
+         }
+-        payload.count = Int(length)
+         self.init(width: width, height: height, payload: payload)
+     }
+ 
+--- a/Sources/TelegramCore/TelegramEngine/Contacts/ContactManagement.swift
++++ b/Sources/TelegramCore/TelegramEngine/Contacts/ContactManagement.swift
+@@ -5,11 +5,7 @@
+ import CryptoUtils
+ 
+ private func md5(_ data: Data) -> Data {
+-    return data.withUnsafeBytes { rawBytes -> Data in
+-        let bytes = rawBytes.baseAddress!
+-
+-        return CryptoMD5(bytes, Int32(data.count))
+-    }
++    return CryptoMD5(data)
+ }
+ 
+ private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
+--- a/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
+@@ -1,11 +1,8 @@
+-#if os(macOS)
+ import Foundation
+-import os.log
+ import Postbox
+ import SwiftSignalKit
+ internal import TelegramApi
+ 
+-private let audioFileTranscriptionLog = OSLog(subsystem: "org.telegram.AudioFileTranscription", category: "Core")
+ 
+ public struct AudioFileTranscription: Equatable {
+     public let id: Int64
+@@ -52,7 +49,6 @@
+ func audioFileTranscriptionsFromUpdates(_ updates: [Api.Update]) -> [AudioFileTranscription] {
+     return updates.compactMap { update in
+         guard case let .updateTranscribedAudioFile(value) = update else { return nil }
+-        os_log("pushed update pending=%{public}d characters=%{public}ld", log: audioFileTranscriptionLog, type: .default, value.flags & 1, value.text.utf16.count)
+         return AudioFileTranscription(id: value.transcriptionId, text: value.text, isPending: value.flags & 1 != 0)
+     }
+ }
+@@ -110,13 +106,11 @@
+ }
+ 
+ func _internal_transcribeAudioFile(account: Account, data: Data, duration: Double) -> Signal<AudioFileTranscription, AudioFileTranscriptionError> {
+-    os_log("request starting bytes=%{public}ld duration=%{public}.3f", log: audioFileTranscriptionLog, type: .default, data.count, duration)
+     if let error = validateAudioFileTranscription(data: data, duration: duration) {
+         return .fail(error)
+     }
+     return multipartUpload(network: account.network, postbox: account.postbox, source: .data(data), encrypt: false, tag: nil, hintFileSize: Int64(data.count), hintFileIsLarge: false, forceNoBigParts: true, useLargerParts: false, useMultiplexedRequests: false)
+     |> mapError { _ in
+-        os_log("upload failed", log: audioFileTranscriptionLog, type: .error)
+         return AudioFileTranscriptionError.generic
+     }
+     |> mapToSignal { value -> Signal<AudioFileTranscription, AudioFileTranscriptionError> in
+@@ -124,15 +118,12 @@
+         case .progress:
+             return .complete()
+         case let .inputFile(file):
+-            os_log("upload complete, calling transcribeAudioFile", log: audioFileTranscriptionLog, type: .default)
+             let request = account.network.request(Api.functions.messages.transcribeAudioFile(file: file), automaticFloodWait: false)
+             |> mapError { error in
+-                os_log("RPC error code=%{public}d reason=%{public}@", log: audioFileTranscriptionLog, type: .error, error.errorCode, error.errorDescription)
+                 return audioFileTranscriptionError(error.errorDescription)
+             }
+             |> mapToSignal { result -> Signal<AudioFileTranscription, AudioFileTranscriptionError> in
+                 guard case let .transcribedAudio(value) = result else { return .fail(.generic) }
+-                os_log("RPC response pending=%{public}d characters=%{public}ld", log: audioFileTranscriptionLog, type: .default, value.flags & 1, value.text.utf16.count)
+                 return account.postbox.transaction { transaction -> AudioFileTranscription in
+                     _internal_updateAudioTranscriptionTrialState(transaction: transaction) { current in
+                         if let remaining = value.trialRemainsNum, remaining > 0 {
+@@ -178,4 +169,3 @@
+     }
+     |> timeout(2, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+ }
+-#endif
+--- a/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
+@@ -103,9 +103,10 @@
+ private func transcriptionSearchWordsMatch(_ text: String, _ queryWords: [String]) -> Bool {
+     let lowered = text.lowercased()
+     var words: [String] = []
+-    lowered.enumerateSubstrings(in: lowered.startIndex ..< lowered.endIndex, options: .byWords) { substring, _, _, _ in
+-        guard let substring else {
+-            return
++    for run in lowered.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }) {
++        let substring = run.trimmingCharacters(in: CharacterSet(charactersIn: "'"))
++        if substring.isEmpty {
++            continue
+         }
+         if let index = substring.firstIndex(of: "'") {
+             let left = String(substring[..<index])
+--- a/Sources/TelegramCore/TelegramEngine/Messages/Stories.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/Stories.swift
+@@ -2576,8 +2576,8 @@
+ private final class StoryResolutionContextRegistry {
+     static let shared = StoryResolutionContextRegistry()
+     private let lock = NSLock()
+-    private let pollContexts = NSMapTable<Postbox, PeerStoryPollContext>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .weakMemory)
+-    private let contexts = NSMapTable<Postbox, StoryRefreshContext>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .weakMemory)
++    private let pollContexts = WeakTable<Postbox, PeerStoryPollContext>()
++    private let contexts = WeakTable<Postbox, StoryRefreshContext>()
+ 
+     func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
+         self.lock.lock()
+--- a/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
+@@ -997,7 +997,6 @@
+             return _internal_summarizeMessage(account: self.account, messageId: messageId, translateToLang: translateToLang)
+         }
+         
+-        #if os(macOS)
+         public func transcribeAudioFile(data: Data, duration: Double) -> Signal<AudioFileTranscription, AudioFileTranscriptionError> {
+             return _internal_transcribeAudioFile(account: self.account, data: data, duration: duration)
+         }
+@@ -1005,7 +1004,6 @@
+         public func getTranscriptionLanguages(peerId: EnginePeer.Id? = nil) -> Signal<[String], NoError> {
+             return _internal_getTranscriptionLanguages(account: self.account, peerId: peerId)
+         }
+-        #endif
+ 
+         public struct TranscriptionModel: Equatable {
+             public let document: TelegramMediaFile
+--- a/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
++++ b/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
+@@ -51,6 +51,12 @@
+             if error.errorDescription == "USERS_TOO_FEW" {
+                 return .privacy
+             }
++            if error.errorCode == 406 {
++                return .serverProvided(error.errorDescription)
++            }
++            if error.errorDescription == "CHANNELS_TOO_MUCH" {
++                return .tooMuchJoined
++            }
+             return .generic
+         }
+         |> mapToSignal { result -> Signal<CreateGroupResult?, CreateGroupError> in
+--- a/Sources/TelegramCore/Utils/MD5.swift
++++ b/Sources/TelegramCore/Utils/MD5.swift
+@@ -8,6 +8,6 @@
+ 
+ public extension MemoryBuffer {
+     func md5Digest() -> Data {
+-        return CryptoMD5(self.memory, Int32(self.length))
++        return CryptoMD5(Data(bytes: self.memory, count: self.length))
+     }
+ }
+--- a/Sources/TelegramCore/Utils/MemoryBufferExtensions.swift
++++ b/Sources/TelegramCore/Utils/MemoryBufferExtensions.swift
+@@ -6,7 +6,9 @@
+ public extension MemoryBuffer {
+     internal convenience init(_ buffer: Buffer) {
+         let memory = malloc(Int(buffer.size))!
+-        memcpy(memory, buffer.data, Int(buffer.size))
++        if let data = buffer.data {
++            memcpy(memory, data, Int(buffer.size))
++        }
+         self.init(memory: memory, capacity: Int(buffer.size), length: Int(buffer.size), freeWhenDone: true)
+     }
+ }
+--- a/Sources/TelegramCore/WebpagePreview.swift
++++ b/Sources/TelegramCore/WebpagePreview.swift
+@@ -3,11 +3,6 @@
+ import SwiftSignalKit
+ internal import TelegramApi
+ import NetworkPrimitives
+-import LinkPresentation
+-#if os(iOS)
+-import UIKit
+-#endif
+-import CoreServices
+ 
+ public enum WebpagePreviewResult: Equatable {
+     public struct Result: Equatable {
+@@ -18,9 +13,6 @@
+     case progress
+     case result(Result?)
+ }
+-#if os(macOS)
+-private typealias UIImage = NSImage
+-#endif
+ 
+ 
+ public func webpagePreview(account: Account, urls: [String], webpageId: MediaId? = nil, forPeerId: PeerId? = nil) -> Signal<WebpagePreviewResult, NoError> {
+@@ -48,109 +40,6 @@
+             }
+             return .single(.result(WebpagePreviewResult.Result(webpage: webpage, sourceUrl: sourceUrl)))
+         } else {
+-            if #available(iOS 13.0, macOS 10.15, *) {
+-                if let forPeerId, forPeerId.namespace == Namespaces.Peer.SecretChat, let sourceUrl = urls.first, let url = URL(string: sourceUrl) {
+-                    let localHosts: [String] = [
+-                        "twitter.com",
+-                        "www.twitter.com",
+-                        "instagram.com",
+-                        "www.instagram.com",
+-                        "tiktok.com",
+-                        "www.tiktok.com"
+-                    ]
+-                    if let host = url.host?.lowercased(), localHosts.contains(host) {
+-                        return Signal { subscriber in
+-                            subscriber.putNext(.progress(0.0))
+-                            
+-                            let metadataProvider = LPMetadataProvider()
+-                            metadataProvider.shouldFetchSubresources = true
+-                            metadataProvider.startFetchingMetadata(for: url, completionHandler: { metadata, _ in
+-                                if let metadata = metadata {
+-                                    let completeWithImage: (Data?) -> Void = { imageData in
+-                                        var image: TelegramMediaImage?
+-                                        if let imageData, let parsedImage = UIImage(data: imageData) {
+-                                            let resource = LocalFileMediaResource(fileId: Int64.random(in: Int64.min ... Int64.max))
+-                                            account.postbox.mediaBox.storeResourceData(resource.id, data: imageData)
+-                                            image = TelegramMediaImage(
+-                                                imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: Int64.random(in: Int64.min ... Int64.max)),
+-                                                representations: [
+-                                                    TelegramMediaImageRepresentation(
+-                                                        dimensions: PixelDimensions(width: Int32(parsedImage.size.width), height: Int32(parsedImage.size.height)),
+-                                                        resource: resource,
+-                                                        progressiveSizes: [],
+-                                                        immediateThumbnailData: nil,
+-                                                        hasVideo: false,
+-                                                        isPersonal: false
+-                                                    )
+-                                                ],
+-                                                immediateThumbnailData: nil,
+-                                                reference: nil,
+-                                                partialReference: nil,
+-                                                flags: []
+-                                            )
+-                                        }
+-                                        
+-                                        var webpageType: String?
+-                                        if image != nil {
+-                                            webpageType = "photo"
+-                                        }
+-                                        
+-                                        let webpage = TelegramMediaWebpage(
+-                                            webpageId: MediaId(namespace: Namespaces.Media.LocalWebpage, id: Int64.random(in: Int64.min ... Int64.max)),
+-                                            content: .Loaded(TelegramMediaWebpageLoadedContent(
+-                                                url: sourceUrl,
+-                                                displayUrl: metadata.url?.absoluteString ?? sourceUrl,
+-                                                hash: 0,
+-                                                type: webpageType,
+-                                                websiteName: nil,
+-                                                title: metadata.title,
+-                                                text: metadata.value(forKey: "_summary") as? String,
+-                                                embedUrl: nil,
+-                                                embedType: nil,
+-                                                embedSize: nil,
+-                                                duration: nil,
+-                                                author: nil,
+-                                                isMediaLargeByDefault: true,
+-                                                imageIsVideoCover: false,
+-                                                image: image,
+-                                                file: nil,
+-                                                story: nil,
+-                                                attributes: [],
+-                                                instantPage: nil
+-                                            ))
+-                                        )
+-                                        subscriber.putNext(.result(WebpagePreviewResult.Result(
+-                                            webpage: webpage,
+-                                            sourceUrl: sourceUrl
+-                                        )))
+-                                        subscriber.putCompletion()
+-                                    }
+-                                    
+-                                    if let imageProvider = metadata.imageProvider {
+-                                        imageProvider.loadFileRepresentation(forTypeIdentifier: "public.image", completionHandler: { imageUrl, _ in
+-                                            guard let imageUrl, let imageData = try? Data(contentsOf: imageUrl) else {
+-                                                completeWithImage(nil)
+-                                                return
+-                                            }
+-                                            completeWithImage(imageData)
+-                                        })
+-                                    } else {
+-                                        completeWithImage(nil)
+-                                    }
+-                                } else {
+-                                    subscriber.putNext(.result(nil))
+-                                    subscriber.putCompletion()
+-                                }
+-                            })
+-                            
+-                            return ActionDisposable {
+-                                metadataProvider.cancel()
+-                            }
+-                        }
+-                    }
+-                }
+-            }
+-            
+             return account.network.requestWithAdditionalInfo(Api.functions.messages.getWebPagePreview(flags: 0, message: urls.joined(separator: " "), entities: nil), info: .progress)
+             |> `catch` { _ -> Signal<NetworkRequestResult<Api.messages.WebPagePreview>, NoError> in
+                 return .single(.result(.webPagePreview(.init(media: .messageMediaEmpty, chats: [], users: []))))
+--- a/engine/crates/mtproto-core/Cargo.toml
++++ b/engine/crates/mtproto-core/Cargo.toml
+@@ -21,7 +21,7 @@
+ 
+ base64 = "=0.22.1"
+ 
+-[target.'cfg(target_arch = "aarch64")'.dependencies]
++[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+ sha2 = { workspace = true, features = ["asm"] }
+ 
+ [features]
+--- a/engine/crates/mtproto-engine/src/clock.rs
++++ b/engine/crates/mtproto-engine/src/clock.rs
+@@ -2,6 +2,13 @@
+ 
+ use mtproto_core::session::Now;
+ 
++#[cfg(windows)]
++pub fn monotonic_seconds() -> f64 {
++    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
++    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() + 1.0
++}
++
++#[cfg(not(windows))]
+ #[allow(unsafe_code)]
+ pub fn monotonic_seconds() -> f64 {
+     let mut spec = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+--- a/engine/crates/mtproto-engine/src/interface.rs
++++ b/engine/crates/mtproto-engine/src/interface.rs
+@@ -1,6 +1,15 @@
++#[cfg(not(windows))]
+ use std::ffi::CStr;
+-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
++use std::net::IpAddr;
++#[cfg(not(windows))]
++use std::net::{Ipv4Addr, Ipv6Addr};
+ 
++#[cfg(windows)]
++pub fn interface_name_for(_address: IpAddr) -> Option<String> {
++    None
++}
++
++#[cfg(not(windows))]
+ #[allow(unsafe_code)]
+ pub fn interface_name_for(address: IpAddr) -> Option<String> {
+     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();

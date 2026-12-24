@@ -138,6 +138,40 @@ public struct SHA256Digest {
         return digest
     }
 
+    static func stretch(_ first: [UInt8], inner: SHA256Digest, outer: SHA256Digest, iterations: Int) -> [UInt8] {
+        precondition(inner.length == blockBytes && outer.length == blockBytes && first.count == byteCount)
+        var block = first + [0x80] + [UInt8](repeating: 0, count: blockBytes - byteCount - 1)
+        block[blockBytes - 2] = UInt8((blockBytes + byteCount) * 8 / 256)
+        var derived = first
+        defer { clear(&block) }
+        for _ in 1..<iterations {
+            var state = inner.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            store(state, into: &block)
+            state = outer.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            store(state, into: &block)
+            for index in 0..<byteCount { derived[index] ^= block[index] }
+        }
+        return derived
+    }
+
+    @inline(__always)
+    private static func store(_ state: State, into bytes: inout [UInt8]) {
+        store(state.h0, at: 0, into: &bytes); store(state.h1, at: 4, into: &bytes)
+        store(state.h2, at: 8, into: &bytes); store(state.h3, at: 12, into: &bytes)
+        store(state.h4, at: 16, into: &bytes); store(state.h5, at: 20, into: &bytes)
+        store(state.h6, at: 24, into: &bytes); store(state.h7, at: 28, into: &bytes)
+    }
+
+    @inline(__always)
+    private static func store(_ word: UInt32, at place: Int, into bytes: inout [UInt8]) {
+        bytes[place] = UInt8(truncatingIfNeeded: word >> 24)
+        bytes[place &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
+        bytes[place &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
+        bytes[place &+ 3] = UInt8(truncatingIfNeeded: word)
+    }
+
     @inline(__always)
     private static func round(_ a: inout UInt32, _ b: inout UInt32, _ c: inout UInt32, _ d: inout UInt32, _ e: inout UInt32, _ f: inout UInt32, _ g: inout UInt32, _ h: inout UInt32, _ w: UInt32, _ k: UInt32) {
         let s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25)

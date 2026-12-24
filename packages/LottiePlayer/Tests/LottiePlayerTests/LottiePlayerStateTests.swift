@@ -47,46 +47,46 @@ final class LottiePlayerStateTests: XCTestCase {
     }
 
     func testReplacingAnimationWithoutSaveContextDoesNotEmitStaleStoppedState() {
-        let view = LottiePlayerView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let player = LottieLayerPlayer(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
         let animA = makeAnimation(id: "replace-a")
         let animB = makeAnimation(id: "replace-b")
 
-        view.set(animA)
+        player.set(animA)
         var statesAfterB: [LottiePlayerState] = []
-        let disposable = view.state.start(next: { state in
+        let disposable = player.state.start(next: { state in
             statesAfterB.append(state)
         })
         defer { disposable.dispose() }
 
         statesAfterB.removeAll()
-        view.set(animB)
+        player.set(animB)
 
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 
-        XCTAssertNotEqual(view.currentState, .stoped)
+        XCTAssertNotEqual(player.currentState, .stoped)
         XCTAssertFalse(statesAfterB.contains(.stoped), "stale .stoped from previous context leaked into replacement animation: \(statesAfterB)")
     }
 
     func testSetNilFollowedByNewAnimationDoesNotEmitStaleStoppedState() {
-        let view = LottiePlayerView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let player = LottieLayerPlayer(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
         let animA = makeAnimation(id: "nil-a")
         let animB = makeAnimation(id: "nil-b")
 
-        view.set(animA)
-        view.set(nil)
+        player.set(animA)
+        player.set(nil)
 
         var statesAfterB: [LottiePlayerState] = []
-        let disposable = view.state.start(next: { state in
+        let disposable = player.state.start(next: { state in
             statesAfterB.append(state)
         })
         defer { disposable.dispose() }
 
         statesAfterB.removeAll()
-        view.set(animB)
+        player.set(animB)
 
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 
-        XCTAssertNotEqual(view.currentState, .stoped)
+        XCTAssertNotEqual(player.currentState, .stoped)
         XCTAssertFalse(statesAfterB.contains(.stoped), "stale .stoped from cleared context leaked into new animation: \(statesAfterB)")
     }
 

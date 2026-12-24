@@ -3,6 +3,11 @@ import LoomCore
 import LoomUI
 
 extension LoomCaptionSurface {
+    func concealed(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> [(range: NSRange, rect: CGRect)] {
+        let ranges = shape.lines.flatMap { line in content.spoilers.compactMap { $0.intersection(line.range) } }
+        return zip(ranges, spoilerRects).map { (range: $0.0, rect: $0.1) }
+    }
+
     public func value(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
                       emojiId: (Any) -> String?) -> (layout: LoomHostTextLayout?, codeHeaders: [(frame: CGRect, text: String)]) {
         guard let hosted else { return (nil, []) }
@@ -14,12 +19,7 @@ extension LoomCaptionSurface {
             guard !frame.isEmpty else { return nil }
             return (frame, content.codeText(from: header.firstLine))
         }
-        let spoilerRanges = shape.lines.flatMap { line in
-            content.spoilers.compactMap { $0.intersection(line.range) }
-        }
-        let spoilers = zip(spoilerRanges, spoilerRects).compactMap { range, rect -> (range: NSRange, rect: CGRect)? in
-            return rect.isEmpty ? nil : (range, rect)
-        }
+        let spoilers = concealed(content, shape: shape).filter { !$0.rect.isEmpty }
         let layout = LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins,
             size: size, lineHeight: hosted.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
             links: hosted.links, fills: hosted.fills,

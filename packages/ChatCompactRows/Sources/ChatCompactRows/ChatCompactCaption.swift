@@ -11,6 +11,7 @@ import TelegramMedia
 import TelegramTheme
 import Colors; import FoundationUtils
 import InputView
+import ReactionsLayout
 
 public enum ChatCompactCaption {
     public final class Text {
@@ -40,7 +41,8 @@ public enum ChatCompactCaption {
         public let mayItems: Bool
         public let spoilerColor: PlatformColor
         public let spoilerRevealed: Bool
-        public let hasExpandableQuote: Bool
+        let rules: CompactCaptionRules
+        public var hasExpandableQuote: Bool { rules.hasExpandableQuote }
         public let revealedQuotes: Set<Int>
         public let messageId: MessageId
         public let interactions: TextViewInteractions
@@ -49,41 +51,44 @@ public enum ChatCompactCaption {
                          incoming: Bool, bubbled: Bool, interactions: TextViewInteractions, expandableQuotesOnly: Bool = false) -> Rich? {
             guard caption != nil else { return nil }
             let entities = ChatCompactTextEntry.replacementText(message, entry: entry)?.entities ?? message.textEntitiesAttribute?.entities ?? []
-            let hasExpandableQuote = entities.contains { $0.type == .BlockQuote(isCollapsed: true) }
-            guard hasExpandableQuote || (!expandableQuotesOnly && entities.contains(where: { richEntity($0.type) })) else { return nil }
+            let kinds = entities.map { entity -> CompactCaptionRules.Entity in
+                entity.type == .BlockQuote(isCollapsed: true) ? .expandableQuote : richEntity(entity.type) ? .rich : .plain
+            }
+            guard let rules = CompactCaptionRules(kinds, expandableQuotesOnly: expandableQuotesOnly) else { return nil }
             let chat = presentation.chat
             return Rich(selectText: chat.bubble(incoming, bubbled).selectText, strokeLinks: chat.bubble(incoming, bubbled).strokeLinks,
                         mayItems: !message.containsSecretMedia && !message.isCopyProtected(cachedData: interaction.presentation.cachedData),
                         spoilerColor: bubbled ? chat.bubble(incoming, true).grayText : chat.bubble(incoming, false).text,
                         spoilerRevealed: interaction.presentation.interfaceState.revealedSpoilers.contains(message.id),
-                        hasExpandableQuote: hasExpandableQuote,
+                        rules: rules,
                         revealedQuotes: entry.additionalData.quoteRevealed, messageId: message.id,
                         interactions: interactions)
         }
 
         public func body(_ text: Text, width: CGFloat) -> Layout? {
-            if hasExpandableQuote {
+            switch rules.body(hasBlocks: text.spans.hasBlocks) {
+            case .folded:
                 let spoilerColor = spoilerRevealed ? nil : spoilerColor
                 let layout = ChatLoomFoldedText(spans: text.spans, revealed: revealedQuotes, interactions: interactions, strokeLinks: strokeLinks,
                                                 spoilerColor: spoilerColor, mayItems: mayItems, selectText: selectText, width: width)
                 guard !layout.blocks.isEmpty else { return nil }
-                let lastLine = layout.lastLine.flatMap { line -> (width: CGFloat, single: Bool)? in
-                    guard ChatCompactRowGeometry.timeFollows(lineIsRTL: line.isRightToLeft) else { return nil }
-                    return (width: layout.lastLineIsBlock ? layout.size.width : line.frame.width, single: false)
+                let lastLine = layout.lastLine.flatMap { line in
+                    CompactCaptionRules.lastLine(width: line.frame.width, endsInBlock: layout.lastLineIsBlock, blockWidth: layout.size.width,
+                                                 timeFollows: ChatCompactRowGeometry.timeFollows(lineIsRTL: line.isRightToLeft))
                 }
                 let blocks = layout.blocks.map { (text: $0.text as ChatDrawnSelectableText, fold: $0.fold, y: $0.y) }
                 return .folded(.init(size: layout.size, lastLine: lastLine, blocks: blocks, blockRanges: layout.blockRanges,
                                      messageId: messageId, value: text.spans, interactions: interactions, mayItems: mayItems, selectText: selectText,
                                      families: layout.families))
-            }
-            if !text.spans.hasBlocks {
+            case .spans:
                 guard let rich = ChatCompactRichBody(text.spans, width: width, selectText: selectText, strokeLinks: strokeLinks, mayItems: mayItems,
                                                      spoilerColor: spoilerColor, spoilerRevealed: spoilerRevealed, interactions: interactions) else { return nil }
                 return .rich(rich, messageId: messageId)
+            case .paragraph:
+                guard let rich = ChatCompactRichBody(paragraph: text.spans.paragraph, width: width, selectText: selectText, strokeLinks: strokeLinks, mayItems: mayItems,
+                                                     spoilerColor: spoilerColor, spoilerRevealed: spoilerRevealed, interactions: interactions) else { return nil }
+                return .rich(rich, messageId: messageId)
             }
-            guard let rich = ChatCompactRichBody(paragraph: text.spans.paragraph, width: width, selectText: selectText, strokeLinks: strokeLinks, mayItems: mayItems,
-                                                 spoilerColor: spoilerColor, spoilerRevealed: spoilerRevealed, interactions: interactions) else { return nil }
-            return .rich(rich, messageId: messageId)
         }
     }
 
@@ -212,11 +217,13 @@ public enum ChatCompactCaption {
 
     public static func layout(_ text: Text, width: CGFloat, decorations: ChatCompactTextLayout.Decorations?, rich: Rich?,
                               fallbackPlain: Bool = false) -> Layout? {
-        if let rich {
-            let layout = rich.body(text, width: width)
-            if layout != nil || rich.hasExpandableQuote || !fallbackPlain { return layout }
+        guard let rich else { return plain(text.spans, width: width, decorations: decorations) }
+        return rich.rules.layout(rich.body(text, width: width), fallbackPlain: fallbackPlain) {
+            plain(text.spans, width: width, decorations: decorations)
         }
-        let spans = text.spans
+    }
+
+    private static func plain(_ spans: ChatTextSpans, width: CGFloat, decorations: ChatCompactTextLayout.Decorations?) -> Layout? {
         guard let layout = spans.layout(width: width) else { return nil }
         let strokes = decorations.flatMap { decorations in decorations.strokeLinks ? { decorations.isDomainLink($0, $1) } : nil }
         return .host(spans.decorated(layout.host, strokesLink: strokes, highlight: decorations?.highlight), spans: spans)

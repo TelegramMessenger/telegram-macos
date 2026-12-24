@@ -134,12 +134,12 @@ func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: 
 }
 #endif
 
-private extension LoomPixelImage {
-    var isInDeviceSpace: Bool {
+public extension LoomPixelImage {
+    var rgbSpace: LoomColorSpace? {
         #if canImport(CoreGraphics)
-        return colorSpace == deviceColorSpace
+        return colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
         #else
-        return true
+        return deviceColorSpace
         #endif
     }
 }
@@ -171,7 +171,7 @@ public func generateShapeImage(
     if case .none = fill, !rotated, let icon,
        CGFloat(icon.width) == size.width * scale, CGFloat(icon.height) == size.height * scale,
        themeIconDrawRect(icon, in: size, placement: placement) == size.bounds,
-       icon.isInDeviceSpace {
+       icon.rgbSpace == deviceColorSpace {
         return icon
     }
     var layers = themeShapeLayers(fill, size: size)

@@ -9,7 +9,7 @@ let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 if portableOnly && engine.isEmpty {
-    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
 let mac: TargetDependencyCondition? = .when(platforms: [.macOS])
@@ -76,7 +76,7 @@ let package = Package(
         .target(
             name: "SharedCore",
             dependencies: [
-                .product(name: "BuildConfig", package: "BuildConfig", condition: mac),
+                .product(name: "BuildConfig", package: "BuildConfig"),
                 .product(name: "ColorPalette", package: "ColorPalette"),
                 .product(name: "Crc32", package: "Crc32"),
                 .product(name: "CryptoUtils", package: "CryptoUtils"),
@@ -157,12 +157,12 @@ let portableModules = [
 ]
 if portableOnly {
     package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"])]
-    package.dependencies = [.package(name: "TelegramEngine", path: engine)] + portableModules.map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig")] + portableModules.map { .package(name: $0, path: "../" + $0) }
     package.targets = [
         .target(name: "TGUIKit"),
         .target(
             name: "SharedCore",
             dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }
-                + [.product(name: "Colors", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings")]),
+                + [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "Colors", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings")]),
     ]
 }

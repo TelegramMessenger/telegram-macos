@@ -26,7 +26,6 @@ private let installChatCompactRowsHooksOnce: Void = {
         }
     }
     hooks.activateSticker = { ChatLoomDrawnStickerActions.activate($0) }
-    hooks.bigEmojiMessage = bigEmojiMessage(_:message:)
     hooks.restrictCopyingWhen = restrictCopying(_:message:chatInteraction:isBlocked:)
     hooks.isRichShowMoreExpanded = ChatLoomRichShowMore.isExpanded
     hooks.historyListItem = { ($0 as? ChatLoomHistoryList)?.item(for: $1) }

@@ -1,0 +1,45 @@
+{
+ "programs": [
+  "ClientApp",
+  "ImageDecodeHelper",
+  "MediaPlaybackHelper"
+ ],
+ "crates": {
+  "CLIENT_NATIVE_LIBRARY": "native",
+  "CLIENT_MEDIA_LIBRARY": "host/media",
+  "CLIENT_PLAYBACK_LIBRARY": "playback"
+ },
+ "window": {
+  "variable": "LOOM_HOST_LIBRARY",
+  "crate": "host/gpui",
+  "library": "loom_gpui"
+ },
+ "assembled": "playback",
+ "rust": "engine/Cargo.toml",
+ "resources": "app",
+ "licenses": {
+  "IBM-Plex-license.txt": "host/gpui/fonts/license.txt",
+  "libvpx-license.txt": "libvpx/LICENSE",
+  "openh264-license.txt": "openh264/LICENSE"
+ },
+ "prebuilt": {
+  "CLIENT_CALLS_LIBRARY": {
+   "libraries": [
+    "call_engine"
+   ],
+   "linux": {
+    "libraries": [
+     "call_parts"
+    ],
+    "programs": [
+     "CallPartsService"
+    ]
+   }
+  }
+ },
+ "smoke": [
+  "--sample",
+  "--wait",
+  "10"
+ ]
+}

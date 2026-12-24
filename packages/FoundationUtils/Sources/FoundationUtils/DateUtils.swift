@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 
 public enum DateUtils {
     private struct Format {
@@ -54,15 +57,28 @@ public enum DateUtils {
 
     private static func text(_ key: String) -> String { localize(key) ?? NSLocalizedString(key, comment: "") }
 
+    #if os(Windows)
+    static func local(_ timestamp: time_t, in zone: DYNAMIC_TIME_ZONE_INFORMATION? = nil) -> tm {
+        let first: time_t = -11_644_473_600, last = time_t.max / 10_000_000 + first
+        let ticks = (min(max(timestamp, first), last) - first) * 10_000_000
+        var moment = FILETIME(dwLowDateTime: DWORD(truncatingIfNeeded: ticks), dwHighDateTime: DWORD(truncatingIfNeeded: ticks >> 32))
+        var utc = SYSTEMTIME(), local = SYSTEMTIME(), zone = zone
+        let isLocal = FileTimeToSystemTime(&moment, &utc)
+            && (zone == nil ? SystemTimeToTzSpecificLocalTimeEx(nil, &utc, &local) : SystemTimeToTzSpecificLocalTimeEx(&zone!, &utc, &local))
+        if !isLocal { local = utc }
+        let year = Int32(local.wYear), month = Int32(local.wMonth), day = Int32(local.wDay)
+        let isLeap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let yearDay = 275 * month / 9 - (month < 3 ? 0 : isLeap ? 1 : 2) + day - 31
+        return tm(tm_sec: Int32(local.wSecond), tm_min: Int32(local.wMinute), tm_hour: Int32(local.wHour), tm_mday: day, tm_mon: month - 1,
+                  tm_year: year - 1900, tm_wday: Int32(local.wDayOfWeek), tm_yday: yearDay, tm_isdst: -1)
+    }
+    #else
     private static func local(_ timestamp: time_t) -> tm {
         var timestamp = timestamp, result = tm()
-        #if os(Windows)
-        localtime_s(&result, &timestamp)
-        #else
         localtime_r(&timestamp, &result)
-        #endif
         return result
     }
+    #endif
 
     private static func padded(_ value: Int32) -> String { (0 ... 9).contains(value) ? "0\(value)" : "\(value)" }
 

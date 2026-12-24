@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import Colors
 import AppAnalytics
+import PhotoEditing
 
 public final class EditImageDrawTouch: Equatable {
     public enum Action: String, Codable {
@@ -101,74 +102,5 @@ public struct EditImageCanvasOptions {
     }
 }
 
-struct EditImageCanvasSnapshot: Equatable {
-    let touches: [EditImageDrawTouch]
-    let entities: [EditImageCanvasEntity]
-}
-
-struct EditImageCanvasState {
-    var tool: EditImageCanvasTool
-    var tools: [EditImageCanvasTool: EditImageCanvasToolState]
-    var touches: [EditImageDrawTouch]
-    var entities: [EditImageCanvasEntity]
-    var selectedEntityId: Int64?
-    var editingEntityId: Int64?
-    var isStickerPickerShown = false
-    var undo: [EditImageCanvasSnapshot] = []
-    var redo: [EditImageCanvasSnapshot] = []
-
-    func entity(_ id: Int64) -> EditImageCanvasEntity? {
-        return entities.first(where: { $0.id == id })
-    }
-
-    var selectedEntity: EditImageCanvasEntity? {
-        guard let id = editingEntityId ?? selectedEntityId else {
-            return nil
-        }
-        return entity(id)
-    }
-
-    mutating func updateEntity(_ id: Int64, _ f: (inout EditImageCanvasEntity) -> Void) {
-        if let index = entities.firstIndex(where: { $0.id == id }) {
-            f(&entities[index])
-        }
-    }
-
-    var toolState: EditImageCanvasToolState {
-        return tools[tool] ?? EditImageCanvasToolSettings.defaults()[tool]!
-    }
-
-    var drawingColor: EditImageCanvasColor {
-        if tool.hasColor {
-            return toolState.color
-        }
-        return tools[.pen]?.color ?? .white
-    }
-
-    var currentColor: EditImageCanvasColor {
-        return selectedEntity?.color ?? drawingColor
-    }
-
-    var currentSizeValue: CGFloat? {
-        if let entity = selectedEntity {
-            return entity.sizeValue
-        }
-        return toolState.size
-    }
-
-    var canUndo: Bool {
-        return !undo.isEmpty
-    }
-
-    var canRedo: Bool {
-        return !redo.isEmpty
-    }
-
-    var canClear: Bool {
-        return !touches.isEmpty || !entities.isEmpty
-    }
-
-    var snapshot: EditImageCanvasSnapshot {
-        return EditImageCanvasSnapshot(touches: touches, entities: entities)
-    }
-}
+typealias EditImageCanvasState = CanvasEditing<EditImageDrawTouch, EditImageCanvasEntity>
+typealias EditImageCanvasSnapshot = EditImageCanvasState.Snapshot

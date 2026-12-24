@@ -45,7 +45,7 @@ extension MediaDecodeAudioFrame {
     public func playbackSample() -> MediaDecodeSampleBuffer? { MediaDecodeSampleBuffer(.audio(data, sampleCount: sampleCount), position: pts, duration: duration) }
 }
 
-struct MediaDecodeFrames {
+public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
     let surface: MediaPlaneBuffer?
 
@@ -65,7 +65,7 @@ struct MediaDecodeFrames {
         self.surface = surface
     }
 
-    static func message(_ reply: MediaDecodeReply, _ surface: MediaPlaneBuffer? = nil) -> IsolatedMessage {
+    public static func message(_ reply: MediaDecodeReply, _ surface: MediaPlaneBuffer? = nil) -> IsolatedMessage {
         var writer = IsolatedWriter(capacity: (surface?.bytes.count ?? 0) + 16)
         if let surface {
             for value in [surface.format.rawValue, UInt32(surface.width), UInt32(surface.height)] { writer.put(value) }
@@ -74,6 +74,14 @@ struct MediaDecodeFrames {
         return IsolatedInlineBulk.message(head: reply.data, bulk: writer.data)
     }
 
+    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
+        if kind.takesFile, reply.status == .waiting || reply.status == .busy { return reply.answers(.open, surfaces: surfaces) }
+        if kind == .supply, reply.status == .facts { return reply.answers(.timing, surfaces: surfaces) || reply.answers(.metadata, surfaces: surfaces) }
+        return reply.answers(kind, surfaces: surfaces)
+    }
+
+    static func accepts(_ kind: MediaDecodeCommand.Kind, _ request: Data) -> Bool { MediaDecodePortableCommand(kind, request) != nil }
+    static func requestAttachments(_: MediaDecodeCommand.Kind) -> IsolatedAttachmentCount { .none }
     static let maximumReplyBytes = IsolatedFrame.maximumPayloadBytes
     static func attachments(_: Int) -> IsolatedAttachmentCount { .none }
     static func count(in message: IsolatedMessage) -> Int { IsolatedInlineBulk(message).map { $0.count > 0 ? 1 : 0 } ?? 0 }

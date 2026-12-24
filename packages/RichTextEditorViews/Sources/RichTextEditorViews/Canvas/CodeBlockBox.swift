@@ -17,13 +17,13 @@ final class CodeBlockBox {
     private static let rightInset = BlockMetrics.shared["codeTrailing"]
 
     static func codeAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: Self.codeFont,
+        [.font: Self.codeFont.stored,
                 .paragraphStyle: PlatformParagraph().attribute,
                 .foregroundColor: appearance.defaultForeground.ink]
     }
 
     static func languageAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: languageFont,
+        [.font: languageFont.stored,
          .foregroundColor: (appearance.codeLanguageText ?? appearance.codeAccent ?? appearance.linkColor).ink]
     }
 
@@ -113,8 +113,5 @@ extension CodeBlockBox: CanvasBlock {
                         ref: .codeLanguage(id), canvasOrigin: languageOrigin),
          LeafTextRegion(layout: layout, globalStart: textStart, length: textLength,
                         ref: .code(id), canvasOrigin: textOrigin)]
-    }
-    func contextualPaint() -> [LoomContextPaint] {
-        [languageLayout.textPaint(at: languageOrigin), layout.textPaint(at: textOrigin)]
     }
 }

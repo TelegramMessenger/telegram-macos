@@ -1,7 +1,29 @@
 import Foundation
+#if os(Windows)
+import BoundedInflate
+import WinSDK
+#else
+import SpeechNative
+#endif
 
 public final class SpeechModelFiles: @unchecked Sendable {
     private struct FileIdentity: Hashable {
+        #if os(Windows)
+        let volume: DWORD
+        let index: UInt64
+
+        init(_ file: FileHandle) throws {
+            var info = BY_HANDLE_FILE_INFORMATION()
+            guard GetFileType(file._handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(file._handle, &info) else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            guard info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0, info.nFileSizeHigh > 0 || info.nFileSizeLow > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            volume = info.dwVolumeSerialNumber
+            index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
+        }
+        #else
         let device: dev_t
         let inode: ino_t
 
@@ -16,6 +38,7 @@ public final class SpeechModelFiles: @unchecked Sendable {
             device = info.st_dev
             inode = info.st_ino
         }
+        #endif
     }
 
     public struct Identity: Hashable {
@@ -36,5 +59,17 @@ public final class SpeechModelFiles: @unchecked Sendable {
         self.recognizer = try FileHandle(forReadingFrom: recognizer)
         self.voiceDetector = try FileHandle(forReadingFrom: voiceDetector)
         self.identity = try Identity(recognizer: self.recognizer, voiceDetector: self.voiceDetector)
+    }
+
+    static func unpack(_ source: URL, to destination: URL, maximumSize: Int = 256 * 1024 * 1024) -> Bool {
+        #if os(Windows)
+        guard let packed = try? Data(contentsOf: source, options: .mappedIfSafe),
+              let model = packed.starts(with: [0x1f, 0x8b])
+                ? BoundedInflate.decompress(packed, format: .gzip, maximumInputSize: maximumSize, maximumOutputSize: maximumSize) : packed,
+              !model.isEmpty, model.count <= maximumSize else { return false }
+        return (try? model.write(to: destination, options: .withoutOverwriting)) != nil
+        #else
+        return telegram_speech_unpack(source.path, destination.path, maximumSize)
+        #endif
     }
 }

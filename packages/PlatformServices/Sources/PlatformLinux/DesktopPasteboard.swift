@@ -80,15 +80,19 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     public var changeCount: Int { lock.withLock { count } }
 
-    public var types: [PlatformPasteboardType] {
-        switch lock.withLock({ owner }) {
+    public var types: [PlatformPasteboardType] { itemContents.types }
+
+    private var itemContents: (types: [PlatformPasteboardType], files: [URL]) {
+        let (owner, turn) = lock.withLock { (self.owner, count) }
+        switch owner {
         case let .app(copied):
-            return copied.declared
+            return (copied.declared, copied.files)
         case let .other(offered):
-            let links = self.links
+            guard let links = links(for: offered, turn: turn) else { return ([], []) }
             let found = (links.files.isEmpty ? [] : [.fileURL, .fileNames]) + (links.web.isEmpty ? [] : [.url])
                 + offered.formats.compactMap(DesktopClipboardFormat.pasteboardType)
-            return found.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+            let types = found.reduce(into: [PlatformPasteboardType]()) { if !$0.contains($1) { $0.append($1) } }
+            return (types, links.files)
         }
     }
 
@@ -98,7 +102,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
     }
 
     public var pasteboardItems: [PlatformPasteboardItem] {
-        let (types, files) = (self.types, links.files)
+        let (types, files) = itemContents
         if !files.isEmpty { return files.map { PlatformPasteboardItem(types: types, fileURL: $0) } }
         return types.isEmpty ? [] : [PlatformPasteboardItem(types: types, fileURL: nil)]
     }
@@ -222,22 +226,24 @@ public final class DesktopPasteboard: PlatformPasteboard {
         switch owner {
         case let .app(copied):
             return copied.links
-        case var .other(offered):
-            if let links = offered.links { return links }
-            var decoded: DesktopClipboardLinks?
-            for format in DesktopClipboardFormat.links(offered.formats) where decoded == nil {
-                if let data = bus.read(format, limit: Self.linkLimit) {
-                    decoded = DesktopClipboardLinks(data, format: format)
-                }
-            }
-            guard let links = decoded else { return DesktopClipboardLinks() }
-            offered.links = links
+        case let .other(offered):
+            return links(for: offered, turn: turn) ?? DesktopClipboardLinks()
+        }
+    }
+
+    private func links(for offered: Offered, turn: Int) -> DesktopClipboardLinks? {
+        if let links = offered.links { return links }
+        for format in DesktopClipboardFormat.links(offered.formats) {
+            guard changeCount == turn else { return nil }
+            guard let data = bus.read(format, limit: Self.linkLimit) else { continue }
+            let links = DesktopClipboardLinks(data, format: format)
             return lock.withLock {
-                guard count == turn else { return DesktopClipboardLinks() }
-                self.owner = .other(offered)
+                guard count == turn else { return nil }
+                owner = .other(Offered(formats: offered.formats, links: links))
                 return links
             }
         }
+        return changeCount == turn ? DesktopClipboardLinks() : nil
     }
 
     private func link(_ type: PlatformPasteboardType) -> URL? {

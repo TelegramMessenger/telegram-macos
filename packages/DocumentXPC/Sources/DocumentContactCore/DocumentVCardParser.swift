@@ -76,30 +76,38 @@ public enum DocumentVCardParser {
         text.reserveCapacity(bytes.count)
         var lines: [Range<Int>] = []
         var start = 0
+        var hasValue = false
         var quotedPrintable: Bool?
         var i = 0
         while i < bytes.count {
             let end = bytes[i...].firstIndex { $0 == .newline || $0 == .carriageReturn } ?? bytes.count
             text += bytes[i ..< end]
+            if !hasValue { hasValue = bytes[i ..< end].contains(.colon) }
             guard end < bytes.count else { break }
             i = end + (bytes[end...].starts(with: [.carriageReturn, .newline]) ? 2 : 1)
-            if i < bytes.count, bytes[i] == .space || bytes[i] == .tab {
-                i += 1
-                continue
-            }
-            if start < text.count, text[start...].has(.equals, at: text.count - 1) {
+            let isFolded = i < bytes.count && (bytes[i] == .space || bytes[i] == .tab)
+            if hasValue, start < text.count, text[start...].has(.equals, at: text.count - 1), !(isFolded && startsWithHexPair(bytes[(i + 1)...])) {
                 if quotedPrintable == nil { quotedPrintable = isQuotedPrintable(text[start...]) }
                 if quotedPrintable == true {
                     text.removeLast()
                     continue
                 }
             }
+            if isFolded {
+                i += 1
+                continue
+            }
             lines.append(start ..< text.count)
             start = text.count
+            hasValue = false
             quotedPrintable = nil
         }
         if start < text.count { lines.append(start ..< text.count) }
         return lines.map { text[$0] }
+    }
+
+    private static func startsWithHexPair(_ bytes: VCardText) -> Bool {
+        bytes.prefix(2).filter { (48...57).contains($0) || (65...70).contains($0) }.count == 2
     }
 
     private static func isQuotedPrintable(_ line: VCardText) -> Bool {
@@ -441,10 +449,10 @@ private struct VCardProperty {
 
     func decoded(version: String) -> VCardText {
         let isQuoted = parameters["ENCODING"]?.uppercased() == "QUOTED-PRINTABLE" || types.contains { $0.uppercased() == "QUOTED-PRINTABLE" }
-        let bytes = isQuoted ? Self.quotedPrintable(value.string)[...] : value
-        let charset = parameters["CHARSET"]?.uppercased() ?? (version.hasPrefix("2") && bytes.contains(where: { $0 >= 0x80 }) ? "MACROMAN" : "UTF-8")
-        if !isQuoted, charset == "UTF-8", bytes.first != 0xef { return bytes }
-        return Self.string(Array(bytes), charset: charset).map { Array($0.utf8)[...] } ?? value
+        guard isQuoted else {
+            return value.first == 0xef ? String(bytes: value, encoding: .utf8).map { Array($0.utf8)[...] } ?? value : value
+        }
+        return Self.string(Self.quotedPrintable(value.string), charset: parameters["CHARSET"]?.uppercased(), version: version).map { Array($0.utf8)[...] } ?? value
     }
 
     private static func quotedPrintable(_ value: String) -> [UInt8] {
@@ -473,13 +481,58 @@ private struct VCardProperty {
         }
     }
 
-    private static func string(_ bytes: [UInt8], charset: String) -> String? {
-        if charset == "UTF-8" || charset == "UTF8" { return String(bytes: bytes, encoding: .utf8) }
-        if charset == "ISO-8859-1" || charset == "ISO8859-1" || charset == "LATIN1" { return String(bytes: bytes, encoding: .isoLatin1) }
-        if charset == "WINDOWS-1251" || charset == "CP1251" { return String(bytes: bytes, encoding: .windowsCP1251) }
+    private static func string(_ bytes: [UInt8], charset: String?, version: String) -> String? {
         if charset == "MACROMAN" || charset == "MACINTOSH" { return macRoman(bytes) }
-        return String(bytes: bytes, encoding: .utf8) ?? String(bytes: bytes, encoding: .isoLatin1)
+        if let charset, let encoding = encodings[charset], let text = String(bytes: bytes, encoding: encoding) { return text }
+        if charset == "EUC-JP", let text = shiftJIS(bytes).flatMap({ String(bytes: $0, encoding: .shiftJIS) }) { return text }
+        if let text = String(bytes: bytes, encoding: .utf8) { return text }
+        guard let charset else { return version.hasPrefix("2") ? macRoman(bytes) : nil }
+        return charset == "UTF-8" || charset == "UTF8" ? nil : String(bytes: bytes, encoding: .isoLatin1)
     }
+
+    private static func shiftJIS(_ eucJP: [UInt8]) -> [UInt8]? {
+        var result: [UInt8] = [], rest = eucJP[...]
+        while let lead = rest.popFirst() {
+            if lead < 0x80 {
+                result.append(lead)
+                continue
+            }
+            guard let trail = rest.popFirst(), (0xa1 ... 0xfe).contains(trail) else { return nil }
+            if lead == 0x8e, trail <= 0xdf {
+                result.append(trail)
+                continue
+            }
+            guard (0xa1 ... 0xfe).contains(lead) else { return nil }
+            let row = lead - 0xa1, cell = trail - 0xa1
+            result += [row / 2 + (row < 62 ? 0x81 : 0xc1), cell + (row % 2 == 1 ? 0x9f : cell < 63 ? 0x40 : 0x41)]
+        }
+        return result
+    }
+
+    private static let encodings: [String: String.Encoding] = {
+        func extended(_ code: UInt) -> String.Encoding { .init(rawValue: 0x8000_0000 | code) }
+        let named: [(String.Encoding, [String])] = [
+            (.isoLatin1, ["ISO-8859-1", "ISO8859-1", "LATIN1"]),
+            (.isoLatin2, ["ISO-8859-2", "ISO8859-2", "LATIN2"]),
+            (extended(0x0205), ["ISO-8859-5", "ISO8859-5"]),
+            (extended(0x0207), ["ISO-8859-7", "ISO8859-7"]),
+            (extended(0x0209), ["ISO-8859-9", "ISO8859-9", "LATIN5"]),
+            (extended(0x020F), ["ISO-8859-15", "ISO8859-15", "LATIN9"]),
+            (.windowsCP1250, ["WINDOWS-1250", "CP1250"]),
+            (.windowsCP1251, ["WINDOWS-1251", "CP1251"]),
+            (.windowsCP1252, ["WINDOWS-1252", "CP1252"]),
+            (.windowsCP1253, ["WINDOWS-1253", "CP1253"]),
+            (.windowsCP1254, ["WINDOWS-1254", "CP1254"]),
+            (extended(0x0A02), ["KOI8-R"]),
+            (extended(0x0A08), ["KOI8-U"]),
+            (.shiftJIS, ["SHIFT_JIS", "SHIFT-JIS", "SJIS"]),
+            (.japaneseEUC, ["EUC-JP"]),
+            (extended(0x0632), ["GB18030", "GBK", "GB2312"]),
+            (extended(0x0A03), ["BIG5"]),
+            (extended(0x0940), ["EUC-KR"]),
+        ]
+        return Dictionary(uniqueKeysWithValues: named.flatMap { encoding, names in names.map { ($0, encoding) } })
+    }()
 
     private static func macRoman(_ bytes: [UInt8]) -> String {
         let table: [UInt32] = [

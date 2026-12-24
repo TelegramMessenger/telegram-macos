@@ -258,6 +258,26 @@ final class PlatformRegularFileTests: XCTestCase {
         }
     }
 
+    func testVersionChangesWithTheContentsTheDateAndTheFile() throws {
+        let file = root.appendingPathComponent("picture-\u{e9}"), other = root.appendingPathComponent("other")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try Data([1, 2, 3]).write(to: file)
+        try Data([4, 5, 6]).write(to: other)
+        for path in [file.path, other.path] { try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path) }
+        let first = try XCTUnwrap(files.version(ofFile: file.path))
+        XCTAssertEqual(first.size, 3)
+        XCTAssertEqual(files.version(ofFile: file.path)?.stamp, first.stamp)
+        XCTAssertNotEqual(files.version(ofFile: other.path)?.stamp, first.stamp)
+
+        try FileManager.default.setAttributes([.modificationDate: date.addingTimeInterval(1)], ofItemAtPath: file.path)
+        XCTAssertNotEqual(files.version(ofFile: file.path)?.stamp, first.stamp)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(files.version(ofFile: file.path))
+        try FileManager.default.moveItem(at: other, to: file)
+        XCTAssertNotEqual(files.version(ofFile: file.path)?.stamp, first.stamp)
+        XCTAssertNil(files.version(ofFile: file.path + "\0"))
+    }
+
     func testOnlyAnExistingProcessIsRunning() {
         #if os(Windows)
         let system: Int32 = 4

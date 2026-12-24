@@ -121,7 +121,7 @@ private final class AudioPlayerRendererContext {
                 if output.start() {
                     self.isOutputStarted = true
                 } else {
-                    self.closeOutput()
+                    self.closeOutput(clearBuffer: false)
                     self.openOutput()
                 }
             }

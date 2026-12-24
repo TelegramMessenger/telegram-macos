@@ -312,7 +312,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -357,7 +357,7 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallToneTests.swift`.
+- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
@@ -394,7 +394,7 @@ Files:
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
 #### CALL-M3. `GroupCallSession`: join lifecycle
-File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCall.swift`
+File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swift`
 
 **States.**
 - `InternalState` is `requesting`, `active(GroupCallInfo)` (scheduled or not) or `established(info, connectionMode, …, localSsrc)` (`:570-585`).
@@ -519,7 +519,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `TelegramCallsCoreTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -554,7 +554,7 @@ The same thing happens for the global custom key when Input Monitoring permissio
 #### CALL-B3. PTT release during a network reconnect is dropped, so the mic stays open after reconnect
 **Impact: Medium–High.** Hot mic, triggered by a network flap. **Status: FIXED.**
 
-**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `TelegramCallsCore/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
+**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `CallRules/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
 
 Evidence:
 1. The PTT reducer is rebuilt on every `(state, isMuted, canBeRemoved)` emission and captures `state.networkState` (`GroupCallController.swift:2136, 2160`).
@@ -1272,7 +1272,7 @@ Scope: `packages/ChatMessageContent/Sources/EmojiAnimations`, the clipped-avatar
 | Active request | Subscriber disposes or catalog changes | Dispose previous resource observations and fetches |
 | Any | `cleanup()` or deinit | Serialize on the resource queue, stop subscriptions and requests, clear bytes and timers, and suppress teardown payload emissions |
 
-Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/portable-client/README.md#engine-for-the-repositorys-packages)). Without it only the three caches are built and tested.
+Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/engine/README.md#stage)). Without it only the three caches are built and tested.
 
 ### Clipped-avatar cache retention
 
@@ -2877,7 +2877,7 @@ Each instance reads the device key at most once per operation (an unavailable re
 | Older unprotected v3 copied back over a newer protected one | Same device key | Opens without the passcode; closed by step 2, which rotates the database key on every passcode set or change, so an old envelope then holds only the previous key |
 | `finishRotation` (owner, verified credentials, previous present) | | Reseal the current 48 bytes only, keeping the flags: `beginRotation` already cleared rotation requested, so it is set afterwards only if a passcode change requested a rotation during this one |
 
-`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryptionWithPath:` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
+`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryption(withPath:status:)` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
 
 The public default key is never a user passcode: every unlock surface rejects it before verification. Its derived key is public, so the process caches it per exact envelope bytes; a protected envelope (header byte 12) never runs the default-key derivation, which keeps `AppEncryptionParameters(path:)`, `hasPasscode()` and the AccountManager access-challenge resolver free of PBKDF2. A verified unlock hands its instance to the app (`adoptCredentials(from:)`) instead of deriving again, and the in-app lock screen verifies off the main thread. A first database key may be generated beside an `accounts-metadata` directory (it holds no data encrypted with this key), never beside `account-*` data.
 
@@ -2904,7 +2904,7 @@ Nonempty legacy passcode metadata is preserved until the wrapper is protected an
 
 The Keychain marker binds the pending envelope digest. The original and pending files never store passcodes. The runtime encryption object retains derived credentials bound to exact envelope bytes and a verified migration candidate when needed, rather than the user’s passphrase. Legacy SHA-512 material is retained only while needed to finish migration of a legacy encrypted key; modern profiles retain none. Wrong credentials invalidate prior authorization; every access rereads and authenticates the authoritative envelope. An unavailable transaction marker defers recovery: either verified candidate opens the database read-only, another change is refused, and `hasPasscode` stays true; committed and aborted candidates invalidate the corresponding stale credentials once the marker is readable. AccountManager reconciles its lock metadata from the recovered envelope after a restart. File staging is flushed with `F_FULLFSYNC` (falling back to `fsync`) before rename, and the directory after rename. This is a crash-recovery protocol, not a guarantee against storage hardware failure. Downgrading to an app that only understands the legacy envelope is unsupported after migration. The directory guard makes the known old startup code refuse access instead of replacing the database key; the separate v2 file remains intact. The regression runner compiles that old implementation and checks the behavior.
 
-Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
+Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key), `DatabaseKeyCompatibilityTests.swift` beside it (also outside the Mac: files written by the earlier Objective-C module still open, and damaged ones are refused) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
 
 ### Device-key retry recovery
 
@@ -2947,7 +2947,7 @@ Regressions: `DeviceKeyRecoveryTests` uses a controlled clock to verify the exac
 
 `Telegram-Mac/account/DatabaseKeyRotation.swift` (Telegram and TelegramShare; the launch check, migration and finisher are not compiled into the Share extension), the decisions and the cold-start flow in `AccountManagerSetup.swift` (`accountsMetadataAccess`, `databaseEnvelopeVerifiesDeviceKey`, `databaseKeyAfterUnlock`, `ColdStartLaunchFlow`), and `AppDelegate.launchInterface`/`launchAfterUnlock`. Every `ValueBoxEncryptionParameters` built from the envelope goes through `databaseEncryptionParameters`, which carries the envelope's previous key and salt as `previous` (launch, Share extension, `SharedAccountContext`, `DeveloperAppResetBackupStore`, Developer > Reset App), and the assistant storage is configured with the previous key while one exists. An owner `SqliteValueBox` handed keys that do not open its database recreates it, so no path hands Postbox a key that has not been shown to open the database or does not come with the right `previous`.
 
-Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryptionWithPath:`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
+Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryption(withPath:status:)`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
 
 | Device key | Probes (both databases) | Access |
 |---|---|---|
@@ -2959,7 +2959,7 @@ Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the 
 | unavailable / missing / damaged | every state missing or plaintext | Open without a key |
 | unavailable / missing / damaged | anything else | Blocked: deviceKeyUnavailable (Try Again) / deviceKeyMissing (Log out) / deviceKeyDamaged (Log out) |
 
-`AppEncryptionStatusDatabaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
+`AppEncryptionStatus.databaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
 
 `SqliteValueBox.probeDatabaseKeyCodes` never writes and reads without waiting for the owner. Plaintext is a read of the main file alone (`immutable=1`); a key is first checked by page 1's HMAC on a one-page copy (`cipher_integrity_check`), then by a read of the main file alone. When one of these fails while a non-empty `db_sqlite-wal` sits beside the file, a read-only connection that sees the WAL confirms it: page 1 failing its HMAC (torn by a crash) with that key, the main file failing after page 1 passed (a crash mid-checkpoint wrote page 1 and not the pages after it) with that key, and, only once every candidate is unreadable, without a key (a plaintext database left so). A wrong key fails every page's HMAC wherever the page is read from, so none of these lets it through; a transient result of the confirmation is reported as unavailable.
 
@@ -3114,7 +3114,7 @@ The canvas is the AppKit text-input client. It owns the marked range and selecti
 | Composing | Insert committed text or unmark | Input client completes the run | Editing | Finish with the resulting text and release the original snapshot. |
 | Composing | Undo or document replacement | A different model is installed | Editing | End marked state and load the replacement model. |
 
-[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
+[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentEditor%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
 
 ### Quote selection and reply
 
@@ -3244,6 +3244,23 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 | Saving | Another save | Saving; the answer of the older one is `ignored` |
 | Any open state | Another choice | Same state; answers of older choices are no longer current |
 | Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
+
+### Steps of the drawing canvas
+
+`CanvasEditing` in the same target owns what is drawn, the chosen tool, the selection and the history. `EditImageCanvasSession` keeps one and publishes it after each change. A step stores the canvas as it was before the change, without the text that is being typed. At most 100 steps are kept, and a new step drops the redone ones.
+
+| State | Event | Transition |
+|---|---|---|
+| Idle | Stroke, or an element is added, changed, moved to the front or deleted, or everything is cleared | Idle, one step |
+| Idle | Color or size of the selected element, not final | Continuous change, one step |
+| Continuous change | Color or size | Same step; the final value returns to Idle |
+| Continuous change | The color picker opens or closes, or the eyedropper opens | Idle; the next value is a new step |
+| Idle | Color without a selected element that has one, or size without a selected element | The setting of the tool changes, no step |
+| Idle | Undo or redo | The stored canvas; the selection stays while its element exists |
+| Idle | A text is added or opened | Typing; undo, redo and Delete are refused |
+| Typing | Text, color, size or style | Typing, no step |
+| Typing | Commit | Idle; one step if the text changed, and an empty text is removed |
+| Typing | Cancel | Idle; the text returns to what it was, a new one is removed |
 
 ## Isolated image wallpaper preparation
 

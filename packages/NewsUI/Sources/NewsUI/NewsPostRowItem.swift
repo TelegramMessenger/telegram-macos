@@ -12,6 +12,7 @@ import InlineStickerLayer
 import LoomUI
 import LoomCore
 import InputDataUI
+import NewsRules
 
 private let newsCompactTextLimit = 1000
 

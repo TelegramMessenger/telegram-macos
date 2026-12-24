@@ -209,6 +209,30 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func version(ofFile path: String) -> (size: Int64, stamp: String)? {
+        guard !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let handle = CreateFileW(Array(path.utf16) + [0], DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info) else { return nil }
+        let size = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
+        let modified = UInt64(info.ftLastWriteTime.dwHighDateTime) << 32 | UInt64(info.ftLastWriteTime.dwLowDateTime)
+        let index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
+        return (Int64(clamping: size), "\(modified):\(info.dwVolumeSerialNumber).\(index)")
+        #else
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        #if canImport(Darwin)
+        let modified = info.st_mtimespec
+        #else
+        let modified = info.st_mtim
+        #endif
+        return (Int64(info.st_size), "\(modified.tv_sec).\(modified.tv_nsec):\(info.st_ino)")
+        #endif
+    }
+
     #if os(Windows)
     private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
         guard let handle = CreateFileW(Array(path.utf16) + [0], access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,

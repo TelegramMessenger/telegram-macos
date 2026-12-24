@@ -145,11 +145,14 @@ component SharedTile(item, side) {
     }
 }
 
-component SharedText(title, detail, link = "") {
+component SharedText(title, detail, links = [], unheard = false) {
     VStack(spacing: 2, alignment: .leading) {
-        TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1)
-        if detail != "" { Label(text: detail, role: "caption", tone: "secondary").lineLimit(link == "" ? 1 : 2) }
-        if link != "" { TintedLabel(text: link, font: 11, ink: "link").lineLimit(1).truncation(.middle) }
+        HStack(spacing: 5, alignment: .center) {
+            TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1)
+            if unheard { DataDot(color: "accent") }
+        }
+        if detail != "" { Label(text: detail, role: "caption", tone: "secondary").lineLimit(count(links) == 0 ? 1 : 2) }
+        for link in links key link.id { TintedLabel(text: link.url, font: 11, ink: "link").lineLimit(1).truncation(.middle) }
     }.fillWidth().grow()
 }
 
@@ -177,16 +180,16 @@ component SharedRow(row, hasNext) {
                 } else if row.image != "" {
                     SharedPicture(name: row.image)
                 } else {
-                    SharedLetters(text: tab == "files" ? fileMark(row.name) : upper(substring(row.host, 0, 1)))
+                    SharedLetters(text: tab == "files" ? fileMark(row.title ?? "") : upper(row.initial))
                 }
                 if tab == "files" {
-                    SharedText(title: row.name == "" ? l10n("Media.UnknownFileName") : row.name, detail: joined([row.bytes == nil ? "" : sizeText(row.bytes, 0), day(row)]))
+                    SharedText(title: filled(row.title) ? row.title : l10n("Media.UnknownFileName"), detail: joined([row.bytes == nil ? "" : sizeText(row.bytes, 0), day(row)]))
                 } else if tab == "links" {
-                    SharedText(title: filled(row.name) ? row.name : row.host, detail: row.text, link: row.link)
+                    SharedText(title: row.title, detail: row.subtitle, links: count(row.links) == 0 && row.hasPage ? [["id": 0, "url": row.pageURL]] : row.links)
                 } else if tab == "music" {
                     SharedText(title: trackTitle(row), detail: trackSubtitle(row) ?? "")
                 } else {
-                    SharedText(title: row.author, detail: joined([row.duration == nil ? "" : durationText(row.duration), day(row)]))
+                    SharedText(title: row.author, detail: joined([row.duration == nil ? "" : durationText(row.duration), day(row)]), unheard: row.consumed != true)
                 }
             }.padding(h: rowInset, v: savedMedia ? 12 : 9).frame(minHeight: 58).fillWidth().id(row.id).onTap { emit("message", row.id) }
         }

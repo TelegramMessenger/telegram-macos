@@ -4,6 +4,12 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 public enum MediaControlsKind: Equatable { case singleImage, singleVideo, collage, slider }
 
 @available(macOS 12, *)
+public struct EditorMediaContext {
+    public let blockID: String
+    public let kind: String
+}
+
+@available(macOS 12, *)
 public struct MediaControlsContext: Equatable {
     public let blockID: String
     public let kind: MediaControlsKind

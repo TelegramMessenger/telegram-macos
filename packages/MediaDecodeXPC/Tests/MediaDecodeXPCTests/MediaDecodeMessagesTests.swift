@@ -95,4 +95,74 @@ final class MediaDecodeMessagesTests: XCTestCase {
         ]
         for (kind, reply, surfaces) in refused { XCTAssertFalse(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)") }
     }
+
+    func testRequestsOfTheOtherSystemsKeepTheirBounds() {
+        func accepts(_ command: MediaDecodeCommand) -> Bool { MediaDecodePortableCommand(command.kind, command.data) != nil }
+        let end = MediaDecodeLimits.maximumInputBytes
+        for command in commands where !command.kind.takesFile { XCTAssertTrue(accepts(command), "\(command)") }
+        for command in [MediaDecodeCommand.timing(fragment: true), .metadata(fileExtension: "mp4"), .seek(stream: 1, value: .max, timescale: 1, released: []),
+                        .supply(stream: 1, offset: end, bytes: Data([0]))] { XCTAssertFalse(accepts(command), "\(command)") }
+        for (stream, size, isAccepted) in [(1, 1, true), (1, end, true), (0, 1, false), (1, 0, false), (1, end + 1, false)] as [(Int64, Int64, Bool)] {
+            let probe = MediaDecodePortableCommand.probe(stream: stream, size: size, timing: true)
+            XCTAssertEqual(MediaDecodePortableCommand(probe.kind, probe.data) != nil, isAccepted)
+        }
+        for (offset, count, fits) in [(4, 2, true), (4, 3, false), (.max, 1, false), (0, .max, false), (0, 0, false)] as [(Int64, Int, Bool)] {
+            XCTAssertEqual(MediaDecodeNeed(offset: offset, count: count).fits(6), fits)
+        }
+    }
+
+    func testProbeWireFormatOnlyExtendsFragmentTiming() throws {
+        let original = Data([0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1, 2])
+        let fragment = original + Data([1])
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: false).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: true).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: false).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: true).data, fragment)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.metadata, original)).data, original)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, original)).data, original)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, fragment)).data, fragment)
+        XCTAssertNil(MediaDecodePortableCommand(.metadata, fragment))
+        for extra in [Data([0]), Data([2]), Data([1, 0])] {
+            XCTAssertNil(MediaDecodePortableCommand(.timing, original + extra))
+            XCTAssertNil(MediaDecodePortableCommand(.metadata, original + extra))
+        }
+    }
+
+    #if !canImport(MacVideoPixels)
+    func testPicturesTravelBehindTheirReply() throws {
+        let frame = MediaDecodeReply(.frame, values: Array(repeating: 1, count: MediaDecodeReply.frameWords))
+        for (format, count) in [(.videoRange, 17), (.fullRange, 17), (.videoRangeAlpha, 26), (.bgra, 36)] as [(MediaPlaneBuffer.Format, Int)] {
+            let surface = try XCTUnwrap(MediaPlaneBuffer(format: format, width: 3, height: 3, bytes: (0 ..< count).map(UInt8.init)))
+            let message = MediaDecodeFrames.message(frame, surface), read = try XCTUnwrap(MediaDecodeFrames(message))
+            XCTAssertEqual(read.surface?.bytes, surface.bytes)
+            XCTAssertEqual(read.surface?.format, format)
+            XCTAssertTrue(read.answers(.read, surfaces: 1))
+            XCTAssertFalse(read.answers(.open, surfaces: 1))
+            for length in 0 ..< message.data.count { XCTAssertNil(MediaDecodeFrames(IsolatedMessage(message.data.prefix(length)))?.surface) }
+        }
+        func picture(_ width: UInt32, _ height: UInt32, _ count: Int) -> MediaDecodeFrames? {
+            var writer = IsolatedWriter()
+            for value in [MediaPlaneBuffer.Format.videoRange.rawValue, width, height] { writer.put(value) }
+            writer.put(Data(count: count))
+            return MediaDecodeFrames(IsolatedInlineBulk.message(head: frame.data, bulk: writer.data))
+        }
+        XCTAssertNotNil(picture(3, 3, 17))
+        for (width, height, count) in [(3, 3, 16), (3, 3, 18), (0, 3, 0), (.max, .max, 17), (8193, 1, 16387)] as [(UInt32, UInt32, Int)] { XCTAssertNil(picture(width, height, count)) }
+    }
+
+    func testProbesAreAnsweredInParts() throws {
+        func answers(_ kind: MediaDecodeCommand.Kind, _ reply: MediaDecodeReply) throws -> Bool {
+            try XCTUnwrap(MediaDecodeFrames(MediaDecodeFrames.message(reply))).answers(kind, surfaces: 0)
+        }
+        let waiting = MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: 1))
+        for kind in [MediaDecodeCommand.Kind.timing, .metadata] {
+            XCTAssertTrue(try answers(kind, waiting))
+            XCTAssertTrue(try answers(kind, MediaDecodeReply(.busy)))
+            XCTAssertFalse(try answers(kind, MediaDecodeReply(.done)))
+        }
+        for (count, isAccepted) in [(7, true), (9, true), (8, false)] {
+            XCTAssertEqual(try answers(.supply, MediaDecodeReply(.facts, values: Array(repeating: 0, count: count))), isAccepted)
+        }
+    }
+    #endif
 }

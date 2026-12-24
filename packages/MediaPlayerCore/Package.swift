@@ -14,8 +14,14 @@ let audio: [Target] = [
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
+let nativeTests: [String] = []
 #else
-let portableOnly = true
+let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let platform: [Package.Dependency] = []
+let native: [Target.Dependency] = []
+let nativeTests = ["DecodedMediaTrackFrameBufferTests.swift", "MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
 #endif
 
 let package: Package
@@ -28,13 +34,12 @@ package = Package(
         .library(name: "MediaPlayerAudio", targets: ["MediaPlayerAudio"]),
     ],
     dependencies: [
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
-    ],
+    ] + platform,
     targets: audio + [
         .target(
             name: "MediaPlayerCore",
@@ -53,12 +58,12 @@ package = Package(
             dependencies: [
                 "MediaPlayerCore",
                 "MediaPlayerAudio",
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-            ]),
+            ] + native,
+            exclude: nativeTests),
     ]
 )
 } else {

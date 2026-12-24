@@ -11,6 +11,7 @@ import Strings
 import TelegramContext
 import TelegramMedia
 import TelegramTheme
+import LinkPreviewLayout
 import LoomUI
 
 public class WPArticleLayout: WPLayout {
@@ -100,100 +101,38 @@ public class WPArticleLayout: WPLayout {
             groupLayout = GroupedLayout(messages)
         }
         
-        if groupLayout == nil, let image = content.image, let dimensions = largestImageRepresentation(image.representations)?.dimensions.size {
-            imageSize = dimensions
-        }
-
-        for attr in content.attributes {
-            switch attr {
-            case .stickerPack, .giftCollection, .aiTextStyle:
-                imageSize = NSSize(width: 50, height: 50)
-            case .starGift:
-                imageSize = NSSize(width: 70, height: 70)
-            case .giftAuction:
-                imageSize = NSSize(width: 150, height: 150)
-            default:
-                break
-            }
-        }
-
-        if let file = content.file, groupLayout == nil {
-            if let dimensions = file.dimensions?.size {
-                imageSize = dimensions
-            } else if isTheme {
-                imageSize = NSMakeSize(200, 200)
-            }
-        } else if isTheme {
-            imageSize = NSMakeSize(260, 260)
-        }
-        
-        
-        if case let .wallpaper(_, _, preview)? = wallpaper?.chatHistoryInAppLink {
-            switch preview {
-            case .gradient: imageSize = NSSize(width: 200, height: 200)
-            case .slug: break
-            }
-        }
-
-        if isLoadingStory { imageSize = NSMakeSize(9, 16) }
+        var hasGradientWallpaper = false
+        if case let .wallpaper(_, _, preview)? = wallpaper?.chatHistoryInAppLink, case .gradient = preview { hasGradientWallpaper = true }
+        imageSize = previewContent.pictureSize(image: content.image.flatMap { largestImageRepresentation($0.representations)?.dimensions.size },
+                                               hasFile: content.file != nil, file: content.file?.dimensions?.size, hasAlbum: groupLayout != nil,
+                                               hasGradientWallpaper: hasGradientWallpaper)
 
         if ExternalVideoLoader.isPlayable(content) {
             _ = sharedVideoLoader.fetch(for: content).start()
         }
     }
 
-    public var isFullImageSize: Bool {
-        if isLoadingStory { return true }
-        
-        
-        for attr in content.attributes {
-            switch attr {
-            case .stickerPack:
-                return false
-            case .giftAuction:
-                return true
-            default:
-                break
+    private var previewContent: LinkPreviewContent {
+        let attributes = content.attributes.map { attribute -> LinkPreviewContent.Attribute in
+            switch attribute {
+            case .stickerPack: return .stickerPack
+            case .giftCollection: return .giftCollection
+            case .aiTextStyle: return .aiTextStyle
+            case .starGift: return .starGift
+            case .giftAuction: return .giftAuction
+            default: return .other
             }
         }
-        
-        if let forceLargeMedia = parent.webpagePreviewAttribute?.forceLargeMedia {
-            return forceLargeMedia
-        }
-
-        if content.type == "telegram_ad" {
-            return content.isMediaLargeByDefault ?? false
-        }
-        
-        if content.type == "telegram_background" || content.type == "telegram_theme" {
-            return true
-        }
-       
-        let website = content.websiteName?.lowercased()
-        if let type = content.type, type == "photo" || type == "video" || website == "instagram" || website == "twitter"
-            || content.instantPage != nil || content.text == nil {
-            if let imageSize, imageSize.width < 200 {
-                return false
-            }
-            return type != "telegram_user"
-        }
-        return content.text?.trimmed.isEmpty ?? true
+        return LinkPreviewContent(type: content.type, website: content.websiteName, text: content.text, attributes: attributes,
+                                  hasInstantPage: content.instantPage != nil, hasStory: content.story != nil, isLoadingStory: isLoadingStory, isTheme: isTheme,
+                                  forcesLargePicture: parent.webpagePreviewAttribute?.forceLargeMedia, prefersLargePicture: content.isMediaLargeByDefault)
     }
+
+    public var isFullImageSize: Bool { previewContent.showsLargePicture(imageSize) }
 
     public override func measure(width: CGFloat) {
         guard oldWidth != width else { return }
         super.measure(width: width)
-
-        let maxw = min(width - insets.left - insets.right, 300)
-
-        var contentSize:NSSize = NSMakeSize(maxw, 0)
-
-        if let groupLayout = groupLayout {
-            groupLayout.measure(NSMakeSize(maxw, maxw))
-
-            contentSize.height += groupLayout.dimensions.height + 6
-            contentSize.width = max(groupLayout.dimensions.width, contentSize.width)
-        }
 
         let emptyColor: TransformImageEmptyColor?
         if case let .wallpaper(_, _, .slug(_, settings))? = wallpaper?.chatHistoryInAppLink, let color = settings.colors.first {
@@ -207,59 +146,25 @@ public class WPArticleLayout: WPLayout {
             emptyColor = nil
         }
 
-        var cutout: NSSize?
-        if let imageSize = imageSize, isFullImageSize {
-
-            if content.story != nil {
-                contrainedImageSize = imageSize.aspectFitted(NSMakeSize(maxw, maxw))
-            } else if isTheme || isAuction {
-                contrainedImageSize = imageSize.fitted(NSMakeSize(maxw, maxw))
-            } else {
-                contrainedImageSize = imageSize.aspectFitted(NSMakeSize(maxw, maxw))
-                if contrainedImageSize.width < 200 {
-                    contrainedImageSize = NSMakeSize(maxw, maxw)
+        let measurement = LinkPreviewMeasurement(
+            previewContent, width: width, insets: insets, pictureInsets: imageInsets, picture: imageSize, previousPictureSize: contrainedImageSize,
+            hasText: hasText, hasAction: action_text != nil, duration: durationLabel,
+            measureAlbum: groupLayout.map { group in
+                { size in
+                    group.measure(size)
+                    return group.dimensions
                 }
+            },
+            measureText: { width, cutout in
+                measureText(width: width, cutout: cutout)
+                return textLayout?.layoutSize
             }
+        )
+        contrainedImageSize = measurement.pictureSize
+        if measurement.isLargePicture { smallThumb = false }
+        duration = measurement.duration
 
-            smallThumb = false
-            contentSize.height += contrainedImageSize.height
-            contentSize.width = contrainedImageSize.width
-            if hasText {
-                contentSize.height += insets.top
-            }
-        } else if imageSize != nil, !isFullImageSize {
-            contrainedImageSize = NSMakeSize(54, 54)
-            cutout = NSMakeSize(contrainedImageSize.width + 16, contrainedImageSize.height + 10)
-        }
-
-        if let durationLabel = durationLabel {
-            duration = LoomCoreTextBackend.LabelLayout(durationLabel, width: contentSize.width, alignment: .center)
-        }
-
-        measureText(width: contentSize.width, cutout: cutout)
-
-        if let textLayout = textLayout {
-
-            contentSize.height += textLayout.layoutSize.height
-
-            if textCutout != nil {
-                contentSize.height = max(imageSize != nil ? contrainedImageSize.height + imageInsets.top + imageInsets.bottom : 0, contentSize.height)
-                contentSize.width = maxw
-            } else if imageSize == nil {
-                contentSize.width = max(max(textLayout.layoutSize.width, maxw), groupLayout?.dimensions.width ?? 0)
-            }
-        }
-
-        if let imageSize = imageSize {
-            let imgSize: NSSize
-            if isTheme {
-                imgSize = contrainedImageSize
-            } else if action_text != nil {
-                imgSize = imageSize.aspectFitted(contrainedImageSize)
-            } else {
-                imgSize = imageSize.aspectFilled(NSMakeSize(maxw, maxw))
-            }
-
+        if let imgSize = measurement.pictureFill {
             let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 4.0), imageSize: imgSize, boundingSize: contrainedImageSize, resizeMode: .blurBackground, emptyColor: emptyColor)
             if arguments != imageArguments {
                 imageArguments = arguments
@@ -268,6 +173,6 @@ public class WPArticleLayout: WPLayout {
             self.imageArguments = nil
         }
 
-        layout(with :contentSize)
+        layout(with: measurement.contentSize)
     }
 }

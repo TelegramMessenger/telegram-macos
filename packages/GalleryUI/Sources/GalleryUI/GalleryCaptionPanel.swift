@@ -14,15 +14,10 @@ final class GalleryCaptionPanel {
     private let images: GalleryCaptionImages
     private var message: GalleryMessageCaption?
     private var photo: GalleryPhotoCaption?
-    private var serials: [Int] = []
+    private var keys = LoomCaptionPanelKeys()
     private var layouts: [GalleryCaptionSectionLayout] = []
-    private var shownFades = Set<Int>()
-    private var sectionCounter = 0
-    private var fadeGeneration = 0
-    private var foldGeneration = 0
-    private var isFolding = false
-    private var foldTarget: CGRect?
-    private var boxTop: CGFloat = 0
+    private var fades = LoomCaptionPanelFades()
+    private var folding = LoomCaptionPanelFold()
     private var pendingCopy: (() -> Void)?
     var revealBlockAtIndex: ((Int) -> Void)?
 
@@ -45,7 +40,7 @@ final class GalleryCaptionPanel {
             if let self {
                 _ = self.screen.view.runtime.handle("wheel", [
                     .double(event.scrollingDeltaY), .double(self.view.frame.height),
-                    .double(self.documentHeight), .double(self.scrollOffset), .bool(self.isFolding),
+                    .double(self.documentHeight), .double(self.scrollOffset), .bool(self.folding.isActive),
                 ])
             }
             return true
@@ -66,7 +61,7 @@ final class GalleryCaptionPanel {
     }
 
     var layoutFrame: CGRect {
-        foldTarget ?? view.frame
+        folding.target ?? view.frame
     }
 
     var hasContent: Bool {
@@ -90,22 +85,14 @@ final class GalleryCaptionPanel {
     func containsContent(at windowPoint: NSPoint) -> Bool {
         guard view.superview != nil else { return false }
         let point = view.convert(windowPoint, from: nil)
-        return view.bounds.contains(point) && GalleryCaptionScroll.contentRect(content: contentSize, offset: scrollOffset, top: boxTop).contains(point)
+        return view.bounds.contains(point) && GalleryCaptionScroll.contentRect(content: contentSize, offset: scrollOffset, top: folding.boxTop).contains(point)
     }
 
     func show(message caption: GalleryMessageCaption, animated: Bool) {
         if let previous = message, previous.context === caption.context {
-            for (index, section) in caption.sections.enumerated() where previous.sections.indices.contains(index) {
-                let old = previous.sections[index]
-                if old.shape.blocks.isEmpty == section.shape.blocks.isEmpty {
-                    section.inheritMenuSelection(from: old)
-                }
-            }
+            caption.sections.inheritMenuSelection(from: previous.sections)
         }
-        serials = caption.sections.map { _ in
-            sectionCounter += 1
-            return sectionCounter
-        }
+        keys.renew(caption.sections.count)
         setContent(message: caption, photo: nil)
         refresh(animated: animated)
         scrollToTop()
@@ -115,22 +102,21 @@ final class GalleryCaptionPanel {
         if caption.menuSelection == nil, let previous = photo, previous.text.string == caption.text.string {
             caption.menuSelection = previous.menuSelection
         }
-        serials = []
+        keys.clear()
         setContent(message: nil, photo: caption)
         publish(animated: false)
         scrollToTop()
     }
 
     func clear() {
-        serials = []
+        keys.clear()
         setContent(message: nil, photo: nil)
         publish(animated: false)
     }
 
     private func setContent(message: GalleryMessageCaption?, photo: GalleryPhotoCaption?) {
         cancelFold()
-        shownFades.removeAll()
-        fadeGeneration += 1
+        fades.reset()
         self.message = message
         self.photo = photo
         registry.removeAll()
@@ -149,41 +135,30 @@ final class GalleryCaptionPanel {
     }
 
     func refresh(animated: Bool) {
-        fadeGeneration += 1
-        if let message {
-            let collapsed = Set(message.sections.indices.filter { message.sections[$0].collapsed })
-            if animated {
-                shownFades.formIntersection(collapsed)
-                if shownFades != collapsed {
-                    let generation = fadeGeneration
-                    delay(0.2) { [weak self] in
-                        guard let self, self.fadeGeneration == generation else { return }
-                        self.shownFades = collapsed
-                        self.publish(animated: false)
-                    }
-                }
-            } else {
-                shownFades = collapsed
+        let collapsed = message?.sections.collapsedIndices
+        let waiting = fades.refresh(collapsed: collapsed, animated: animated)
+        if let collapsed, let generation = waiting {
+            delay(0.2) { [weak self] in
+                guard let self, self.fades.settle(generation, collapsed: collapsed) else { return }
+                self.publish(animated: false)
             }
         }
         publish(animated: animated)
     }
 
     func fold(to final: CGRect) {
-        foldGeneration += 1
-        let generation = foldGeneration
+        let generation = folding.begin()
         let current = layoutFrame
         let union = view.frame.union(final)
         view.frame = union
         setBox(GalleryCaptionFold.insets(of: current, in: union))
         screen.view.updateNow()
-        foldTarget = final
-        isFolding = true
+        folding.move(to: final)
         screen.view.runtime.animateNextFlush(0.2, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         setBox(GalleryCaptionFold.insets(of: final, in: union), animated: true)
         refresh(animated: true)
         delay(0.2 + 1.0 / 60.0) { [weak self] in
-            guard let self, self.foldGeneration == generation else { return }
+            guard let self, self.folding.isCurrent(generation) else { return }
             self.cancelFold()
             self.view.frame = final
             self.screen.view.updateNow()
@@ -191,19 +166,11 @@ final class GalleryCaptionPanel {
     }
 
     private func cancelFold() {
-        foldGeneration += 1
-        guard isFolding else { return }
-        isFolding = false
-        foldTarget = nil
-        setBox((0, 0))
+        if folding.cancel() { setBox((0, 0)) }
     }
 
     private func setBox(_ insets: (top: CGFloat, bottom: CGFloat), animated: Bool = false) {
-        boxTop = insets.top
-        let value: Value = .record([
-            "top": .double(Double(insets.top)),
-            "bottom": .double(Double(insets.bottom)),
-        ])
+        let value = folding.box(insets)
         screen.view.runtime.set("box", value, animation: animated ? 0.2 : 0)
     }
 
@@ -213,33 +180,20 @@ final class GalleryCaptionPanel {
         }
     }
 
-    private static func frameFields(_ frame: CGRect) -> LoomRecord {
-        ["x": .double(Double(frame.minX)), "y": .double(Double(frame.minY)),
-         "width": .double(Double(frame.width)), "height": .double(Double(frame.height))]
-    }
-
-    private static func disclosureBlocks(_ section: GalleryMessageCaption.Section) -> [Value] {
-        guard section.canDisclose else { return [] }
+    private static func inks(_ data: TextViewBlockQuoteData) -> LoomRecord {
         func color(_ value: PlatformColor) -> Value {
             .string(LoomColorHex.clampedSRGB(value))
         }
-        return section.shape.blocks.map { block in
-            let data = section.content.blockData[block.index]
-            let colors = data.colors
-            var fields = frameFields(block.frame)
-            let main = color(PlatformColor(colors.main))
-            fields["main"] = main
-            fields["opaque"] = colors.main.alpha == 1 ? main : color(PlatformColor(colors.main.copy(alpha: 1) ?? colors.main))
-            fields["secondary"] = colors.secondary.map { color(PlatformColor($0)) } ?? .null
-            fields["tertiary"] = colors.tertiary.map { color(PlatformColor($0)) } ?? .null
-            fields["secondaryAlpha"] = colors.secondary.map { .double(Double($0.alpha)) } ?? .null
-            fields["codeFill"] = data.isCode ? color(PlatformColor(colors.tertiary ?? colors.main).darker(amount: 0.5).withAlphaComponent(1)) : .null
-            fields["header"] = data.header.map { layout in
-                .record(["title": .string(layout.label.string),
-                         "width": .double(Double(layout.size.width)), "height": .double(Double(layout.size.height))])
-            } ?? .null
-            return .record(fields)
-        }
+        let colors = data.colors
+        let main = color(PlatformColor(colors.main))
+        return [
+            "main": main,
+            "opaque": colors.main.alpha == 1 ? main : color(PlatformColor(colors.main.copy(alpha: 1) ?? colors.main)),
+            "secondary": colors.secondary.map { color(PlatformColor($0)) } ?? .null,
+            "tertiary": colors.tertiary.map { color(PlatformColor($0)) } ?? .null,
+            "secondaryAlpha": colors.secondary.map { .double(Double($0.alpha)) } ?? .null,
+            "codeFill": data.isCode ? color(PlatformColor(colors.tertiary ?? colors.main).darker(amount: 0.5).withAlphaComponent(1)) : .null,
+        ]
     }
 
     private func sectionValues() -> [Value] {
@@ -252,8 +206,8 @@ final class GalleryCaptionPanel {
         var layouts: [GalleryCaptionSectionLayout] = []
         var values: [Value] = []
         let identity = screen.view.theme.identity
-        for (index, section) in message.sections.prefix(512).enumerated() {
-            let serial = serials[index]
+        for (index, section) in message.sections.prefix(LoomCaptionPanelKeys.sectionLimit).enumerated() {
+            let serial = keys.serials[index]
             let original = section.content.original
             let foreground = original.length > 0 ? PlatformColor.attribute(original.attribute(.foregroundColor, at: original.length - 1, effectiveRange: nil)) : nil
             let layout = GalleryCaptionSectionLayout(section, serial: serial, tint: foreground?.cgColor ?? theme.colors.text.cgColor,
@@ -261,36 +215,15 @@ final class GalleryCaptionPanel {
                 section?.presentation.spoilersVisible = true
             }
             layouts.append(layout)
-            let textId = "caption.\(serial)"
+            let textId = LoomCaptionPanelKeys.textId(serial)
             var spans: [Value] = []
             if let text = layout.text {
                 spans = [LoomHostText.span(id: textId, generation: registry.register(textId, text.withPaletteIdentity(identity)), text: section.content.text)]
             } else {
                 registry.unregister(textId)
             }
-            let fadeLineBottom = shownFades.contains(index) ? section.shape.lines.first?.frame.maxY : nil
-            let headers: [Value] = layout.headers.enumerated().map { headerIndex, header in
-                var fields = Self.frameFields(header.rect)
-                fields["index"] = .int(headerIndex)
-                return .record(fields)
-            }
-            values.append(.record([
-                "key": .string("s\(serial)"),
-                "id": .string("captionSection.\(serial)"),
-                "index": .int(index),
-                "textId": .string(textId),
-                "text": .list(spans),
-                "width": .double(Double(section.size.width)),
-                "height": .double(Double(section.size.height)),
-                "textWidth": .double(Double(section.shape.size.width)),
-                "textHeight": .double(Double(section.shape.size.height)),
-                "quote": .bool(!section.shape.blocks.isEmpty),
-                "disclosureBlocks": .list(Self.disclosureBlocks(section)),
-                "collapsed": .bool(section.collapsed),
-                "fadeLineBottom": fadeLineBottom.map { .double(Double($0)) } ?? .null,
-                "headers": .list(headers),
-                "spoken": .string(String.spokenLabel(ChatAttributedTextValue(original).spoken)),
-            ]))
+            values.append(section.panelRecord(serial: serial, index: index, text: spans, headers: layout.headers, fades: fades.shown.contains(index),
+                                              spoken: String.spokenLabel(ChatAttributedTextValue(original).spoken), inks: Self.inks))
         }
         self.layouts = layouts
         images.emojis = emojis
@@ -328,7 +261,7 @@ final class GalleryCaptionPanel {
             if args[1] != .null { screen.handle("scrollTo", [args[1]]) }
         case "captionTap":
             guard let index = args.first?.asInt, let message,
-                  !message.sections.contains(where: { ($0.menuSelection?.length ?? 0) > 0 }) else { return }
+                  !message.sections.hasMenuSelection else { return }
             revealBlockAtIndex?(index)
         case "captionCopyCode":
             guard args.count == 2, let index = args[0].asInt, let header = args[1].asInt, let message,
@@ -351,31 +284,29 @@ final class GalleryCaptionPanel {
     }
 
     private func section(textId: String) -> GalleryMessageCaption.Section? {
-        guard let message, let index = serials.firstIndex(where: { "caption.\($0)" == textId }), message.sections.indices.contains(index) else { return nil }
+        guard let message, let index = keys.index(textId: textId), message.sections.indices.contains(index) else { return nil }
         return message.sections[index]
     }
 
-    private func sectionIndex(target: String) -> Int? {
-        guard let serial = Int(target.dropFirst().prefix(while: { $0 != "." })) else { return nil }
-        return serials.firstIndex(of: serial)
-    }
-
     private func link(_ target: String) -> LoomCaptionContent.Link? {
-        guard let index = sectionIndex(target: target), layouts.indices.contains(index) else { return nil }
+        guard let index = keys.index(target: target), layouts.indices.contains(index) else { return nil }
         return layouts[index].links[target]
     }
 
     private func open(_ target: String) {
-        guard let message, let index = sectionIndex(target: target), message.sections.indices.contains(index), layouts.indices.contains(index) else { return }
+        guard let message, let index = keys.index(target: target), message.sections.indices.contains(index), layouts.indices.contains(index) else { return }
         let section = message.sections[index]
         let event = Platform.current.input.nativeEvent
-        if let date = layouts[index].dates[target] {
+        let link: LoomCaptionContent.Link
+        switch layouts[index].target(target) {
+        case let .date(date):
             let items = date.contextMenuItems()
             guard !items.isEmpty, let event else { return }
             LoomMenuHost.present(items, event: event, for: view)
             return
+        case let .link(value): link = value
+        case nil: return
         }
-        guard let link = layouts[index].links[target] else { return }
         if let event, event.type == .leftMouseUp, let window = view.window {
             let point = screen.view.convert(event.locationInWindow, from: nil)
             if let hit = screen.view.nativeParagraphLink(at: point), hit.frame.width >= 1, hit.frame.height >= 1,
@@ -388,8 +319,8 @@ final class GalleryCaptionPanel {
 
     private func sectionIndex(at event: PlatformInputEvent) -> Int? {
         let point = screen.view.convert(event.locationInWindow, from: nil)
-        return serials.firstIndex { serial in
-            guard let element = screen.view.element(id: "captionSection.\(serial)") else { return false }
+        return keys.serials.firstIndex { serial in
+            guard let element = screen.view.element(id: LoomCaptionPanelKeys.sectionId(serial)) else { return false }
             return screen.view.rect(of: element).contains(point)
         }
     }

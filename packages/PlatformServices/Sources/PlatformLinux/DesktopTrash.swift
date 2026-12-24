@@ -26,7 +26,7 @@ public final class DesktopTrash {
         var failure: Error?
         for url in urls {
             do {
-                moved[url] = try trash(url)
+                moved[url] = try move(url)
             } catch {
                 if failure == nil { failure = error }
             }
@@ -35,7 +35,13 @@ public final class DesktopTrash {
         completion?(moved, failure)
     }
 
-    private func trash(_ url: URL) throws -> URL {
+    public func trash(_ url: URL) throws -> URL {
+        lock.lock()
+        defer { lock.unlock() }
+        return try move(url)
+    }
+
+    private func move(_ url: URL) throws -> URL {
         guard PortalWorkspace.isLocalFileURL(url), !url.absoluteString.lowercased().contains("%2f") else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }

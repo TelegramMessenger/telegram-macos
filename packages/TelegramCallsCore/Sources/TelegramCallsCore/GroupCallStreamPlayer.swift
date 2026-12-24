@@ -4,8 +4,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import MediaPlayerCore
-import TelegramMedia
-import func TelegramMediaPlayer.extractFFMpegMediaInfo
 
 final class GroupCallStreamPlayer: GroupCallPlayer {
     private final class Environment: BroadcastPlaybackEnvironment {
@@ -70,13 +68,14 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
     }
 
     private let view = MediaPlayerView()
-    private let source = BroadcastStreamPlayerSource()
+    private let source: BroadcastStreamPlayerSource
     private let environment = Environment()
     private let controller: BroadcastPlaybackController
     private let partQueue = DispatchQueue(label: "GroupCallStreamPlayer.parts")
     private let networkStateValue = ValuePromise(GroupCallMedia.NetworkState(), ignoreRepeated: true)
     private let rejoin: () -> Void
-    private var player: ChunkMediaPlayerV2?
+    private let playerType: any MediaPartsPlayer.Type
+    private var player: (any MediaPartsPlayer)?
     private var statusDisposable: Disposable?
     private var networkDisposable: Disposable?
     private var fetcher: GroupCallBroadcastParts?
@@ -88,19 +87,14 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
 
     var networkState: Signal<GroupCallMedia.NetworkState, NoError> { self.networkStateValue.get() }
 
-    init(account: Account, rejoin: @escaping () -> Void) {
+    init(account: Account, playerType: any MediaPartsPlayer.Type, rejoin: @escaping () -> Void) {
         self.rejoin = rejoin
+        self.playerType = playerType
         self.controller = BroadcastPlaybackController(format: .unified, environment: self.environment)
-        self.environment.owner = self
         self.view.isHidden = true
-        let player = ChunkMediaPlayerV2(
-            params: .init(useV2Reader: true, appliesContentFilter: false),
-            source: .custom(self.source),
-            video: true,
-            enableSound: true,
-            minimumPlayableDuration: 0.2,
-            playerNode: self.view
-        )
+        let player = playerType.init(view: self.view)
+        self.source = BroadcastStreamPlayerSource(show: { [weak player] in player?.setParts($0) })
+        self.environment.owner = self
         player.onVideoFrameDimensions = { [weak self] _ in
             guard let self, !self.stopped else { return }
             self.view.isHidden = false
@@ -189,8 +183,8 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
         let timestamp = segment.timestampMs
         let generation = UUID()
         self.pendingParts[timestamp] = generation
-        self.partQueue.async { [weak self] in
-            let part = Self.readPart(data)
+        self.partQueue.async { [weak self, playerType] in
+            let part = Self.readPart(data, playerType)
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopped, self.pendingParts[timestamp] == generation else {
                     if let part { EngineTempBox.shared.dispose(part.file) }
@@ -216,15 +210,14 @@ final class GroupCallStreamPlayer: GroupCallPlayer {
         self.source.remove(timestampsMs: requests.map(\.timestampMs))
     }
 
-    private static func readPart(_ data: Data) -> (file: EngineTempBoxFile, duration: Double?, codecName: String?)? {
+    private static func readPart(_ data: Data, _ playerType: any MediaPartsPlayer.Type) -> (file: EngineTempBoxFile, duration: Double?, codecName: String?)? {
         guard let slice = CallPartHeader(data)?.slice else { return nil }
         let file = EngineTempBox.shared.tempFile(fileName: "part.mp4")
         guard (try? slice.write(to: URL(fileURLWithPath: file.path), options: .atomic)) != nil,
-              let info = extractFFMpegMediaInfo(path: file.path),
-              info.audio != nil || info.video != nil else {
+              let info = playerType.info(path: file.path) else {
             EngineTempBox.shared.dispose(file)
             return nil
         }
-        return (file, info.audio?.duration.seconds, info.video?.codecName)
+        return (file, info.audioDuration, info.videoCodecName)
     }
 }

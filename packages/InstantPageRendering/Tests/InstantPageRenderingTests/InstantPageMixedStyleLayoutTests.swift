@@ -66,10 +66,6 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
         }
     }
 
-    private func lines(_ item: InstantPageTextItem) -> (starts: [Int], baselines: [CGFloat]) {
-        return (item.lines.map(\.range.location), item.lines.map(\.frame.maxY))
-    }
-
     private func layout(_ text: InstantPageText, width: CGFloat, lineMetrics: InstantPageTextLineMetrics? = nil) throws -> InstantPageTextItem {
         let item = layoutTextItemWithString(text, boundingWidth: width, offset: .zero, trueLineBox: true, lineMetrics: lineMetrics).0
         return try XCTUnwrap(item)
@@ -95,7 +91,11 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
             append("oak", bold)
             append("en gears", bold.italicized())
             append(" hummed beside ", body)
+            #if canImport(CoreText)
             append("rpm=48", try XCTUnwrap(LoomFont.named("Menlo", size: size.paragraph)))
+            #else
+            append("rpm=48", .normalMonospaced(size.paragraph))
+            #endif
             append(". Steam left H", body)
             append("2", script, baseline: size.offset)
             append("O and the lift followed x", body)
@@ -128,14 +128,9 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
                 let metrics = try XCTUnwrap(InstantPageTextLineMetrics(styleStack: currentStack))
                 let current = try layout(instantPageText(pair.0, styleStack: currentStack), width: 280, lineMetrics: metrics)
                 let reference = try layout(referenceText(block, at: sample), width: 280)
-                let currentLines = lines(current)
-                let referenceLines = lines(reference)
-                let pageLines = lines(pageItem)
-                XCTAssertEqual(currentLines.starts, referenceLines.starts, "size \(size)")
-                XCTAssertEqual(currentLines.baselines, referenceLines.baselines, "size \(size)")
-                XCTAssertEqual(pageLines.starts, currentLines.starts, "size \(size)")
-                XCTAssertEqual(pageLines.baselines, currentLines.baselines, "size \(size)")
                 for item in [current, pageItem] {
+                    XCTAssertEqual(item.lines.map(\.range.location), reference.lines.map(\.range.location), "size \(size)")
+                    XCTAssertEqual(item.lines.map(\.frame.maxY), reference.lines.map(\.frame.maxY), "size \(size)")
                     XCTAssertEqual(item.text.string, reference.text.string, "size \(size)")
                     XCTAssertEqual(item.text.spans.map(\.range), reference.text.spans.map(\.range), "size \(size)")
                     XCTAssertEqual(item.text.spans.map { $0.font?.fontName }, reference.text.spans.map { $0.font?.fontName }, "size \(size)")
@@ -146,8 +141,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
                 wrapped += current.lines.count
                 if case .paragraph = block {
                     XCTAssertGreaterThan(current.lines.count, 1, "size \(size)")
-                    let fonts = current.text.spans.compactMap(\.font)
-                    XCTAssertTrue(fonts.contains(where: { $0.fontName.contains("Menlo") }), "size \(size)")
+                    XCTAssertTrue(current.text.spans.contains(where: { $0.font?.isMonospaced == true }), "size \(size)")
                     XCTAssertTrue(current.text.spans.contains(where: { $0.face.baseline != nil }), "size \(size)")
                 }
             }

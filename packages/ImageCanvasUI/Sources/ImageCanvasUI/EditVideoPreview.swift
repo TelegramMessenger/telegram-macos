@@ -116,7 +116,7 @@ final class EditVideoPreview: LoomScreenLibrary {
     func attach(_ screen: LoomScreenController) {
         screen.onPublish = render
         screen.hostModal?.onAppear = { [weak self, weak screen] modal in
-            self?.attachment.attach(modal.window ?? modal.modal?.window, modal: { [weak modal] in modal }) { window, owner in
+            self?.attachment.attach(modal.window, modal: { [weak modal] in modal }) { window, owner in
                 guard self?.render == nil else { return }
                 window.set(.R, [.command], with: owner, priority: .modal) { _ in screen?.handle("rotate") == true ? .invoked : .rejected }
             }
