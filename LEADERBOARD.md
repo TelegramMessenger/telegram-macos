@@ -94,10 +94,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 56 | [@TinyFrontier](https://github.com/TinyFrontier) | 312 | Core | 5 | 4 | – |
 | 57 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
-| 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
-| 59 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
-| 60 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
-| 61 | [@korolevpavel](https://github.com/korolevpavel) | 274 | Regular | 11 | 0 | 6 |
+| 58 | [@korolevpavel](https://github.com/korolevpavel) | 299 | Regular | 12 | 0 | 6 |
+| 59 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
+| 60 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
+| 61 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
 | 62 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 63 | [@apolovenckov](https://github.com/apolovenckov) | 271 | Regular | 20 | 1 | – |
 | 64 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
