@@ -1,11 +1,9 @@
-import TelegramCore
-import TelegramLinks
 import XCTest
-@testable import PeerInfoUI
+@testable import PeerInfoRules
 
 final class PeerMediaTabOrderTests: XCTestCase {
     func testPreferredTabMovesFirstAndHistoryMaskPreservesLoading() {
-        let result = rows(primary: .posts, hideHistory: true, photoExists: true)
+        let result = rows(primary: .stories, hideHistory: true, photoExists: true)
         XCTAssertEqual(result.map(\.tag), [.stories, .savedMessages, .gifts, .archiveStories, .members, .file, .saved,
                                            .photoOrVideo, .polls, .commonGroups, .similarChannels, .similarBots])
         XCTAssertEqual(result.filter(\.exists).map(\.tag), [.stories, .gifts, .archiveStories, .members, .similarChannels, .similarBots])
@@ -22,10 +20,16 @@ final class PeerMediaTabOrderTests: XCTestCase {
                        [.savedMessages, .stories, .archiveStories, .members, .saved, .file, .gifts])
     }
 
-    private func rows(primary: TelegramProfileTab?, hideHistory: Bool, photoExists: Bool, channel: Bool = false) -> [PeerMediaTabAvailability] {
+    func testGiftsOfAChannelComeFirstWhenNothingIsAheadOfThem() {
+        let first: [PeerMediaTabEntry<Tab>] = [(.members, true, false), (.gifts, true, true)], general: [PeerMediaTabEntry<Tab>] = [(.photoOrVideo, false, true), (.music, true, true)]
+        let result = orderPeerMediaTabs(general: general, saved: (.saved, false, true), first: first, last: [], isMain: { _ in false }, opensWithoutHistory: false, channel: true)
+        XCTAssertEqual(peerMediaVisibleTabModes(result), [.gifts, .members, .music])
+    }
+
+    private func rows(primary: Tab?, hideHistory: Bool, photoExists: Bool, channel: Bool = false) -> [PeerMediaTabEntry<Tab>] {
         orderPeerMediaTabs(general: [(.file, true, true), (.photoOrVideo, photoExists, true)], saved: (.saved, true, false),
             first: [(.savedMessages, true, false), (.stories, true, true), (.gifts, true, true), (.archiveStories, true, true), (.members, true, true)],
             last: [(.polls, true, true), (.commonGroups, true, false), (.similarChannels, true, true), (.similarBots, true, true)],
-            mainTab: primary, opensWithoutHistory: hideHistory, channel: channel)
+            isMain: { $0 == primary }, opensWithoutHistory: hideHistory, channel: channel)
     }
 }

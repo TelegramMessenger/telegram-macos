@@ -1,5 +1,5 @@
 {
-  "total": 171,
+  "total": 173,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -82,7 +82,7 @@
     "NeuralActivityViews": ["NeuralActivityMotion"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "TranslationLanguages"],
-    "PeerInfoUI": ["PeerInfoLayout"],
+    "PeerInfoUI": ["PeerInfoLayout", "PeerInfoRules"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],
     "QrStudioUI": ["QrStudioModel"],

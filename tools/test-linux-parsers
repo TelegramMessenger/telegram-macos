@@ -83,6 +83,7 @@ SUITES = [
     {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": [], "platform": "linux"},
     {"package": "WalletUI", "suite": "WalletUITests", "submodules": [], "platform": "linux"},
     {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
+    {"package": "PeerInfoUI", "suite": "PeerInfoRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ChatExportTests", "submodules": []},
