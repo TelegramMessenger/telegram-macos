@@ -32,6 +32,23 @@ final class PlatformDownloadNameTests: XCTestCase {
         XCTAssertEqual(PlatformDownloadName("a\\b:c*?.txt", fallbackExtension: nil, windows: false)?.fileName, "a\\b:c*?.txt")
     }
 
+    func testFilesRiskyForWindowsAreKnownByTheirSavedName() throws {
+        func saved(_ raw: String) throws -> String {
+            (try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)).fileName as NSString).pathExtension
+        }
+        for raw in ["invoice.pif", "photo.jpg.HTA", "report.msc. ", "key.reg.", "a\u{202E}fdp.cpl", "x.settingcontent-ms", "setup.exe", "b.appref-ms", "c.diagcab"] {
+            XCTAssertTrue(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw.debugDescription)
+        }
+        for raw in ["notes", "a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.txt", "a.csv", "a.JPG", "a.heic", "a.mp4", "a.ogg", "a.zip", "a.epub", "exe"] {
+            XCTAssertFalse(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw)
+        }
+        #if os(Windows)
+        XCTAssertTrue(PlatformDownloadName.isRiskyForSystem("hta"))
+        #else
+        XCTAssertFalse(PlatformDownloadName.isRiskyForSystem("hta"))
+        #endif
+    }
+
     func testSingleComponentEvenWithCombiningMarks() throws {
         let name = try XCTUnwrap(PlatformDownloadName("../\u{301}a/b\0c", fallbackExtension: nil))
         XCTAssertFalse(name.fileName.hasPrefix("."))
