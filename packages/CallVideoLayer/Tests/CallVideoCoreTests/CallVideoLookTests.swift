@@ -1,3 +1,4 @@
+#if !canImport(Darwin)
 import XCTest
 @testable import CallVideoCore
 @testable import PlatformServices
@@ -74,3 +75,4 @@ final class CallVideoLookTests: XCTestCase {
         for (left, right) in zip(call.bytes, studio.bytes) { XCTAssertLessThanOrEqual(abs(Int(left) - Int(right)), 1) }
     }
 }
+#endif

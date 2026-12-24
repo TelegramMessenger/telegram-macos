@@ -1,3 +1,4 @@
+#if !canImport(Darwin)
 import Foundation
 
 public struct CallVideoSource {
@@ -44,3 +45,4 @@ public final class CallVideoPictureMaker<Picture> {
         return Shown(metrics: current.frame.metrics, pictures: result)
     }
 }
+#endif

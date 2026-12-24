@@ -22,7 +22,7 @@ let hasPictures = !engine.isEmpty && ["../Loom/Package.swift", "../../submodules
 }
 let pictureDependencies: [Target.Dependency] = [
     "CallVideoCore", .product(name: "LoomCore", package: "Loom"), .product(name: "CallEngine", package: "TelegramCallsCore"),
-    portableOnly ? .product(name: "SwiftSignalKit", package: "TelegramEngine") : .product(name: "SharedCore", package: "SharedCore"),
+    .product(name: "SwiftSignalKit", package: "TelegramEngine"),
 ]
 let pictureTargets: [Target] = [
     .target(name: "CallPictures", dependencies: pictureDependencies),
@@ -45,7 +45,6 @@ package = Package(
     products: [
         .library(name: "CallVideoLayer", targets: ["CallVideoLayer"]),
         .library(name: "CallVideoCore", targets: ["CallVideoCore"]),
-        .library(name: "CallPictures", targets: ["CallPictures"]),
     ],
     dependencies: [
         .package(path: "../PlatformServices"),
@@ -60,10 +59,10 @@ package = Package(
         .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
     ],
-    targets: videoCoreTargets + pictureTargets + [
+    targets: videoCoreTargets + [
         .target(
             name: "CallVideoLayer",
-            dependencies: ["CallVideoCore", "CallPictures", platform, .product(name: "PlatformMac", package: "PlatformMac"),
+            dependencies: ["CallVideoCore", platform, .product(name: "PlatformMac", package: "PlatformMac"),
                            .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),

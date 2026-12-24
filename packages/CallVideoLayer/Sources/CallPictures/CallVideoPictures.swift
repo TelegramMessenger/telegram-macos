@@ -1,33 +1,20 @@
+#if !canImport(Darwin)
 import Foundation
 import LoomCore
 import SwiftSignalKit
 import CallEngine
 import class CallVideoCore.CallVideo
 
-public protocol CallPictureMaking: AnyObject {
-    func make(_ next: CallPicture?, for wanted: [Int: CGSize]) -> CallVideoPictures.Shown?
-}
-
-private final class MakerHolder {
-    let maker: CallPictureMaking
-
-    init(_ maker: CallPictureMaking) { self.maker = maker }
-}
-
 public final class CallVideoPictures: CallVideo {
     public typealias Frame = CallPicture
 
-    public struct Shown {
-        public let metrics: VideoMetrics
-        public let pictures: [Int: LoomPixelImage]
-
-        public init(metrics: VideoMetrics, pictures: [Int: LoomPixelImage]) {
-            (self.metrics, self.pictures) = (metrics, pictures)
-        }
+    struct Shown {
+        let metrics: VideoMetrics
+        let pictures: [Int: LoomPixelImage]
     }
 
     private let queue = Queue(name: "CallVideoPictures")
-    private let maker: QueueLocalObject<MakerHolder>
+    private let maker: QueueLocalObject<CallPictureMaker>
     private let waiting = Atomic<Frame?>(value: nil)
     private let ready = Atomic<Shown?>(value: nil)
     private let wanted = Atomic<[Int: CGSize]>(value: [:])
@@ -40,8 +27,8 @@ public final class CallVideoPictures: CallVideo {
         didSet { if oldValue != isPaused { refresh() } }
     }
 
-    public init(frames: Signal<Frame, NoError>, maker: @escaping () -> CallPictureMaking) {
-        self.maker = QueueLocalObject(queue: queue, generate: { MakerHolder(maker()) })
+    public init(frames: Signal<Frame, NoError>) {
+        maker = QueueLocalObject(queue: queue, generate: { CallPictureMaker() })
         super.init()
         self.frames = frames.start(next: { [weak self] in self?.receive($0) })
     }
@@ -73,7 +60,7 @@ public final class CallVideoPictures: CallVideo {
     }
 
     private func convert() {
-        guard let shown = maker.unsafeGet()?.maker.make(waiting.swap(nil), for: wanted.with { $0 }), ready.swap(shown) == nil else { return }
+        guard let shown = maker.unsafeGet()?.make(waiting.swap(nil), for: wanted.with { $0 }), ready.swap(shown) == nil else { return }
         DispatchQueue.main.async { [weak self] in self?.show() }
     }
 
@@ -85,3 +72,4 @@ public final class CallVideoPictures: CallVideo {
         for (id, picture) in shown.pictures { watchers[id]?.show(picture) }
     }
 }
+#endif

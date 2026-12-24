@@ -1,3 +1,4 @@
+#if !canImport(Darwin)
 import Foundation
 import PlatformServices
 
@@ -221,3 +222,4 @@ struct CallVideoTurn {
         return CallVideoBitmap(width: quarter ? h : w, height: quarter ? w : h, order: bitmap.order, bytes: result)
     }
 }
+#endif

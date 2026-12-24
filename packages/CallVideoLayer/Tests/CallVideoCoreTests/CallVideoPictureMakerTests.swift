@@ -1,3 +1,4 @@
+#if !canImport(Darwin)
 import XCTest
 @testable import CallVideoCore
 
@@ -74,3 +75,4 @@ final class CallVideoPictureMakerTests: XCTestCase {
         XCTAssertNil(self.maker().make(try source(64, 48, cut: 1), for: [1: CGSize(width: 64, height: 48)]))
     }
 }
+#endif

@@ -1,11 +1,10 @@
-#if !canImport(CoreGraphics)
+#if !canImport(Darwin)
 import Foundation
 import LoomCore
-import SwiftSignalKit
 import CallEngine
 import CallVideoCore
 
-final class PortableCallPictureMaker: CallPictureMaking {
+final class CallPictureMaker {
     private let maker = CallVideoPictureMaker<LoomPixelImage> { LoomPixelImage(width: $0.width, height: $0.height, bytesPerRow: $0.width * 4, pixels: $0.bytes) }
 
     func make(_ next: CallPicture?, for wanted: [Int: CGSize]) -> CallVideoPictures.Shown? {
@@ -18,12 +17,6 @@ final class PortableCallPictureMaker: CallPictureMaking {
                                          horizontal: picture.isMirroredHorizontally, vertical: picture.isMirroredVertically) else { return nil }
         return CallVideoSource(frame: frame, pixels: .init(y: [UInt8](planes.y), strideY: planes.strideY, u: [UInt8](planes.u), strideU: planes.strideU,
                                                          v: [UInt8](planes.v), strideV: planes.strideV))
-    }
-}
-
-extension CallVideoPictures {
-    public convenience init(frames: Signal<Frame, NoError>) {
-        self.init(frames: frames, maker: { PortableCallPictureMaker() })
     }
 }
 #endif
