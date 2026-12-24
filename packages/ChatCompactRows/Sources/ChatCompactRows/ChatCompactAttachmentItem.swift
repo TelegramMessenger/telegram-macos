@@ -218,11 +218,13 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             let source = text.hasPrefix("\n") ? String(text.dropFirst()) : text
             let terms = query.lowercased().split { !$0.isLetter && !$0.isNumber }
             var styles: [(NSRange, PlatformColor?, LoomFont?, Any?)] = []
-            source.enumerateSubstrings(in: source.startIndex..<source.endIndex, options: .byWords) { value, range, _, _ in
-                guard let word = value?.lowercased(), terms.contains(where: {
+            let units = source as NSString
+            for range in units.wordRanges(in: NSRange(location: 0, length: units.length)) {
+                let word = units.substring(with: range).lowercased()
+                guard terms.contains(where: {
                     Double(word.commonPrefix(with: String($0)).count) > 0.63 * Double(max(word.count, $0.count))
-                }) else { return }
-                styles.append((NSRange(range, in: source), bubble.link, .bold(presentation.fontSize), nil))
+                }) else { continue }
+                styles.append((range, bubble.link, .bold(presentation.fontSize), nil))
             }
             let spans = ChatTextSpans(source, color: color, font: .normal(presentation.fontSize), styles: styles)
             return .init(spans, range: NSRange(location: text.utf16.count - source.utf16.count, length: source.utf16.count),
