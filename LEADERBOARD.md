@@ -127,9 +127,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@jettsba](https://github.com/jettsba) | 201 | Regular | 6 | 1 | – |
 | 89 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 90 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 91 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
-| 92 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 93 | [@addavriance](https://github.com/addavriance) | 165 | Regular | 3 | 2 | – |
+| 91 | [@addavriance](https://github.com/addavriance) | 175 | Regular | 4 | 2 | – |
+| 92 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
+| 93 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 94 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 95 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 96 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
