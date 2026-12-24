@@ -7,6 +7,10 @@ import Strings
 import SwiftSignalKit
 import TelegramCore
 
+func firstOnMainQueue<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> {
+    signal |> take(1) |> deliverOnMainQueue
+}
+
 final class LoomShareSession {
     private struct Entry {
         let main: Peer, peer: Peer, rendered: RenderedPeer, presence: Any?, autoDeletion: Int32?
@@ -283,7 +287,7 @@ final class LoomShareSession {
             |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: Any], Peer, LoomTelegramReadVisibility), NoError> in
                 guard let self else { return .complete() }
                 return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId)) |> map { (list, $0.0, $0.1, visibility) }
-            } |> deliverOnMainQueue
+            } |> firstOnMainQueue
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             guard let host = session.host else { return ([], [], false, true, { _ in [] }) }
             let (list, presences, selfPeer, visibility) = values
