@@ -548,7 +548,20 @@ final class LinkParsingTests: XCTestCase {
             ("tg://settings/edit/username", .edit_profile(.username)),
             ("tg://settings/change-number", .change_number),
             ("tg://settings/my-stories", .my_stories),
-            ("tg://settings/chat", .chat)
+            ("tg://settings/chat", .chat),
+            ("tg://settings/privacy/phone-number", .privacy(.phone)),
+            ("tg://settings/privacy/active-websites", .privacy(.data_settings)),
+            ("tg://settings/auto_delete", .privacy(.auto_delete(nil))),
+            ("tg://settings/folders/create", .folders(.new)),
+            ("tg://settings/language/do-not-translate", .translation(.do_not_translate)),
+            ("tg://settings/data/usage", .data(.network)),
+            ("tg://settings/data/proxy/add-proxy", .data(.proxy(.add))),
+            ("tg://settings/edit_profile", .edit_profile(nil)),
+            ("tg://settings/edit/change-number", .change_number),
+            ("tg://settings/change_number", .change_number),
+            ("tg://settings/my-profile", .my_profile),
+            ("tg://settings/qr-code", .qr_code),
+            ("tg://settings/power-saving", .power_saving)
         ]
         for (url, expected) in cases {
             guard case let .settings(_, section) = parse(url) else { return XCTFail("Expected settings: \(url)") }
