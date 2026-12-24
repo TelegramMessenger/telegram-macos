@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 
-enum CallTone {
+package enum CallTone {
     case undefined
     case ringback
     case busy
@@ -11,7 +11,7 @@ enum CallTone {
     case ended
     case ringing
 
-    var sound: (name: String, type: String, repeats: Int)? {
+    package var sound: (name: String, type: String, repeats: Int)? {
         switch self {
         case .busy: ("voip_busy", "caf", 3)
         case .ringback: ("voip_ringback", "caf", -1)
@@ -24,7 +24,7 @@ enum CallTone {
     }
 }
 
-func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSessionState?, hasCallContext: Bool, isOutgoing: Bool, isAcceptingIncomingConference: Bool = false) -> CallTone? {
+package func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSessionState?, hasCallContext: Bool, isOutgoing: Bool, isAcceptingIncomingConference: Bool = false) -> CallTone? {
     if isAcceptingIncomingConference {
         return nil
     }
@@ -165,16 +165,16 @@ public struct CallState: Equatable {
     }
 }
 
-struct CallStep {
-    enum Engine { case start, stop, keep }
+package struct CallStep {
+    package enum Engine { case start, stop, keep }
 
-    let state: CallState.State?
-    let engine: Engine
-    let losesConnection: Bool
-    let isOver: Bool
-    let becomesRemovable: Bool
+    package let state: CallState.State?
+    package let engine: Engine
+    package let losesConnection: Bool
+    package let isOver: Bool
+    package let becomesRemovable: Bool
 
-    init(from previous: CallSessionState?, to next: CallSessionState, engine context: OngoingCallContextState.State?, reception: Int32?, startedAt: Double, hangUpRequested: Bool) {
+    package init(from previous: CallSessionState?, to next: CallSessionState, engine context: OngoingCallContextState.State?, reception: Int32?, startedAt: Double, hangUpRequested: Bool) {
         var wasActive = false, wasTerminated = false
         switch previous {
         case .active: wasActive = true

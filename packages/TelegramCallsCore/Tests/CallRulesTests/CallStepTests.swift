@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 import XCTest
 
 final class CallStepTests: XCTestCase {

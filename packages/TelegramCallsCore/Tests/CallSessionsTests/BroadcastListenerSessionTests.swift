@@ -3,7 +3,7 @@ import CallEngine
 import Foundation
 import SwiftSignalKit
 import XCTest
-@testable import TelegramCallsCore
+@testable import CallSessions
 
 final class BroadcastListenerSessionTests: XCTestCase {
     private final class Token: BroadcastCancellable {

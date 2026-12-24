@@ -1,5 +1,5 @@
 import XCTest
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class PushToTalkTransitionTests: XCTestCase {
     func testPressWhileConnectedAndMutedOpensMic() {

@@ -1,4 +1,5 @@
 import CallEngine
+import CallRules
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -54,13 +55,6 @@ private func cleanupCallLogs(account: Account) {
     for url in callLogsToRemove(files, limit: callLogsLimit) {
         try? fileManager.removeItem(at: url)
     }
-}
-
-func callLogsToRemove(_ files: [(URL, Date)], limit: Int) -> [URL] {
-    guard files.count > limit else {
-        return []
-    }
-    return files.sorted(by: { $0.1 < $1.1 }).prefix(files.count - limit).map { $0.0 }
 }
 
 extension OngoingCallContextState {
@@ -184,7 +178,7 @@ public final class OngoingCallContext {
         queue.async { self.native.instance.map(action) }
     }
 
-    func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
+    package func setCaptionAudioHandler(_ handler: CallIncomingAudioHandler?) {
         withInstance { $0.tapAudio(handler) }
     }
 

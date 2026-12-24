@@ -6,34 +6,36 @@ import HLSPlayback
 import SwiftSignalKit
 import TelegramCore
 
-func broadcastNetworkClass(_ type: NetworkType) -> HLSNetworkClass {
+package func broadcastNetworkClass(_ type: NetworkType) -> HLSNetworkClass {
     if case .none = type { HLSNetworkClass("none") } else { HLSNetworkClass("wifi") }
 }
 
-final class BroadcastToken: BroadcastCancellable {
-    private(set) var isCancelled = false
+package final class BroadcastToken: BroadcastCancellable {
+    package private(set) var isCancelled = false
     private let disposable = MetaDisposable()
 
-    func set(_ disposable: Disposable) { self.disposable.set(disposable) }
+    package init() {}
 
-    func cancel() {
+    package func set(_ disposable: Disposable) { self.disposable.set(disposable) }
+
+    package func cancel() {
         isCancelled = true
         disposable.dispose()
     }
 }
 
-struct GroupCallBroadcastStream {
+package struct GroupCallBroadcastStream {
     let callId, accessHash: Int64
     let isExternal: Bool
 }
 
-final class GroupCallBroadcastParts {
+package final class GroupCallBroadcastParts {
     private let calls: TelegramEngine.Calls
     private let queue: Queue
     private let stream: GroupCallBroadcastStream
     private var source: AudioBroadcastDataSource?
 
-    init(engine: TelegramEngine, queue: Queue, stream: GroupCallBroadcastStream) {
+    package init(engine: TelegramEngine, queue: Queue, stream: GroupCallBroadcastStream) {
         (calls, self.queue, self.stream) = (engine.calls, queue, stream)
     }
 
@@ -44,7 +46,7 @@ final class GroupCallBroadcastParts {
         |> beforeNext { [weak self] in self?.source = $0 }
     }
 
-    func edge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> Disposable {
+    package func edge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> Disposable {
         let (calls, stream) = (calls, stream)
         let fallback = calls.serverTime() |> map { max(0, $0 - BroadcastLivePosition.partDurationMs) }
         let time = !stream.isExternal ? calls.serverTime() : dataSource() |> mapToSignal { source -> Signal<Int64, NoError> in
@@ -56,7 +58,7 @@ final class GroupCallBroadcastParts {
         return (time |> deliverOn(queue)).start(next: { completion($0 > 0 ? .edge(reportedMs: $0) : .failed) })
     }
 
-    func load(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> Disposable {
+    package func load(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> Disposable {
         let (calls, stream, queue) = (calls, stream, queue)
         let part = dataSource() |> mapToSignal { source -> Signal<GetAudioBroadcastPartResult?, NoError> in
             guard let source else { return .single(nil) |> delay(2, queue: queue) }
@@ -81,10 +83,15 @@ final class GroupCallBroadcastParts {
     }
 }
 
-final class GroupCallMedia {
-    struct NetworkState: Equatable {
-        var isConnected = false
-        var isTransitioningFromBroadcastToRtc = false
+package final class GroupCallMedia {
+    package struct NetworkState: Equatable {
+        var isConnected: Bool
+        var isTransitioningFromBroadcastToRtc: Bool
+
+        package init(isConnected: Bool = false, isTransitioningFromBroadcastToRtc: Bool = false) {
+            self.isConnected = isConnected
+            self.isTransitioningFromBroadcastToRtc = isTransitioningFromBroadcastToRtc
+        }
     }
 
     private final class Native: BroadcastListenerPlatform {
@@ -232,7 +239,7 @@ final class GroupCallMedia {
         }
     }
 
-    func video(endpointId: String) -> Signal<CallPicture, NoError> {
+    package func video(endpointId: String) -> Signal<CallPicture, NoError> {
         Signal { [weak self] subscriber in
             let disposable = MetaDisposable()
             self?.with { _, instance in
