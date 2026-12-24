@@ -88,9 +88,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
 | 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 503 | Core | 16 | 4 | 9 |
 | 51 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 52 | [@Pilot767](https://github.com/Pilot767) | 471 | Core | 10 | 5 | – |
-| 53 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 54 | [@apolovenckov](https://github.com/apolovenckov) | 435 | Core | 25 | 1 | – |
+| 52 | [@apolovenckov](https://github.com/apolovenckov) | 473 | Core | 26 | 1 | – |
+| 53 | [@Pilot767](https://github.com/Pilot767) | 471 | Core | 10 | 5 | – |
+| 54 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 55 | [@le-sanzhar](https://github.com/le-sanzhar) | 434 | Core | 8 | 5 | 9 |
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
 | 57 | [@vezmenov](https://github.com/vezmenov) | 423 | Core | 7 | 5 | – |
