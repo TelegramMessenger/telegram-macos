@@ -45,13 +45,15 @@ struct DocumentMarkdownInlines {
     private var brackets: [Bracket] = []
     private var isAfterLink = false
     private var targets: [Int: (end: Int, target: DocumentMarkdownPiece.Target)] = [:]
-    private var codeMarks = [Int](repeating: 0, count: maximumCodeMarks + 1)
+    private var codeMarks: [Int] = []
     private var hasAllCodeMarks = false
     private var parentheses: [Int: Int]?
     private var missingMarks: Set<UInt8> = []
+    private var hasAt = false
 
     static func pieces(_ bytes: [UInt8], _ references: inout DocumentMarkdownReferences, _ budget: inout DocumentMarkdownBudget) throws -> [DocumentMarkdownPiece] {
-        var inlines = DocumentMarkdownInlines(Array(bytes[..<bytes.markdownTrimmed(0 ..< bytes.count).upperBound]))
+        let trimmedEnd = bytes.markdownTrimmed(0 ..< bytes.count).upperBound
+        var inlines = DocumentMarkdownInlines(trimmedEnd == bytes.count ? bytes : Array(bytes[..<trimmedEnd]))
         try inlines.read(&references, &budget)
         return inlines.pieces()
     }
@@ -64,12 +66,32 @@ struct DocumentMarkdownInlines {
     private static let special: [Bool] = (0 ..< 256).map { "\n`\\&<*_~[]!^w:".utf8.contains(UInt8($0)) }
 
     private mutating func read(_ references: inout DocumentMarkdownReferences, _ budget: inout DocumentMarkdownBudget) throws {
-        try budget.spend(bytes.count)
+        let count = bytes.count
+        try budget.spend(count)
         var index = 0
-        while index < bytes.count {
-            let plain = bytes[index...].firstIndex { Self.special[Int($0)] } ?? bytes.count
+        while index < count {
+            var plain = index
+            while plain < count {
+                let b = bytes[plain]
+                if b == 0x40 { hasAt = true }
+                if Self.special[Int(b)] {
+                    if b == 0x77 {
+                        if plain + 3 < count, bytes[plain + 1] == 0x77, bytes[plain + 2] == 0x77, bytes[plain + 3] == 0x2e { break }
+                    } else if b == 0x3a {
+                        if plain + 2 < count, bytes[plain + 1] == 0x2f, bytes[plain + 2] == 0x2f { break }
+                    } else if b == 0x21 || b == 0x5e {
+                        if plain + 1 < count, bytes[plain + 1] == 0x5b { break }
+                    } else {
+                        break
+                    }
+                }
+                plain += 1
+            }
             if plain > index {
-                let end = bytes.byte(plain) == 0x0a ? bytes[index ..< plain].lastIndex { !$0.isMarkdownSpace }.map { $0 + 1 } ?? index : plain
+                var end = plain
+                if plain < count, bytes[plain] == 0x0a {
+                    while end > index, bytes[end - 1].isMarkdownSpace { end -= 1 }
+                }
                 if end > index { addText(bytes[index ..< end]) }
                 index = plain
                 continue
@@ -98,7 +120,8 @@ struct DocumentMarkdownInlines {
             return index + 2
         case UInt8(ascii: "&"):
             guard let reference = bytes.markdownReference(at: index) else { return nil }
-            addText(String(reference.value).utf8)
+            if reference.value == "@" { hasAt = true }
+            addText(reference.value.utf8)
             return reference.end
         case UInt8(ascii: "<"): return try angle(at: index, &budget)
         case UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "~"): return delimiter(at: index)
@@ -155,7 +178,11 @@ struct DocumentMarkdownInlines {
     }
 
     private mutating func closingCode(_ length: Int, from start: Int) -> Int? {
-        guard length <= Self.maximumCodeMarks, !hasAllCodeMarks || codeMarks[length] > start else { return nil }
+        guard length <= Self.maximumCodeMarks else { return nil }
+        if hasAllCodeMarks {
+            guard !codeMarks.isEmpty, codeMarks[length] > start else { return nil }
+        }
+        if codeMarks.isEmpty { codeMarks = [Int](repeating: 0, count: Self.maximumCodeMarks + 1) }
         var end = start
         while let mark = bytes[end...].firstIndex(of: Self.codeMark) {
             end = bytes[mark...].firstIndex { $0 != Self.codeMark } ?? bytes.count
@@ -267,29 +294,58 @@ struct DocumentMarkdownInlines {
     }
 
     private func pieces() -> [DocumentMarkdownPiece] {
+        if wraps.isEmpty, targets.isEmpty, tokens.count == 1, tokens[0].style == 0 {
+            let token = tokens[0]
+            guard token.end > token.start else { return [] }
+            let text = token.start == 0 && token.end == output.count ? output : Array(output[token.start ..< token.end])
+            let piece = DocumentMarkdownPiece(text: text, style: 0, target: nil)
+            return hasAt ? Self.linkingMail(piece) : [piece]
+        }
+        let hasWraps = !wraps.isEmpty
+        let hasTargets = !targets.isEmpty
         var starts: [Int: UInt] = [:], ends: [Int: UInt] = [:]
-        for wrap in wraps {
-            starts[wrap.opener + 1, default: 0] |= wrap.style
-            ends[wrap.closer, default: 0] |= wrap.style
+        if hasWraps {
+            for wrap in wraps {
+                starts[wrap.opener + 1, default: 0] |= wrap.style
+                ends[wrap.closer, default: 0] |= wrap.style
+            }
         }
         var result: [DocumentMarkdownPiece] = []
+        result.reserveCapacity(tokens.count)
         var index = 0, wrapped: UInt = 0, joins = false
         while index < tokens.count {
-            let link = targets[index], end = link?.end ?? index + 1
+            let link = hasTargets ? targets[index] : nil
+            let end = link?.end ?? index + 1
             var style = tokens[index].style
-            if starts[index] != nil || ends[index] != nil {
+            if hasWraps, starts[index] != nil || ends[index] != nil {
                 wrapped = wrapped & ~(ends[index] ?? 0) | (starts[index] ?? 0)
                 joins = false
             }
             style |= wrapped
+            let isPlain = link == nil && tokens[end - 1].style == 0
+            if end == index + 1 {
+                let token = tokens[index]
+                index = end
+                if token.start < token.end {
+                    if isPlain, joins {
+                        result[result.count - 1].text.append(contentsOf: output[token.start ..< token.end])
+                    } else {
+                        result.append(DocumentMarkdownPiece(text: Array(output[token.start ..< token.end]), style: style, target: link?.target))
+                    }
+                    joins = isPlain
+                } else if link?.target.isImage == true {
+                    result.append(DocumentMarkdownPiece(text: [0xef, 0xbf, 0xbc], style: style, target: link?.target))
+                    joins = false
+                }
+                continue
+            }
             var text: [UInt8] = []
             for token in tokens[index ..< end] where token.style & (DocumentMarkdownStyle.softBreak | DocumentMarkdownStyle.hardBreak) == 0 || link == nil {
                 text.append(contentsOf: output[token.start ..< token.end])
             }
-            if text.isEmpty, link?.target.isImage == true { text = Array("\u{fffc}".utf8) }
+            if text.isEmpty, link?.target.isImage == true { text = [0xef, 0xbf, 0xbc] }
             index = end
             guard !text.isEmpty else { continue }
-            let isPlain = link == nil && tokens[end - 1].style == 0
             if isPlain, joins {
                 result[result.count - 1].text.append(contentsOf: text)
             } else {
@@ -297,13 +353,26 @@ struct DocumentMarkdownInlines {
             }
             joins = isPlain
         }
-        return result.flatMap(Self.linkingMail)
+        guard hasAt else { return result }
+        var linked: [DocumentMarkdownPiece] = []
+        linked.reserveCapacity(result.count)
+        for piece in result { Self.appendLinkingMail(piece, to: &linked) }
+        return linked
     }
 
     private static func linkingMail(_ piece: DocumentMarkdownPiece) -> [DocumentMarkdownPiece] {
+        var result: [DocumentMarkdownPiece] = []
+        appendLinkingMail(piece, to: &result)
+        return result
+    }
+
+    private static func appendLinkingMail(_ piece: DocumentMarkdownPiece, to pieces: inout [DocumentMarkdownPiece]) {
         let plain = DocumentMarkdownStyle.code | DocumentMarkdownStyle.html
-        guard piece.target == nil, piece.style & plain == 0, piece.text.contains(UInt8(ascii: "@")) else { return [piece] }
-        var pieces: [DocumentMarkdownPiece] = [], start = 0
+        guard piece.target == nil, piece.style & plain == 0, piece.text.contains(UInt8(ascii: "@")) else {
+            pieces.append(piece)
+            return
+        }
+        var start = 0
         func part(_ range: Range<Int>, _ target: DocumentMarkdownPiece.Target? = nil) {
             if !range.isEmpty { pieces.append(DocumentMarkdownPiece(text: Array(piece.text[range]), style: piece.style, target: target)) }
         }
@@ -313,6 +382,5 @@ struct DocumentMarkdownInlines {
             start = mail.range.upperBound
         }
         part(start ..< piece.text.count)
-        return pieces
     }
 }
