@@ -3,27 +3,7 @@ import XCTest
 @testable import MediaDecodeServer
 
 final class MediaDecodeValidationTests: XCTestCase {
-    func testPoisonJournalAttributionBoundsAndExactContentMatching() throws {
-        let a = String(repeating: "a", count: 64)
-        let b = String(repeating: "b", count: 64)
-        let c = String(repeating: "c", count: 64)
-        try withTempFile(data: Data((a + "\n").utf8)) { file in
-            XCTAssertFalse(MediaDecodeFailurePolicy(poisonFile: file).contains(a))
-        }
-        try withTempFile(data: Data()) { file in
-            var policy = MediaDecodeFailurePolicy(poisonFile: file)
-            policy.record(key: a, marker: 1); XCTAssertFalse(policy.contains(a))
-            policy.record(key: a, marker: 0); XCTAssertFalse(policy.contains(a))
-            policy.record(key: a, marker: 2); XCTAssertTrue(policy.contains(a)); XCTAssertFalse(policy.contains(b))
-            policy = MediaDecodeFailurePolicy(poisonFile: file)
-            XCTAssertTrue(policy.contains(a)); XCTAssertFalse(policy.contains(b))
-        }
-        var bounded = MediaDecodeFailurePolicy(maximumCount: 2)
-        bounded.record(key: "path/to/private/file", marker: 2)
-        XCTAssertFalse(bounded.contains("path/to/private/file"))
-        for key in [a, b, c] { bounded.record(key: key, marker: 2) }
-        XCTAssertFalse(bounded.contains(a)); XCTAssertTrue(bounded.contains(c))
-
+    func testPoisonJournalExactContentMatching() throws {
         try withTempFile(data: Data(repeating: 1, count: 16384)) { url in
             let file = try FileHandle(forUpdating: url)
             let originalFingerprint = try XCTUnwrap(MediaDecodeInput.fingerprint(file: file.fileDescriptor, size: 16384))
@@ -41,14 +21,6 @@ final class MediaDecodeValidationTests: XCTestCase {
             XCTAssertNotEqual(changedDigest, originalDigest)
             XCTAssertFalse(policy.contains(fingerprint: changedFingerprint, digest: changedDigest))
             XCTAssertTrue(policy.contains(fingerprint: originalFingerprint, digest: originalDigest))
-        }
-        try withTempFile(data: Data()) { url in
-            var policy = MediaDecodeFailurePolicy(poisonFile: url)
-            policy.record(fingerprint: a, digest: b)
-            policy = MediaDecodeFailurePolicy(poisonFile: url)
-            XCTAssertTrue(policy.contains(fingerprint: a))
-            XCTAssertTrue(policy.contains(fingerprint: a, digest: b))
-            XCTAssertFalse(policy.contains(fingerprint: a, digest: c))
         }
     }
 

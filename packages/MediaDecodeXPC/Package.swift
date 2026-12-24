@@ -11,7 +11,7 @@ let portableOnly = true
 let package: Package
 if portableOnly {
 #if os(Windows)
-let posixSources = ["MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift", "MediaDecodeInput.swift"]
+let posixSources = ["MediaDecodeClient.swift", "MediaDecodeInput.swift"]
 #else
 let posixSources: [String] = []
 #endif
