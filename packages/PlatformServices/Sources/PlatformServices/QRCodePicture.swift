@@ -5,103 +5,106 @@ typealias QRCodePoint = SIMD2<Double>
 struct QRCodePicture {
     private static let maximumPixels = 16 << 20
     private static let minimumSide = 21
-    private static let minimumContrast = 160
+    private static let minimumContrast: Int64 = 160, weightUnit: Int64 = 1 << 32
 
     let width: Int
-    let height: Int
     let scale: Double
-    let gray: [UInt8]
-    let columns: Int
+    let gray: [UInt8], offsets: [Int]
+    var height: Int { offsets.count }
+    var columns: Int { (width + 7) >> 3 }
     private(set) var thresholds: [UInt8] = []
 
-    private init(width: Int, height: Int, scale: Double, gray: [UInt8]) {
-        (self.width, self.height, self.scale, self.gray, columns) = (width, height, scale, gray, (width + 7) >> 3)
+    private init(width: Int, height: Int, scale: Double, repeats: (Int) -> Bool, draw: (Int, Int, inout [UInt8]) -> Void) {
+        var offsets = [Int](repeating: 0, count: height)
+        for y in 1 ..< height { offsets[y] = offsets[y - 1] + (repeats(y) ? 0 : width) }
+        var gray = [UInt8](repeating: 0, count: offsets[height - 1] + width)
+        for y in 0 ..< height where y == 0 || offsets[y] != offsets[y - 1] { draw(y, offsets[y], &gray) }
+        (self.width, self.scale, self.gray, self.offsets) = (width, scale, gray, offsets)
     }
 
     static func levels(of image: PlatformImage) -> [QRCodePicture] {
-        guard let whole = whole(image) else { return [] }
-        var levels = [whole]
-        while let last = levels.last, min(last.width, last.height) >= 2 * minimumSide { levels.append(last.halved()) }
-        let reduced = levels.dropFirst() + [levels[levels.count - 1].halved()]
-        return zip(levels, reduced).map { level, half in
-            var level = level
-            level.thresholds = thresholds(half.gray, width: half.width)
-            return level
-        }
-    }
-
-    private static func whole(_ image: PlatformImage) -> QRCodePicture? {
         let row = image.width.multipliedReportingOverflow(by: 4), size = row.partialValue.multipliedReportingOverflow(by: image.height)
         guard min(image.width, image.height) >= minimumSide, !row.overflow, !size.overflow,
-              let pixels = image.pixels?.premultipliedRGBA, pixels.count == size.partialValue else { return nil }
+              let pixels = image.pixels?.premultipliedRGBA, pixels.count == size.partialValue else { return [] }
         var step = 1
         while (image.width / step) * (image.height / step) > maximumPixels { step += 1 }
-        let width = image.width / step, height = image.height / step
-        guard min(width, height) >= minimumSide else { return nil }
-        var gray = [UInt8](repeating: 0, count: width * height)
-        for y in 0 ..< height {
+        let width = image.width / step, height = image.height / step, stride = step * row.partialValue
+        guard min(width, height) >= minimumSide else { return [] }
+        func block(_ y: Int) -> Data { pixels[pixels.startIndex + y * stride ..< pixels.startIndex + (y + 1) * stride] }
+        var level = QRCodePicture(width: width, height: height, scale: Double(step), repeats: { block($0) == block($0 - 1) }) { y, offset, gray in
             var sums = [Int](repeating: 0, count: step > 1 ? width : 0)
             for part in 0 ..< step {
-                let start = pixels.startIndex + (y * step + part) * row.partialValue
+                let start = pixels.startIndex + y * stride + part * row.partialValue
                 let line = [UInt8](pixels[start ..< start + width * step * 4])
                 for x in 0 ..< width * step {
                     let color = Int(line[x * 4]) &* 77 &+ Int(line[x * 4 + 1]) &* 150 &+ Int(line[x * 4 + 2]) &* 29
                     let value = min(255, color >> 8 &+ 255 &- Int(line[x * 4 + 3]))
-                    if step == 1 { gray[y * width + x] = UInt8(truncatingIfNeeded: value) } else { sums[x / step] += value }
+                    if step == 1 { gray[offset + x] = UInt8(truncatingIfNeeded: value) } else { sums[x / step] += value }
                 }
             }
-            for (x, sum) in sums.enumerated() { gray[y * width + x] = UInt8(sum / (step * step)) }
+            for (x, sum) in sums.enumerated() { gray[offset + x] = UInt8(sum / (step * step)) }
         }
-        return QRCodePicture(width: width, height: height, scale: Double(step), gray: gray)
+        var levels: [QRCodePicture] = []
+        while true {
+            let half = level.halved()
+            level.thresholds = thresholds(half.gray, width: half.width, offsets: half.offsets)
+            levels.append(level)
+            if min(level.width, level.height) < 2 * minimumSide { return levels }
+            level = half
+        }
     }
 
     private func halved() -> QRCodePicture {
-        let columns = (width + 1) / 2, rows = (height + 1) / 2
-        var result = [UInt8](repeating: 0, count: columns * rows)
-        for y in 0 ..< rows {
-            let top = y * 2 * width, bottom = min(y * 2 + 1, height - 1) * width
+        let columns = (width + 1) / 2
+        func bottomRow(_ y: Int) -> Int { offsets[min(y * 2 + 1, height - 1)] }
+        return QRCodePicture(width: columns, height: (height + 1) / 2, scale: scale * 2, repeats: { bottomRow($0) == offsets[$0 * 2 - 2] }) { y, start, result in
+            let top = offsets[y * 2], bottom = bottomRow(y)
             for x in 0 ..< columns {
                 let left = x &* 2, right = min(left &+ 1, width &- 1)
                 let sum = Int(gray[top &+ left]) &+ Int(gray[top &+ right]) &+ Int(gray[bottom &+ left]) &+ Int(gray[bottom &+ right])
-                result[y * columns + x] = UInt8(truncatingIfNeeded: (sum &+ 2) >> 2)
+                result[start + x] = UInt8(truncatingIfNeeded: (sum &+ 2) >> 2)
             }
         }
-        return QRCodePicture(width: columns, height: rows, scale: scale * 2, gray: result)
     }
 
-    static func thresholds(_ gray: [UInt8], width: Int) -> [UInt8] {
-        let height = gray.count / width, columns = (width + 3) >> 2, rows = (height + 3) >> 2
-        var weights = [Int](repeating: 0, count: columns * rows), sums = weights
+    static func thresholds(_ gray: [UInt8], width: Int, offsets: [Int]? = nil) -> [UInt8] {
+        let height = offsets?.count ?? gray.count / width, columns = (width + 3) >> 2, rows = (height + 3) >> 2
+        var contrasts = [Int64](repeating: 0, count: columns * rows), copies: Int64 = 0
+        func start(_ y: Int) -> Int { offsets?[y] ?? y * width }
+        func edge(_ a: Int64, _ b: Int64) -> Int64 {
+            let weight = abs(a &- b)
+            return weight > 2 ? weight &* (weightUnit &+ a &+ b) : 0
+        }
         for y in 0 ..< height {
-            let start = y * width, below = y + 1 < height ? width : 0
-            for column in 0 ..< columns {
-                var weight = 0, sum = 0
-                for index in start + column << 2 ..< start + min(width, (column + 1) << 2) {
-                    let value = Int(gray[index]), next = Int(gray[index &+ 1 < start + width ? index &+ 1 : index]), down = Int(gray[index &+ below])
-                    let across = abs(value &- next), along = abs(value &- down)
-                    if across > 2 { (weight, sum) = (weight &+ across, sum &+ across &* (value &+ next)) }
-                    if along > 2 { (weight, sum) = (weight &+ along, sum &+ along &* (value &+ down)) }
-                }
-                weights[y >> 2 * columns + column] += weight
-                sums[y >> 2 * columns + column] += sum
+            copies += 1
+            let first = start(y), below = start(min(y + 1, height - 1)), row = (y >> 2) * columns
+            if y & 3 != 3, y + 1 < height, first == below { continue }
+            for x in 0 ..< width {
+                let index = first &+ x, value = Int64(gray[index]), right = x &+ 1 < width ? index &+ 1 : index
+                contrasts[row &+ (x >> 2)] &+= edge(value, Int64(gray[right])) &* copies &+ edge(value, Int64(gray[below &+ x]))
             }
+            copies = 0
         }
-        return zip(spread(weights, width: columns), spread(sums, width: columns)).map { $0 < minimumContrast ? 0 : UInt8(clamping: ($1 / $0 + 1) / 2) }
+        return spread(contrasts, width: columns).map {
+            let weight = $0 / weightUnit, sum = $0 % weightUnit
+            return weight < minimumContrast ? 0 : UInt8(clamping: (sum / weight + 1) / 2)
+        }
     }
 
-    static func spread(_ values: [Int], width: Int, center: Int = 1) -> [Int] {
+    static func spread(_ values: [Int64], width: Int, center: Int64 = 1) -> [Int64] {
         var result = values
-        for step in [1, width] {
-            let source = result, last = (step == 1 ? width : values.count / width) - 1
-            for index in source.indices {
-                let place = step == 1 ? index % width : index / width
-                result[index] = source[index] * center + source[place > 0 ? index - step : index] + source[place < last ? index + step : index]
+        for (length, step) in [(width, 1), (values.count, width)] {
+            let source = result
+            for start in stride(from: 0, to: source.count, by: length) {
+                for i in start ..< start + length {
+                    result[i] = source[i < start + step ? i : i &- step] &+ center &* source[i] &+ source[i < start + length - step ? i &+ step : i]
+                }
             }
         }
         return result
     }
 
-    func difference(_ x: Int, _ y: Int) -> Int { Int(gray[y * width + x]) - Int(thresholds[y >> 3 * columns + x >> 3]) }
+    func difference(_ x: Int, _ y: Int) -> Int { Int(gray[offsets[y] + x]) - Int(thresholds[y >> 3 * columns + x >> 3]) }
 
     func difference(_ place: QRCodePoint) -> Double {
         let x = min(max(0, Int(place.x / scale)), width - 1), y = min(max(0, Int(place.y / scale)), height - 1)
@@ -112,8 +115,7 @@ struct QRCodePicture {
         let place = place / scale - 0.5
         let x = place.x > 0 ? min(place.x, Double(width - 1)) : 0, y = place.y > 0 ? min(place.y, Double(height - 1)) : 0
         let left = Int(x), top = Int(y), right = min(left + 1, width - 1), bottom = min(top + 1, height - 1), across = x - Double(left), along = y - Double(top)
-        let upper = Double(gray[top * width + left]) * (1 - across) + Double(gray[top * width + right]) * across
-        let lower = Double(gray[bottom * width + left]) * (1 - across) + Double(gray[bottom * width + right]) * across
-        return upper * (1 - along) + lower * along
+        func sample(_ row: Int) -> Double { Double(gray[row + left]) * (1 - across) + Double(gray[row + right]) * across }
+        return sample(offsets[top]) * (1 - along) + sample(offsets[bottom]) * along
     }
 }

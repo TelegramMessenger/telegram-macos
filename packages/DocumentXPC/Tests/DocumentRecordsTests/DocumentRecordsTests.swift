@@ -130,7 +130,7 @@ final class DocumentRecordsTests: XCTestCase {
             ("windows-1251", "=C8=E2=E0=ED", "Иван"), ("windows-1252", "O=92Brien", "O’Brien"), ("windows-1250", "Wa=B3=EAsa", "Wałęsa"),
             ("ISO-8859-2", "Wa=B3=EAsa", "Wałęsa"), ("ISO-8859-1", "M=FCller", "Müller"), ("ISO-8859-15", "=A4", "€"),
             ("ISO-8859-7", "=C1=E8", "Αθ"), ("windows-1253", "=C1=E8", "Αθ"), ("ISO-8859-9", "=DDz", "İz"), ("windows-1254", "=DDz", "İz"),
-            ("SHIFT_JIS", "=8ER=93c", "山田"), ("EUC-JP", "=BB=B3=C5=C4", "山田"), ("GB2312", "=CD=F5", "王"), ("GBK", "=CD=F5", "王"), ("GB18030", "=CD=F5", "王"),
+            ("SHIFT_JIS", "=8ER=93c", "山田"), ("EUC-JP", "=BB=B3=C5=C4", "山田"), ("EUC-JP", "A=A4=A2=A5=A2=BB=FE=F4=A4=8E=B1", "Aあア時瑤ｱ"), ("GB2312", "=CD=F5", "王"), ("GBK", "=CD=F5", "王"), ("GB18030", "=CD=F5", "王"),
             ("BIG5", "=A4=FD", "王"), ("EUC-KR", "=B1=E8", "김"), ("macintosh", "M=9Fller", "Müller"), ("UTF-8", "=E7=8E=8B", "王")
         ]
         for (charset, source, name) in names {

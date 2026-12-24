@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix='database-security-') as temporary:
     dependencies = ', '.join('.package(path: ' + json.dumps(str(path)) + ')' for path in dependencies)
     (probe / 'Package.swift').write_text('''// swift-tools-version:5.9
 import PackageDescription
-let package = Package(name: "DatabaseSecurityProbe", platforms: [.macOS(.v10_13)], dependencies: [''' + dependencies + '''], targets: [.executableTarget(name: "DatabaseSecurityProbe", dependencies: [.product(name: "BuildConfig", package: "BuildConfig")], path: "Sources"), .target(name: "LegacyDatabaseFixture", dependencies: [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "CryptoUtils", package: "CryptoUtils"), .product(name: "MurMurHash32", package: "MurMurHash32")], path: "LegacyFixture"), .executableTarget(name: "LegacyDatabaseProbe", dependencies: ["LegacyDatabaseFixture"], path: "LegacySources")])
+let package = Package(name: "DatabaseSecurityProbe", platforms: [.macOS(.v10_13)], dependencies: [''' + dependencies + '''], targets: [.executableTarget(name: "DatabaseSecurityProbe", dependencies: [.product(name: "BuildConfig", package: "BuildConfig")], path: "Sources"), .target(name: "LegacyDatabaseFixture", dependencies: [.product(name: "CryptoUtils", package: "CryptoUtils"), .product(name: "MurMurHash32", package: "MurMurHash32")], path: "LegacyFixture"), .executableTarget(name: "LegacyDatabaseProbe", dependencies: ["LegacyDatabaseFixture"], path: "LegacySources")])
 ''')
     subprocess.run(['swift', 'build', '--package-path', str(probe)] + common, env=env, check=True)
     executable = probe / '.build' / args.configuration / 'DatabaseSecurityProbe'

@@ -1,4 +1,4 @@
-enum SHA512Digest {
+public enum SHA512Digest {
     private static let blockBytes = 128
     private static let initialState: [UInt64] = [
         0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
@@ -27,7 +27,7 @@ enum SHA512Digest {
         0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
     ]
 
-    static func hash(_ message: [UInt8]) -> [UInt8] {
+    public static func hash(_ message: [UInt8]) -> [UInt8] {
         let zeros = (blockBytes * 2 - 17 - message.count % blockBytes) % blockBytes + 8
         let bitLength = UInt64(message.count) &* 8
         let padded = message + [0x80] + [UInt8](repeating: 0, count: zeros) + bigEndianBytes(bitLength)

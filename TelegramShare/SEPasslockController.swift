@@ -176,8 +176,6 @@ final class SEPasslockController {
             showRecovery("diskUnavailable")
         case .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged, .damaged:
             showRecovery("dataUnavailable")
-        @unknown default:
-            showRecovery("notReady")
         }
     }
 

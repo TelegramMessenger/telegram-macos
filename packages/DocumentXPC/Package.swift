@@ -48,7 +48,7 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
-#if os(Linux)
+#if os(Linux) || os(Windows)
 let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
@@ -70,7 +70,7 @@ package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["D
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
-package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform] + services.map { .target(name: $0) }))
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }))
 #else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
