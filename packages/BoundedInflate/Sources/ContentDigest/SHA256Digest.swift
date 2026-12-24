@@ -13,6 +13,26 @@ public struct SHA256Digest {
         var h5: UInt32 = 0x9b05688c
         var h6: UInt32 = 0x1f83d9ab
         var h7: UInt32 = 0x5be0cd19
+
+        @inline(__always)
+        func write(to bytes: inout [UInt8]) {
+            Self.write(h0, to: &bytes, at: 0)
+            Self.write(h1, to: &bytes, at: 4)
+            Self.write(h2, to: &bytes, at: 8)
+            Self.write(h3, to: &bytes, at: 12)
+            Self.write(h4, to: &bytes, at: 16)
+            Self.write(h5, to: &bytes, at: 20)
+            Self.write(h6, to: &bytes, at: 24)
+            Self.write(h7, to: &bytes, at: 28)
+        }
+
+        @inline(__always)
+        private static func write(_ word: UInt32, to bytes: inout [UInt8], at index: Int) {
+            bytes[index] = UInt8(truncatingIfNeeded: word >> 24)
+            bytes[index &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
+            bytes[index &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
+            bytes[index &+ 3] = UInt8(truncatingIfNeeded: word)
+        }
     }
     private var state = State()
     private var pending: [UInt8] = []
@@ -30,6 +50,25 @@ public struct SHA256Digest {
         var digest = SHA256Digest()
         digest.update(data)
         return digest.finalize()
+    }
+
+    public static func stretch(_ first: [UInt8], inner: SHA256Digest, outer: SHA256Digest, rounds: Int) -> [UInt8] {
+        precondition(first.count == byteCount && rounds >= 0)
+        precondition(inner.pending.isEmpty && outer.pending.isEmpty && inner.length == UInt64(blockBytes) && outer.length == inner.length)
+        var block = first + [UInt8](repeating: 0, count: blockBytes - byteCount), result = first
+        defer { clear(&block) }
+        block[byteCount] = 0x80
+        block[blockBytes - 2] = UInt8((blockBytes + byteCount) / 32)
+        for _ in 0 ..< rounds {
+            var state = inner.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            state.write(to: &block)
+            state = outer.state
+            compressBlocks(block, from: 0, blocks: 1, &state)
+            state.write(to: &block)
+            for index in result.indices { result[index] ^= block[index] }
+        }
+        return result
     }
 
     public static func hexadecimal(_ digest: [UInt8]) -> String {
@@ -129,12 +168,7 @@ public struct SHA256Digest {
         Self.compressBlocks(tail, from: 0, blocks: total / Self.blockBytes, &state)
         Self.clear(&tail)
         var digest = [UInt8](repeating: 0, count: 32)
-        for (index, word) in [state.h0, state.h1, state.h2, state.h3, state.h4, state.h5, state.h6, state.h7].enumerated() {
-            digest[index * 4] = UInt8(truncatingIfNeeded: word >> 24)
-            digest[index * 4 &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
-            digest[index * 4 &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
-            digest[index * 4 &+ 3] = UInt8(truncatingIfNeeded: word)
-        }
+        state.write(to: &digest)
         return digest
     }
 

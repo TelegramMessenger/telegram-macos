@@ -86,4 +86,22 @@ final class SHA256DigestTests: XCTestCase {
         digest.update(Array("c".utf8))
         XCTAssertEqual(digest.finalize(), SHA256Digest.hash(Array("abc".utf8)))
     }
+
+    func testStretchingMatchesPublishedPBKDF2Vectors() {
+        let key = Array("password".utf8) + [UInt8](repeating: 0, count: 56)
+        var inner = SHA256Digest(), outer = SHA256Digest()
+        inner.update(key.map { $0 ^ 0x36 })
+        outer.update(key.map { $0 ^ 0x5c })
+        var message = inner, tag = outer
+        message.update(Array("salt".utf8) + [0, 0, 0, 1])
+        tag.update(message.finalize())
+        for (iterations, expected) in [
+            (1, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"),
+            (2, "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43"),
+            (4096, "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"),
+        ] {
+            let key = SHA256Digest.stretch(tag.finalize(), inner: inner, outer: outer, rounds: iterations - 1)
+            XCTAssertEqual(SHA256Digest.hexadecimal(key), expected, "\(iterations) iterations")
+        }
+    }
 }

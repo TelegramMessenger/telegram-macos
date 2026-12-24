@@ -39,14 +39,6 @@ struct ExportMAC {
     }
 
     func stretch(salt: [UInt8], iterations: Int) -> [UInt8] {
-        var block = authenticate(salt + [0, 0, 0, 1])
-        var derived = block
-        for _ in 1 ..< iterations {
-            block = authenticate(block)
-            for index in derived.indices {
-                derived[index] ^= block[index]
-            }
-        }
-        return derived
+        SHA256Digest.stretch(authenticate(salt + [0, 0, 0, 1]), inner: inner, outer: outer, rounds: iterations - 1)
     }
 }
