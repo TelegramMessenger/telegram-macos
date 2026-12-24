@@ -168,9 +168,9 @@ extension XCTestCase {
     }
 }
 
-func withFakeClient(_ service: FakeImageDecodeService = FakeImageDecodeService(), cachesResults: Bool = false, _ body: (ImageDecodeClient, FakeImageDecodeService) throws -> Void) rethrows {
+func withFakeClient(_ service: FakeImageDecodeService = FakeImageDecodeService(), cachesResults: Bool = false, cacheClock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, _ body: (ImageDecodeClient, FakeImageDecodeService) throws -> Void) rethrows {
     let transport = service.transport
-    try body(ImageDecodeClient(cachesResults: cachesResults) { transport }, service)
+    try body(ImageDecodeClient(cachesResults: cachesResults, cacheClock: cacheClock, service: { transport }), service)
 }
 
 func makePhotoPayload(_ seed: Int, count: Int = 120_000) -> Data {
