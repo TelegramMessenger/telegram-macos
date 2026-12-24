@@ -1,4 +1,3 @@
-import AVFoundation
 import XCTest
 @testable import TelegramMedia
 

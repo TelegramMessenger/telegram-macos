@@ -1,4 +1,3 @@
-import AVFoundation
 import MediaDecodeXPC
 import XCTest
 @testable import MediaPlayerCore

@@ -1,5 +1,4 @@
 import AppKit
-import CoreVideo
 import IOSurface
 import XCTest
 import PlatformServices
