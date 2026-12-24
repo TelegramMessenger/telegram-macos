@@ -85,11 +85,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 47 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 48 | [@bozzhik](https://github.com/bozzhik) | 591 | Core | 13 | 6 | 3 |
-| 49 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 50 | [@apolovenckov](https://github.com/apolovenckov) | 536 | Core | 28 | 1 | – |
-| 51 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 52 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 53 | [@ded-achtung](https://github.com/ded-achtung) | 519 | Core | 20 | 6 | – |
+| 49 | [@ded-achtung](https://github.com/ded-achtung) | 557 | Core | 21 | 6 | – |
+| 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
+| 51 | [@apolovenckov](https://github.com/apolovenckov) | 536 | Core | 28 | 1 | – |
+| 52 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 53 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 54 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
 | 56 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
