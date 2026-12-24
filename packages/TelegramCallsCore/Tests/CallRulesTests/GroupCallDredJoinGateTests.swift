@@ -1,5 +1,5 @@
 import XCTest
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class GroupCallDredJoinGateTests: XCTestCase {
     private func request(wantsJoin: Bool = true, usesStreamPlayer: Bool = false, hasEngine: Bool = false, waitsForWeights: Bool = true) -> GroupCallDredJoinGate.Request {

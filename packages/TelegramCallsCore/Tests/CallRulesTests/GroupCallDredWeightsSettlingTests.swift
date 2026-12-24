@@ -1,6 +1,6 @@
 import XCTest
 import SwiftSignalKit
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class GroupCallDredWeightsSettlingTests: XCTestCase {
     private var directory: URL!

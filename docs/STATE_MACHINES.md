@@ -576,7 +576,7 @@ Alternatively, when `networkState` returns to `.connected` with `pushToTalkIsAct
 - "End call and start new one?" → Yes silently does nothing;
 - `endCurrentCall()` never completes.
 
-**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `TelegramCallsCore/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
+**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
 
 Evidence:
 1. **Reaching the recall state.** An established call fails: engine `.failed` → `drop(.disconnect)` (`PCallSession.swift:881-883`). TelegramCore maps `.disconnect` on `.active` to `.error(.disconnected)` (`CallSessionManager.swift:849-859` maps `.disconnect` on `.active` to `.disconnect(duration)`, then `:901-902` maps it to `.error(.disconnected)`). The remote side's network failing produces the same reason.
@@ -676,7 +676,7 @@ Evidence:
 
 **Testability:** Only through the same `CallRegistry` extraction as CALL-B5.
 
-**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`TelegramCallsCore/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
+**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
 
 
 #### CALL-B10. An accepted incoming conference invite stays in `ringingStates`, and the wakeup manager later declines it as "missed" while the user is in the conference

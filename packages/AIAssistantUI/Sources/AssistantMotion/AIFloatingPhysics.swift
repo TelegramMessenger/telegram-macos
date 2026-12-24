@@ -1,11 +1,16 @@
 import Foundation
 
-struct AIFloatingPhysics: Equatable {
-    struct Vector: Equatable {
-        var dx: CGFloat
-        var dy: CGFloat
-        static let zero = Vector(dx: 0, dy: 0)
-        var length: CGFloat { hypot(dx, dy) }
+package struct AIFloatingPhysics: Equatable {
+    package struct Vector: Equatable {
+        package var dx: CGFloat
+        package var dy: CGFloat
+        package static let zero = Vector(dx: 0, dy: 0)
+        package var length: CGFloat { hypot(dx, dy) }
+
+        package init(dx: CGFloat, dy: CGFloat) {
+            self.dx = dx
+            self.dy = dy
+        }
     }
 
     static let stiffness: CGFloat = 210
@@ -16,24 +21,24 @@ struct AIFloatingPhysics: Equatable {
     static let stretchPerSpeed: CGFloat = 0.00028
     static let momentum: CGFloat = 0.11
 
-    var position: CGPoint
-    var velocity: Vector = .zero
-    var target: CGPoint?
-    var stretch: Vector = .zero
+    package var position: CGPoint
+    package var velocity: Vector = .zero
+    package var target: CGPoint?
+    package var stretch: Vector = .zero
     var stretchVelocity: Vector = .zero
     private(set) var isDragging = false
 
-    init(position: CGPoint) {
+    package init(position: CGPoint) {
         self.position = position
     }
 
-    mutating func beginDrag() {
+    package mutating func beginDrag() {
         isDragging = true
         target = nil
         velocity = .zero
     }
 
-    mutating func drag(to point: CGPoint, dt: CGFloat) {
+    package mutating func drag(to point: CGPoint, dt: CGFloat) {
         if dt > 0 {
             let instant = Vector(dx: (point.x - position.x) / dt, dy: (point.y - position.y) / dt)
             velocity = Vector(dx: velocity.dx * 0.35 + instant.dx * 0.65, dy: velocity.dy * 0.35 + instant.dy * 0.65)
@@ -41,20 +46,20 @@ struct AIFloatingPhysics: Equatable {
         position = point
     }
 
-    mutating func release(in bounds: CGRect, size: CGSize, margin: CGFloat) {
+    package mutating func release(in bounds: CGRect, size: CGSize, margin: CGFloat) {
         isDragging = false
         let projected = CGPoint(x: position.x + velocity.dx * AIFloatingPhysics.momentum, y: position.y + velocity.dy * AIFloatingPhysics.momentum)
         target = AIFloatingPhysics.clamp(projected, in: bounds, size: size, margin: margin)
     }
 
-    mutating func settle(in bounds: CGRect, size: CGSize, margin: CGFloat) {
+    package mutating func settle(in bounds: CGRect, size: CGSize, margin: CGFloat) {
         let clamped = AIFloatingPhysics.clamp(target ?? position, in: bounds, size: size, margin: margin)
         if clamped != (target ?? position) {
             target = clamped
         }
     }
 
-    mutating func jolt(_ impulse: Vector) {
+    package mutating func jolt(_ impulse: Vector) {
         stretchVelocity.dx += impulse.dx
         stretchVelocity.dy += impulse.dy
     }
@@ -75,7 +80,7 @@ struct AIFloatingPhysics: Equatable {
     }
 
     @discardableResult
-    mutating func step(dt: CGFloat) -> Bool {
+    package mutating func step(dt: CGFloat) -> Bool {
         let dt = min(dt, 1.0 / 30.0)
         if !isDragging, let target {
             let ax = AIFloatingPhysics.stiffness * (target.x - position.x) - AIFloatingPhysics.damping * velocity.dx
@@ -109,7 +114,7 @@ struct AIFloatingPhysics: Equatable {
         return offset < 0.3 && velocity.length < 4 && stretch.length < 0.002 && stretchVelocity.length < 0.02
     }
 
-    var deformation: (angle: CGFloat, along: CGFloat, across: CGFloat) {
+    package var deformation: (angle: CGFloat, along: CGFloat, across: CGFloat) {
         let amount = stretch.length
         guard amount > 0.0005 else { return (0, 1, 1) }
         let along = 1 + amount
@@ -171,31 +176,31 @@ public struct AIFloatingSpring: Equatable {
     }
 }
 
-struct AIFloatingMorphState: Equatable {
-    var rect: CGRect
+package struct AIFloatingMorphState: Equatable {
+    package var rect: CGRect
     var roundness: CGFloat
-    var openness: CGFloat
+    package var openness: CGFloat
 
-    init(rect: CGRect, roundness: CGFloat, openness: CGFloat) {
+    package init(rect: CGRect, roundness: CGFloat, openness: CGFloat) {
         self.rect = rect
         self.roundness = roundness
         self.openness = openness
     }
 
-    init(rect: CGRect, cornerRadius: CGFloat, openness: CGFloat) {
+    package init(rect: CGRect, cornerRadius: CGFloat, openness: CGFloat) {
         let half = min(rect.width, rect.height) / 2
         self.init(rect: rect, roundness: half > 0 ? max(0, min(1, cornerRadius / half)) : 0, openness: openness)
     }
 
-    var cornerRadius: CGFloat {
+    package var cornerRadius: CGFloat {
         return max(0, min(1, roundness)) * min(rect.width, rect.height) / 2
     }
 
-    var values: [Double] {
+    package var values: [Double] {
         return [Double(rect.midX), Double(rect.midY), Double(rect.width), Double(rect.height), Double(roundness), Double(openness)]
     }
 
-    init(values: [Double]) {
+    package init(values: [Double]) {
         let width = max(1, CGFloat(values[2]))
         let height = max(1, CGFloat(values[3]))
         self.rect = CGRect(x: CGFloat(values[0]) - width / 2, y: CGFloat(values[1]) - height / 2, width: width, height: height)
@@ -204,17 +209,17 @@ struct AIFloatingMorphState: Equatable {
     }
 }
 
-struct AIFloatingMorphPlan {
-    static let step: Double = 1.0 / 120.0
+package struct AIFloatingMorphPlan {
+    package static let step: Double = 1.0 / 120.0
     static let maximumDuration: Double = 2.0
 
-    let from: AIFloatingMorphState
-    let to: AIFloatingMorphState
+    package let from: AIFloatingMorphState
+    package let to: AIFloatingMorphState
     private let velocity: [Double]
     private let springs: [AIFloatingSpring]
-    let duration: Double
+    package let duration: Double
 
-    init(from: AIFloatingMorphState, to: AIFloatingMorphState, velocity: [Double] = Array(repeating: 0, count: 6), expanding: Bool) {
+    package init(from: AIFloatingMorphState, to: AIFloatingMorphState, velocity: [Double] = Array(repeating: 0, count: 6), expanding: Bool) {
         self.from = from
         self.to = to
         self.velocity = velocity
@@ -229,7 +234,7 @@ struct AIFloatingMorphPlan {
         self.duration = durations.max() ?? 0
     }
 
-    func state(at t: Double) -> AIFloatingMorphState {
+    package func state(at t: Double) -> AIFloatingMorphState {
         if t >= duration {
             return to
         }
@@ -241,7 +246,7 @@ struct AIFloatingMorphPlan {
         return AIFloatingMorphState(values: values)
     }
 
-    func velocity(at t: Double) -> [Double] {
+    package func velocity(at t: Double) -> [Double] {
         if t >= duration {
             return Array(repeating: 0, count: 6)
         }
@@ -252,7 +257,7 @@ struct AIFloatingMorphPlan {
         }
     }
 
-    var times: [Double] {
+    package var times: [Double] {
         guard duration > 0 else {
             return [0]
         }

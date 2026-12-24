@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class IncomingRingingTests: XCTestCase {
     let ringing = UUID()

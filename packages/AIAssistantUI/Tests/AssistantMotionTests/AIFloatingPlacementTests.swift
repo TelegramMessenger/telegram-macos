@@ -1,6 +1,6 @@
 import PlatformServices
 import XCTest
-@testable import AIAssistantUI
+@testable import AssistantMotion
 
 final class AIFloatingPlacementTests: XCTestCase {
     private final class Screens: PlatformScreens {

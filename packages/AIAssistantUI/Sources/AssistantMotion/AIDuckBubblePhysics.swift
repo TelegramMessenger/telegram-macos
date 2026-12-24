@@ -1,27 +1,27 @@
 import Foundation
 
-struct AIDuckBubblePhysics {
-    struct Vector {
-        var dx: CGFloat
-        var dy: CGFloat
-        static let zero = Vector(dx: 0, dy: 0)
-        var length: CGFloat { (dx * dx + dy * dy).squareRoot() }
+package struct AIDuckBubblePhysics {
+    package struct Vector {
+        package var dx: CGFloat
+        package var dy: CGFloat
+        package static let zero = Vector(dx: 0, dy: 0)
+        package var length: CGFloat { (dx * dx + dy * dy).squareRoot() }
     }
 
-    struct Avatar {
-        let id: Int64
-        var position: CGPoint
-        var velocity: Vector
-        var angle: CGFloat
+    package struct Avatar {
+        package let id: Int64
+        package var position: CGPoint
+        package var velocity: Vector
+        package var angle: CGFloat
         var spin: CGFloat
-        var presence: CGFloat
+        package var presence: CGFloat
         var growth: CGFloat
-        var leaving: Bool
-        let phase: Double
+        package var leaving: Bool
+        package let phase: Double
     }
 
-    struct Node {
-        var position: CGPoint
+    package struct Node {
+        package var position: CGPoint
     }
 
     struct Mode {
@@ -31,17 +31,17 @@ struct AIDuckBubblePhysics {
         var vb: CGFloat = 0
     }
 
-    struct Layout: Equatable {
-        let bubble: CGFloat
-        let avatar: CGFloat
-        let core: CGFloat
+    package struct Layout: Equatable {
+        package let bubble: CGFloat
+        package let avatar: CGFloat
+        package let core: CGFloat
 
         static let idleRadius: CGFloat = 14.5
         static let busyRadius: CGFloat = 17.5
         static let coreRadius: CGFloat = 4.5
-        static let wall: CGFloat = 0.94
+        package static let wall: CGFloat = 0.94
 
-        static func make(count: Int, core: Bool) -> Layout {
+        package static func make(count: Int, core: Bool) -> Layout {
             let n = max(1, count)
             let packing: [CGFloat] = [1.55, 2.2, 2.36, 2.62, 2.9, 3.15]
             let k = n <= packing.count ? packing[n - 1] : 3.2 + 0.25 * CGFloat(n - packing.count)
@@ -66,24 +66,24 @@ struct AIDuckBubblePhysics {
     static let leash: CGFloat = 70
     static let teleport: CGFloat = 160
 
-    var duckCenter: CGPoint
-    var duckRadius: CGFloat
-    var bounds: CGRect
-    var busy = false
+    package var duckCenter: CGPoint
+    package var duckRadius: CGFloat
+    package var bounds: CGRect
+    package var busy = false
     var orbitSpeed: Double = 2 * .pi / 14
-    private(set) var time: Double = 0
+    package private(set) var time: Double = 0
     private(set) var orbit: Double
-    private(set) var position: (x: CGFloat, y: CGFloat, z: CGFloat)
-    private(set) var velocity: (x: CGFloat, y: CGFloat, z: CGFloat) = (0, 0, 0)
-    private(set) var nodes: [Node]
+    package private(set) var position: (x: CGFloat, y: CGFloat, z: CGFloat)
+    package private(set) var velocity: (x: CGFloat, y: CGFloat, z: CGFloat) = (0, 0, 0)
+    package private(set) var nodes: [Node]
     private(set) var modes: [Mode] = Array(repeating: Mode(), count: 3)
     private(set) var dent: CGFloat = 0
     private var dentVelocity: CGFloat = 0
     private var dentAngle: Double = 0
-    private(set) var avatars: [Avatar]
-    private(set) var coreLevel: CGFloat = 0
-    private(set) var layout: Layout
-    private(set) var front = true
+    package private(set) var avatars: [Avatar]
+    package private(set) var coreLevel: CGFloat = 0
+    package private(set) var layout: Layout
+    package private(set) var front = true
     private(set) var maxStep: Int = 0
     private var accumulator: Double = 0
     private var lastDuck: CGPoint?
@@ -91,7 +91,7 @@ struct AIDuckBubblePhysics {
     private var centerVelocity = Vector.zero
     private var centerAcceleration = Vector.zero
 
-    init(duckCenter: CGPoint, duckRadius: CGFloat, members: [Int64], bounds: CGRect, busy: Bool = false) {
+    package init(duckCenter: CGPoint, duckRadius: CGFloat, members: [Int64], bounds: CGRect, busy: Bool = false) {
         self.duckCenter = duckCenter
         self.duckRadius = duckRadius
         self.bounds = bounds
@@ -121,21 +121,21 @@ struct AIDuckBubblePhysics {
         }
     }
 
-    static func phase(_ id: Int64) -> Double {
+    package static func phase(_ id: Int64) -> Double {
         var x = UInt64(bitPattern: id) &* 0x9E3779B97F4A7C15
         x ^= x >> 29
         return Double(x % 10_000) / 10_000 * 2 * .pi
     }
 
-    var count: Int {
+    package var count: Int {
         return max(1, avatars.reduce(0) { $0 + ($1.leaving ? 0 : 1) })
     }
 
-    var members: [Int64] {
+    package var members: [Int64] {
         return avatars.filter { !$0.leaving }.map(\.id)
     }
 
-    mutating func setMembers(_ ids: [Int64]) {
+    package mutating func setMembers(_ ids: [Int64]) {
         let wanted = Set(ids)
         for index in avatars.indices {
             avatars[index].leaving = !wanted.contains(avatars[index].id)
@@ -153,7 +153,7 @@ struct AIDuckBubblePhysics {
         avatars = ordered
     }
 
-    static func slot(_ index: Int) -> Double {
+    package static func slot(_ index: Int) -> Double {
         return Double(index) / Double(nodeCount) * 2 * .pi
     }
 
@@ -161,27 +161,27 @@ struct AIDuckBubblePhysics {
         return duckRadius + layout.bubble + 6
     }
 
-    var depth: CGFloat {
+    package var depth: CGFloat {
         return max(-1, min(1, position.z / max(1, amplitude)))
     }
 
-    var scale: CGFloat {
+    package var scale: CGFloat {
         return 1 - 0.13 * depth
     }
 
-    var opacity: CGFloat {
+    package var opacity: CGFloat {
         return 1 - 0.3 * max(0, depth)
     }
 
-    var projected: CGPoint {
+    package var projected: CGPoint {
         return CGPoint(x: position.x, y: position.y + AIDuckBubblePhysics.tilt * position.z)
     }
 
-    var radius: CGFloat {
+    package var radius: CGFloat {
         return layout.bubble * scale
     }
 
-    func target(at angle: Double) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
+    package func target(at angle: Double) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
         let a = amplitude
         let r = layout.bubble * 1.35 + 4
         let left = max(0, min(a, duckCenter.x - (bounds.minX + r + 4)))
@@ -212,13 +212,13 @@ struct AIDuckBubblePhysics {
         return CGPoint(x: ring * CGFloat(cos(angle)), y: ring * CGFloat(sin(angle)))
     }
 
-    var avatarScreenPositions: [CGPoint] {
+    package var avatarScreenPositions: [CGPoint] {
         let center = projected
         let s = scale
         return avatars.map { CGPoint(x: center.x + $0.position.x * s, y: center.y + $0.position.y * s) }
     }
 
-    func shape(_ angle: Double) -> CGFloat {
+    package func shape(_ angle: Double) -> CGFloat {
         var factor: CGFloat = 1
         for (index, order) in AIDuckBubblePhysics.modeOrders.enumerated() {
             let k = Double(order) * angle
@@ -233,7 +233,7 @@ struct AIDuckBubblePhysics {
         return max(0.5, factor)
     }
 
-    func contains(_ point: CGPoint) -> Bool {
+    package func contains(_ point: CGPoint) -> Bool {
         let center = projected
         let dx = point.x - center.x
         let dy = point.y - center.y
@@ -241,7 +241,7 @@ struct AIDuckBubblePhysics {
         return distance <= radius * shape(atan2(Double(dy), Double(dx)))
     }
 
-    mutating func hideCore() {
+    package mutating func hideCore() {
         coreLevel = 0
     }
 
@@ -264,7 +264,7 @@ struct AIDuckBubblePhysics {
         return (dx * dx + dy * dy + dz * dz).squareRoot()
     }
 
-    var isCalm: Bool {
+    package var isCalm: Bool {
         guard !busy, coreLevel < Calm.core, abs(dentVelocity) < Calm.dentSpeed else {
             return false
         }
@@ -287,7 +287,7 @@ struct AIDuckBubblePhysics {
         return true
     }
 
-    mutating func advance(_ elapsed: Double) {
+    package mutating func advance(_ elapsed: Double) {
         let elapsed = min(max(elapsed, 0), 0.1)
         let target = duckCenter
         var from = lastDuck ?? target
@@ -347,7 +347,7 @@ struct AIDuckBubblePhysics {
         }
     }
 
-    mutating func step(_ h: Double) {
+    package mutating func step(_ h: Double) {
         time += h
         let dt = CGFloat(h)
         orbit += orbitSpeed * h

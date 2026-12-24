@@ -1,6 +1,6 @@
 import TelegramCore
 
-func hangUpMakesCallRemovable(_ state: CallSessionState?, isOutgoing: Bool, hasCallContext: Bool) -> Bool {
+package func hangUpMakesCallRemovable(_ state: CallSessionState?, isOutgoing: Bool, hasCallContext: Bool) -> Bool {
     guard let state else {
         return false
     }
@@ -10,7 +10,7 @@ func hangUpMakesCallRemovable(_ state: CallSessionState?, isOutgoing: Bool, hasC
     return isOutgoing && !hasCallContext
 }
 
-func terminationKeepsCallForRecall(_ reason: CallSessionTerminationReason, hangUpRequested: Bool) -> Bool {
+package func terminationKeepsCallForRecall(_ reason: CallSessionTerminationReason, hangUpRequested: Bool) -> Bool {
     return reason.recall && !hangUpRequested
 }
 

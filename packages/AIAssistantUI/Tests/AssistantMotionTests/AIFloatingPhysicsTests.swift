@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import AIAssistantUI
+@testable import AssistantMotion
 
 final class AIFloatingPhysicsTests: XCTestCase {
     private let screen = CGRect(x: -1440, y: 0, width: 1440, height: 900)

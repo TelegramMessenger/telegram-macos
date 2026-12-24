@@ -1,18 +1,18 @@
 import Foundation
 
-enum AIDuckStyle: String {
+package enum AIDuckStyle: String {
     case blue
     case clear
     case yellow
 }
 
-enum AIDuckSkin: String, CaseIterable {
+package enum AIDuckSkin: String, CaseIterable {
     case classic
     case ghost
 
-    static let key = "ai.floating.duckSkin"
+    package static let key = "ai.floating.duckSkin"
 
-    static var current: AIDuckSkin {
+    package static var current: AIDuckSkin {
         get {
             return UserDefaults.standard.string(forKey: key).flatMap(AIDuckSkin.init) ?? .ghost
         }
@@ -21,7 +21,7 @@ enum AIDuckSkin: String, CaseIterable {
         }
     }
 
-    func style(online: Bool) -> (style: AIDuckStyle, dimmed: Bool) {
+    package func style(online: Bool) -> (style: AIDuckStyle, dimmed: Bool) {
         switch self {
         case .ghost:
             return (online ? .blue : .clear, false)
@@ -31,13 +31,13 @@ enum AIDuckSkin: String, CaseIterable {
     }
 }
 
-enum AIDuckPose: String {
+package enum AIDuckPose: String {
     case rest
     case chat
     case laptop
     case detective
 
-    var clip: String {
+    package var clip: String {
         switch self {
         case .rest, .chat:
             return "chat"
@@ -48,21 +48,21 @@ enum AIDuckPose: String {
         }
     }
 
-    var loops: Bool {
+    package var loops: Bool {
         return self != .rest
     }
 
-    func key(_ style: AIDuckStyle) -> String {
+    package func key(_ style: AIDuckStyle) -> String {
         return "\(style.rawValue)-\(clip)"
     }
 }
 
-struct AIDuckClipLayout: Equatable {
+package struct AIDuckClipLayout: Equatable {
     static let introLength = 60
     let loopLength: Int
     let outroLength: Int
 
-    static func of(_ key: String) -> AIDuckClipLayout {
+    package static func of(_ key: String) -> AIDuckClipLayout {
         return key.hasSuffix("-chat") ? AIDuckClipLayout(loopLength: 120, outroLength: 87) : AIDuckClipLayout(loopLength: 180, outroLength: 68)
     }
 
@@ -86,7 +86,7 @@ struct AIDuckClipLayout: Equatable {
         return outro.upperBound ..< outro.upperBound + AIDuckClipLayout.introLength
     }
 
-    var count: Int {
+    package var count: Int {
         return introBackward.upperBound
     }
 
@@ -99,7 +99,7 @@ struct AIDuckClipLayout: Equatable {
         case introBackward
     }
 
-    func sample(_ index: Int) -> Int {
+    package func sample(_ index: Int) -> Int {
         let (segment, offset) = locate(index)
         switch segment {
         case .base:
@@ -125,23 +125,33 @@ struct AIDuckClipLayout: Equatable {
     }
 }
 
-struct AIDuckRun: Equatable {
-    let clip: String
-    let range: Range<Int>
-    let rate: Double
+package struct AIDuckRun: Equatable {
+    package let clip: String
+    package let range: Range<Int>
+    package let rate: Double
 }
 
-struct AIDuckProgram: Equatable {
-    var runs: [AIDuckRun]
-    var loop: [AIDuckRun]
+package struct AIDuckProgram: Equatable {
+    package var runs: [AIDuckRun]
+    package var loop: [AIDuckRun]
+
+    package init(runs: [AIDuckRun], loop: [AIDuckRun]) {
+        self.runs = runs
+        self.loop = loop
+    }
 }
 
-struct AIDuckPosition: Equatable {
-    let clip: String
-    let index: Int
+package struct AIDuckPosition: Equatable {
+    package let clip: String
+    package let index: Int
+
+    package init(clip: String, index: Int) {
+        self.clip = clip
+        self.index = index
+    }
 }
 
-enum AIDuckPlanner {
+package enum AIDuckPlanner {
     static let exitRate: Double = 1.5
 
     private static func run(_ clip: String, _ range: Range<Int>, from offset: Int = 0, rate: Double = 1) -> [AIDuckRun] {
@@ -152,7 +162,7 @@ enum AIDuckPlanner {
         return [AIDuckRun(clip: clip, range: start ..< range.upperBound, rate: rate)]
     }
 
-    static func loop(_ clip: String) -> [AIDuckRun] {
+    package static func loop(_ clip: String) -> [AIDuckRun] {
         let layout = AIDuckClipLayout.of(clip)
         return run(clip, layout.loopForward) + run(clip, layout.loopBackward)
     }
@@ -190,7 +200,7 @@ enum AIDuckPlanner {
         return runs.reduce(0) { $0 + $1.range.count }
     }
 
-    static func program(from position: AIDuckPosition?, style: AIDuckStyle, pose: AIDuckPose) -> AIDuckProgram {
+    package static func program(from position: AIDuckPosition?, style: AIDuckStyle, pose: AIDuckPose) -> AIDuckProgram {
         let target = pose.key(style)
         let layout = AIDuckClipLayout.of(target)
         func program(_ runs: [AIDuckRun]) -> AIDuckProgram {
@@ -226,11 +236,11 @@ enum AIDuckPlanner {
     }
 }
 
-enum AIDuckFacing {
+package enum AIDuckFacing {
     static let hysteresis: CGFloat = 40
-    static let turnDuration: TimeInterval = 0.25
+    package static let turnDuration: TimeInterval = 0.25
 
-    static func mirrored(x: CGFloat, midX: CGFloat, current: Bool, settled: Bool) -> Bool {
+    package static func mirrored(x: CGFloat, midX: CGFloat, current: Bool, settled: Bool) -> Bool {
         if settled {
             return x < midX
         }

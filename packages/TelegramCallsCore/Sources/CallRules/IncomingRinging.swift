@@ -23,16 +23,16 @@ public func incomingRingingAction(_ id: CallSessionInternalId, hasActiveCall: Bo
     return .present
 }
 
-func incomingRingingTimeout(isIncomingConference: Bool) -> Double? {
+package func incomingRingingTimeout(isIncomingConference: Bool) -> Double? {
     isIncomingConference ? incomingConferenceRingingTimeout : nil
 }
 
-enum ConferenceInvitationStatus: Equatable {
+package enum ConferenceInvitationStatus: Equatable {
     case ringing
     case accepted
     case ended
 
-    init(media: [Media]) {
+    package init(media: [Media]) {
         guard let action = media.lazy.compactMap({ $0 as? TelegramMediaAction }).first,
               case let .conferenceCall(invite) = action.action,
               !invite.flags.contains(.isMissed), invite.duration == nil else {

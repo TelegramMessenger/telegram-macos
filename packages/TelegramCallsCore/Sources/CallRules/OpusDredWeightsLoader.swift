@@ -3,15 +3,15 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 
-final class OpusDredWeightsLoader {
-    struct Expected: Equatable {
+package final class OpusDredWeightsLoader {
+    package struct Expected: Equatable {
         let size: Int
         let sha256: String
 
-        static let opus161 = Expected(size: 1998208, sha256: "f4aed08a74ad36089194989e17514f0d9cd17ecde4d5c866470ea764387a84c8")
+        package static let opus161 = Expected(size: 1998208, sha256: "f4aed08a74ad36089194989e17514f0d9cd17ecde4d5c866470ea764387a84c8")
     }
 
-    static let groupCallStartTimeout: Double = 4.0
+    package static let groupCallStartTimeout: Double = 4.0
 
     private let directory: URL
     private let expected: Expected
@@ -26,7 +26,7 @@ final class OpusDredWeightsLoader {
     private let readFile: (URL) -> Data?
     private let runInBackground: (@escaping () -> Void) -> Void
 
-    init(directory: URL, expected: Expected, log: @escaping (String) -> Void = { _ in }, readFile: @escaping (URL) -> Data? = { try? Data(contentsOf: $0, options: .alwaysMapped) }, runInBackground: @escaping (@escaping () -> Void) -> Void = { Queue.concurrentDefaultQueue().async($0) }) {
+    package init(directory: URL, expected: Expected, log: @escaping (String) -> Void = { _ in }, readFile: @escaping (URL) -> Data? = { try? Data(contentsOf: $0, options: .alwaysMapped) }, runInBackground: @escaping (@escaping () -> Void) -> Void = { Queue.concurrentDefaultQueue().async($0) }) {
         self.directory = directory
         self.expected = expected
         self.log = log
@@ -49,7 +49,7 @@ final class OpusDredWeightsLoader {
         return OpusDredWeightsLoader.sha256Hex(data) == self.expected.sha256
     }
 
-    func inMemoryWeights() -> Data? {
+    package func inMemoryWeights() -> Data? {
         self.lock.lock()
         defer {
             self.lock.unlock()
@@ -57,7 +57,7 @@ final class OpusDredWeightsLoader {
         return self.weights
     }
 
-    func cachedWeights() -> Data? {
+    package func cachedWeights() -> Data? {
         self.lock.lock()
         let known = self.weights
         let diskHasNoWeights = self.diskHasNoWeights
@@ -84,13 +84,13 @@ final class OpusDredWeightsLoader {
         return verified
     }
 
-    func prewarm() {
+    package func prewarm() {
         self.runInBackground {
             let _ = self.cachedWeights()
         }
     }
 
-    static func deadline(after seconds: Double) -> Signal<Void, NoError> {
+    package static func deadline(after seconds: Double) -> Signal<Void, NoError> {
         return Signal<Void, NoError>.single(Void()) |> delay(seconds, queue: Queue.concurrentDefaultQueue())
     }
 
@@ -138,7 +138,7 @@ final class OpusDredWeightsLoader {
         }
     }
 
-    func prefetch(fetch: @escaping () -> Signal<Data?, NoError>) {
+    package func prefetch(fetch: @escaping () -> Signal<Data?, NoError>) {
         self.runInBackground {
             if self.cachedWeights() != nil {
                 return
@@ -203,7 +203,7 @@ extension OpusDredWeightsLoader {
         return models.first(where: { $0.document.size == Int64(expected.size) })?.document
     }
 
-    static let shared: OpusDredWeightsLoader = {
+    package static let shared: OpusDredWeightsLoader = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         var directory = base.appendingPathComponent("Telegram/OpusDredWeights", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -213,7 +213,7 @@ extension OpusDredWeightsLoader {
         return OpusDredWeightsLoader(directory: directory, expected: .opus161, log: { Logger.shared.log("OpusDred", $0) })
     }()
 
-    static func voipModelsFetch(engine: TelegramEngine, expected: Expected = .opus161) -> () -> Signal<Data?, NoError> {
+    package static func voipModelsFetch(engine: TelegramEngine, expected: Expected = .opus161) -> () -> Signal<Data?, NoError> {
         return {
             let version = OpusDredWeightsLoader.voipModelsVersion
             let download = engine.calls.getVoipModels(version: version)

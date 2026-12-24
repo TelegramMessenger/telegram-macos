@@ -1,13 +1,20 @@
 
-struct GroupCallDredJoinGate: Equatable {
-    struct Request: Equatable {
-        var wantsJoin: Bool
-        var usesStreamPlayer: Bool
-        var hasEngine: Bool
-        var waitsForWeights: Bool
+package struct GroupCallDredJoinGate: Equatable {
+    package struct Request: Equatable {
+        package var wantsJoin: Bool
+        package var usesStreamPlayer: Bool
+        package var hasEngine: Bool
+        package var waitsForWeights: Bool
+
+        package init(wantsJoin: Bool, usesStreamPlayer: Bool, hasEngine: Bool, waitsForWeights: Bool) {
+            self.wantsJoin = wantsJoin
+            self.usesStreamPlayer = usesStreamPlayer
+            self.hasEngine = hasEngine
+            self.waitsForWeights = waitsForWeights
+        }
     }
 
-    enum Decision: Equatable {
+    package enum Decision: Equatable {
         case none
         case join
         case hold(startSettling: Bool)
@@ -18,11 +25,13 @@ struct GroupCallDredJoinGate: Equatable {
     private(set) var isSettled = false
     private(set) var isCancelled = false
 
-    static func usesStreamPlayer(callIsStream: Bool, isConference: Bool) -> Bool {
+    package init() {}
+
+    package static func usesStreamPlayer(callIsStream: Bool, isConference: Bool) -> Bool {
         return callIsStream && !isConference
     }
 
-    mutating func decide(_ request: Request) -> Decision {
+    package mutating func decide(_ request: Request) -> Decision {
         if self.isCancelled {
             return .none
         }
@@ -42,13 +51,13 @@ struct GroupCallDredJoinGate: Equatable {
         return .hold(startSettling: true)
     }
 
-    mutating func settle() -> Bool {
+    package mutating func settle() -> Bool {
         self.isSettling = false
         self.isSettled = true
         return self.isHolding && !self.isCancelled
     }
 
-    mutating func cancel() {
+    package mutating func cancel() {
         self.isCancelled = true
         self.isHolding = false
     }

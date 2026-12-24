@@ -1,21 +1,21 @@
 import Foundation
 
-enum AIDuckBubblePace: Equatable {
+package enum AIDuckBubblePace: Equatable {
     case full
     case calm
     case paused
 
     static let calmRate: Double = 40
-    static let settle: TimeInterval = 0.3
+    package static let settle: TimeInterval = 0.3
 
-    static func select(calm: Bool, active: Bool) -> AIDuckBubblePace {
+    package static func select(calm: Bool, active: Bool) -> AIDuckBubblePace {
         guard calm else {
             return .full
         }
         return active ? .calm : .paused
     }
 
-    static func displayRate(_ maximumFramesPerSecond: Int?) -> Int {
+    package static func displayRate(_ maximumFramesPerSecond: Int?) -> Int {
         return min(120, max(60, maximumFramesPerSecond ?? 60))
     }
 
@@ -23,7 +23,7 @@ enum AIDuckBubblePace: Equatable {
         return max(1, Int((Double(max(1, displayRate)) / calmRate).rounded(.up)))
     }
 
-    static func interval(_ pace: AIDuckBubblePace, displayRate: Int) -> Double? {
+    package static func interval(_ pace: AIDuckBubblePace, displayRate: Int) -> Double? {
         let frame = 1 / Double(max(1, displayRate))
         switch pace {
         case .full:
@@ -36,11 +36,13 @@ enum AIDuckBubblePace: Equatable {
     }
 }
 
-struct AIDuckBubblePacer {
-    private(set) var pace: AIDuckBubblePace = .full
+package struct AIDuckBubblePacer {
+    package private(set) var pace: AIDuckBubblePace = .full
     private(set) var calmSince: TimeInterval?
 
-    mutating func wake() -> Bool {
+    package init() {}
+
+    package mutating func wake() -> Bool {
         calmSince = nil
         guard pace != .full else {
             return false
@@ -49,7 +51,7 @@ struct AIDuckBubblePacer {
         return true
     }
 
-    mutating func update(calm: Bool, active: Bool, now: TimeInterval) -> AIDuckBubblePace? {
+    package mutating func update(calm: Bool, active: Bool, now: TimeInterval) -> AIDuckBubblePace? {
         let wanted: AIDuckBubblePace
         if calm {
             let since = calmSince ?? now

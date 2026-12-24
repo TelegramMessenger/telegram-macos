@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/TelegramCallsCore">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CallRulesTests"
+               BuildableName = "CallRulesTests"
+               BlueprintName = "CallRulesTests"
+               ReferencedContainer = "container:packages/TelegramCallsCore">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

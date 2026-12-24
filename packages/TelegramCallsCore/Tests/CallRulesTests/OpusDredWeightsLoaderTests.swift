@@ -1,7 +1,7 @@
 import XCTest
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class OpusDredWeightsLoaderTests: XCTestCase {
     private var directory: URL!

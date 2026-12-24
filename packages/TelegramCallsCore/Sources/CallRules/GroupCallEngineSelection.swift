@@ -1,17 +1,17 @@
 
-struct GroupCallEngineSelection: Equatable {
-    static let customEngineAppConfigurationKey = "ios_calls_group_custom_impl"
+package struct GroupCallEngineSelection: Equatable {
+    package static let customEngineAppConfigurationKey = "ios_calls_group_custom_impl"
 
-    var usesReferenceEngine: Bool
+    package var usesReferenceEngine: Bool
 
-    static func resolve(appConfigCustomEngine: Bool, isStream: Bool) -> GroupCallEngineSelection {
+    package static func resolve(appConfigCustomEngine: Bool, isStream: Bool) -> GroupCallEngineSelection {
         if isStream {
             return GroupCallEngineSelection(usesReferenceEngine: false)
         }
         return GroupCallEngineSelection(usesReferenceEngine: !appConfigCustomEngine)
     }
 
-    static func appConfigSwitchIsOn(_ value: Any?) -> Bool {
+    package static func appConfigSwitchIsOn(_ value: Any?) -> Bool {
         if let value = value as? Double {
             return value != 0.0
         }
@@ -21,11 +21,11 @@ struct GroupCallEngineSelection: Equatable {
         return false
     }
 
-    var shareUsesReferenceEngine: Bool {
+    package var shareUsesReferenceEngine: Bool {
         return self.usesReferenceEngine
     }
 
-    func buildsReferenceEngine(bridgeSupportsReferenceEngine: Bool) -> Bool {
+    package func buildsReferenceEngine(bridgeSupportsReferenceEngine: Bool) -> Bool {
         return self.usesReferenceEngine && bridgeSupportsReferenceEngine
     }
 }

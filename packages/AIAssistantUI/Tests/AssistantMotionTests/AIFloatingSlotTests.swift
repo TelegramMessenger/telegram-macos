@@ -1,5 +1,5 @@
 import XCTest
-@testable import AIAssistantUI
+@testable import AssistantMotion
 
 final class AIFloatingSlotTests: XCTestCase {
     func testAnotherAccountContextDropsTheAssistant() {

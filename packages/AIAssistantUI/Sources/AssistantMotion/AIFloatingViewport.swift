@@ -1,20 +1,28 @@
 import Foundation
 
-enum AIFloatingViewport {
+package enum AIFloatingViewport {
     static let duckReach: CGFloat = 78
     static let soapReach: CGFloat = 116
     static let panelMargin: CGFloat = 40
-    static let settle: TimeInterval = 0.4
+    package static let settle: TimeInterval = 0.4
 
-    struct State: Equatable {
-        var space: CGRect
-        var bubbleCenter: CGPoint
-        var soap: Bool
-        var panel: CGRect?
-        var animating: Bool
+    package struct State: Equatable {
+        package var space: CGRect
+        package var bubbleCenter: CGPoint
+        package var soap: Bool
+        package var panel: CGRect?
+        package var animating: Bool
+
+        package init(space: CGRect, bubbleCenter: CGPoint, soap: Bool, panel: CGRect?, animating: Bool) {
+            self.space = space
+            self.bubbleCenter = bubbleCenter
+            self.soap = soap
+            self.panel = panel
+            self.animating = animating
+        }
     }
 
-    static func rect(_ state: State) -> CGRect {
+    package static func rect(_ state: State) -> CGRect {
         guard !state.animating, !state.space.isEmpty else {
             return state.space
         }
@@ -30,7 +38,7 @@ enum AIFloatingViewport {
         return clipped
     }
 
-    static func screenFrame(_ local: CGRect, space: CGRect, flipped: Bool) -> CGRect {
+    package static func screenFrame(_ local: CGRect, space: CGRect, flipped: Bool) -> CGRect {
         let y = flipped ? space.maxY - local.maxY : space.minY + local.minY
         return CGRect(x: space.minX + local.minX, y: y, width: local.width, height: local.height)
     }

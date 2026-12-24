@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class CallRemovalTests: XCTestCase {
     private let callId = CallId(id: 1, accessHash: 2)

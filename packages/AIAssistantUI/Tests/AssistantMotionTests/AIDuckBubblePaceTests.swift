@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import AIAssistantUI
+@testable import AssistantMotion
 
 final class AIDuckBubblePaceTests: XCTestCase {
     private let bounds = CGRect(x: 0, y: 0, width: 1512, height: 945)

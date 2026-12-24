@@ -1,6 +1,6 @@
 import Foundation
 
-enum CallDredSettings {
+package enum CallDredSettings {
     static let customParametersKey = "audio_dred"
 
     static func serverValue(customParameters: String?) -> Bool? {
@@ -13,7 +13,7 @@ enum CallDredSettings {
         return value.boolValue
     }
 
-    static func requested(customParameters: String?) -> Bool {
+    package static func requested(customParameters: String?) -> Bool {
         return self.serverValue(customParameters: customParameters) ?? true
     }
 
@@ -21,12 +21,12 @@ enum CallDredSettings {
         return bridgeSupportsDred && self.requested(customParameters: customParameters)
     }
 
-    struct CallStart: Equatable {
-        var weights: Data?
-        var prefetches: Bool
+    package struct CallStart: Equatable {
+        package var weights: Data?
+        package var prefetches: Bool
     }
 
-    static func callStart(customParameters: String?, bridgeSupportsDred: Bool, inMemoryWeights: Data?) -> CallStart {
+    package static func callStart(customParameters: String?, bridgeSupportsDred: Bool, inMemoryWeights: Data?) -> CallStart {
         guard self.usesWeights(customParameters: customParameters, bridgeSupportsDred: bridgeSupportsDred) else {
             return CallStart(weights: nil, prefetches: false)
         }
@@ -36,7 +36,7 @@ enum CallDredSettings {
         return CallStart(weights: nil, prefetches: true)
     }
 
-    static func logLine(customParameters: String?, bridgeSupportsDred: Bool, weightsSize: Int?) -> String {
+    package static func logLine(customParameters: String?, bridgeSupportsDred: Bool, weightsSize: Int?) -> String {
         let server = self.serverValue(customParameters: customParameters).map { $0 ? "true" : "false" } ?? "absent"
         let weights = weightsSize.map { "\($0) bytes" } ?? "none"
         return "Opus DRED (1:1): server audio_dred \(server), weights \(weights)\(bridgeSupportsDred ? "" : ", not in this build")"

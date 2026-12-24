@@ -1,4 +1,4 @@
-// swift-tools-version:5.5
+// swift-tools-version:5.9
 
 import PackageDescription
 import Foundation
@@ -31,6 +31,11 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
+let withoutEngine = portableOnly && engine.isEmpty
+let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
+    ? ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+    : [.product(name: "SharedCore", package: "SharedCore")]
 
 let package = Package(
     name: "TelegramCallsCore",
@@ -40,9 +45,10 @@ let package = Package(
     ] + (portableOnly ? [] : [
         .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
     ]),
-    dependencies: portableOnly ? [] : [
-        .package(name: "SharedCore", path: "../SharedCore"),
+    dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+    ] + (portableOnly ? (withoutEngine ? [] : [.package(name: "TelegramEngine", path: engine)]) : [
+        .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramVoip", path: "../../submodules/telegram-ios/submodules/TelegramVoip"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
         .package(name: "TdBinding", path: "../../submodules/telegram-ios/third-party/td/TdBinding"),
@@ -53,15 +59,28 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-    ],
+    ]),
     targets: [
         .target(name: "CallDeviceRouting"),
         .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
+        .target(
+            name: "CallRules",
+            dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")] + engineModules,
+            exclude: withoutEngine ? [
+                "CallRemoval.swift", "CallSessionTerminationReason.swift", "CallTermination.swift", "ConferenceInvitationFailureBatch.swift",
+                "GroupCallDredWeightsSettling.swift", "IncomingRinging.swift", "OpusDredWeightsLoader.swift",
+            ] : []),
+        .testTarget(
+            name: "CallRulesTests",
+            dependencies: ["CallRules"] + engineModules,
+            exclude: withoutEngine ? [
+                "CallRemovalTests.swift", "CallTerminationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
+                "GroupCallDredWeightsSettlingTests.swift", "GroupCallEngineSelectionTests.swift", "IncomingRingingTests.swift", "OpusDredWeightsLoaderTests.swift",
+            ] : []),
     ] + (portableOnly ? [] : [
         .target(name: "TelegramCallsCore",
             dependencies: [
-                "CallDeviceRouting",
-                .product(name: "ContentDigest", package: "BoundedInflate"),
+                "CallDeviceRouting", "CallRules",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramVoip", package: "TelegramVoip", condition: nil),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: nil),

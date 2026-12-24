@@ -1,5 +1,5 @@
 {
-  "total": 164,
+  "total": 166,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -33,7 +33,7 @@
     "UniqueGiftRenderer"
   ],
   "modules": {
-    "AIAssistantUI": ["WidgetHTMLCompiler"],
+    "AIAssistantUI": ["AssistantMotion", "WidgetHTMLCompiler"],
     "ApiCredentials": ["ApiCredentials"],
     "AppAnalytics": ["AppAnalytics"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
@@ -92,7 +92,7 @@
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "Strings"],
     "Svg": ["SvgPlayback"],
     "SwiftMath": ["SwiftMath"],
-    "TelegramCallsCore": ["CallDeviceRouting"],
+    "TelegramCallsCore": ["CallDeviceRouting", "CallRules"],
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],

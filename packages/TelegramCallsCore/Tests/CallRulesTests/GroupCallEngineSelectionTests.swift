@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class GroupCallEngineSelectionTests: XCTestCase {
     private func selection(_ data: JSON?, isStream: Bool = false) -> GroupCallEngineSelection {

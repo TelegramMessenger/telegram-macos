@@ -1,37 +1,48 @@
 import Foundation
 
-enum AIFloatingClickPolicy {
-    enum Source: String {
+package enum AIFloatingClickPolicy {
+    package enum Source: String {
         case mainWindow = "main window"
         case otherApp = "another app"
         case overlay = "overlay"
     }
 
-    enum Decision: Equatable {
+    package enum Decision: Equatable {
         case pass
         case keep(redispatch: Bool)
         case dismissPopups
         case close(swallow: Bool)
     }
 
-    struct Context {
-        var source: Source
-        var point: CGPoint
-        var panel: CGRect?
-        var shields: [CGRect] = []
-        var popups: [CGRect] = []
-        var hitsPanel = false
-        var opening = false
-        var modal = false
+    package struct Context {
+        package var source: Source
+        package var point: CGPoint
+        package var panel: CGRect?
+        package var shields: [CGRect]
+        package var popups: [CGRect]
+        package var hitsPanel: Bool
+        package var opening: Bool
+        package var modal: Bool
+
+        package init(source: Source, point: CGPoint, panel: CGRect? = nil, shields: [CGRect] = [], popups: [CGRect] = [], hitsPanel: Bool = false, opening: Bool = false, modal: Bool = false) {
+            self.source = source
+            self.point = point
+            self.panel = panel
+            self.shields = shields
+            self.popups = popups
+            self.hitsPanel = hitsPanel
+            self.opening = opening
+            self.modal = modal
+        }
     }
 
-    static let slack: CGFloat = 2
+    package static let slack: CGFloat = 2
 
-    static func screenPoint(quartz: CGPoint, primaryHeight: CGFloat) -> CGPoint {
+    package static func screenPoint(quartz: CGPoint, primaryHeight: CGFloat) -> CGPoint {
         return CGPoint(x: quartz.x, y: primaryHeight - quartz.y)
     }
 
-    static func movedLocation(stored: CGPoint, screen: CGPoint, frame: CGRect) -> CGPoint? {
+    package static func movedLocation(stored: CGPoint, screen: CGPoint, frame: CGRect) -> CGPoint? {
         let current = CGPoint(x: screen.x - frame.minX, y: screen.y - frame.minY)
         guard abs(current.x - stored.x) > 1 || abs(current.y - stored.y) > 1 else {
             return nil
@@ -46,7 +57,7 @@ enum AIFloatingClickPolicy {
         return ([panel] + shields).contains { !$0.isEmpty && $0.insetBy(dx: -slack, dy: -slack).contains(point) }
     }
 
-    static func decide(_ context: Context) -> Decision {
+    package static func decide(_ context: Context) -> Decision {
         guard context.panel != nil else {
             return .pass
         }

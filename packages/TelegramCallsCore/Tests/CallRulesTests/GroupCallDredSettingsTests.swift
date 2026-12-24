@@ -1,6 +1,6 @@
 import XCTest
 import TelegramCore
-@testable import TelegramCallsCore
+@testable import CallRules
 
 final class GroupCallDredSettingsTests: XCTestCase {
     private func resolve(_ data: JSON?) -> GroupCallDredSettings {

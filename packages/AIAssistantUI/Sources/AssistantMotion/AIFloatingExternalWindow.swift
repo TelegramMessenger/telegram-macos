@@ -1,17 +1,17 @@
 import Foundation
 import PlatformServices
 
-struct AIFloatingExternalWindow {
-    let number: Int
+package struct AIFloatingExternalWindow {
+    package let number: Int
     let pid: pid_t
-    let appName: String
+    package let appName: String
     let bundleId: String?
-    let title: String?
-    let frame: NSRect
+    package let title: String?
+    package let frame: NSRect
 
     static let minimumSize = NSSize(width: 80, height: 60)
 
-    static func resolve(number: Int) -> AIFloatingExternalWindow? {
+    package static func resolve(number: Int) -> AIFloatingExternalWindow? {
         guard let info = Platform.current.screens.windowInfo(number: number), info.layer == 0, info.processIdentifier != getpid(),
               info.frame.width >= minimumSize.width, info.frame.height >= minimumSize.height,
               let app = Platform.current.workspace.runningApplication(processIdentifier: info.processIdentifier), app.canActivate,
@@ -19,19 +19,19 @@ struct AIFloatingExternalWindow {
         return AIFloatingExternalWindow(number: number, pid: info.processIdentifier, appName: name, bundleId: app.bundleIdentifier, title: info.title, frame: info.frame)
     }
 
-    var key: String {
+    package var key: String {
         return "mac-app-" + (bundleId ?? appName)
     }
 
-    var displayTitle: String {
+    package var displayTitle: String {
         return title.map { "\(appName) · \($0)" } ?? appName
     }
 
-    var isRunning: Bool {
+    package var isRunning: Bool {
         return Platform.current.workspace.runningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false
     }
 
-    var cornerRadius: CGFloat {
+    package var cornerRadius: CGFloat {
         if #available(macOS 26.0, *) {
             return 16
         }
@@ -44,7 +44,7 @@ struct AIFloatingExternalWindow {
         return bundleId.map { AIFloatingExternalWindow.browserBundles.contains($0) } ?? false
     }
 
-    var context: String {
+    package var context: String {
         let bundle = bundleId.map { " (\($0))" } ?? ""
         let window = title.map { " Its window “\($0)” was in front of the user." } ?? ""
         let name = appName.replacingOccurrences(of: "\"", with: "\\\"")

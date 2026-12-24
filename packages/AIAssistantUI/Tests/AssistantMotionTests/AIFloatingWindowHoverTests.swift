@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import AIAssistantUI
+@testable import AssistantMotion
 
 final class AIFloatingWindowHoverTests: XCTestCase {
     func testContinuousMovementRestartsDwellOnTheSameWindow() {
