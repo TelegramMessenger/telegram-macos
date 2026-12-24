@@ -134,11 +134,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 95 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
 | 96 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
 | 97 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 98 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 99 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 100 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 101 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
-| 102 | [@artembyblik337](https://github.com/artembyblik337) | 93 | Contributor | 5 | 0 | – |
+| 98 | [@artembyblik337](https://github.com/artembyblik337) | 108 | Contributor | 6 | 0 | – |
+| 99 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
+| 100 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 101 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 102 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
 | 103 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 104 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 105 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
