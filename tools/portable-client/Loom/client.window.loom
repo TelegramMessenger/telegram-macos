@@ -27,6 +27,7 @@ state page = nil
 state modal = nil
 state reactions = []
 state keyboard = nil
+state topics = false
 state toast = ""
 state viewport = ["width": 900, "height": 640]
 
@@ -269,6 +270,10 @@ ZStack(alignment: .topLeading) {
                         }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
+                    if topics {
+                        Media("screen:topics").frame(height: 40).fillWidth().id("topics")
+                        Divider().fillWidth()
+                    }
                     ZStack(alignment: .bottomTrailing) {
                         Media("screen:history").fillWidth().fillHeight().id("history")
                         if newest != nil {

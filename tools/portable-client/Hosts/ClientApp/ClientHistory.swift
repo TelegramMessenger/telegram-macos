@@ -20,6 +20,7 @@ struct ClientChatHeader {
     var isClosed = false
     var isBot = false
     var isEmpty = false
+    var topics: ClientTopicView?
     var isScheduled = false
     var hasScheduled = false
     var isSeen = false
@@ -29,6 +30,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, newest unread: Int?)
     func history(_ history: ClientHistory, open peerId: PeerId)
+    func history(_ history: ClientHistory, enter topic: Int64)
     func history(_ history: ClientHistory, reveal id: MessageId)
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
@@ -65,8 +67,8 @@ final class ClientHistory {
     private let view = MetaDisposable()
     private let disposables = DisposableSet()
     private weak var delegate: ClientHistoryDelegate?
-    private var entries: [MessageHistoryEntry] = []
-    private var rows: [ClientRow] = []
+    private(set) var entries: [MessageHistoryEntry] = []
+    private(set) var rows: [ClientRow] = []
     private var messages: [Int: MessageId] = [:]
     private var header = ClientChatHeader()
     private var hidesIncomingLinks = true
@@ -95,7 +97,7 @@ final class ClientHistory {
 
     var peerId: PeerId { place.peerId }
 
-    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, isScheduled: Bool = false, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
+    init(_ app: ClientApp, account: Account, place: PeerAndThreadId, isScheduled: Bool = false, media: ClientMedia, avatars: ClientAvatars, topics: ClientTopics, delegate: ClientHistoryDelegate) throws {
         self.isScheduled = isScheduled
         (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
         self.account = account
@@ -115,7 +117,7 @@ final class ClientHistory {
             self?.advance()
         }
         media.advanced = { [weak self] in self?.advance() }
-        screen.draw { [weak screen] name, canvas, rect in media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
         screen.repainted = { [weak self] in self?.layout() }
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }
@@ -125,6 +127,10 @@ final class ClientHistory {
         screen.settled = { [weak self] in self?.settle() ?? false }
         screen.tapped = { [weak self] in self?.tap($0) }
         screen.emitted = { [weak self] name, arguments in
+            if name == "drawnTopic" {
+                if let key = arguments.first?.asInt, let row = self?.rows.first(where: { $0.key == key }), let region = row.regions.first { self?.act(region.action, in: row) }
+                return true
+            }
             guard arguments.count > 1, let key = arguments[0].asInt ?? arguments[0].asString.flatMap({ Int($0) }) else { return false }
             if name.hasPrefix("chatAudio") {
                 if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
@@ -175,6 +181,7 @@ final class ClientHistory {
             self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
+            self?.header.topics = ClientTopics.view(peerViewMainPeer(view), view.cachedData)
             if let topic {
                 self?.hasTopic = true
                 self?.header.enter(topic, of: peerViewMainPeer(view), settings: view.notificationSettings)
@@ -444,6 +451,8 @@ final class ClientHistory {
                 marked = true
                 made.append(bubbles.unread(key: Self.unreadKey))
             }
+            if place.threadId == nil, index > 0, ClientTopics.separates(message, after: entries[index - 1].message),
+               let row = bubbles.topic(message, key: Self.topicKey + Int(entries[index].message.stableId)) { made.append(row) }
             let key = Int(entries[index].message.stableId)
             messages[key] = message.id
             if let album {
@@ -499,6 +508,7 @@ final class ClientHistory {
     }
 
     private static let unreadKey = 4_999_999_999
+    private static let topicKey = 6_000_000_000
 
     private lazy var list = screen.scroller
 
@@ -635,6 +645,7 @@ final class ClientHistory {
         case .call: delegate?.historyCalls(self)
         case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
+        case let .topic(id): delegate?.history(self, enter: id)
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
         case let .todo(index): toggle(row, index)
