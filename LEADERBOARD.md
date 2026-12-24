@@ -123,11 +123,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
 | 85 | [@addavriance](https://github.com/addavriance) | 150 | Regular | 2 | 2 | – |
 | 86 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 87 | [@toolittlecakes](https://github.com/toolittlecakes) | 141 | Contributor | 7 | 0 | – |
-| 88 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 89 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
-| 90 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 91 | [@artembyblik337](https://github.com/artembyblik337) | 133 | Contributor | 7 | 0 | – |
+| 87 | [@artembyblik337](https://github.com/artembyblik337) | 143 | Contributor | 8 | 0 | – |
+| 88 | [@toolittlecakes](https://github.com/toolittlecakes) | 141 | Contributor | 7 | 0 | – |
+| 89 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 90 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
+| 91 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 92 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 93 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 128 | Contributor | 4 | 1 | 3 |
 | 94 | [@vezmenov](https://github.com/vezmenov) | 123 | Contributor | 3 | 1 | – |
