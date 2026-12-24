@@ -138,9 +138,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 100 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 101 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
-| 102 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
-| 103 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 104 | [@artembyblik337](https://github.com/artembyblik337) | 83 | Contributor | 4 | 0 | – |
+| 102 | [@artembyblik337](https://github.com/artembyblik337) | 93 | Contributor | 5 | 0 | – |
+| 103 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
+| 104 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 105 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
 | 106 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 107 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
