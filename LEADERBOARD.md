@@ -134,10 +134,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 95 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 116 | Contributor | 3 | 1 | 3 |
 | 96 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 97 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 98 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 99 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 100 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
-| 101 | [@toolittlecakes](https://github.com/toolittlecakes) | 88 | Contributor | 5 | 0 | – |
+| 98 | [@toolittlecakes](https://github.com/toolittlecakes) | 103 | Contributor | 6 | 0 | – |
+| 99 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 100 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 101 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
 | 102 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 103 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 104 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
