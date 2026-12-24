@@ -150,6 +150,8 @@ let package = Package(
                 "CodeHighlightServer",
                 "CodeHighlightTokenizerCore",
                 "CodeHighlightXPC",
+                .target(name: "CodeHighlightServiceRunner", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/CodeHighlightXPCTests"),
