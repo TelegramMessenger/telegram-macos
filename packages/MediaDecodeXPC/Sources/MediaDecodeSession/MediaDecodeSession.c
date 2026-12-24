@@ -238,7 +238,7 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
             session->codec->max_samples = 65536 * 64;
             session->codec->thread_count = 1;
             session->codec->thread_type = 0;
-            if (session->video) session->codec->pkt_timebase = stream->time_base;
+            session->codec->pkt_timebase = stream->time_base;
             if (session->video && options->hardware && platform) platform->attachHardware(session->codec, codec);
             if (requiresHardware && !session->codec->hw_device_ctx) {
                 result = AVERROR(ENOSYS);

@@ -177,18 +177,18 @@ final class MediaDecodeSessionTests: XCTestCase {
     }
 
     func testResampledPCMDrainsOnceOnTheOutputClock() throws {
+        let opus = try fixture("T2dnUwACAAAAAAAAAAAAAAAAAAAAABzVxfcBE09wdXNIZWFkAQI4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABPgTAAAAAAAAAAAAAAIAAAAu0AWUBgMDAwMDA/z//vz//vz//vz//vz//vz//g==")
         let (wave, samples) = Self.pcm(rate: 22050)
-        try withSession(wave, video: false) { session in
-            let session = try XCTUnwrap(session)
-            var frame = MDSessionFrame(), total: Int64 = 0
-            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
-                XCTAssertEqual(frame.timescale, 44100)
-                XCTAssertEqual(frame.pts, total)
-                XCTAssertEqual(frame.duration, Int64(frame.sampleCount))
-                total += Int64(frame.sampleCount)
+        for (input, expected) in [(wave, samples.count / 4 * 2), (opus, 4410)] {
+            try withSession(input, video: false) { session in
+                var frame = MDSessionFrame(), total: Int64 = 0
+                while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
+                    XCTAssertEqual([Int64(frame.timescale), frame.pts, frame.duration], [44100, total, Int64(frame.sampleCount)])
+                    total += Int64(frame.sampleCount)
+                }
+                XCTAssertEqual(total, Int64(expected))
+                XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
             }
-            XCTAssertEqual(total, Int64(samples.count / 4) * 2)
-            XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
         }
     }
 
