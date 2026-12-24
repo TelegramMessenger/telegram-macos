@@ -1,9 +1,11 @@
-import LoomCore; import Colors
+import LoomCore; import LoomUI; import Colors
 import Foundation
 import XCTest
 import Postbox
 import TelegramCore
+#if canImport(ChatModeTypes)
 import ChatModeTypes
+#endif
 @testable import InstantPageRendering
 
 final class InstantPageRichQuoteTests: XCTestCase {
@@ -27,7 +29,11 @@ final class InstantPageRichQuoteTests: XCTestCase {
             XCTAssertEqual(rendered.spans.first?.url, InstantPageUrlItem(url: url, webpageId: nil))
             XCTAssertEqual(rendered.spans.first?.face.underline, underlined)
             XCTAssertNil(rendered.spans.last?.url)
+            #if canImport(CoreText)
             XCTAssertEqual(rendered.spans.last?.color?.convertedToSRGB, .black)
+            #else
+            XCTAssertEqual(rendered.spans.last?.color, .black)
+            #endif
         }
     }
 
@@ -74,13 +80,18 @@ final class InstantPageRichQuoteTests: XCTestCase {
             style.push(value)
         }
         let span = style.span("A")
+        #if canImport(CoreText)
         XCTAssertEqual(span.font, LoomFont.named("Menlo-BoldItalic", size: 17))
+        #else
+        XCTAssertEqual(span.font, LoomFontFamily.monospaced.font(17, weight: .bold, italic: true))
+        #endif
         XCTAssertEqual(span.face.baseline, 7)
         XCTAssertFalse(span.face.underline)
         XCTAssertEqual(span.color, PlatformColor(0xff0000))
         XCTAssertEqual(span.marker, PlatformColor(0x00ff00))
     }
 
+    #if canImport(ChatModeTypes)
     func testRichQuotePreviewUsesUTF16EntityRangesAcrossParts() {
         let quote = EngineMessageReplyQuote(text: "", offset: nil, entities: [], media: nil, richText: [
             .bold(.plain("😀")),
@@ -101,4 +112,5 @@ final class InstantPageRichQuoteTests: XCTestCase {
         XCTAssertEqual(preview.text, quote.text)
         XCTAssertEqual(preview.entities, entities)
     }
+    #endif
 }
