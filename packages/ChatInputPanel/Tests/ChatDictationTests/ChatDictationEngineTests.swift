@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import XCTest
-@testable import ChatInputPanel
+@testable import ChatDictation
 
 private final class ScriptedTask: PlatformSpeechTask {
     let audioLimit: TimeInterval?, whileStarting: () -> Void

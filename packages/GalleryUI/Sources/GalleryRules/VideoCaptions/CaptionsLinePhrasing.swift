@@ -17,7 +17,7 @@ private func captionsLineEndsClause(_ text: String) -> Bool {
     return captionsLastMark(text).flatMap { ",;:—–،、؛".contains($0) } ?? false
 }
 
-func captionsLinePhrases(words: [CaptionWord], widths: [CGFloat], spaceWidth: CGFloat, maxWidth: CGFloat) -> [CaptionsPhrase] {
+package func captionsLinePhrases(words: [CaptionWord], widths: [CGFloat], spaceWidth: CGFloat, maxWidth: CGFloat) -> [CaptionsPhrase] {
     if words.isEmpty {
         return []
     }

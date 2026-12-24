@@ -1,3 +1,8 @@
+import Foundation
+import SwiftSignalKit
+import XCTest
+@testable import ChatDictation
+
 final class ChatRecordedAudioNativeTranscriptionTests: XCTestCase {
     func testNativeAdapterLifecycle() {
         let engine = RecordedAudioTestEngine()
@@ -37,4 +42,15 @@ final class ChatRecordedAudioNativeTranscriptionTests: XCTestCase {
         XCTAssertEqual(emptyError, .failed)
         emptyDisposable.dispose()
     }
+}
+
+private final class RecordedAudioTestEngine: ChatDictationEngine {
+    var onTranscript: ((String) -> Void)?
+    var onLevel: ((CGFloat) -> Void)?
+    var onFinish: ((ChatDictationError?) -> Void)?
+    var startCount = 0
+    var cancelCount = 0
+    func start() { startCount += 1 }
+    func stop() {}
+    func cancel() { cancelCount += 1 }
 }

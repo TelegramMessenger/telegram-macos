@@ -12,7 +12,7 @@ public protocol ChatDictationEngine: AnyObject {
     func cancel()
 }
 
-protocol ChatDictationSource: AnyObject {
+package protocol ChatDictationSource: AnyObject {
     var sampleRate: Double { get }
     var onLevel: ((CGFloat) -> Void)? { get set }
     var onEnded: (() -> Void)? { get set }
@@ -21,10 +21,10 @@ protocol ChatDictationSource: AnyObject {
     func stop()
 }
 
-enum ChatDictationPunctuation {
+package enum ChatDictationPunctuation {
     private static let key = "kChatDictationAutomaticPunctuation"
 
-    static var automatic: Bool {
+    package static var automatic: Bool {
         get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: key) }
     }
@@ -283,20 +283,20 @@ private final class ChatDictationSession: ChatDictationEngine {
     }
 }
 
-enum ChatDictationEngineFactory {
-    static var supportedIdentifiers: [String] { Platform.current.speech.supportedLocales }
+package enum ChatDictationEngineFactory {
+    package static var supportedIdentifiers: [String] { Platform.current.speech.supportedLocales }
 
-    static func resolveSelection(_ selection: String) -> String? {
+    package static func resolveSelection(_ selection: String) -> String? {
         return ChatInputDictationText.resolveLanguage([selection], preferred: systemPreferences, supported: supportedIdentifiers)
     }
 
-    static var systemPreferences: [String] { Locale.preferredLanguages + [Locale.current.identifier] }
+    package static var systemPreferences: [String] { Locale.preferredLanguages + [Locale.current.identifier] }
 
-    static func automaticPreferences(chatLanguage: String?, suggestedLanguages: [String] = []) -> [String] {
+    package static func automaticPreferences(chatLanguage: String?, suggestedLanguages: [String] = []) -> [String] {
         return suggestedLanguages + ChatInputDictationText.preferences(chatLanguage: chatLanguage, system: systemPreferences)
     }
 
-    static func make(selection: String?, chatLanguage: String?, suggestedLanguages: [String] = [], requiresOnDevice: Bool, source: ChatDictationSource, completion: @escaping (Result<ChatDictationEngine, ChatDictationError>) -> Void) {
+    package static func make(selection: String?, chatLanguage: String?, suggestedLanguages: [String] = [], requiresOnDevice: Bool, source: ChatDictationSource, completion: @escaping (Result<ChatDictationEngine, ChatDictationError>) -> Void) {
         let identifiers: [String]
         if let selection {
             identifiers = resolveSelection(selection).map { [$0] } ?? []
@@ -316,7 +316,7 @@ enum ChatDictationEngineFactory {
         }
     }
 
-    static func automaticIdentifiers(candidates: [String], requiresOnDevice: Bool) -> [String] {
+    package static func automaticIdentifiers(candidates: [String], requiresOnDevice: Bool) -> [String] {
         var chosen: [String] = []
         for identifier in candidates {
             if Platform.current.speech.isAvailable(locale: identifier, requiresOnDevice: requiresOnDevice || !chosen.isEmpty) {

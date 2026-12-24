@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ChatInputPanel
+@testable import ChatDictation
 
 final class ChatDictationPCMTests: XCTestCase {
     func testSamplesDecodeLittleEndianOddTrailingAndSlices() {
@@ -15,7 +15,7 @@ final class ChatDictationPCMTests: XCTestCase {
         decimator.append([Int16(3), 6]) { emitted.append($0) }
         XCTAssertEqual(decimator.remaining, 2); XCTAssertEqual(emitted, [])
         decimator.append([Int16(9), .max, .max, .max, 1][...]) { emitted.append($0) }
-        XCTAssertEqual(decimator.remaining, 1); XCTAssertEqual(emitted, [18 / (3 * 32768), Float(3 * Int32(Int16.max)) / (3 * 32768)])
+        XCTAssertEqual(decimator.remaining, 1); XCTAssertEqual(emitted, [Float(18) / (3 * 32768), Float(3 * Int32(Int16.max)) / (3 * 32768)])
     }
     func testLevelSpansFiftyDecibelsBelowFullScale() {
         for (amplitude, expected) in [(Float(0), CGFloat(0)), (1, 1), (0.1, 0.6), (0.001, 0)] {

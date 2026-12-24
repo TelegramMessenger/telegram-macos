@@ -11,6 +11,7 @@ import TelegramMedia
 import HostedRows
 import InAppSettings
 @testable import InlineStickerLayer
+@testable import InlineStickers
 import InputDataUI
 import InstantPageRendering
 import Localization

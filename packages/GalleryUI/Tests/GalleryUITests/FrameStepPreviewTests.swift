@@ -1,3 +1,9 @@
+import AppKit
+import MediaPlayerCore
+import SwiftSignalKit
+import XCTest
+@testable import GalleryUI
+
 final class FrameStepPreviewTests: XCTestCase {
     func testFrameStepPreviewSkipsWaitingForDataAndDeliversImage() throws {
         let colorSpace = CGColorSpaceCreateDeviceRGB()

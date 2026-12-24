@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/GalleryUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "GalleryRulesTests"
+               BuildableName = "GalleryRulesTests"
+               BlueprintName = "GalleryRulesTests"
+               ReferencedContainer = "container:packages/GalleryUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

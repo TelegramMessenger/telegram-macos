@@ -2,14 +2,16 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 
-final class PremiumStatusPeerObservation {
+package final class PremiumStatusPeerObservation {
     private let disposable = MetaDisposable()
     private weak var owner: AnyObject?
     private var peer: Peer?
     private var onUpdate: ((Peer) -> Void)?
     private var generation: UInt64 = 0
 
-    func update(peer: Peer, account: Account, enabled: Bool, onUpdate: @escaping (Peer) -> Void) {
+    package init() {}
+
+    package func update(peer: Peer, account: Account, enabled: Bool, onUpdate: @escaping (Peer) -> Void) {
         let peerId = peer.id
         update(peer: peer, owner: account, enabled: enabled, observe: {
             account.postbox.combinedView(keys: [.basicPeer(peerId)]) |> map { view in
@@ -21,7 +23,7 @@ final class PremiumStatusPeerObservation {
         }, onUpdate: onUpdate)
     }
 
-    func update(peer: Peer, owner: AnyObject, enabled: Bool, observe: () -> Signal<Peer, NoError>, onUpdate: @escaping (Peer) -> Void) {
+    package func update(peer: Peer, owner: AnyObject, enabled: Bool, observe: () -> Signal<Peer, NoError>, onUpdate: @escaping (Peer) -> Void) {
         guard enabled else {
             self.generation &+= 1
             self.owner = nil

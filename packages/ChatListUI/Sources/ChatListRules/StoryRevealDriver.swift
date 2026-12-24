@@ -1,25 +1,25 @@
 import PlatformServices; import Foundation
 import LoomUI
 
-protocol StoryRevealScrollTarget: AnyObject {
+package protocol StoryRevealScrollTarget: AnyObject {
     var revealOffset: CGFloat { get }
     var revealLimit: CGFloat { get }
     func revealScroll(to y: CGFloat)
 }
 
-protocol StoryRevealBody: StoryRevealScrollTarget {
+package protocol StoryRevealBody: StoryRevealScrollTarget {
     var hasStorySpace: Bool { get }
 }
 
-final class StoryRevealDriver {
-    let model: StoryRevealModel
-    weak var table: StoryRevealScrollTarget?
+package final class StoryRevealDriver {
+    package let model: StoryRevealModel
+    package weak var table: StoryRevealScrollTarget?
     private var link: LoomFrameLink?
     private let now: () -> Double
 
-    var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
+    package var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
 
-    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = { PlatformClock.now }) {
+    package init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = { PlatformClock.now }) {
         self.table = table
         self.model = model
         self.now = now
@@ -39,7 +39,7 @@ final class StoryRevealDriver {
         return Snapshot(fraction: self.model.fraction, animating: self.model.isAnimating, tracking: self.model.isTracking)
     }
 
-    func handle(_ input: StoryRevealInput) -> Bool {
+    package func handle(_ input: StoryRevealInput) -> Bool {
         guard let table = self.table else {
             return false
         }
@@ -49,7 +49,7 @@ final class StoryRevealDriver {
         return decision == .consumed
     }
 
-    func tableDidScroll() {
+    package func tableDidScroll() {
         guard let table = self.table else {
             return
         }
@@ -58,19 +58,19 @@ final class StoryRevealDriver {
         self.sync(from: previous)
     }
 
-    func finishIfPartial() {
+    package func finishIfPartial() {
         let previous = self.snapshot
         self.model.finishIfPartial(time: self.now())
         self.sync(from: previous)
     }
 
-    func setRevealed(_ revealed: Bool, animated: Bool) {
+    package func setRevealed(_ revealed: Bool, animated: Bool) {
         let previous = self.snapshot
         self.model.setRevealed(revealed, animated: animated, time: self.now())
         self.sync(from: previous)
     }
 
-    func setEnabled(_ enabled: Bool) {
+    package func setEnabled(_ enabled: Bool) {
         guard self.model.enabled != enabled else {
             return
         }
@@ -127,13 +127,13 @@ final class StoryRevealDriver {
         }
     }
 
-    static func eventTime(_ event: PlatformInputEvent, now: Double) -> Double {
+    package static func eventTime(_ event: PlatformInputEvent, now: Double) -> Double {
         return abs(now - event.timestamp) < 0.5 ? min(event.timestamp, now) : now
     }
 }
 
 extension StoryRevealModel {
-    static func input(_ event: PlatformInputEvent, time: Double) -> StoryRevealInput {
+    package static func input(_ event: PlatformInputEvent, time: Double) -> StoryRevealInput {
         let phases: [PlatformScrollPhase: StoryRevealInput.Phase] = [.began: .began, .active: .changed, .ended: .ended, .cancelled: .cancelled, .mayBegin: .mayBegin]
         let glides: [PlatformScrollPhase: StoryRevealInput.Momentum] = [.began: .began, .active: .changed, .ended: .ended, .cancelled: .ended]
         let phase = phases[event.scrollPhase] ?? .none, momentum = glides[event.momentumScrollPhase] ?? .none

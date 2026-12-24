@@ -1,12 +1,12 @@
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class GalleryNavigationArrowsTests: XCTestCase {
     func testGalleryPrefetchKeepsRequestOrderIncludingEdgesAndAnimatedTargets() {
         func requests(_ count: Int, selected: Int, target: Int? = nil) -> [Int] {
             var result: [Int] = []
             let items: [Any] = (0 ..< count).map { $0 }
-            GalleryPageController.requestNeighbors(in: items, selectedIndex: selected, including: target) { item in
+            GalleryPages.requestNeighbors(in: items, selectedIndex: selected, including: target) { item in
                 if let index = item as? Int {
                     result.append(index)
                 } else {

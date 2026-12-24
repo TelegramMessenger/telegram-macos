@@ -1,8 +1,8 @@
 import Postbox
 import TelegramCore
 
-enum ChatListSyntheticPreview {
-    static func readState(unread: Int) -> EnginePeerReadCounters? {
+package enum ChatListSyntheticPreview {
+    package static func readState(unread: Int) -> EnginePeerReadCounters? {
         guard unread > 0 else {
             return nil
         }
@@ -15,7 +15,7 @@ enum ChatListSyntheticPreview {
         )
     }
 
-    static func message(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32) -> Message {
+    package static func message(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32) -> Message {
         var peers = SimpleDictionary<PeerId, Peer>()
         peers[peer.id] = peer
         return Message(
@@ -46,7 +46,7 @@ enum ChatListSyntheticPreview {
         )
     }
 
-    static func messages(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [Message] {
+    package static func messages(peer: Peer, text: String, id: Int32 = 1, timestamp: Int32, allowEmpty: Bool = false) -> [Message] {
         guard allowEmpty || !text.isEmpty else {
             return []
         }

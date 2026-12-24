@@ -1,4 +1,5 @@
 {
+  "ChatListRules -> LoomCore": "Uses the scroll state and direction of the portable list engine; ChatListUI had this dependency for the same code",
   "LoomWidgets -> PlatformServices": "Routes captured keys and gestures as portable input events instead of NSEvent",
   "MiniAppSecurity -> PlatformServices": "Keeps the tokens and stored values of Mini Apps in the secret store of the platform.",
   "BoundedInflateNative -> Zlib": "Imports the Linux zlib shim only inside the non-macOS branch",

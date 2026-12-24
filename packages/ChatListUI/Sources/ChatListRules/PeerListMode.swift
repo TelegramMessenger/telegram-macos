@@ -1,3 +1,6 @@
+import Postbox
+import TelegramCore
+
 public enum PeerListMode : Equatable {
     case plain
     case folder(EngineChatList.Group)

@@ -2,7 +2,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import InlineStickerLayer
+@testable import InlineStickers
 
 final class InlineStickersContextTests: XCTestCase {
     private func file(_ id: Int64) -> TelegramMediaFile {

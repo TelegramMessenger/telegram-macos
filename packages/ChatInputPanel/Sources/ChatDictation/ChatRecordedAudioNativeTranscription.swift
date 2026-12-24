@@ -1,9 +1,12 @@
-enum ChatRecordedAudioTranscriptionPolicy {
-    static func canTranscribe(nativeAvailable: Bool, isSecretChat: Bool) -> Bool { nativeAvailable || !isSecretChat }
+import Foundation
+import SwiftSignalKit
 
-    static func showsRecorderButton(nativeAvailable: Bool, isPaused: Bool, isSecretChat: Bool) -> Bool { nativeAvailable || (isPaused && !isSecretChat) }
+package enum ChatRecordedAudioTranscriptionPolicy {
+    package static func canTranscribe(nativeAvailable: Bool, isSecretChat: Bool) -> Bool { nativeAvailable || !isSecretChat }
 
-    static func canUseServer(after error: ChatDictationError, isSecretChat: Bool) -> Bool {
+    package static func showsRecorderButton(nativeAvailable: Bool, isPaused: Bool, isSecretChat: Bool) -> Bool { nativeAvailable || (isPaused && !isSecretChat) }
+
+    package static func canUseServer(after error: ChatDictationError, isSecretChat: Bool) -> Bool {
         guard !isSecretChat else { return false }
         switch error {
         case .unsupportedLanguage, .unavailable, .failed: return true
@@ -12,7 +15,7 @@ enum ChatRecordedAudioTranscriptionPolicy {
     }
 }
 
-func nativeRecordedAudioTranscription(makeEngine: @escaping (@escaping (Result<ChatDictationEngine, ChatDictationError>) -> Void) -> Void) -> Signal<String, ChatDictationError> {
+package func nativeRecordedAudioTranscription(makeEngine: @escaping (@escaping (Result<ChatDictationEngine, ChatDictationError>) -> Void) -> Void) -> Signal<String, ChatDictationError> {
     return Signal { subscriber in
         let session = ChatRecordedAudioNativeSession(subscriber: subscriber)
         session.start(makeEngine: makeEngine)

@@ -1,5 +1,5 @@
 import XCTest
-@testable import ChatListUI
+@testable import ChatListRules
 
 final class StoryRevealModelTests: XCTestCase {
     private var time: Double = 100

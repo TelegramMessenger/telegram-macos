@@ -1,6 +1,6 @@
 import Foundation
 
-struct StoryRevealInput: Equatable {
+package struct StoryRevealInput: Equatable {
     public enum Phase: Equatable {
         case none
         case mayBegin
@@ -35,7 +35,7 @@ struct StoryRevealInput: Equatable {
     }
 }
 
-struct StoryRevealSpring: Equatable {
+package struct StoryRevealSpring: Equatable {
     var omega: Double
     public var target: CGFloat
     public var from: CGFloat
@@ -66,7 +66,7 @@ struct StoryRevealSpring: Equatable {
     }
 }
 
-struct StoryRevealGlide: Equatable {
+package struct StoryRevealGlide: Equatable {
     public var start: Double
     var fromFraction: CGFloat
     var fromOffset: CGFloat
@@ -108,25 +108,25 @@ struct StoryRevealGlide: Equatable {
     }
 }
 
-final class StoryRevealModel {
+package final class StoryRevealModel {
     enum Axis: Equatable {
         case undecided
         case vertical
         case horizontal
     }
 
-    enum Decision: Equatable {
+    package enum Decision: Equatable {
         case passThrough
         case consumed
     }
 
     static let span: CGFloat = 75
-    static let topTolerance: CGFloat = 0.5
+    package static let topTolerance: CGFloat = 0.5
     static let flickVelocity: Double = 350
     static let velocityWindow: Double = 0.08
-    static let scrolledAwayOffset: CGFloat = 4
+    package static let scrolledAwayOffset: CGFloat = 4
 
-    var enabled: Bool = true {
+    package var enabled: Bool = true {
         didSet {
             if !self.enabled, oldValue {
                 self.endGesture()
@@ -137,9 +137,9 @@ final class StoryRevealModel {
         }
     }
 
-    private(set) var fraction: CGFloat = 0
-    private(set) var spring: StoryRevealSpring?
-    private(set) var glide: StoryRevealGlide?
+    package private(set) var fraction: CGFloat = 0
+    package private(set) var spring: StoryRevealSpring?
+    package private(set) var glide: StoryRevealGlide?
     private var glideOffset: CGFloat = 0
     private var pendingTableDelta: CGFloat = 0
     private var caughtTarget: CGFloat?
@@ -154,11 +154,11 @@ final class StoryRevealModel {
     private var momentumPassesThrough: Bool = true
     private var samples: [(time: Double, delta: CGFloat)] = []
 
-    init(revealed: Bool = false) {
+    package init(revealed: Bool = false) {
         self.fraction = revealed ? 1 : 0
     }
 
-    var isAnimating: Bool {
+    package var isAnimating: Bool {
         return self.spring != nil || self.glide != nil
     }
 
@@ -170,13 +170,13 @@ final class StoryRevealModel {
         return !self.isAnimating && !self.isTracking && self.fraction >= 1
     }
 
-    enum Presentation: Equatable {
+    package enum Presentation: Equatable {
         case revealed
         case concealed
         case moving(fraction: CGFloat, opening: Bool, tracking: Bool)
     }
 
-    var presentation: Presentation {
+    package var presentation: Presentation {
         if self.isSettledRevealed {
             return .revealed
         }
@@ -198,7 +198,7 @@ final class StoryRevealModel {
         self.pendingTableDelta = 0
     }
 
-    func handle(_ input: StoryRevealInput, tableOffset: CGFloat) -> Decision {
+    package func handle(_ input: StoryRevealInput, tableOffset: CGFloat) -> Decision {
         guard self.enabled else {
             return .passThrough
         }
@@ -236,7 +236,7 @@ final class StoryRevealModel {
         }
     }
 
-    func tableDidScroll(offset: CGFloat, time: Double) {
+    package func tableDidScroll(offset: CGFloat, time: Double) {
         guard self.enabled, !self.isTracking, self.glide == nil, self.fraction > 0 else {
             return
         }
@@ -245,7 +245,7 @@ final class StoryRevealModel {
         }
     }
 
-    func setRevealed(_ revealed: Bool, animated: Bool, time: Double) {
+    package func setRevealed(_ revealed: Bool, animated: Bool, time: Double) {
         self.endGesture()
         self.stopGlide()
         self.caughtTarget = nil
@@ -263,7 +263,7 @@ final class StoryRevealModel {
         }
     }
 
-    func finishIfPartial(time: Double) {
+    package func finishIfPartial(time: Double) {
         guard self.enabled, !self.isAnimating, !self.isTracking, self.fraction > 0, self.fraction < 1 else {
             return
         }

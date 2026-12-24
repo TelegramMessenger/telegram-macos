@@ -1,7 +1,7 @@
 import Foundation
 import LoomUI
 
-enum ChatListKeyboardSelection {
+extension ChatListKeyboardSelection {
     static func move<Row>(
         rows: [String], selected: String?, direction: Int, wraps: Bool, in view: LoomView?, topInset: CGFloat, select: (String) -> Row?
     ) -> Row? {

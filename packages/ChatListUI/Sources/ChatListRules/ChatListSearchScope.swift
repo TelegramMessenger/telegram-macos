@@ -1,3 +1,7 @@
+import Foundation
+import Postbox
+import TelegramCore
+
 extension SearchMessagesLocation {
     public func withUpdatedSouce(_ source: SearchControllerMessaagesSourceValue) -> SearchMessagesLocation {
         switch self {
@@ -9,7 +13,7 @@ extension SearchMessagesLocation {
     }
 }
 
-func searchMessagePeer(_ message: Message, target: SearchControllerTarget, accountPeerId: PeerId) -> (RenderedPeer, PeerId?) {
+package func searchMessagePeer(_ message: Message, target: SearchControllerTarget, accountPeerId: PeerId) -> (RenderedPeer, PeerId?) {
     var peer = RenderedPeer(message: message)
     if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
         if let channelPeer = message.peers[migrationReference.peerId] {
@@ -72,17 +76,24 @@ public struct SearchTags: Hashable {
     }
 }
 
-struct SearchScope: Equatable {
-    let query: String
-    let tags: SearchTags?
-    let approvedGlobalPostQuery: ApprovedGlobalPostQueryState?
-    let messagesSource: SearchControllerMessaagesSourceValue
+package struct SearchScope: Equatable {
+    package let query: String
+    package let tags: SearchTags?
+    package let approvedGlobalPostQuery: ApprovedGlobalPostQueryState?
+    package let messagesSource: SearchControllerMessaagesSourceValue
+
+    package init(query: String, tags: SearchTags?, approvedGlobalPostQuery: ApprovedGlobalPostQueryState?, messagesSource: SearchControllerMessaagesSourceValue) {
+        self.query = query
+        self.tags = tags
+        self.approvedGlobalPostQuery = approvedGlobalPostQuery
+        self.messagesSource = messagesSource
+    }
 }
 
-struct ApprovedGlobalPostQueryState: Equatable {
-    var query: String
-    var price: StarsAmount?
-    init(query: String, price: StarsAmount?) {
+package struct ApprovedGlobalPostQueryState: Equatable {
+    package var query: String
+    package var price: StarsAmount?
+    package init(query: String, price: StarsAmount?) {
         self.query = query
         self.price = price
     }
@@ -110,7 +121,7 @@ public enum SearchControllerMessaagesSourceValue: String {
     }
 }
 
-enum SearchControllerTarget {
+package enum SearchControllerTarget {
     case common(PeerGroupId)
     case forum(PeerId)
     case savedMessages(PeerId)
@@ -119,7 +130,7 @@ enum SearchControllerTarget {
         if case .common = self { return true }
         return false
     }
-    var isForum: Bool {
+    package var isForum: Bool {
         switch self {
         case .forum, .savedMessages: return true
         case .common, .community: return false

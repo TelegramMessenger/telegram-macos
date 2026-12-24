@@ -12,6 +12,17 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let galleryRules: Target = .target(
+    name: "GalleryRules",
+    dependencies: [
+        .product(name: "LoomUI", package: "Loom"),
+        .product(name: "SharedCore", package: "SharedCore"),
+    ])
+let galleryRulesTests: Target = .testTarget(
+    name: "GalleryRulesTests",
+    dependencies: ["GalleryRules", .product(name: "SharedCore", package: "SharedCore")])
 
 let package: Package
 if !portableOnly {
@@ -51,9 +62,12 @@ package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: recognition + [
+        galleryRules,
+        galleryRulesTests,
         .target(
             name: "GalleryUI",
             dependencies: [
+                "GalleryRules",
                 "GalleryRecognitionModel",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
@@ -87,10 +101,18 @@ package = Package(
 )
 } else {
 package = Package(name: "GalleryUI", targets: recognition + [
-    .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
-            exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
-    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
+    galleryRules,
+    galleryRulesTests,
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
+if engine.isEmpty {
+    galleryRules.dependencies = []
+    galleryRules.exclude = ["GalleryPhotoCaption.swift", "GallerySaveNotice.swift"]
+    galleryRulesTests.dependencies = ["GalleryRules"]
+    galleryRulesTests.exclude = ["GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift"]
+} else {
+    package.products = [.library(name: "GalleryRules", targets: ["GalleryRules"])]
+    package.dependencies = ["Loom", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
+}
 }

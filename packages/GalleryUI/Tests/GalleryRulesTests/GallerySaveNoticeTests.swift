@@ -1,6 +1,6 @@
 import SwiftSignalKit
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class GallerySaveNoticeTests: XCTestCase {
     func testSuccessNoticeNeedsASavedFile() {

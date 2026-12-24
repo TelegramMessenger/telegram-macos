@@ -1,5 +1,5 @@
-enum ChatListKeyboardSelection {
-    static func target(rows: [String], selected: String?, direction: Int, wraps: Bool) -> [String] {
+package enum ChatListKeyboardSelection {
+    package static func target(rows: [String], selected: String?, direction: Int, wraps: Bool) -> [String] {
         guard !rows.isEmpty, direction != 0 else { return [] }
         guard let selected, let index = rows.firstIndex(of: selected) else {
             if direction < 0, wraps { return [] }

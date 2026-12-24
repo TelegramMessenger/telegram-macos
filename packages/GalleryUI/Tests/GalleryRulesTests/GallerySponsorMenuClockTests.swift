@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class GallerySponsorMenuClockTests: XCTestCase {
     func testDismissalRestoresTheTimeHeldAtOpening() {

@@ -1079,7 +1079,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 - `ManagedAudioSession` is vestigial on macOS.
 
 #### MEDIA-M10. Gallery item player retention
-**Files:** `packages/GalleryUI/Sources/GalleryUI/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
+**Files:** `packages/GalleryUI/Sources/GalleryRules/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
 
 `GalleryPageController.releaseDistantItems` calls `releaseResources()` on every item more than one page from the selected one, and entering picture-in-picture calls it on every item except the PiP one. A played item then drops its player and decoded state. A video swaps its player view for a no-op `ReleasedVideoContentView` that reports the paused position, so the controls, `status` and `bufferingStatus` (both now `Promise`s that follow the current player) stay valid and no call can reach a missing player. A GIF or live photo gets a fresh `.empty` `MediaPlayer` and a fresh `MediaPlayerView`, so the old context's teardown never touches the new view. The item keeps the thumbnail path: `request()` re-sets the preview image and the new player is transparent until its first frame.
 
@@ -1219,7 +1219,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 **Status: FIXED.** `VideoRecorderPipeline` tracks `recorderPreparing` and sends every finish through `finishSegment()`, which defers it to `movieRecorderDidFinishPreparing` while the recorder prepares. `AVAssetWriter` finishes a segment with no frames as completed with no error, leaving a 0-second file (checked on macOS 27 with a probe that starts writing and finishes without a session or samples). `movieRecorderDidFinishRecording` therefore drops such a segment instead of adding it, which would fail the composition. A pause while the first segment is still preparing is ignored, because nothing has been recorded yet. Regression tests: `tools/tests/recording-pause-stop` (`testPauseWhilePreparingAfterResumePausesOncePrepared`, `testStopWhilePreparingAfterResumeSendsTheEarlierSegments`, `testPauseWhilePreparingTheFirstSegmentIsIgnored`); they fail on the old code.
 
 #### MEDIA-B7. PIP is never resumed after the gallery closes: the condition in `playPipIfNeeded` is inverted
-**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryUITests`.
+**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryRulesTests`.
 
 **Impact: Low-Medium (UX).** Opening a video in the gallery pauses a playing PIP video. Closing the gallery should resume it but does not. `forcePaused` also stays set.
 

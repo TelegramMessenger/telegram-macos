@@ -32,6 +32,16 @@
                ReferencedContainer = "container:packages/ChatUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "ChatDictationTests"
+               BuildableName = "ChatDictationTests"
+               BlueprintName = "ChatDictationTests"
+               ReferencedContainer = "container:packages/ChatInputPanel">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

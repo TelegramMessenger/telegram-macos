@@ -2,12 +2,14 @@ import LoomUI; import LoomCore
 import TelegramCore
 import PlatformServices
 
-final class ChatListFolderStripText {
+package final class ChatListFolderStripText {
     private var badgeFilters: [String: (filter: ChatListFilter, revision: Int)] = [:]
     private var nextFilterRevision = 0
     private var appearance: (colors: [PlatformColor], font: LoomFont, revision: Int)?
 
-    func badgeFilterRevision(_ filter: ChatListFilter, id: String) -> Int {
+    package init() {}
+
+    package func badgeFilterRevision(_ filter: ChatListFilter, id: String) -> Int {
         if let previous = badgeFilters[id], previous.filter == filter {
             return previous.revision
         }
@@ -16,7 +18,7 @@ final class ChatListFolderStripText {
         return nextFilterRevision
     }
 
-    func appearanceRevision(colors: [PlatformColor]) -> Int {
+    package func appearanceRevision(colors: [PlatformColor]) -> Int {
         let font = LoomFont.normal(.text)
         if let appearance, appearance.colors == colors, appearance.font == font {
             return appearance.revision
@@ -26,7 +28,7 @@ final class ChatListFolderStripText {
         return revision
     }
 
-    func retain(titles: Set<String>) {
+    package func retain(titles: Set<String>) {
         for id in Set(badgeFilters.keys).subtracting(titles) {
             badgeFilters.removeValue(forKey: id)
         }

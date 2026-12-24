@@ -1,3 +1,8 @@
+import Postbox
+import TelegramCore
+import XCTest
+@testable import ChatListRules
+
 final class PeerListModeTests: XCTestCase {
     func testModeHeaderFamilies() {
         let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))

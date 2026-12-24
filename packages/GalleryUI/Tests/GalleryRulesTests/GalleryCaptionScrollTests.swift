@@ -1,5 +1,5 @@
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class GalleryCaptionScrollTests: XCTestCase {
     func testPanelSizeAddsTheInsetAndCapsTheInitialHeight() {

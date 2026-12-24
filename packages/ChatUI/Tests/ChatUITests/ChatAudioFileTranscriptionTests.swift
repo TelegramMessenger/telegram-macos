@@ -2,6 +2,7 @@ import XCTest
 import SwiftSignalKit
 import TelegramMedia
 import OpusBinding
+@testable import ChatDictation
 @testable import ChatInputPanel
 @testable import ChatUI
 

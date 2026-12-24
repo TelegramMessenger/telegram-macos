@@ -1,7 +1,7 @@
 import Foundation
 
-enum ChatInputDictationText {
-    static func changedCharacters(from old: String, to new: String, limit: Int = 640_000) -> [NSRange] {
+package enum ChatInputDictationText {
+    package static func changedCharacters(from old: String, to new: String, limit: Int = 640_000) -> [NSRange] {
         let before = Array(old)
         let after = Array(new)
         var prefix = 0
@@ -50,14 +50,14 @@ enum ChatInputDictationText {
         return ranges
     }
 
-    static func enhanceableText(_ segment: String) -> String? {
+    package static func enhanceableText(_ segment: String) -> String? {
         let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = trimmed.split(whereSeparator: { $0.isWhitespace }).count
         guard words >= 2 || trimmed.range(of: unspaced + ".*" + unspaced, options: .regularExpression) != nil, trimmed.utf16.count <= 4096 else { return nil }
         return trimmed
     }
 
-    static func selection(_ selection: Range<Int>, afterReplacing range: NSRange, length: Int) -> Range<Int> {
+    package static func selection(_ selection: Range<Int>, afterReplacing range: NSRange, length: Int) -> Range<Int> {
         let delta = length - range.length
         if selection.lowerBound >= NSMaxRange(range) { return (selection.lowerBound + delta) ..< (selection.upperBound + delta) }
         if selection.upperBound <= range.location { return selection }
@@ -65,7 +65,7 @@ enum ChatInputDictationText {
         return caret ..< caret
     }
 
-    static func sessionRange(_ inserted: NSRange, from sessionStart: Int?) -> NSRange {
+    package static func sessionRange(_ inserted: NSRange, from sessionStart: Int?) -> NSRange {
         guard let sessionStart, sessionStart <= inserted.location else { return inserted }
         return NSRange(location: sessionStart, length: NSMaxRange(inserted) - sessionStart)
     }
@@ -80,7 +80,7 @@ enum ChatInputDictationText {
     private static let languageAliases: [String: String] = ["no": "nb", "tl": "fil", "iw": "he"]
     private static let unspaced = "[\\u3001-\\u3029\\u3040-\\u30FF\\u31F0-\\u31FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF5B-\\uFF9F\\U00020000-\\U0003FFFF]"
 
-    static func insertion(prefix: String, transcript: String, suffix: String) -> String {
+    package static func insertion(prefix: String, transcript: String, suffix: String) -> String {
         let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "(?<=\(unspaced)) +(?=\(unspaced))", with: "", options: .regularExpression)
         guard !trimmed.isEmpty else { return "" }
         var result = trimmed
@@ -91,7 +91,7 @@ enum ChatInputDictationText {
         return result
     }
 
-    static func remainder(_ transcript: String, after consumed: String) -> String {
+    package static func remainder(_ transcript: String, after consumed: String) -> String {
         if transcript.hasPrefix(consumed) { return String(transcript.dropFirst(consumed.count)) }
         let previous = consumed.split(whereSeparator: { $0.isWhitespace })
         let current = transcript.split(whereSeparator: { $0.isWhitespace })
@@ -101,7 +101,7 @@ enum ChatInputDictationText {
         return String(transcript[boundary...])
     }
 
-    static func join(_ head: String, _ tail: String) -> String {
+    package static func join(_ head: String, _ tail: String) -> String {
         guard let last = head.last, let first = tail.first else { return head + tail }
         if last.isWhitespace || first.isWhitespace || closing.contains(first) || opening.contains(last) { return head + tail }
         return head + " " + tail
@@ -125,7 +125,7 @@ enum ChatInputDictationText {
         return nil
     }
 
-    static func resolveLanguage(_ codes: [String], preferred: [String], supported: [String]) -> String? {
+    package static func resolveLanguage(_ codes: [String], preferred: [String], supported: [String]) -> String? {
         let variants = codes.map(normalize).flatMap { [$0, languageAliases[$0]].compactMap { $0 } }
         let candidates = variants.flatMap { variant in
             variant.contains("-") ? [variant] : preferred.filter { languageCode(of: $0) == languageCode(of: variant) } + [variant]
@@ -133,13 +133,13 @@ enum ChatInputDictationText {
         return resolveLocale(preferred: candidates, supported: supported)
     }
 
-    static func flag(for identifier: String) -> String? {
+    package static func flag(for identifier: String) -> String? {
         let parts = normalize(identifier).split(separator: "-").dropFirst()
         guard let region = parts.last(where: { $0.count == 2 && $0.allSatisfy({ $0 >= "a" && $0 <= "z" }) }) else { return nil }
         return String(String.UnicodeScalarView(region.uppercased().unicodeScalars.compactMap { Unicode.Scalar(127397 + $0.value) }))
     }
 
-    static func automaticLocales(preferred: [String], supported: [String], limit: Int) -> [String] {
+    package static func automaticLocales(preferred: [String], supported: [String], limit: Int) -> [String] {
         var result: [String] = [], languages = Set<String>()
         for identifier in preferred {
             guard result.count < limit else { break }
@@ -149,14 +149,14 @@ enum ChatInputDictationText {
         return result
     }
 
-    static func preferences(chatLanguage: String?, system: [String]) -> [String] {
+    package static func preferences(chatLanguage: String?, system: [String]) -> [String] {
         guard let chatLanguage, !chatLanguage.isEmpty else { return system }
         let language = languageCode(of: chatLanguage)
         let regional = system.first(where: { languageCode(of: $0) == language }) ?? chatLanguage
         return [regional] + system
     }
 
-    static func languageCode(of identifier: String) -> String {
+    package static func languageCode(of identifier: String) -> String {
         let key = normalize(identifier)
         let language = key.split(separator: "-").first.map(String.init) ?? key
         return language.uppercased()

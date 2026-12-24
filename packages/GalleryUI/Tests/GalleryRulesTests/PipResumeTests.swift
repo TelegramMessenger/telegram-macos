@@ -1,8 +1,6 @@
-import AppKit
-import MediaPlayerCore
-import SwiftSignalKit
+import Foundation
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class PipResumeTests: XCTestCase {
     func testPipPausedForTheGalleryResumesWhenTheGalleryCloses() {
@@ -19,8 +17,8 @@ final class PipResumeTests: XCTestCase {
     }
 
     func testPipOpensInTheTopRightCornerOfAScreenAwayFromTheOrigin() {
-        let screen = NSMakeRect(-2560, 200, 2560, 1440)
-        XCTAssertEqual(pipOrigin(in: screen, size: NSMakeSize(250, 140)), NSMakePoint(-280, 1450))
+        let screen = CGRect(x: -2560, y: 200, width: 2560, height: 1440)
+        XCTAssertEqual(pipOrigin(in: screen, size: CGSize(width: 250, height: 140)), CGPoint(x: -280, y: 1450))
     }
 
     func testQuarterTurnPreservesCenterAndRoundTrips() {
@@ -52,5 +50,4 @@ final class PipResumeTests: XCTestCase {
         retention.requestRelease(isLoaded: true, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTAssertTrue(retention.isReleased) })
         XCTAssertEqual(retention.restore(), 0)
     }
-
 }

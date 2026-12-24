@@ -1,7 +1,7 @@
 import Foundation
 
-enum ChatDictationPCM {
-    static func samples(of data: Data) -> [Int16] {
+package enum ChatDictationPCM {
+    package static func samples(of data: Data) -> [Int16] {
         let bytes = [UInt8](data)
         let count = bytes.count / MemoryLayout<Int16>.size
         var samples = [Int16](repeating: 0, count: count)
@@ -9,7 +9,7 @@ enum ChatDictationPCM {
         return samples
     }
 
-    static func level(of samples: [Float]) -> CGFloat {
+    package static func level(of samples: [Float]) -> CGFloat {
         let energy = samples.reduce(0) { $0 + $1 * $1 }
         guard energy > 0 else { return 0 }
         let decibels = 10 * log10(energy / Float(samples.count))
@@ -18,11 +18,13 @@ enum ChatDictationPCM {
     }
 }
 
-struct ChatDictationPCMDecimator {
+package struct ChatDictationPCMDecimator {
     private var sum: Int32 = 0
-    private(set) var remaining: Int = 0
+    package private(set) var remaining: Int = 0
 
-    mutating func append<Samples: Sequence>(_ samples: Samples, emit: (Float) -> Void) where Samples.Element == Int16 {
+    package init() {}
+
+    package mutating func append<Samples: Sequence>(_ samples: Samples, emit: (Float) -> Void) where Samples.Element == Int16 {
         for sample in samples {
             sum += Int32(sample)
             remaining += 1

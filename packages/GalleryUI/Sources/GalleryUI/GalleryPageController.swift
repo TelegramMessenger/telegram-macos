@@ -416,7 +416,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if transition.inserted.count > 1 && transition.inserted.count >= items.count {
                 identifiers.reserveCapacity(identifiers.count + transition.inserted.count)
-                Self.insertItems(transition.inserted, into: &items, removed: removedItems, id: \.stableId) { identifiers[$0.identifier] = $0 }
+                GalleryPages.insertItems(transition.inserted, into: &items, removed: removedItems, id: \.stableId) { identifiers[$0.identifier] = $0 }
             } else {
                 for (index, candidate) in transition.inserted {
                     let id = candidate.stableId
@@ -516,7 +516,7 @@ public final class GalleryPageController: PageStripSource {
             currentPage = selectedMagnifyView
         }
         if hasInited {
-            Self.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex, including: index) {
+            GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex, including: index) {
                 self.item(for: $0).request()
             }
         }
@@ -537,7 +537,7 @@ public final class GalleryPageController: PageStripSource {
         lockedTransition = true
         captionPanel?.view._change(opacity: 0)
         startItem = selectedItem
-        Self.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
+        GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
         }
     }

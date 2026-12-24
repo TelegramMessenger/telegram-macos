@@ -5,6 +5,7 @@ import LoomAppKit
 import LoomCore
 import SwiftSignalKit
 @testable import TelegramCore
+@testable import ChatDictation
 @testable import ChatInputPanel
 @testable import ChatUI
 

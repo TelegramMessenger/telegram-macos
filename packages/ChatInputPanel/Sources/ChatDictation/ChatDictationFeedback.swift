@@ -2,7 +2,7 @@ import Foundation
 import InAppSettings
 import PlatformServices
 
-enum ChatDictationFeedback {
+package enum ChatDictationFeedback {
     private static let startSound: PlatformSound? = {
         let sampleRate = 24000
         let count = sampleRate * 14 / 100
@@ -37,7 +37,7 @@ enum ChatDictationFeedback {
         return sound
     }()
 
-    static func started() {
+    package static func started() {
         Platform.current.haptics.perform(.levelChange, performanceTime: .now)
         if FastSettings.inAppSounds {
             startSound?.stop()
@@ -45,5 +45,5 @@ enum ChatDictationFeedback {
         }
     }
 
-    static func finished() { Platform.current.haptics.perform(.alignment, performanceTime: .now) }
+    package static func finished() { Platform.current.haptics.perform(.alignment, performanceTime: .now) }
 }

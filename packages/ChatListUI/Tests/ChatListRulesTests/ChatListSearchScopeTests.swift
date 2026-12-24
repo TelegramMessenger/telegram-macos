@@ -1,3 +1,8 @@
+import Postbox
+import TelegramCore
+import XCTest
+@testable import ChatListRules
+
 final class ChatListSearchScopeTests: XCTestCase {
     func testSearchTagsScopeLocationAndTargetFlags() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))

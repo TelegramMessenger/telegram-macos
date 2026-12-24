@@ -2,7 +2,7 @@ import XCTest
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import InlineStickerLayer
+@testable import InlineStickers
 
 final class PremiumStatusPeerObservationTests: XCTestCase {
     private func makeUser(id: Int64, firstName: String) -> TelegramUser {
