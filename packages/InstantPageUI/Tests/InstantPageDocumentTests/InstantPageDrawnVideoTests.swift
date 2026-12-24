@@ -1,29 +1,11 @@
-import Cocoa
-import XCTest
-import Foundation; import LoomUI; import PlatformServices; import FoundationUtils; import Colors
-import ColorPalette
-import InAppSettings
+import InstantPageCore
 import LoomCore
 import Postbox
 import TelegramCore
-import TelegramTheme
-import InstantPageRendering
-@testable import InstantPageUI
+import XCTest
+@testable import InstantPageDocument
 
 final class InstantPageDrawnVideoTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        Self.installTheme()
-    }
-
-    static func installTheme() {
-        _ = NSApplication.shared
-        let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
-        let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
-        telegramUpdateTheme(presentation, window: nil, animated: false)
-    }
-
     private func videoFile(id: Int64, mimeType: String = "video/mp4") -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.ImageSize(size: PixelDimensions(width: 640, height: 360))], alternativeRepresentations: [])
     }

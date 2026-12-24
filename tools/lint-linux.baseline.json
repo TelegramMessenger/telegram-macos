@@ -95,7 +95,7 @@
     "InputTextView": ["RichTextPasteCore"],
     "InputView": ["ChatInputText"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
-    "InstantPageUI": ["InstantPageState"],
+    "InstantPageUI": ["InstantPageDocument", "InstantPageState"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsStreams", "TinyASR"],
     "LocalAnimations": ["LocalAnimations"],
     "Localization": ["Localization"],

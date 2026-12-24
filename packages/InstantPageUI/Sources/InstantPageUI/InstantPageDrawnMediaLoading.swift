@@ -1,75 +1,13 @@
 import Foundation
+import InstantPageDocument
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaResources
 import TelegramMediaImages
 import TelegramMedia
 import TelegramContext
 
-struct InstantPageDrawnMedia {
-    enum Role: Equatable {
-        case photo
-        case thumbnail
-        case cover
-        case map
-        case video
-    }
-
-    let role: Role
-    let media: Media
-    let webpage: TelegramMediaWebpage
-    let autoplay: Bool
-
-    init(role: Role, image: TelegramMediaImage, webpage: TelegramMediaWebpage) {
-        self.role = role
-        self.media = image
-        self.webpage = webpage
-        self.autoplay = false
-    }
-
-    init(file: TelegramMediaFile, autoplay: Bool, webpage: TelegramMediaWebpage) {
-        self.role = .video
-        self.media = file
-        self.webpage = webpage
-        self.autoplay = autoplay
-    }
-
-    var image: TelegramMediaImage? {
-        media as? TelegramMediaImage
-    }
-
-    var file: TelegramMediaFile? {
-        media as? TelegramMediaFile
-    }
-
-    var fetches: Bool {
-        role != .map && role != .thumbnail
-    }
-
-    var observesStatus: Bool {
-        role == .photo || role == .cover || role == .video
-    }
-
-    var showsPlay: Bool {
-        role == .cover || (role == .video && !autoplay)
-    }
-
-    var playsInline: Bool {
-        role == .video && autoplay
-    }
-
-    func gifName(key: String) -> String? {
-        guard playsInline, let file else { return nil }
-        return "\(InstantPageDrawnMedia.gifPrefix)\(key)_\(file.fileId.id)"
-    }
-
-    static let gifPrefix = "instant-page-gif:"
-
-    func isSame(as other: InstantPageDrawnMedia) -> Bool {
-        role == other.role && autoplay == other.autoplay && media.isEqual(to: other.media)
-    }
-
+extension InstantPageDrawnMedia {
     private var usesSnippet: Bool {
         role == .cover || role == .map
     }
@@ -80,17 +18,6 @@ struct InstantPageDrawnMedia {
 
     private var fileReference: FileMediaReference? {
         file.map { FileMediaReference.webPage(webPage: WebpageReference(webpage), media: $0) }
-    }
-
-    var statusResource: MediaResource? {
-        if let file {
-            return file.resource
-        }
-        guard let image else { return nil }
-        if role == .cover {
-            return image.representations.last?.resource
-        }
-        return largestImageRepresentation(image.representations)?.resource
     }
 
     func item(account: Account) -> LoomMediaImages.Item {
@@ -130,11 +57,5 @@ struct InstantPageDrawnMedia {
         } else if let image {
             chatMessagePhotoCancelInteractiveFetch(account: context.account, photo: image)
         }
-    }
-
-    static func map(latitude: Double, longitude: Double, zoom: Int32, dimensions: CGSize, webpage: TelegramMediaWebpage) -> InstantPageDrawnMedia {
-        let resource = MapSnapshotMediaResource(latitude: latitude, longitude: longitude, width: Int32(dimensions.width), height: Int32(dimensions.height), zoom: zoom)
-        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(dimensions), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        return InstantPageDrawnMedia(role: .map, image: image, webpage: webpage)
     }
 }

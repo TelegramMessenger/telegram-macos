@@ -2,7 +2,7 @@ import XCTest
 import LoomCore
 import Postbox
 import TelegramCore
-@testable import InstantPageUI
+@testable import InstantPageDocument
 
 final class InstantPageListMarkerTests: XCTestCase {
     func testListItemHoldingBlocksKeepsItsMarker() {

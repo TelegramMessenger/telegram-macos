@@ -1,15 +1,12 @@
 import Foundation
+import InstantPageDocument
 import LockdownDialogs
 import LockdownMode
 import PlatformServices
 import LoomCore
 import LoomUI
 
-struct InstantPageHostedEmbed {
-    let url: String?
-    let html: String?
-    let enableScrolling: Bool
-
+extension InstantPageHostedEmbed {
     func control(_ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
         (Platform.current.webHost(request(changed)) as? LoomHost).map { LoomHostedControl($0) }
     }
