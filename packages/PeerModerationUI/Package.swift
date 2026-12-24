@@ -1,6 +1,25 @@
 // swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+    package = Package(
+        name: "PeerModerationUI",
+        products: [.library(name: "ModerationRules", targets: ["ModerationRules"])],
+        targets: [
+            .target(name: "ModerationRules"),
+            .testTarget(name: "ModerationRulesTests", dependencies: ["ModerationRules"]),
+        ]
+    )
+} else {
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -13,11 +32,12 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
-let package = Package(
+package = Package(
     name: "PeerModerationUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PeerModerationUI", targets: ["PeerModerationUI"]),
+        .library(name: "ModerationRules", targets: ["ModerationRules"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -25,9 +45,12 @@ let package = Package(
         .package(name: "ChatUI", path: "../ChatUI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "ModerationRules"),
+        .testTarget(name: "ModerationRulesTests", dependencies: ["ModerationRules"]),
         .target(
             name: "PeerModerationUI",
             dependencies: [
+                "ModerationRules",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit")
@@ -47,3 +70,4 @@ let package = Package(
             path: "Tests/PeerModerationUITests"),
     ]
 )
+}
