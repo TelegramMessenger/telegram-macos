@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -151,3 +152,13 @@ let package = Package(
             resources: [.copy("AudioFixtures")]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+package.targets.first { $0.name == "PlatformLoom" }?.dependencies = ["PlatformMac"]
+}

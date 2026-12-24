@@ -49,3 +49,21 @@ let package = Package(
             path: "Tests/LoomWidgetsTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    let native = ["LoomAssetServer", "PlatformMac"]
+    package.dependencies.removeAll { $0.name == "PlatformMac" }
+    for target in package.targets {
+        target.dependencies.removeAll {
+            guard case let .productItem(name, _, _, _) = $0 else { return false }
+            return native.contains(name)
+        }
+        if target.type == .test { target.exclude = ["WidgetInputCaptureTests.swift"] }
+    }
+}

@@ -11,6 +11,8 @@
     "HotKey",
     "ImageDecodePortable",
     "LockdownMode",
+    "LoomApps",
+    "LoomWidgets",
     "MediaPlayerCore",
     "NumberPluralization",
     "PlatformIsolation",

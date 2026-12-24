@@ -1,9 +1,11 @@
+#if os(macOS)
+import Loom2D
+@_spi(LoomTools) import Loom3D
 import LoomAssetServer
+#endif
 import LoomAssetWire
 import XCTest
 import LoomCompiler
-import Loom2D
-@_spi(LoomTools) import Loom3D
 import LoomCompilerServer
 @_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
@@ -51,6 +53,7 @@ final class LoomWidgetsTests: XCTestCase {
     }
     """
 
+    #if os(macOS)
     private func click(_ view: LoomView, _ id: String) throws {
         let element = try XCTUnwrap(view.findTappable(id))
         let window = view.window ?? {
@@ -66,6 +69,7 @@ final class LoomWidgetsTests: XCTestCase {
         view.mouseUp(with: up)
         view.updateNow()
     }
+    #endif
 
     func testBytecodeAndOversizedPayloadsAreRejected() throws {
         let bytecode = try LoomCompiler.compile("Text(\"Loom\")").encoded()
@@ -100,6 +104,7 @@ final class LoomWidgetsTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    #if os(macOS)
     func testWidgetMessageCompilesInTheServiceAndRenders() throws {
         let spec = try LoomWidgetPayload.parse(source: Self.weather, version: 1, stateJSON: #"{"city":"Berlin","unknown":1}"#) { input in
             let parsed = try LoomAssetJSONParser.parse(input, limits: .widgetState, requiresRecord: true)
@@ -187,6 +192,7 @@ final class LoomWidgetsTests: XCTestCase {
             }
         }
     }
+    #endif
 
     func testGameProfileAdmissionAndUnsafeAssets() {
         let cards = String(repeating: "Rect()\n", count: 300)
@@ -215,6 +221,7 @@ final class LoomWidgetsTests: XCTestCase {
         XCTAssertLessThanOrEqual(runtime.liveElements, LoomWidgetProfile.maximumElements)
     }
 
+    #if os(macOS)
     func testMixedScenePausesAndResumesItsSource() {
         let source = """
         import time
@@ -247,6 +254,7 @@ final class LoomWidgetsTests: XCTestCase {
         XCTAssertEqual(requests, 0)
         XCTAssertEqual(view.runtime.value(of: LoomWidgetSession.responseErrorSlot), .string("notAllowed"))
     }
+    #endif
 
     static let pearlDrop: [String: String] = [
         "documents/main.loom": #"""
@@ -380,6 +388,7 @@ final class LoomWidgetsTests: XCTestCase {
         XCTAssertEqual(view.element(id: "city")?.style.text, "Paris")
     }
 
+    #if os(macOS)
     func testExampleGamesRenderAsBubbles() throws {
         guard let directory = ProcessInfo.processInfo.environment["BUBBLE_SHOTS"] else { throw XCTSkip("set BUBBLE_SHOTS to a folder to save the renders") }
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
@@ -410,4 +419,5 @@ final class LoomWidgetsTests: XCTestCase {
             }
         }
     }
+    #endif
 }

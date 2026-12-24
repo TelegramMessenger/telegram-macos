@@ -45,6 +45,8 @@ SUITES = [
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "LoomApps", "suite": "LoomAppsTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
+    {"package": "LoomWidgets", "suite": "LoomWidgetsTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatInputPanel", "suite": "ChatDictationTests", "submodules": []},
     {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
