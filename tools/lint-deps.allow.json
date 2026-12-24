@@ -1,5 +1,6 @@
 {
   "LoomWidgets -> PlatformServices": "Routes captured keys and gestures as portable input events instead of NSEvent",
+  "MiniAppSecurity -> PlatformServices": "Keeps the tokens and stored values of Mini Apps in the secret store of the platform.",
   "BoundedInflateNative -> Zlib": "Imports the Linux zlib shim only inside the non-macOS branch",
   "BoundedInflateTests -> Zlib": "Uses the Linux zlib reference shim only inside the non-macOS branch",
   "ChatCore -> TextDetection": "Finds links and phone numbers in messages on systems without NSDataDetector",

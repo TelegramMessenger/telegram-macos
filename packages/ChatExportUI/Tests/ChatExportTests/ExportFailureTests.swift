@@ -1,6 +1,6 @@
 import ExportArchive
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ExportFailureTests: XCTestCase {
     private func io(_ code: Int32, operation: String = "write") -> ExportArchiveError {

@@ -1,6 +1,6 @@
 import SwiftSignalKit
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportTimeoutTests: XCTestCase {
     func testTimeoutRestartsWhileProgressGrows() {

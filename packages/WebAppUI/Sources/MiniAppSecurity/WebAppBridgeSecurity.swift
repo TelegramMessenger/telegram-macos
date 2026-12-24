@@ -1,13 +1,13 @@
 import Foundation
 
-enum WebAppBridgeSecurity {
-    static let eventProxySource = "var TelegramWebviewProxyProto = function() {}; " +
+package enum WebAppBridgeSecurity {
+    package static let eventProxySource = "var TelegramWebviewProxyProto = function() {}; " +
         "TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) { " +
         "window.webkit.messageHandlers.performAction.postMessage({'eventName': eventName, 'eventData': eventData}); " +
         "}; " +
         "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
 
-    static let loginProxySource = """
+    package static let loginProxySource = """
     var TelegramWebviewProxyProto = function() {};
     TelegramWebviewProxyProto.prototype.postEvent = function(eventName, eventData) {
         if (eventName !== "oauth_request") return;
@@ -39,11 +39,11 @@ enum WebAppBridgeSecurity {
         ].contains(event)
     }
 
-    static func origin(url: URL) -> String? {
+    package static func origin(url: URL) -> String? {
         return origin(scheme: url.scheme, host: url.host, port: url.port)
     }
 
-    static func origin(scheme: String?, host: String?, port: Int?) -> String? {
+    package static func origin(scheme: String?, host: String?, port: Int?) -> String? {
         guard let scheme = scheme?.lowercased(), scheme == "https" || scheme == "http", var host = host?.lowercased(), !host.isEmpty else { return nil }
         if host.contains(":"), !host.hasPrefix("[") { host = "[\(host)]" }
         if let port, !(scheme == "http" && port == 80), !(scheme == "https" && port == 443) {
@@ -52,52 +52,52 @@ enum WebAppBridgeSecurity {
         return "\(scheme)://\(host)"
     }
 
-    static func javaScriptString(_ value: String) -> String {
+    package static func javaScriptString(_ value: String) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: [value]), let string = String(data: data, encoding: .utf8) else { return "\"\"" }
         return String(string.dropFirst().dropLast())
     }
 
-    static func responseScript(event: String, data: String?, sameOrigin: Bool, origin: String?) -> String? {
+    package static func responseScript(event: String, data: String?, sameOrigin: Bool, origin: String?) -> String? {
         let script = "window.TelegramGameProxy.receiveEvent(\(javaScriptString(event)), \(data ?? "null"))"
         guard sameOrigin || isSensitive(event) else { return script }
         guard let origin else { return nil }
         return "if (window.location.origin === \(javaScriptString(origin))) { \(script) }"
     }
 
-    static func accepts(event: String, sameOrigin: Bool, mainFrame: Bool, trustedOrigins: [String], messageOrigin: String?, currentOrigin: String?) -> Bool {
+    package static func accepts(event: String, sameOrigin: Bool, mainFrame: Bool, trustedOrigins: [String], messageOrigin: String?, currentOrigin: String?) -> Bool {
         guard mainFrame else { return false }
         guard sameOrigin || isSensitive(event) else { return true }
         guard let messageOrigin, trustedOrigins.contains(messageOrigin), currentOrigin == messageOrigin else { return false }
         return true
     }
 
-    static func permitsResponse(event: String, sameOrigin: Bool, trustedOrigins: [String], currentOrigin: String?) -> Bool {
+    package static func permitsResponse(event: String, sameOrigin: Bool, trustedOrigins: [String], currentOrigin: String?) -> Bool {
         guard sameOrigin || isSensitive(event) else { return true }
         guard let currentOrigin, trustedOrigins.contains(currentOrigin) else { return false }
         return true
     }
 }
 
-final class WebAppTrustedOrigin {
+package final class WebAppTrustedOrigin {
     private let launchUrl: URL?
     private let followsRedirects: Bool
-    let launchOrigin: String?
+    package let launchOrigin: String?
     private(set) var adoptedOrigin: String?
     private(set) var isPinned = false
     private weak var initialNavigation: AnyObject?
     private var redirectTarget: URL?
 
-    init(launchUrl: URL?, followsRedirects: Bool) {
+    package init(launchUrl: URL?, followsRedirects: Bool) {
         self.launchUrl = launchUrl
         self.followsRedirects = followsRedirects
         self.launchOrigin = launchUrl.flatMap { WebAppBridgeSecurity.origin(url: $0) }
     }
 
-    var origins: [String] {
+    package var origins: [String] {
         return [launchOrigin, adoptedOrigin].compactMap { $0 }
     }
 
-    func beginInitialNavigation(_ navigation: AnyObject?) {
+    package func beginInitialNavigation(_ navigation: AnyObject?) {
         guard !isPinned else { return }
         initialNavigation = navigation
         redirectTarget = nil
@@ -108,13 +108,13 @@ final class WebAppTrustedOrigin {
         return navigation === initialNavigation
     }
 
-    func redirect(_ navigation: AnyObject?, to url: URL?) {
+    package func redirect(_ navigation: AnyObject?, to url: URL?) {
         guard isInitial(navigation) else { return }
         redirectTarget = url
     }
 
     @discardableResult
-    func commit(_ navigation: AnyObject?, url: URL?) -> Bool {
+    package func commit(_ navigation: AnyObject?, url: URL?) -> Bool {
         guard isInitial(navigation) else { return false }
         isPinned = true
         initialNavigation = nil
@@ -185,7 +185,7 @@ extension WebAppBridgeSecurity {
         return (name, string)
     }
 
-    static func rejectionScript(event: String, eventData: [String: Any]?, sameOrigin: Bool, mainFrame: Bool, senderOrigin: String?) -> String? {
+    package static func rejectionScript(event: String, eventData: [String: Any]?, sameOrigin: Bool, mainFrame: Bool, senderOrigin: String?) -> String? {
         guard !sameOrigin, mainFrame, let senderOrigin, let (name, data) = rejection(event: event, eventData: eventData) else { return nil }
         return "if (window.location.origin === \(javaScriptString(senderOrigin)) && window.TelegramGameProxy && window.TelegramGameProxy.receiveEvent) { window.TelegramGameProxy.receiveEvent(\(javaScriptString(name)), \(data)) }"
     }

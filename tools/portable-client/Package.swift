@@ -249,6 +249,8 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         module("AlbumGeometry"),
+        module("FoundationUtils"),
+        module("ChatPollRules", ["FoundationUtils", "Postbox", "TelegramCore"]),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
         module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
@@ -256,7 +258,7 @@ let package = Package(
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
@@ -268,7 +270,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

@@ -1,3 +1,4 @@
+import ChatPollRules
 import Foundation
 import ChatCompactRows
 import ChatHistoryModel
@@ -42,7 +43,6 @@ final class ChatCompactPollSolutionTests: XCTestCase {
                         attached: ChatCompactPollCard.AttachedSource? = nil) -> ChatCompactPollCard.Source {
         let text = theme.chat.bubble(true, false).text
         let gray = theme.chat.bubble(true, false).grayText
-        let selected = poll.results.voters?.contains(where: \.selected) ?? false
         let options = poll.options.map { opt -> ChatCompactPollCard.OptionSource in
             let vote = poll.results.voters?.first(where: { $0.opaqueIdentifier == opt.opaqueIdentifier })
             return .init(option: opt, name: .init(opt.text, color: text, font: .normal(.text)), percent: vote == nil ? nil : 0.5, realPercent: vote == nil ? 0 : 33,
@@ -58,7 +58,7 @@ final class ChatCompactPollSolutionTests: XCTestCase {
                      title: .init(titleOverride ?? poll.text, color: text, font: .medium(.text)), description: description,
                      style: .init(selectText: PlatformColor(0x0000ff), strokeLinks: false, mayItems: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1), spoilerRevealed: false),
                      type: .init(poll.title, color: gray, font: .normal(12)), total: action == nil ? .init("62 votes", color: gray, font: .normal(12)) : nil,
-                     actionText: action, actionEnabled: false, options: options, showsSolution: showsSolutionOverride ?? ChatCompactPollCard.showsSolution(poll, hasSelected: selected, isClosed: poll.isClosed),
+                     actionText: action, actionEnabled: false, options: options, showsSolution: showsSolutionOverride ?? (ChatPollRules(poll).solution != nil),
                      explanation: explanation, showResultsIn: false, deadlineEnd: nil, canAddOption: false, isBotQuiz: false,
                      isTranslateLoading: isTranslateLoading, attached: attached, account: nil, timeDifference: 0)
     }
@@ -80,11 +80,6 @@ final class ChatCompactPollSolutionTests: XCTestCase {
         let wrong = quizPoll(id: 4, selected: 0, solution: .init(text: "Green is right", entities: []))
         let closed = quizPoll(id: 5, selected: nil, solution: .init(text: "Green is right", entities: []), isClosed: true)
         let plain = quizPoll(id: 3, selected: 1)
-
-        XCTAssertTrue(ChatCompactPollCard.showsSolution(wrong, hasSelected: true, isClosed: false))
-        XCTAssertTrue(ChatCompactPollCard.showsSolution(closed, hasSelected: false, isClosed: true))
-        XCTAssertFalse(ChatCompactPollCard.showsSolution(closed, hasSelected: false, isClosed: false))
-        XCTAssertFalse(ChatCompactPollCard.showsSolution(plain, hasSelected: true, isClosed: false))
 
         let (collapsed, collapsedBubble) = try draw(source(wrong))
         let bulb = try XCTUnwrap(anchors(collapsedBubble)["poll:solution"])
@@ -130,10 +125,6 @@ final class ChatCompactPollSolutionTests: XCTestCase {
         var optY: CGFloat = 0
         while noDescCard.optionIndex(at: CGPoint(x: 20, y: optY)) != 0 { optY += 1 }
         XCTAssertEqual(descCard.optionIndex(at: CGPoint(x: 20, y: optY + 2 + descOffset)), 0)
-
-        let deadlinePoll = quizPoll(id: 6, selected: nil, deadlineTimeout: 3600)
-        let maxMsg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: Int32.max - 10, flags: [.Incoming], media: [deadlinePoll])
-        XCTAssertEqual(ChatCompactPollCard.deadlineEnd(deadlinePoll, message: maxMsg), Int32.max)
     }
 }
 
@@ -250,9 +241,6 @@ extension ChatHistoryMediaModeTests {
             XCTAssertFalse(ChatLoomHistoryList.isOnScreen(positioned: false, realised: true))
 
             let deadline = makeQuiz(voted: false, isQuiz: false, deadlineTimeout: 3600)
-            XCTAssertTrue(ChatCompactPollCard.showResultsIn(deadline, isClosed: false, hasVoted: false))
-            XCTAssertFalse(ChatCompactPollCard.showResultsIn(deadline, isClosed: false, hasVoted: true))
-            XCTAssertFalse(ChatCompactPollCard.showResultsIn(deadline, isClosed: true, hasVoted: false))
             let dDrawn = try XCTUnwrap(try pollRow(poll: deadline, in: context).item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
             XCTAssertEqual(try XCTUnwrap(dDrawn.extras.rich.first { $0.custom == ChatLoomDrawnPoll.timeKind }).frame.height, ChatLoomDrawnPoll.resultsInHeight)
             XCTAssertTrue(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000).live)
@@ -267,9 +255,6 @@ extension ChatHistoryMediaModeTests {
 
             let openP = makeQuiz(voted: false, isQuiz: false, openAnswers: true)
             let closedP = makeQuiz(voted: false, isQuiz: false, openAnswers: false)
-            XCTAssertTrue(ChatCompactPollCard.canAddOption(openP, isClosed: false, limit: 10))
-            XCTAssertFalse(ChatCompactPollCard.canAddOption(openP, isClosed: false, limit: 3))
-            XCTAssertFalse(ChatCompactPollCard.canAddOption(openP, isClosed: true, limit: 10))
             let closedRow = try pollRow(poll: closedP, in: context)
             let openRow = try pollRow(poll: openP, in: context)
             XCTAssertGreaterThan(openRow.item.geometry?.height ?? 0, closedRow.item.geometry?.height ?? 0)

@@ -2684,7 +2684,7 @@ Initial play and seek completion repeat 19 nonblank lines of renderer setup, que
 
 The two writers repeat the same partial-write loop, including interrupted calls and the zero-byte failure path.
 
-**Files** [`packages/ChatExportUI/Sources/ChatExportUI/ExportJsonWriter.swift`](../packages/ChatExportUI/Sources/ChatExportUI/ExportJsonWriter.swift), [`packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift`](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift)
+**Files** [`packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift`](../packages/ChatExportUI/Sources/ChatExport/ExportJsonWriter.swift), [`packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift`](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportHtmlWriter.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ExportJsonWriterTests.swift), [`packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift`](../packages/ChatExportUI/Tests/ChatExportUITests/ChatExportHtmlWriterTests.swift)
 
 **Expected reduction** About 9 Swift lines.
 

@@ -1,8 +1,10 @@
 import Foundation
+#if canImport(JavaScriptCore)
 import JavaScriptCore
+#endif
 import PlatformServices
 import XCTest
-@testable import WebAppUI
+@testable import MiniAppSecurity
 
 private final class TestKeychain {
     struct Key: Hashable {
@@ -477,6 +479,7 @@ final class WebAppSecurityTests: XCTestCase {
         }
     }
 
+    #if canImport(JavaScriptCore)
     func testSensitiveResponseCannotLeakAfterNavigationRace() throws {
         let trusted = "https://bot.example"
         for event in ["biometry_auth_requested", "biometry_info_received", "secure_storage_key_received", "device_storage_key_received", "clipboard_text_received", "custom_method_invoked", "location_requested"] {
@@ -496,6 +499,7 @@ final class WebAppSecurityTests: XCTestCase {
             }
         }
     }
+    #endif
 
     func testOriginsNormalizeDefaultPortsAndRejectOpaqueOrigins() {
         XCTAssertEqual(WebAppBridgeSecurity.origin(url: URL(string: "HTTPS://BOT.EXAMPLE:443/path")!), "https://bot.example")
@@ -606,6 +610,7 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertFalse(failed.isPinned)
     }
 
+    #if canImport(JavaScriptCore)
     func testResponsesAreScopedToTheCurrentTrustedOrigin() throws {
         let trusted = ["https://example.com", "https://www.example.com"]
         XCTAssertTrue(WebAppBridgeSecurity.permitsResponse(event: "secure_storage_key_received", sameOrigin: false, trustedOrigins: trusted, currentOrigin: "https://www.example.com"))
@@ -662,6 +667,7 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertNil(context.exception)
         XCTAssertEqual(context.evaluateScript("received.req_id")?.toString(), "\"); throw 1; (\"")
     }
+    #endif
 
     func testATokenReadShowsItsReason() throws {
         let keychain = TestKeychain()

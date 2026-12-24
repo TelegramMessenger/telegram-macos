@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportNameTests: XCTestCase {
     func testLongNamesFitTheFileSystemAndKeepTheirExtension() throws {
@@ -16,6 +16,27 @@ final class ChatExportNameTests: XCTestCase {
             let folder = ChatExportName(base, prefix: "ChatExport_", isDirectory: true).component(lengthUnit: lengthUnit, suffix: "_999")
             XCTAssertTrue(folder.hasSuffix(character + "_999"), folder)
             try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: false)
+        }
+    }
+
+    func testNamesAreValidOnWindows() {
+        func name(_ raw: String, prefix: String = "", isDirectory: Bool = false) -> String {
+            return ChatExportName(raw, prefix: prefix, defaultExtension: "txt", isDirectory: isDirectory).component(lengthUnit: .windows)
+        }
+        XCTAssertEqual(name("NUL"), "_NUL.txt")
+        XCTAssertEqual(name("com1.tar.gz"), "_com1.tar.gz")
+        XCTAssertEqual(name("NUL", prefix: "7_"), "7_NUL.txt")
+        XCTAssertEqual(name("Tom & Co. . ", prefix: "ChatExport_", isDirectory: true), "ChatExport_Tom & Co")
+        XCTAssertEqual(name("a\u{1}b\u{202E}gnp.exe", prefix: "7_"), "7_a_b_gnp.exe")
+        XCTAssertEqual(name("...", isDirectory: true), "_")
+
+        let long = String(repeating: "a", count: 243) + ". tail"
+        XCTAssertEqual(name(long, prefix: "ChatExport_", isDirectory: true), "ChatExport_" + String(repeating: "a", count: 243))
+        for character in ["a", "ж", "😀", "👨‍👩‍👧"] {
+            let fitted = name(String(repeating: character, count: 300) + ".pdf", prefix: "7_")
+            XCTAssertLessThanOrEqual(fitted.utf16.count, 255)
+            XCTAssertGreaterThan(fitted.utf16.count, 255 - character.utf16.count)
+            XCTAssertTrue(fitted.hasSuffix(character + ".pdf"), fitted)
         }
     }
 

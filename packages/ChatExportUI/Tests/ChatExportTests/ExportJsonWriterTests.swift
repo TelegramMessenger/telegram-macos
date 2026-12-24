@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ExportJsonWriterTests: XCTestCase {
     func testEmptyLargeAndUnicodeTextIsWrittenWhole() throws {
@@ -63,7 +63,11 @@ final class ExportJsonWriterTests: XCTestCase {
 
     func testInterruptedPartialWritesKeepEveryByteInOrder() throws {
         var action = sigaction()
+        #if os(macOS)
         action.__sigaction_u.__sa_handler = { _ in }
+        #else
+        action.__sigaction_handler.sa_handler = { _ in }
+        #endif
         var previous = sigaction()
         XCTAssertEqual(sigaction(SIGURG, &action, &previous), 0)
         defer { sigaction(SIGURG, &previous, nil) }

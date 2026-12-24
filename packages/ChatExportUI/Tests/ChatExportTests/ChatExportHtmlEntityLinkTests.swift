@@ -1,7 +1,7 @@
 import Foundation
 import TelegramCore
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportHtmlEntityLinkTests: XCTestCase {
     private func hrefs(_ html: String) -> [String] {

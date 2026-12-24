@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import XCTest
-@testable import ChatExportUI
+@testable import ChatExport
 
 final class ChatExportJsonLinkEntityTests: XCTestCase {
     private func runs(_ text: String, _ entities: [MessageTextEntity]) -> [String] {
