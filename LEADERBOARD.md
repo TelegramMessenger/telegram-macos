@@ -159,11 +159,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 120 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
 | 121 | [@Zebatuq](https://github.com/Zebatuq) | 63 | Contributor | 2 | 0 | – |
 | 122 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 123 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
-| 124 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 53 | Contributor | 5 | 0 | 3 |
-| 125 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 126 | [@Nel1r](https://github.com/Nel1r) | 48 | Newcomer | 16 | 1 | – |
-| 127 | [@expl9dE](https://github.com/expl9dE) | 46 | Newcomer | 3 | 0 | 3 |
+| 123 | [@expl9dE](https://github.com/expl9dE) | 61 | Contributor | 4 | 0 | 3 |
+| 124 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
+| 125 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 53 | Contributor | 5 | 0 | 3 |
+| 126 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
+| 127 | [@Nel1r](https://github.com/Nel1r) | 48 | Newcomer | 16 | 1 | – |
 | 128 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 129 | [@goufon](https://github.com/goufon) | 44 | Newcomer | 2 | 1 | 3 |
 | 130 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
