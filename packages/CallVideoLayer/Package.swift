@@ -21,7 +21,7 @@ package = Package(
         .target(name: "CallVideoLayer", dependencies: [platform], path: "Sources", exclude: [
             "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
             "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "CallVideoPictures.swift",
-            "PrivateCallVideoLayer.swift"
+            "PictureCallVideo.swift", "PrivateCallVideoLayer.swift"
         ]),
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])
     ]
