@@ -504,8 +504,55 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), first)
     }
 
+    private func photo(_ discs: [(x: Int, y: Int, radius: Int, color: [UInt8])], width: Int = 120, height: Int = 90, colorSpace: PlatformColorSpace = .sRGB) throws -> PlatformImage {
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(width * height * 4)
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let disc = discs.first { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= $0.radius * $0.radius }
+                pixels += disc?.color ?? [UInt8(60 + y * 30 / height), UInt8(110 + x * 20 / width), UInt8(70 + (x * 7 + y * 13) % 5), 255]
+            }
+        }
+        let layout = PlatformPixelLayout(width: width, height: height, bytesPerRow: width * 4, format: .rgba8, colorSpace: colorSpace)
+        return try XCTUnwrap(PlatformImage(data: Data(pixels), layout: layout))
+    }
+
+    func testAnObjectIsCutOutOfAPhoto() throws {
+        let service = service(.documentRecognition), client = client(service), red: [UInt8] = [220, 40, 30, 255], blue: [UInt8] = [30, 50, 230, 255]
+        let one = try photo([(60, 45, 19, red)])
+        let lifted = try XCTUnwrap(answer { client.liftSubject(image: one, point: nil, completion: $0) } as DocumentLiftedSubject?)
+        XCTAssertEqual(lifted.rect.minX, 0.34, accuracy: 0.02)
+        XCTAssertEqual(lifted.rect.minY, 0.283, accuracy: 0.02)
+        XCTAssertEqual(lifted.image.width, 39, accuracy: 3)
+        XCTAssertEqual(lifted.image.height, 39, accuracy: 3)
+        let pixels = try [UInt8](XCTUnwrap(lifted.image.pixels).premultipliedRGBA), middle = (lifted.image.height / 2 * lifted.image.width + lifted.image.width / 2) * 4
+        XCTAssertEqual(Array(pixels[middle ..< middle + 4]), red)
+        XCTAssertEqual(pixels[3], 0)
+        let two = try photo([(30, 45, 16, red), (90, 45, 16, blue)])
+        for (x, color) in [(0.25, red), (0.75, blue)] {
+            let part = try XCTUnwrap(answer { client.liftSubject(image: two, point: CGPoint(x: x, y: 0.5), completion: $0) } as DocumentLiftedSubject?)
+            XCTAssertEqual(part.rect.midX, CGFloat(x), accuracy: 0.03)
+            let pixels = try [UInt8](XCTUnwrap(part.image.pixels).premultipliedRGBA), middle = (part.image.height / 2 * part.image.width + part.image.width / 2) * 4
+            XCTAssertEqual(Array(pixels[middle ..< middle + 4]), color)
+        }
+        let wide = try photo([(60, 45, 19, [200, 60, 50, 255])], colorSpace: .displayP3)
+        let vivid = try XCTUnwrap(answer { client.liftSubject(image: wide, point: nil, completion: $0) } as DocumentLiftedSubject?).image
+        XCTAssertGreaterThan(try XCTUnwrap(vivid.pixels).premultipliedRGBA[(vivid.height / 2 * vivid.width + vivid.width / 2) * 4], 205)
+        let empty = try photo([])
+        XCTAssertNil(answer { client.liftSubject(image: empty, point: nil, completion: $0) } as DocumentLiftedSubject?)
+        XCTAssertNil(poison)
+        XCTAssertEqual(running(.documentRecognition).count, 1)
+    }
+
+    func testAPhotoWithoutItsColorSpaceIsRefused() throws {
+        let surface = try XCTUnwrap(DocumentSurface(width: 32, height: 32, bytesPerRow: 128, pixels: Data(count: 32 * 128)))
+        let service = service(.documentRecognition), request = DocumentRequest(.liftSubject(nil), data: Data([9]), surface: surface)
+        XCTAssertEqual(try outcome(service, request), .failure(.rejected(.internalError)))
+        XCTAssertEqual(try outcome(service, DocumentRequest(.liftSubject(nil), data: Data([0]), surface: surface)), .success(Data()))
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
-        let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
+        let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
@@ -513,7 +560,7 @@ final class DocumentProcessTests: XCTestCase {
         #if os(Windows)
         requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
         #endif
-        requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
+        requests.append(DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface))
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             for request in requests {
