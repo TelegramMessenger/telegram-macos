@@ -2,6 +2,18 @@
 
 import PackageDescription
 
+#if os(Windows)
+let profileMusicTarget: Target = .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"],
+    path: "BuildSupport/ProfileMusicAnchor", plugins: [.plugin(name: "ProfileMusicSourcePlugin")])
+let profileMusicBuildTargets: [Target] = [
+    .executableTarget(name: "CopyProfileMusicSource", path: "BuildSupport/CopyProfileMusicSource"),
+    .plugin(name: "ProfileMusicSourcePlugin", capability: .buildTool(), dependencies: ["CopyProfileMusicSource"]),
+]
+#else
+let profileMusicTarget: Target = .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis")
+let profileMusicBuildTargets: [Target] = []
+#endif
+
 let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
     .target(name: "VideoTrimCore", path: "VideoTrimCore"),
@@ -10,9 +22,9 @@ let loopTargets: [Target] = [
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
     .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
-    .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
+    profileMusicTarget,
     .testTarget(name: "AudioFeatureExtractionTests", dependencies: ["AudioFeatureExtraction"]),
-]
+] + profileMusicBuildTargets
 
 let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
 
