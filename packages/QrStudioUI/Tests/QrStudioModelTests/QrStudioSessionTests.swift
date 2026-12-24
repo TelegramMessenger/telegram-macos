@@ -67,6 +67,17 @@ final class QrStudioSessionTests: XCTestCase {
         XCTAssertEqual(pan.offset(at: 60).width, 50, accuracy: 0.01)
     }
 
+    func testReleasingTheButtonWhereTheDragStoppedKeepsItsSpeed() {
+        for (pause, speed) in [(0.004, 100.0), (0.05, 100.0), (0.5, 0.0)] {
+            let pan = QrStudioPan()
+            var drag = QrStudioDrag()
+            drag.move(dx: 0, dy: 0, ended: false, at: 1, pan: pan)
+            drag.move(dx: 10, dy: 0, ended: false, at: 1.1, pan: pan)
+            drag.move(dx: 10, dy: 0, ended: true, at: 1.1 + pause, pan: pan)
+            XCTAssertEqual(pan.offset(at: 30).width, 10 + speed * 0.35, accuracy: 0.01, "released after \(pause) s")
+        }
+    }
+
     func testCardSitsAboveThePanelWithAndWithoutAUsername() {
         let screen = CGSize(width: 400, height: 740)
         for (username, height) in [(false, CGFloat(300)), (true, CGFloat(319))] {
