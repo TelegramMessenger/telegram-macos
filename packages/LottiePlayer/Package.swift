@@ -49,6 +49,11 @@ let package = Package(
                 "LottiePlayer",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomNavigation", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/LottiePlayerTests"),
     ])
