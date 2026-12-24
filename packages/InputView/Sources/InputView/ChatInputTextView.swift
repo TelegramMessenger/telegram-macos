@@ -335,12 +335,9 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         if view.frame.size != frame.size {
             view.setFrameSize(frame.size)
         }
-        if transition.isAnimated {
-            transition.updateFrame(view: view, frame: frame)
-        } else if view.frame.origin != frame.origin {
-            view.layer?.removeAnimation(forKey: "position")
-            view.setFrameOrigin(frame.origin)
-        }
+        guard view.frame.origin != frame.origin else { return }
+        if !transition.isAnimated { view.layer?.removeAnimation(forKey: "position") }
+        LoomViewSlot(view).move(to: frame, curve: transition.curve)
     }
 
     public func updateLayout(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
@@ -357,15 +354,13 @@ public final class ChatInputTextView: PlatformTextEditorHost {
             textRect.origin.x += rightToLeftInterface ? padding : -padding
             textRect.origin.y = round(textRect.midY - caret.height / 2) - caret.minY
         }
-        ContainedViewLayoutTransition.immediate.updateFrame(view: containerView, frame: contentRect)
+        if containerView.frame != contentRect { containerView.frame = contentRect }
         ChatInputTextView.place(editorView, at: textRect, transition: layout?.animateText == true ? transition : .immediate)
         emojiContent.place(at: textRect, transition: layout?.animateEmoji == true ? transition : .immediate)
 
         if let placeholder = self.placeholder, placeholder.isVisible {
             placeholder.resize(size.width)
-            if let frame = placeholderFrame(placeholder, size: size) {
-                transition.updateFrame(view: placeholder.view, frame: frame)
-            }
+            if let frame = placeholderFrame(placeholder, size: size) { LoomViewSlot(placeholder.view).move(to: frame, curve: transition.curve) }
         }
 
         updateTextLayout(size: size)

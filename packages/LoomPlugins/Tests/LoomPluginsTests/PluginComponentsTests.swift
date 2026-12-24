@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import LoomCore
 @testable import LoomPlugins
 @_spi(LoomTools) import LoomUI
@@ -6,7 +9,7 @@ import XCTest
 
 final class PluginComponentsTests: XCTestCase {
     func testComponentTapsStayInsideAddonAndThemeImagesAreBounded() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let source = """
         state context = [:]
         state notify = true
@@ -27,7 +30,7 @@ final class PluginComponentsTests: XCTestCase {
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 360, height: 400)))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 360, height: 400)))
         view.updateNow()
         XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "notify"))))
         XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "sound"))))
@@ -38,7 +41,7 @@ final class PluginComponentsTests: XCTestCase {
 
         var requested: [String] = []
         var prefetched: [String] = []
-        let image = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        let image = LoomPictureDrawing(size: CGSize(width: 1, height: 1)).image()
         var theme = LoomTheme.light
         theme.images = { name in requested.append(name); return image }
         theme.prefetchImages = { prefetched += $0 }

@@ -1,5 +1,6 @@
 import LoomCore
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import SettingsRules
@@ -117,6 +118,29 @@ final class PrivacyRulesTests: XCTestCase {
         XCTAssertEqual(try changes(edit(.gifts), ["gifts": ["unique": true, "channel": true], "showGiftButton": false], now: now), PrivacyRuleChanges(global: expected))
         XCTAssertEqual(try changes(edit(.phoneNumber), ["discovery": false]), PrivacyRuleChanges(discovery: false))
         XCTAssertTrue(try changes(edit(.bio), ["hideReadTime": true, "discovery": false, "gifts": ["unique": true]], now: now).isEmpty)
+    }
+
+    func testSavingAPageKeepsTheArchiveSwitchFlippedAfterItsSettingsWereRead() throws {
+        initializeAccountManagement()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), done = expectation(description: "changes")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
+        var stored = global, sent: PrivacyRuleChanges?
+        stored.automaticallyArchiveAndMuteNonContacts.toggle()
+        let now = stored, page = edit(.presence)
+        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false,
+                                   isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true) |> mapToSignal { result -> Signal<PrivacyRuleChanges, NoError> in
+            guard case let .postbox(postbox) = result else { return .complete() }
+            return postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } }
+            |> mapToSignal { _ in page.changes(["hideReadTime": true], in: TelegramEngine.EngineData(accountPeerId: self.id(1), postbox: postbox)) }
+        }).start(next: {
+            sent = $0
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 10)
+        request.dispose()
+        stored.hideReadTime = true
+        XCTAssertEqual(sent, PrivacyRuleChanges(global: stored))
     }
 
     func testDirectCallsNeverCarryPremiumUsersOrMiniApps() {

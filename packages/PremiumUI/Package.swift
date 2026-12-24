@@ -22,7 +22,7 @@ let package = Package(
         .package(name: "SceneEffects", path: "../SceneEffects"),
         .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
     ],
     targets: [
         .target(
@@ -56,7 +56,7 @@ let package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomCore", package: "Loom"),
             ]),
     ]
 )

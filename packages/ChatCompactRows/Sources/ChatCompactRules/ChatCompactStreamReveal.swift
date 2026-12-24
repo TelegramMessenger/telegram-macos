@@ -41,16 +41,16 @@ public enum ChatCompactStreamReveal {
     private static var tracks: [AnyHashable: Track] = [:]
     private static var order = 0
 
-    public static func begin(_ key: AnyHashable) {
+    public static func begin(_ key: AnyHashable, at now: TimeInterval) {
         lock.lock()
         defer { lock.unlock() }
         guard tracks[key] == nil else { return }
         order += 1
         tracks[key] = Track(text: "", window: nil, order: order)
-        trim(now: ProcessInfo.processInfo.systemUptime, keeping: key)
+        trim(now: now, keeping: key)
     }
 
-    public static func update(_ key: AnyHashable, text: String, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Window? {
+    public static func update(_ key: AnyHashable, text: String, at now: TimeInterval) -> Window? {
         lock.lock()
         defer { lock.unlock() }
         guard var track = tracks[key] else { return nil }

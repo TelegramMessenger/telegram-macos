@@ -31,8 +31,8 @@ public final class ChatInputRootGlassLoomHost {
     public static func tint(_ chatTheme: TelegramPresentationTheme) -> Value { tintValue(chatTheme.colors.background.withAlphaComponent(0.4).cgColor) }
 
     public static func tintValue(_ color: LoomColor) -> Value {
-        let rgb = LoomColorSpace(name: LoomColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) }
-        return .list((rgb ?? color).components?.map { loomD($0) } ?? [])
+        let rgb = PlatformColor(color).sRGB
+        return .list([rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { loomD($0) })
     }
 
     public static func appearance(_ chatTheme: TelegramPresentationTheme) -> String {

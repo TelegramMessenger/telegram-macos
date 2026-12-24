@@ -1,5 +1,5 @@
 func mediaCandidates(kind, history) = kind == "widget" ? ["loomWidget", "activity", "widget"]
-    : kind == "file" ? ["audio", "sticker", "media", "attachment", "service"]
+    : kind == "file" ? ["audio", "sticker", "media", "widget", "attachment", "service"]
     : kind == "image" ? ["media", "service"]
     : kind == "action" ? (history ? ["gift", "action", "photoUpdate", "service", "serviceCard"] : ["action", "service", "serviceCard"])
     : kind == "map" ? ["location"]

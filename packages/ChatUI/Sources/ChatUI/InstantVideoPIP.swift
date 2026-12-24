@@ -23,7 +23,7 @@ final class InstantVideoPIP: APDelegate {
     private let dataDisposable = MetaDisposable()
     
     private var currentMessage:Message? = nil
-    private var scrollTime: TimeInterval = CFAbsoluteTimeGetCurrent()
+    private var scrollTime: TimeInterval = Date.timeIntervalSinceReferenceDate
     private var isShown:Bool = false
     private lazy var window = Optional(context.window)
     private var presentationGeneration: UInt64 = 0
@@ -34,7 +34,6 @@ final class InstantVideoPIP: APDelegate {
     private var mirror: GIFPlayerMirror?
     private var page: LoomScreenController?
     private var playback: APState?
-    private var dragStart: NSPoint?
 
     private var clock: AnyObject?
 
@@ -83,31 +82,18 @@ final class InstantVideoPIP: APDelegate {
     private func loadPage() {
         guard page == nil, let page = LoomScreens.controller("chat.instant_video_pip", context: context,
             state: ["ring": Self.playbackRecord(playback)]) as? LoomScreenController else { return }
-        page.onEvent = { [weak self, weak page] name, args in
-            guard let self, page?.trust == .app else { return }
+        page.onEvent = { [weak self, weak page] name, _ in
+            guard page?.trust == .app else { return }
             switch name {
-            case "place", "slideOut":
-                guard args.count == 3, let x = args[0].asFiniteDouble, let y = args[1].asFiniteDouble else { return }
-                let point = NSMakePoint(CGFloat(x), CGFloat(y))
-                if name == "place" {
-                    page?.view._change(pos: point, animated: args[2].isTruthy)
-                } else {
-                    self.slideOut(to: point, animated: args[2].isTruthy)
-                }
-            case "fade":
-                guard args.count == 2, let opacity = args[0].asFiniteDouble else { return }
-                page?.view._change(opacity: CGFloat(opacity), animated: args[1].isTruthy)
-            case "playOrPause":
-                DispatchQueue.main.async { [weak self] in _ = self?.controller.playOrPause() }
-            case "stop":
-                DispatchQueue.main.async { [weak self] in self?.controller.complete() }
-            default:
-                break
+            case "left": self?.left()
+            case "playOrPause": DispatchQueue.main.async { [weak self] in _ = self?.controller.playOrPause() }
+            case "stop": DispatchQueue.main.async { [weak self] in self?.controller.complete() }
+            default: break
             }
         }
         page.isEmbeddedPage = true
-        page.view.frame = NSMakeRect(0, 0, 200, 200)
-        page.view.autoresizingMask = [.maxYMargin, .minXMargin]
+        page.view.autoresizingMask = [.width, .height]
+        page.loomView?.passesThroughUnpainted = true
         page.loomView?.hostedLayerFilter = { $0.style.image.hasPrefix("videoPip:") }
         page.loomView?.hostedLayers = { [weak self] element in
             if element.style.image.hasSuffix(":mirror") { return self?.mirror }
@@ -116,11 +102,6 @@ final class InstantVideoPIP: APDelegate {
         self.page = page
     }
 
-    private var contentSize: (Value, Value) {
-        let size = window?.contentHost?.frame.size ?? .zero
-        return (.double(Double(size.width)), .double(Double(size.height)))
-    }
-    
     private func navigationDidChangeController() {
         let controller = (listenerNavigation?.controller as? LoomScreenController)?.pageSession as? ChatInterfaceController
         updateHistory(controller?.chatHistory, context: context)
@@ -150,7 +131,7 @@ final class InstantVideoPIP: APDelegate {
     }
 
     private func updateScrolled() {
-        scrollTime = CFAbsoluteTimeGetCurrent()
+        scrollTime = Date.timeIntervalSinceReferenceDate
         guard loomHistory?.isAnimateScrolling != true else { return }
         guard let currentMessage else {
             hide()
@@ -167,7 +148,6 @@ final class InstantVideoPIP: APDelegate {
         loomHistory?.removeScroll(listener: listener)
         controller.remove(listener: self)
         navigationObserver?.dispose()
-        window?.removeAllHandlers(for: self)
         video.set(data: nil)
         video.clear()
         page?.view.removeFromSuperview()
@@ -210,36 +190,12 @@ final class InstantVideoPIP: APDelegate {
             }))
         }
 
-        var placed = true
         if page.view.superview == nil {
+            page.view.frame = content.bounds
             content.attachSlot(page.view, below: nil)
-            placed = page.view.frame.minX != 0
+            page.loomView?.updateNow()
         }
-        guard !wasShown else { return }
-        let (width, height) = contentSize
-        page.handle("show", [width, height, .bool(placed), .bool(animated)])
-
-        window.set(.mouseUp, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
-            guard let self, self.dragStart != nil, let page = self.page else { return .rejected }
-            self.dragStart = nil
-            let (width, height) = self.contentSize
-            page.handle("pointerUp", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY)), width, height])
-            return .invoked
-        }
-
-        window.set(.mouseDown, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
-            guard let self, let page = self.page, page.view.superview != nil, page.view._mouseInside() else { return .rejected }
-            self.dragStart = self.window?.pointerLocation
-            page.handle("pointerDown", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY))])
-            return .invoked
-        }
-
-        window.set(.mouseDragged, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
-            guard let self, let start = self.dragStart, let current = self.window?.pointerLocation, let page = self.page else { return .rejected }
-            let (width, height) = self.contentSize
-            page.handle("pointerDrag", [.double(Double(current.x - start.x)), .double(Double(current.y - start.y)), width, height])
-            return .invoked
-        }
+        if !wasShown { page.handle("show", [.bool(animated)]) }
     }
 
     func hide(_ animated:Bool = true) {
@@ -248,26 +204,19 @@ final class InstantVideoPIP: APDelegate {
         displayedMessageId = nil
         displayedResourceId = nil
         dataDisposable.set(nil)
-        dragStart = nil
-        window?.removeAllHandlers(for: self)
         if let page, page.view.superview != nil, window?.contentHost != nil {
-            let (width, height) = contentSize
-            page.handle("hide", [width, height, .bool(animated)])
+            page.handle("hide", [.bool(animated)])
         } else {
             video.set(data: nil)
             video.clear()
         }
     }
 
-    private func slideOut(to point: NSPoint, animated: Bool) {
-        let generation = presentationGeneration
-        guard let view = page?.view else { return }
-        view._change(pos: point, animated: animated, completion: { [weak self, weak view] _ in
-            guard let self, !self.isShown, self.presentationGeneration == generation else { return }
-            self.video.set(data: nil)
-            self.video.clear()
-            view?.removeFromSuperview()
-        })
+    private func left() {
+        guard !isShown else { return }
+        video.set(data: nil)
+        video.clear()
+        page?.view.removeFromSuperview()
     }
 
     private func updateHistory(_ history: ChatHistoryViewport?, context: any AccountContextProtocol) {
@@ -308,7 +257,7 @@ final class InstantVideoPIP: APDelegate {
         }
         
         if let msg = msg {
-            if let currentMessage = currentMessage, !isShown && currentMessage.id != msg.id, CFAbsoluteTimeGetCurrent() - scrollTime > 1.0 {
+            if let currentMessage = currentMessage, !isShown && currentMessage.id != msg.id, Date.timeIntervalSinceReferenceDate - scrollTime > 1.0 {
                 if let item = loomHistory?.item(stableId: msg.chatStableId) {
                     loomHistory?.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0))
                 }

@@ -3,6 +3,11 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
 let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("LottiePlayer", "../LottiePlayer"),
@@ -87,17 +92,12 @@ let package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/InlineStickerLayerTests"),
+            path: "Tests/InlineStickerLayerTests",
+            exclude: portableOnly ? ["InlineStickerLayerLifecycleTests.swift", "PeerInfoSpawnEmojiPatternTests.swift"] : []),
     ] + windowsSupportTargets
 )
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-if portableOnly {
+if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package.platforms = nil
 package.products = ["InlineStickers", "InlineStickersShare"].map { .library(name: $0, targets: [$0]) }
 package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }

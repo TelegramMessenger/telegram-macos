@@ -70,8 +70,8 @@ final class ChatListTextTests: XCTestCase {
         preview.append(ChatListPreviewText(String(repeating: "👍🏽 ", count: count), style: .service))
         preview.embedEmoji((0..<count).map { .init(range: $0 * 5..<$0 * 5 + 4, type: .CustomEmoji(stickerPack: nil, fileId: Int64($0))) }, associatedMedia: [:], offset: 6)
         XCTAssertEqual(preview.text, "Draft " + String(repeating: "\(ChatListPreviewText.clown) ", count: count))
-        XCTAssertEqual(preview.marks, [.init(location: 0, length: 6, style: .draft), .init(location: 6, length: count * 3, style: .service)]
-            + (0..<count).reversed().map { .init(location: 6 + $0 * 3, length: 2, style: .emoji(fileId: Int64($0), text: "👍🏽", file: nil)) })
+        let emoji = (0..<count).reversed().map { (index: Int) -> ChatListPreviewText.Mark in .init(location: 6 + index * 3, length: 2, style: .emoji(fileId: Int64(index), text: "👍🏽", file: nil)) }
+        XCTAssertEqual(preview.marks, [.init(location: 0, length: 6, style: .draft), .init(location: 6, length: count * 3, style: .service)] + emoji)
     }
 
     private func styles(_ text: ChatListPreviewText, at index: Int) -> [ChatListPreviewText.Style] {

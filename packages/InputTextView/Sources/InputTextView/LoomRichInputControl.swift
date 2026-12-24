@@ -319,7 +319,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         let placedFrame = editor.frame
         if transition.isAnimated, placedFrame != previousFrame, !previousFrame.isEmpty {
             editor.frame = previousFrame
-            transition.updateFrame(view: editor, frame: placedFrame)
+            LoomViewSlot(editor).move(to: placedFrame, curve: transition.curve)
         }
         textView.view.updateLayout(size: size, textHeight: textHeight, transition: transition)
     }

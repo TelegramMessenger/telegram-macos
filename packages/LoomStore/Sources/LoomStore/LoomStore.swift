@@ -106,6 +106,7 @@ public final class LoomStore {
     private var removed: Set<Data> = []
     private var flushScheduled = false
     private var committing = false
+    private var applying = 0
     private var commitWaiters: [() -> Void] = []
     private var buckets: [Data: LoomStoreBucket] = [:]
     private var untrustedBucket: LoomStoreBucket?
@@ -324,6 +325,7 @@ public final class LoomStore {
             return (waiters.removeValue(forKey: id) ?? [], pending.removeValue(forKey: id) ?? [])
         }
         for batch in queued { batch.failed(.unavailable, nil) }
+        flushIfAwaited()
         callbacks.forEach { $0() }
     }
 
@@ -346,12 +348,15 @@ public final class LoomStore {
             }
             let c = waiters.removeValue(forKey: id) ?? []
             let p = pending.removeValue(forKey: id) ?? []
+            applying += 1
             return (c, p)
         }
         guard let (callbacks, queued) = work else { return }
         for batch in queued {
             submit(namespace, batch.ops, generation: batch.generation, admitted: true, failed: batch.failed)
         }
+        locked { applying -= 1 }
+        flushIfAwaited()
         callbacks.forEach { $0() }
         notify(id, keys: nil)
     }
@@ -553,6 +558,7 @@ public final class LoomStore {
         callbacks.forEach { $0() }
         for id in ids { notify(id, keys: nil, through: lastToken) }
         scheduleFlush(configuration.flushDelay)
+        flushIfAwaited()
     }
 
     // MARK: Flushing
@@ -569,6 +575,10 @@ public final class LoomStore {
 
     private func flush() {
         whenRegistryLoaded { [weak self] in self?.queue.async { self?.commit() } }
+    }
+
+    private func flushIfAwaited() {
+        if locked({ !commitWaiters.isEmpty }) { flush() }
     }
 
     static func encodeEntries(_ entries: [String: Entry], bytes: Int) -> Data {
@@ -595,7 +605,7 @@ public final class LoomStore {
         }
         guard let work else {
             let waiting: [() -> Void] = locked {
-                if committing { return [] }
+                if committing || applying > 0 || !pending.isEmpty { return [] }
                 let w = commitWaiters
                 commitWaiters = []
                 return w

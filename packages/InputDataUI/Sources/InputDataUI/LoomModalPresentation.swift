@@ -507,7 +507,7 @@ extension LoomNavigationHost: ModalPresentable {
     public var headerOverlaysContent: Bool { modalOptions.chromeScreen != nil }
     public var shouldCloseAllTheSameModals: Bool { true }
     public var background: PlatformColor { modalOptions.dynamicBackground?() ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
-    public var cornerRadius: CGFloat { modalOptions.radius ?? ContainerLayout.metric("modalCorner") }
+    public var cornerRadius: CGFloat { modalOptions.radius ?? (modalOptions.fillsWindow ? 0 : ContainerLayout.metric("modalCorner")) }
     public var chromeScreenId: String? { modalOptions.chromeScreen }
     public var chromePlacement: Value? { modalOptions.placement }
     public var dynamicSize: Bool { modalOptions.fillsWindow }

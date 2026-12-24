@@ -39,7 +39,7 @@ public final class ImageCutout: LoomScreenLibrary {
                 "x": .double(rect.minX), "y": .double(rect.minY),
                 "w": .double(rect.width), "h": .double(rect.height),
                 "plain": dimensions(plain), "outlined": dimensions(outlined),
-                "time": .double(ProcessInfo.processInfo.systemUptime),
+                "time": .double(PlatformClock.now),
             ])
         }
     }

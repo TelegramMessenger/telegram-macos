@@ -2163,7 +2163,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                     guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                     insert(paste.state)
                     if !paste.attachments.isEmpty {
-                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.compactMap(\.fileWrapper)), completion: { [weak self] urls in
+                        self.receivePasteURLs(prepareTextAttachments(paste.attachments.map { ($0.data, $0.filename) }), completion: { [weak self] urls in
                             if !urls.isEmpty {
                                 self?.insertAdditionUrls(urls, route: .addPaste)
                             } else {

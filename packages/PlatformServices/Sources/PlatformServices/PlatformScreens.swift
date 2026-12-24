@@ -51,11 +51,13 @@ public protocol PlatformScreens: AnyObject {
     func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation
     var captureAvailable: Bool { get }
     func requestCaptureAccess() -> Bool
+    var showsCaptureIndicator: Bool { get }
 }
 
 public extension PlatformScreens {
     var captureAvailable: Bool { false }
     func requestCaptureAccess() -> Bool { false }
+    var showsCaptureIndicator: Bool { false }
     var primary: PlatformScreen? { all.first }
 
     func screen(containing point: CGPoint) -> PlatformScreen? {

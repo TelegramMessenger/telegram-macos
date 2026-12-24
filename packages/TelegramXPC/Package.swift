@@ -160,17 +160,28 @@ let package = Package(
 
         .target(
             name: "TLottie",
+            dependencies: ["TLottieNative"],
             path: "Sources/TLottie",
-            publicHeadersPath: "include",
-            cSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
+            publicHeadersPath: "include"),
+        .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(
+            name: "TLottieNative",
             cxxSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
             linkerSettings: [
                 .unsafeFlags(["-L\(tlottieLibrary)"]),
                 .linkedLibrary("tlottie"),
             ]),
-        .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(
+            name: "LottieRenderPortable",
+            dependencies: [
+                "LottieRenderCore",
+                "LottieRenderHelper",
+                "TLottieNative",
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
@@ -196,10 +207,12 @@ let package = Package(
                 "LottieRenderXPC",
                 "LottieRenderServer",
                 "LottieRenderHelper",
+                "LottieRenderPortable",
                 "LottieRenderCore",
                 "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "IsolatedBulk", package: "PlatformMac"),
+                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",
@@ -294,6 +307,35 @@ let package = Package(
     cxxLanguageStandard: .cxx20
 )
 
+#if os(Linux)
+package.products.append(.executable(name: "LottieRenderService", targets: ["LottieRenderService"]))
+package.targets += [
+    .executableTarget(
+        name: "LottieRenderService",
+        dependencies: [
+            "LottieRenderCore",
+            "LottieRenderHelper",
+            "LottieRenderPortable",
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+        ]),
+    .testTarget(
+        name: "LottieRenderProcessTests",
+        dependencies: [
+            "LottieRenderCore",
+            "LottieRenderHelper",
+            "LottieRenderPortable",
+            "LottieRenderService",
+            "LottieRenderXPC",
+            .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ]),
+]
+let withoutLottie: [String] = []
+#else
+let withoutLottie = ["LottieRenderPortable", "TLottieNative"]
+#endif
+
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -302,7 +344,7 @@ let portableOnly = true
 
 if portableOnly {
     let macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
-                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"]
+                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
     package.dependencies.removeAll {
         guard case let .fileSystem(name, _) = $0.kind else { return false }
         return ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"].contains(name)

@@ -27,6 +27,7 @@ final class SEPasslockScreen {
     var cancelImpl: () -> Void = {}
     var retryImpl: () -> Void = {}
     private(set) var isShowingRecovery = false
+    private var leaving: SEPasslockScreen?
     private let secret = LoomSecretField()
     private let animation = ShareUploadAnimationControl()
 
@@ -59,6 +60,9 @@ final class SEPasslockScreen {
                 self?.cancelImpl()
             case "retry":
                 self?.retryImpl()
+            case "left":
+                self?.view.removeFromSuperview()
+                self?.leaving = nil
             default:
                 break
             }
@@ -85,6 +89,11 @@ final class SEPasslockScreen {
         isShowingRecovery = false
         view.publish("recovery", .null)
         secret.clear()
+    }
+
+    func leave() {
+        leaving = self
+        view.handle("leave")
     }
 
     func shake() {

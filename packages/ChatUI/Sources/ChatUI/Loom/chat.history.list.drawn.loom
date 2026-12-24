@@ -30,10 +30,15 @@ state fly = [:]
 state focusKeyframes = focusKeyframeDefaults
 state auctions = []
 state widgetFocused = nil
+state covered = false
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
 
 on auctionShown(id, end) {
     auctions = filter(auctions, auction => auction.id != id) + (end == nil ? [] : [["id": id, "end": end]])
+}
+
+on cover(value, animated) {
+    if animated { withAnimation(0.2) { covered = value } } else { covered = value }
 }
 
 on widgetFocus(k, focused) {
@@ -172,4 +177,4 @@ ScrollView(anchor: .bottom) {
     }
 }.fillWidth().fillHeight()
 
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().opacity(covered ? 0 : 1).id("history")

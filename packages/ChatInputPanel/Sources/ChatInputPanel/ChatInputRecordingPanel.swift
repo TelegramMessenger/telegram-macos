@@ -262,7 +262,7 @@ final class ChatInputRecordingPanel {
 
     private var sendButtonCenterInOverlaySpace: NSPoint {
         guard let overlayWindow else { return sendButtonCenter }
-        if let presenter = screen.presenter, let window = presenter.view.window, let element = presenter.view.element(id: presenter.prefix + "rec.root") {
+        if let presenter = screen.presenter, let window = presenter.view.hostWindow, let element = presenter.view.element(id: presenter.prefix + "rec.root") {
             let rect = presenter.view.rect(of: element)
             let point = presenter.view.convert(NSPoint(x: rect.minX + sendButtonCenter.x, y: rect.minY + sendButtonCenter.y), to: nil)
             return overlayWindow.point(point, from: window)

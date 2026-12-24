@@ -126,6 +126,9 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertTrue(page.text.contains("web page 😀"))
         XCTAssertFalse(page.text.contains("alert"))
         XCTAssertEqual(page.runs.compactMap(\.link), ["https://example.org"])
+        let code = try XCTUnwrap(html(client, "<div style=\"white-space: pre\"><div title=it's>if a {</div><div>    <span style=\"font: bold 12px Menlo\">return</span>  1</div><div hidden>secret</div></div>"))
+        XCTAssertEqual(code.text, "if a {\n    return  1\n")
+        XCTAssertEqual(code.runs.filter(\.bold).map(\.length), [6])
         let source = Data("**bold** [web](https://example.org)".utf8)
         for (arriving, display) in [(false, true), (true, true), (false, false)] {
             let markdown = try XCTUnwrap(answer { client.importInlineMarkdown(data: source, arriving: arriving, display: display, completion: $0) })

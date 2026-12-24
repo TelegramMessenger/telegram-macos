@@ -80,6 +80,10 @@ final class GalleryCaptionPanel {
         CGFloat(screen.view.runtime.value(of: "offset")?.asDouble ?? 0)
     }
 
+    func show(_ opacity: Value) { screen.handle("show", [opacity]) }
+
+    func settle(hidden: Bool) { screen.handle("settle", [.bool(hidden)]) }
+
     func waitForIdle(pointerOnMedia: Bool) { screen.handle("waitForIdle", [.bool(pointerOnMedia)]) }
 
     func containsContent(at windowPoint: NSPoint) -> Bool {
@@ -273,8 +277,6 @@ final class GalleryCaptionPanel {
             pendingCopy?()
         case "captionRested":
             screen.handle("captionIdle", [.bool(view._mouseInside())])
-        case "captionOpacity":
-            if let opacity = args.first?.asDouble { view._change(opacity: CGFloat(opacity)) }
         case "captionLink":
             guard let target = args.first?.text else { return }
             open(target)
