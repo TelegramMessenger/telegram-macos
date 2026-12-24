@@ -9,11 +9,11 @@ import PlatformServices
 //  MIT license. See the LICENSE file for details.
 //
 
-public final class MTFont {
+final class MTFont {
 
     let typeface: PlatformFormulaFont
     /** The size of this font in points. */
-    public let fontSize:CGFloat
+    let fontSize:CGFloat
     private let rawMathTable: MTMathTableData
     private(set) var mathTable: MTFontMathTable?
 
@@ -42,7 +42,7 @@ public final class MTFont {
     }
     
     /** Returns a copy of this font but with a different size. */
-    public func copy(withSize size: CGFloat) -> MTFont {
+    func copy(withSize size: CGFloat) -> MTFont {
         MTFont(typeface: typeface, size: size, rawMathTable: rawMathTable)
     }
     

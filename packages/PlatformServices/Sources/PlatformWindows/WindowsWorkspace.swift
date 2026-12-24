@@ -56,6 +56,14 @@ public final class WindowsWorkspace: PlatformWorkspace {
         return shell.openURI(uri)
     }
 
+    @discardableResult
+    public func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
+        switch device {
+        case .audio: return shell.openURI("ms-settings:privacy-microphone")
+        case .video: return shell.openURI("ms-settings:privacy-webcam")
+        }
+    }
+
     public func open(_ urls: [URL], withApplicationAt application: URL) {
         if application.scheme?.lowercased() == WindowsBrowser.scheme {
             guard let bus = shell as? WindowsBrowserShell,

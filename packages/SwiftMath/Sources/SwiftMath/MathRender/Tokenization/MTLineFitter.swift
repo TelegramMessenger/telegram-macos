@@ -135,7 +135,7 @@ class MTLineFitter {
     }
 
     /// Collect all elements that share the same groupId
-    private func collectGroup(_ elements: [MTBreakableElement], startIndex: Int, groupId: UUID) -> ([MTBreakableElement], Int) {
+    private func collectGroup(_ elements: [MTBreakableElement], startIndex: Int, groupId: Int) -> ([MTBreakableElement], Int) {
         var groupElements: [MTBreakableElement] = []
         var index = startIndex
 

@@ -9,7 +9,7 @@ public final class P256KeyAgreement {
     init?(scalar: [UInt8]) {
         guard scalar.count == Self.order.count,
               scalar.indices.reversed().reduce(0, { ($0 + Int(scalar[$1]) - Int(Self.order[$1])) >> 8 }) < 0,
-              let publicKey = P256Point.base.multiplied(bySecret: scalar).coordinates else { return nil }
+              let publicKey = P256Point.multipliedBase(bySecret: scalar).coordinates else { return nil }
         (x, y) = publicKey
         self.scalar = scalar
     }

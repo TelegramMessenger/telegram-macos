@@ -417,16 +417,18 @@ class MTMathAtomFactory {
      */
     static func atom(forCharacter ch: Character) -> MTMathAtom? {
         let chStr = String(ch)
-        switch chStr {
+        guard chStr.utf8.count == 1, let scalar = ch.unicodeScalars.first else {
+            switch chStr {
             case "\u{0410}"..."\u{044F}":
-				// Cyrillic alphabet
                 return MTMathAtom(type: .ordinary, value: chStr)
-			case _ where supportedAccentedCharacters.keys.contains(ch):
-				// support for áéíóúýàèìòùâêîôûäëïöüÿãñõçøåæœß'ÁÉÍÓÚÝÀÈÌÒÙÂÊÎÔÛÄËÏÖÜÃÑÕÇØÅÆŒ
-				return atom(fromAccentedCharacter: ch)
-            case _ where ch.utf32Char < 0x0021 || ch.utf32Char > 0x007E:
-                return nil
-            case "$", "%", "#", "&", "~", "\'", "^", "_", "{", "}", "\\":
+            default:
+                return atom(fromAccentedCharacter: ch)
+            }
+        }
+        switch scalar {
+            case "'":
+                return atom(fromAccentedCharacter: ch)
+            case "\0"..." ", "\u{7F}", "$", "%", "#", "&", "~", "^", "_", "{", "}", "\\":
                 return nil
             case "(", "[":
                 return MTMathAtom(type: .open, value: chStr)
@@ -447,11 +449,8 @@ class MTMathAtomFactory {
                 return MTMathAtom(type: .number, value: chStr)
             case "a"..."z", "A"..."Z":
                 return MTMathAtom(type: .variable, value: chStr)
-            case "\"", "/", "@", "`", "|":
-                return MTMathAtom(type: .ordinary, value: chStr)
             default:
-                assertionFailure("Unknown ASCII character '\(ch)'. Should have been handled earlier.")
-                return nil
+                return MTMathAtom(type: .ordinary, value: chStr)
         }
     }
     
