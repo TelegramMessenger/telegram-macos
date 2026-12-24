@@ -39,22 +39,19 @@ extension QRCodePicture {
     private func finderPatterns() -> [QRCodeFinderPattern] {
         var found: [QRCodeFinderPattern] = [], owners = [Int](repeating: -1, count: thresholds.count)
         for y in stride(from: Self.rowStep / 2, to: height, by: Self.rowStep) {
-            var edges = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), count = 0, previous = difference(0, y), isDark = previous < 0
+            var edges = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), previous = difference(0, y)
             func meet(_ place: Double) {
                 edges = (edges.1, edges.2, edges.3, edges.4, edges.5, place)
-                count += 1
-                guard count >= 6, let runs = QRCodeRuns(edges), found.count < Self.maximumFinds else { return }
-                add(runs, row: y, isLight: !isDark, to: &found, &owners)
+                guard edges.1 > edges.0, let runs = QRCodeRuns(edges), found.count < Self.maximumFinds else { return }
+                add(runs, row: y, isLight: previous >= 0, to: &found, &owners)
             }
-            meet(0)
             for column in 0 ..< columns {
-                let threshold = Int(thresholds[y >> 3 * columns + column])
-                for x in column << 3 ..< min(width, (column + 1) << 3) {
-                    let next = Int(gray[y * width + x]) &- threshold
-                    if (next < 0) != isDark {
-                        meet(Double(x) - 0.5 + Self.share(previous, next))
-                        isDark.toggle()
-                    }
+                let threshold = Int(thresholds[y >> 3 * columns + column]), row = offsets[y]
+                let start = column << 3, end = min(width, start + 8)
+                if threshold == 0, previous >= 0 { previous = Int(gray[row + end - 1]); continue }
+                for x in start ..< end {
+                    let next = Int(gray[row + x]) &- threshold
+                    if (next < 0) != (previous < 0) { meet(Double(x) - 0.5 + Self.share(previous, next)) }
                     previous = next
                 }
             }
