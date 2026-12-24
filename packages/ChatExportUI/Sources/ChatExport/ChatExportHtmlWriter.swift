@@ -112,7 +112,7 @@ final class ChatExportHtmlWriter {
     private var currentPageIndex: Int = 0
     private var messagesInCurrentPage: Int = 0
     private var pageIndexByMessageId: [Int32: Int] = [:]
-    private var handle: FileHandle?
+    var handle: FileHandle?
 
     private var lastAuthorId: PeerId?
     private var lastViaBot: String?
@@ -178,7 +178,7 @@ final class ChatExportHtmlWriter {
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        handle = try FileHandle(forWritingTo: url)
+        handle = try FileHandle.openForWriting(to: url)
         let header = try ExportHTMLTemplate.chatHeader.render([
             "title": esc(chatName),
             "avatar": headerAvatarHtml(),

@@ -137,7 +137,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     private var stickerDragView: LoomPresentationHost?
     private var stickerDragAnimator: EditImageCanvasStickerAnimator?
-    private var stickerDragPlayer: LottiePlayerView?
+    private var stickerDragPlayer: LottieLayerPlayer?
     private var stickerDragImageSize: CGSize?
     private var isStickerDragCancelled = false
 
@@ -808,6 +808,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             let size = (stickerDragImageSize ?? CGSize(width: side, height: side)).aspectFitted(CGSize(width: side, height: side))
             let location = content.point(point, fromHost: nil)
             view.frame = CGRect(x: location.x - size.width / 2.0, y: location.y - size.height / 2.0, width: size.width, height: size.height)
+            stickerDragPlayer?.resize(size)
             view.layer?.opacity = stickerDropPosition(point) != nil ? 1.0 : 0.5
         case let .preview(pick):
             guard let view = stickerDragView else { return }
@@ -815,7 +816,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             stickerDragImageSize = pick.image.size
             stickerDragAnimator = nil
             stickerDragPlayerDisposable.set(nil)
-            stickerDragPlayer?.removeFromSuperview()
+            stickerDragPlayer?.layer.removeFromSuperlayer()
             stickerDragPlayer = nil
             guard let animation = pick.animation else { return }
             if animation.kind != .video {
@@ -823,9 +824,8 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 guard let data else { return }
                 let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
                 let size = pick.image.size.aspectFitted(CGSize(width: side, height: side))
-                let player = LottiePlayerView(frame: view.bounds)
-                player.autoresizingMask = [.width, .height]
-                view.addSubview(player)
+                let player = LottieLayerPlayer(frame: view.bounds)
+                view.layer?.addSublayer(player.layer)
                 stickerDragPlayer = player
                 stickerDragPlayerDisposable.set((player.state |> deliverOnMainQueue).start(next: { [weak view] state in
                     if state == .playing {
@@ -889,9 +889,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func menuEvent(for anchor: PlatformHost) -> PlatformInputEvent? {
-        if let current = Platform.current.input.nativeEvent,
-           current.window === anchor.hostWindow,
-           current.type == .leftMouseDown || current.type == .leftMouseUp || current.type == .rightMouseDown {
+        if let current = Platform.current.input.currentEvent, current.hostWindow === anchor.hostWindow, [.mouseDown, .mouseUp, .rightMouseDown].contains(current.kind) {
             return current
         }
         return anchor.centeredMenuEvent()
@@ -1041,7 +1039,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func showEntityMenu(_ id: Int64, event: PlatformInputEvent) {
         guard let entity = state.entity(id), let view = loomView else { return }
         var cutOut = false
-        if #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil, !sticker.isCameraInset {
+        if canLiftSubjects, #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil, !sticker.isCameraInset {
             TextRecognizing.prewarmSubjectLifting()
             cutOut = true
         }

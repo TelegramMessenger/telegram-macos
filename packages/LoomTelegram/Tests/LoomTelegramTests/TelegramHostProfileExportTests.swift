@@ -1,4 +1,3 @@
-#if os(macOS)
 import XCTest
 import LoomCompiler
 import LoomCore
@@ -30,4 +29,3 @@ final class TelegramHostProfileExportTests: XCTestCase {
         }
     }
 }
-#endif

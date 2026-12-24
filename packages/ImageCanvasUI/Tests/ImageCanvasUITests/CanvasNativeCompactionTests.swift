@@ -350,10 +350,11 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(text(), "a\n\"")
         XCTAssertEqual(editor.input.string, text())
 
-        session.updateSelectedText { $0.alignment = .right }
+        session.updateSelectedText { ($0.alignment, $0.style) = (.right, .regular) }
         XCTAssertEqual(editor.input.selectedRange(), NSRange(location: 3, length: 0))
         let style = editor.input.attributedString().attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(style?.alignment, .right)
+        XCTAssertNotNil(editor.input.attributedString().attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow)
         XCTAssertFalse(editor.input.layout.lineFragments.isEmpty)
 
         try key(36, "\r", .command)
