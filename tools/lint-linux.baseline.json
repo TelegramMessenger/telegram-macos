@@ -66,7 +66,7 @@
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
     "CallsMediaIsolation": ["CCallParts", "CallParts"],
-    "ChatCompactRows": ["ChatCompactRules"],
+    "ChatCompactRows": ["ChatCompactRules", "ReactionsLayout"],
     "ChatCore": ["AlbumGeometry", "ChatMessageRules", "DraftSaves", "HistoryPointer"],
     "ChatDrawnRows": ["ChatDrawnRules", "LinkProgressHit"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
