@@ -1,5 +1,5 @@
 
-enum SettingsSearchableItemId: Hashable {
+package enum SettingsSearchableItemId: Hashable {
     case profile(Int32)
     case proxy(Int32)
     case savedMessages(Int32)
@@ -17,7 +17,7 @@ enum SettingsSearchableItemId: Hashable {
     case support(Int32)
     case faq(Int32)
     
-    var index: Int64 {
+    package var index: Int64 {
         let parts: (namespace: Int64, id: Int32) = switch self {
         case let .profile(id): (1, id)
         case let .proxy(id): (2, id)
@@ -44,7 +44,7 @@ enum SettingsSearchableItemId: Hashable {
         Self.appearance, Self.language, Self.watch, Self.passport, Self.wallet, Self.support, Self.faq, Self.general,
     ]
 
-    init?(index: Int64) {
+    package init?(index: Int64) {
         let offset = Int((index >> 32) & 0x7fffffff) - 1
         guard Self.constructors.indices.contains(offset) else { return nil }
         self = Self.constructors[offset](Int32(truncatingIfNeeded: index))

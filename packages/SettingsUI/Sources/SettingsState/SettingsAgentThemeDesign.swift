@@ -107,14 +107,14 @@ private struct AgentOKLCH {
     }
 }
 
-struct SettingsAgentThemeDesign {
-    let accent: UInt32
-    let bubbles: [UInt32]
-    let usePaletteTint: Bool
+package struct SettingsAgentThemeDesign {
+    package let accent: UInt32
+    package let bubbles: [UInt32]
+    package let usePaletteTint: Bool
     private let dark: Bool
     private let spec: SettingsAgentNewTheme
 
-    init(_ spec: SettingsAgentNewTheme, baseAccent: @autoclosure () -> UInt32, dark: Bool, classic: Bool, tinted: Bool) {
+    package init(_ spec: SettingsAgentNewTheme, baseAccent: @autoclosure () -> UInt32, dark: Bool, classic: Bool, tinted: Bool) {
         self.spec = spec
         self.dark = dark
         usePaletteTint = tinted && spec.tint == .rich
@@ -151,7 +151,7 @@ struct SettingsAgentThemeDesign {
         }
     }
 
-    var wallpaper: [UInt32] {
+    package var wallpaper: [UInt32] {
         let tint = spec.tint
         let base = AgentOKLCH(rgb: accent)
         let scale: CGFloat = tint == .neutral ? 0.45 : tint == .soft ? 0.8 : 1.15
@@ -172,8 +172,8 @@ struct SettingsAgentThemeDesign {
         return AgentOKLCH(l: value.l, c: level * weight, h: hue).rgb
     }
 
-    func text<Color>(_ base: String, colors: @autoclosure () -> [(name: String, color: Color)],
-                     sRGB: (Color) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)?) -> String {
+    package func text<Color>(_ base: String, colors: @autoclosure () -> [(name: String, color: Color)],
+                             sRGB: (Color) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)?) -> String {
         var text = base
         if spec.tint != .neutral, !usePaletteTint {
             let level: CGFloat = spec.tint == .soft ? (dark ? 0.016 : 0.012) : (dark ? 0.034 : 0.026)
