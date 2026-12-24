@@ -1,5 +1,5 @@
 import AppAnalytics
-import ChatModeTypes
+import MessageTypes
 import Foundation
 import InputDataUI
 import LoomCore
