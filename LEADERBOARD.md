@@ -76,8 +76,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 474 | Core | 10 | 5 | – |
-| 40 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 41 | [@Jevga22](https://github.com/Jevga22) | 442 | Core | 15 | 5 | 57 |
+| 40 | [@Jevga22](https://github.com/Jevga22) | 469 | Core | 16 | 5 | 57 |
+| 41 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 42 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 43 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 44 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
