@@ -23,7 +23,7 @@ public struct StripeToken: Equatable {
     }
 
     public init(data: Data?, response: URLResponse?, error: Error?) throws {
-        let answer = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        let answer = data.flatMap { $0.count > 65_536 ? nil : (try? JSONSerialization.jsonObject(with: $0)) } as? [String: Any]
         if let failure = answer?["error"] { throw Self.failure(failure as? [String: Any] ?? [:]) }
         if let error { throw error }
         guard response is HTTPURLResponse, let answer, let id = answer["id"] as? String, Self.has(["livemode", "created"], in: answer) else {

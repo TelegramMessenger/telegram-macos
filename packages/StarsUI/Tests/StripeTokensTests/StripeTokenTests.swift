@@ -11,7 +11,7 @@ final class StripeTokenTests: XCTestCase {
     func testRequestCarriesTheKeyAndTheSortedEscapedFields() throws {
         let request = StripeToken.request(publishableKey: "pk_test_1", card: [
             "number": "4242424242424242", "exp_month": "1", "exp_year": "30", "cvc": "123",
-            "name": "ÅSA O'NEIL + 100%&=/? 👴🏻", "address_country": "SE", "address_zip": "",
+            "name": "ÅSA O'NEIL + 100%&=/? 👴🏻\n\u{0}", "address_country": "SE", "address_zip": "",
         ])
         XCTAssertEqual(request.url?.absoluteString, "https://api.stripe.com/v1/tokens")
         XCTAssertEqual(request.httpMethod, "POST")
@@ -23,7 +23,7 @@ final class StripeTokenTests: XCTestCase {
         XCTAssertEqual(details["bindings_version"], "9.1.0")
         XCTAssertEqual(String(decoding: try XCTUnwrap(request.httpBody), as: UTF8.self), [
             "card%5Baddress_country%5D=SE", "card%5Baddress_zip%5D=", "card%5Bcvc%5D=123", "card%5Bexp_month%5D=1", "card%5Bexp_year%5D=30",
-            "card%5Bname%5D=%C3%85SA%20O%27NEIL%20%2B%20100%25%26%3D/?%20%F0%9F%91%B4%F0%9F%8F%BB", "card%5Bnumber%5D=4242424242424242",
+            "card%5Bname%5D=%C3%85SA%20O%27NEIL%20%2B%20100%25%26%3D/?%20%F0%9F%91%B4%F0%9F%8F%BB%0A%00", "card%5Bnumber%5D=4242424242424242",
         ].joined(separator: "&"))
     }
 
@@ -67,7 +67,7 @@ final class StripeTokenTests: XCTestCase {
         for fields in [[:], ["id": "tok_1", "created": 1], ["id": "tok_1", "livemode": true, "created": NSNull()], ["id": 1, "livemode": true, "created": 1]] as [[String: Any]] {
             expectFailure(fields, 60, "Error.Generic")
         }
-        for body in ["", "[1]", "<html>", "null"] {
+        for body in ["", "[1]", "<html>", "null", #"{"id": "tok_1", "livemode": true, "created": 1, "more": ""# + String(repeating: "a", count: 65_536) + #""}"#] {
             XCTAssertThrowsError(try StripeToken(data: Data(body.utf8), response: Self.response, error: nil)) { XCTAssertEqual(($0 as NSError).code, 60) }
         }
     }
