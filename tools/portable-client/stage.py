@@ -70,7 +70,6 @@ PORTABLE = {
     "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
     "PollDraftRules": PACKAGES / "PollResultsUI/Sources/PollDraftRules",
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
-    "ClientAppTests/SimulatedSecurityKey.swift": PACKAGES / "PlatformServices/Tests/PlatformLinuxTests/SimulatedSecurityKey.swift",
     "EmojiCatalog": PACKAGES / "EntertainmentUI/Sources/EmojiCatalog",
     "ClientAppTests/EmojiesFrameTests.swift": PACKAGES / "EntertainmentUI/Tests/EmojiCatalogTests/EmojiesFrameTests.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},

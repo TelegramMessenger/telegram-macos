@@ -75,7 +75,6 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertTrue(services.network is PortalNetwork)
         XCTAssertTrue(services.processUsage is LinuxProcessUsage)
         XCTAssertTrue(services.filePreviews is LinuxFilePreviews)
-        XCTAssertTrue(services.passkeys is LinuxPasskeys)
     }
 
     func testAMonitorThatIsPluggedInIsAScreen() {

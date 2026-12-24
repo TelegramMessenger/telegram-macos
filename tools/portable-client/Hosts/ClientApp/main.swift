@@ -96,7 +96,6 @@ do {
         }
     }
     let finished = try app.run()
-    ClientServices.prepareToQuit()
     ClientCallEngines.prepareToQuit()
     exit(finished ? 0 : 1)
 } catch {

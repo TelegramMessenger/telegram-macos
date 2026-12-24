@@ -40,7 +40,7 @@ enum ClientServices {
     }
 
     static func install(answers: @escaping () -> Bool, platform: @escaping () -> Void) {
-        ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, network: PortalNetwork(bus: HostConnectivity(), address: localAddress), passkeys: LinuxPasskeys(relyingParties: PlatformPasskeyDomains.telegram), captureDevices: LinuxCaptureDevices(), fonts: LinuxFonts()) }
+        ProcessIsolatedBackend.install { Platform.headless(isolatedHelpers: $0, network: PortalNetwork(bus: HostConnectivity(), address: localAddress), captureDevices: LinuxCaptureDevices(), fonts: LinuxFonts()) }
         LoomStandardLibrary.reduceMotionSource = (current: { Platform.current.accessibility.reduceMotion }, observe: { displayOptions.add($0).cancel })
         SystemDisplay.follow(reduceTransparency: { Platform.current.accessibility.reduceTransparency }, observe: { displayOptions.add($0).cancel })
         func connect() {
@@ -60,7 +60,6 @@ enum ClientServices {
         }
     }
 
-    static func prepareToQuit() { (Platform.current.passkeys as? LinuxPasskeys)?.cancel() }
     static func inputReceived() { LinuxPlatform.inputReceived() }
     static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) { (Platform.current.pasteboard as? DesktopPasteboard)?.onPaste(loom_host_on_paste, handler) }
     #elseif os(Windows)
@@ -74,7 +73,6 @@ enum ClientServices {
         ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, dialogs: HostFileDialogs(), idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }
 
-    static func prepareToQuit() {}
     static func inputReceived() { idle.inputReceived() }
 
     private static var pasted: ((PlatformPasteboardReading) -> Void)?
@@ -98,7 +96,6 @@ enum ClientServices {
     static let secrets: PlatformSecrets? = nil
 
     static func install() {}
-    static func prepareToQuit() {}
     static func inputReceived() {}
     static func onPaste(_ handler: @escaping (PlatformPasteboardReading) -> Void) {}
     #endif

@@ -266,7 +266,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "EmojiCatalog", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "PollDraftRules", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "ContentDigest", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "PollDraftRules", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
             ],
             path: "Sources/ClientApp",
             exclude: ["Calls/OngoingCallContext.swift", "Calls/Group"],
@@ -278,7 +278,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "ContentDigest", "EmojiCatalog", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "EmojiCatalog", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: tests
         ),
@@ -302,7 +302,7 @@ if let callsLibrary {
         .testTarget(name: "CallEngineTests", dependencies: ["CallEngine", "PortableFoundation"], path: "Sources/CallEngineTests", swiftSettings: portable),
     ]
     for target in package.targets where ["ClientApp", "ClientAppTests"].contains(target.name) {
-        target.dependencies += ["BroadcastPlayback", "CallEngine", "CallParts", "HLSPlayback"]
+        target.dependencies += ["BroadcastPlayback", "CallEngine", "CallParts", "ContentDigest", "HLSPlayback"]
         target.exclude = []
         target.swiftSettings?.append(.define("CLIENT_CALLS"))
     }
