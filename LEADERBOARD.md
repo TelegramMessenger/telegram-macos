@@ -85,7 +85,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 47 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 48 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 49 | [@ded-achtung](https://github.com/ded-achtung) | 557 | Core | 21 | 6 | – |
+| 49 | [@ded-achtung](https://github.com/ded-achtung) | 582 | Core | 22 | 6 | – |
 | 50 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
 | 51 | [@apolovenckov](https://github.com/apolovenckov) | 536 | Core | 28 | 1 | – |
 | 52 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
