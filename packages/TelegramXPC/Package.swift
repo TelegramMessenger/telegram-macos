@@ -33,6 +33,7 @@ let package = Package(
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
@@ -62,21 +63,17 @@ let package = Package(
             ],
             path: "Sources/AudioDecodeXPC"),
         .target(
-            name: "AudioDecodeNative",
-            path: "Sources/AudioDecodeNative",
-            linkerSettings: [.linkedFramework("AudioToolbox")]),
-        .target(
             name: "AudioDecodeServer",
             dependencies: [
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
-                "AudioDecodeNative",
                 .product(name: "LoomAudioPayload", package: "Loom"),
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
+                .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "PlatformAudioMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Sources/AudioDecodeServer",
-            linkerSettings: [.linkedFramework("AudioToolbox")]),
+            path: "Sources/AudioDecodeServer"),
         .executableTarget(
             name: "AudioDecodeServiceRunner",
             dependencies: ["AudioDecodeServer"],
@@ -96,13 +93,14 @@ let package = Package(
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
                 "AudioDecodeXPC",
-                "AudioDecodeNative",
                 "AudioDecodeServer",
+                .target(name: "AudioDecodeServiceRunner", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
                 .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/AudioDecodeXPCTests",
-            linkerSettings: [.linkedFramework("AVFoundation")]),
+            linkerSettings: [.linkedFramework("AVFoundation", .when(platforms: [.macOS]))]),
 
         .target(
             name: "CodeHighlightCore",
@@ -292,3 +290,26 @@ let package = Package(
     ],
     cxxLanguageStandard: .cxx20
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    let macOnly = ["CodeHighlightBootstrap", "CodeHighlightServer", "CodeHighlightXPCTests", "LottieRenderBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
+                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"]
+    package.dependencies.removeAll {
+        guard case let .fileSystem(name, _) = $0.kind else { return false }
+        return ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"].contains(name)
+    }
+    package.products.removeAll { macOnly.contains($0.name) }
+    package.targets.removeAll { macOnly.contains($0.name) }
+    for target in package.targets {
+        target.dependencies.removeAll {
+            guard case let .productItem(_, package, _, _) = $0 else { return false }
+            return package == "PlatformMac"
+        }
+    }
+}

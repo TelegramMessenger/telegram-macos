@@ -39,7 +39,7 @@ OSStatus ADExtAudioFileReadPlanes(ExtAudioFileRef reader, uint32_t channels, uin
         list->mBuffers[channel].mDataByteSize = capacityFrames * (uint32_t)sizeof(float);
         list->mBuffers[channel].mData = planes + (size_t)channel * capacityFrames;
     }
-    UInt32 count = capacityFrames;
+    _Alignas(64) UInt32 count = capacityFrames;
     OSStatus status = ExtAudioFileRead(reader, &count, list);
     if (status == noErr) {
         uint32_t smallest = UINT32_MAX;

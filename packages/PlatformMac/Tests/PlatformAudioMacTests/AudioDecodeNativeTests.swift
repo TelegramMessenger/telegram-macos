@@ -4,7 +4,7 @@ import XCTest
 
 final class AudioDecodeNativeTests: XCTestCase {
     private func samples(_ count: Int) -> Data {
-        Fixtures.wavHeader(dataBytes: UInt32(count * 2)) + Data((0 ..< count * 2).map { UInt8(truncatingIfNeeded: $0 &* 37) })
+        Fixtures.wavHeader(dataBytes: count * 2) + Data((0 ..< count * 2).map { UInt8(truncatingIfNeeded: $0 &* 37) })
     }
 
     func testOpenRejectsTruncatedAndEmptyDataWithoutCrashing() {
