@@ -27,6 +27,18 @@ public final class DesktopTextEditor: PlatformTextEditing {
 
     private enum Travel { case back, forth }
 
+    private enum Stroke {
+        case typing, deleting
+
+        init?(_ inserted: String) {
+            switch inserted.count {
+            case 0: self = .deleting
+            case 1 where inserted.first?.isNewline == false: self = .typing
+            default: return nil
+            }
+        }
+    }
+
     public static let undoLimit = 200
 
     public weak var host: PlatformTextEditingHost?
@@ -42,6 +54,7 @@ public final class DesktopTextEditor: PlatformTextEditing {
     private var past: [Step] = []
     private var future: [Step] = []
     private var travel: Travel?
+    private var run: (stroke: Stroke, caret: NSRange)?
 
     public init() {}
 
@@ -58,16 +71,27 @@ public final class DesktopTextEditor: PlatformTextEditing {
     public func take(_ wanted: DesktopTextState) -> Bool {
         let wanted = DesktopTextState(text: wanted.text, selection: wanted.selection.clamped(to: wanted.text.utf16.count), marked: wanted.marked?.clamped(to: wanted.text.utf16.count))
         if let edit = Self.edit(from: string, to: wanted.text, near: wanted.marked.map(NSMaxRange) ?? NSMaxRange(wanted.selection)) {
+            if wanted.marked == nil, edit.text.isEmpty, edit.range == marked, cancelComposition() {
+                host?.editorTextChanged()
+                return state == wanted
+            }
             guard host?.allowsEditorChange(in: edit.range, replacement: edit.text) ?? true else { return false }
-            compose(wanted.marked != nil)
+            let stroke = wanted.marked == nil && composed == nil ? Stroke(edit.text) : nil
+            let continues = stroke != nil && run?.stroke == stroke && run?.caret == selection && isAtCaret(edit.range) && (stroke == .deleting || edit.range.length == 0)
+            if !continues { compose(wanted.marked != nil) }
             splice(edit.range, NSAttributedString(string: edit.text, attributes: isAtCaret(edit.range) ? typingAttributes : inherited(at: NSRange(location: edit.range.location, length: 0))))
             settle(selection: wanted.selection, marked: wanted.marked)
+            if stroke == .deleting { inheritTyping() }
+            run = stroke.map { ($0, selection) }
             host?.editorTextChanged()
         } else {
             if wanted.marked != nil { compose(true) }
             let previous = selection
             settle(selection: wanted.selection, marked: wanted.marked)
-            if selection != previous { inheritTyping() }
+            if selection != previous {
+                run = nil
+                inheritTyping()
+            }
         }
         return state == wanted
     }
@@ -76,12 +100,14 @@ public final class DesktopTextEditor: PlatformTextEditing {
         let previous = selection
         selection = filtered(range.clamped(to: storage.length))
         guard selection != previous else { return }
+        run = nil
         inheritTyping()
         host?.editorSelectionChanged()
         onProgrammaticChange?()
     }
 
     public func setMarkedText(_ text: String, selectedRange: NSRange, replacementRange: NSRange) {
+        if text.isEmpty, cancelComposition() { return changedByCode() }
         let target = target(replacementRange), length = text.utf16.count
         guard host?.allowsEditorChange(in: target, replacement: text) ?? true else { return }
         compose(true)
@@ -122,7 +148,7 @@ public final class DesktopTextEditor: PlatformTextEditing {
     public func registerUndo(named _: String?, _ action: @escaping () -> Void) { record(.action(action)) }
 
     public func clearHistory() {
-        (past, future, composed) = ([], [], nil)
+        (past, future, composed, run) = ([], [], nil, nil)
     }
 
     public func undo() { move(.back) }
@@ -148,12 +174,13 @@ public final class DesktopTextEditor: PlatformTextEditing {
             inheritTyping()
         case let .action(action): action()
         }
-        travel = nil
+        (travel, run) = (nil, nil)
         host?.editorHistoryApplied()
         changedByCode()
     }
 
     private func record(_ step: Step) {
+        run = nil
         switch travel {
         case .back: future.append(step)
         case .forth: past.append(step)
@@ -168,6 +195,13 @@ public final class DesktopTextEditor: PlatformTextEditing {
         guard travel == nil, composed == nil else { return }
         let now = Moment(text: attributedString(), selection: selection)
         if composing { composed = now } else { record(.moment(now)) }
+    }
+
+    private func cancelComposition() -> Bool {
+        guard let started = composed else { return false }
+        storage.setAttributedString(started.text)
+        settle(selection: started.selection, marked: nil)
+        return true
     }
 
     private func settle(selection wanted: NSRange, marked: NSRange?) {
@@ -207,10 +241,15 @@ public final class DesktopTextEditor: PlatformTextEditing {
 
     private func inherited(at place: NSRange) -> [NSAttributedString.Key: Any] {
         guard storage.length > 0 else { return [:] }
-        let source = place.length > 0 || place.location == 0 ? min(place.location, storage.length - 1) : place.location - 1
-        var run = NSRange(location: 0, length: 0)
-        let attributes = storage.attributes(at: source, effectiveRange: &run)
-        return inherits(attributes, place.length > 0 || place.location > run.location && place.location < NSMaxRange(run))
+        let source = max(0, place.location - 1), around = NSRange(source ..< min(place.location + 1, storage.length))
+        let attributes = storage.attributes(at: source, effectiveRange: nil)
+        guard place.location > 0 else { return inherits(attributes, place.length > 0) }
+        let inside = attributes.filter { key, _ in
+            var shared = around
+            _ = storage.attribute(key, at: source, longestEffectiveRange: &shared, in: around)
+            return shared.length == 2
+        }
+        return inherits(attributes, false).merging(inherits(inside, true)) { $1 }
     }
 
     static func edit(from old: String, to new: String, near caret: Int) -> (range: NSRange, text: String)? {

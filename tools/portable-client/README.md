@@ -115,7 +115,7 @@ Warnings go to `<root>/logs` and to the error output if there is one: a windowed
 
 ## Write a message
 
-The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too.
+The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too. One undo takes back a run of typed characters, or of deleted characters and words. A new line, a paste, a composed word and a move of the caret end the run. New text takes the formatting of the character before the caret or the selection. A link grows only when you type inside it.
 
 | Keys (Command instead of Ctrl on macOS) | Formatting |
 |---|---|
