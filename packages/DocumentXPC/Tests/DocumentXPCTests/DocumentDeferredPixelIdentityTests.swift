@@ -1,8 +1,8 @@
 import XCTest
 import AppKit
-import CommonCrypto
 import IOSurface
 import BoundedMemory
+import ContentDigest
 import PlatformRasterMac
 @testable import DocumentXPC
 
@@ -33,16 +33,9 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
     }
 
     private func digest(prefix: String, context: CGContext) throws -> Data {
-        var hash = CC_SHA256_CTX()
-        CC_SHA256_Init(&hash)
-        let header = Array(prefix.utf8CString)
-        CC_SHA256_Update(&hash, header, CC_LONG(header.count))
         let pixels = [UInt8](try XCTUnwrap(context.makeImage()?.dataProvider?.data) as Data)
         XCTAssertEqual(pixels.count, context.bytesPerRow * context.height)
-        CC_SHA256_Update(&hash, pixels, CC_LONG(pixels.count))
-        var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&result, &hash)
-        return Data(result)
+        return Data(SHA256Digest.hash(Array(prefix.utf8) + [0] + pixels))
     }
 
     func testDeferredDigestDeterminismNamespacesAndMutationIsolation() throws {
@@ -122,8 +115,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         for name in [CGColorSpace.adobeRGB1998, CGColorSpace.rommrgb, CGColorSpace.itur_2020] {
             let space = try XCTUnwrap(CGColorSpace(name: name))
             let profile = try [UInt8](XCTUnwrap(space.copyICCData()) as Data)
-            var expected = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-            CC_SHA256(profile, CC_LONG(profile.count), &expected)
+            let expected = SHA256Digest.hash(profile)
             DocumentReceivedPDFWire.testDisplayColorSpace = { space }
             defer { DocumentReceivedPDFWire.testDisplayColorSpace = nil }
             let image = try makeTestImage(width: 16, height: 12, space: space)
