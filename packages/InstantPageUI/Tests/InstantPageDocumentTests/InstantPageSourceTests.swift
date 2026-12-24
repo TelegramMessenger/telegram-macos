@@ -317,6 +317,13 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertTrue(InstantPageSource(page: page, webPage: webpage).drawn.isEmpty)
     }
 
+    func testTheSameImageInAnotherRoleOrAnotherImageIsNotTheSame() {
+        let photo = InstantPageDrawnMedia(role: .photo, image: image(1), webpage: webpage)
+        XCTAssertTrue(photo.isSame(as: InstantPageDrawnMedia(role: .photo, image: image(1), webpage: webpage)))
+        XCTAssertFalse(photo.isSame(as: InstantPageDrawnMedia(role: .thumbnail, image: image(1), webpage: webpage)))
+        XCTAssertFalse(photo.isSame(as: InstantPageDrawnMedia(role: .photo, image: image(2), webpage: webpage)))
+    }
+
     func testIdentifiersOfMediaRoundTripAndRefuseBrokenText() {
         for id in [MediaId(namespace: 0, id: 0), MediaId(namespace: -3, id: .min), MediaId(namespace: .max, id: .max)] {
             XCTAssertEqual(ArticleIdentifiers.decodeMediaId(ArticleIdentifiers.encodeMediaId(id)), id)
