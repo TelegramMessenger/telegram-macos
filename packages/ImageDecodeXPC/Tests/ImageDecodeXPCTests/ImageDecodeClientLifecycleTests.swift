@@ -87,7 +87,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         }
     }
 
-    func testPoisonedImportsPersistenceWarmSourceSiblingAndWebPPlayback() throws {
+    func testPoisonedImportsPersistenceWarmSourceSiblingAndWebPPlayback() {
         fixture(.poisonFrame(0)) { client, service in
             onBackground(timeout: 5) {
                 let data = Data([91])
@@ -109,7 +109,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
                 XCTAssertEqual(service.callCount, 2)
             }
         }
-        let pdf = try makeSimplePDF()
+        let pdf = Data("%PDF-1.4\n".utf8)
         fixture(.poisonFrame(0)) { client, service in
             let done = expectation(description: "poisoned pdf"); done.expectedFulfillmentCount = 2
             isolatedImage(data: pdf, client: client) { image in
@@ -270,7 +270,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             wait(for: [sent, done], timeout: 3)
         }
         fixture(.delayed(0.02)) { client, service in
-            let first = (0 ..< 18).map { (Data(repeating: UInt8($0 + 1), count: (18 - $0) / 2 + 10), ImageDecodeOptions()) }
+            let first = (0 ..< 18).map { (index: Int) -> (Data, ImageDecodeOptions) in (Data(repeating: UInt8(index + 1), count: (18 - index) / 2 + 10), ImageDecodeOptions()) }
             let second = [(Data([19]), ImageDecodeOptions()), (Data([20]), ImageDecodeOptions())]
             let done = expectation(description: "ordered"); done.expectedFulfillmentCount = 2
             for values in [first, second] { client.decodeBatch(values, onResult: { i, r in XCTAssertNotNil(r?.image); XCTAssertEqual(r?.properties["input"] as? Int, Int(values[i].0.first!)) }, completion: { done.fulfill() }) }

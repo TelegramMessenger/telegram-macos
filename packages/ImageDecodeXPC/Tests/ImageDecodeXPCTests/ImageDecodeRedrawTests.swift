@@ -145,7 +145,7 @@ final class ImageDecodeRedrawTests: XCTestCase {
         let options = ImageDecodeOptions(maxPixelSize: 300)
         let callsBefore = service.callCount
         prefetch(client, images.map { ($0, options) })
-        let cached = try images.map { try XCTUnwrap(client.decodeSynchronously($0, options: options)?.image) }
+        let cached = try images.map { try XCTUnwrap(client.decodeSynchronously($0, options: options)?.raster?.storage) }
         settle()
         let releases = ImageDecodeRedraw.releasedCount
         for _ in 0 ..< 60 {
@@ -153,7 +153,7 @@ final class ImageDecodeRedrawTests: XCTestCase {
                 ImageDecodeRedraw.perform {
                     for row in 0 ..< 60 {
                         let i = row % images.count
-                        XCTAssertTrue(ImageDecodeRedraw.perform { client.decodeSynchronously(images[i], options: options)?.image } === cached[i])
+                        XCTAssertTrue(ImageDecodeRedraw.perform { client.decodeSynchronously(images[i], options: options)?.raster?.storage } === cached[i])
                     }
                     return true
                 }
