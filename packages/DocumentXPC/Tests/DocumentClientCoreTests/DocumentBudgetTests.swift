@@ -19,11 +19,11 @@ final class DocumentBudgetTests: XCTestCase {
     }
 
     func testThreadsNeverPassTheLimits() {
-        let budget = DocumentBudget(count: 3, bytes: 20)
+        let budget = DocumentBudget(count: 3, bytes: 12)
         DispatchQueue.concurrentPerform(iterations: 8) { index in
             for _ in 0 ..< 2_000 where budget.reserve(index) {
                 let usage = budget.usage
-                XCTAssertTrue((1 ... 3).contains(usage.count) && (index ... 20).contains(usage.bytes))
+                XCTAssertTrue((1 ... 3).contains(usage.count) && (index ... 12).contains(usage.bytes))
                 budget.release(index)
             }
         }

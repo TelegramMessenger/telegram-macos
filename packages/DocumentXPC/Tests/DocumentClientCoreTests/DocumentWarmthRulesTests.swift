@@ -41,6 +41,7 @@ final class DocumentWarmthRulesTests: XCTestCase {
             return IsolatedLease { self.lock.withLock { self.ended += 1 } }
         }
 
+        func request(_ index: Int) -> Request? { lock.withLock { sent.indices.contains(index) ? sent[index] : nil } }
         func endIfIdle() {}
         func lose() { lock.withLock { losses.last }?() }
         func answer(_ isReady: Bool) { lock.withLock { results.append(isReady) } }
@@ -65,10 +66,10 @@ final class DocumentWarmthRulesTests: XCTestCase {
         for _ in 0 ..< 2 { documents.prepare(completion: pdf.answer) }
         expect(1) { pdf.requests.count }
         XCTAssertEqual(pdf.parts, [[3]])
-        XCTAssertEqual(pdf.requests[0].operation.rawValue, DocumentOperation.warmUp.rawValue)
-        XCTAssertEqual(pdf.requests[0].timeout, 120)
-        XCTAssertEqual(pdf.requests[0].priority, .user)
-        pdf.requests[0].finish(ready)
+        XCTAssertEqual(pdf.request(0)?.operation.rawValue, DocumentOperation.warmUp.rawValue)
+        XCTAssertEqual(pdf.request(0)?.timeout, 120)
+        XCTAssertEqual(pdf.request(0)?.priority, .user)
+        pdf.request(0)?.finish(ready)
         expect([true, true]) { pdf.answers }
         XCTAssertEqual(pdf.requests.count, 1)
         XCTAssertEqual(pdf.preparedProfiles, 1)
@@ -76,8 +77,8 @@ final class DocumentWarmthRulesTests: XCTestCase {
         let lifting = Helper(), subject = lifting.warmth(.subject)
         subject.prepare(completion: lifting.answer)
         expect(1) { lifting.requests.count }
-        XCTAssertEqual(lifting.requests[0].operation.rawValue, DocumentOperation.warmUpSubject.rawValue)
-        lifting.requests[0].finish(ready)
+        XCTAssertEqual(lifting.request(0)?.operation.rawValue, DocumentOperation.warmUpSubject.rawValue)
+        lifting.request(0)?.finish(ready)
         expect([true]) { lifting.answers }
         XCTAssertEqual(lifting.preparedProfiles, 0)
     }
@@ -86,7 +87,7 @@ final class DocumentWarmthRulesTests: XCTestCase {
         let helper = Helper(), warmth = helper.warmth(.text)
         for _ in 0 ..< 17 { warmth.prepare(completion: helper.answer) }
         expect([false]) { helper.answers }
-        helper.requests[0].finish(ready)
+        helper.request(0)?.finish(ready)
         expect([false] + Array(repeating: true, count: 16)) { helper.answers }
     }
 
@@ -103,10 +104,10 @@ final class DocumentWarmthRulesTests: XCTestCase {
         let helper = Helper(), warmth = helper.warmth(.text), hold = warmth.hold(prewarm: false)
         expect([[0]]) { helper.parts }
         warmth.prepare(completion: helper.answer)
-        helper.requests[0].finish(ready)
+        helper.request(0)?.finish(ready)
         expect([[0], [2]]) { helper.parts }
         XCTAssertEqual(helper.answers, [])
-        helper.requests[1].finish(ready)
+        helper.request(1)?.finish(ready)
         expect([true]) { helper.answers }
         hold.cancel()
     }
@@ -120,7 +121,7 @@ final class DocumentWarmthRulesTests: XCTestCase {
         second.cancel()
         warmth.prepare(completion: helper.answer)
         expect(1) { helper.requests.count }
-        helper.requests[0].finish(ready)
+        helper.request(0)?.finish(ready)
         expect([true]) { helper.answers }
         XCTAssertEqual([helper.leases, helper.endedLeases], [1, 0])
         third.cancel()
@@ -145,7 +146,7 @@ final class DocumentWarmthRulesTests: XCTestCase {
         warmth.succeeded()
         helper.lose()
         expect(7) { helper.leases }
-        helper.requests[0].finish(ready)
+        helper.request(0)?.finish(ready)
         helper.lose()
         expect(8) { helper.leases }
         XCTAssertEqual(helper.notes, ["0.01", "0.02", "0.04", "0.05", "0.05", "0.01", "0.01"].map { "lost while warm, retrying in \($0) s" })
@@ -159,12 +160,12 @@ final class DocumentWarmthRulesTests: XCTestCase {
         warmth.retryInterval = 30
         let hold = warmth.hold(prewarm: true)
         expect(1) { helper.requests.count }
-        helper.requests[0].finish(.failure(.crashed))
+        helper.request(0)?.finish(.failure(.crashed))
         helper.lose()
         helper.lose()
         warmth.prepare(completion: helper.answer)
         expect(2) { helper.requests.count }
-        helper.requests[1].finish(ready)
+        helper.request(1)?.finish(ready)
         expect([true]) { helper.answers }
         XCTAssertEqual(helper.notes, ["warmup failed: crashed", "lost while warm, retrying in 30.00 s"])
         XCTAssertEqual([helper.leases, helper.endedLeases], [1, 1])
@@ -178,7 +179,7 @@ final class DocumentWarmthRulesTests: XCTestCase {
             warmth.prepare(completion: helper.answer)
             expect(index + 1) { helper.requests.count }
             XCTAssertTrue(budget.allowsWarmth)
-            helper.requests[index].finish(.failure(error))
+            helper.request(index)?.finish(.failure(error))
             expect(index + 1) { helper.answers.count }
         }
         XCTAssertEqual(budget.failureCount, 6)
