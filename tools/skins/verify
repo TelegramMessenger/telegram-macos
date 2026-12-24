@@ -292,19 +292,32 @@ def desktop_environment(skin, screen):
 
 
 def mock_scenarios(file):
+    mock_loom = file.with_suffix(".mock.loom")
+    if mock_loom.is_file():
+        try:
+            text = mock_loom.read_text(encoding="utf-8")
+        except OSError:
+            return ["default"]
+        names = list(dict.fromkeys(re.findall(r'^\s*scenario\s+"([^"]+)"', text, re.MULTILINE)))
+        return names or ["default"]
     mock_json = file.with_suffix(".mock.json")
     if mock_json.is_file():
         try:
             data = json.loads(mock_json.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return ["default"]
-        if isinstance(data, dict) and isinstance(data.get("scenarios"), dict) and data["scenarios"]:
-            return sorted(str(name) for name in data["scenarios"])
-        if isinstance(data, dict) and isinstance(data.get("scenarios"), list) and data["scenarios"]:
-            names = [str(item.get("name")) for item in data["scenarios"] if isinstance(item, dict) and item.get("name")]
-            if names:
-                return names
+        extra = []
+        if isinstance(data, dict) and isinstance(data.get("scenarios"), dict):
+            extra = sorted(str(name) for name in data["scenarios"])
+        elif isinstance(data, dict) and isinstance(data.get("scenarios"), list):
+            extra = [str(item.get("name")) for item in data["scenarios"] if isinstance(item, dict) and item.get("name")]
+        return ["default", *[name for name in dict.fromkeys(extra) if name != "default"]]
     return ["default"]
+
+
+def filter_theme_issues(issues, theme):
+    expected = ("light", "day") if theme == "day" else ("dark", "night")
+    return [issue for issue in issues if not isinstance(issue, dict) or issue.get("theme") in (None, *expected)]
 
 
 def parse_validation_issues(output):
@@ -354,7 +367,7 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
                 continue
             if issues is not None:
-                png.with_suffix(".png.layout").write_text(json.dumps(issues))
+                png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
     return failures
 
 
@@ -472,6 +485,8 @@ def prepare(skin, screens, scratch):
     if skin == "builtin":
         problems = runpy.run_path(str(ROOT / "skins/pack.py"))["test_contracts"]()
         return problems, {}, None if problems else {}
+    if use_desktop_runner() and not os.environ.get("LOOM_BIN"):
+        return [f"{skin}: named skins require LOOM_BIN profile export, which is not yet supported in LoomDesktop mode (use builtin skin)"], {}, None
     problems, report = compose(skin)
     if problems:
         return problems, report, None

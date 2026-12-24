@@ -408,7 +408,7 @@ Text(title).onTap { emit("Separator()") }''')
         def run_changed_layout(command, env):
             is_prior = Path(command[1]).is_relative_to(prior_root)
             if "--validate" in command:
-                issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow"}]
+                issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow", "theme": "dark"}]
                 return 0, json.dumps(issues)
             shot = Path(command[command.index("--shot") + 1])
             tree = Path(command[command.index("--tree") + 1])
@@ -420,7 +420,9 @@ Text(title).onTap { emit("Separator()") }''')
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_changed_layout):
             problems, shots = verify.check_shots(screen, "builtin", None, {}, reference=(prior_root, {}))
         self.assertEqual(sorted(shots), ["plain/day.png", "plain/night.png"])
-        self.assertTrue(any("clipping" in p or "Title" in p for p in problems), problems)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("night", problems[0])
+        self.assertIn("clipping", problems[0])
 
         def run_missing_night(command, env):
             if "--validate" in command:
@@ -433,6 +435,25 @@ Text(title).onTap { emit("Separator()") }''')
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_night):
             missing_problems, _ = verify.check_shots(screen, "builtin", None, {})
         self.assertTrue(any("missing or empty image night.png" in p for p in missing_problems), missing_problems)
+
+    def test_desktop_runner_named_skin_without_loom_bin_reports_clearly(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".test.loom").touch()
+        runner = self.fake_desktop_runner()
+        env = dict(os.environ, LOOM_DESKTOP_BIN=str(runner))
+        env.pop("LOOM_BIN", None)
+        with patch.dict(os.environ, env, clear=True):
+            results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
+        self.assertEqual(len(results["tdesktop"]), 1)
+        self.assertIn("named skins require LOOM_BIN", results["tdesktop"][0])
+
+    def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_mock_json(self):
+        loom_screen = self.screen("call.peer", "Page()")
+        loom_screen.with_suffix(".mock.loom").write_text('scenario "default" {}\nscenario "ringing" {}\nscenario "active" {}\n')
+        self.assertEqual(verify.mock_scenarios(loom_screen), ["default", "ringing", "active"])
+        json_screen = self.screen("settings.main", "Page()")
+        json_screen.with_suffix(".mock.json").write_text(json.dumps({"scenarios": {"compact": {}, "empty": {}}}))
+        self.assertEqual(verify.mock_scenarios(json_screen), ["default", "compact", "empty"])
 
     def test_desktop_runner_never_overwrites_macos_goldens(self):
         path = verify.golden_path("builtin")
