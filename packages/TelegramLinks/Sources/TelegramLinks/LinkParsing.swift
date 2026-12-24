@@ -575,9 +575,9 @@ private struct SchemeLink {
             "bg": { $0.wallpaper() },
             "privatepost": { $0.privatePost() },
             "settings": { link in
-                if link.action == "settings" { return .settings(link: link.url, section: .general) }
-                guard let range = link.action.range(of: "settings/") else { return nil }
-                return InAppSettingsSection(rawValue: String(link.action[range.upperBound...])).map { .settings(link: link.url, section: $0) }
+                let path = link.action.prefix { $0 != "?" }
+                guard path == "settings" || path.hasPrefix("settings/") else { return nil }
+                return .settings(link: link.url, section: InAppSettingsSection(rawValue: String(path.dropFirst("settings/".count))) ?? .general)
             },
             "premium_offer": { .premiumOffer(link: $0.url, ref: $0.vars["ref"]) },
             "restore_purchases": { .restorePurchase(link: $0.url) },

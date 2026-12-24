@@ -68,7 +68,7 @@ public enum InAppSettingsSection : Equatable {
     }
 
     public enum PrivacySubSection : Equatable {
-        case phone, calls, p2p, forwards, profile_photos, bio, birthday, gifts
+        case phone, last_seen, calls, p2p, forwards, profile_photos, bio, birthday, gifts, voice, invites
         case blocked, passcode, two_step, email
         case auto_delete(AutoDeleteSubSection?)
         case data_settings, saved_music
@@ -81,6 +81,7 @@ public enum InAppSettingsSection : Equatable {
             let third = components.count > 2 ? components[2] : nil
             switch rawValue {
             case "phone", "phone-number": self = .phone
+            case "last-seen": self = .last_seen
             case "calls": self = .calls
             case "p2p": self = .p2p
             case "forwards": self = .forwards
@@ -88,10 +89,12 @@ public enum InAppSettingsSection : Equatable {
             case "bio": self = .bio
             case "birthday": self = .birthday
             case "gifts": self = .gifts
+            case "voice": self = .voice
+            case "invites": self = .invites
             case "blocked": self = .blocked
             case "passcode": self = .passcode
-            case "two-step": self = .two_step
-            case "email": self = .email
+            case "two-step", "2sv": self = .two_step
+            case "email", "login-email": self = .email
             case "auto-delete": self = .auto_delete(third.flatMap(AutoDeleteSubSection.init))
             case "data-settings", "active-websites": self = .data_settings
             case "saved-music": self = .saved_music
@@ -209,6 +212,7 @@ public enum InAppSettingsSection : Equatable {
         case "folders": self = .folders(second == "create" ? .new : second.flatMap(FoldersSubSection.init))
         case "privacy": self = .privacy(second.flatMap { PrivacySubSection(rawValue: $0, components: components) })
         case "auto_delete": self = .privacy(.auto_delete(nil))
+        case "login_email": self = .privacy(.email)
         case "phone_privacy": self = .phone_privacy
         case "enable_log": self = .enable_log
         case "password": self = .password
@@ -227,6 +231,7 @@ public enum InAppSettingsSection : Equatable {
         case "data": self = .data(second.flatMap { DataSubSection(rawValue: $0, components: components) })
         case "notifications": self = .notifications(second.flatMap { NotificationsSubSection(rawValue: $0, components: components) })
         case "calls": self = .calls(second.flatMap(CallsSubSection.init))
+        case "profile-color", "profile-photo": self = .edit_profile(nil)
         case "edit-profile", "edit_profile", "edit": self = second == "change-number" ? .change_number : .edit_profile(second.flatMap(EditProfileSubSection.init))
         case "change-number", "change_number": self = .change_number
         case "my-stories": self = .my_stories
