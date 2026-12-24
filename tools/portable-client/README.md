@@ -62,7 +62,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 
 ## Engine for the repository's packages
 
-`stage.py --engine <folder>` stages only the engine: Postbox, TelegramCore, SwiftSignalKit, TelegramApi, the modules and shims they need and the sources of the Rust library. The folder is a Swift package of its own. The packages `FoundationUtils`, `InstantPageRendering` (its `InstantPageCore`), `Localization`, `InAppSettings`, `ThemeSettings`, `TelegramMediaResources`, `SharedCore` and `ChatMessageContent` (its `EmojiAnimations`) take these modules from it on Linux and Windows when `TELEGRAM_ENGINE` holds the folder's absolute path:
+`stage.py --engine <folder>` stages only the engine: Postbox, TelegramCore, SwiftSignalKit, TelegramApi, the modules and shims they need and the sources of the Rust library. The folder is a Swift package of its own. The packages `FoundationUtils`, `InstantPageRendering` (its `InstantPageCore`), `Localization`, `InAppSettings`, `ThemeSettings`, `TelegramMediaResources`, `SharedCore`, `LottiePlayer` and `ChatMessageContent` (its `EmojiAnimations`) take these modules from it on Linux and Windows when `TELEGRAM_ENGINE` holds the folder's absolute path:
 
 ```sh
 git submodule update --init -- submodules/telegram-ios
@@ -77,7 +77,7 @@ swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
 
 In PowerShell set it with `$env:TELEGRAM_ENGINE = "<folder>"`. A public checkout gets `submodules/telegram-ios` as described in [Build](#build).
 
-- Without the variable the packages stop with a message that names it. `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, and so do `InstantPageCore`, without its `Article` folder, and `EmojiAnimations`, without the files its `Package.swift` excludes, so their parser tests need no engine.
+- Without the variable the packages stop with a message that names it. `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, and so do `InstantPageCore`, without its `Article` folder, and `EmojiAnimations`, without the files its `Package.swift` excludes, so their parser tests need no engine. `LottiePlayer` offers only `LottieFrameStorage` and its tests then.
 - Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, run inside the folder because of its `.cargo/config.toml`, and ALSA on Linux. `CLIENT_NATIVE_LIBRARY` names another folder for that library.
 - The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
 - Run the command again after the submodule or this folder changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that already holds another package. The patch is applied to the engine's files only, and `--save` works only with a full tree.
