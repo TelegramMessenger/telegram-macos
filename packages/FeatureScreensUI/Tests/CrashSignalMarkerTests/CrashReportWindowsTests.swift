@@ -90,6 +90,23 @@ extension CrashSignalMarkerTests {
         }
     }
 
+    func testAProcessWhoseOtherThreadsHoldTheUnwindTablesStillEnds() throws {
+        let plain = try crash("tables", "plain")
+        for round in 0 ..< 50 {
+            let start = Date(), crashed = try reported("tables")
+            XCTAssertLessThan(Date().timeIntervalSince(start), 2.5, "\(round)")
+            XCTAssertEqual(crashed.ending.status, plain.ending.status, "\(round)")
+            XCTAssertEqual(crashed.report?.threads.first?.triggered, true, "\(round)")
+        }
+    }
+
+    func testAReportOfDamagedRegistersHasTheFirstFrame() throws {
+        let report = try XCTUnwrap(reported("registers").report)
+        XCTAssertEqual(report.exception.type, "0xc0000005")
+        XCTAssertEqual(report.threads[0].frames.map(\.imageOffset), [16])
+        XCTAssertEqual(report.usedImages[report.threads[0].frames[0].imageIndex].source, "A")
+    }
+
     func testOnlyAnArmedMarkerLeavesAReport() throws {
         for kind in ["null", "abort"] {
             XCTAssertNil(try reported(kind, "arm disarmed").report)

@@ -27,7 +27,7 @@ static volatile LONG crashMarkerDone;
 static volatile DWORD crashMarkerWriter;
 static int crashFilterInstalled;
 static char crashText[512];
-static char crashQueue[128];
+static char crashQueue[sizeof(crashText)];
 static CONTEXT crashContext;
 static __declspec(align(8)) unsigned char crashThreadName[sizeof(UNICODE_STRING) + 1024];
 
@@ -81,14 +81,13 @@ static void writeCrashText(HANDLE file, size_t length) {
     WriteFile(file, crashText, (DWORD)length, &written, NULL);
 }
 
-static size_t crashQueueLine(void) {
+static void readCrashQueue(void) {
     __try {
         const char *label = dispatch_queue_get_label(NULL);
         crashQueue[appendCrashText(crashQueue, 0, sizeof(crashQueue) - 1, label != NULL ? label : "")] = 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         crashQueue[0] = 0;
     }
-    return appendCrashLine(crashText, 0, sizeof(crashText), "queue ", crashQueue);
 }
 
 static size_t crashThreadLine(void) {
@@ -118,6 +117,7 @@ static void writeCrashMarker(int signalNumber, const EXCEPTION_POINTERS *excepti
     }
     crashMarkerWriter = thread;
     HANDLE file = openCrashFile(&crashMarkerFile);
+    readCrashQueue();
     if (file != NULL) {
         size_t length = appendCrashNumber(crashText, 0, signalNumber);
         crashText[length++] = ' ';
@@ -125,7 +125,7 @@ static void writeCrashMarker(int signalNumber, const EXCEPTION_POINTERS *excepti
         crashText[length++] = '\n';
         length = appendCrashLine(crashText, length, sizeof(crashText), "bundle ", crashMarkerBundleVersion);
         writeCrashText(file, length);
-        writeCrashText(file, crashQueueLine());
+        writeCrashText(file, appendCrashLine(crashText, 0, sizeof(crashText), "queue ", crashQueue));
         writeCrashText(file, crashThreadLine());
         CloseHandle(file);
     }

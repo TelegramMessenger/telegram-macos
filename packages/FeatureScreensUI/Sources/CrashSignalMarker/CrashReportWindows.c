@@ -19,6 +19,7 @@ enum {
     reportCapacity = 1 << 20,
     otherThreadsMilliseconds = 1500,
     reportMilliseconds = 3000,
+    stuckMilliseconds = 100,
     threadNameInformation = 38,
 };
 
@@ -49,13 +50,15 @@ static CONTEXT threadContext;
 static __declspec(align(8)) unsigned char threadName[sizeof(UNICODE_STRING) + 1024];
 static HANDLE reportRequested, reportFinished;
 static DWORD reportThread;
+static void *volatile suspendedThread;
+static volatile LONG readThreads, isReportLate;
 
 static struct {
     DWORD thread, code;
     DWORD64 information[2];
     DWORD informationCount;
     CONTEXT context;
-    char signalName[16], queue[128];
+    char signalName[16], queue[512];
 } request;
 
 static void addText(const char *text) {
@@ -105,44 +108,55 @@ static void addPadded(int value, int digits, const char *after) {
     addText(after);
 }
 
+static int readMemory(void *result, const void *address, size_t size) {
+    SIZE_T count = 0;
+    return ReadProcessMemory(GetCurrentProcess(), address, result, size, &count) && count == size;
+}
+
 static void readImageHeaders(CrashImage *image) {
-    __try {
-        const unsigned char *base = (const unsigned char *)image->base;
-        const IMAGE_NT_HEADERS *headers = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
-        image->size = headers->OptionalHeader.SizeOfImage;
-        image->timestamp = headers->FileHeader.TimeDateStamp;
-        IMAGE_DATA_DIRECTORY directory = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
-        const IMAGE_DEBUG_DIRECTORY *entries = (const IMAGE_DEBUG_DIRECTORY *)(base + directory.VirtualAddress);
-        for (DWORD i = 0; directory.VirtualAddress != 0 && i < directory.Size / sizeof(*entries) && i < 16; i++) {
-            const unsigned char *data = base + entries[i].AddressOfRawData;
-            if (entries[i].Type == IMAGE_DEBUG_TYPE_CODEVIEW && entries[i].AddressOfRawData != 0 && memcmp(data, "RSDS", 4) == 0) {
-                memcpy(&image->identifier, data + 4, sizeof(GUID));
-                memcpy(&image->age, data + 4 + sizeof(GUID), sizeof(DWORD));
-                return;
-            }
+    const unsigned char *base = (const unsigned char *)image->base;
+    IMAGE_DOS_HEADER start;
+    IMAGE_NT_HEADERS headers;
+    if (!readMemory(&start, base, sizeof(start)) || !readMemory(&headers, base + start.e_lfanew, sizeof(headers))) {
+        return;
+    }
+    image->size = headers.OptionalHeader.SizeOfImage;
+    image->timestamp = headers.FileHeader.TimeDateStamp;
+    IMAGE_DATA_DIRECTORY directory = headers.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+    for (DWORD i = 0; directory.VirtualAddress != 0 && i < directory.Size / sizeof(IMAGE_DEBUG_DIRECTORY) && i < 16; i++) {
+        IMAGE_DEBUG_DIRECTORY entry;
+        struct {
+            char mark[4];
+            GUID identifier;
+            DWORD age;
+        } symbols;
+        if (readMemory(&entry, base + directory.VirtualAddress + i * sizeof(entry), sizeof(entry)) && entry.Type == IMAGE_DEBUG_TYPE_CODEVIEW && entry.AddressOfRawData != 0
+            && readMemory(&symbols, base + entry.AddressOfRawData, sizeof(symbols)) && memcmp(symbols.mark, "RSDS", 4) == 0) {
+            image->identifier = symbols.identifier;
+            image->age = symbols.age;
+            return;
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
 
 static void collectImages(void) {
-    __try {
-        const LIST_ENTRY *first = &NtCurrentTeb()->ProcessEnvironmentBlock->Ldr->InMemoryOrderModuleList;
-        for (const LIST_ENTRY *link = first->Flink; link != first && imageCount < imageCapacity; link = link->Flink) {
-            const LDR_DATA_TABLE_ENTRY *entry = CONTAINING_RECORD(link, LDR_DATA_TABLE_ENTRY, InMemoryOrderLinks);
-            CrashImage *image = &images[imageCount];
-            size_t end = entry->FullDllName.Length / sizeof(wchar_t), start = end;
-            while (start > 0 && entry->FullDllName.Buffer[start - 1] != '\\') {
+    static wchar_t path[260];
+    const LIST_ENTRY *first = &NtCurrentTeb()->ProcessEnvironmentBlock->Ldr->InMemoryOrderModuleList, *link = first->Flink;
+    LDR_DATA_TABLE_ENTRY entry;
+    while (link != first && imageCount < imageCapacity && readMemory(&entry, CONTAINING_RECORD(link, LDR_DATA_TABLE_ENTRY, InMemoryOrderLinks), sizeof(entry))) {
+        CrashImage *image = &images[imageCount++];
+        size_t length = entry.FullDllName.Length / sizeof(wchar_t), end = length < 260 ? length : 260, start = end;
+        if (readMemory(path, entry.FullDllName.Buffer + length - end, end * sizeof(wchar_t))) {
+            while (start > 0 && path[start - 1] != '\\') {
                 start--;
             }
             for (size_t i = start; i < end && i - start < sizeof(image->name) / sizeof(wchar_t) - 1; i++) {
-                image->name[i - start] = entry->FullDllName.Buffer[i];
+                image->name[i - start] = path[i];
             }
-            image->base = (DWORD64)entry->DllBase;
-            imageCount++;
-            readImageHeaders(image);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        image->base = (DWORD64)entry.DllBase;
+        readImageHeaders(image);
+        link = entry.InMemoryOrderLinks.Flink;
     }
 }
 
@@ -175,26 +189,31 @@ static void addImages(void) {
 }
 
 static int unwindFrame(CONTEXT *context, int isFirst) {
+    DWORD64 base = 0, frame = 0, stack = context->contextStackPointer, address = context->contextProgramCounter;
+#if defined(_M_ARM64)
+    address -= isFirst ? 0 : 4;
+#endif
     __try {
-        DWORD64 base = 0, frame = 0, stack = context->contextStackPointer;
         void *data = NULL;
-        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context->contextProgramCounter, &base, NULL);
+        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(address, &base, NULL);
         if (function != NULL) {
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context->contextProgramCounter, function, context, &data, &frame, NULL);
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, address, function, context, &data, &frame, NULL);
         } else if (!isFirst) {
             return 0;
         } else {
 #if defined(_M_ARM64)
             context->Pc = context->Lr;
 #else
-            context->Rip = *(const DWORD64 *)context->Rsp;
-            context->Rsp += sizeof(DWORD64);
+            if (!readMemory(&context->Rip, (const void *)context->Rsp, sizeof(context->Rip))) {
+                return 0;
+            }
+            context->Rsp += sizeof(context->Rip);
 #endif
         }
-        return context->contextProgramCounter != 0 && context->contextStackPointer >= stack;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
+    return context->contextProgramCounter != 0 && context->contextStackPointer >= stack;
 }
 
 static void addFrame(DWORD64 address) {
@@ -228,7 +247,7 @@ static void addThread(DWORD identifier, HANDLE thread, CONTEXT *context, int fra
     for (int i = 0; i < frames; i++) {
         addText(i > 0 ? "," : "");
         addFrame(context->contextProgramCounter);
-        if (!unwindFrame(context, i == 0)) {
+        if (i + 1 == frames || !unwindFrame(context, i == 0)) {
             break;
         }
     }
@@ -268,6 +287,13 @@ static int saveReport(HANDLE file) {
     return isWhole;
 }
 
+static void resumeSuspendedThread(void) {
+    HANDLE thread = InterlockedExchangePointer(&suspendedThread, NULL);
+    if (thread != NULL) {
+        ResumeThread(thread);
+    }
+}
+
 static void addOtherThreads(void) {
     HANDLE thread = NULL, next = NULL;
     ULONGLONG end = GetTickCount64() + otherThreadsMilliseconds;
@@ -277,18 +303,20 @@ static void addOtherThreads(void) {
         }
         thread = next;
         DWORD identifier = GetThreadId(thread);
-        if (GetTickCount64() > end || sizeof(reportText) - reportLength < threadTextLimit) {
+        if (isReportLate || GetTickCount64() > end || sizeof(reportText) - reportLength < threadTextLimit) {
             break;
         }
         if (identifier == request.thread || identifier == reportThread || SuspendThread(thread) == (DWORD)-1) {
             continue;
         }
+        InterlockedExchangePointer(&suspendedThread, thread);
         threadContext.ContextFlags = CONTEXT_FULL;
-        if (GetThreadContext(thread, &threadContext)) {
+        if (!isReportLate && GetThreadContext(thread, &threadContext)) {
             addText(",");
             addThread(identifier, thread, &threadContext, otherThreadFrames);
         }
-        ResumeThread(thread);
+        InterlockedIncrement(&readThreads);
+        resumeSuspendedThread();
     }
     if (thread != NULL) {
         CloseHandle(thread);
@@ -302,6 +330,10 @@ static void writeReport(HANDLE file) {
     addException();
     addImages();
     addText(",\"faultingThread\":0,\"threads\":[");
+    size_t start = reportLength;
+    addThread(request.thread, thread, &request.context, 1);
+    saveReport(file);
+    reportLength = start;
     addThread(request.thread, thread, &request.context, crashedThreadFrames);
     size_t length = reportLength;
     if (saveReport(file)) {
@@ -320,6 +352,7 @@ static DWORD WINAPI reportMain(void *argument) {
         __try {
             writeReport(file);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
+            resumeSuspendedThread();
         }
         CloseHandle(file);
     }
@@ -333,6 +366,9 @@ void writeCrashReport(const EXCEPTION_RECORD *exception, const CONTEXT *context,
     }
     request.thread = GetCurrentThreadId();
     request.context = *context;
+    request.context.ContextFlags = CONTEXT_FULL;
+    request.code = 0;
+    request.informationCount = 0;
     if (exception != NULL) {
         request.code = exception->ExceptionCode;
         int hasAddress = exception->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || exception->ExceptionCode == EXCEPTION_IN_PAGE_ERROR;
@@ -343,7 +379,18 @@ void writeCrashReport(const EXCEPTION_RECORD *exception, const CONTEXT *context,
     strncpy_s(request.signalName, sizeof(request.signalName), signalName, _TRUNCATE);
     strncpy_s(request.queue, sizeof(request.queue), queue, _TRUNCATE);
     SetEvent(reportRequested);
-    WaitForSingleObject(reportFinished, reportMilliseconds);
+    LONG threads = 0;
+    for (int waited = 0; waited < reportMilliseconds; waited += stuckMilliseconds) {
+        if (WaitForSingleObject(reportFinished, stuckMilliseconds) == WAIT_OBJECT_0) {
+            return;
+        }
+        if (readThreads == threads) {
+            resumeSuspendedThread();
+        }
+        threads = readThreads;
+    }
+    InterlockedExchange(&isReportLate, 1);
+    resumeSuspendedThread();
 }
 
 int armCrashReport(const char * _Nonnull path, const char * _Nonnull beginning) {

@@ -19,13 +19,17 @@ final class CrashReportWindowsTests: XCTestCase {
     }
 
     private func crash(_ kind: String, _ report: NextCrashReport) throws {
-        let process = Process()
+        let process = Process(), ended = DispatchSemaphore(value: 0)
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("CrashSignalMarkerChild.exe")
         process.arguments = [folder.path + "/crashhandler-signal", kind, "thread", "queue", "1", "arm", report.file.path, report.beginning]
         process.environment = ProcessInfo.processInfo.environment.merging(["SWIFT_BACKTRACE": "enable=no"]) { $1 }
         process.standardOutput = FileHandle.nullDevice
+        process.terminationHandler = { _ in ended.signal() }
         try process.run()
-        process.waitUntilExit()
+        guard ended.wait(timeout: .now() + 15) == .success else {
+            process.terminate()
+            return XCTFail("\(kind) did not end")
+        }
         XCTAssertEqual(process.terminationReason, .uncaughtSignal)
     }
 
@@ -64,12 +68,12 @@ final class CrashReportWindowsTests: XCTestCase {
         try FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true)
         for index in 0 ..< 8 {
             let file = reports.appendingPathComponent("Telegram.exe-\(index).ips")
-            try Data().write(to: file)
+            try Data(index == 7 ? "" : "{}".utf8).write(to: file)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1_000_000 + index * 60))], ofItemAtPath: file.path)
         }
-        try Data().write(to: reports.appendingPathComponent("note.txt"))
+        for name in ["note.txt", "Other.exe-1.ips"] { try Data().write(to: reports.appendingPathComponent(name)) }
         _ = try next()
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: reports.path).sorted(), (3 ..< 8).map { "Telegram.exe-\($0).ips" } + ["note.txt"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: reports.path).sorted(), ["Other.exe-1.ips"] + (2 ..< 7).map { "Telegram.exe-\($0).ips" } + ["note.txt"])
     }
 }
 #endif

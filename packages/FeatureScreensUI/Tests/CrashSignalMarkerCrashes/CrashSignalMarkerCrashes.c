@@ -53,6 +53,45 @@ static void holdHeapOnAnotherThread(void) {
     WaitForSingleObject(held, INFINITE);
 }
 
+static DWORD WINAPI changeFunctionTables(void *started) {
+    static RUNTIME_FUNCTION table[1];
+    SetEvent(started);
+    while (1) {
+        RtlAddFunctionTable(table, 1, 0x10000);
+        RtlDeleteFunctionTable(table);
+    }
+}
+
+static DWORD WINAPI changeLibraries(void *started) {
+    SetEvent(started);
+    while (1) { FreeLibrary(LoadLibraryW(L"version.dll")); }
+}
+
+static void changeUnwindTablesOnOtherThreads(void) {
+    HANDLE started = CreateEventW(NULL, FALSE, FALSE, NULL);
+    LPTHREAD_START_ROUTINE work[] = { changeFunctionTables, changeLibraries, changeFunctionTables };
+    for (int i = 0; i < 3; i++) {
+        CreateThread(NULL, 0, work[i], started, 0, NULL);
+        WaitForSingleObject(started, INFINITE);
+    }
+}
+
+static int damageRegisters(EXCEPTION_POINTERS *exception) {
+#if defined(_M_ARM64)
+    exception->ContextRecord->Pc = exception->ContextRecord->Sp = exception->ContextRecord->Lr = 16;
+#else
+    exception->ContextRecord->Rip = exception->ContextRecord->Rsp = 16;
+#endif
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void crashWithDamagedRegisters(void) {
+    __try {
+        RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, NULL);
+    } __except (damageRegisters(GetExceptionInformation())) {
+    }
+}
+
 static void nameThread(const char *name) {
     wchar_t wide[128];
     MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 128);
@@ -83,6 +122,8 @@ static void installPrevious(void) {
 static void prepare(void) { alarm(10); }
 
 static void holdHeapOnAnotherThread(void) {}
+static void changeUnwindTablesOnOtherThreads(void) {}
+static void crashWithDamagedRegisters(void) {}
 
 static void nameThread(const char *name) {
 #if defined(__APPLE__)
@@ -112,6 +153,8 @@ static void crash(void *argument) {
     if (strcmp(kind, "overflow") == 0) { exit(overflow(0)); }
     if (strcmp(kind, "fastfail") == 0) { __fastfail(7); }
     if (strcmp(kind, "heap") == 0) { holdHeapOnAnotherThread(); }
+    if (strcmp(kind, "tables") == 0) { changeUnwindTablesOnOtherThreads(); }
+    if (strcmp(kind, "registers") == 0) { crashWithDamagedRegisters(); }
     if (strcmp(kind, "queue") == 0) {
         for (int word = 2; word < 16; word++) { ((volatile uintptr_t *)crashQueue)[word] = 16; }
     }

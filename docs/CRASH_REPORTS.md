@@ -11,7 +11,7 @@ How a crash gets from a user's Mac to a symbolicated stack, and how to turn it i
 
 ### On Windows
 
-Windows writes no `.ips` file, so the app writes one itself. `armCrashMarker` also arms a report (`CrashReportWindows.swift`), and after the marker the same handler lets a waiting thread write it (`CrashReportWindows.c`). It is in `%LOCALAPPDATA%\Telegram Crash Reports`, where `CrashReportStore` looks on Windows, and only the five newest are kept. It has the two JSON parts of an `.ips` file, with these differences:
+Windows writes no `.ips` file, so the app writes one itself. `armCrashMarker` also arms a report (`CrashReportWindows.swift`), and after the marker the same handler lets a waiting thread write it (`CrashReportWindows.c`). It is in `%LOCALAPPDATA%\Telegram Crash Reports`, where `CrashReportStore` looks on Windows, and each start keeps only the five newest reports of its own program. It has the two JSON parts of an `.ips` file, with these differences:
 
 - `threads[0]` is always the crashed thread (up to 256 frames, the others up to 64). Only it has a `queue`. If the process gets stuck while the other threads are read, the report with the crashed thread alone is already on disk.
 - `exception.type` is the Windows exception code, and `0x00000000` after `abort`. `codes` has the kind of access and the address of a bad memory access.

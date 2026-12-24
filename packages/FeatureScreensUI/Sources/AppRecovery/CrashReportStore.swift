@@ -13,7 +13,7 @@ public final class CrashReportStore {
     static let maxReports = 5
     public static var systemReports: URL {
         #if os(Windows)
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Telegram Crash Reports", isDirectory: true)
+        (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appendingPathComponent("Telegram Crash Reports", isDirectory: true)
         #else
         URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports")
         #endif

@@ -21,15 +21,17 @@ struct NextCrashReport {
         let parts = try [header, body].map { String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]), as: UTF8.self) }
         (file, beginning) = (folder.appendingPathComponent("\(name)-\(incident).ips"), parts[0] + "\n" + parts[1].dropLast())
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        Self.removeOldReports(in: folder)
+        Self.removeOldReports(of: name, in: folder)
     }
 
-    private static func removeOldReports(in folder: URL) {
-        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
-        let reports = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        for old in reports.filter({ $0.pathExtension == "ips" }).map({ ($0, date($0)) }).sorted(by: { $0.1 > $1.1 }).dropFirst(CrashReportStore.maxReports) {
-            try? FileManager.default.removeItem(at: old.0)
+    private static func removeOldReports(of name: String, in folder: URL) {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        let reports = files.filter { $0.pathExtension == "ips" && $0.lastPathComponent.hasPrefix(name + "-") }.map { file in
+            let values = try? file.resourceValues(forKeys: keys)
+            return (file: file, date: values?.fileSize == 0 ? .distantPast : values?.contentModificationDate ?? .distantPast)
         }
+        for old in reports.sorted(by: { $0.date > $1.date }).dropFirst(CrashReportStore.maxReports) { try? FileManager.default.removeItem(at: old.file) }
     }
 }
 #endif
