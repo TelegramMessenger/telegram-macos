@@ -19,6 +19,10 @@ public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> S
     }
 }
 
+public func generatePlatformVideoScrubberThumbs(asset: AnyObject, composition: AnyObject, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError>? { nil }
+
+public func generatePlatformVideoAvatarPreview(asset: AnyObject, composition: AnyObject, highSize: CGSize, lowSize: CGSize, seconds: Double) -> Signal<(LoomPixelImage?, LoomPixelImage?), NoError>? { nil }
+
 private final class ScrubberFrames {
     private static let timescale: Int32 = 1000
 
