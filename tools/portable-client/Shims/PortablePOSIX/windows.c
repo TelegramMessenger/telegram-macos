@@ -337,6 +337,26 @@ int32_t posix_statfsPath(const char *path, struct posix_statfs *value) {
     return 0;
 }
 
+static BOOL lacks_posix_semantics(DWORD error) {
+    return error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_FUNCTION;
+}
+
+static BOOL delete_handle(HANDLE handle) {
+    FILE_DISPOSITION_INFO info = {.DeleteFile = TRUE};
+    return SetFileInformationByHandle(handle, FileDispositionInfo, &info, sizeof(info));
+}
+
+static BOOL delete_read_only(HANDLE handle, const char *path) {
+    if (posix_chmod(path, POSIX_S_IRUSR | POSIX_S_IWUSR) != 0) {
+        return FALSE;
+    }
+    BOOL done = delete_handle(handle);
+    if (!done) {
+        posix_chmod(path, POSIX_S_IRUSR);
+    }
+    return done;
+}
+
 int32_t posix_unlink(const char *path) {
     HANDLE handle = open_attributes(path, DELETE, FILE_FLAG_OPEN_REPARSE_POINT);
     if (handle == INVALID_HANDLE_VALUE) {
@@ -345,6 +365,14 @@ int32_t posix_unlink(const char *path) {
     FILE_DISPOSITION_INFO_EX info = {.Flags = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
     BOOL done = SetFileInformationByHandle(handle, FileDispositionInfoEx, &info, sizeof(info));
     DWORD error = GetLastError();
+    if (!done && lacks_posix_semantics(error)) {
+        done = delete_handle(handle);
+        error = GetLastError();
+        struct posix_stat value;
+        if (!done && error == ERROR_ACCESS_DENIED && posix_lstat(path, &value) == 0 && !(value.st_mode & POSIX_S_IWUSR)) {
+            done = delete_read_only(handle, path);
+        }
+    }
     CloseHandle(handle);
     return done ? 0 : fail(error);
 }
@@ -370,6 +398,13 @@ int32_t posix_rename(const char *from, const char *to) {
         memcpy(info->FileName, target, bytes);
         done = SetFileInformationByHandle(handle, FileRenameInfoEx, info, (DWORD)size);
         error = GetLastError();
+        if (!done && lacks_posix_semantics(error)) {
+            info->Flags = 0;
+            FILE_STANDARD_INFO source;
+            info->ReplaceIfExists = GetFileInformationByHandleEx(handle, FileStandardInfo, &source, sizeof(source)) && !source.Directory;
+            done = SetFileInformationByHandle(handle, FileRenameInfo, info, (DWORD)size);
+            error = GetLastError();
+        }
         free(info);
     }
     CloseHandle(handle);
