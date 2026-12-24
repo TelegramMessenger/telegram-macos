@@ -19,7 +19,7 @@ Installed apps take Loom changes from the signed `loom_macos` channel ([files-an
 ## Still needs an app build
 
 - **Engine:** the `packages/Loom` pin, `LoomNative`, `LoomNativeShimmer` and `LoomAppKit` sources. They are ABI inputs (`ABI_ROOTS` in `buildbox/loom-publish.py`), so an update made after such a change is refused for older builds.
-- **Host contract:** `packages/LoomTelegram/Sources/LoomTelegram` except the prelude, families and generated strings. This covers `TelegramLibraries.json` declarations, `contracts.json` and `SkinContracts.swift`. `LoomUIInstall.swift` is an ABI input too.
+- **Host contract:** `packages/LoomTelegram/Sources/LoomTelegram` except the prelude, families and generated strings. This covers `TelegramLibraries.json` declarations, `contracts.json` and `SkinContracts.swift`. `LoomUIInstall.swift` and `TelegramLoomImages.swift` are ABI inputs too.
 - **Library Swift:** any `<Feature>LoomLibrary.swift`, hook, host or registration. A new screen that needs a function no shipped library implements must wait for a build. Shared `app.*` helpers and generic engine access (`LoomTelegramAPI`, the `lib-framework` work) widen what new screens can call.
 - **`contracts.json` and new prelude components for skins:** runtime skin compiles use the bundled contracts and the bundled prelude source. An update may change both only once the compile request can carry the update's signed contracts and prelude sources. Even then, the publisher must refuse any changed signature of an existing contract, and any new contract that the update's families don't implement.
 - **App icons and images:** they live in the app's asset catalogs. Skin icon sets ship with the skin.

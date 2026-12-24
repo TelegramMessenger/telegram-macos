@@ -3,6 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramMediaResources
+import LocalAnimationsCore
 
 public struct RemoteAnimationManifest: Codable, Equatable {
     public struct Entry: Codable, Equatable {
@@ -117,10 +118,6 @@ public struct RemoteAnimationManifest: Codable, Equatable {
         }
         return PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(self.channelId))
     }
-}
-
-func remoteResourceKey(name: String, ext: String) -> String {
-    return ext.isEmpty ? name : "\(name).\(ext)"
 }
 
 public final class RemoteAnimations: LocalBundleRemoteSource {

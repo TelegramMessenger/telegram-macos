@@ -21,7 +21,7 @@ let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package:
 let isolation: [Target.Dependency] = []
 #endif
 
-let bulk: [Target.Dependency] = portableOnly ? [] : [.product(name: "IsolatedBulk", package: "PlatformMac")]
+let bulk: [Target.Dependency] = portableOnly ? [] : [.product(name: "IsolatedBulk", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 #if os(Windows)
 let posixSources = ["ModelPreviewFailurePolicy.swift", "ModelPreviewHelper.swift", "ModelPreviewRemote.swift"]
 let posixTests = ["ModelPreviewAdmissionTests.swift", "ModelPreviewBytesTests.swift", "ModelPreviewRemoteTests.swift"]
@@ -30,79 +30,94 @@ let posixSources: [String] = []
 let posixTests: [String] = []
 #endif
 
+let targets: [Target] = [
+    .target(name: "ModelPreviewPolicy"),
+    .target(name: "ModelPreviewMessages", dependencies: [
+        "ModelPreviewPolicy", services, .product(name: "LoomModelPayload", package: "Loom"),
+    ]),
+    .target(name: "ModelPreviewGLTF", dependencies: [
+        "ModelPreviewMessages", services, .product(name: "LoomGLTF", package: "Loom"),
+    ]),
+    .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
+        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", services, .product(name: "Loom3D", package: "Loom"),
+    ] + isolation),
+    .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
+    .target(name: "ModelPreviewReaders", dependencies: [
+        .product(name: "LoomModelPayload", package: "Loom"),
+    ]),
+    .testTarget(name: "ModelPreviewReadersTests", dependencies: [
+        "ModelPreviewReaders",
+        .product(name: "LoomGLTF", package: "Loom"),
+        .product(name: "LoomModelPayload", package: "Loom"),
+    ], exclude: ["Fixtures"]),
+    .target(name: "ModelPreviewCore", dependencies: [
+        "ModelPreviewPolicy", "ModelPreviewMessages", services,
+        .product(name: "ContentDigest", package: "BoundedInflate"),
+        .product(name: "LoomModelPayload", package: "Loom"),
+    ] + bulk, exclude: posixSources),
+    .testTarget(name: "ModelPreviewClientTests", dependencies: [
+        "ModelPreviewCore", services,
+    ] + bulk, exclude: posixTests),
+]
+
+let macProducts: [Product] = portableOnly ? [] : [
+    .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
+    .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
+]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [
+    .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    .package(name: "PlatformMac", path: "../PlatformMac"),
+] + deps.map { .package(name: $0.0, path: $0.1) }
+let macTargets: [Target] = portableOnly ? [] : [
+    .target(
+        name: "ModelPreviewImport",
+        dependencies: [
+            "ModelPreviewCore",
+            "ModelPreviewReaders",
+            .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            "ModelPreviewGLTF",
+        ],
+        path: "Sources/ModelPreviewImport"),
+    .target(
+        name: "ModelPreviewUI",
+        dependencies: [
+            "ModelPreviewCore",
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"),
+        ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+        path: "Sources/ModelPreviewUI",
+        exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(
+        name: "ModelPreviewUITests",
+        dependencies: [
+            "ModelPreviewCore",
+            "ModelPreviewUI",
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ],
+        path: "Tests/ModelPreviewUITests"),
+    .testTarget(
+        name: "ModelPreviewCoreTests",
+        dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
+        path: "Tests/ModelPreviewCoreTests",
+        exclude: ["Fixtures"]),
+]
+
 let package = Package(
     name: "ModelPreviewUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
-    ] + (portableOnly ? [] : [
-        .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
-        .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
-    ]),
+    ] + macProducts,
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-    ] + (portableOnly ? [] : [
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) }),
-    targets: [
-        .target(name: "ModelPreviewPolicy"),
-        .target(name: "ModelPreviewMessages", dependencies: [
-            "ModelPreviewPolicy", services, .product(name: "LoomModelPayload", package: "Loom"),
-        ]),
-        .target(name: "ModelPreviewGLTF", dependencies: [
-            "ModelPreviewMessages", services, .product(name: "LoomGLTF", package: "Loom"),
-        ]),
-        .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
-            "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", services, .product(name: "Loom3D", package: "Loom"),
-        ] + isolation),
-        .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
-        .target(name: "ModelPreviewCore", dependencies: [
-            "ModelPreviewPolicy", "ModelPreviewMessages", services,
-            .product(name: "ContentDigest", package: "BoundedInflate"),
-            .product(name: "LoomModelPayload", package: "Loom"),
-        ] + bulk, exclude: posixSources),
-        .testTarget(name: "ModelPreviewClientTests", dependencies: [
-            "ModelPreviewCore", services,
-        ] + bulk, exclude: posixTests),
-    ] + (portableOnly ? [] : [
-        .target(
-            name: "ModelPreviewImport",
-            dependencies: [
-                "ModelPreviewCore",
-                .product(name: "IsolatedXPC", package: "PlatformMac"),
-                .product(name: "PlatformModelMac", package: "PlatformMac"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                "ModelPreviewGLTF",
-            ],
-            path: "Sources/ModelPreviewImport"),
-        .target(
-            name: "ModelPreviewUI",
-            dependencies: [
-                "ModelPreviewCore",
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/ModelPreviewUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "ModelPreviewUITests",
-            dependencies: [
-                "ModelPreviewCore",
-                "ModelPreviewUI",
-                .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
-            path: "Tests/ModelPreviewUITests"),
-        .testTarget(
-            name: "ModelPreviewCoreTests",
-            dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
-            path: "Tests/ModelPreviewCoreTests",
-            exclude: ["Fixtures"]),
-    ])
+    ] + macPackages,
+    targets: targets + macTargets
 )
 
 #if os(Linux) || os(Windows)

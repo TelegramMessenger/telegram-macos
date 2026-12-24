@@ -223,17 +223,10 @@ def write_catalog(target, sets, names):
         shutil.copytree(os.path.join(MAIN_CATALOG, sets[name]), os.path.join(target, sets[name]))
 
 
-def theme_source(hooks, theme_cases, sets):
-    included = set(theme_cases)
-    lines = ['import CoreGraphics; import Foundation', 'import LoomCore', 'import LoomUI', 'import TelegramIconsTheme', '', 'func shareThemeHookImage(_ image: TelegramThemeImage) -> LoomImage {', '    switch image {']
-    for case in sorted(hooks):
-        if case in included and hooks[case] not in sets:
-            lines.append('    case .%s: return shareThemeVectorImage("%s")' % (case, hooks[case]))
-        elif case in included:
-            lines.append('    case .%s: return LoomImage(named: "%s") ?? shareThemeVectorImage("%s")' % (case, hooks[case], hooks[case]))
-        else:
-            lines.append('    case .%s: return shareThemeVectorImage("%s")' % (case, hooks[case]))
-    lines += ['    }', '}', '',
+def theme_source():
+    lines = ['import CoreGraphics; import Foundation', 'import LoomCore', 'import LoomUI', 'import TelegramIconsTheme', '',
+             'func shareThemeHookImage(_ image: TelegramThemeImage) -> LoomImage {',
+             '    shareNamedImage(image.rawValue) ?? shareThemeFallbackImage(image.rawValue)', '}', '',
               'private let containingAppBundle: Bundle? = {',
               '    let appex = Bundle.main.bundleURL',
               '    guard appex.pathExtension == "appex" else {',
@@ -263,10 +256,6 @@ def theme_source(hooks, theme_cases, sets):
               '    }',
               '    shareVectorImages[name] = image',
               '    return image',
-              '}',
-              '',
-              'private func shareThemeVectorImage(_ name: String) -> LoomImage {',
-              '    shareVectorTableImage(name) ?? shareThemeFallbackImage(name)',
               '}',
               '',
               'func shareNamedImage(_ name: String) -> LoomImage? {',
@@ -326,7 +315,7 @@ def catalog_matches(sets, names):
 
 
 def generated(hooks, theme_cases, accessors, eager, sets):
-    return theme_source(hooks, theme_cases, sets), test_source(hooks, theme_cases, accessors, eager, sets)
+    return theme_source(), test_source(hooks, theme_cases, accessors, eager, sets)
 
 
 def sync(args):

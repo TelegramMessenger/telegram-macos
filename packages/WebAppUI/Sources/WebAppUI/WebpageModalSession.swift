@@ -291,7 +291,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private var window: PageWindow? { browser?.window ?? controller?.window ?? observedWindow }
+    private var window: PageWindow? { browser?.window ?? controller?.window as? PageWindow ?? observedWindow }
     private var analyticsContext: AnalyticsContext? { controller?.analyticsContext }
 
     private let services: BrowserPageData

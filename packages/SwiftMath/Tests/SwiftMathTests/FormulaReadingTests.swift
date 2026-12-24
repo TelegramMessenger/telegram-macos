@@ -162,6 +162,15 @@ final class FormulaReadingTests: XCTestCase {
         try check("1-2:3", drawnAs: "1 - 2 : 3")
     }
 
+    func testACharacterWithAnyNumberOfMarksIsSkippedInAFormulaAndDrawnInText() throws {
+        for count in [1, 5_000] {
+            let character = "\u{20AC}" + String(repeating: "\u{E01EF}", count: count)
+            try check("1\(character)+2", drawnAs: "1+2")
+            try check("\\left\(character)(1\\right)", drawnAs: "\\left(1\\right)")
+            XCTAssertEqual(try line("\\text{\(character)}"), character)
+        }
+    }
+
     func testCommonNamesAreDrawn() throws {
         XCTAssertEqual(try line("a\\&b"), "𝑎&𝑏")
         XCTAssertEqual(try line("\\text{R\\&D}"), "R&D")

@@ -1,0 +1,112 @@
+import text
+import "./chat.history.date-pill.layout.loom"
+
+let pointerSlop = [12, 6]
+let minimumTarget = 24
+let photoInset = 3
+let photoFade = 0.2
+
+func sectionEnds(rows) = map(rows, (h, i) => [...h, "until": i + 1 < count(rows) ? rows[i + 1].key : nil, "end": i + 1 < count(rows) ? rows[i + 1].row - 1 : nil])
+func headerSections(headers, kind) = sectionEnds(filter(headers, h => h.kind == kind))
+func nearHeaders(headers, kind, near) = filter(headerSections(headers, kind), h => h.row <= near[1] && (h.end == nil || h.end >= near[0]))
+
+func headerSpans(title, page) = [["text": title, "color": page.ink, "size": page.fontSize, "weight": "medium", "design": "app"]]
+func headerSize(title, width, page) = headerBox(text.measure(headerSpans(title, page), ["rendered": true], max(1, width), 1))
+func headerBox(size) = ["w": size[0], "h": size[1]]
+
+func dateCount(h, page, counted) = counted == nil || counted.id != h.id ? nil :
+    [...headerSize(dateCountLabel(counted.value), dateCountWidth(h, page), page), "spans": headerSpans(dateCountLabel(counted.value), page)]
+func dateCountWidth(h, page) = page.w - (page.vertical ? page.date.verticalDateInset : page.date.dateInset) - headerSize(h.title, page.w - page.date.dateInset, page).w - page.date.counterGap
+func dateRow(h, page, expanded, counted) = [...page, "h": h.h, "floating": true, "expanded": expanded, "count": dateCount(h, page, counted),
+    "text": headerSize(h.title, page.w - page.date.dateInset, page), "spans": headerSpans(h.title, page)]
+func dateFade(page, scrolling) = scrolling || page.lite || page.reduceMotion ? 0 : 0.2
+func countMotion(page) = page.lite || page.reduceMotion ? 0 : 0.25
+func pointerArea(pill, h, w) {
+    let left = max(0, pill[0] - pointerSlop[0])
+    let top = max(0, pill[1] - pointerSlop[1])
+    return [left, top, min(w, pill[0] + pill[2] + pointerSlop[0]) - left, min(h, pill[1] + pill[3] + pointerSlop[1]) - top]
+}
+
+func topicRow(h, page) = [...page, "id": h.id, "h": h.h, "floating": true, "title": h.title, "topic": h.forum, "icon": h.icon, "enabled": h.enabled,
+    "text": headerSize(h.title, page.w - page.topicInset, page), "spans": headerSpans(h.title, page), "chevronColor": page.ink]
+
+component FloatingDate(h, page, shown, expanded, counted, scrolling) {
+    let row = dateRow(h, page, expanded, counted)
+    let f = dateLayout(row, page.date)
+    let area = pointerArea(f.pill, h.h, page.w)
+    ZStack(alignment: .topLeading) {
+        HitArea(width: area[2], height: area[3]).offset(x: area[0], y: area[1])
+            .onHover { emit("dateNear", h.id, hovering) }.id("near:" + h.id)
+        ZStack(alignment: .topLeading) {
+            DatePill(row: row, f: f, counter: row.count, motion: countMotion(page), glass: page.allowsBlur)
+            if shown && h.enabled && row.text.w > 0 {
+                HitArea(width: f.pill[2], height: max(minimumTarget, f.pill[3])).offset(y: min(0, (f.pill[3] - minimumTarget) / 2))
+                    .onHover { emit("dateHover", h.id, hovering, h.counts) }
+                    .onTap { emit("openDate", h.id, false) }
+                    .onAccessibilityPress { emit("openDate", h.id, true) }
+                    .accessibility(h.title, role: "button").id("date:" + h.id)
+            }
+        }.frame(width: f.pill[2], height: f.pill[3]).offset(x: f.pill[0], y: f.pill[1])
+            .opacity(shown ? 1 : 0).animation(duration: shown && expanded ? countMotion(page) : dateFade(page, scrolling), curve: "easeOut")
+    }.frame(width: page.w, height: h.h)
+}
+
+func solidRows(rows) = filter(range(count(rows)), i => rows[i].author != nil || !rows[i].empty)
+func joins(rows, solid, i) = i > 0 && i < count(solid) && rows[solid[i]].author != nil &&
+    rows[solid[i - 1]].author == rows[solid[i]].author && rows[solid[i - 1]].short
+func photoRuns(rows) = runsAmong(rows, solidRows(rows))
+func runsAmong(rows, solid) = runsBetween(rows,
+    filter(range(count(solid)), i => rows[solid[i]].author != nil && !joins(rows, solid, i)),
+    filter(range(count(solid)), i => rows[solid[i]].author != nil && !joins(rows, solid, i + 1)), solid)
+func runsBetween(rows, starts, ends, solid) = filter(map(starts, (s, i) => photoRun(rows, solid[s], solid[ends[i]])), run => run.row.image != nil)
+func photoRun(rows, start, end) = ["author": rows[end].author, "first": rows[start].key, "last": rows[end].key, "start": start, "end": end, "row": rows[end]]
+
+func nearRuns(runs, near) = slice(filter(runs, run => run.start <= near[1] && run.end >= near[0]), 0, 60)
+func photoId(run, shown, photos, serial) {
+    let same = first(photos, photo => photo.author == run.author && photo.last == run.last)
+    let grown = same != nil ? nil : first(photos, photo => photo.author == run.author && photo.first == run.first)
+    let taken = grown != nil && first(shown, other => other.author == grown.author && other.last == grown.last) != nil
+    return same != nil ? same.id : grown != nil && !taken ? grown.id : "\(run.last)-\(serial)"
+}
+func namedPhotos(shown, photos, serial) = map(shown, run => [...run, "id": photoId(run, shown, photos, serial)])
+
+func rowAt(next, row) = findIndex(next, other => other.key == row.key)
+func survivors(next, seen) = filter(map(seen, row => rowAt(next, row)), i => i >= 0)
+func nearIn(next, rows, near) {
+    let seen = near[1] < near[0] ? [] : slice(rows, max(near[0], 0), near[1] + 1)
+    let top = first(survivors(next, slice(seen, 0, 1))) ?? first(survivors(next, seen))
+    let bottom = last(survivors(next, slice(seen, max(count(seen) - 1, 0), count(seen)))) ?? last(survivors(next, seen))
+    return top == nil ? near : [top, near[1] >= count(rows) - 1 ? count(next) - 1 : bottom]
+}
+
+func photoGap(row, page) = row.bubbled ? row.gap + page.lift : photoInset
+func livePhoto(row, page) = row.stories || row.video && row.premium && !page.lite
+
+func photoBottom(photo, tops, page, line) {
+    let start = tops["\(photo.first)"]
+    let end = tops["\(photo.last)"]
+    let lowest = start == nil ? line : max(start[0] + photoInset + page.size, line)
+    return end == nil ? lowest : min(end[1] - photoGap(photo.row, page), lowest)
+}
+func revealAt(moved, bottom, size) = first(moved, row => row[0] < bottom && row[1] > bottom - size)
+func photoShift(photo, page, line, reveals) = reveals == nil ? 0 : (revealAt(reveals.moved, photoBottom(photo, reveals.rows, page, line), page.size) ?? [0, 0, 0])[2]
+func photoLeading(photo, page, line, reveals) = photo.row.inset + page.shift + photoShift(photo, page, line, reveals)
+func photoX(photo, page, line, reveals) = page.mirror ? page.w - photoLeading(photo, page, line, reveals) - page.size : photoLeading(photo, page, line, reveals)
+
+component FloatingPhoto(photo, page, x, settling) {
+    let row = photo.row
+    ZStack(alignment: .topLeading) {
+        if livePhoto(row, page) {
+            Media("live:\(photo.id):\(row.key)").frame(width: page.size, height: page.size).id("live:" + photo.id)
+        } else {
+            Avatar(image: row.image, size: page.size)
+                .pressScale(1.03).pressOpacity(1).tooltip(row.tip).accessibility(row.label, role: "button")
+                .onTap { if page.selecting { emit("selectMessage", row.key) } else { emit("openAuthor", row.key) } }
+                .onPress { emit("photoPress", row.key, pressed) }
+                .onLongPress { if row.menu { emit("photoHold", row.key) } }
+                .onMenu { if row.menu { emit("photoMenu", row.key) } }
+                .id("photo:" + photo.id)
+        }
+    }.frame(width: page.size, height: page.size).offset(x: x)
+        .animation(duration: settling ? photoFade : 0, curve: "easeOut")
+}

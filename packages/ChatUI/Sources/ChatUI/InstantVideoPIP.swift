@@ -117,7 +117,7 @@ final class InstantVideoPIP: APDelegate {
     }
 
     private var contentSize: (Value, Value) {
-        let size = window?.contentView?.frame.size ?? .zero
+        let size = window?.contentHost?.frame.size ?? .zero
         return (.double(Double(size.width)), .double(Double(size.height)))
     }
     
@@ -175,7 +175,7 @@ final class InstantVideoPIP: APDelegate {
     }
 
     func showIfNeeded(animated: Bool = true) {
-        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView else { return }
+        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let window, let content = window.contentHost else { return }
         loadPage()
         guard let page else { return }
         let wasShown = isShown
@@ -196,13 +196,13 @@ final class InstantVideoPIP: APDelegate {
             video = GIFPlayer(surface: surface, protected: protected)
             page.handle("videoChanged", [.string("videoPip:\(generation)"), ChatLoomDrawnAudio.videoLayoutFacts(media)])
             let resource = FileMediaReference.message(message: MessageReference(message), media: media)
-            let signal: Signal<ImageDataTransformation, NoError> = chatMessageVideo(account: context.account, fileReference: resource, scale: contentView.backingScaleFactor)
+            let signal: Signal<ImageDataTransformation, NoError> = chatMessageVideo(account: context.account, fileReference: resource, scale: window.backingScaleFactor)
 
             let data: Signal<AVGifData?, NoError> = context.engine.resources.data(resource: EngineMediaResource(media.resource)) |> map { resource in
                 return videoData(for: media, resource: resource)
             } |> deliverOnMainQueue
 
-            video.thumbnailLayer.display(signal, arguments: TransformImageArguments(corners: LoomImageOptions(), imageSize: contentView.bounds.size, boundingSize: contentView.bounds.size))
+            video.thumbnailLayer.display(signal, arguments: TransformImageArguments(corners: LoomImageOptions(), imageSize: content.bounds.size, boundingSize: content.bounds.size))
 
             dataDisposable.set(data.start(next: { [weak self] data in
                 guard let self, self.isShown, self.presentationGeneration == generation else { return }
@@ -212,34 +212,34 @@ final class InstantVideoPIP: APDelegate {
 
         var placed = true
         if page.view.superview == nil {
-            contentView.addSubview(page.view)
+            content.attachSlot(page.view, below: nil)
             placed = page.view.frame.minX != 0
         }
         guard !wasShown else { return }
         let (width, height) = contentSize
         page.handle("show", [width, height, .bool(placed), .bool(animated)])
 
-        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+        window.set(.mouseUp, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
             guard let self, self.dragStart != nil, let page = self.page else { return .rejected }
             self.dragStart = nil
             let (width, height) = self.contentSize
             page.handle("pointerUp", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY)), width, height])
             return .invoked
-        }, with: self, for: .mouseUp, priority: .high)
+        }
 
-        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+        window.set(.mouseDown, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
             guard let self, let page = self.page, page.view.superview != nil, page.view._mouseInside() else { return .rejected }
-            self.dragStart = self.window?.mouseLocationOutsideOfEventStream
+            self.dragStart = self.window?.pointerLocation
             page.handle("pointerDown", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY))])
             return .invoked
-        }, with: self, for: .mouseDown, priority: .high)
+        }
 
-        window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
-            guard let self, let start = self.dragStart, let current = self.window?.mouseLocationOutsideOfEventStream, let page = self.page else { return .rejected }
+        window.set(.mouseDragged, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
+            guard let self, let start = self.dragStart, let current = self.window?.pointerLocation, let page = self.page else { return .rejected }
             let (width, height) = self.contentSize
             page.handle("pointerDrag", [.double(Double(current.x - start.x)), .double(Double(current.y - start.y)), width, height])
             return .invoked
-        }, with: self, for: .mouseDragged, priority: .high)
+        }
     }
 
     func hide(_ animated:Bool = true) {
@@ -250,7 +250,7 @@ final class InstantVideoPIP: APDelegate {
         dataDisposable.set(nil)
         dragStart = nil
         window?.removeAllHandlers(for: self)
-        if let page, page.view.superview != nil, window?.contentView != nil {
+        if let page, page.view.superview != nil, window?.contentHost != nil {
             let (width, height) = contentSize
             page.handle("hide", [width, height, .bool(animated)])
         } else {

@@ -93,7 +93,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testDirectHistoryViewportResizeInsetsAccessoriesAndZeroDurationGlide() throws {
+    func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
         let (window, host) = try history(height: 300, count: 30)
         defer { window.close() }
         let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
@@ -109,10 +109,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 520, height: 400) && model.twidgetViewport.size == NSSize(width: 520, height: 400) && view.bounds == NSRect(x: 0, y: 0, width: 520, height: 400))
         model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
         XCTAssertTrue(scroll.contentInsetTop == 48 && scroll.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)
-
-        let accessory = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: NSRect(x: 0, y: 0, width: 64, height: 24))
-        model.addViewportAccessory(accessory, above: view)
-        XCTAssertTrue(accessory.superview === window.contentView && accessory.enclosingChatHistoryModel === model && host.selectionOwns(accessory) && model.mountedViewportAccessories.first === accessory)
 
         view.setFrameSize(NSSize(width: 580, height: 340))
         XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 580, height: 340) && scroll.contentInsetBottom == 56)

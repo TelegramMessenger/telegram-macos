@@ -2,10 +2,32 @@ import Cocoa
 import LoomCore
 import LoomUI
 import LoomAppKit; import TelegramThemeShare
+import Colors
+import LottiePlayer
+import LottieRenderXPC
+import SwiftSignalKit
+
+extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
+    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
+        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
+        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
+    }
+}
+
+final class ShareLottieView: LottiePlayerView {
+    private let started = MetaDisposable()
+
+    func play(_ animation: LottieAnimation) {
+        set(animation)
+        layer?.contentsGravity = .resizeAspect
+        layer?.contents = theme.icons[.chatEntertainmentSticker]
+        started.set((state |> filter { ![.initializing, .failed].contains($0) } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in self?.layer?.contents = nil }))
+    }
+}
 
 final class ShareUploadAnimationControl: LoomNativeControl {
     private static let size = CGSize(width: 150, height: 150)
-    private let animationView = SE_LottiePlayerView(frame: CGRect(origin: .zero, size: size))
+    private let animationView = ShareLottieView(frame: CGRect(origin: .zero, size: size))
 
     var view: NSView { animationView }
 
@@ -21,16 +43,12 @@ final class ShareUploadAnimationControl: LoomNativeControl {
         play("duck_upload_complete", policy: .toEnd(from: animationView.currentFrame ?? 0), bundle: bundle)
     }
 
-    func play(_ name: String, policy: SE_LottiePlayPolicy, bundle: Bundle) {
+    func play(_ name: String, policy: LottiePlayPolicy, bundle: Bundle) {
         guard let url = bundle.url(forResource: name, withExtension: "tgs"),
               let data = try? Data(contentsOf: url) else {
             return
         }
-        animationView.set(SE_LottieAnimation(
-            compressed: data,
-            key: .init(key: .bundle(name), size: Self.size),
-            playPolicy: policy
-        ))
+        animationView.play(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: Self.size), cachePurpose: .none, playPolicy: policy))
     }
 }
 

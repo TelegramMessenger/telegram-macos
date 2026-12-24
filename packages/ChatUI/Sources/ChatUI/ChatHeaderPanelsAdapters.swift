@@ -15,10 +15,10 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool) {
-        guard let relative = document.anchor(for: anchor, slot: "search") else { return }
-        let scene = document.scene
-        helper.context(with: result, for: scene.view, relativeView: relative, position: .below, selectIndex: selectIndex, animated: animated,
-                       viewport: scene.viewport, mount: { scene.popup(LoomSplitSlot($0)) })
+        let scene = document.scene, view = scene.view
+        guard view.element(id: anchor) != nil else { return }
+        helper.context(with: result, for: view, relativeView: view, position: .below, selectIndex: selectIndex, animated: animated, viewport: scene.viewport,
+                       anchor: { [weak view] in view.flatMap { view in view.element(id: anchor).map(view.rect(of:)) } ?? .zero }, mount: { scene.popup(LoomSplitSlot($0)) })
     }
 
     func updateLayout(_ transition: ContainedViewLayoutTransition) {

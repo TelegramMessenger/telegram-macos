@@ -38,7 +38,7 @@ final class ClientPolls {
         case .pollAttachments: return .single(LoomAppDataUpdate([:]))
         case let .pollVoters(peer, id):
             guard let id = Self.message(peer, id) else { return nil }
-            return PollVoterPages.observe(id, engine: engine, source: voters, title: labels.person, entities: { LoomInputRichText.records($0) }, isCopyProtected: { $0.isCopyProtectionEnabled || ClientHistory.copyProtected($1 as? CachedUserData) },
+            return PollVoterPages.observe(id, engine: engine, source: voters, title: labels.person, entities: { ChatTextRecords.records($0) }, isCopyProtected: { $0.isCopyProtectionEnabled || ClientHistory.copyProtected($1 as? CachedUserData) },
                                           opened: { [weak self] in self?.pages[id] = $0 }, closed: { [weak self] in if self?.pages[id] === $0 { self?.pages[id] = nil } })
         default: return nil
         }
@@ -59,7 +59,7 @@ final class ClientPolls {
     }
 
     static func message(_ draft: Value, account: PeerId, threadId: Int64?, reply: MessageId?) -> EnqueueMessage {
-        let state = NewPollState(draft: draft, media: [:], input: LoomInputRichText.state).forSending(isPremium: false), text = state.descriptionState.trimmed.textInputState(), entities = text.messageTextEntities()
+        let state = NewPollState(draft: draft, media: [:], input: ChatTextRecords.state).forSending(isPremium: false), text = state.descriptionState.trimmed.textInputState(), entities = text.messageTextEntities()
         return .message(text: text.inputText, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], inlineStickers: [:], mediaReference: .standalone(media: state.media(accountPeerId: account)), threadId: threadId,
                         replyToMessageId: reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
     }

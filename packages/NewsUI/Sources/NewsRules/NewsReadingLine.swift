@@ -27,11 +27,11 @@ package struct NewsReadingLine {
 
     package func hold(on rect: CGRect, at offset: CGFloat) -> NewsReadingHold? {
         let natural = offset + line(at: offset)
-        return rect.height > 0 && (natural < rect.minY || natural >= rect.maxY) ? NewsReadingHold(anchor: offset, shift: rect.minY + 1 - natural) : nil
+        return rect.size.height > 0 && (natural < rect.origin.y || natural >= rect.origin.y + rect.size.height) ? NewsReadingHold(anchor: offset, shift: rect.origin.y + 1 - natural) : nil
     }
 
     package static func fraction(of probe: CGFloat, in rect: CGRect) -> Double {
-        rect.height > 0 ? Double(min(1, max(0, (probe - rect.minY) / rect.height))) : 0
+        rect.size.height > 0 ? Double(min(1, max(0, (probe - rect.origin.y) / rect.size.height))) : 0
     }
 }
 

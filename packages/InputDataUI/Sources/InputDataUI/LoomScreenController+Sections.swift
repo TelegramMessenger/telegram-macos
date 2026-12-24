@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import SwiftSignalKit
 import LoomCore
 import LoomTelegram
@@ -44,14 +44,14 @@ public final class LoomSectionsBar {
         }
         view.frame = frame
         view.passesThroughUnpainted = true
-        view.layer?.masksToBounds = content?.drawsOutsideBar != true
+        view.clipsContent(content?.drawsOutsideBar != true)
         guard let content else { return }
         view.horizontalScrollClaim = { [weak view] point in
             guard let view, !view.isHidden else { return false }
             return view.ownsHorizontalSwipe(atWindowPoint: point, edgeZone: { _ in 0 })
         }
         view.onHostLayout = { [weak content, weak view] in if let view { content?.barDidLayout(view.frame) } }
-        view.onHostScrollWheel = { [weak content] in content?.barScrollWheel($0) == true }
+        view.onHostScrollWheel = { [weak content] in $0.platformEvent.flatMap { content?.barScrollWheel($0) } == true }
     }
 
     private func ownLibraries() -> LoomLibraries {
@@ -108,7 +108,7 @@ public final class ScreenSections {
     private let readiness = MetaDisposable()
     private let reuse: Bool
     private var insets = NSEdgeInsets()
-    private weak var window: Window?
+    private weak var window: HandlerWindow?
     private var pendingAttached: Value { .bool(plan.value(of: "waiting")?.asInt.map(pager.isAttached) == true) }
 
     public init(_ items: [LoomScreenHost], selected: Int, frame: NSRect, reuse: Bool = false, enabled: @escaping () -> Bool = { true }) {
@@ -122,7 +122,7 @@ public final class ScreenSections {
         pager.onPageDetach = { [weak self] in self?.send("detach", $0) }
         pager.onSelect = { [weak self] in self?.send("commit", $0) }
         pager.canPage = { [weak self] point in
-            guard let self, enabled(), self.selected.supportSwipes, let root = self.window?.contentView else { return false }
+            guard let self, enabled(), self.selected.supportSwipes, self.window != nil, let root = self.pager.view.window?.contentView else { return false }
             let location = self.pager.view.convert(point, to: nil)
             guard let hit = root.hitTest(root.convert(location, from: nil)), hit.isDescendant(of: self.pager.view),
                   !LoomSwipeTracker.isConsumed(at: location, startingAt: hit, parent: \.superview) else { return false }
@@ -173,7 +173,7 @@ public final class ScreenSections {
             case "wait":
                 readiness.set((pages[i].ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
                     guard let self else { return }
-                    self.run("sectionReady", [.int(i), .bool(animated), .bool(Platform.current.accessibility.reduceMotion), .bool(self.reuse), .bool(self.pager.view.window?.occlusionState.contains(.visible) == true)])
+                    self.run("sectionReady", [.int(i), .bool(animated), .bool(Platform.current.accessibility.reduceMotion), .bool(self.reuse), .bool((self.pager.view.window as? PlatformWindow)?.isExposed == true)])
                 }))
             case "select": pager.select(i, animated: animated)
             case "stop": pager.cancelPaging()
@@ -192,9 +192,9 @@ public final class ScreenSections {
 
     public func appear(_ animated: Bool) {
         send("visible", nil, animated)
-        window = pager.view.window as? Window
-        window?.set(handler: { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }, with: pager.view, for: .Tab, priority: .high)
-        window?.set(mouseHandler: { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }, with: pager.view, for: .scroll, priority: .modal)
+        window = pager.view.window as? HandlerWindow
+        window?.set(.Tab, nil, with: pager.view, priority: .high) { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }
+        window?.set(.scroll, with: pager.view, priority: .modal) { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }
     }
 
     public func leave(_ animated: Bool) {
@@ -358,7 +358,7 @@ extension LoomScreenController {
 
     func insetSectionsForSearch(_ shown: Bool, animated: Bool = true) {
         guard let state = sections else { return }
-        if let bar = contentSectionsBar { bar.view._change(opacity: shown ? 0 : 1, animated: animated); return }
+        if let bar = contentSectionsBar { Hosts.current.fade(bar.view, to: shown ? 0 : 1, animated: animated); return }
         var insets = containerContentInsets
         if shown { insets.top += searchBand?.height ?? 0 }
         state.updateInsets(insets, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
@@ -385,26 +385,9 @@ public struct LoomPageClip: Equatable {
 
 extension LoomScreenController {
     public var clipsContent: Bool {
-        get { view.layer?.masksToBounds == true }
-        set { view.layer?.masksToBounds = newValue }
+        get { Hosts.current.clipsContent(view) }
+        set { view.clipsContent(newValue) }
     }
 
-    func applyPageClip() {
-        guard let layer = view.layer else { return }
-        guard let pageClip else {
-            if pageMask != nil { layer.mask = nil }
-            pageMask = nil
-            return
-        }
-        let frame = NSRect(x: 0, y: pageClip.top, width: view.frame.width, height: max(0, view.frame.height - pageClip.top))
-        withoutLayerActions {
-            let mask = pageMask ?? SimpleLayer()
-            pageMask = mask
-            mask.backgroundColor = PlatformColor.black.cgColor
-            mask.cornerRadius = pageClip.cornerRadius
-            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            if mask.frame != frame { mask.frame = frame }
-            if layer.mask !== mask { layer.mask = mask }
-        }
-    }
+    func applyPageClip() { Hosts.current.clip(view, below: pageClip.map { ($0.top, $0.cornerRadius) }) }
 }

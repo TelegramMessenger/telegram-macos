@@ -1,8 +1,10 @@
 import Accelerate
 import AssetBytes
+import BoundedMemory
 import CoreGraphics
 import CoreVideo
 import IOSurface
+import PlatformRasterMac
 import PlatformServices
 
 extension MacPlatform {
@@ -38,7 +40,7 @@ extension MacPlatform {
         switch CFGetTypeID(nativeBitmap) {
         case CGContext.typeID: return multiply(nativeBitmap as! CGContext, by: matrix)
         case CVPixelBufferGetTypeID(): return multiply(nativeBitmap as! CVPixelBuffer, by: matrix)
-        case IOSurfaceGetTypeID(): return multiply(nativeBitmap as! IOSurface, by: matrix)
+        case IOSurfaceGetTypeID(): return SurfaceBytes.pixelBuffer(nativeBitmap as! IOSurface).map { multiply($0, by: matrix) } ?? false
         default: return false
         }
     }
@@ -65,17 +67,6 @@ extension MacPlatform {
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let data = CVPixelBufferGetBaseAddress(buffer) else { return false }
         var pixels = vImage_Buffer(data: data, height: vImagePixelCount(CVPixelBufferGetHeight(buffer)), width: vImagePixelCount(CVPixelBufferGetWidth(buffer)), rowBytes: CVPixelBufferGetBytesPerRow(buffer))
-        return multiply(&pixels, by: matrix.coefficients(channels: [2, 1, 0]))
-    }
-
-    private func multiply(_ surface: IOSurface, by matrix: PlatformColorMatrix) -> Bool {
-        guard surface.planeCount == 0, surface.bytesPerElement == 4, surface.pixelFormat == kCVPixelFormatType_32BGRA else { return false }
-        let width = surface.width, height = surface.height, bytesPerRow = surface.bytesPerRow
-        let length = bytesPerRow.multipliedReportingOverflow(by: height)
-        guard width > 0, height > 0, width <= bytesPerRow / 4, !length.overflow, length.partialValue <= surface.allocationSize,
-              surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return false }
-        defer { surface.unlock(options: [], seed: nil) }
-        var pixels = vImage_Buffer(data: surface.baseAddress, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
         return multiply(&pixels, by: matrix.coefficients(channels: [2, 1, 0]))
     }
 

@@ -9,7 +9,7 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import InlineStickerLayer
-import LoomUI
+import LoomUI; import NewsRules
 import LoomCore
 import InputDataUI
 import NewsRules
@@ -26,17 +26,8 @@ private func newsCompactCut(_ text: String) -> (text: String, length: Int) {
 private let newsSearchMatchOptions: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
 func newsSearchSnippetStart(_ text: String, query: String) -> Int {
-    let string = text as NSString
-    let match = string.range(of: query, options: newsSearchMatchOptions)
-    guard match.location != NSNotFound, match.location > 24 else { return 0 }
-    var start = 0
-    string.enumerateSubstrings(in: NSRange(location: 0, length: match.location), options: [.byWords, .reverse]) { _, range, _, stop in
-        if match.location - range.location > 12 || range.location == 0 {
-            start = range.location
-            stop.pointee = true
-        }
-    }
-    return start
+    let match = (text as NSString).range(of: query, options: newsSearchMatchOptions).location
+    return match == NSNotFound || match <= 24 ? 0 : newsSnippetStart(in: text, before: match)
 }
 
 private func newsSearchMatches(_ text: String, query: String) -> [NSRange] {

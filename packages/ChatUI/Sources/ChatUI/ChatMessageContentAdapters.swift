@@ -3,7 +3,7 @@ import ChatCore
 import ChatMessageContent
 import TelegramTheme
 import InputDataUI
-import SceneEffects
+import InteractiveDiamond
 
 private let installChatMessageContentHooksOnce: Void = {
     ChatMessageContentHooks.shared = ChatMessageContentHooks(

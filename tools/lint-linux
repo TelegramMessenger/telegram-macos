@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import concurrent.futures
+import contextlib
 import glob
 import hashlib
 import json
@@ -12,6 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 sys.dont_write_bytecode = True
 
@@ -120,12 +126,10 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
-def dump(folder, linux, cache, *, macos=False):
+def dump(folder, linux, cache, engine=None):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
-        source = handle.read()
-    if linux or macos or "TELEGRAM_ENGINE" in source:
-        source = view(source, "Linux" if linux else "macOS")
-    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
+        source = view(handle.read(), "Linux" if linux else "macOS")
+    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform, engine]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
     if os.path.isfile(stored):
         with open(stored, encoding="utf-8") as handle:
@@ -135,7 +139,7 @@ def dump(folder, linux, cache, *, macos=False):
         os.makedirs(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
-        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": ""})
+        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "", "TELEGRAM_ENGINE": engine or ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
         manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], "").replace(json.dumps(scratch)[1:-1], ""))
@@ -175,14 +179,14 @@ class Graph:
                 batch = [folder for folder in dict.fromkeys(folders) if folder not in loaded]
                 loaded.update(batch)
                 folders = []
-                for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache), batch)):
+                for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache, engine), batch)):
                     if manifest is None:
                         continue
                     manifests[folder] = manifest
                     packages.append(folder)
                     links = [dependency_folder(folder, dependency) for dependency in manifest["dependencies"]]
                     manifest["links"] = {name: path for name, path in links}
-                    folders += [path for _, path in links if path and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
+                    folders += [path for _, path in links if path and path != engine and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
         if engine:
             manifest = manifests[engine] = dump(engine, True, cache)
             links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
@@ -199,8 +203,9 @@ class Graph:
     def ours(self, folder):
         return folder.startswith(os.path.join(self.root, "packages") + os.sep)
 
-    def read(self, folder, cache):
-        return dump(folder, os.path.relpath(folder, self.root) in HOST_VIEW, cache)
+    def read(self, folder, cache, engine=None):
+        linux = os.path.relpath(folder, self.root) in HOST_VIEW
+        return dump(folder, linux, cache, engine if linux else None)
 
     def label(self, folder):
         relative = os.path.relpath(folder, self.root)
@@ -218,7 +223,7 @@ class Graph:
             missing_by_package.setdefault(package, set()).add(name)
         confirmed = set()
         for package in sorted(missing_by_package.keys() & self.packages.keys()):
-            manifest = dump(self.packages[package], False, cache, macos=True)
+            manifest = dump(self.packages[package], False, cache)
             targets = {target["name"] for target in manifest["targets"] if target["type"] in MODULE_TYPES}
             confirmed.update(f"{package}/{name}" for name in missing_by_package[package] & targets)
         gone = (missing_mac - confirmed) | (self.libraries.keys() - known)
@@ -294,11 +299,21 @@ class Toolchain:
         return os.path.realpath(found[-1])
 
 
+@contextlib.contextmanager
+def alone(folder, name):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "w") as handle:
+        if fcntl:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 class Checker:
     def __init__(self, graph, toolchain, cache):
         self.graph = graph
         self.toolchain = toolchain
         self.cache = os.path.join(cache, "modules")
+        self.locks = os.path.join(cache, "locks")
         self.results = {}
 
     def closure(self, key):
@@ -357,6 +372,10 @@ class Checker:
         for need in needs:
             digest.update(self.results[need]["key"].encode())
         name = digest.hexdigest()
+        with alone(self.locks, name[:3]):
+            return self.compile(module, name, needs, swift, clang, started)
+
+    def compile(self, module, name, needs, swift, clang, started):
         output = os.path.join(self.cache, f"{module.identifier}-{name[:20]}")
         stored = os.path.join(output, "result.json")
         if os.path.isfile(stored):
@@ -386,6 +405,7 @@ class Checker:
         if f"{module.package}/{module.name}" not in self.graph.libraries:
             return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
         maps = sorted(glob.glob(os.path.join(glob.escape(module.path), "*", "Headers", "module.modulemap")))
+        maps = maps or glob.glob(os.path.join(glob.escape(module.folder), "Sources", glob.escape(module.name), "module.modulemap"))
         if not maps:
             return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
         digest = hashlib.sha256()

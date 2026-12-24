@@ -174,7 +174,7 @@ on activate(id) {
                 forum = item.id
                 query = ""
             } else {
-                navigate.openChat(item.id, query)
+                navigate.pushChat(item.id, query)
                 ui.done()
             }
         }

@@ -43,7 +43,41 @@ final class TextDetectorTests: XCTestCase {
         XCTAssertEqual(TextDetector.portableMatches(in: text, links: links, phoneNumbers: false).count, 2)
     }
 
+    func testRangesCountUTF16UnitsInEveryScript() {
+        for before in ["", "Смотри ", "中文 ", "😀👩🏽‍💻 ", "e\u{301} "] {
+            let start = before.utf16.count
+            XCTAssertEqual(TextDetector.matches(in: before + "https://example.com", links: true, phoneNumbers: false).map(\.range), [start ..< start + 19], before)
+            XCTAssertEqual(TextDetector.matches(in: before + "+1 415 555 0132", links: true, phoneNumbers: true).map(\.range), [start ..< start + 15], before)
+        }
+    }
+
     #if canImport(Darwin)
+    func testTextWithoutALinkMarkHoldsNoLink() throws {
+        let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        func systemFinds(_ text: String) -> Bool {
+            detector.firstMatch(in: text, options: [], range: NSRange(location: 0, length: text.utf16.count)) != nil
+        }
+        for value in Array(UInt32(0) ... 0x33FF) + Array(0xFE00 ... 0xFFFF) {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            autoreleasepool {
+                for text in ["example\(scalar)com", "http\(scalar)//example", "name\(scalar)example\(scalar)com", "example.\(scalar)com"] where !TextDetector.mayHoldLink(text) {
+                    XCTAssertFalse(systemFinds(text), "\(text.debugDescription) at \(value)")
+                }
+            }
+        }
+        for text in ["", "ok, see you at 5", "It was late. Nobody came: rain.", "Было поздно. Никто не пришёл: дождь.", "end.\ncom", "wait..", "@", "a @ b"] {
+            XCTAssertEqual(TextDetector.mayHoldLink(text), text == "wait..", text)
+            XCTAssertFalse(systemFinds(text), text)
+            XCTAssertNil(TextDetector.firstLink(in: text), text)
+            XCTAssertEqual(TextDetector.matches(in: text, links: true, phoneNumbers: false), [], text)
+        }
+        for text in ["example.com", "пример.рф", "http://a", "mailto:a@b.com", "tel:123", "It rains. See telegram.org"] {
+            XCTAssertTrue(TextDetector.mayHoldLink(text), text)
+            XCTAssertNotNil(TextDetector.firstLink(in: text), text)
+        }
+        XCTAssertEqual(TextDetector.matches(in: "Call +1 415 555 0132 today", links: true, phoneNumbers: true).map(\.kind), [.phoneNumber])
+    }
+
     func testASearchThatIsStoppedKeepsEveryMatchSoFar() throws {
         let text = String(repeating: "See https://example.com/docs or call +7 999 123 45 67.\n", count: 3) + "Some words before example.com"
         let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)

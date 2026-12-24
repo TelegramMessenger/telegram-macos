@@ -18,7 +18,7 @@ let package = Package(
             name: "AppAnalytics",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.macOS])), .product(name: "LoomUI", package: "Loom", condition: .when(platforms: [.macOS])), .product(name: "PlatformServices", package: "PlatformServices", condition: .when(platforms: [.macOS])),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/AppAnalytics"),
         .testTarget(

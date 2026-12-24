@@ -22,15 +22,16 @@ public protocol PlatformVideoFrameWriter: AnyObject {
 }
 
 public protocol PlatformVideoMedia: AnyObject {
-    func previewImage(path: String, pathExtension: String, maximumSize: CGSize, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage?
+    func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)?
+    func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage?
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader?
     func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter?
     func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage?
 }
 
 public extension PlatformVideoMedia {
-    func previewImage(path: String, pathExtension: String, maximumSize: CGSize) -> PlatformImage? {
-        previewImage(path: path, pathExtension: pathExtension, maximumSize: maximumSize, openByteSource: nil)
+    func previewImage(path: String, pathExtension: String, maximumSize: CGSize, openByteSource: (() -> PlatformVideoByteSource?)? = nil) -> PlatformImage? {
+        previewImage(path: path, pathExtension: pathExtension, maximumSize: maximumSize, seconds: 0, openByteSource: openByteSource)
     }
 
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int) -> PlatformVideoFrameReader? {

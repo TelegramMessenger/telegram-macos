@@ -28,11 +28,11 @@ final class DragSurfaceTests: XCTestCase {
         layer.add(unrelated, forKey: "unrelated")
         surface.hide()
         XCTAssertEqual(layer.opacity, opacity)
-        XCTAssertNotNil(layer.animationKeys()?.first(where: { $0.hasPrefix("chatFolderDragHidden.") }))
+        XCTAssertNotNil(layer.animationKeys()?.first(where: { $0.hasPrefix("loom.elementBacking.") }))
         surface.restore()
         XCTAssertEqual(layer.opacity, opacity)
         XCTAssertNotNil(layer.animation(forKey: "unrelated"))
-        XCTAssertFalse(layer.animationKeys()?.contains(where: { $0.hasPrefix("chatFolderDragHidden.") }) ?? false)
+        XCTAssertFalse(layer.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) ?? false)
     }
 
     func testOverlappingLeasesCannotRestoreEachOthersOpacity() throws {
@@ -44,9 +44,9 @@ final class DragSurfaceTests: XCTestCase {
         old.hide()
         next.hide()
         old.restore()
-        XCTAssertEqual(layer.animationKeys()?.filter { $0.hasPrefix("chatFolderDragHidden.") }.count, 1)
+        XCTAssertEqual(layer.animationKeys()?.filter { $0.hasPrefix("loom.elementBacking.") }.count, 1)
         next.restore()
-        XCTAssertEqual(layer.animationKeys()?.filter { $0.hasPrefix("chatFolderDragHidden.") }.count ?? 0, 0)
+        XCTAssertEqual(layer.animationKeys()?.filter { $0.hasPrefix("loom.elementBacking.") }.count ?? 0, 0)
     }
 
     func testSameElementRetargetAndLayerReplacementInvalidateLease() throws {

@@ -165,7 +165,7 @@ enum GalleryControlsOverlayLayout {
 }
 
 public final class GalleryPageController: PageStripSource {
-    private let controller = pageStrip()
+    private let controller = Hosts.current.pageStrip()
     private let interactionPolicy = GalleryInteractionPolicy()
     private let ioDisposabe = MetaDisposable()
     private var identifiers: [String: MGalleryItem] = [:]
@@ -826,7 +826,7 @@ public final class GalleryPageController: PageStripSource {
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
-        newView.layer?.contents = contents.image
+        newView.layer?.contents = contents.image?.identity
 
         addAccesoryOnCopiedView?((stableId, copyView))
         copyView.frame = CGRect(origin: oldRect.origin, size: opening ? oldRect.size : newRect.size)

@@ -3,7 +3,6 @@ import ChatCore
 import LoomCore; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import TelegramTheme
 import TelegramUtils
 import InAppSettings
 import AppTooltips
@@ -13,10 +12,6 @@ public enum ChatInputSendModel {
     public static let fieldMotionDuration: Double = 0.22
 
     static func animatesDictation(_ context: any AccountContextProtocol) -> Bool { !context.isLite(.animations) && !Platform.current.accessibility.reduceMotion }
-
-    static func sendIcon(theme: TelegramPresentationTheme, editing: Bool) -> LoomPixelImage {
-        editing ? theme.icons[.chat_header_done] : theme.icons[.send_message_large]
-    }
 
     static func cancelInline(_ chatInteraction: ChatInteraction) {
         if case let .contextRequest(_, query) = chatInteraction.presentation.inputContext {

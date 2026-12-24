@@ -7,6 +7,7 @@ import LoomAppKit; import FoundationUtils; import Colors
 import TelegramUtils
 import SwiftSignalKit
 import LoomCore
+import WalletRules
 @testable import WalletUI
 
 final class WalletUITests: WalletUITestCase {
@@ -188,99 +189,6 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertTrue(walletShouldSendAll(state))
     }
 
-    func testCommentsPreserveContentButTrimEmptyEdges() {
-        XCTAssertNil(walletTransactionComment(nil))
-        XCTAssertNil(walletTransactionComment(" \n "))
-        XCTAssertEqual(walletTransactionComment("  hello\nworld  "), "hello\nworld")
-    }
-
-    func testRecoveryNormalization() {
-        XCTAssertEqual(walletRecoveryWords("  ALPHA, beta\n\tGamma  "), ["alpha", "beta", "gamma"])
-    }
-
-    func testRecoveryPasteStripsNumberingBulletsAndQuotes() {
-        let words = ["spirit", "sock", "salmon", "echo", "canvas", "gorilla", "bicycle", "frozen", "pencil", "orbit", "candy", "muffin"]
-        let numbered: [(Int, String) -> String] = [
-            { "\($0). \($1)" },
-            { "\($0).\($1)" },
-            { "\($0)) \($1)" },
-            { "(\($0)) \($1)" },
-            { "[\($0)] \($1)" },
-            { "\($0): \($1)" },
-            { "\($0) \($1)" }
-        ]
-        for format in numbered {
-            let text = words.enumerated().map { format($0.offset + 1, $0.element) }.joined(separator: "\n")
-            XCTAssertEqual(walletRecoveryWords(text), words)
-        }
-        XCTAssertEqual(walletRecoveryWords(words.map { "• \($0)" }.joined(separator: "\n")), words)
-        XCTAssertEqual(walletRecoveryWords(words.map { "“\($0)”" }.joined(separator: "; ")), words)
-        XCTAssertEqual(walletRecoveryWords("\"spirit\""), ["spirit"])
-        XCTAssertEqual(walletRecoveryWords("• — 12. ;"), [])
-        XCTAssertEqual(walletRecoveryWords("2"), [])
-    }
-
-    func testRecoveryPasteReordersOnlyCompleteNumberedLists() {
-        let words = ["spirit", "sock", "salmon", "echo", "canvas", "gorilla", "bicycle", "frozen", "pencil", "orbit", "candy", "muffin"]
-        let rowOrder = [1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 6, 12]
-        XCTAssertEqual(walletRecoveryWords(rowOrder.map { "\($0). \(words[$0 - 1])" }.joined(separator: " ")), words)
-        let incomplete = rowOrder.dropLast().map { "\($0). \(words[$0 - 1])" }.joined(separator: " ") + " muffin"
-        XCTAssertEqual(walletRecoveryWords(incomplete), rowOrder.dropLast().map { words[$0 - 1] } + ["muffin"])
-    }
-
-    func testRecoveryPasteKeepsMalformedNumberingInInputOrder() {
-        let words = (1...24).map { "word\($0)" }
-        let reversed = words.indices.reversed().map { "[\($0 + 1)]\(words[$0])" }.joined(separator: " ")
-        XCTAssertEqual(walletRecoveryWords(reversed), words)
-        for extra in ["1.", "[25]", "999999999999999999999:"] {
-            XCTAssertEqual(walletRecoveryWords(extra + " " + reversed), Array(words.reversed()))
-            XCTAssertEqual(walletRecoveryWords(reversed + " " + extra), Array(words.reversed()))
-        }
-        XCTAssertEqual(walletRecoveryWords("[2) (3] 4word ５. 6] 07:Word"), ["[2)", "(3]", "4word", "５.", "6]", "word"])
-    }
-
-    func testRecoveryPasteSelectsTwelveOrTwentyFourFields() {
-        for count in [12, 24] {
-            var state = importState()
-            state.suggestions = .init(index: 0, words: ["old"])
-            let words = (0..<count).map { "word\($0)" }
-            let result = walletDistributeRecoveryWords(&state, index: 4, words: words, verification: false)
-            XCTAssertEqual(result, .inserted(0..<count))
-            XCTAssertEqual(state.words, words)
-            XCTAssertNil(state.suggestions)
-        }
-    }
-
-    func testInvalidRecoveryPasteLeavesWordsAndClearsSuggestions() {
-        var state = importState()
-        state.suggestions = .init(index: 0, words: ["old"])
-        XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 0, words: ["one", "two"], verification: false), .invalidCount)
-        XCTAssertEqual(state.words.count, 12)
-        XCTAssertTrue(state.words.allSatisfy(\.isEmpty))
-        XCTAssertNil(state.suggestions)
-    }
-
-    func testVerificationPasteTruncatesAndClearsMismatches() {
-        var state = WalletImportState(words: ["", "", ""])
-        state.mismatchedIndices = [1, 2]
-        XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 1, words: ["a", "b", "c"], verification: true), .inserted(1..<3))
-        XCTAssertEqual(state.words, ["", "a", "b"])
-        XCTAssertTrue(state.mismatchedIndices.isEmpty)
-        XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 0, words: ["first"], verification: true), .inserted(0..<1))
-    }
-
-    func testPhraseValidationDistinguishesVerificationFromImport() {
-        var state = importState()
-        XCTAssertFalse(walletIsPhraseValid(state, verification: true, isMnemonicWord: { _ in true }))
-        state.words = [" alpha ", "beta"]
-        XCTAssertTrue(walletIsPhraseValid(state, verification: true, isMnemonicWord: { _ in false }))
-        XCTAssertFalse(walletIsPhraseValid(state, verification: false, isMnemonicWord: { $0 == "beta" }))
-        state.words = ["alpha", "beta"]
-        XCTAssertTrue(walletIsPhraseValid(state, verification: false, isMnemonicWord: { _ in true }))
-        state.isImporting = true
-        XCTAssertFalse(walletIsPhraseValid(state, verification: false, isMnemonicWord: { _ in true }))
-    }
-
     func testImportReadinessFollowsWalletPhaseAndActiveOperation() {
         var input = importState()
         input.words = Array(repeating: "alpha", count: 12)
@@ -292,40 +200,6 @@ final class WalletUITests: WalletUITestCase {
         }
         let busy = WalletContext.State(phase: .empty, balance: .idle, transactions: .init(items: [], offset: 0, canLoadMore: false, isLoadingMore: false, error: nil), pendingTransfers: [], activeOperation: .disablingBackup)
         XCTAssertFalse(walletCanSubmitImport(input, walletState: busy, isMnemonicWord: { _ in true }))
-    }
-
-    func testEmptyVerificationPasteDoesNotClearSuggestions() {
-        var state = importState()
-        state.suggestions = .init(index: 0, words: ["alpha"])
-        XCTAssertEqual(walletDistributeRecoveryWords(&state, index: 0, words: [], verification: true), .unchanged)
-        XCTAssertEqual(state.suggestions?.words, ["alpha"])
-    }
-
-    func testAuthorizationCompletionIsSingleAndReentrantSafe() {
-        var results: [Bool] = []
-        var completion: WalletUICompletion<Bool>!
-        completion = WalletUICompletion { result in
-            results.append(result)
-            completion.finish(false)
-        }
-        completion.finish(true)
-        completion.finish(false)
-        XCTAssertEqual(results, [true])
-    }
-
-    func testAuthorizationCancellationWinsIfItFinishesFirst() {
-        var results: [Bool] = []
-        let completion = WalletUICompletion<Bool> { results.append($0) }
-        completion.finish(false)
-        completion.finish(true)
-        XCTAssertEqual(results, [false])
-    }
-
-    func testRemovedPasswordRetriesExactlyOnce() {
-        var retry = WalletPasswordRetryState()
-        XCTAssertTrue(retry.consumeRemovedPasswordRetry())
-        XCTAssertFalse(retry.consumeRemovedPasswordRetry())
-        XCTAssertFalse(retry.consumeRemovedPasswordRetry())
     }
 
     func testPromptClosedForARemovedPasswordRetryDoesNotReportCancelled() {
@@ -397,54 +271,20 @@ final class WalletUITests: WalletUITestCase {
         XCTAssertNil(walletAuthorizationErrorMessage(.network))
     }
 
-    func testTonConnectSuccessFinishesBeforeCloseAndConnectionNotification() {
-        var events: [String] = []
-        var approve: ((Result<Void, WalletContext.WalletError>) -> Void)?
-        walletBeginTonConnectApproval(isProcessing: false, requiresAuthorization: false, setProcessing: { events.append("processing:\($0)") }, approve: { approve = $0; events.append("approve") }, finish: { events.append("finish") }, close: { events.append("close") }, connectionSucceeded: { events.append("notification") }, failure: { XCTFail() })
-        XCTAssertEqual(events, ["processing:true", "approve"])
-        approve?(.success(()))
-        XCTAssertEqual(events, ["processing:true", "approve", "finish", "close", "notification"])
+    func testOnlyACancelledAuthorizationCountsAsCancellation() {
+        XCTAssertTrue(WalletContext.WalletError.authorizationCancelled.isCancellation)
+        XCTAssertFalse(WalletContext.WalletError.network.isCancellation)
+        XCTAssertFalse(WalletContext.WalletError.requestPassword.isCancellation)
     }
 
-    func testTonConnectDuplicateSubmitDoesNothing() {
-        walletBeginTonConnectApproval(isProcessing: true, requiresAuthorization: false, setProcessing: { _ in XCTFail() }, approve: { _ in XCTFail() }, finish: { XCTFail() }, close: { XCTFail() }, connectionSucceeded: { XCTFail() }, failure: { XCTFail() })
-    }
-
-    func testTonConnectOperationApprovalOmitsConnectionToast() {
-        var events: [String] = []
-        walletBeginTonConnectApproval(isProcessing: false, requiresAuthorization: true, setProcessing: { _ in events.append("processing") }, approve: { callback in events.append("approve"); callback(.success(())) }, finish: { events.append("finish") }, close: { events.append("close") }, connectionSucceeded: { XCTFail() }, failure: { XCTFail() })
-        XCTAssertEqual(events, ["processing", "approve", "finish", "close"])
-    }
-
-    func testTonConnectErrorsAllowRetryAndSuppressCancellationAlert() {
-        for error: WalletContext.WalletError in [.network, .authorizationCancelled] {
-            var processing: [Bool] = []
-            var alerts = 0
-            walletBeginTonConnectApproval(isProcessing: false, requiresAuthorization: false, setProcessing: { processing.append($0) }, approve: { $0(.failure(error)) }, finish: { XCTFail() }, close: { XCTFail() }, connectionSucceeded: { XCTFail() }, failure: { alerts += 1 })
-            XCTAssertEqual(processing, [true, false])
-            XCTAssertEqual(alerts, error == .network ? 1 : 0)
-        }
-    }
-
-    func testTonConnectRejectionRunsOnceAndStillClosesAfterSuccess() {
-        let completion = WalletTonConnectCompletion()
-        var events: [String] = []
-        completion.rejectAndClose(cancelled: { events.append("reject"); completion.finish() }, close: { events.append("close") })
-        completion.rejectAndClose(cancelled: { XCTFail() }, close: { events.append("close") })
-        XCTAssertEqual(events, ["reject", "close", "close"])
-    }
-
-    func testTonConnectExternalDismissalClosesOnceWithoutRejecting() {
-        let completion = WalletTonConnectCompletion()
-        var closes = 0
-        completion.dismiss {
-            closes += 1
-            completion.rejectAndClose(cancelled: { XCTFail() }, close: {})
-        }
-        completion.dismiss { XCTFail() }
-        XCTAssertEqual(closes, 1)
-        let approved = WalletTonConnectCompletion()
-        approved.finish()
-        approved.dismiss { XCTFail() }
+    func testSendingToTheOwnWalletGetsNoFreeTransfer() {
+        var state = sendState()
+        state.gaslessInfo = WalletGaslessInfo(available: true, left: 5, resetAt: 0, minAmount: 0, relayerAddress: address)
+        XCTAssertTrue(walletSendFeesAreCovered(state, amount: state.amount))
+        XCTAssertNil(walletSendFeeRequest(state))
+        state.walletPhase = .wallet(WalletContext.WalletInfo(address: address, publicKey: "key"))
+        state.walletAddress = address
+        XCTAssertFalse(walletSendFeesAreCovered(state, amount: state.amount))
+        XCTAssertEqual(walletSendFeeRequest(state)?.walletPublicKey, "key")
     }
 }

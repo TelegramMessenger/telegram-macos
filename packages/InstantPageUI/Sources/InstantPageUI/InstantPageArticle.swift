@@ -17,7 +17,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
-import InstantPageRendering; import InstantPageState
+import InstantPageDocument; import InstantPageRendering; import InstantPageState
 
 public typealias ArticleBinding = (key: String, close: () -> Void, appearance: Signal<InstantViewAppearance, NoError>,
     stored: (TelegramMediaWebpage) -> Signal<InstantPageStoredState?, NoError>, actualize: (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>)
@@ -117,25 +117,13 @@ public final class InstantPageArticle: LoomScreenLibrary {
     }
 }
 
-enum ArticleIdentifiers {
+extension ArticleIdentifiers {
     static let findProjection = LoomTextFindProjection(localize: { key, args in
         translate(key: key, args.map { value -> CVarArg in
             if let number = value.asInt { return number }
             return value.text
         })
     })
-
-    static func encodeMediaId(_ id: MediaId?) -> String {
-        guard let id else { return "" }
-        return "\(id.namespace):\(id.id)"
-    }
-
-    static func decodeMediaId(_ raw: String) -> MediaId? {
-        guard !raw.isEmpty else { return nil }
-        let parts = raw.split(separator: ":", maxSplits: 1)
-        guard parts.count == 2, let ns = Int32(parts[0]), let id = Int64(parts[1]) else { return nil }
-        return MediaId(namespace: ns, id: id)
-    }
 }
 
 final class InstantPageSession {

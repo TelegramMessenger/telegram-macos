@@ -1,6 +1,18 @@
 // swift-tools-version:5.9
 
+import Foundation
 import PackageDescription
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+if portableOnly && engine.isEmpty {
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
+    exit(1)
+}
 
 let package = Package(
     name: "TelegramCoreBackend",
@@ -56,13 +68,37 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "TelegramCoreBackendTests",
+            name: "TelegramEngineBackendTests",
             dependencies: [
-                "TelegramCoreBackend", "TelegramEngineBackend",
+                "TelegramEngineBackend",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
     ]
 )
+
+let engineModules = ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"]
+let portableModules = ["FoundationUtils", "InAppSettings", "PlatformServices", "Strings", "TelegramMediaResources", "ThemeSettings"]
+let portableDependencies: [Target.Dependency] = engineModules.map { .product(name: $0, package: "TelegramEngine") }
+    + portableModules.map { .product(name: $0, package: $0) }
+    + [
+        .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
+        .product(name: "Colors", package: "Strings"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "TextDetection", package: "LoomTelegramAPI"),
+    ]
+let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
+    + (portableModules + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+if portableOnly {
+    package.products = [.library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"])]
+    package.dependencies = linuxPackages
+    package.targets = [
+        .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
+        .testTarget(name: "TelegramEngineBackendTests", dependencies: ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + portableDependencies),
+    ]
+}

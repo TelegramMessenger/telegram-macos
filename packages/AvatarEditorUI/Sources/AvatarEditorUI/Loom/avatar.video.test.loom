@@ -21,3 +21,29 @@ test "A small drag moves the handle by the same distance" {
     handle("timelinePointer", args: [["phase": "drag", "x": 293.4]])
     expect(abs(state("rangeEnd") - 0.8) < 0.001)
 }
+
+test "The end handle waits for the pointer to come back from a long overshoot" {
+    handle("timelinePointer", args: [["phase": "down", "x": 258]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 1200]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 900]])
+    expect(abs(state("rangeEnd") - 14 / 15) < 0.001)
+    handle("timelinePointer", args: [["phase": "drag", "x": 258]])
+    expect(abs(state("rangeEnd") - 0.7) < 0.001)
+}
+
+test "The start handle waits for the pointer to come back from a long overshoot" {
+    handle("timelinePointer", args: [["phase": "down", "x": 40]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 1200]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 900]])
+    expect(abs(state("rangeStart") - 37 / 60) < 0.001)
+    handle("timelinePointer", args: [["phase": "drag", "x": 40]])
+    expect(abs(state("rangeStart") - 0.1) < 0.001)
+}
+
+test "The whole range waits for the pointer to come back from past the end" {
+    handle("timelinePointer", args: [["phase": "down", "x": 150]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 1200]])
+    expect(abs(state("rangeEnd") - 1) < 0.001)
+    handle("timelinePointer", args: [["phase": "drag", "x": 150]])
+    expect(abs(state("rangeStart") - 0.1) < 0.001 && abs(state("rangeEnd") - 0.7) < 0.001)
+}

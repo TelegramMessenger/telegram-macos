@@ -23,9 +23,10 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
 
 let package: Package
-if !portableOnly {
+if !portableOnly || !engine.isEmpty {
 package = Package(
     name: "HiddenChats",
     platforms: [.macOS(.v10_13)],

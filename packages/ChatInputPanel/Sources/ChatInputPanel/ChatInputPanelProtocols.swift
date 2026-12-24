@@ -21,13 +21,6 @@ public protocol InputContextInteraction: ChatInteraction {
     func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId)
 }
 
-public struct ChatInputSendAnchor {
-    public let screen: ChatInputPartScreen
-    public let rect: () -> NSRect?
-    public let icon: LoomPixelImage
-    public let setIconHidden: (Bool) -> Void
-}
-
 public protocol ChatInputRichDraftPreview: AnyObject {
     var screen: LoomEmbeddedScreen { get }
     var maxContentHeight: CGFloat { get set }

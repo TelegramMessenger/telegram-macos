@@ -33,6 +33,7 @@ final class ClientApp {
     private let folder: URL
     private(set) var window: Screen?
     private(set) var screens: [String: Screen] = [:]
+    private var hosts: [ObjectIdentifier: (screen: Screen, owner: AnyObject)] = [:]
     private var auth: ClientAuth?
     private var wanted: String?
     private(set) var main: ClientMain?
@@ -63,7 +64,7 @@ final class ClientApp {
         followTheme()
         appearance.changed = { [weak self] in self?.main?.history?.restyle() }
         let window = try screen("client.window", libraries: { _ in })
-        window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
+        window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))].map { self?.hosts[ObjectIdentifier($0)]?.screen ?? $0 } : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
         window.draw { [weak self] in self?.art?($0, $1, $2) ?? false }
         window.settled = { [weak self] in
@@ -174,6 +175,14 @@ final class ClientApp {
         return made
     }
 
+    #if os(Linux) || os(Windows)
+    func hosted(_ id: String, state: [String: Value], backend: any LoomAppDataBackend, libraries: @escaping (LoomLibraries) -> Void) throws -> Screen {
+        let host = try ClientHost(id, settings(id), state: state, strings: strings, library: ClientLibraries(self, backend: { _ in backend }, extend: libraries))
+        hosts[ObjectIdentifier(host.page)] = (host.screen, host)
+        return host.page
+    }
+    #endif
+
     func start() {
         state.set((session.state.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
         session.start()
@@ -279,6 +288,7 @@ final class ClientApp {
     func refuse() { ask(ClientDialog(title: strings.localized("Chat.Message.OpenLink"), text: strings.localized("MediaCell.Unsupported"), single: true)) { _ in } }
 
     func place(_ screen: Screen?, _ name: String) {
+        if let old = screens[name] { hosts[ObjectIdentifier(old)] = nil }
         screens[name] = screen
         loom_host_redraw()
     }

@@ -1,4 +1,4 @@
-import LoomUI; import Foundation; import LoomCore
+import LoomUI; import Foundation; import LoomCore; import InputDataUI
 import PlatformServices
 
 final class ChatListFolderDropSurface {
@@ -198,8 +198,7 @@ final class ChatListFolderDropSurface {
         if presentationOverlay == nil {
             clearFeedback()
             let overlay = ChatListFolderDropOverlay(frame: frame, theme: (scrollView as? LoomView)?.theme ?? .light)
-            overlay.view.wantsLayer = true
-            overlay.view.layer?.masksToBounds = true
+            Hosts.current.clip(overlay.view)
             scrollView.addSubview(overlay.view, positioned: .above, relativeTo: nil)
             presentationOverlay = overlay
         }
@@ -320,7 +319,7 @@ final class ChatListFolderDropSurface {
     }
 
     private func tick() {
-        guard let sender, let scrollView, let window = scrollView.window, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), Platform.current.input.pressedMouseButtons & 1 != 0 else {
+        guard let sender, let scrollView, let window = scrollView.hostWindow, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), Platform.current.input.pressedMouseButtons & 1 != 0 else {
             exit()
             return
         }

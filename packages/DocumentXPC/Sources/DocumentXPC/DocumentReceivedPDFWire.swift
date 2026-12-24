@@ -1,8 +1,7 @@
 import Foundation
-#if canImport(MacPixels)
-import BoundedMemory
+#if canImport(IsolatedBulk)
+import IsolatedBulk
 import MacPixels
-import PlatformRasterMac
 #endif
 import DocumentMessages
 import DocumentRecords
@@ -22,7 +21,7 @@ public enum DocumentReceivedPDFWire {
     }
 }
 
-#if canImport(MacPixels)
+#if canImport(IsolatedBulk)
 extension DocumentReceivedPDFWire {
     #if DEBUG
     static var testDidClearPixels: ((Int) -> Void)?
@@ -34,10 +33,10 @@ extension DocumentReceivedPDFWire {
 
     public static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: DocumentSurface)? {
         let pixelBytes = pixelBits / 8
-        let row = SurfaceBytes.alignedRow(bytes: width * pixelBytes)
+        let row = XPCFrameSurface.alignedRow(bytes: width * pixelBytes)
         let format = DocumentSurfaceLayout.format(pixelBits: pixelBits, info: info)
         guard row <= DocumentLimits.maximumPixelBytes / height,
-              let surface = SurfaceBytes.make(width: width, height: height, bytesPerElement: pixelBytes, bytesPerRow: row, pixelFormat: format),
+              let surface = XPCFrameSurface.make(width: width, height: height, bytesPerElement: pixelBytes, bytesPerRow: row, pixelFormat: format),
               DocumentLimits.surfaceLayout(surface).isValid(width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
         guard initializePixels(source: pixels, sourceRow: sourceRow, surface: surface, activeRow: width * pixelBytes) else { return nil }
         return (metadata, surface)
@@ -70,12 +69,12 @@ extension DocumentReceivedPDFWire {
               targetRow <= allocationSize / height, allocationSize <= DocumentLimits.maximumPixelBytes else { return false }
         let count = targetRow * height
         let copied = if sourceRow == activeRow && targetRow == activeRow {
-            SurfaceBytes.write(source: source, offset: offset, to: surface, at: region.lowerBound, count: count)
+            surface.writeBytes(source as Data, range: offset ..< offset + count, at: region.lowerBound)
         } else {
-            SurfaceBytes.writeRows(source: source, offset: offset, sourceRow: sourceRow, activeRow: activeRow, height: height, to: surface, at: region.lowerBound, targetRow: targetRow)
+            surface.writeRows(source as Data, from: offset, sourceRow: sourceRow, rowBytes: activeRow, rows: height, at: region.lowerBound, targetRow: targetRow)
         }
         guard copied else { return false }
-        if allocationSize > count, !SurfaceBytes.zero(surface, offset: region.lowerBound + count, count: allocationSize - count) { return false }
+        if allocationSize > count, !surface.zeroBytes(offset: region.lowerBound + count, count: allocationSize - count) { return false }
         #if DEBUG
         testDidClearPixels?((targetRow - activeRow) * height + allocationSize - count)
         #endif

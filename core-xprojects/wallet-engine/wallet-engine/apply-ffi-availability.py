@@ -10,12 +10,12 @@ def main():
         return 2
     manifest_path, source_path = sys.argv[1], sys.argv[2]
     wanted = set()
-    with open(manifest_path) as handle:
+    with open(manifest_path, encoding='utf-8') as handle:
         for raw in handle:
             entry = raw.rstrip('\n')
             if entry.strip() and not entry.startswith('#'):
                 wanted.add(entry)
-    lines = open(source_path).read().split('\n')
+    lines = open(source_path, encoding='utf-8').read().split('\n')
     seen = set()
     result = []
     inserted = 0
@@ -27,7 +27,7 @@ def main():
                 result.append(MARK)
                 inserted += 1
         result.append(line)
-    open(source_path, 'w').write('\n'.join(result))
+    open(source_path, 'w', encoding='utf-8', newline='\n').write('\n'.join(result))
     missing = sorted(wanted - seen)
     print('apply-ffi-availability: annotated %d declarations in %s' % (inserted, os.path.basename(source_path)))
     if missing:

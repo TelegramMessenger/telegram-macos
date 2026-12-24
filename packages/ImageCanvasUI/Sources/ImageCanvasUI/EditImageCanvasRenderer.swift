@@ -1,5 +1,5 @@
 import CanvasMetrics
-import Colors; import FoundationUtils
+import Colors; import FoundationUtils; import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -146,7 +146,7 @@ final class EditImageCanvasTextLayout {
         native.container.size.width = boxWidth
         let boxHeight = planner.evaluate("fit", [.double(native.size.height), .double(font.ascender), .double(font.descender)]).dimension("height")
         self.boxSize = CGSize(width: boxWidth, height: boxHeight)
-        self.fragments = Self.lineFragments(native.container.lineFragments)
+        self.fragments = Self.lineFragments(Hosts.current.lineFragments(of: native))
         if let layout = native.layout(size: boxSize) {
             let generation = registry.register("caption", layout)
             spans = LoomHostText.spans(id: "caption", generation: generation, text: text.string)

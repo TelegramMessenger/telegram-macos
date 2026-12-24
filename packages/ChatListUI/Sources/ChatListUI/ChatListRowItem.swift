@@ -84,7 +84,7 @@ final class ChatListMiniAppMenu {
     }
 
     func show(key: String, text: String, in view: LoomView) {
-        guard let event = view.menuEvent, let button = view.element(id: "mini-app-" + key) else { return }
+        guard let event = view.menuInput, let button = view.element(id: "mini-app-" + key) else { return }
         let point = view.convert(event.locationInWindow, from: nil)
         let x = point.x - view.rect(of: button).minX
         let items = makeCopyItems(for: button, caption: text, x: x)

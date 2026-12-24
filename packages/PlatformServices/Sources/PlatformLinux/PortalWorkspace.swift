@@ -164,6 +164,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
         linkHandler.register(scheme: scheme)
     }
+    public var isScreenLocked: Bool? { sessionEvents?.isScreenLocked ?? base.isScreenLocked }
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         sessionEvents?.observe(event, handler) ?? base.observe(event, handler)
     }

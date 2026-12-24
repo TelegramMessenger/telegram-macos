@@ -304,10 +304,7 @@ final class NewsFeedRows {
         let state = source.state ?? deferredState(key: key, post: post)
         let value = post.record(key: key, width: source.rowWidth, times: source.times, avatar: LoomPeerAvatars.name(post.post.peer.id), state: state)
         recordsBuilt += 1
-        if post.height != heightBefore {
-            heightChanged = true
-            newsJumpNote("\(scrollId) record height \(post.post.identity) \(Int(heightBefore))->\(Int(post.height))")
-        }
+        if post.height != heightBefore { heightChanged = true }
         rowState[key, default: RowEphemeral()].postCache = PostCacheEntry(item: post, width: source.rowWidth, times: source.times, state: state, theme: currentTheme, value: value)
         stubbedKeys.remove(key)
         stubSources[key] = nil
@@ -321,10 +318,7 @@ final class NewsFeedRows {
     private func buildPayloadOnMain(_ post: NewsPostRowItem, width: CGFloat, reason: String) {
         let heightBefore = post.height
         post.buildPayload(width: width, reason: reason)
-        if post.height != heightBefore {
-            heightChanged = true
-            newsJumpNote("\(scrollId) payload main height \(post.post.identity) \(Int(heightBefore))->\(Int(post.height))")
-        }
+        if post.height != heightBefore { heightChanged = true }
     }
 
     func payloadJobs(_ candidates: [NewsRow]) -> [NewsPayloadPrefetcher.Job] {
@@ -694,7 +688,7 @@ final class NewsFeedRows {
     func openTile(_ key: Int, _ index: Int) { postItem(key)?.openGallery(index) { [weak self] tile in self?.galleryProxy(key: key, index: tile) } }
     func menu(_ key: Int) -> Value {
         guard let item = postItem(key) else { return .list([]) }
-        guard let view, let event = view.menuEvent, event.window === view.window,
+        guard let view, let event = view.menuEvent, event.eventWindow === view.window,
               let hit = view.textLink(at: view.convert(event.locationInWindow, from: nil)),
               let info = item.expandedLayout?.body?.drawn?.linkInfo(hit.target) else { return item.menuData(key: key) }
         return .record(["key": .int(key), "linkTarget": .string(hit.target), "linkValue": .string(info.0),
@@ -791,7 +785,7 @@ final class NewsFeedRows {
         for (key, landing) in landings {
             guard now <= landing.deadline else { landings[key] = nil; continue }
             guard let item = postItem(key), item.expandedLayout?.reactions?.chips.contains(where: { $0.id == landing.chip && $0.chosen }) == true,
-                  let view, let window = view.window, let element = element(Self.reactionElementId(key, landing.chip)) else { continue }
+                  let view, let window = view.hostWindow, let element = element(Self.reactionElementId(key, landing.chip)) else { continue }
             let frame = view.rect(of: element)
             guard frame.width > 0 else { continue }
             landings[key] = nil
