@@ -162,37 +162,34 @@ final class MediaDecodeSessionTests: XCTestCase {
         }
     }
 
-    static func pcm() -> (Data, Data) {
+    static func pcm(rate: Int = 44100) -> (Data, Data) {
         func little(_ value: Int, _ bytes: Int) -> Data {
-            var data = Data()
-            var next = value
-            for _ in 0 ..< bytes {
-                data.append(UInt8(next & 255))
-                next >>= 8
-            }
-            return data
+            Data((0 ..< bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) })
         }
-        var sampleBytes = [UInt8](repeating: 0, count: 40000)
-        for index in 0 ..< sampleBytes.count {
-            sampleBytes[index] = UInt8(truncatingIfNeeded: index * 7 + index / 256)
-        }
-        let samples = Data(sampleBytes)
-        var format = Data()
-        format.append(little(1, 2))
-        format.append(little(2, 2))
-        format.append(little(44100, 4))
-        format.append(little(176400, 4))
-        format.append(little(4, 2))
-        format.append(little(16, 2))
-        var wave = Data("RIFF".utf8)
-        wave.append(little(36 + samples.count, 4))
-        wave.append(Data("WAVEfmt ".utf8))
-        wave.append(little(16, 4))
-        wave.append(format)
-        wave.append(Data("data".utf8))
-        wave.append(little(samples.count, 4))
+        let samples = Data((0 ..< 40000).map { UInt8(truncatingIfNeeded: $0 * 7 + $0 / 256) })
+        var wave = Data("RIFF".utf8) + little(36 + samples.count, 4)
+        wave.append(Data("WAVEfmt ".utf8) + little(16, 4))
+        wave.append(little(1, 2) + little(2, 2) + little(rate, 4))
+        wave.append(little(rate * 4, 4) + little(4, 2) + little(16, 2))
+        wave.append(Data("data".utf8) + little(samples.count, 4))
         wave.append(samples)
         return (wave, samples)
+    }
+
+    func testResampledPCMDrainsOnceOnTheOutputClock() throws {
+        let (wave, samples) = Self.pcm(rate: 22050)
+        try withSession(wave, video: false) { session in
+            let session = try XCTUnwrap(session)
+            var frame = MDSessionFrame(), total: Int64 = 0
+            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
+                XCTAssertEqual(frame.timescale, 44100)
+                XCTAssertEqual(frame.pts, total)
+                XCTAssertEqual(frame.duration, Int64(frame.sampleCount))
+                total += Int64(frame.sampleCount)
+            }
+            XCTAssertEqual(total, Int64(samples.count / 4) * 2)
+            XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
+        }
     }
 
     func testPCMAudioKeepsEverySample() throws {
