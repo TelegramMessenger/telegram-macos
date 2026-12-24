@@ -108,7 +108,7 @@ impl Player {
         if head.get(4..8) == Some(b"ftyp") {
             let mp4 = store::movie(&self.store, &mut self.checked)?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
-            let audio = Audio::track(&mp4).or_else(|| Audio::alac(&mp4, &self.store));
+            let audio = Audio::track(&mp4).or_else(|| Audio::other(&mp4, &self.store));
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
         }
         Some(Opened { picture: None, audio: Some(Audio::file(&self.store)?) })
