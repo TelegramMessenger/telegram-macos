@@ -43,8 +43,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3491 | Legend | 76 | 27 | 2133 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 2556 | Legend | 97 | 19 | 614 |
-| 7 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
-| 8 | [@lincoln-study](https://github.com/lincoln-study) | 2377 | Legend | 49 | 33 | 50 |
+| 7 | [@lincoln-study](https://github.com/lincoln-study) | 2413 | Legend | 50 | 33 | 50 |
+| 8 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
 | 9 | [@Stognushenko12](https://github.com/Stognushenko12) | 2072 | Legend | 64 | 23 | – |
 | 10 | [@set-night](https://github.com/set-night) | 1850 | Legend | 61 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 713 | Legend | 11 | 5 | 9 |
 | 28 | [@Breakdownx](https://github.com/Breakdownx) | 707 | Legend | 17 | 9 | 6 |
-| 29 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
-| 30 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 31 | [@linkoln-1](https://github.com/linkoln-1) | 674 | Legend | 14 | 7 | – |
+| 29 | [@linkoln-1](https://github.com/linkoln-1) | 699 | Legend | 15 | 7 | – |
+| 30 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
+| 31 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 32 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 33 | [@Jevga22](https://github.com/Jevga22) | 632 | Legend | 21 | 6 | 57 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
