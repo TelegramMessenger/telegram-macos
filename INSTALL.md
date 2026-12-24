@@ -103,8 +103,7 @@ This takes a while, mostly because of WebRTC. The script:
    `SpeechNative` builds the on-device speech static library (`libtelegram_speech.a`) from
    `third-party/speech-native` into `core-xprojects/speech-native/build`.
 3. Copies public headers into the `SharedHeaders` directories that `tgcalls`, the
-   OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider, ImageDecodeXPC and Mozjpeg packages
-   expect.
+   OpusBinding, FFMpegBinding, OpenSSLEncryptionProvider and ImageDecodeXPC packages expect.
 4. Runs the `td` macOS cleanup for `TdBinding`.
 
 Framework preparation compares source, toolchain and dependency fingerprints and

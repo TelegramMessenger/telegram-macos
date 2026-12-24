@@ -864,7 +864,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
                     "appName": .string(hooks.appName),
                     "countries": hooks.countries(state.countries),
-                    "region": .string(Locale.current.regionCode ?? "US"),
+                    "region": .string(SystemLanguage.formats.regionCode ?? "US"),
                     "entry": entry,
                     "external": .string(phoneNumber),
                 ]
@@ -1027,7 +1027,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 self.publishPrompt("connectionError", value: phoneNumber)
             }
         }))
-        _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: Locale.current.languageCode ?? "en").start()
+        _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: SystemLanguage.current.code).start()
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {

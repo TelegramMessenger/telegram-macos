@@ -1,4 +1,5 @@
 import LoomUI
+import PlatformServices
 import XCTest
 @testable import ChatHeaderPanels
 

@@ -177,7 +177,13 @@ final class PluginPublisherTests: XCTestCase {
         try FileManager.default.createDirectory(at: source.appendingPathComponent("documents"), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: assets, to: source.appendingPathComponent("assets"))
         let glb = try Data(contentsOf: assets.appendingPathComponent("koi.glb"))
-        let m4a = try Data(contentsOf: assets.appendingPathComponent("tick.m4a"))
+        #if canImport(AppKit)
+        let sound = "tick.m4a", tick = try Data(contentsOf: assets.appendingPathComponent(sound))
+        #else
+        let sound = "tick.wav", tick = PluginAudioAssetsTests.wav()
+        try FileManager.default.removeItem(at: source.appendingPathComponent("assets/tick.m4a"))
+        try tick.write(to: source.appendingPathComponent("assets/" + sound))
+        #endif
         func writeManifest(modelHash: String) throws {
             try Data("""
                 {
@@ -189,7 +195,7 @@ final class PluginPublisherTests: XCTestCase {
                     {"id": "audio", "required": false, "reason": "Play the bundled tick sound."}
                   ],
                   "extensions": [{"id": "settings", "point": "settings", "document": "main", "title": "Asset Demo"}],
-                  "assetHashes": {"assets/koi.glb": "\(modelHash)", "assets/tick.m4a": "\(LoomPluginPackage.sha256Hex(m4a))"}
+                  "assetHashes": {"assets/koi.glb": "\(modelHash)", "assets/\(sound)": "\(LoomPluginPackage.sha256Hex(tick))"}
                 }
                 """.utf8).write(to: source.appendingPathComponent("plugin.json"))
         }
@@ -214,7 +220,7 @@ final class PluginPublisherTests: XCTestCase {
                                            importModel: LoomPluginPublisher.importModel, decodeAudio: LoomPluginPublisher.decodeAudio)
         XCTAssertEqual(package.manifest.minimumEngineVersion.description, "1.8.0")
         XCTAssertNotNil(package.importedModels["koi.glb"])
-        XCTAssertNotNil(package.importedSounds["tick.m4a"])
+        XCTAssertNotNil(package.importedSounds[sound])
         XCTAssertEqual(package.importedModels["koi.glb"], try LoomPluginPublisher.importModel(glb, "glb", ""))
 
         let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)

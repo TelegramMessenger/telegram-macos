@@ -280,7 +280,7 @@ final class RichTextEditorCoordinator {
         view.setFrameSize(size)
         slides.cornerRadius = 0
         slides.configure(medias: medias, context: context, config: { media, _, index, _ in
-            let parent = Message(media, stableId: UInt32(truncatingIfNeeded: arc4random()),
+            let parent = Message(media, stableId: .random(in: .min ... .max),
                                  messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: theme)
             let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in }, isWebpage: true,
@@ -629,7 +629,7 @@ final class MediaFileCache {
     var media: [String: Media] = [:]
 
     func store(_ value: Media) -> String {
-        let id = "media-\(arc4random())"
+        let id = "media-\(UInt32.random(in: .min ... .max))"
         media[id] = value
         return id
     }

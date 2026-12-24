@@ -128,6 +128,16 @@ final class StoryStreamMessages {
         filterDisposable.dispose()
     }
 
+    func leave(animated: Bool) {
+        guard animated else { return screen.view.removeFromSuperview() }
+        screen.onEvent = { [self] name, _ in
+            guard name == "left" else { return }
+            screen.view.removeFromSuperview()
+            screen.onEvent = nil
+        }
+        screen.handle("leave")
+    }
+
     private func applyContentFilter() {
         let loom = screen.view
         let filter = presentation.contentFilter
@@ -158,7 +168,7 @@ final class StoryStreamMessages {
     private func focus(_ message: GroupCallMessagesContext.Message) {
         guard let id = session.rowId(of: message) else { return }
         if screen.view.reveal(id: id, animated: true, flash: false) {
-            _ = screen.handle("flashRow", [.string(id), .double(ProcessInfo.processInfo.systemUptime)])
+            _ = screen.handle("flashRow", [.string(id), .double(PlatformClock.now)])
         }
     }
 

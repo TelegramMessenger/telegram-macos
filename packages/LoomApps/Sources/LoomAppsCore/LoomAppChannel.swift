@@ -16,10 +16,10 @@ private func closeDescriptor(_ descriptor: HANDLE) {
     CloseHandle(descriptor)
 }
 
-private func duplicate(_ file: FileHandle) -> HANDLE? {
+private func duplicate(_ handle: HANDLE) -> HANDLE? {
     var copy: HANDLE?
     let process = GetCurrentProcess()
-    guard DuplicateHandle(process, file._handle, process, &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) else { return nil }
+    guard DuplicateHandle(process, handle, process, &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) else { return nil }
     return copy
 }
 #else
@@ -50,9 +50,13 @@ public final class LoomAppChannel {
     public var onEnd: ((LoomAppChannelEnd) -> Void)?
 
     #if os(Windows)
-    public init?(duplicatingRead readFile: FileHandle, write writeFile: FileHandle, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        guard let read = duplicate(readFile) else { return nil }
-        guard let write = duplicate(writeFile) else {
+    public convenience init?(duplicatingRead readFile: FileHandle, write writeFile: FileHandle, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
+        self.init(duplicatingRead: readFile._handle, write: writeFile._handle, deliveryQueue: deliveryQueue, label: label)
+    }
+
+    public init?(duplicatingRead readHandle: HANDLE, write writeHandle: HANDLE, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
+        guard let read = duplicate(readHandle) else { return nil }
+        guard let write = duplicate(writeHandle) else {
             closeDescriptor(read)
             return nil
         }

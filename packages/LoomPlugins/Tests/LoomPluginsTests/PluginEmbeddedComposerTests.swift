@@ -118,6 +118,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
     }
 
     func testLowContrastFallsBackToReadableColors() throws {
+        drawPluginTestPages()
         let h = try harness()
         try ready(h)
         let wanted = try XCTUnwrap(LoomPluginComposerSlot.color("#F0F0F0"))
@@ -132,7 +133,19 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(LoomPluginComposerContrast.worstRatio(onBand.text, against: [LoomPluginComposerContrast.RGB(red: 1, green: 1, blue: 1)]), 4.5)
     }
 
+    #if !canImport(AppKit)
+    func testTextGetsItsOwnBackingWhereThePageCannotBeSampled() throws {
+        let h = try harness()
+        try ready(h)
+        XCTAssertEqual(h.composer.slotColors?.backdrop, true)
+        set(h, ["ink": .string("#050505")])
+        XCTAssertEqual(h.composer.slotColors?.backdrop, true)
+        XCTAssertNotEqual(h.composer.slotColors?.text, LoomPluginComposerSlot.color("#050505"))
+    }
+    #endif
+
     func testStyleInjectionIsClamped() throws {
+        drawPluginTestPages()
         let huge = try XCTUnwrap(LoomPluginComposerSlot.parse("composer:plain;monospaced;400;#FFFFFF;#AAAAAA;#00FF00"))
         XCTAssertEqual(huge.size, LoomPluginComposerSlot.sizes.upperBound)
         XCTAssertEqual(LoomPluginComposerSlot.parse("composer:plain;default;-5;;;")?.size, LoomPluginComposerSlot.sizes.lowerBound)

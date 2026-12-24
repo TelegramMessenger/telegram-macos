@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -24,7 +27,7 @@ final class PluginNativeComponentsTests: PluginArchiveTestCase {
     }
 
     func testEnginePaintedComponentsCompileAndRunWithoutNativeControls() throws {
-        _ = NSApplication.shared
+        startPluginTestApplication()
         let source = """
         state on = true
         state level = 0.4
@@ -42,8 +45,10 @@ final class PluginNativeComponentsTests: PluginArchiveTestCase {
         XCTAssertNoThrow(try LoomPluginRuntime.validate(document, manifest: LoomPluginPackage(files: files(source)).manifest))
         var context = LoomUIContext(theme: .light, localize: { $0 })
         LoomSandboxNatives().apply(to: &context)
+        #if canImport(AppKit)
         XCTAssertNil(context.makeNativeControl)
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 360, height: 400), trust: .user)
+        #endif
+        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 400), trust: .user)
         view.updateNow()
         for id in ["switch", "glass", "material", "slider", "search"] { XCTAssertNotNil(view.element(id: id), id) }
     }

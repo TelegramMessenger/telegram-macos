@@ -46,17 +46,14 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
         }
     }
 
-    func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void) {
+    func dissolve() {
         surface.runtime.handle("dissolve")
         surface.updateNow()
         let delay = surface.runtime.value(of: "completionDelay")?.asFiniteDouble ?? 0
-        let startsFade = surface.runtime.value(of: "startsFade")?.isTruthy == true
+        guard surface.runtime.value(of: "startsFade")?.isTruthy == true else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak surface] in
-            if startsFade {
-                surface?.runtime.handle("finishDissolve")
-                surface?.removeFromSuperview()
-            }
-            completion()
+            surface?.runtime.handle("finishDissolve")
+            surface?.removeFromSuperview()
         }
     }
 }

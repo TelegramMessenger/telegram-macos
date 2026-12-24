@@ -11,6 +11,8 @@ python3 -B tools/package-app/package.py --tree <package> <new folder>
 
 `--smoke` unpacks the finished package into a temporary folder, starts it with `--shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
 
+On Windows the helpers run in a sandbox that must be able to read the package. The app gives it that right itself in a folder its user owns, and Program Files has it already. When an administrator unpacked the folder for another user, pictures and films stay unavailable until `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)(RX)` ran there once as administrator.
+
 ## Describe an app
 
 A `package.json` in `--tree` names what goes in:

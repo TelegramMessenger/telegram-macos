@@ -400,7 +400,7 @@ final class NewsFeedRows {
         var nextRelease: Double?
         var refreshed = 0
         lock.lock()
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         for id in stableIds {
             guard let key = keys[id], !stubbedKeys.contains(key), let post = items[key] as? NewsPostRowItem, post.hasPayload,
                   let index = publishedIndex[key], index < published.count else { continue }
@@ -431,7 +431,7 @@ final class NewsFeedRows {
                 processed += 1
             } else if lazyKeys.remove(key) != nil, let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count {
                 processed += 1
-                if rebuildIfChanged(key: key, post: post, index: index, now: ProcessInfo.processInfo.systemUptime, theme: currentTheme, nextRelease: &nextRelease) {
+                if rebuildIfChanged(key: key, post: post, index: index, now: PlatformClock.now, theme: currentTheme, nextRelease: &nextRelease) {
                     filled += 1
                 }
             }
@@ -472,7 +472,7 @@ final class NewsFeedRows {
         var live = Set<Int>()
         var order: [Int] = []
         var peers: [Peer] = []
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         var nextRelease: Double?
         var startedMorph = false
         let currentTheme = ObjectIdentifier(theme)
@@ -509,7 +509,7 @@ final class NewsFeedRows {
             if let feedback = item as? NewsPostFeedbackRowItem {
                 var times = rowState[key]?.feedbackTimes ?? NewsFeedbackTimes()
                 if let previous = items[key] as? NewsPostFeedbackRowItem, previous !== feedback {
-                    times.advance(from: previous, to: feedback, now: ProcessInfo.processInfo.systemUptime)
+                    times.advance(from: previous, to: feedback, now: PlatformClock.now)
                 }
                 rowState[key, default: RowEphemeral()].feedbackTimes = times
                 peers.append(feedback.post.peer)
@@ -581,7 +581,7 @@ final class NewsFeedRows {
                 if let previous = items[key] as? NewsInterestsRowItem, previous !== interests {
                     let tap = rowState[key]?.interestTap
                     rowState[key]?.interestTap = nil
-                    toggles.merge(interests.toggles(from: previous, now: ProcessInfo.processInfo.systemUptime, tap: tap)) { $1 }
+                    toggles.merge(interests.toggles(from: previous, now: PlatformClock.now, tap: tap)) { $1 }
                 }
                 rowState[key, default: RowEphemeral()].interestToggles = toggles
                 ids.append(interests.record(key: key, width: rowWidth, toggles: toggles, cascade: cascade?.value ?? .null))
@@ -598,7 +598,7 @@ final class NewsFeedRows {
         deferredPosts.sort { $0.distance < $1.distance }
         var builtDeferred = false
         for deferred in deferredPosts {
-            if deferred.source.post.hasPayload, !builtDeferred || ProcessInfo.processInfo.systemUptime - now < eagerBudget {
+            if deferred.source.post.hasPayload, !builtDeferred || PlatformClock.now - now < eagerBudget {
                 ids[deferred.index] = buildPostRecord(key: deferred.key, source: deferred.source, theme: currentTheme)
                 builtDeferred = true
             } else {
@@ -626,7 +626,7 @@ final class NewsFeedRows {
     }
 
     private func deferredState(key: Int, post: NewsPostRowItem) -> NewsPostRowState {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         var nextRelease: Double?
         let state = postState(key: key, post: post, now: now, firstTileVisible: true, nextRelease: &nextRelease)
         if let nextRelease { DispatchQueue.main.async { [weak self] in self?.scheduleRelease(at: nextRelease) } }
@@ -677,9 +677,9 @@ final class NewsFeedRows {
     }
 
     private func scheduleRelease(at time: Double) {
-        if let releaseAt, releaseAt <= time, releaseAt > ProcessInfo.processInfo.systemUptime { return }
+        if let releaseAt, releaseAt <= time, releaseAt > PlatformClock.now { return }
         releaseAt = time
-        releaseTimer.schedule(after: max(0, time - ProcessInfo.processInfo.systemUptime) + 0.02)
+        releaseTimer.schedule(after: max(0, time - PlatformClock.now) + 0.02)
     }
 
     private func postItem(_ key: Int) -> NewsPostRowItem? { row(forKey: key) as? NewsPostRowItem }
@@ -728,7 +728,7 @@ final class NewsFeedRows {
     }
 
     private func burst(_ key: Int, _ kind: String) {
-        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: ProcessInfo.processInfo.systemUptime) }
+        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: PlatformClock.now) }
     }
 
     func showPostMenu(_ key: Int) {
@@ -866,7 +866,7 @@ final class NewsFeedRows {
     }
 
     private func pulseReaction(_ key: Int, _ id: String) {
-        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: ProcessInfo.processInfo.systemUptime) }
+        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: PlatformClock.now) }
     }
 
     func menuPick(_ key: Int, _ action: String) {
@@ -959,13 +959,13 @@ final class NewsFeedRows {
     func isMorphing(_ stableId: AnyHashable) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
+        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > PlatformClock.now } ?? false
     }
 
     func stickyAvatarRecord(for item: NewsPostRowItem, owner: NewsPostRowItem, x: CGFloat, y: CGFloat) -> Value? {
         guard let itemKey = key(of: item), let ownerKey = key(of: owner) else { return nil }
         lock.lock()
-        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
+        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > PlatformClock.now } ?? false
         lock.unlock()
         var fields: [String: Value] = [:]
         fields["key"] = .int(itemKey)
@@ -1143,7 +1143,7 @@ final class NewsFeedRows {
     func allowsReveal() -> Bool {
         guard let view, let window = view.window else { return true }
         lock.lock()
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         if rowState.values.contains(where: { ($0.morphUntil ?? 0) > now }) {
             lock.unlock()
             return false

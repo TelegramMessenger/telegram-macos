@@ -166,14 +166,14 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
             }.open(context, from: call)
         }
         save = { selection in
-            let changes = store.edit.changes(selection)
-            guard !changes.isEmpty else { return }
-            changes.send(kind, to: context.engine.privacy)
-            input.updated?(changes)
-            if changes.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
-                Analytics.shared.send(AnalyticsEvents.settingsChange(change))
-            }
-            store.flow.finish(.success)
+            _ = store.edit.changes(selection, in: context.engine.data).startStandalone(next: { changes in
+                changes.send(kind, to: context.engine.privacy)
+                input.updated?(changes)
+                if changes.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
+                    Analytics.shared.send(AnalyticsEvents.settingsChange(change))
+                }
+                store.flow.finish(.success)
+            })
         }
     }
 }

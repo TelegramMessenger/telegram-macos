@@ -61,10 +61,10 @@ final class ChatHistoryPins {
         view?.holdRowPins()
     }
 
-    func release(_ policy: LoomRowMotion.Policy?) {
+    func release(_ policy: LoomRowMotionPolicy?) {
         isHeld = false
         animatesChange = false
-        view?.releaseRowPins(duration: policy?.duration ?? 0, timing: (policy ?? .chatHistory).timing)
+        view?.releaseRowPins(policy)
     }
 
     func move(animated: Bool, _ change: () -> Void) {

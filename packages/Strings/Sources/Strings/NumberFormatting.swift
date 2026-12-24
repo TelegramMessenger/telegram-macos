@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public extension Int32 {
     var decemial: Double {
@@ -36,7 +37,7 @@ public extension Int64 {
             return "\(self)"
         }
 
-        return self.prettyFormatter(self, iteration: 0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+        return self.prettyFormatter(self, iteration: 0).replacingOccurrences(of: ".", with: SystemLanguage.formats.decimalSeparator ?? ".")
     }
     var separatedNumber: String {
         if self < 1000 {
@@ -80,7 +81,7 @@ public extension Int {
 public extension Formatter {
     static let withSeparator: NumberFormatter = {
         let formatter = NumberFormatter()
-        formatter.locale = NSLocale.current
+        formatter.locale = SystemLanguage.formats
         formatter.numberStyle = .decimal
         return formatter
     }()

@@ -1,11 +1,12 @@
 import Foundation
+import PlatformServices
 
 public var walletDecimalSeparator: String {
-    return Locale.current.decimalSeparator ?? "."
+    return SystemLanguage.formats.decimalSeparator ?? "."
 }
 
 public var walletGroupingSeparator: String {
-    return Locale.current.groupingSeparator ?? ","
+    return SystemLanguage.formats.groupingSeparator ?? ","
 }
 
 func walletFormattedNumber(_ count: Int64, _ groupingSeparator: String) -> String {

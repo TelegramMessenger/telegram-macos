@@ -4,6 +4,7 @@ mod audio;
 mod boxes;
 mod colour;
 mod edits;
+mod files;
 mod gifs;
 mod opus;
 mod pictures;
@@ -287,12 +288,25 @@ pub fn answer(request: &[u8]) -> Option<Vec<u8>> {
     })
 }
 
-#[ffi_export]
-fn media_playback_answer(request: Option<slice::Ref<'_, u8>>) -> u64 {
-    let reply = request.and_then(|request| answer(&request)).unwrap_or_default();
+pub fn inspect(request: &[u8]) -> Option<Vec<u8>> {
+    catch_unwind(|| files::inspect(request)).ok().flatten()
+}
+
+fn keep(reply: Option<Vec<u8>>) -> u64 {
+    let reply = reply.unwrap_or_default();
     let count = reply.len() as u64;
     REGISTRY.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).reply = reply;
     count
+}
+
+#[ffi_export]
+fn media_playback_answer(request: Option<slice::Ref<'_, u8>>) -> u64 {
+    keep(request.and_then(|request| answer(&request)))
+}
+
+#[ffi_export]
+fn media_playback_inspect(request: Option<slice::Ref<'_, u8>>) -> u64 {
+    keep(request.and_then(|request| inspect(&request)))
 }
 
 #[ffi_export]

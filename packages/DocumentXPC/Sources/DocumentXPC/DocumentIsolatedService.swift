@@ -97,6 +97,6 @@ public extension IsolatedHelper {
         limits.startupTime = 5
         limits.cancellationGrace = DocumentLimits.watchdog
         return IsolatedHelper(name: name, operations: DocumentOperation.allCases.map(\.isolated), maximumConcurrentRequests: concurrency,
-                              limits: limits, blamesCrashes: true, completesInOrder: true)
+                              limits: limits, blamesCrashes: true, completesInOrder: true, files: ["SwiftMath_SwiftMath.resources"])
     }
 }

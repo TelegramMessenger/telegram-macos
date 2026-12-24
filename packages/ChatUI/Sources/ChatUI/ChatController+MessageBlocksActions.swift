@@ -65,7 +65,7 @@ extension ChatController {
 
         chatInteraction.openPhoneNumberContextMenu = { [weak self] phoneNumber in
             let point = context.window.pointerLocation
-            guard let view = context.window.host(at: point), let event = Platform.current.input.nativeEvent else {
+            guard let view = context.window.host(at: point), let event = Platform.current.input.currentEvent else {
                 return
             }
             let signal = context.engine.peers.resolvePeerByPhone(phone: phoneNumber) |> deliverOnMainQueue
@@ -94,7 +94,7 @@ extension ChatController {
             guard #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) else {
                 return
             }
-            guard let event = Platform.current.input.nativeEvent, let window = event.window, let view = window.contentView?.hitTest(window.mouseLocationOutsideOfEventStream) else {
+            guard let event = Platform.current.input.currentEvent, let window = event.hostWindow, let view = window.host(at: window.pointerLocation) else {
                 return
             }
             self?.run(.walletAddress, (ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)

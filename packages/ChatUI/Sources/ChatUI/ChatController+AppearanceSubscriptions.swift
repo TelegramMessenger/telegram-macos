@@ -2,6 +2,7 @@ import Foundation; import ChatModeTypes; import TelegramUtils
 import SwiftSignalKit
 import InAppSettings
 import InputDataUI
+import PlatformServices
 
 extension ChatController {
     func startAppearanceSubscriptions() {
@@ -22,10 +23,10 @@ extension ChatController {
         if mode.customChatContents == nil {
             let location = chatLocation
             let events = context.account.pendingMessageManager.deliveredMessageEvents(peerId: peerId)
-            var lastSound: CFAbsoluteTime?
+            var lastSound: TimeInterval?
             subscriptions.add((events |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { pending in
                 guard FastSettings.inAppSounds, pending.contains(where: { !$0.isSilent && !$0.isPendingProcessing }) else { return }
-                let now = CFAbsoluteTimeGetCurrent()
+                let now = PlatformClock.now
                 if let lastSound, now - lastSound < 0.5 { return }
                 lastSound = now
                 playSoundEffect(.sent)

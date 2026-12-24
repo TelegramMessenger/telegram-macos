@@ -64,20 +64,20 @@ enum PeerInfoViewType: Equatable {
 
 typealias PeerInfoCardLayout = PeerInfoLayout.PeerInfoCardLayout
 
-struct PeerInfoRowTheme: Equatable {
+public struct PeerInfoRowTheme: Equatable {
     let cardLayout: PeerInfoCardLayout?
-    let backgroundColor: PlatformColor
-    let grayForeground: PlatformColor
+    public let backgroundColor: PlatformColor
+    public let grayForeground: PlatformColor
     let highlightColor: PlatformColor
-    let borderColor: PlatformColor
-    let accentColor: PlatformColor
+    public let borderColor: PlatformColor
+    public let accentColor: PlatformColor
     let secondaryColor: PlatformColor
-    let textColor: PlatformColor
-    let grayTextColor: PlatformColor
+    public let textColor: PlatformColor
+    public let grayTextColor: PlatformColor
     let redColor: PlatformColor
     let indicatorColor: PlatformColor
-    let unselectedImage: LoomPixelImage
-    let selectedImage: LoomPixelImage
+    public let unselectedImage: LoomPixelImage
+    public let selectedImage: LoomPixelImage
 
     func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let value = self[keyPath: color]

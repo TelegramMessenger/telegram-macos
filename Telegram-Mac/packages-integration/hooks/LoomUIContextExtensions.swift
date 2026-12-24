@@ -246,7 +246,7 @@ enum LoomAppDataInstall {
                 let history: LoomMediaHistoryBackend? = LoomScreenController.owner(of: view)?.hostObject("mediaHistory")
                 return history
             case .auth:
-                return (call.origin as? LoomView).flatMap { LoomScreenController.account(of: $0) as? LoomAppDataAuthBackend ?? LoomScreenController.owner(of: $0)?.host() }
+                return SignIn.data(for: call)
             }
         })
     }
@@ -309,20 +309,9 @@ enum LoomAppDataInstall {
                                     saturation: presentation.contentFilter.saturation, tint: presentation.contentFilter.tint.map { Int($0) })
             } |> distinctUntilChanged,
             locale: appearanceSignal |> map { appearance in
-                let language = appearance.language
-                let base = language.baseLanguageCode == language.languageCode ? "" : language.baseLanguageCode
-                let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
-                return LoomAppLocale(language: language.languageCode, baseLanguage: base, rtl: Locale.characterDirection(forLanguage: language.languageCode) == .rightToLeft,
-                                     region: Locale.current.regionCode ?? "", uses24h: !hours.contains("a"),
-                                     decimalSeparator: Locale.current.decimalSeparator ?? ".", groupingSeparator: Locale.current.groupingSeparator ?? ",", dates: LoomDateSettings.value)
+                LoomAppLocale(language: appearance.language.languageCode, baseLanguage: appearance.language.baseLanguageCode, formats: .current, dates: LoomDateSettings.value)
             } |> distinctUntilChanged,
-            info: {
-                let info = Bundle.main.infoDictionary
-                return LoomAppInfo(name: appName,
-                    version: (info?["CFBundleShortVersionString"]).map { String(describing: $0) } ?? "1",
-                    build: (info?["CFBundleVersion"]).map { String(describing: $0) } ?? "0",
-                    channel: appChannel, liquidGlass: System.liquidGlassAvailable)
-            },
+            info: { LoomAppInfo(name: appName, channel: appChannel, liquidGlass: System.liquidGlassAvailable) },
             copy: { text, toast, call in
                 Platform.current.pasteboard.copy(text)
                 if !toast.isEmpty, let window = window(call) { LoomAppUI.toast(toast, for: window) }

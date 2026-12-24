@@ -1,0 +1,7 @@
+test "Every theme change starts the cover's fade" {
+    expect(!element("cover").exists)
+    handle("uncover")
+    expect(element("cover").exists)
+    handle("uncover")
+    expect(state("uncovers") == 2)
+}

@@ -1,22 +1,35 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 state playing = false
 
 on playback(value) { playing = value }
 
-GalleryLivePhotoPlate {
-    Icon(name: playing ? "galleryLivePhoto:playing" : "galleryLivePhoto:play", size: 16)
-        .margin(leading: 8, trailing: 4)
-        .id("livePhotoIcon")
-    Label(text: l10n("Gallery.PageController.Live"), role: .callout, tone: .onColor)
-        .lineLimit(1).padding(trailing: 11)
-        .id("livePhotoTitle")
+state leaving = false
+
+on leave() {
+    leaving = true
+    after(0.2) { emit("left") }
 }
-.pressScale(1.03)
-.pressOpacity(1)
-.onTap { emit("toggle") }
-.keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
-.accessibility(l10n("Gallery.PageController.Live"), role: "button")
-.id("livePhotoBadge")
+
+ZStack(alignment: .topLeading) {
+    GalleryLivePhotoPlate {
+        Icon(name: playing ? "galleryLivePhoto:playing" : "galleryLivePhoto:play", size: 16)
+            .margin(leading: 8, trailing: 4)
+            .id("livePhotoIcon")
+        Label(text: l10n("Gallery.PageController.Live"), role: .callout, tone: .onColor)
+            .lineLimit(1).padding(trailing: 11)
+            .id("livePhotoTitle")
+    }
+    .pressScale(1.03)
+    .pressOpacity(1)
+    .onTap { emit("toggle") }
+    .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
+    .accessibility(l10n("Gallery.PageController.Live"), role: "button")
+    .id("livePhotoBadge")
+}
+.opacity(leaving ? 0 : 1)
+.animation(duration: leaving ? 0.2 : 0, curve: "easeOut")
+.id("badge")

@@ -34,10 +34,6 @@ final class ChatInputLoomImageMap: LoomImageSource {
     }
 }
 
-enum ChatInputMetrics {
-    static let inputSideInset: CGFloat = 12, inputBottomInset: CGFloat = 12
-}
-
 public func chatInputResolvedTheme(_ chatTheme: TelegramPresentationTheme?) -> TelegramPresentationTheme { chatTheme ?? theme }
 
 func inCATransaction(animated: Bool = false, _ body: () -> Void) {
