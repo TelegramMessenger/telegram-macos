@@ -26,9 +26,10 @@ final class NativeMediaPlayer: UniversalVideoContentView {
     private let postbox: Postbox
     private let reference: FileMediaReference
 
-    init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false) {
+    init(postbox: Postbox, reference: FileMediaReference, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         self.postbox = postbox
         self.reference = reference
+        view.preventsCapture = preventsCapture
         mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
         mediaPlayer.attachPlayerView(view)
     }

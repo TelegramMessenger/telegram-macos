@@ -61,7 +61,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     private var downloadPriorityDisposables: [Disposable]?
     private var networkClass = "unknown"
 
-    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality, readTiming: @escaping HLSPartTimingReader = { isolatedMediaTiming(path: $0, fragment: true, completion: $1) }) {
+    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality, preventsCapture: Bool = false, readTiming: @escaping HLSPartTimingReader = { isolatedMediaTiming(path: $0, fragment: true, completion: $1) }) {
         guard let qualities = hlsNativeQualities(file: fileReference) else {
             return nil
         }
@@ -91,8 +91,9 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
         self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
         self.playerSource = HLSNativePlayerSource()
 
+        self.view.preventsCapture = preventsCapture
         self.player = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
             source: .custom(self.playerSource),
             video: true,
             enableSound: true,

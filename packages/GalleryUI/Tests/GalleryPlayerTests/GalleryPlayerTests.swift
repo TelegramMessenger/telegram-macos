@@ -20,4 +20,16 @@ final class GalleryPlayerTests: GalleryPlayerTestCase {
         XCTAssertNil(plain.videoQualityState())
         XCTAssertEqual(plain.duration, 10)
     }
+
+    func testAProtectedVideoIsHiddenFromCapture() {
+        for file in [adaptiveFile(), file(2, codec: "av1"), file(3)] {
+            XCTAssertTrue(player(file, isProtected: true).view.preventsCapture)
+            XCTAssertFalse(player(file).view.preventsCapture)
+        }
+    }
+
+    func testAnAdaptiveVideoKeepsItsColors() throws {
+        let params = try XCTUnwrap(Mirror(reflecting: player(adaptiveFile())).descendant("player", "mediaDataReaderParams") as? ChunkMediaPlayerV2.MediaDataReaderParams)
+        XCTAssertFalse(params.appliesContentFilter)
+    }
 }
