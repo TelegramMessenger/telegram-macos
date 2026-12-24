@@ -611,11 +611,11 @@ func documents() {
     }
     let shared = DocumentClient.shared, fast = DocumentClient.fast
     let received = answer { _ = shared.renderReceivedPDFPreview(data: pdf(200), completion: $0) } as DocumentPDFPage?
-    check(received?.imageSize == CGSize(width: 200, height: 200), "DocumentService: a received PDF is drawn (\(received?.image.width ?? 0) px)")
+    check(received?.imageSize == CGSize(width: 200, height: 200), "DocumentService: a received PDF is drawn (\(received?.raster.width ?? 0) px)")
     let pages = answer { _ = shared.renderPDFNatural(data: pdf(300, pages: 3), page: 2, completion: $0) } as DocumentPDFPage?
-    check(pages?.pageCount == 3 && pages?.image.width ?? 0 >= 300, "DocumentService: page 3 of 3 is drawn")
+    check(pages?.pageCount == 3 && pages?.raster.width ?? 0 >= 300, "DocumentService: page 3 of 3 is drawn")
     let large = answer { _ = shared.renderPDFNatural(data: pdf(4200), includeText: false, completion: $0) } as DocumentPDFPage?
-    let largeBytes = (large?.image.width ?? 0) * (large?.image.height ?? 0) * 4
+    let largeBytes = (large?.raster.width ?? 0) * (large?.raster.height ?? 0) * 4
     check(largeBytes > 64 << 20, "DocumentService: a page of \(largeBytes >> 20) MB comes back")
     check((answer { _ = shared.renderReceivedPDFPreview(data: Data("%PDF-broken".utf8), completion: $0) } as DocumentPDFPage?) == nil, "DocumentService: a broken PDF is refused")
     let rtf = Data("{\\rtf1\\ansi hello \\b world}".utf8)

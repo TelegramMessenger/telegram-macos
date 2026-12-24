@@ -1,3 +1,7 @@
+import BoundedMemory
+import MacPixels
+import PlatformRasterMac
+import PlatformServices
 import Vision
 
 @available(macOS 10.15, *)
@@ -10,6 +14,18 @@ public final class MacDocumentReader {
 
     public enum Picture {
         case image(CGImage), buffer(CVPixelBuffer)
+
+        public static func makeImage(_ image: PlatformImage) -> Picture? {
+            image.cgImage.map(Self.image)
+        }
+
+        public static func makeSurfaceImage(_ surface: SurfaceBytes.Buffer) -> Picture? {
+            MacRaster.image(surface: surface).map(Self.image)
+        }
+
+        public static func makeSurfaceBuffer(_ surface: SurfaceBytes.Buffer) -> Picture? {
+            SurfaceBytes.recognitionPixelBuffer(surface).map(Self.buffer)
+        }
     }
 
     public struct Session {

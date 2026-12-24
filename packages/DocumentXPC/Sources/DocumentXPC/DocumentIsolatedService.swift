@@ -1,7 +1,7 @@
 import Foundation
 import DocumentMessages
 import DocumentRecords
-#if canImport(IOSurface)
+#if canImport(IsolatedBulk)
 import IsolatedBulk
 #endif
 import PlatformServices
