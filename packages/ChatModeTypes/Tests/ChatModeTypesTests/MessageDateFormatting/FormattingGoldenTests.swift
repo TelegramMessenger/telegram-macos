@@ -93,13 +93,13 @@ final class FormattingGoldenTests: XCTestCase {
         for probe in probes() {
             var best = Double.infinity
             for _ in 0 ..< 5 {
-                let start = CFAbsoluteTimeGetCurrent()
+                let start = ProcessInfo.processInfo.systemUptime
                 for _ in 0 ..< 20 {
                     for index in probe.inputs.indices {
                         _ = probe.run(index)
                     }
                 }
-                best = min(best, CFAbsoluteTimeGetCurrent() - start)
+                best = min(best, ProcessInfo.processInfo.systemUptime - start)
             }
             report.append(String(format: "%@ %.3f", probe.name, best * 1000))
         }
