@@ -90,10 +90,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@vezmenov](https://github.com/vezmenov) | 571 | Core | 13 | 5 | – |
 | 52 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
 | 53 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 54 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 55 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
-| 57 | [@korolevpavel](https://github.com/korolevpavel) | 500 | Core | 26 | 0 | 6 |
+| 54 | [@korolevpavel](https://github.com/korolevpavel) | 538 | Core | 27 | 0 | 6 |
+| 55 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 56 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 57 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
 | 58 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 59 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
 | 60 | [@lickovan2](https://github.com/lickovan2) | 469 | Core | 11 | 7 | – |
