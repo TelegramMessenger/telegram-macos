@@ -350,9 +350,9 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             let filled = expectation(description: "cache filled")
             client.decodeBatch((0 ..< 128).map { (payload(UInt32($0)), ImageDecodeOptions()) }) { XCTAssertTrue($0.allSatisfy { $0 != nil }); filled.fulfill() }
             wait(for: [filled], timeout: 15); XCTAssertNotNil(client.decodeSynchronously(payload(5)))
-            let misses = (1000 ..< 1060).map { payload(UInt32($0)) }, s = ProcessInfo.processInfo.systemUptime
+            let misses = (1000 ..< 1060).map { payload(UInt32($0)) }, s = DispatchTime.now().uptimeNanoseconds
             for data in misses { XCTAssertNil(client.decodeSynchronously(data)) }
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - s, 0.002)
+            XCTAssertLessThan(DispatchTime.now().uptimeNanoseconds - s, 2_000_000)
         }
         fixture(.delayed(1000)) { client, _ in
             client.synchronousTimeout = 0.3
