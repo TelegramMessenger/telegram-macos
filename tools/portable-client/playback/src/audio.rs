@@ -5,12 +5,12 @@ use crate::{
     store::{Reader, Store},
     video::micros,
 };
-use re_mp4::{Mp4, Sample, StsdBoxContent};
+use re_mp4::{Mp4, Sample, StsdBoxContent, TrakBox};
 use symphonia::core::{
     audio::{Channels, Position as Speaker},
     codecs::audio::{AudioCodecParameters, AudioDecoder, well_known},
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
+    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint, well_known::FORMAT_ID_ISOMP4},
     io::{MediaSource, MediaSourceStream},
     packet::Packet,
     units::{Duration, Time, TimeBase, Timestamp},
@@ -76,26 +76,53 @@ pub enum Step {
 
 impl Audio {
     pub fn track(mp4: &Mp4) -> Option<Self> {
-        for (id, track) in mp4.tracks() {
+        for id in mp4.tracks().keys() {
             let Some(trak) = mp4.moov.traks.iter().find(|trak| trak.tkhd.track_id == *id) else { continue };
             let StsdBoxContent::Mp4a(sound) = &trak.mdia.minf.stbl.stsd.contents else { continue };
             let Some(config) = sound.esds.as_ref().map(|esds| &esds.es_desc.dec_config.dec_specific) else { continue };
             let bits = 2u16 << 11 | u16::from(config.freq_index & 15) << 7 | u16::from(config.chan_conf & 15) << 3;
             let mut params = AudioCodecParameters::new();
             params.for_codec(well_known::CODEC_ID_AAC).with_extra_data(Box::new(bits.to_be_bytes()));
-            let Ok(coder) = symphonia::default::get_codecs().make_audio_decoder(&params, &Default::default()) else { continue };
-            let track = edited(mp4, trak, &track.samples);
-            let end = track.samples.last().map_or(0, |last| micros(last.decode_timestamp.saturating_add_unsigned(last.duration), last.timescale));
-            let duration = end.clamp(0, track.visible.end) as u64;
-            return Some(Self::new(Input::Samples { samples: track.samples, begin: track.visible.start as u64, next: 0 }, Coder::Plain(coder, Vec::new()), duration));
+            if let Some(audio) = Self::samples(mp4, trak, &params) {
+                return Some(audio);
+            }
         }
         None
     }
 
-    pub fn file(store: &Store) -> Option<Self> {
+    fn samples(mp4: &Mp4, trak: &TrakBox, params: &AudioCodecParameters) -> Option<Self> {
+        let coder = symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?;
+        let track = edited(mp4, trak, &mp4.tracks().get(&trak.tkhd.track_id)?.samples);
+        let end = track.samples.last().map_or(0, |last| micros(last.decode_timestamp.saturating_add_unsigned(last.duration), last.timescale));
+        let duration = end.clamp(0, track.visible.end) as u64;
+        Some(Self::new(Input::Samples { samples: track.samples, begin: track.visible.start as u64, next: 0 }, Coder::Plain(coder, Vec::new()), duration))
+    }
+
+    pub fn alac(mp4: &Mp4, store: &Store) -> Option<Self> {
+        let trak = mp4.moov.traks.iter().find(|trak| {
+            matches!(&trak.mdia.minf.stbl.stsd.contents, StsdBoxContent::Unknown(code) if u32::from(code) == u32::from_be_bytes(*b"alac"))
+        })?;
+        let (_, reader) = Self::probe(store)?;
+        let track = reader.tracks().iter().find(|track| track.id == trak.tkhd.track_id)?;
+        let params = track.codec_params.as_ref()?.audio()?;
+        if params.codec != well_known::CODEC_ID_ALAC {
+            return None;
+        }
+        Self::samples(mp4, trak, params)
+    }
+
+    fn probe(store: &Store) -> Option<(Reader, Box<dyn FormatReader>)> {
         let source = Reader::new(store);
         let stream = MediaSourceStream::new(Box::new(source.clone()), Default::default());
         let reader = symphonia::default::get_probe().probe(&Hint::new(), stream, Default::default(), Default::default()).ok()?;
+        Some((source, reader))
+    }
+
+    pub fn file(store: &Store) -> Option<Self> {
+        let (source, reader) = Self::probe(store)?;
+        if reader.format_info().format == FORMAT_ID_ISOMP4 {
+            return None;
+        }
         let track = reader.default_track(TrackType::Audio)?;
         let params = track.codec_params.as_ref()?.audio()?;
         let base = track.time_base?;

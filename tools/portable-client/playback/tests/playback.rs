@@ -658,6 +658,121 @@ fn refuses_damaged_input() {
     assert!(open(&vec![0; BLOCK + 5], 90, 64).is_none());
 }
 
+fn alac_m4a(entries: &[[u8; 4]]) -> Vec<u8> {
+    fn atom(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        [&(body.len() as u32 + 8).to_be_bytes()[..], name, body].concat()
+    }
+    fn words(values: &[u32]) -> Vec<u8> {
+        values.iter().flat_map(|value| value.to_be_bytes()).collect()
+    }
+
+    let mut file = atom(b"ftyp", b"M4A \0\0\0\0M4A isom");
+    let offset = file.len() as u32 + 8;
+    let mut packets = Vec::new();
+    for packet in 0..96u32 {
+        // A stereo ALAC escape frame: 23 header bits, interleaved samples, then END.
+        packets.extend([0x20, 0]);
+        let mut carry = 2;
+        for frame in packet * 4096..(packet + 1) * 4096 {
+            for sample in [frame as u16, packet as u16] {
+                packets.push(carry | (sample >> 15) as u8);
+                packets.push((sample >> 7) as u8);
+                carry = (sample << 1) as u8;
+            }
+        }
+        packets.extend([carry | 1, 0xc0]);
+    }
+    file.extend(atom(b"mdat", &packets));
+
+    let matrix = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
+    let mut movie = atom(b"mvhd", &words(&[&[0, 0, 0, 1000, 8192, 65536, 1 << 24, 0, 0][..], &matrix, &[0, 0, 0, 0, 0, 0, 3]].concat()));
+    for (index, entry) in entries.iter().enumerate() {
+        let mut track = atom(b"tkhd", &words(&[&[3, 0, 0, index as u32 + 1, 0, 8192, 0, 0, 0, 1 << 24][..], &matrix, &[0, 0]].concat()));
+        let mut media = atom(b"mdhd", &words(&[0, 0, 0, 48000, 96 * 4096, 0x55c40000]));
+        media.extend(atom(b"hdlr", b"\0\0\0\0\0\0\0\0soun\0\0\0\0\0\0\0\0\0\0\0\0\0"));
+        let mut format = words(&[0, 1, 0, 0, 0x20010, 0, 48000 << 16]);
+        if entry == b"alac" {
+            format.extend(atom(b"alac", &words(&[0, 4096, 0x0010280a, 0x0e020000, 16388, 0, 48000])));
+        }
+        let mut table = atom(b"stsd", &[words(&[0, 1]), atom(entry, &format)].concat());
+        let (count, frames, size) = if entry == b"sowt" { (4096, 1, 4) } else { (96, 4096, 16388) };
+        table.extend(atom(b"stts", &words(&[0, 1, count, frames])));
+        table.extend(atom(b"stsc", &words(&[0, 1, 1, count, 1])));
+        table.extend(atom(b"stsz", &words(&[0, size, count])));
+        table.extend(atom(b"stco", &words(&[0, 1, offset])));
+        let mut minf = atom(b"smhd", &[0; 8]);
+        minf.extend(atom(b"dinf", &atom(b"dref", &[words(&[0, 1]), atom(b"url ", &words(&[1]))].concat())));
+        minf.extend(atom(b"stbl", &table));
+        media.extend(atom(b"minf", &minf));
+        track.extend(atom(b"mdia", &media));
+        movie.extend(atom(b"trak", &track));
+    }
+    file.extend(atom(b"moov", &movie));
+    file
+}
+
+#[test]
+fn streams_and_seeks_alac_m4a() {
+    let data = alac_m4a(&[*b"alac"]);
+    assert!(data.len() > 2 * BLOCK);
+    let cached = 3060;
+    assert_eq!(open(&data, cached, 160), Some([0, 0, 8_192_000, 1]));
+    answer(&request(2, cached, &[&0u64.to_le_bytes(), &data])).unwrap();
+    let (_, rate, channels, full) = decode_all_audio(&data, cached, 0, 4096);
+    assert_eq!((rate, channels, full.len()), (48000, 2, 96 * 4096 * 4));
+    assert!(full.iter().any(|byte| *byte != 0));
+
+    let streamed = 3061;
+    let mut bytes = 0;
+    let start = request(1, streamed, &[&(data.len() as u64).to_le_bytes(), &160u32.to_le_bytes(), &30u32.to_le_bytes()]);
+    serve(streamed, start, |offset, length| {
+        bytes += length;
+        &data[offset..offset + length]
+    }).unwrap();
+    assert!(bytes < data.len() - BLOCK);
+    let opened = bytes;
+    for from in [5_000_000u64, 2_000_000] {
+        let sound = |id| request(5, id, &[&from.to_le_bytes(), &4800u32.to_le_bytes()]);
+        let reply = serve(streamed, sound(streamed), |offset, length| {
+            bytes += length;
+            &data[offset..offset + length]
+        }).unwrap();
+        assert!(reply == answer(&sound(cached)).unwrap()[8..]);
+        assert_eq!(word(&reply, 0), from);
+        let at = from as usize / 1000 * 48 * 4;
+        assert!(reply[32..] == full[at..at + 4800 * 4]);
+    }
+    assert!(bytes > opened);
+    answer(&request(6, streamed, &[])).unwrap();
+    open(&data, streamed, 160).unwrap();
+    assert!(decode_all_audio(&data, streamed, 0, 997).3 == full);
+    for id in [cached, streamed] {
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
+fn selects_only_alac_after_the_mp4_aac_path() {
+    let aac = include_bytes!("media/tone.mp4");
+    assert_eq!(open(aac, 3062, 160), Some([160, 90, 4_000_000, 1]));
+    assert!((tone(aac, 3062, 0).2 - 440.).abs() < 3.);
+    answer(&request(6, 3062, &[])).unwrap();
+
+    let mixed = alac_m4a(&[*b"sowt", *b"alac"]);
+    open(&mixed, 3063, 160).unwrap();
+    let reply = ask(&mixed, 3063, request(5, 3063, &[&0u64.to_le_bytes(), &2u32.to_le_bytes()])).unwrap();
+    assert_eq!(&reply[32..], &[0, 0, 0, 0, 1, 0, 0, 0]);
+    answer(&request(6, 3063, &[])).unwrap();
+
+    for (id, entry) in [(3064, *b"mp4a"), (3065, *b"sowt")] {
+        assert!(open(&alac_m4a(&[entry]), id, 160).is_none());
+        answer(&request(6, id, &[]));
+    }
+    let prefixed = [b"\0\0\0\x08free".as_slice(), aac].concat();
+    assert!(open(&prefixed, 3066, 160).is_none());
+    answer(&request(6, 3066, &[]));
+}
+
 fn decode_all_audio(data: &[u8], id: u64, from: u64, chunk_frames: u32) -> (u64, u64, usize, Vec<u8>) {
     let (mut at, mut first_start, mut pcm) = (from, None, Vec::new());
     let (mut rate, mut channels);
