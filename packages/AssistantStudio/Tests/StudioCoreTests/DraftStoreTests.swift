@@ -62,10 +62,7 @@ final class DraftStoreTests: XCTestCase {
     }
 
     func testNamesNearEveryLimitSurviveARoundTrip() throws {
-        let part = String(repeating: "x", count: 60)
-        let long = "documents/\(part)/\(part)/\(part)xx.loom"
-        XCTAssertEqual(long.utf8.count, 199)
-        var files = [long: Data("long".utf8), "assets/PIC.PNG": Data([1, 2])]
+        var files = ["assets/PIC.PNG": Data([1, 2])]
         for name in ["con", "nul", "aux", "com1", "a.b"] {
             files["documents/\(name).loom"] = Data(name.utf8)
             files["documents/\(name)/\(name).loom"] = Data((name + "/").utf8)
@@ -74,10 +71,32 @@ final class DraftStoreTests: XCTestCase {
             try drafts.replace(id, files: files)
             XCTAssertEqual(try drafts.files(id), files)
         }
+        let part = String(repeating: "x", count: 60)
+        let long = ["documents/\(part)/\(part)/\(part)xx.loom": Data("long".utf8)]
+        XCTAssertEqual(long.keys.first?.utf8.count, 199)
+        do {
+            try drafts.replace(id, files: long)
+            files = long
+        } catch {
+            #if !os(Windows)
+            throw error
+            #endif
+        }
+        XCTAssertEqual(try drafts.files(id), files)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [id])
         try drafts.remove(id)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [])
     }
+
+    #if os(Windows)
+    func testFolderNamesThatWindowsWouldShortenAreRefused() throws {
+        for path in ["documents/a./main.loom", "documents/a../main.loom", "documents/a/b./main.loom"] {
+            assertRefused("denied", path) { try drafts.replace(id, files: [path: Data()]) }
+            assertRefused("denied", path) { _ = try drafts.updated(id, files: [:], changes: [path: Data()]) }
+        }
+        XCTAssertFalse(drafts.exists(id))
+    }
+    #endif
 
     func testLinksDoNotLeadOutOfTheDraft() throws {
         let outside = base.appendingPathComponent("outside", isDirectory: true)

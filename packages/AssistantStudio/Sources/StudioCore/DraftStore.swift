@@ -77,6 +77,9 @@ package final class DraftStore {
                 (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
             }
         }) else { return false }
+        #if os(Windows)
+        guard !parts.contains(where: { $0.hasSuffix(".") }) else { return false }
+        #endif
         if path == "plugin.json" { return true }
         if path.hasPrefix("documents/") { return path.hasSuffix(".loom") && !path.hasSuffix(".test.loom") && !path.hasSuffix(".mock.loom") }
         if path.hasPrefix("l10n/") { return path.hasSuffix(".json") && parts.count == 2 }
