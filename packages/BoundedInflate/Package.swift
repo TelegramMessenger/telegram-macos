@@ -8,6 +8,8 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let memorySettings: [SwiftSetting] = portableOnly ? [] : [.define("BOUNDED_MEMORY_NATIVE", .when(platforms: [.macOS]))]
+
 let package = Package(
     name: "BoundedInflate",
     platforms: [.macOS(.v10_13)],
@@ -21,16 +23,16 @@ let package = Package(
         .target(name: "BoundedInflate"),
         .target(name: "BoundedInflateNative", dependencies: [.target(name: "Zlib", condition: .when(platforms: [.linux]))]),
         .target(name: "BoundedMemoryNative", linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface")]),
-        .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))]),
+        .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))], swiftSettings: memorySettings),
         .target(name: "ContentDigest"),
         .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux]))]),
-        .testTarget(name: "BoundedMemoryTests", dependencies: ["BoundedMemory"]),
+        .testTarget(name: "BoundedMemoryTests", dependencies: ["BoundedMemory"], swiftSettings: memorySettings),
         .testTarget(name: "ContentDigestTests", dependencies: ["ContentDigest"]),
         .target(name: "Zlib", path: "Sources/zlib", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z", .when(platforms: [.linux]))]),
     ]
 )
 
 if portableOnly {
-    package.targets.removeAll { ["BoundedMemoryNative", "BoundedMemoryTests"].contains($0.name) }
+    package.targets.removeAll { $0.name == "BoundedMemoryNative" }
     package.targets.first { $0.name == "BoundedMemory" }?.dependencies = []
 }

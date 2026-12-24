@@ -144,6 +144,12 @@ void BMCrashLeave(uintptr_t previous) {
     if (BMKeysCreated) pthread_setspecific(BMMarkerKey, (void *)previous);
 }
 
+ptrdiff_t BMSurfaceCapacity(IOSurface *surface) {
+    IOSurfaceRef ref = (__bridge IOSurfaceRef)surface;
+    size_t size = IOSurfaceGetAllocSize(ref);
+    return size <= PTRDIFF_MAX && IOSurfaceGetBaseAddress(ref) ? (ptrdiff_t)size : -1;
+}
+
 bool BMSurfaceRangeValid(IOSurfaceRef surface, size_t offset, size_t count) {
     return BMSurfaceBytes(surface, offset, count) != NULL;
 }
@@ -167,7 +173,7 @@ bool BMSurfaceWrite(IOSurfaceRef surface, size_t offset, CFDataRef data, size_t 
     const uint8_t *source = BMDataBytes(data, sourceOffset, count);
     uint8_t *target = BMSurfaceBytes(surface, offset, count);
     if (!source || !target) return false;
-    if (count) memcpy(target, source, count);
+    if (count) memmove(target, source, count);
     return true;
 }
 
@@ -184,6 +190,17 @@ bool BMSurfaceWriteRows(IOSurfaceRef surface, size_t offset, size_t targetRow, C
     const uint8_t *source = BMDataBytes(data, sourceOffset, sourceLength);
     uint8_t *target = BMSurfaceBytes(surface, offset, targetLength);
     if (!source || !target) return false;
+    if (sourceRow == rowBytes && targetRow == rowBytes) {
+        memmove(target, source, targetLength);
+        return true;
+    }
+    if ((uintptr_t)source < (uintptr_t)(target + targetLength) && (uintptr_t)target < (uintptr_t)(source + sourceLength)) {
+        CFDataRef snapshot = BMBytesCreateRows(NULL, data, sourceOffset, sourceRow, rowBytes, rows, targetRow);
+        if (!snapshot) return false;
+        CFDataGetBytes(snapshot, CFRangeMake(0, (CFIndex)targetLength), target);
+        CFRelease(snapshot);
+        return true;
+    }
     for (size_t index = 0; index < rows; index++) {
         memcpy(target + index * targetRow, source + index * sourceRow, rowBytes);
         if (targetRow > rowBytes) memset(target + index * targetRow + rowBytes, 0, targetRow - rowBytes);

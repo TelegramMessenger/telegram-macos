@@ -1,25 +1,127 @@
 import Foundation
-#if canImport(IOSurface)
+
+public struct ByteOperations<Buffer> {
+    @usableFromInline let capacity: (Buffer) -> Int
+    @usableFromInline let zero: (Buffer, Int, Int) -> Bool
+    @usableFromInline let write: (Buffer, Int, Data, Int, Int) -> Bool
+    @usableFromInline let writeRows: (Buffer, Int, Int, Data, Int, Int, Int, Int) -> Bool
+    @usableFromInline let copy: (Buffer, Int, Int) -> Data?
+}
+
+public protocol ByteStorage {
+    associatedtype Buffer
+    static var operations: ByteOperations<Buffer> { get }
+}
+
+public extension ByteStorage {
+    @inlinable static func contains(_ buffer: Buffer, offset: Int, count: Int) -> Bool {
+        offset >= 0 && count >= 0 && count <= operations.capacity(buffer) - offset
+    }
+
+    @discardableResult
+    @inlinable static func zero(_ buffer: Buffer, offset: Int = 0, count: Int? = nil) -> Bool {
+        guard offset >= 0 else { return false }
+        let remaining = operations.capacity(buffer) - offset
+        let count = count ?? remaining
+        return count >= 0 && count <= remaining && operations.zero(buffer, offset, count)
+    }
+
+    @discardableResult
+    @inlinable static func write(_ data: Data, range: Range<Int>? = nil, to buffer: Buffer, at offset: Int) -> Bool {
+        let range = range ?? 0 ..< data.count
+        guard range.lowerBound >= 0, range.upperBound <= data.count,
+              contains(buffer, offset: offset, count: range.count) else { return false }
+        return operations.write(buffer, offset, data, range.lowerBound, range.count)
+    }
+
+    @discardableResult
+    @inlinable static func writeRows(_ data: Data, from sourceOffset: Int, sourceRow: Int, rowBytes: Int, rows: Int, to buffer: Buffer, at offset: Int, targetRow: Int) -> Bool {
+        guard sourceOffset >= 0, offset >= 0, rowBytes > 0, rows > 0, sourceRow >= rowBytes, targetRow >= rowBytes,
+              rowBytes <= data.count - sourceOffset, rows - 1 <= (data.count - sourceOffset - rowBytes) / sourceRow,
+              rows <= (operations.capacity(buffer) - offset) / targetRow else { return false }
+        return operations.writeRows(buffer, offset, targetRow, data, sourceOffset, sourceRow, rowBytes, rows)
+    }
+
+    @inlinable static func copy(_ buffer: Buffer, offset: Int, count: Int) -> Data? {
+        guard contains(buffer, offset: offset, count: count) else { return nil }
+        return count == 0 ? Data() : operations.copy(buffer, offset, count)
+    }
+}
+
+public final class DataBytes: ByteStorage {
+    public private(set) var data: Data
+
+    public init(_ data: Data) { self.data = data }
+
+    public static let operations = ByteOperations<DataBytes>(
+        capacity: { $0.data.count },
+        zero: { buffer, offset, count in
+            guard count > 0 else { return true }
+            let start = buffer.data.startIndex + offset
+            buffer.data.resetBytes(in: start ..< start + count)
+            return true
+        },
+        write: { buffer, offset, data, sourceOffset, count in
+            guard count > 0 else { return true }
+            let start = data.startIndex + sourceOffset, target = buffer.data.startIndex + offset
+            buffer.data.replaceSubrange(target ..< target + count, with: data[start ..< start + count])
+            return true
+        },
+        writeRows: { buffer, offset, targetRow, data, sourceOffset, sourceRow, rowBytes, rows in
+            for index in 0 ..< rows {
+                let start = data.startIndex + sourceOffset + index * sourceRow
+                let target = buffer.data.startIndex + offset + index * targetRow
+                buffer.data.replaceSubrange(target ..< target + rowBytes, with: data[start ..< start + rowBytes])
+                if targetRow > rowBytes { buffer.data.resetBytes(in: target + rowBytes ..< target + targetRow) }
+            }
+            return true
+        },
+        copy: { buffer, offset, count in
+            let start = buffer.data.startIndex + offset
+            return buffer.data.subdata(in: start ..< start + count)
+        })
+}
+
+#if BOUNDED_MEMORY_NATIVE
 @_exported import BoundedMemoryNative
-import IOSurface
+
+public enum SurfaceBytes: ByteStorage {
+    public static let operations = ByteOperations(
+        capacity: BMSurfaceCapacity,
+        zero: { BMSurfaceZero($0, $1, $2) },
+        write: { BMSurfaceWrite($0, $1, $2 as CFData, $3, $4) },
+        writeRows: { surface, offset, targetRow, data, sourceOffset, sourceRow, rowBytes, rows in
+            BMSurfaceWriteRows(surface, offset, targetRow, data as CFData, sourceOffset, sourceRow, rowBytes, rows)
+        },
+        copy: { BMSurfaceCopyBytes($0, $1, $2) as Data? })
+
+    public static func dataProvider(_ surface: Buffer, offset: Int = 0, count: Int, useCount: Bool = false) -> CGDataProvider? {
+        guard offset >= 0, count > 0 else { return nil }
+        return BMSurfaceCreateDataProvider(surface, offset, count, useCount)
+    }
+
+    public static func pixelBuffer(_ surface: Buffer, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
+        BMPixelBufferCreateWithSurface(surface, attributes as CFDictionary?)
+    }
+}
 
 public struct BoardWord: Equatable {
-    public let surface: IOSurface
+    public let surface: SurfaceBytes.Buffer
     public let offset: Int
 
-    public init?(_ surface: IOSurface, offset: Int) {
-        guard offset >= 0, BMWordValid(surface as IOSurfaceRef, offset) else { return nil }
+    public init?(_ surface: SurfaceBytes.Buffer, offset: Int) {
+        guard offset >= 0, BMWordValid(surface, offset) else { return nil }
         self.surface = surface
         self.offset = offset
     }
 
     public var value: UInt32 {
-        get { BMWordLoad(surface as IOSurfaceRef, offset) }
-        nonmutating set { _ = BMWordStore(surface as IOSurfaceRef, offset, newValue) }
+        get { BMWordLoad(surface, offset) }
+        nonmutating set { _ = BMWordStore(surface, offset, newValue) }
     }
 
     public func withCrashMarker<T>(_ body: () throws -> T) rethrows -> T {
-        let previous = BMCrashEnter(surface as IOSurfaceRef, offset)
+        let previous = BMCrashEnter(surface, offset)
         defer {
             BMCrashLeave(previous)
             withExtendedLifetime(surface) {}
@@ -36,7 +138,7 @@ public struct BoardWord: Equatable {
 
 public enum BoardCrashMarker {
     public struct Owner {
-        fileprivate let marker: UInt
+        @usableFromInline let marker: UInt
     }
 
     public static var current: Owner { Owner(marker: BMCrashCurrent()) }
@@ -59,52 +161,11 @@ public enum BoardCrashMarker {
 
     @discardableResult
     public static func markUnattributed(in word: BoardWord) -> Bool {
-        BMCrashSetUnattributed(word.surface as IOSurfaceRef, word.offset)
+        BMCrashSetUnattributed(word.surface, word.offset)
     }
 
     public static var installed: Bool {
         BMCrashInstalled()
-    }
-}
-
-public enum SurfaceBytes {
-    public static func contains(_ surface: IOSurface, offset: Int, count: Int) -> Bool {
-        offset >= 0 && count >= 0 && BMSurfaceRangeValid(surface as IOSurfaceRef, offset, count)
-    }
-
-    @discardableResult
-    public static func zero(_ surface: IOSurface, offset: Int = 0, count: Int? = nil) -> Bool {
-        guard offset >= 0 else { return false }
-        let count = count ?? surface.allocationSize - offset
-        return count >= 0 && BMSurfaceZero(surface as IOSurfaceRef, offset, count)
-    }
-
-    @discardableResult
-    public static func write(_ data: Data, range: Range<Int>? = nil, to surface: IOSurface, at offset: Int) -> Bool {
-        let range = range ?? 0 ..< data.count
-        guard offset >= 0, range.lowerBound >= 0 else { return false }
-        return BMSurfaceWrite(surface as IOSurfaceRef, offset, data as CFData, range.lowerBound, range.count)
-    }
-
-    @discardableResult
-    public static func writeRows(_ data: Data, from sourceOffset: Int, sourceRow: Int, rowBytes: Int, rows: Int, to surface: IOSurface, at offset: Int, targetRow: Int) -> Bool {
-        guard sourceOffset >= 0, sourceRow >= 0, rowBytes >= 0, rows >= 0, offset >= 0, targetRow >= 0 else { return false }
-        return BMSurfaceWriteRows(surface as IOSurfaceRef, offset, targetRow, data as CFData, sourceOffset, sourceRow, rowBytes, rows)
-    }
-
-    public static func copy(_ surface: IOSurface, offset: Int, count: Int) -> Data? {
-        guard offset >= 0, count >= 0 else { return nil }
-        guard count > 0 else { return contains(surface, offset: offset, count: 0) ? Data() : nil }
-        return BMSurfaceCopyBytes(surface as IOSurfaceRef, offset, count) as Data?
-    }
-
-    public static func dataProvider(_ surface: IOSurface, offset: Int = 0, count: Int, useCount: Bool = false) -> CGDataProvider? {
-        guard offset >= 0, count > 0 else { return nil }
-        return BMSurfaceCreateDataProvider(surface as IOSurfaceRef, offset, count, useCount)
-    }
-
-    public static func pixelBuffer(_ surface: IOSurface, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
-        BMPixelBufferCreateWithSurface(surface as IOSurfaceRef, attributes as CFDictionary?)
     }
 }
 
