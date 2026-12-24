@@ -94,7 +94,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
 | 56 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
 | 57 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
-| 58 | [@funkovx](https://github.com/funkovx) | 261 | Regular | 7 | 2 | – |
+| 58 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 59 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 60 | [@Ampermetorka](https://github.com/Ampermetorka) | 248 | Regular | 5 | 3 | – |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 243 | Regular | 10 | 3 | 50 |
