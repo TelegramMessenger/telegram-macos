@@ -73,9 +73,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 35 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 36 | [@adirov](https://github.com/adirov) | 716 | Legend | 10 | 8 | 3 |
-| 37 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 679 | Legend | 17 | 8 | 9 |
-| 39 | [@v0id-core](https://github.com/v0id-core) | 676 | Legend | 29 | 6 | 16 |
+| 37 | [@v0id-core](https://github.com/v0id-core) | 714 | Legend | 30 | 6 | 16 |
+| 38 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 679 | Legend | 17 | 8 | 9 |
 | 40 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 41 | [@TinyFrontier](https://github.com/TinyFrontier) | 614 | Legend | 11 | 6 | – |
 | 42 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
