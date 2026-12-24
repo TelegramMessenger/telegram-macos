@@ -244,19 +244,24 @@ final class MediaDecodeProcessTests: XCTestCase {
     }
 
     func testABadSupplyEndsOnlyItsOwnStream() throws {
-        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0), service = HeadlessIsolatedHelpers.service(.mediaDecode, work: core.answer)
-        func send(_ command: MediaDecodeCommand) throws -> MediaDecodeReply.Status {
-            try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(command.kind.id, payload: command.data, timeout: 10)))).reply.status
+        let core = PortableMediaDecodeService(maximum: 2, reservedForAudio: 0), service = HeadlessIsolatedHelpers.service(.mediaDecode, work: core.answer)
+        func send(_ command: MediaDecodeCommand) throws -> MediaDecodeReply {
+            try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(command.kind.id, payload: command.data, timeout: 10)))).reply
         }
-        let size = Int64(Self.film.count)
+        func open(_ stream: Int64) throws -> MediaDecodeReply { try send(.open(stream: stream, size: Int64(Self.film.count), audio: false, hardware: false, ignoreEditList: false)) }
+        var other = try open(2)
         for bytes in [Self.film, nil] {
-            XCTAssertEqual(try send(.open(stream: 1, size: size, audio: false, hardware: false, ignoreEditList: false)), .waiting)
-            XCTAssertEqual(try send(.open(stream: 2, size: size, audio: false, hardware: false, ignoreEditList: false)), .busy)
-            XCTAssertEqual(try send(.supply(stream: 1, offset: bytes == nil ? 0 : 1, bytes: bytes)), .rejected)
-            XCTAssertEqual(try send(.read(stream: 1, released: [])), .unknownStream)
+            XCTAssertEqual(try open(1).status, .waiting)
+            XCTAssertEqual(try open(3).status, .busy)
+            XCTAssertEqual(try send(.supply(stream: 1, offset: bytes == nil ? 0 : 1, bytes: bytes)).status, .rejected)
+            XCTAssertEqual(try send(.read(stream: 1, released: [])).status, .unknownStream)
         }
-        XCTAssertEqual(try send(.release(stream: 1, frames: [1])), .done)
-        XCTAssertEqual(try send(.close(stream: 1)), .done)
+        XCTAssertEqual(try send(.release(stream: 1, frames: [1])).status, .done)
+        XCTAssertEqual(try send(.close(stream: 1)).status, .done)
+        while other.status == .waiting, let need = other.need {
+            other = try send(.supply(stream: 2, offset: need.offset, bytes: Self.film.dropFirst(Int(need.offset)).prefix(need.count)))
+        }
+        XCTAssertEqual(other.status, .opened)
     }
 
     func testTimingAndMetadataAreReadInParts() throws {
