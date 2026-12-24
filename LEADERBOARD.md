@@ -67,8 +67,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 29 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 30 | [@Ampermetorka](https://github.com/Ampermetorka) | 1000 | Legend | 18 | 11 | – |
-| 31 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
-| 32 | [@adirov](https://github.com/adirov) | 904 | Legend | 13 | 10 | 3 |
+| 31 | [@adirov](https://github.com/adirov) | 929 | Legend | 14 | 10 | 3 |
+| 32 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
 | 34 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 35 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
