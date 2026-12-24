@@ -53,9 +53,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 16 | [@CBEPX](https://github.com/CBEPX) | 1688 | Legend | 27 | 17 | 12 |
-| 17 | [@Jevga22](https://github.com/Jevga22) | 1500 | Legend | 34 | 15 | 57 |
-| 18 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 19 | [@null00x](https://github.com/null00x) | 1470 | Legend | 28 | 15 | 353 |
+| 17 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
+| 18 | [@Jevga22](https://github.com/Jevga22) | 1500 | Legend | 34 | 15 | 57 |
+| 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 20 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 21 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 22 | [@fizicore](https://github.com/fizicore) | 1344 | Legend | 26 | 16 | 51 |
