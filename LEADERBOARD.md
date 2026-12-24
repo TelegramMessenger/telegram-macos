@@ -82,8 +82,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 44 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 45 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 46 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 47 | [@Ampermetorka](https://github.com/Ampermetorka) | 434 | Core | 8 | 5 | – |
+| 46 | [@Ampermetorka](https://github.com/Ampermetorka) | 472 | Core | 9 | 5 | – |
+| 47 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 48 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 49 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 50 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
