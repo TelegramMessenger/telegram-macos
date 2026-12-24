@@ -1,5 +1,5 @@
 {
-  "total": 265,
+  "total": 264,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -40,7 +40,6 @@
     "OnDeviceSpeech",
     "PlatformIsolation",
     "PlatformServices",
-    "RichTextEditorViews",
     "RingBuffer",
     "SharedCore",
     "Strings",
@@ -130,7 +129,7 @@
     "PollResultsUI": ["PollDraftRules"],
     "PreviewSenderUI": ["PreviewSenderRules"],
     "QrStudioUI": ["QrStudioModel"],
-    "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry", "RichTextEditorViews"],
+    "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
     "SceneEffects": ["RadialDust", "SceneEffectsCore", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsRules", "SettingsState"],

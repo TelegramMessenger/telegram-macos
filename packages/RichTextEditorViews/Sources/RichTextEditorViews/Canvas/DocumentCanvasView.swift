@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import struct RichTextEditorCore.Document
 import RichTextEditorCore
@@ -375,4 +374,3 @@ final class DocumentCanvasSession: DocumentEditor {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession: LoomDocumentTextInput {}
-#endif

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
@@ -85,4 +84,3 @@ extension DocumentCanvasSession {
         Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }
     }
 }
-#endif

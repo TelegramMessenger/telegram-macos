@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation; import LoomCore; import LoomUI
 
 @available(macOS 12, *)
@@ -43,4 +42,3 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         }
     }
 }
-#endif

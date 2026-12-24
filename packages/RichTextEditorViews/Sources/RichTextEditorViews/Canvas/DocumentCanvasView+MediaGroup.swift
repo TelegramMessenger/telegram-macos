@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import RichTextEditorCore
 
@@ -154,4 +153,3 @@ extension DocumentCanvasSession {
         for key in mediaControlsViews.keys where !present.contains(key) { invalidateMediaControls(key) }
     }
 }
-#endif

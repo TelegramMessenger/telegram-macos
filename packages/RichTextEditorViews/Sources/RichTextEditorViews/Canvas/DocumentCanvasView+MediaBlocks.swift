@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
@@ -107,4 +106,3 @@ extension DocumentCanvasSession {
     }
 
 }
-#endif

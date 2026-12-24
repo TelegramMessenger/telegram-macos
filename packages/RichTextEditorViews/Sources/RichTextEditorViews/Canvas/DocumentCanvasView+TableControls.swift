@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation; import LoomCore; import LoomTelegram; import LoomUI
 
 @available(macOS 12, *)
@@ -59,4 +58,3 @@ extension DocumentCanvasSession {
         return [TableRangeEnd.lower, .upper].first { tableControls.frame(of: "knob-\($0.rawValue)")?.contains(point) == true }
     }
 }
-#endif

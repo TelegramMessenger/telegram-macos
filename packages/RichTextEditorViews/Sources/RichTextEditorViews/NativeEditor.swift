@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import LoomCore; import LoomUI; import PlatformServices
 
@@ -46,4 +45,3 @@ extension LoomFont {
 extension LoomContextInk {
     var attachmentPicture: AnyObject? { attachmentImage()?.nsImage }
 }
-#endif

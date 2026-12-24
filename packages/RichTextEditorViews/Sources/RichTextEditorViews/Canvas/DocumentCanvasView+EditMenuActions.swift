@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import PlatformServices
 
@@ -28,4 +27,3 @@ extension DocumentCanvasSession {
         selectionActions.share(term, pointInWindow, window)
     }
 }
-#endif

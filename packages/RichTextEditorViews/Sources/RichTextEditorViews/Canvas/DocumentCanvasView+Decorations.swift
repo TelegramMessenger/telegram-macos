@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomTelegram; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
@@ -175,4 +174,3 @@ extension DocumentCanvasSession {
         decorationHits(at: point).lazy.compactMap { $0 as? BlockQuoteBox }.last
     }
 }
-#endif

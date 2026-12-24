@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
@@ -377,4 +376,3 @@ private final class ViewportControl: LoomHostProvider {
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
-#endif

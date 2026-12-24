@@ -1,4 +1,3 @@
-#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 @available(macOS 12, *)
@@ -91,4 +90,3 @@ extension DocumentCanvasSession {
         textDragOrigin = nil
     }
 }
-#endif

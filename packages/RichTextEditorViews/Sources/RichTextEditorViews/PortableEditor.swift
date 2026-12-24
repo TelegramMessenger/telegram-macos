@@ -1,4 +1,3 @@
-#if !os(macOS)
 import Colors; import Foundation; import PlatformServices
 import LoomCore; import LoomUI
 
@@ -135,4 +134,3 @@ final class UndoManager {
         if levelsOfUndo > 0, done.count > levelsOfUndo { done.removeFirst(done.count - levelsOfUndo) }
     }
 }
-#endif
