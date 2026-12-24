@@ -161,6 +161,11 @@ final class HighlightPatternTests: XCTestCase {
         XCTAssertNil(CodeHighlightTokenizer(grammarData: grammar(["/a/,,7"], [[Token("keyword", 0)]])))
     }
 
+    func testALanguageWithoutAGrammarHasNoSpans() {
+        let tokenizer = CodeHighlightTokenizer(grammarData: grammar(["/a/,,"], [[Token("keyword", 0)]]))
+        XCTAssertEqual(tokenizer?.tokenize(language: "python", code: "a"), Data())
+    }
+
     func testTokensNestAndGreedyOnesReplaceEarlierOnes() {
         func kinds(_ patterns: [String], _ grammars: [[Token]], _ code: String) -> [String]? {
             spans(patterns, grammars, code)?.map { (code as NSString).substring(with: $0.range) + ":" + $0.kind.themeKey }

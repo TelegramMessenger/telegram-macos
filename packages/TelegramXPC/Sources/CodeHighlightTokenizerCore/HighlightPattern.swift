@@ -20,6 +20,10 @@ struct ByteSet: Hashable {
         for byte in UInt8.min ... .max where contains(byte) { insert(byte) }
     }
 
+    init(_ range: ClosedRange<UInt8>) {
+        for byte in range { insert(byte) }
+    }
+
     init(of bytes: ArraySlice<UInt8>) {
         for byte in bytes { insert(byte) }
     }
@@ -38,6 +42,36 @@ struct ByteSet: Hashable {
         guard count == 1 else { return nil }
         for place in 0 ..< 4 where bits[place] != 0 { return UInt8(place << 6 + bits[place].trailingZeroBitCount) }
         return nil
+    }
+
+    var ignoringCase: ByteSet {
+        let upper: UInt64 = 0x07ff_fffe
+        var set = self
+        set.bits[1] = bits[1] & ~upper | bits[1] >> 32 & upper
+        return set
+    }
+
+    static func == (left: ByteSet, right: ByteSet) -> Bool {
+        left.bits[0] == right.bits[0] && left.bits[1] == right.bits[1] && left.bits[2] == right.bits[2] && left.bits[3] == right.bits[3]
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(bits[0] ^ bits[1] &* 0x9e37_79b9_7f4a_7c15 ^ bits[2] &* 0xc2b2_ae3d_27d4_eb4f ^ bits[3] &* 0x1656_67b1_9e37_79f9)
+    }
+
+    @inline(__always)
+    func forEach(_ body: (Int) -> Void) {
+        for word in 0 ..< 4 {
+            var rest = bits[word]
+            if rest == .max {
+                for byte in word << 6 ..< (word + 1) << 6 { body(byte) }
+            } else {
+                while rest != 0 {
+                    body(word << 6 + rest.trailingZeroBitCount)
+                    rest &= rest - 1
+                }
+            }
+        }
     }
 
     mutating func insert(_ byte: UInt8) { bits[Int(byte >> 6)] |= 1 << UInt64(byte & 63) }
@@ -62,14 +96,14 @@ enum HighlightError: Error {
     case limit
 }
 
-indirect enum HighlightNode {
+enum HighlightNode {
     case bytes(ByteSet)
     case sequence([HighlightNode])
     case choice([HighlightNode], isShared: Bool)
-    case group(Int, HighlightNode)
-    case look(HighlightNode, isNegative: Bool)
-    case whole(HighlightNode)
-    case loop(HighlightNode, least: Int, most: Int, isGreedy: Bool)
+    indirect case group(Int, HighlightNode)
+    indirect case look(HighlightNode, isNegative: Bool)
+    indirect case whole(HighlightNode)
+    indirect case loop(HighlightNode, least: Int, most: Int, isGreedy: Bool)
     case reference(Int)
     case textStart, textEnd, lineStart, lineEnd, wordEdge, wordInside
 }
@@ -268,7 +302,7 @@ struct HighlightPatternParser {
                     guard peek() != UInt8(ascii: "-") || peek(1) == UInt8(ascii: "]") else { throw HighlightError.pattern }
                     let range = ignoresCase ? (ByteSet.lowered(first), ByteSet.lowered(last)) : (first, last)
                     guard range.0 <= range.1 else { throw HighlightError.pattern }
-                    set = set | ByteSet { (range.0 ... range.1).contains($0) }
+                    set = set | ByteSet(range.0 ... range.1)
                 } else {
                     set = set | ByteSet(first, ignoresCase: ignoresCase)
                 }
@@ -277,7 +311,7 @@ struct HighlightPatternParser {
         }
         guard take("]") else { throw HighlightError.pattern }
         let members = isInverted ? set.inverted : set
-        return .bytes(ignoresCase ? ByteSet { members[ByteSet.lowered($0)] } : members)
+        return .bytes(ignoresCase ? members.ignoringCase : members)
     }
 
     private mutating func parseMember() throws -> UInt8 {
