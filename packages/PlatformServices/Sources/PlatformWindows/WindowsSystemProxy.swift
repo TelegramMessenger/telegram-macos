@@ -1,0 +1,541 @@
+import Foundation
+import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
+
+public struct WindowsWinHTTPProxyResult: Equatable, Sendable {
+    public let proxy: String?
+    public let proxyBypass: String?
+
+    public init(proxy: String? = nil, proxyBypass: String? = nil) {
+        self.proxy = proxy
+        self.proxyBypass = proxyBypass
+    }
+}
+
+public protocol WindowsSystemProxyHost: Sendable {
+    func currentUserProxyConfig() -> SystemProxySettings?
+    func autoProxy(for url: String, autoDetect: Bool, autoConfigURL: String?) -> WindowsWinHTTPProxyResult?
+    func defaultProxyConfig() -> WindowsWinHTTPProxyResult?
+}
+
+public extension WindowsSystemProxyHost {
+    func defaultProxyConfig() -> WindowsWinHTTPProxyResult? {
+        nil
+    }
+}
+
+public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
+    public static let system = WindowsSystemProxy(host: makeSystemHost())
+
+    private let host: any WindowsSystemProxyHost
+
+    public init(host: any WindowsSystemProxyHost) {
+        self.host = host
+    }
+
+    public func currentSettings() -> SystemProxySettings {
+        if let settings = host.currentUserProxyConfig() {
+            return settings
+        }
+        if let fallback = host.defaultProxyConfig() {
+            return SystemProxySettings(
+                autoDetect: false,
+                autoConfigURL: nil,
+                proxy: fallback.proxy,
+                proxyBypass: fallback.proxyBypass
+            )
+        }
+        return SystemProxySettings()
+    }
+
+    public func resolve(for url: URL) -> SystemProxyResolution {
+        guard let settings = host.currentUserProxyConfig() else {
+            guard let fallback = host.defaultProxyConfig() else {
+                return .direct
+            }
+            return Self.resolve(url: url, proxy: fallback.proxy, proxyBypass: fallback.proxyBypass)
+        }
+
+        let autoConfigURL = settings.autoConfigURL?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nonEmpty
+
+        if settings.autoDetect || autoConfigURL != nil {
+            if let autoResult = host.autoProxy(
+                for: url.absoluteString,
+                autoDetect: settings.autoDetect,
+                autoConfigURL: autoConfigURL
+            ) {
+                return Self.resolve(
+                    url: url,
+                    proxy: autoResult.proxy,
+                    proxyBypass: autoResult.proxyBypass
+                )
+            }
+        }
+
+        return Self.resolve(
+            url: url,
+            proxy: settings.proxy,
+            proxyBypass: settings.proxyBypass
+        )
+    }
+
+    private static func resolve(
+        url: URL,
+        proxy: String?,
+        proxyBypass: String?
+    ) -> SystemProxyResolution {
+        if shouldBypass(url: url, bypassList: proxyBypass) {
+            return .direct
+        }
+        guard let proxy else {
+            return .direct
+        }
+        return parseProxyString(proxy)
+    }
+
+    // MARK: - Proxy & PAC String Parsing
+
+    public static func parseProxyString(_ raw: String) -> SystemProxyResolution {
+        for rawEntry in raw.split(separator: ";") {
+            let entry = rawEntry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !entry.isEmpty else { continue }
+
+            let tokens = entry.split(whereSeparator: \.isWhitespace).map(String.init)
+            guard let first = tokens.first else { continue }
+            let directive = first.uppercased()
+
+            if directive == "DIRECT" && tokens.count == 1 {
+                return .direct
+            }
+
+            if directive == "SOCKS5" || directive == "SOCKS" {
+                if tokens.count >= 2, let endpoint = parseEndpoint(tokens[1]) {
+                    return .socks5(endpoint)
+                }
+                continue
+            }
+
+            // Plain HTTP/HTTPS and SOCKS4 directives are out of scope.
+            if directive == "PROXY"
+                || directive == "HTTP"
+                || directive == "HTTPS"
+                || directive == "SOCKS4"
+                || directive == "SOCKS4A" {
+                continue
+            }
+
+            // WinHTTP proxy list segment (space-separated tokens, scheme=host:port,
+            // socks5://host:port, or bare host:port).
+            for token in tokens {
+                if token.uppercased() == "DIRECT" {
+                    return .direct
+                }
+
+                if let equalsIndex = token.firstIndex(of: "=") {
+                    let scheme = token[..<equalsIndex].lowercased()
+                    let value = String(token[token.index(after: equalsIndex)...])
+                    if scheme == "socks" || scheme == "socks5" || scheme == "socks5h",
+                       let endpoint = parseEndpoint(value) {
+                        return .socks5(endpoint)
+                    }
+                    continue
+                }
+
+                if let endpoint = parseEndpoint(token) {
+                    return .socks5(endpoint)
+                }
+            }
+        }
+
+        return .direct
+    }
+
+    public static func parseEndpoint(_ raw: String) -> SystemProxyEndpoint? {
+        var authority = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !authority.isEmpty else { return nil }
+
+        if let schemeRange = authority.range(of: "://") {
+            let scheme = authority[..<schemeRange.lowerBound].lowercased()
+            guard scheme == "socks" || scheme == "socks5" || scheme == "socks5h" else {
+                return nil
+            }
+            authority = String(authority[schemeRange.upperBound...])
+            if let cutIndex = authority.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) {
+                authority = String(authority[..<cutIndex])
+            }
+            if let atIndex = authority.lastIndex(of: "@") {
+                authority = String(authority[authority.index(after: atIndex)...])
+            }
+        }
+
+        guard !authority.isEmpty,
+              !authority.contains(where: \.isWhitespace),
+              !authority.contains("/"),
+              !authority.contains("?"),
+              !authority.contains("#") else {
+            return nil
+        }
+
+        if authority.hasPrefix("[") {
+            guard let closeBracket = authority.firstIndex(of: "]") else {
+                return nil
+            }
+            let host = String(authority[authority.index(after: authority.startIndex)..<closeBracket])
+            let remainder = authority[authority.index(after: closeBracket)...]
+            guard !host.isEmpty,
+                  remainder.hasPrefix(":"),
+                  let port = parsePort(String(remainder.dropFirst())) else {
+                return nil
+            }
+            return SystemProxyEndpoint(host: host, port: port)
+        }
+
+        guard let colonIndex = authority.firstIndex(of: ":"),
+              colonIndex == authority.lastIndex(of: ":") else {
+            return nil
+        }
+
+        let host = String(authority[..<colonIndex])
+        let portString = String(authority[authority.index(after: colonIndex)...])
+        guard !host.isEmpty, let port = parsePort(portString) else {
+            return nil
+        }
+        return SystemProxyEndpoint(host: host, port: port)
+    }
+
+    // MARK: - Bypass Matching
+
+    public static func shouldBypass(url: URL, bypassList: String?) -> Bool {
+        guard let bypassList = bypassList?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bypassList.isEmpty,
+              let rawHost = url.host,
+              !rawHost.isEmpty else {
+            return false
+        }
+
+        let host = normalizeHost(rawHost)
+        let scheme = url.scheme?.lowercased()
+        let port = effectivePort(for: url)
+
+        let rules = bypassList.split { $0 == ";" || $0.isWhitespace }
+        for rawRule in rules {
+            if matchesBypassRule(String(rawRule), host: host, scheme: scheme, port: port) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func matchesBypassRule(
+        _ rawRule: String,
+        host: String,
+        scheme: String?,
+        port: UInt16?
+    ) -> Bool {
+        var rule = rawRule.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !rule.isEmpty else { return false }
+
+        if rule == "<local>" {
+            if host.contains(":") {
+                return isIPv6Loopback(host)
+            }
+            return !host.contains(".")
+        }
+
+        if let schemeRange = rule.range(of: "://") {
+            let ruleScheme = String(rule[..<schemeRange.lowerBound])
+            guard scheme == ruleScheme else { return false }
+            rule = String(rule[schemeRange.upperBound...])
+        }
+
+        if let slashIndex = rule.firstIndex(of: "/") {
+            rule = String(rule[..<slashIndex])
+        }
+
+        var ruleHost = rule
+        var rulePort: UInt16?
+
+        if rule.hasPrefix("[") {
+            guard let closeBracket = rule.firstIndex(of: "]") else { return false }
+            ruleHost = String(rule[rule.index(after: rule.startIndex)..<closeBracket])
+            let remainder = rule[rule.index(after: closeBracket)...]
+            if !remainder.isEmpty {
+                guard remainder.hasPrefix(":"),
+                      let parsedPort = parsePort(String(remainder.dropFirst())) else {
+                    return false
+                }
+                rulePort = parsedPort
+            }
+        } else if let colonIndex = rule.firstIndex(of: ":"),
+                  colonIndex == rule.lastIndex(of: ":") {
+            let candidatePort = String(rule[rule.index(after: colonIndex)...])
+            if let parsedPort = parsePort(candidatePort) {
+                ruleHost = String(rule[..<colonIndex])
+                rulePort = parsedPort
+            }
+        }
+
+        if let rulePort, port != rulePort {
+            return false
+        }
+
+        if ruleHost.hasSuffix(".") {
+            ruleHost.removeLast()
+        }
+        guard !ruleHost.isEmpty else { return false }
+
+        if ruleHost.hasPrefix(".") {
+            return host.hasSuffix(ruleHost)
+        }
+
+        if ruleHost.contains("*") || ruleHost.contains("?") {
+            return wildcardMatch(pattern: ruleHost, text: host)
+        }
+
+        return host == ruleHost
+    }
+
+    private static func normalizeHost(_ rawHost: String) -> String {
+        var host = rawHost.lowercased()
+        if host.hasPrefix("[") && host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        if host.hasSuffix(".") {
+            host.removeLast()
+        }
+        return host
+    }
+
+    private static func effectivePort(for url: URL) -> UInt16? {
+        if let port = url.port {
+            return UInt16(exactly: port)
+        }
+        switch url.scheme?.lowercased() {
+        case "https":
+            return 443
+        case "http":
+            return 80
+        default:
+            return nil
+        }
+    }
+
+    private static func isIPv6Loopback(_ host: String) -> Bool {
+        host == "::1"
+            || host == "0:0:0:0:0:0:0:1"
+            || host == "0000:0000:0000:0000:0000:0000:0000:0001"
+    }
+
+    private static func parsePort(_ string: String) -> UInt16? {
+        guard !string.isEmpty,
+              string.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let port = UInt16(string),
+              port > 0 else {
+            return nil
+        }
+        return port
+    }
+
+    private static func wildcardMatch(pattern: String, text: String) -> Bool {
+        let p = Array(pattern)
+        let t = Array(text)
+        var pi = 0
+        var ti = 0
+        var starIndex: Int?
+        var matchIndex = 0
+
+        while ti < t.count {
+            if pi < p.count && (p[pi] == "?" || p[pi] == t[ti]) {
+                pi += 1
+                ti += 1
+            } else if pi < p.count && p[pi] == "*" {
+                starIndex = pi
+                matchIndex = ti
+                pi += 1
+            } else if let star = starIndex {
+                pi = star + 1
+                matchIndex += 1
+                ti = matchIndex
+            } else {
+                return false
+            }
+        }
+
+        while pi < p.count && p[pi] == "*" {
+            pi += 1
+        }
+
+        return pi == p.count
+    }
+
+    private static func makeSystemHost() -> any WindowsSystemProxyHost {
+        #if os(Windows)
+        WinHTTPSystemProxyHost()
+        #else
+        UnavailableWindowsSystemProxyHost()
+        #endif
+    }
+}
+
+private extension String {
+    var nonEmpty: String? {
+        isEmpty ? nil : self
+    }
+}
+
+private struct UnavailableWindowsSystemProxyHost: WindowsSystemProxyHost {
+    func currentUserProxyConfig() -> SystemProxySettings? { nil }
+    func autoProxy(for url: String, autoDetect: Bool, autoConfigURL: String?) -> WindowsWinHTTPProxyResult? { nil }
+    func defaultProxyConfig() -> WindowsWinHTTPProxyResult? { nil }
+}
+
+#if os(Windows)
+private struct WinHTTPSystemProxyHost: WindowsSystemProxyHost {
+    func currentUserProxyConfig() -> SystemProxySettings? {
+        var config = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG()
+        guard WinHttpGetIEProxyConfigForCurrentUser(&config).boolValue else {
+            return nil
+        }
+        defer {
+            if let ptr = config.lpszAutoConfigUrl { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+            if let ptr = config.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+            if let ptr = config.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+        }
+        return SystemProxySettings(
+            autoDetect: config.fAutoDetect.boolValue,
+            autoConfigURL: Self.decodeWideString(config.lpszAutoConfigUrl),
+            proxy: Self.decodeWideString(config.lpszProxy),
+            proxyBypass: Self.decodeWideString(config.lpszProxyBypass)
+        )
+    }
+
+    func autoProxy(
+        for url: String,
+        autoDetect: Bool,
+        autoConfigURL: String?
+    ) -> WindowsWinHTTPProxyResult? {
+        let userAgent = Array("Telegram".utf16) + [0]
+        guard let session = userAgent.withUnsafeBufferPointer({ buffer in
+            WinHttpOpen(
+                buffer.baseAddress,
+                DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY),
+                nil,
+                nil,
+                0
+            )
+        }) else {
+            return nil
+        }
+        defer { _ = WinHttpCloseHandle(session) }
+
+        if let result = queryAutoProxy(
+            session: session,
+            url: url,
+            autoDetect: autoDetect,
+            autoConfigURL: autoConfigURL
+        ) {
+            return result
+        }
+
+        // If WPAD failed while an explicit PAC URL is also configured, retry PAC URL alone.
+        if autoDetect, let autoConfigURL {
+            return queryAutoProxy(
+                session: session,
+                url: url,
+                autoDetect: false,
+                autoConfigURL: autoConfigURL
+            )
+        }
+        return nil
+    }
+
+    func defaultProxyConfig() -> WindowsWinHTTPProxyResult? {
+        var proxyInfo = WINHTTP_PROXY_INFO()
+        guard WinHttpGetDefaultProxyConfiguration(&proxyInfo).boolValue else {
+            return nil
+        }
+        defer {
+            if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+            if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+        }
+        if proxyInfo.dwAccessType == DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY) {
+            return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
+        }
+        return WindowsWinHTTPProxyResult(
+            proxy: Self.decodeWideString(proxyInfo.lpszProxy),
+            proxyBypass: Self.decodeWideString(proxyInfo.lpszProxyBypass)
+        )
+    }
+
+    private func queryAutoProxy(
+        session: HINTERNET,
+        url: String,
+        autoDetect: Bool,
+        autoConfigURL: String?
+    ) -> WindowsWinHTTPProxyResult? {
+        guard autoDetect || autoConfigURL != nil else {
+            return nil
+        }
+        let urlUTF16 = Array(url.utf16) + [0]
+        let pacUTF16 = autoConfigURL.map { Array($0.utf16) + [0] }
+
+        return urlUTF16.withUnsafeBufferPointer { urlBuffer in
+            let invoke: (UnsafePointer<WCHAR>?) -> WindowsWinHTTPProxyResult? = { pacPointer in
+                var options = WINHTTP_AUTOPROXY_OPTIONS()
+                var flags: DWORD = 0
+                if autoDetect {
+                    flags |= DWORD(WINHTTP_AUTOPROXY_AUTO_DETECT)
+                    options.dwAutoDetectFlags = DWORD(
+                        WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A
+                    )
+                }
+                if let pacPointer {
+                    flags |= DWORD(WINHTTP_AUTOPROXY_CONFIG_URL)
+                    options.lpszAutoConfigUrl = pacPointer
+                }
+                options.dwFlags = flags
+                options.fAutoLogonIfChallenged = true
+
+                var proxyInfo = WINHTTP_PROXY_INFO()
+                guard WinHttpGetProxyForUrl(
+                    session,
+                    urlBuffer.baseAddress,
+                    &options,
+                    &proxyInfo
+                ).boolValue else {
+                    return nil
+                }
+                defer {
+                    if let ptr = proxyInfo.lpszProxy { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+                    if let ptr = proxyInfo.lpszProxyBypass { _ = GlobalFree(UnsafeMutableRawPointer(ptr)) }
+                }
+
+                if proxyInfo.dwAccessType == DWORD(WINHTTP_ACCESS_TYPE_NO_PROXY) {
+                    return WindowsWinHTTPProxyResult(proxy: nil, proxyBypass: nil)
+                }
+                return WindowsWinHTTPProxyResult(
+                    proxy: Self.decodeWideString(proxyInfo.lpszProxy),
+                    proxyBypass: Self.decodeWideString(proxyInfo.lpszProxyBypass)
+                )
+            }
+
+            if let pacUTF16 {
+                return pacUTF16.withUnsafeBufferPointer { pacBuffer in
+                    invoke(pacBuffer.baseAddress)
+                }
+            }
+            return invoke(nil)
+        }
+    }
+
+    private static func decodeWideString(_ pointer: LPWSTR?) -> String? {
+        guard let pointer else { return nil }
+        let string = String(decodingCString: pointer, as: UTF16.self)
+        return string.isEmpty ? nil : string
+    }
+}
+#endif

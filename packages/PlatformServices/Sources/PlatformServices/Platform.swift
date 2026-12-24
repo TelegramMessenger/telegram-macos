@@ -77,6 +77,7 @@ public protocol PlatformServicing: AnyObject {
     var passkeys: PlatformPasskeys { get }
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
+    var systemProxy: PlatformSystemProxy { get }
     var power: PlatformPower { get }
     var memoryPressure: PlatformMemoryPressure { get }
     var searchIndex: PlatformSearchIndex { get }
@@ -93,6 +94,7 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
+    var systemProxy: PlatformSystemProxy { NoopSystemProxy() }
     func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool { false }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
