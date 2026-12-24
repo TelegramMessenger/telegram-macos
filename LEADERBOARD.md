@@ -60,10 +60,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@null00x](https://github.com/null00x) | 995 | Legend | 21 | 9 | 353 |
 | 22 | [@lexeler](https://github.com/lexeler) | 932 | Legend | 15 | 11 | 6 |
 | 23 | [@scarexx](https://github.com/scarexx) | 899 | Legend | 35 | 12 | 154 |
-| 24 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 25 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
-| 26 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
-| 27 | [@roxyash](https://github.com/roxyash) | 688 | Legend | 14 | 6 | 6 |
+| 24 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
+| 25 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 26 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
+| 27 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 29 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
 | 30 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
