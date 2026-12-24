@@ -103,3 +103,35 @@ fn tolerates_one_millisecond_of_aac_edit_rounding_but_not_trimming() {
         assert_eq!(upload(&data, 78).map(|reply| word(&reply, 2)), accepted.then_some(4_000_000), "scale {timescale}, difference {delta}");
     }
 }
+
+#[test]
+fn the_preview_uses_the_colours_of_the_header() {
+    let place = at(TONE, b"avcC") + 12;
+    let size = usize::from(TONE[place - 1]);
+    let header = [0x67, 0x64, 0, 0x0d, 0xac, 0xd9, 0x41, 0x41, 0x9f, 0x9f, 0x01, 0x6e, 4, 4, 2, 4];
+    let mut tagged = TONE.to_vec();
+    tagged[place..place + size].fill(0);
+    tagged[place..place + header.len()].copy_from_slice(&header);
+    let preview = |data: &[u8], id| {
+        let clip = upload(data, id).unwrap();
+        image::load_from_memory(&clip[48..]).unwrap().to_rgb8().into_raw()
+    };
+    let (plain, tagged) = (preview(TONE, 90), preview(&tagged, 91));
+    let apart = |floor: f64, scale: f64, [red, green_u, green_v, blue]: [f64; 4]| {
+        let total: f64 = plain.as_chunks::<3>().0.iter().zip(tagged.as_chunks::<3>().0).map(|(plain, tagged)| {
+            let [r, g, b] = plain.map(f64::from);
+            let y = (16. + 0.257 * r + 0.504 * g + 0.098 * b - floor) * scale;
+            let (u, v) = (0.439 * b - 0.148 * r - 0.291 * g, 0.439 * r - 0.368 * g - 0.071 * b);
+            let expected = [y + red * v, y - green_u * u - green_v * v, y + blue * u];
+            expected.iter().zip(tagged).map(|(expected, value)| (expected.clamp(0., 255.) - f64::from(*value)).abs()).sum::<f64>()
+        }).sum();
+        total / plain.len() as f64
+    };
+    let distances = [
+        apart(0., 1., [1.5748, 0.1873, 0.4681, 1.8556]),
+        apart(0., 1., [1.402, 0.3441, 0.7141, 1.772]),
+        apart(16., 1.164, [1.793, 0.213, 0.533, 2.112]),
+        apart(16., 1.164, [1.596, 0.392, 0.813, 2.017]),
+    ];
+    assert!(distances[0] < 3. && distances[1..].iter().all(|other| *other > distances[0] * 2.), "{distances:?}");
+}

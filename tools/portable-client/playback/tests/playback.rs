@@ -89,6 +89,54 @@ fn plays_a_video_in_order_and_loops() {
     assert_eq!(look(1), 1);
 }
 
+fn with_headers(video: &[u8], headers: &[&[u8]]) -> Vec<u8> {
+    let at = places(video, b"avcC")[0] + 10;
+    let old = usize::from(u16::from_be_bytes([video[at], video[at + 1]])) + 2;
+    let units: Vec<u8> = headers.iter().flat_map(|header| [&(header.len() as u16).to_be_bytes()[..], header].concat()).collect();
+    let mut edited = [&video[..at], &units, &video[at + old..]].concat();
+    edited[at - 1] = 0xe0 | headers.len() as u8;
+    for parent in [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsd", b"avc1", b"avcC"] {
+        let head = places(&video[..at], parent).pop().unwrap() - 4;
+        let size = u32::from_be_bytes(video[head..head + 4].try_into().unwrap()) as usize + units.len() - old;
+        edited[head..head + 4].copy_from_slice(&(size as u32).to_be_bytes());
+    }
+    edited
+}
+
+#[test]
+fn a_video_says_which_colours_it_uses() {
+    let plain = include_bytes!("media/tone.mp4");
+    let start = [0x67, 0x64, 0, 0x0d, 0xac, 0xd9, 0x41, 0x41, 0x9f, 0x9f, 0x01];
+    let end = [0x80, 0, 0, 3, 0, 0x80, 0, 0, 0x1e, 0x07, 0x8a, 0x14, 0xcb];
+    let picture = {
+        open(plain, 3200, 320).unwrap();
+        frames(plain, 3200, 0, 4).unwrap()
+    };
+    let header = |signal: &[u8]| [&start[..], signal, &end].concat();
+    let (limited, full, limited709, full709, full601) = (header(&[0x68]), header(&[0x6c]), header(&[0x6a, 4, 4, 2]), header(&[0x6e, 4, 4, 2]), header(&[0x6e, 4, 4, 0x0c]));
+    let unreadable = [0x67];
+    let cases: [(&[&[u8]], u64); 10] = [
+        (&[&limited], 1),
+        (&[&full], 5),
+        (&[&limited709], 3),
+        (&[&full709], 7),
+        (&[&full601], 5),
+        (&[&full709, &full709], 7),
+        (&[&full709, &limited], 1),
+        (&[&limited, &full709], 1),
+        (&[&full709, &unreadable], 1),
+        (&[&unreadable, &full709], 1),
+    ];
+    for (id, (headers, expected)) in (3201..).zip(cases) {
+        let data = with_headers(plain, headers);
+        assert_eq!(open(&data, id, 320), Some([320, 180, 4_000_000, 1]), "{id}");
+        assert_eq!(look(id), expected, "{id}");
+        assert!(frames(&data, id, 0, 4).unwrap() == picture, "{id}");
+        answer(&request(6, id, &[])).unwrap();
+    }
+    answer(&request(6, 3200, &[])).unwrap();
+}
+
 #[test]
 fn a_video_says_which_way_it_was_filmed() {
     let upright = include_bytes!("media/tone.mp4");

@@ -2,6 +2,7 @@
 
 mod audio;
 mod boxes;
+mod colour;
 mod edits;
 mod opus;
 mod pictures;
@@ -130,7 +131,7 @@ impl Opened {
         put(&mut out, if length > 0 { length } else { self.audio.as_ref().map_or(0, |audio| audio.duration) });
         put(&mut out, self.audio.is_some().into());
         put(&mut out, match &self.picture {
-            Some(Picture::Video(video)) => 1 | u64::from(video.is_hd) << 1 | u64::from(video.turn) << 3,
+            Some(Picture::Video(video)) => 1 | u64::from(video.is_hd) << 1 | u64::from(video.is_full) << 2 | u64::from(video.turn) << 3,
             _ => 0,
         });
         out

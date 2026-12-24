@@ -27,6 +27,7 @@ pub struct Video {
     pub size: (u32, u32),
     pub turn: u32,
     pub is_hd: bool,
+    pub is_full: bool,
     pub duration: u64,
     samples: Vec<Sample>,
     headers: Vec<u8>,
@@ -145,12 +146,14 @@ impl Video {
                 headers.extend_from_slice(&[0, 0, 0, 1]);
                 headers.extend_from_slice(&unit.bytes);
             }
+            let colour = crate::colour::Colour::shared(config.sequence_parameter_sets.iter().map(|unit| &unit.bytes[..])).unwrap_or_default();
             let track = edited(mp4, trak, &track.samples);
             let end = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
             return Some(Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
                 turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
-                is_hd: avc.height >= 720 || avc.width >= 1280,
+                is_hd: colour.is_bt709.unwrap_or(avc.height >= 720 || avc.width >= 1280),
+                is_full: colour.is_full_range,
                 duration: end.clamp(0, track.visible.end) as u64,
                 samples: track.samples,
                 headers,
@@ -178,7 +181,7 @@ impl Video {
     pub fn poster(&mut self, store: &Store, original: (u32, u32)) -> Option<Vec<u8>> {
         let (in_sample, unit_len) = self.unit(store)?;
         let size = self.size;
-        let hd = self.is_hd;
+        let (hd, full) = (self.is_hd, self.is_full);
         let draw = |frame: &DecodedYUV<'_>| {
             let dimensions = frame.dimensions();
             if dimensions != (original.0 as usize, original.1 as usize) {
@@ -188,7 +191,7 @@ impl Video {
             let mut scratch = PlaneScratch::default();
             let luma = Plane::with_scratch(frame.y(), sy, dimensions, size, &mut scratch)?;
             let mut pixels = Vec::new();
-            rgba(luma, None, [(frame.u(), su), (frame.v(), sv)], hd, false, &mut pixels, &mut ChromaScratch::default())?;
+            rgba(luma, None, [(frame.u(), su), (frame.v(), sv)], hd, full, &mut pixels, &mut ChromaScratch::default())?;
             Some(pixels)
         };
         let bytes = if in_sample { &self.sample[..unit_len] } else { &self.unit[..unit_len] };
