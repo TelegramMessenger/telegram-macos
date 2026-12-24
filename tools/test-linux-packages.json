@@ -27,6 +27,7 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "DataUsageUI",
     "InAppSettings",
     "InputDataUI",
     "Localization",
