@@ -152,11 +152,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 113 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 114 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 115 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
-| 116 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
-| 117 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 118 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
-| 119 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 120 | [@VolokhMike](https://github.com/VolokhMike) | 75 | Contributor | 1 | 1 | – |
+| 116 | [@VolokhMike](https://github.com/VolokhMike) | 85 | Contributor | 2 | 1 | – |
+| 117 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
+| 118 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 119 | [@Reitar0](https://github.com/Reitar0) | 78 | Contributor | 9 | 1 | – |
+| 120 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 121 | [@esurvanov](https://github.com/esurvanov) | 75 | Contributor | 1 | 1 | – |
 | 122 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
 | 123 | [@Jiniys05](https://github.com/Jiniys05) | 73 | Contributor | 19 | 1 | – |
