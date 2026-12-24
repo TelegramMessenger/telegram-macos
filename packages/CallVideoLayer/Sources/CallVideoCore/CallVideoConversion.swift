@@ -171,9 +171,10 @@ struct CallVideoColorTables {
 
     @inline(__always)
     static func level(_ value: Float) -> UInt8 {
-        let limited = min(max(value, 0), 254.5)
-        let whole = Int32(limited)
-        return UInt8(truncatingIfNeeded: whole + (limited - Float(whole) >= 0.5 ? 1 : 0))
+        guard value > 0 else { return 0 }
+        guard value < 254.5 else { return 255 }
+        let whole = Int32(value)
+        return UInt8(truncatingIfNeeded: whole + (value - Float(whole) >= 0.5 ? 1 : 0))
     }
 }
 
