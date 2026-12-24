@@ -135,6 +135,44 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: rejected.path))
     }
 
+    func testRejectedEditKeepsLastAcceptedReplacementInEitherReplyOrder() throws {
+        for (index, order) in [[0, 1], [3, 2]].enumerated() {
+            let id = UInt32(index + 1)
+            daemon.holdsReplies = false
+            daemon.rejects = false
+            let original = try postPicture("m", title: "original")
+            daemon.holdsReplies = true
+            let accepted = try postPicture("m", title: "accepted")
+            daemon.rejects = true
+            let refused = try postPicture("m", title: "refused")
+            XCTAssertTrue(files.fileExists(atPath: accepted.path))
+            order.forEach(daemon.answer)
+            XCTAssertEqual(daemon.shown, [id: "accepted"])
+            XCTAssertEqual(pending(), [])
+            center.delivered { XCTAssertEqual($0.first?.userInfo["revision"] as? String, "accepted") }
+            XCTAssertFalse(files.fileExists(atPath: original.path))
+            XCTAssertFalse(files.fileExists(atPath: refused.path))
+            XCTAssertTrue(files.fileExists(atPath: accepted.path))
+            daemon.emit(.invoked(id, action: "default"))
+            XCTAssertEqual(delegate.log.last, "opened m/1")
+            XCTAssertFalse(files.fileExists(atPath: accepted.path))
+            XCTAssertTrue(daemon.shown.isEmpty)
+        }
+    }
+
+    func testLateReplacementDoesNotRollBackANewerSuccess() throws {
+        post("m")
+        daemon.holdsReplies = true
+        let older = try postPicture("m", title: "older")
+        let newer = try postPicture("m", title: "newer")
+        daemon.answer(1)
+        daemon.answer(0)
+        XCTAssertEqual(daemon.shown, [1: "newer"])
+        center.delivered { XCTAssertEqual($0.first?.userInfo["revision"] as? String, "newer") }
+        XCTAssertFalse(files.fileExists(atPath: older.path))
+        XCTAssertTrue(files.fileExists(atPath: newer.path))
+    }
+
     func testRemovalBeforeRejectionDoesNotCompleteTwice() {
         daemon.holdsReplies = true
         daemon.rejects = true
@@ -398,7 +436,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
 
     private func post(_ identifier: String, account: Int64 = 1, title: String? = nil, body: String = "", category: String? = nil, image: PlatformImage? = nil) {
         let request = PlatformNotificationRequest(identifier: identifier, title: title ?? identifier, body: body, categoryIdentifier: category,
-                                                  userInfo: ["accountId": account], image: image)
+                                                  userInfo: ["accountId": account, "revision": title ?? identifier], image: image)
         center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
     }
 
