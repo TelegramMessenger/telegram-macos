@@ -81,7 +81,7 @@
     "ColorPalette": ["ColorPalette"],
     "CurrencyFormat": ["CurrencyFormat"],
     "DataUsageUI": ["DataUsageRules"],
-    "DocumentXPC": ["DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC"],
+    "DocumentXPC": ["DocumentClientCore", "DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC"],
     "EntertainmentUI": ["EmojiCatalog", "GifPickerState", "PickerHitTest"],
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],

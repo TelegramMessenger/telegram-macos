@@ -1,7 +1,7 @@
 import Foundation
 import DocumentRecords
 
-final class DocumentContactCache {
+public final class DocumentContactCache {
     private let lock = NSLock()
     private let capacity: Int
     private let maximumBytes: Int
@@ -9,13 +9,13 @@ final class DocumentContactCache {
     private var bytes = 0
     private var values: [Data: (DocumentContact, TimeInterval)] = [:]
 
-    init(capacity: Int = 16, maximumBytes: Int = 1024 * 1024, lifetime: TimeInterval = 60) {
+    public init(capacity: Int = 16, maximumBytes: Int = 1024 * 1024, lifetime: TimeInterval = 60) {
         self.capacity = max(1, capacity)
         self.maximumBytes = max(0, maximumBytes)
         self.lifetime = lifetime
     }
 
-    func value(for data: Data, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> DocumentContact? {
+    public func value(for data: Data, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> DocumentContact? {
         guard !data.isEmpty, data.count <= DocumentLimits.maximumContactBytes else { return nil }
         lock.lock()
         defer { lock.unlock() }
@@ -29,7 +29,7 @@ final class DocumentContactCache {
         return entry.0
     }
 
-    func store(_ value: DocumentContact?, for data: Data, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    public func store(_ value: DocumentContact?, for data: Data, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard let value, value.isValid, !data.isEmpty, data.count <= min(maximumBytes, DocumentLimits.maximumContactBytes) else { return }
         lock.lock()
         defer { lock.unlock() }

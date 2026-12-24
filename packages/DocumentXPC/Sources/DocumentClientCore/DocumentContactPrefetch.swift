@@ -25,8 +25,8 @@ public final class DocumentContactPreview {
     deinit { cancel() }
 }
 
-final class DocumentContactPrefetcher {
-    typealias Parse = (String, @escaping (DocumentContact?) -> Void) -> DocumentCancellation
+public final class DocumentContactPrefetcher {
+    public typealias Parse = (String, @escaping (DocumentContact?) -> Void) -> DocumentCancellation
 
     private struct Key: Hashable {
         let message: String
@@ -66,13 +66,13 @@ final class DocumentContactPrefetcher {
     private var jobs: [Key: Job] = [:]
     private var pending: [Job] = []
 
-    init(maximumConcurrent: Int = 2, maximumQueued: Int = 32, maximumBytes: Int = 1024 * 1024) {
+    public init(maximumConcurrent: Int = 2, maximumQueued: Int = 32, maximumBytes: Int = 1024 * 1024) {
         self.maximumConcurrent = max(1, maximumConcurrent)
         self.maximumQueued = max(1, maximumQueued)
         self.maximumBytes = max(0, maximumBytes)
     }
 
-    func prepare(message: String, vCard: String, parse: @escaping Parse, keepWarm: @escaping () -> DocumentCancellation = { DocumentCancellation() }) -> DocumentContactPreview {
+    public func prepare(message: String, vCard: String, parse: @escaping Parse, keepWarm: @escaping () -> DocumentCancellation = { DocumentCancellation() }) -> DocumentContactPreview {
         let preview = DocumentContactPreview()
         admission.lock()
         let allowed = admitted < maximumQueued
@@ -143,14 +143,5 @@ final class DocumentContactPrefetcher {
                 }
             }
         }
-    }
-}
-
-public extension DocumentClient {
-    func prefetchContact(message: String, vCard: String) -> DocumentContactPreview {
-        contactPrefetcher.prepare(message: message, vCard: vCard, parse: { [weak self] vCard, reply in
-            guard let self else { reply(nil); return DocumentCancellation() }
-            return self.parseContact(vCard: vCard, completion: reply)
-        }, keepWarm: { [weak self] in self?.keepWarm(prewarm: false) ?? DocumentCancellation() })
     }
 }

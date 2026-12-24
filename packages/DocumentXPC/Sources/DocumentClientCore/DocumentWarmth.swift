@@ -1,14 +1,17 @@
+import DocumentRecords
 import Foundation
 import PlatformServices
 
-final class DocumentLossBudget {
-    static let process = DocumentLossBudget()
-    static let maximumWarmupFailures = 6
+public final class DocumentLossBudget {
+    public static let process = DocumentLossBudget()
+    public static let maximumWarmupFailures = 6
 
     private let lock = NSLock()
     private var failures = 0
 
-    var allowsWarmth: Bool { failureCount < Self.maximumWarmupFailures }
+    public init() {}
+
+    public var allowsWarmth: Bool { failureCount < Self.maximumWarmupFailures }
     var failureCount: Int { lock.withLock { failures } }
 
     func recordFailure() -> Bool {
@@ -19,7 +22,7 @@ final class DocumentLossBudget {
     }
 }
 
-final class DocumentWarmth {
+public final class DocumentWarmth {
     private final class Hold {
         var parts: DocumentWarmupParts
         init(_ parts: DocumentWarmupParts) { self.parts = parts }
@@ -29,6 +32,8 @@ final class DocumentWarmth {
     private let service: () -> IsolatedService
     private let parts: DocumentWarmupParts
     private let budget: DocumentLossBudget
+    private let message: (DocumentWarmupParts) -> IsolatedMessage?
+    private let prewarmDisplayProfile: () -> Void
     private let note: (String) -> Void
     private var holds: [ObjectIdentifier: Hold] = [:]
     private var lease: IsolatedLease?
@@ -36,17 +41,20 @@ final class DocumentWarmth {
     private var waiting: [(parts: DocumentWarmupParts, completion: (Bool) -> Void)] = []
     private var losses = 0
     private var isRetrying = false
-    var retryInterval: TimeInterval = 1
+    public var retryInterval: TimeInterval = 1
     var maximumRetryInterval: TimeInterval = 60
 
-    init(service: @escaping () -> IsolatedService, parts: DocumentWarmupParts, budget: DocumentLossBudget, note: @escaping (String) -> Void) {
+    public init(service: @escaping () -> IsolatedService, parts: DocumentWarmupParts, budget: DocumentLossBudget, message: @escaping (DocumentWarmupParts) -> IsolatedMessage?,
+                prewarmDisplayProfile: @escaping () -> Void, note: @escaping (String) -> Void) {
         self.service = service
         self.parts = parts
         self.budget = budget
+        self.message = message
+        self.prewarmDisplayProfile = prewarmDisplayProfile
         self.note = note
     }
 
-    func prepare(completion: ((Bool) -> Void)?) {
+    public func prepare(completion: ((Bool) -> Void)?) {
         queue.async { [weak self] in
             guard let self, self.budget.allowsWarmth, self.waiting.count < DocumentLimits.maximumQueued else { return completion?(false) ?? () }
             self.waiting.append((self.parts, completion ?? { _ in }))
@@ -54,7 +62,7 @@ final class DocumentWarmth {
         }
     }
 
-    func hold(prewarm: Bool) -> DocumentCancellation {
+    public func hold(prewarm: Bool) -> DocumentCancellation {
         let cancellation = DocumentCancellation(), hold = Hold(prewarm ? parts : [])
         queue.async { [weak self] in
             guard let self, !cancellation.isCancelled else { return }
@@ -70,11 +78,11 @@ final class DocumentWarmth {
         return cancellation
     }
 
-    func yield() {
+    public func yield() {
         queue.async { [weak self] in self?.warmUp?.handle.cancel() }
     }
 
-    func succeeded() {
+    public func succeeded() {
         queue.async { [weak self] in self?.losses = 0 }
     }
 
@@ -100,13 +108,13 @@ final class DocumentWarmth {
     }
 
     private func start(_ parts: DocumentWarmupParts) {
-        guard warmUp == nil, let message = DocumentRequest(.warmUp(parts)).message else { return }
+        guard warmUp == nil, let message = self.message(parts) else { return }
         let operation: DocumentOperation = parts == .subject ? .warmUpSubject : .warmUp
         let handle = service().submit(operation.id, message: message, timeout: DocumentLimits.watchdog, priority: .user) { [weak self] result in
             self?.queue.async { [weak self] in self?.finish(parts, result) }
         }
         warmUp = (handle, parts)
-        if parts.contains(.pdf) { DocumentReceivedPDFWire.prewarmDisplayProfile() }
+        if parts.contains(.pdf) { prewarmDisplayProfile() }
     }
 
     private func finish(_ parts: DocumentWarmupParts, _ result: Result<IsolatedMessage, IsolatedServiceError>) {

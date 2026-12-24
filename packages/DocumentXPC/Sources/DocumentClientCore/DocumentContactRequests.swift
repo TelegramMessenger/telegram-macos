@@ -1,7 +1,7 @@
 import Foundation
 import DocumentRecords
 
-final class DocumentContactRequests {
+public final class DocumentContactRequests {
     private final class Request {
         let transport = DocumentCancellation()
         var observers: [UInt64: (DocumentCancellation, (DocumentContact?) -> Void)] = [:]
@@ -15,7 +15,7 @@ final class DocumentContactRequests {
     private var observers = 0
     private var bytes = 0
 
-    init(maximumObservers: Int = 32, maximumBytes: Int = 1024 * 1024) {
+    public init(maximumObservers: Int = 32, maximumBytes: Int = 1024 * 1024) {
         self.maximumObservers = max(1, maximumObservers)
         self.maximumBytes = max(0, maximumBytes)
     }
@@ -24,7 +24,7 @@ final class DocumentContactRequests {
         for request in requests.values { request.transport.cancel() }
     }
 
-    func parse(_ data: Data, start: (@escaping (DocumentContact?) -> Void) -> DocumentCancellation, rejected: (@escaping () -> Void) -> Void, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
+    public func parse(_ data: Data, start: (@escaping (DocumentContact?) -> Void) -> DocumentCancellation, rejected: (@escaping () -> Void) -> Void, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
         let cancellation = DocumentCancellation()
         lock.lock()
         let existing = requests[data]

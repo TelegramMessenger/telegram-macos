@@ -27,6 +27,7 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "CodeHighlightFailurePolicyTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
+    {"package": "DocumentXPC", "suite": "DocumentClientCoreTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"], "platform": "linux"},

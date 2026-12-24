@@ -1,5 +1,6 @@
+import DocumentRecords
 import XCTest
-@testable import DocumentXPC
+@testable import DocumentClientCore
 
 final class DocumentContactPrefetchTests: XCTestCase {
     private let value = DocumentContact(fields: [], organizationName: "Example", jobTitle: "", birthday: nil, givenName: "Alice")
