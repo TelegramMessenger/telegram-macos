@@ -73,8 +73,8 @@ final class ModalChromeTests: WindowTestCase {
     private func hitEvent(_ view: LoomView, at p: CGPoint) -> String? {
         var emitted: [String] = []
         view.onEmit = { name, _ in emitted.append(name) }
-        guard let (e, _) = view.hit(view.runtime.root, p, view.isInteractive) else { return nil }
-        view.activate(e)
+        guard view.interactiveElement(at: p) != nil else { return nil }
+        sendClick(view, p)
         return emitted.last ?? ""
     }
 

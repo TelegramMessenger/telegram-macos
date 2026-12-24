@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -45,10 +44,10 @@ final class FieldKeysAndPasteTests: XCTestCase {
     }
     """
 
-    private var window: NSWindow?
+    private var window: TestWindow?
 
     override func tearDown() {
-        window?.close()
+        window.map { closeTestWindow($0) }
         window = nil
         super.tearDown()
     }
@@ -59,15 +58,12 @@ final class FieldKeysAndPasteTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let view: LoomView
         if native {
-            view = LoomView(document: doc, context: RichInputRowTests.context { _ in }, frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
+            view = LoomView(document: doc, context: makeNativeInputContext(), frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
         } else {
-            view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
+            view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
         }
         view.runtime.libraries = libraries
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        self.window = window
+        window = makeTestWindow(showing: view)
         view.updateNow()
         return view
     }
@@ -154,8 +150,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
             _ = view.paste("x")
             weakView = view
             window?.makeFirstResponder(nil)
-            window?.contentView = nil
-            window?.close()
+            window.map { closeTestWindow($0, detach: true) }
             window = nil
         }
         let deadline = Date().addingTimeInterval(2)
