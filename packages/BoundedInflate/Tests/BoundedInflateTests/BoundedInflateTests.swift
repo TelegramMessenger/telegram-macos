@@ -254,6 +254,18 @@ final class BoundedInflateTests: XCTestCase {
         }
     }
 
+    func testChecksumsOfLargestBytesAtEveryShortLengthAndAroundReductions() throws {
+        for count in Array(0 ... 40) + [5551, 5552, 5553, 11103, 11104, 11105, 700_001] {
+            let source = Data(repeating: 255, count: count)
+            for window: Int32 in [31, 15] {
+                var encoded = try compress(source, window: window)
+                XCTAssertEqual(BoundedInflate.decompress(encoded, maximumOutputSize: count), source, "\(count) bytes, wrapper \(window)")
+                encoded[encoded.count - (window == 31 ? 5 : 1)] ^= 1
+                XCTAssertNil(BoundedInflate.decompress(encoded, maximumOutputSize: count), "\(count) bytes, wrapper \(window)")
+            }
+        }
+    }
+
     func testEveryTruncationChecksumAndTrailingBytesAreRejected() throws {
         let source = Data("Telegram payload data".utf8)
         for window: Int32 in [31, 15] {
