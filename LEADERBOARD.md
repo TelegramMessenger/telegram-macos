@@ -117,9 +117,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@lickovan2](https://github.com/lickovan2) | 244 | Regular | 8 | 4 | – |
 | 79 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
 | 80 | [@synt2x](https://github.com/synt2x) | 241 | Regular | 22 | 0 | 3 |
-| 81 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
-| 82 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 83 | [@vitalikgpt](https://github.com/vitalikgpt) | 203 | Regular | 9 | 1 | – |
+| 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 241 | Regular | 10 | 1 | – |
+| 82 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
+| 83 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 84 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 203 | Regular | 6 | 2 | – |
 | 85 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 86 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
