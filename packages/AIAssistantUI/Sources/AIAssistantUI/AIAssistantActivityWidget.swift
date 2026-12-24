@@ -50,10 +50,6 @@ enum AIAssistantActivityWidget {
         return AIAssistantActivityFacts.read(data)?.isRunning == true
     }
 
-    static func interrupted(_ data: String) -> String? {
-        return settled(data, state: "failed")
-    }
-
     static func settled(_ data: String, state: String) -> String? {
         guard var object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["state"] as? String == "running" else {
             return nil
