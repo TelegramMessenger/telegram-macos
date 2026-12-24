@@ -73,10 +73,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 897 | Legend | 20 | 9 | 31 |
 | 35 | [@shttrkk](https://github.com/shttrkk) | 871 | Legend | 30 | 9 | 21 |
 | 36 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 37 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 38 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 39 | [@Pilot767](https://github.com/Pilot767) | 772 | Legend | 15 | 8 | – |
-| 40 | [@bozzhik](https://github.com/bozzhik) | 766 | Legend | 16 | 8 | 3 |
+| 37 | [@bozzhik](https://github.com/bozzhik) | 791 | Legend | 17 | 8 | 3 |
+| 38 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 39 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
+| 40 | [@Pilot767](https://github.com/Pilot767) | 772 | Legend | 15 | 8 | – |
 | 41 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 42 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
 | 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
