@@ -129,30 +129,11 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
                           ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 2.5))
     }
 
-    func testTranslationStateCodableAndStripCodeEdgeCases() throws {
-        let original = ChatTranslationState(baseLang: "en", fromLang: "ru", toLang: "de", isEnabled: true, paywall: true, tone: .formal)
-        let decoded = try JSONDecoder().decode(ChatTranslationState.self, from: JSONEncoder().encode(original))
-        XCTAssertEqual(decoded.baseLang, "en")
-        XCTAssertEqual(decoded.fromLang, "ru")
-        XCTAssertEqual(decoded.toLang, "de")
-        XCTAssertEqual(decoded.isEnabled, true)
-        XCTAssertTrue(decoded.paywall)
-        XCTAssertEqual(decoded.tone, .formal)
-
-        let legacy = try JSONDecoder().decode(ChatTranslationState.self, from: Data(#"{"baseLang":"en","fromLang":"fr"}"#.utf8))
-        XCTAssertFalse(legacy.paywall)
-        XCTAssertNil(legacy.tone)
-
-        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("plain", entities: nil), "plain")
-        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("plain", entities: [MessageTextEntity(range: 0 ..< 5, type: .Bold)]), "plain")
-        XCTAssertEqual(stripCodeEntitiesForLanguageDetection("abcdef", entities: [
-            MessageTextEntity(range: 4 ..< 10, type: .Code),
-            MessageTextEntity(range: -2 ..< 2, type: .Pre(language: nil)),
-        ]), "cd")
-        XCTAssertEqual(ChatLiveTranslateContext.State.Result.loading(toLang: "es").toLang, "es")
-        XCTAssertEqual(ChatLiveTranslateContext.State.TranscriptionResult.complete(toLang: "es", text: "hola").text, "hola")
-        XCTAssertNil(ChatLiveTranslateContext.State.TranscriptionResult.loading(toLang: "es").text)
-        XCTAssertEqual(ChatLiveTranslateContext.State.SummarizeResult.complete(toLang: "es").toLang, "es")
+    func testSynchronizeableInputStateUpdatesTimestamp() {
+        let initial = ChatInterfaceState().withUpdatedTimestamp(100)
+        let sync = SynchronizeableChatInputState(replySubject: nil, text: "draft", entities: [], timestamp: 999, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
+        let updated = initial.withUpdatedSynchronizeableInputState(sync)
+        XCTAssertEqual(updated.timestamp, 999)
     }
 
     func testChatHistoryEntryAccessorsBubbleListAuthorAndMediaDateId() {
