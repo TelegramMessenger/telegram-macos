@@ -38,3 +38,9 @@ let package = Package(
         .testTarget(name: "PlatformWindowsTests", dependencies: ["PlatformServices", "PlatformWindows"]),
     ]
 )
+
+#if os(Windows)
+package.dependencies = []
+package.products.removeAll { $0.name == "PlatformLinux" }
+package.targets.removeAll { $0.name.hasPrefix("PlatformLinux") }
+#endif
