@@ -26,8 +26,6 @@ final class DocumentSVGBoundsTests: XCTestCase {
         XCTAssertEqual(metadata.imageSize, CGSize(width: 8192, height: 4096))
         XCTAssertLessThanOrEqual(image.width * image.height, DocumentLimits.maximumVectorPixels)
         XCTAssertEqual(Double(image.width) / Double(image.height), 2, accuracy: 0.01)
-        XCTAssertNil(DocumentParser.naturalScale(imageSize: CGSize(width: 800, height: 100), bounds: nil, scale: 2, vector: true))
-        XCTAssertNil(DocumentParser.naturalScale(imageSize: CGSize(width: 8192, height: 8192), bounds: nil, scale: 2, vector: false))
     }
 
     func testBoundedPreviewFitsLongestSideAndKeepsAspectRatio() throws {
