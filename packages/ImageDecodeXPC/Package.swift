@@ -101,9 +101,16 @@ if portableOnly {
     let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
     package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
-    package.targets = [
-        .target(name: "ImageDecodeValidation"),
+    let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests"] : []
+    let kept = Set(["ImageDecodeValidation", "ImageDecodeValidationTests"] + libwebp)
+    package.targets = package.targets.filter { kept.contains($0.name) } + [
         .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services], exclude: [
+            "ImageDecodeColorSpaceTests.swift", "ImageDecodeDownsamplingTests.swift", "ImageDecodeHostileMessageTests.swift", "ImageDecodeLockdownTests.swift",
+            "ImageDecodeMainRunLoopTests.swift", "ImageDecodePDFResourceTests.swift", "ImageDecodeResourceAttackTests.swift",
+            "ImageDecodeServiceSchedulingTests.swift", "ImageDecodeSourceIdentityTests.swift", "ImageDecodeTests.swift", "LocalImageImportTests.swift",
+            "RemoteImageSourceTests.swift", "ShareAttachmentLoaderTests.swift", "Support.swift", "WebPSessionAvailabilityTests.swift",
+        ]),
     ]
 }
