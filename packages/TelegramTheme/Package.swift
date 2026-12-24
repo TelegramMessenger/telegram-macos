@@ -18,7 +18,8 @@ let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "Share
 let loomCore: Target.Dependency = .product(name: "LoomCoreShared", package: "Loom")
 let loomUI: Target.Dependency = .product(name: "LoomUI", package: "Loom")
 let loomNavigation: Target.Dependency = .product(name: "LoomNavigation", package: "Loom")
-let dependencies = [sharedCore, loomCore, loomUI, loomNavigation, "ThemeInk"] + images
+let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
+let dependencies = [sharedCore, loomCore, loomUI, loomNavigation, platformServices, "ThemeInk"] + images
 
 let package = Package(
     name: "TelegramTheme",
@@ -32,6 +33,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(path: "../ApiCredentials"),
     ] + systemPackages,
     targets: [

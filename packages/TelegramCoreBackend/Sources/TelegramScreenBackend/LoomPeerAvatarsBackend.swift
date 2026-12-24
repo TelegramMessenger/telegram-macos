@@ -52,8 +52,8 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     }
 
     private static let lookPrefix = "peerLook:"
-    private static let lookCache: NSCache<AnyObject, LoomPixelImage> = {
-        let c = NSCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
+    private static let lookCache: PlatformCache<AnyObject, LoomPixelImage> = {
+        let c = PlatformCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
     }()
 
     public static var resolver: ((Account, [PeerId]) -> Signal<[Peer], NoError>)?

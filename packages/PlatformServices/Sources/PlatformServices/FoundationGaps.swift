@@ -124,7 +124,176 @@ public final class PortableHashTable<Object: AnyObject> {
     public func removeAllObjects() { table.removeAllObjects() }
 }
 
-#if !canImport(Darwin)
+private final class RecentObjects {
+    private struct Identity: Hashable {
+        let object: AnyObject
+        let value: (any Hashable)?
+        let code: Int
+
+        init(_ object: AnyObject) {
+            self.object = object
+            value = object as? any Hashable
+            code = value?.hashValue ?? ObjectIdentifier(object).hashValue
+        }
+
+        static func == (lhs: Identity, rhs: Identity) -> Bool {
+            if lhs.object === rhs.object { return true }
+            guard lhs.code == rhs.code, let left = lhs.value, let right = rhs.value else { return false }
+            return equal(left, right)
+        }
+
+        private static func equal<Left: Hashable>(_ left: Left, _ right: any Hashable) -> Bool { left == right as? Left }
+
+        func hash(into hasher: inout Hasher) { hasher.combine(code) }
+    }
+
+    private struct Entry {
+        let key: Identity
+        let value: AnyObject
+        let cost: UInt
+    }
+
+    private struct Neighbors {
+        var newer: Int?
+        var older: Int?
+    }
+
+    private let lock = NSLock()
+    private var slots: [Identity: Int] = [:]
+    private var entries: [Entry?] = []
+    private var neighbors: [Neighbors] = []
+    private var free: [Int] = []
+    private var newest: Int?
+    private var oldest: Int?
+    private var cost: UInt = 0
+    private var limits = (count: 0, cost: 0)
+    var count: Int { lock.withLock { slots.count } }
+
+    var countLimit: Int {
+        get { lock.withLock { limits.count } }
+        set { change { limits.count = newValue; return nil } }
+    }
+
+    var totalCostLimit: Int {
+        get { lock.withLock { limits.cost } }
+        set { change { limits.cost = newValue; return nil } }
+    }
+
+    func object(forKey key: AnyObject) -> AnyObject? {
+        let key = Identity(key)
+        return lock.withLock {
+            guard let slot = slots[key] else { return nil }
+            use(slot)
+            return entries[slot]?.value
+        }
+    }
+
+    func setObject(_ value: AnyObject, forKey key: AnyObject, cost: Int) {
+        let entry = Entry(key: Identity(key), value: value, cost: UInt(max(0, cost)))
+        change {
+            self.cost &+= entry.cost
+            if let slot = slots[entry.key] {
+                let replaced = entries[slot]
+                self.cost &-= replaced?.cost ?? 0
+                entries[slot] = entry
+                use(slot)
+                return replaced
+            }
+            let slot = free.popLast() ?? entries.count
+            if slot == entries.count {
+                entries.append(entry)
+                neighbors.append(Neighbors())
+            } else {
+                entries[slot] = entry
+            }
+            slots[entry.key] = slot
+            link(slot)
+            return nil
+        }
+    }
+
+    func removeObject(forKey key: AnyObject) {
+        let key = Identity(key)
+        change { slots[key].flatMap(remove) }
+    }
+
+    func removeAllObjects() {
+        let released: [Entry?] = lock.withLock {
+            defer { (slots, entries, neighbors, free, newest, oldest, cost) = ([:], [], [], [], nil, nil, 0) }
+            return entries
+        }
+        withExtendedLifetime(released) {}
+    }
+
+    private func change(_ body: () -> Entry?) {
+        var released: [Entry] = []
+        lock.withLock {
+            if let entry = body() { released.append(entry) }
+            while let oldest, isOverLimit, let entry = remove(oldest) { released.append(entry) }
+        }
+        withExtendedLifetime(released) {}
+    }
+
+    private var isOverLimit: Bool {
+        limits.count > 0 && slots.count > limits.count || limits.cost > 0 && cost > UInt(limits.cost)
+    }
+
+    private func remove(_ slot: Int) -> Entry? {
+        guard let entry = entries[slot] else { return nil }
+        unlink(slot)
+        entries[slot] = nil
+        slots[entry.key] = nil
+        free.append(slot)
+        cost &-= entry.cost
+        return entry
+    }
+
+    private func use(_ slot: Int) {
+        guard slot != newest else { return }
+        unlink(slot)
+        link(slot)
+    }
+
+    private func unlink(_ slot: Int) {
+        let around = neighbors[slot]
+        if let newer = around.newer { neighbors[newer].older = around.older } else { newest = around.older }
+        if let older = around.older { neighbors[older].newer = around.newer } else { oldest = around.newer }
+    }
+
+    private func link(_ slot: Int) {
+        neighbors[slot] = Neighbors(newer: nil, older: newest)
+        if let newest { neighbors[newest].newer = slot } else { oldest = slot }
+        newest = slot
+    }
+}
+
+public final class PortableCache<Key: AnyObject, Value: AnyObject> {
+    private let objects = RecentObjects()
+    var storedCount: Int { objects.count }
+
+    public init() {}
+
+    public var countLimit: Int {
+        get { objects.countLimit }
+        set { objects.countLimit = newValue }
+    }
+
+    public var totalCostLimit: Int {
+        get { objects.totalCostLimit }
+        set { objects.totalCostLimit = newValue }
+    }
+
+    public func object(forKey key: Key) -> Value? { objects.object(forKey: key) as? Value }
+    public func setObject(_ value: Value, forKey key: Key) { objects.setObject(value, forKey: key, cost: 0) }
+    public func setObject(_ value: Value, forKey key: Key, cost: Int) { objects.setObject(value, forKey: key, cost: cost) }
+    public func removeObject(forKey key: Key) { objects.removeObject(forKey: key) }
+    public func removeAllObjects() { objects.removeAllObjects() }
+}
+
+#if canImport(Darwin)
+public typealias PlatformCache = NSCache
+#else
+public typealias PlatformCache = PortableCache
 public typealias NSMapTable = PortableMapTable
 public typealias NSHashTable = PortableHashTable
 public typealias UndoManager = PortableUndoManager

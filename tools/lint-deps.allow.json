@@ -10,6 +10,7 @@
   "StarsUI -> TelegramEngineBackend": "Groups the people of the gift picker by birthday with the picker's own block type",
   "StoriesUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "WebAppUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
+  "PhoneNumbers -> PlatformServices": "Keeps the number formats that were used last in the cache of the platform",
   "FeatureScreensUI -> TelegramEngineBackend": "the community screen and the engine backend ask for the same member counts",
   "MediaPlayerAudio -> PlatformServices": "Plays PCM through the platform audio protocols so the target builds and is tested on Linux",
   "ChatListRules -> LoomCore": "Uses the scroll state and direction of the portable list engine; ChatListUI had this dependency for the same code",

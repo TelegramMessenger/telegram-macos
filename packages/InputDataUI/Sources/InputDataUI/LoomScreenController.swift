@@ -110,8 +110,8 @@ public enum LoomScreenSource {
         }
     }
     private final class CachedDocument<Key> { let document: Document; let version: Key; init(_ document: Document, version: Key) { self.document = document; self.version = version } }
-    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> NSCache<NSString, CachedDocument<Key>> {
-        let cache = NSCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
+    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> PlatformCache<NSString, CachedDocument<Key>> {
+        let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
@@ -167,7 +167,7 @@ public enum LoomScreenSource {
         if origin.isUserChange, resolver.refusesSensitive, !origin.isOfficialSkin { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
-    private static func cache<Key>(_ document: Document, version: Key, in cache: NSCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
+    private static func cache<Key>(_ document: Document, version: Key, in cache: PlatformCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
         let cost = bytes * 8 + overhead
         guard cost <= cache.totalCostLimit else { return }
         cache.setObject(CachedDocument(document, version: version), forKey: key, cost: cost)
