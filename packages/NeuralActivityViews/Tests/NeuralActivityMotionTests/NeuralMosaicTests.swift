@@ -79,4 +79,32 @@ final class NeuralMosaicTests: XCTestCase {
         }
         XCTAssertEqual(try XCTUnwrap(render(mosaic)).bytes, still.bytes)
     }
+
+    func testDimensionSwapAndOffscreenPiecesDoNotLeakOrTrap() throws {
+        var sourceBytes = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        for i in 0 ..< 16 * 16 {
+            sourceBytes[i * 4] = UInt8((i * 19 + 40) & 255)
+            sourceBytes[i * 4 + 1] = UInt8((i * 37 + 90) & 255)
+            sourceBytes[i * 4 + 2] = UInt8((i * 71 + 130) & 255)
+            sourceBytes[i * 4 + 3] = 255
+        }
+        let source = try XCTUnwrap(NeuralPixels(bytes: sourceBytes, width: 16, height: 16))
+        let reused = NeuralMosaic()
+        reused.source = source
+        var cloud = ChatNeuralCloud(seed: 11)
+        for step in 0 ... 60 { cloud.step(to: Double(step) / 60, size: CGSize(width: 120, height: 120)) }
+        let wideFrame = cloud.frame(time: 1, size: CGSize(width: 120, height: 120))
+        let sizes = [CGSize(width: 30, height: 60), CGSize(width: 60, height: 30), CGSize(width: 37, height: 41), CGSize(width: 30, height: 60)]
+        for (index, box) in sizes.enumerated() {
+            let homes = NeuralMosaic.homes(size: box, radius: 14, cell: 3.5)
+            let mid = SIMD2<Float>(Float(box.width) * 0.5, Float(box.height) * 0.5)
+            let active = index % 2 == 0
+            let frame = active ? wideFrame : ChatNeuralFrame()
+            let actual = try XCTUnwrap(reused.render(frame, homes: homes, time: 1.5, settling: active ? 1 : 0, center: mid, radius: 14, cell: 3.5, size: box, scale: 2))
+            let fresh = NeuralMosaic()
+            fresh.source = source
+            let expected = try XCTUnwrap(fresh.render(frame, homes: homes, time: 1.5, settling: active ? 1 : 0, center: mid, radius: 14, cell: 3.5, size: box, scale: 2))
+            XCTAssertEqual(actual.bytes, expected.bytes, "step \(index)")
+        }
+    }
 }
