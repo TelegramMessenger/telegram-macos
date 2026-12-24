@@ -36,6 +36,7 @@ public protocol PlatformWorkspace: AnyObject {
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void)
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
+    func trash(_ item: URL) throws -> URL?
     func markDownloaded(_ file: URL)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String)
@@ -44,6 +45,7 @@ public protocol PlatformWorkspace: AnyObject {
 
 public extension PlatformWorkspace {
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
+    func trash(_ item: URL) throws -> URL? { throw CocoaError(.featureUnsupported) }
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }
 }
 

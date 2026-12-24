@@ -35,7 +35,7 @@ public final class PortableMediaDecodeService {
             return start(id, PortableMediaStream(size: size, kind: .playback(audio: sound), budget: sound ? audio : video), ignoreEditList: ignoreEditList)
         case let .session(.firstFrame(id, size, width, height)):
             return start(id, PortableMediaStream(size: size, kind: .picture(Int(width), Int(height)), budget: video))
-        case let .probe(id, size, timing): return start(id, PortableMediaStream(size: size, kind: .probe(timing: timing), budget: video))
+        case let .probe(id, size, timing, fragment): return start(id, PortableMediaStream(size: size, kind: .probe(timing: timing, fragment: fragment), budget: video))
         case let .session(.read(id, released)):
             return with(id) {
                 $0.release(released)

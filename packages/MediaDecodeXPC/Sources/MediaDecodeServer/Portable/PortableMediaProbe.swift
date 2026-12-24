@@ -1,9 +1,23 @@
 import Foundation
+import HLSPlayback
 import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
 
 extension PortableMediaStream {
+    static func fragmentTiming(_ data: Data) -> MediaDecodeAnswer? {
+        guard let timing = HLSFragmentTiming.parse(data) else { return nil }
+        let codec = timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0
+        let times: [Double] = [timing.audio?.start ?? 0, timing.audio?.duration ?? 0, timing.video?.start ?? 0, timing.video?.duration ?? 0]
+        guard times.allSatisfy({ abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }) else { return .init(.rejected) }
+        let words: [Int64] = [
+            timing.audio == nil ? 0 : 1, MediaDecodeWire.word(times[0]), MediaDecodeWire.word(times[1]),
+            timing.video == nil ? 0 : 1, MediaDecodeWire.word(times[2]), MediaDecodeWire.word(times[3]), timing.video == nil ? 0 : Int64(codec)
+        ]
+        guard MediaDecodeTiming(values: words) != nil else { return .init(.rejected) }
+        return .init(MediaDecodeReply(.facts, values: words))
+    }
+
     static func probe(_ token: UInt, _ size: Int64, _ read: MDInputRead, _ timing: Bool) -> MediaDecodeAnswer {
         let capacity = MediaDecodeLimits.maximumMetadataStringBytes + 1
         var title = [CChar](repeating: 0, count: capacity), performer = title

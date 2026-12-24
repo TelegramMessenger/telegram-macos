@@ -42,10 +42,10 @@ package = Package(
 #if os(Linux)
 if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
     server.exclude = macSources
-    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(path: "../HLSPlayback")]
     let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
     let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
-    server.dependencies += ["MediaDecodeSession", platform, process]
+    server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"]
     package.targets += [
         .target(name: "MediaDecodeSession", linkerSettings: ["avformat", "avcodec", "swresample", "avutil"].map { .linkedLibrary($0) }),

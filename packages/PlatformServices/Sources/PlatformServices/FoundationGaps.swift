@@ -129,6 +129,7 @@ public final class PortableHashTable<Object: AnyObject> {
 #if !canImport(Darwin)
 public typealias NSMapTable = PortableMapTable
 public typealias NSHashTable = PortableHashTable
+public typealias UndoManager = PortableUndoManager
 public typealias CFTimeInterval = Double
 public typealias CFAbsoluteTime = Double
 
