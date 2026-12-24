@@ -15,4 +15,13 @@ final class BasicEmojiTests: XCTestCase {
             XCTAssertEqual(modifier, tone, input)
         }
     }
+
+    func testOnlyEmojiTextHasNothingElse() {
+        for text in ["😀", "😀😎🎉", "❤️", "👩🏽‍❤️‍💋‍👨🏿", "🇦🇪", "1️⃣", "©️"] {
+            XCTAssertTrue(text.unicodeScalars.isOnlyEmoji, text)
+        }
+        for text in ["", "a", "1", "❤", "😀a", "😀 😀", "©", "12"] {
+            XCTAssertFalse(text.unicodeScalars.isOnlyEmoji, text)
+        }
+    }
 }
