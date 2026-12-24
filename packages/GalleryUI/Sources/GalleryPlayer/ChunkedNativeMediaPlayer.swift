@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import MediaPlayerCore
 import TelegramMedia
 import RangeSet

@@ -843,7 +843,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
@@ -861,7 +861,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 #### Decoder range reads shared by Gallery and Stories
 
-[Gallery video](../packages/GalleryUI/Sources/GalleryUI/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
+[Gallery video](../packages/GalleryUI/Sources/GalleryPlayer/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
 
 | From state | Event | Guard | To state | Effect |
 | --- | --- | --- | --- | --- |
@@ -884,7 +884,7 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 **Files:**
 - `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
-- Gallery wrappers: `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryUI/ChunkedNativeMediaPlayer.swift`.
+- Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift`.
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
