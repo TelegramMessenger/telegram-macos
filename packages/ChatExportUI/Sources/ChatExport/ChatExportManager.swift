@@ -120,6 +120,21 @@ func chatExportPlaceholder(_ media: Media) -> ExportMediaRender {
     }
 }
 
+func chatExportReactionText(_ reaction: MessageReaction.Reaction, media: [MediaId: Media]) -> String {
+    switch reaction {
+    case let .builtin(emoji):
+        return emoji
+    case let .custom(fileId):
+        let file = media[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
+        for case let .CustomEmoji(_, _, alt, _) in file?.attributes ?? [] where !alt.isEmpty {
+            return alt
+        }
+        return "\u{1F44B}"
+    case .stars:
+        return "\u{2B50}"
+    }
+}
+
 func chatExportViaBot(_ attributes: [MessageAttribute], peers: SimpleDictionary<PeerId, Peer>) -> String? {
     let peerId = attributes.compactMap { ($0 as? InlineBotMessageAttribute)?.peerId }.first
     return peerId.flatMap { peers[$0]?.addressName }
@@ -554,9 +569,7 @@ package final class ChatExportRun {
         var reactions: [(emoji: String, count: Int32)] = []
         if let attribute = message.reactionsAttribute {
             for reaction in attribute.reactions {
-                if case let .builtin(emoji) = reaction.value {
-                    reactions.append((emoji: emoji, count: reaction.count))
-                }
+                reactions.append((emoji: chatExportReactionText(reaction.value, media: message.associatedMedia), count: reaction.count))
             }
         }
 
@@ -940,9 +953,16 @@ package final class ChatExportRun {
                 object["text_entities"] = ChatExportHtmlWriter.textEntitiesJSON(text: message.text, entities: entities)
             }
         }
-        if !model.reactions.isEmpty {
-            object["reactions"] = model.reactions.map { reaction -> [String: Any] in
-                return ["type": "emoji", "emoji": reaction.emoji, "count": Int(reaction.count)]
+        if let reactions = message.reactionsAttribute?.reactions, !reactions.isEmpty {
+            object["reactions"] = reactions.map { reaction -> [String: Any] in
+                switch reaction.value {
+                case let .builtin(emoji):
+                    return ["type": "emoji", "emoji": emoji, "count": Int(reaction.count)]
+                case let .custom(fileId):
+                    return ["type": "custom_emoji", "document_id": fileId, "count": Int(reaction.count)]
+                case .stars:
+                    return ["type": "paid", "count": Int(reaction.count)]
+                }
             }
         }
         for render in media {

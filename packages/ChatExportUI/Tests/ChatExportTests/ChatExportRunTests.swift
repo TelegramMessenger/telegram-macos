@@ -125,7 +125,7 @@ final class ChatExportRunTests: XCTestCase {
             }
             if index == 0 {
                 _ = try export(context(), settings(), title: name)
-                usual = Set(HTMLTag.all(in: try page("ChatExport_plain_name")).flatMap(\.shape))
+                usual = Set(StartTag.all(in: try page("ChatExport_plain_name")).flatMap(\.shape))
             }
         }
         for name in names {
@@ -133,7 +133,7 @@ final class ChatExportRunTests: XCTestCase {
             guard case let .completed(url, _, false) = try export(context(), settings(name == names[1] ? .all : []), title: name) else { return XCTFail(name) }
             let folder = url.deletingLastPathComponent()
             XCTAssertEqual(Set(self.names).subtracting(before), [folder.lastPathComponent])
-            let tags = HTMLTag.all(in: try String(contentsOf: url, encoding: .utf8))
+            let tags = StartTag.all(in: try String(contentsOf: url, encoding: .utf8))
             XCTAssertEqual(Set(tags.flatMap(\.shape)).subtracting(usual), [], name)
             var files: Set<Data> = []
             for link in tags.flatMap({ [$0.attributes["href"], $0.attributes["src"]].compactMap { $0 } }) where !link.hasPrefix("#") {
@@ -203,16 +203,45 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertEqual(try export(context(history: { _, _, _ in .complete() }), settings()), .failed(ExportFailure(.history)))
         XCTAssertEqual(try export(context(), settings(encrypted: true)), .failed(ExportFailure(.password)))
     }
+
+    private func messages(_ context: ChatExportContext, _ settings: ChatExportSettings) throws -> [[String: Any]] {
+        var saved: [[String: Any]] = []
+        let run = ChatExportRun(context: context, peerId: ada, peerTitle: "Ada Park", settings: settings, cancelled: Atomic(value: false), outputURL: self.saved.appendingPathComponent("json"),
+                                format: .json, jsonSink: { saved.append($0) }, emit: { _ in })
+        XCTAssertTrue(run.run(isVerified: true))
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(saved))
+        return saved
+    }
+
+    private func stored(_ id: Int64, _ size: Int) -> LocalFileMediaResource {
+        let resource = LocalFileMediaResource(fileId: id)
+        postbox.mediaBox.storeResourceData(resource.id, data: Data(repeating: UInt8(id), count: size), synchronous: true)
+        return resource
+    }
+
+    func testEveryKindOfReactionIsSaved() throws {
+        let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                      mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "<\u{1F98A}>", packReference: nil)], alternativeRepresentations: [])
+        _ = try read(postbox.transaction { $0.storeMediaIfNotPresent(media: emoji) })
+        let reactions = [(MessageReaction.Reaction.builtin("\u{1F44D}"), 3), (.custom(77), 2), (.custom(78), 1), (.stars, 50)].map { MessageReaction(value: $0.0, count: Int32($0.1), chosenOrder: nil) }
+        try add(1, "liked", [ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: reactions, recentPeers: [], topPeers: [])])
+        _ = try export(context(), settings())
+        let page = try page()
+        for (text, count) in [("\u{1F44D}", 3), ("&lt;\u{1F98A}&gt;", 2), ("\u{1F44B}", 1), ("\u{2B50}", 50)] {
+            XCTAssertTrue(page.contains("<span class=\"emoji\">\(text)</span><span class=\"count\">\(count)</span>"), text)
+        }
+        let saved = try messages(context(), settings())[0]["reactions"] as? NSArray
+        XCTAssertEqual(saved, [["type": "emoji", "emoji": "\u{1F44D}", "count": 3], ["type": "custom_emoji", "document_id": 77, "count": 2], ["type": "custom_emoji", "document_id": 78, "count": 1], ["type": "paid", "count": 50]])
+    }
 }
 
-/// Start tags as a browser reads them: a quote ends a value, whatever mark follows it.
-private struct HTMLTag {
+private struct StartTag {
     var name = "", attributes: [String: String] = [:]
     var shape: [String] { [name] + attributes.keys.map { "\(name) \($0)" } }
 
-    static func all(in page: String) -> [HTMLTag] {
+    static func all(in page: String) -> [StartTag] {
         let page = Array(page.unicodeScalars), space: Set<Unicode.Scalar> = [" ", "\n", "\r", "\t"]
-        var tags: [HTMLTag] = [], at = 0
+        var tags: [StartTag] = [], at = 0
         func text(until isEnd: (Unicode.Scalar) -> Bool) -> String {
             let start = at
             while at < page.count, !isEnd(page[at]) { at += 1 }
@@ -221,7 +250,7 @@ private struct HTMLTag {
         while at + 1 < page.count {
             guard page[at] == "<", page[at + 1].isASCII, page[at + 1].properties.isAlphabetic else { at += 1; continue }
             at += 1
-            var tag = HTMLTag(name: text { space.contains($0) || $0 == "/" || $0 == ">" })
+            var tag = StartTag(name: text { space.contains($0) || $0 == "/" || $0 == ">" })
             while at < page.count, page[at] != ">" {
                 if space.contains(page[at]) || page[at] == "/" { at += 1; continue }
                 let name = text { space.contains($0) || $0 == "=" || $0 == ">" || $0 == "/" }
