@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4600 | Legend | 82 | 56 | 50 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 3788 | Legend | 122 | 29 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
-| 9 | [@savvax](https://github.com/savvax) | 2924 | Legend | 62 | 28 | 96 |
+| 9 | [@savvax](https://github.com/savvax) | 2999 | Legend | 63 | 29 | 96 |
 | 10 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
 | 11 | [@markovvii](https://github.com/markovvii) | 2229 | Legend | 45 | 20 | 121 |
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2197 | Legend | 69 | 24 | – |
@@ -94,8 +94,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
 | 57 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 58 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
-| 59 | [@korolevpavel](https://github.com/korolevpavel) | 481 | Core | 24 | 0 | 6 |
+| 58 | [@korolevpavel](https://github.com/korolevpavel) | 490 | Core | 25 | 0 | 6 |
+| 59 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
 | 60 | [@lickovan2](https://github.com/lickovan2) | 469 | Core | 11 | 7 | – |
 | 61 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 62 | [@DemidPT](https://github.com/DemidPT) | 440 | Core | 7 | 6 | – |
