@@ -24,7 +24,7 @@ const RATE: u32 = 48_000;
 const BLOCK: u32 = 960;
 const LARGEST: u32 = 1 << 20;
 const COOKIE: usize = 256;
-const ANSWER: Duration = Duration::from_secs(5);
+pub(crate) const ANSWER: Duration = Duration::from_secs(5);
 const BUSY: Duration = Duration::from_secs(1);
 
 type Changed = extern "C" fn(u32);
@@ -43,9 +43,9 @@ struct Microphone {
     recording: Mutex<Recording>,
 }
 
-struct Server {
-    connection: BufReader<UnixStream>,
-    version: u16,
+pub(crate) struct Server {
+    pub(crate) connection: BufReader<UnixStream>,
+    pub(crate) version: u16,
 }
 
 enum Input {
@@ -59,7 +59,7 @@ fn find(id: u32) -> Option<Arc<Microphone>> {
     lock(&OPEN).get(&id).cloned()
 }
 
-fn is_denied(error: &ProtocolError) -> bool {
+pub(crate) fn is_denied(error: &ProtocolError) -> bool {
     match error {
         ProtocolError::ServerError(error) => matches!(error, PulseError::AccessDenied | PulseError::AuthKey),
         ProtocolError::Io(error) => error.kind() == ErrorKind::PermissionDenied,
@@ -77,7 +77,7 @@ fn choose(sources: &[SourceInfo], main: Option<&CStr>, number: Option<u32>) -> O
     sources.iter().find(|source| !is_monitor(source) && is_wanted(source)).map(|source| source.index)
 }
 
-fn addresses(variable: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+pub(crate) fn addresses(variable: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     if let Some(servers) = variable("PULSE_SERVER") {
         return servers.split_whitespace().map(|server| server.strip_prefix("unix:").unwrap_or(server)).filter(|server| server.starts_with('/')).map(PathBuf::from).collect();
     }
@@ -86,7 +86,7 @@ fn addresses(variable: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
     own.or(usual).into_iter().chain(["/var/run/pulse/native".into()]).collect()
 }
 
-fn connect(addresses: &[PathBuf]) -> io::Result<UnixStream> {
+pub(crate) fn connect(addresses: &[PathBuf]) -> io::Result<UnixStream> {
     let is_missing = |error: &io::Error| matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused);
     addresses.iter().map(UnixStream::connect).find(|connection| !connection.as_ref().is_err_and(is_missing)).unwrap_or(Err(ErrorKind::NotFound.into()))
 }
@@ -207,12 +207,12 @@ impl Microphone {
 }
 
 impl Server {
-    fn ask<T: protocol::CommandReply>(&mut self, command: &Command) -> Result<T, ProtocolError> {
+    pub(crate) fn ask<T: protocol::CommandReply>(&mut self, command: &Command) -> Result<T, ProtocolError> {
         protocol::write_command_message(self.connection.get_mut(), 0, command, self.version)?;
         Ok(protocol::read_reply_message(&mut self.connection, self.version)?.1)
     }
 
-    fn record(&mut self, number: Option<u32>) -> Result<u32, ProtocolError> {
+    pub(crate) fn login(&mut self) -> Result<(), ProtocolError> {
         let cookie = pulseaudio::cookie_path_from_env().and_then(|path| std::fs::read(path).ok()).filter(|cookie| cookie.len() == COOKIE).unwrap_or(vec![0; COOKIE]);
         let greeting: protocol::AuthReply = self.ask(&Command::Auth(protocol::AuthParams { version: self.version, supports_shm: false, supports_memfd: false, cookie }))?;
         self.version = self.version.min(greeting.version);
@@ -220,6 +220,11 @@ impl Server {
         client.set(Prop::ApplicationName, c"Telegram");
         client.set(Prop::ApplicationProcessId, CString::new(std::process::id().to_string()).unwrap_or_default());
         self.ask::<protocol::SetClientNameReply>(&Command::SetClientName(client))?;
+        Ok(())
+    }
+
+    fn record(&mut self, number: Option<u32>) -> Result<u32, ProtocolError> {
+        self.login()?;
         let sources: Vec<SourceInfo> = self.ask(&Command::GetSourceInfoList)?;
         let main = self.ask::<protocol::ServerInfo>(&Command::GetServerInfo)?.default_source_name;
         let source = choose(&sources, main.as_deref(), number).ok_or(ProtocolError::ServerError(PulseError::NoEntity))?;
