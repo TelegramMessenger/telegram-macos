@@ -1,5 +1,6 @@
 import ImageDecodeXPC
 import Foundation
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import FoundationUtils; import LoomAppKit; import LoomUI; import TelegramTheme
@@ -145,9 +146,9 @@ private final class StickerToMp4Context {
                 return .failed
             }
             previousFrame = rendered
-            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background), let pixelBuffer = PlatformImage(still).opaquePixelBuffer else { return .failed }
+            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background) else { return .failed }
             self.status = .converting(sample.progress)
-            return .frame(pixelBuffer, sample.time)
+            return .frame(PlatformImage(still), sample.time)
         }, completed: { [weak self] path in
             self?.finish(path: path)
         })
@@ -335,7 +336,7 @@ public final class MediaObjectToAvatar {
     
     private let codec: String
     
-    public init(context: any AccountContextProtocol, object: Object, codec: String = AVVideoCodecType.h264.rawValue) {
+    public init(context: any AccountContextProtocol, object: Object, codec: String = "avc1") {
         self.object = object
         self.context = context
         self.codec = codec
