@@ -8,6 +8,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
+import SharedMediaRows
 import SwiftSignalKit
 import FoundationUtils; import Colors
 import TelegramContext
@@ -403,7 +404,7 @@ final class PeerMediaListSource {
     func openLink(_ key: String, url: String) {
         guard let message = rows[key] else { return }
         if !interaction.presentation.isSelecting {
-            if presentation.links(message).contains(url) {
+            if SharedMediaRow.links(message).contains(where: { $0.url == url }) {
                 PeerMediaUIHooks.shared.executeLink(presentation.chatLink(url, interface: interaction).raw)
             } else if let link = presentation.previewLink(url, message: message, interface: interaction) {
                 PeerMediaUIHooks.shared.executeLink(link)
