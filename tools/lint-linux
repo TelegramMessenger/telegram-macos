@@ -94,15 +94,15 @@ def applies(condition):
     return (not names or "linux" in names) and (condition or {}).get("config") != "release"
 
 
-def linux_view(source):
-    return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == "Linux" else "false", source)
+def view(source, system):
+    return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
 def dump(folder, linux, cache):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux:
-        source = linux_view(source)
+    if linux or "TELEGRAM_ENGINE" in source:
+        source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
     if os.path.isfile(stored):
@@ -113,7 +113,7 @@ def dump(folder, linux, cache):
         os.mkdir(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
-        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True)
+        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
         manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], json.dumps(os.path.dirname(folder))[1:-1]))
@@ -160,7 +160,9 @@ class Graph:
                     manifest["links"] = {name: path for name, path in links}
                     folders += [path for _, path in links if path and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
         if engine:
-            manifests[engine] = {**dump(engine, True, cache), "links": {}}
+            manifest = manifests[engine] = dump(engine, True, cache)
+            links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
+            manifest["links"] = {name: os.path.join(root, "packages", os.path.basename(path)) for name, path in links if path}
             packages.append(engine)
         for folder in packages:
             self.add(folder, manifests[folder])
