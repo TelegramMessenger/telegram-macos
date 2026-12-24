@@ -190,3 +190,23 @@ extension DocumentMarkdownPreparationTests {
         )
     }
 }
+
+extension DocumentMarkdownPreparationTests {
+    func testFenceAfterBlockCompaction() throws {
+        let prefix = String(repeating: "paragraph\n\n", count: 5000)
+        let literal = prefix + "~~~\n" + #"\(x\)"# + "\n~~~\n"
+        let source = literal + #"\(y\)"#
+        let prepared = try XCTUnwrap(markdownPreparedSource(data: Data(source.utf8)))
+        XCTAssertEqual(prepared.formulasByPlaceholder.values.map(\.latex), ["y"])
+        let placeholder = try XCTUnwrap(prepared.formulasByPlaceholder.keys.first)
+        XCTAssertEqual(prepared.text, literal + placeholder)
+    }
+
+    func testFencePreservesContainerDepthLimit() {
+        let quotes = String(repeating: "> ", count: 65)
+        let nested = [quotes + "~~~", quotes + "x", quotes + "~~~"].joined(separator: "\n")
+        XCTAssertNil(markdownPreparedSource(data: Data(nested.utf8)))
+        let literal = "~~~\n" + quotes + "x\n~~~"
+        XCTAssertEqual(markdownPreparedSource(data: Data(literal.utf8))?.text, literal)
+    }
+}
