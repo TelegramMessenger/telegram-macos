@@ -9,7 +9,7 @@ At the end of the season:
 - **1st place** wins the collectible Telegram gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655).
 - **2nd to 5th place** each win a collectible **Bling Binky** gift.
 
-Maintainers announce the end of the season here and in the repository.
+The season ends when Telegram for macOS is fully cross-platform: the same app on macOS, Linux and Windows. There is no fixed date; maintainers announce the end here and in the repository.
 
 ## How points work
 
