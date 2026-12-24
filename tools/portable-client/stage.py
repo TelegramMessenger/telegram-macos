@@ -149,7 +149,7 @@ DROPPED = [
     "Sources/MTProtoRustEngine/RustNetworkIdentity.swift",
 ]
 
-POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid".split()
+POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid getuid".split()
 POSIX_TYPES = "dirent DIR utimbuf timeval".split()
 POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT S_IFDIR S_IFREG S_IFLNK S_IRWXU S_IRUSR S_IWUSR S_IXUSR LOCK_SH LOCK_EX LOCK_NB LOCK_UN F_GETFD F_GETPATH F_FULLFSYNC DT_UNKNOWN DT_DIR DT_REG DT_LNK".split()
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit"}
@@ -361,6 +361,11 @@ def build_app(base, cache):
         write(app / name, APP_IMPORTS.sub("", read(source)))
     for name, source in PORTABLE.items():
         copy(source, base / "Sources" / name)
+    bundled = base / "Sources/TelegramMediaResources/LocalBundleResources.swift"
+    text = read(bundled)
+    for pattern, replacement in RENAMES:
+        text = pattern.sub(replacement, text)
+    write(bundled, text)
     api = base / "Sources/LoomTelegramAPI"
     copy(PACKAGES / "LoomTelegramAPI/Sources/LoomTelegramAPI", api)
     run_script(REPO / "tools/loom-bindings", "--app-data", RESOURCES / "TelegramLibraries.json", api / "AppData.swift")
