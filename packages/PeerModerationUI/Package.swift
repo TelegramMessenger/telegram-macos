@@ -1,26 +1,26 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let rules: [Target] = [
+    .target(name: "ModerationRules"),
+    .testTarget(name: "ModerationRulesTests", dependencies: ["ModerationRules"]),
+]
+let rulesProduct: Product = .library(name: "ModerationRules", targets: ["ModerationRules"])
 
 let package: Package
-if portableOnly {
-    package = Package(
-        name: "PeerModerationUI",
-        products: [.library(name: "ModerationRules", targets: ["ModerationRules"])],
-        targets: [
-            .target(name: "ModerationRules"),
-            .testTarget(name: "ModerationRulesTests", dependencies: ["ModerationRules"]),
-        ]
-    )
+if portableOnly && !hasEngine {
+package = Package(name: "PeerModerationUI", products: [rulesProduct], targets: rules)
 } else {
-
+let chatPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "ChatUI", path: "../ChatUI")]
+let chatTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "ChatUI", package: "ChatUI")]
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HostedRows", "../HostedRows"),
@@ -37,17 +37,14 @@ package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PeerModerationUI", targets: ["PeerModerationUI"]),
-        .library(name: "ModerationRules", targets: ["ModerationRules"]),
+        rulesProduct,
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "ChatUI", path: "../ChatUI"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
-        .target(name: "ModerationRules"),
-        .testTarget(name: "ModerationRulesTests", dependencies: ["ModerationRules"]),
+    ] + chatPackages + deps.map { .package(name: $0.0, path: $0.1) },
+    targets: rules + [
         .target(
             name: "PeerModerationUI",
             dependencies: [
@@ -64,11 +61,11 @@ package = Package(
                 "PeerModerationUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "ChatUI", package: "ChatUI"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
-            path: "Tests/PeerModerationUITests"),
+            ] + chatTests,
+            path: "Tests/PeerModerationUITests",
+            exclude: portableOnly ? ["ChannelParticipantAvatarMenuTests.swift"] : []),
     ]
 )
 }
