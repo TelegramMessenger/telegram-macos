@@ -43,10 +43,10 @@ enum ChatLoomRichShowMore {
 }
 
 extension ChatLoomDrawnRichText {
-    private static let edgeTiles = ChatLoomDrawnCache<String, (image: CGImage, width: CGFloat)>(limit: 4)
+    private static let edgeTiles = ChatLoomDrawnCache<String, (image: LoomPixelImage, width: CGFloat)>(limit: 4)
 
     private static func edgeTile(_ name: String, scale: CGFloat) -> Value {
-        let tile = edgeTiles.value("\(name)@\(scale)") { () -> (image: CGImage, width: CGFloat)? in
+        let tile = edgeTiles.value("\(name)@\(scale)") { () -> (image: LoomPixelImage, width: CGFloat)? in
             guard let asset = TelegramVectorIcons.named(name), asset.size.width > 0 else { return nil }
             guard let image = asset.cgImage(scale: scale) else { return nil }
             return (image, asset.size.width)

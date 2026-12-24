@@ -18,6 +18,9 @@ public protocol PlatformServicing: AnyObject {
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport?
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -110,6 +113,9 @@ public extension PlatformServicing {
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
+    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { nil }
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }

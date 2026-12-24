@@ -5,6 +5,8 @@ mod bignum;
 pub mod carriers;
 mod common_crypto;
 mod gzip;
+#[cfg(target_os = "linux")]
+mod linux_microphone;
 mod memory;
 mod qr;
 mod sound;

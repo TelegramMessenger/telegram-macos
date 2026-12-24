@@ -1,5 +1,5 @@
 import Foundation
-import PlatformLinux
+@testable import PlatformLinux
 import PlatformServices
 import XCTest
 
@@ -28,7 +28,7 @@ final class PortalAppearanceTests: XCTestCase {
     }
 
     private func make(_ bus: Bus, deliver: @escaping (@escaping () -> Void) -> Void = { $0() }) -> PortalAppearance {
-        PortalAppearance(bus: bus, deliver: deliver)
+        PortalAppearance(bus: bus, themeFiles: nil, deliver: deliver)
     }
 
     private func change(_ bus: Bus, _ snapshot: PortalAppearanceSnapshot?) {

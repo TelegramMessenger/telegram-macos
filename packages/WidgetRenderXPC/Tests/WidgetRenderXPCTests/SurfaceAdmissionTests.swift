@@ -47,7 +47,7 @@ final class SurfaceAdmissionTests: XCTestCase {
         XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
         XCTAssertNil(IOSurfaceCopyValue(surface, "IOSurfaceGammaLevel" as CFString))
         let space = try XCTUnwrap(IOSurfaceCopyValue(surface, kIOSurfaceColorSpace))
-        XCTAssertTrue(CFEqual(space, try XCTUnwrap(WidgetSurfaceColor.sRGB)))
+        XCTAssertTrue(CFEqual(space, try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList())))
         renderer.receiver.frame(1, slot: 0, width: 32, height: 16, top: 0, sizes: 0)
         let deadline = Date().addingTimeInterval(1)
         while renderer.framesShown == 0, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }

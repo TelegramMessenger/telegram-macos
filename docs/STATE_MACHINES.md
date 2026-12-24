@@ -978,7 +978,7 @@ Run `python3 -B tools/tests/audio-playback-session/run.py` for the reducer, cont
 
 **States**
 - `paused: Bool` (375).
-- `microphone`: the running `PlatformMicrophone`, opened with `Platform.current.captureDevices.startMicrophone`.
+- `microphone`: the running `PlatformMicrophone`, opened with `Platform.current.captureDevices.startMicrophone`. On Linux the start waits up to 5 seconds for a sound server that does not answer, and `.routeChanged` is never sent.
 - `encoderState` (392): set while paused.
 - `oggWriter` (`_finished` after `takeData`).
 - Published `recordingState: .paused(duration) | .recording(duration, ts)` (935-938, 961).

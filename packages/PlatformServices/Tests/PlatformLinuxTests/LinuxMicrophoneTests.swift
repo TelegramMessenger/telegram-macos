@@ -1,0 +1,137 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class LinuxMicrophoneTests: XCTestCase {
+    private final class FakeBus: LinuxMicrophoneBus, PlatformObservation {
+        var asked: [UInt32?] = []
+        var closed = 0
+        var refusal: PlatformMicrophoneError?
+        var early: [PlatformMicrophoneEvent] = []
+        private(set) var send: (PlatformMicrophoneEvent) -> Void = { _ in }
+
+        func record(device: UInt32?, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformObservation {
+            asked.append(device)
+            send = handler
+            if let refusal { throw refusal }
+            early.forEach(handler)
+            return self
+        }
+
+        func cancel() { closed += 1 }
+    }
+
+    private let bus = FakeBus()
+    private let queue = DispatchQueue(label: "linux-microphone-tests")
+    private var heard: [PlatformMicrophoneEvent] = []
+
+    private func start(_ uniqueID: String? = nil, _ devices: LinuxCaptureDevices? = nil) throws -> PlatformMicrophone {
+        try (devices ?? LinuxCaptureDevices(microphone: bus)).startMicrophone(uniqueID: uniqueID, on: queue) { [weak self] in self?.heard.append($0) }
+    }
+
+    private func error(_ uniqueID: String? = nil, _ devices: LinuxCaptureDevices? = nil) -> PlatformMicrophoneError? {
+        do { _ = try start(uniqueID, devices); return nil } catch { return error as? PlatformMicrophoneError }
+    }
+
+    private func delivered() -> [PlatformMicrophoneEvent] { queue.sync { heard } }
+
+    func testTheDefaultMicrophoneIsLeftToTheServer() throws {
+        let microphone = try start()
+        XCTAssertEqual(bus.asked, [nil])
+        XCTAssertEqual(microphone.sampleRate, 48000)
+        XCTAssertEqual(delivered(), [])
+        microphone.stop()
+        microphone.stop()
+        XCTAssertEqual(bus.closed, 1)
+    }
+
+    func testAChosenMicrophoneIsNeverReplacedByTheDefault() throws {
+        let listings = [
+            ["proc/asound/cards": " 2 [C920           ]: USB-Audio - HD Pro Webcam C920\n", "proc/asound/pcm": "02-03: USB Audio : USB Audio : capture 1\n"],
+            ["sys/class/sound/card2/id": "C920\n", "sys/class/sound/pcmC2D3c/dev": "116:3\n"],
+        ]
+        for files in listings {
+            bus.asked = []
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            for (path, text) in files {
+                let file = root.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: file)
+            }
+            let devices = LinuxCaptureDevices(root: root, microphone: bus)
+            try start(XCTUnwrap(devices.microphones.first).uniqueID, devices).stop()
+            XCTAssertEqual(bus.asked, [2 << 8 | 3])
+            XCTAssertEqual(error("hw:CARD=PCH,DEV=0", devices), .unavailable)
+            XCTAssertEqual(bus.asked.count, 1)
+        }
+    }
+
+    func testSoundArrivesInOrderOnTheQueueOfTheCaller() throws {
+        let key = DispatchSpecificKey<Bool>()
+        queue.setSpecific(key: key, value: true)
+        var isOnQueue: [Bool] = []
+        let microphone = try LinuxCaptureDevices(microphone: bus).startMicrophone(uniqueID: nil, on: queue) { [weak self] in
+            isOnQueue.append(DispatchQueue.getSpecific(key: key) == true)
+            self?.heard.append($0)
+        }
+        let blocks = (0 ..< 500).map { PlatformMicrophoneEvent.sound([UInt8($0 & 255), UInt8($0 >> 8)]) }
+        blocks.forEach(bus.send)
+        XCTAssertEqual(delivered(), blocks)
+        XCTAssertEqual(isOnQueue, Array(repeating: true, count: 500))
+        microphone.stop()
+    }
+
+    func testAnUnpluggedMicrophoneSaysSoOnceAfterItsLastSound() throws {
+        let microphone = try start()
+        [.sound([1, 0]), .sound([2, 0]), .lost, .sound([3, 0]), .lost].forEach(bus.send)
+        XCTAssertEqual(delivered(), [.sound([1, 0]), .sound([2, 0]), .lost])
+        XCTAssertEqual(bus.closed, 1)
+        microphone.stop()
+        XCTAssertEqual(bus.closed, 1)
+    }
+
+    func testARefusalIsThrownAndNothingArrives() {
+        for refusal in [PlatformMicrophoneError.denied, .unavailable] {
+            bus.refusal = refusal
+            XCTAssertEqual(error(), refusal)
+            bus.send(.lost)
+        }
+        XCTAssertEqual(error(nil, LinuxCaptureDevices()), .unavailable)
+        XCTAssertEqual(delivered(), [])
+    }
+
+    func testAMicrophoneLostWhileItStartsIsClosed() throws {
+        bus.early = [.sound([1, 0]), .lost]
+        var microphone: PlatformMicrophone? = try start()
+        XCTAssertNotNil(microphone)
+        XCTAssertEqual(delivered(), bus.early)
+        microphone = nil
+        XCTAssertEqual(bus.closed, 1)
+    }
+
+    func testStoppingInACallbackDropsWhatIsStillQueued() throws {
+        var microphone: PlatformMicrophone?
+        try queue.sync {
+            microphone = try LinuxCaptureDevices(microphone: bus).startMicrophone(uniqueID: nil, on: queue) { [weak self] in
+                self?.heard.append($0)
+                microphone?.stop()
+            }
+            [.sound([1, 0]), .sound([2, 0]), .lost].forEach(bus.send)
+        }
+        XCTAssertEqual(delivered(), [.sound([1, 0])])
+        XCTAssertEqual(bus.closed, 1)
+        bus.send(.sound([4, 0]))
+        XCTAssertEqual(delivered(), [.sound([1, 0])])
+    }
+
+    func testReleasingTheMicrophoneStopsIt() throws {
+        var microphone: PlatformMicrophone? = try start()
+        XCTAssertNotNil(microphone)
+        microphone = nil
+        bus.send(.sound([1, 0]))
+        XCTAssertEqual(delivered(), [])
+        XCTAssertEqual(bus.closed, 1)
+    }
+}

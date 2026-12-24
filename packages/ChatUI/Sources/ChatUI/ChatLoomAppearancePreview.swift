@@ -106,7 +106,7 @@ public final class ChatLoomAppearancePreview {
         private var renderedSize: CGSize?
         private var editorHeight: CGFloat?
         private var editorY: CGFloat?
-        private var wallpaperTextSelectionColors: [String: CGColor] = [:]
+        private var wallpaperTextSelectionColors: [String: LoomColor] = [:]
         private let sampleMenu = MetaDisposable()
         private weak var shownSampleMenu: LoomMenuHost?
 

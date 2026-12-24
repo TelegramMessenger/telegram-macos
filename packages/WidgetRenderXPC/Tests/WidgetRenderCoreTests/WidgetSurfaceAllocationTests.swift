@@ -10,6 +10,9 @@ final class WidgetSurfaceAllocationTests: XCTestCase {
         var bytesPerElement = 4
         var planeCount = 0
         var reads = 0
+        var changes: [String] = []
+        func removeAllAttachments() { changes.append("clear") }
+        func setWidgetSRGB() { changes.append("sRGB") }
         var allocationSize: Int {
             reads += 1
             return bytesPerRow * height
@@ -18,13 +21,14 @@ final class WidgetSurfaceAllocationTests: XCTestCase {
 
     func testAdmissionKeepsTheOriginalMetadata() throws {
         let surface = Buffer<Int>()
-        let held = try XCTUnwrap(RetainedWidgetSurface(surface))
+        let held = try XCTUnwrap(RetainedWidgetSurface(surface, received: true))
         surface.width = 0
         XCTAssertTrue(held.surface === surface)
         XCTAssertEqual(held.width, 4096)
         XCTAssertEqual(held.bytes, 256 << 20)
         XCTAssertEqual(surface.reads, 1)
-        XCTAssertNil(RetainedWidgetSurface(surface))
+        XCTAssertNil(RetainedWidgetSurface(surface, received: true))
+        XCTAssertEqual(surface.changes, ["clear", "sRGB"])
     }
 
     func testOnlySinglePlaneBGRAIsAccepted() {
@@ -45,7 +49,9 @@ final class WidgetSurfaceAllocationTests: XCTestCase {
         let other = Buffer<Float>()
         XCTAssertTrue(RetainedWidgetSurface.acceptable(other))
         XCTAssertNil(RetainedWidgetSurface(other))
+        XCTAssertTrue(other.changes.isEmpty)
         held.removeLast()
         XCTAssertNotNil(RetainedWidgetSurface(other))
+        XCTAssertEqual(other.changes, ["sRGB"])
     }
 }

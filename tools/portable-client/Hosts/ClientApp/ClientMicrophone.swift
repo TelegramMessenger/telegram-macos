@@ -51,4 +51,41 @@ final class ClientMicrophone: WindowsMicrophoneHost {
         return .success(Source(id, sampleRate: Int(opened.rate)))
     }
 }
+#elseif os(Linux)
+import ClientNative
+import Foundation
+import PlatformLinux
+import PlatformServices
+
+final class ClientMicrophone: LinuxMicrophoneBus {
+    private static let lock = NSLock()
+    private static var last: UInt32 = 0
+    private static var handlers: [UInt32: (PlatformMicrophoneEvent) -> Void] = [:]
+
+    func record(device: UInt32?, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformObservation {
+        let id: UInt32 = Self.lock.withLock {
+            Self.last += 1
+            Self.handlers[Self.last] = handler
+            return Self.last
+        }
+        let recording = PlatformBlockObservation {
+            client_microphone_close(id)
+            ClientMicrophone.lock.withLock { ClientMicrophone.handlers[id] = nil }
+        }
+        switch client_microphone_open(id, device.map(Int32.init) ?? -1, { ClientMicrophone.changed($0) }) {
+        case 0: return recording
+        case 1: throw PlatformMicrophoneError.denied
+        default: throw PlatformMicrophoneError.unavailable
+        }
+    }
+
+    private static func changed(_ id: UInt32) {
+        guard let handler = lock.withLock({ handlers[id] }) else { return }
+        var samples = [UInt8](repeating: 0, count: 9600), count = 0
+        repeat {
+            count = client_microphone_take(id, &samples, samples.count)
+            if count != 0 { handler(count < 0 ? .lost : .sound(Array(samples.prefix(count)))) }
+        } while count > 0
+    }
+}
 #endif

@@ -238,13 +238,13 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         client?.surfaces(WidgetRenderReplyEncoder.encode(bounded))
     }
 
-    private func announce<Surface: AnyObject>(_ surfaces: [(Int, Surface)]) {
+    private func announce(_ surfaces: [(Int, WidgetSurfaceAllocation)]) {
         if !surfaces.isEmpty {
             generation += 1
             client?.reset()
         }
-        for (slot, surface) in surfaces {
-            client?.surface(slot, surface: surface)
+        for (slot, allocation) in surfaces {
+            client?.surface(slot, surface: allocation.surface)
         }
         if !surfaces.isEmpty {
             pacing.surfacesReplaced()
@@ -326,11 +326,11 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
         switch outcome {
         case .blocked:
-            guard pacing.blocked(now: now, slots: ring.slots.count), let (slot, surface) = ring.grow() else {
+            guard pacing.blocked(now: now, slots: ring.count), let (slot, allocation) = ring.grow() else {
                 return scheduleAnimationFrame(now + WidgetFramePacing.retryDelay)
             }
             pacing.unblocked()
-            client?.surface(slot, surface: surface)
+            client?.surface(slot, surface: allocation.surface)
             DispatchQueue.main.async { [weak self] in
                 self?.tickGuarded()
             }
@@ -375,12 +375,12 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
         idleTrimArmed = false
         timer.fireDate = .distantFuture
-        guard let ring = ring, let (slot, surface) = ring.trimToShown() else {
+        guard let ring = ring, let (slot, allocation) = ring.trimToShown() else {
             return
         }
         generation += 1
         client?.reset()
-        client?.surface(slot, surface: surface)
+        client?.surface(slot, surface: allocation.surface)
     }
 
     private func scheduleAnimationFrame(_ time: CFTimeInterval) {

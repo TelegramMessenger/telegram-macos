@@ -154,3 +154,21 @@ fn a_server_that_is_no_proxy_or_cannot_reach_telegram_is_told_apart() {
     relay.switches.silent.store(true, Ordering::Relaxed);
     assert_eq!(ask(&network(relay.address, Some(CERTIFICATE)), web(NAME, CAPABILITY), Duration::from_millis(500)), Err(Failure::Silent));
 }
+
+#[test]
+fn a_silent_socks5_or_mtproto_proxy_times_out() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let _server = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().take(2) {
+            if let Ok(socket) = stream {
+                held.push(socket);
+            }
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    });
+    let short = Duration::from_millis(250);
+    assert_eq!(ask(&network(address, None), socks(address, None), short), Err(Failure::Silent));
+    assert_eq!(ask(&network(address, None), mtp(address, &[&[0xee][..], &PLAIN, b"a.b"].concat()), short), Err(Failure::Silent));
+}

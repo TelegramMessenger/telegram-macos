@@ -41,7 +41,7 @@ struct ChatCompactPollCard {
     struct Option {
         let source: OptionSource
         let name: ChatDrawnSelectableText
-        let nameShimmer: CGImage?
+        let nameShimmer: LoomPixelImage?
         let voteCount: ChatHostSelectableText?
         let contentSize: CGSize
     }
@@ -113,7 +113,7 @@ struct ChatCompactPollCard {
     let source: Source
     let width: CGFloat
     let title: ChatDrawnSelectableText
-    let titleShimmer: CGImage?
+    let titleShimmer: LoomPixelImage?
     let description: ChatDrawnSelectableText?
     let foldedDescription: ChatCompactCaption.Layout?
     let type: ChatDrawnSelectableText
@@ -370,7 +370,7 @@ struct ChatCompactPollCard {
         return (spans, rich)
     }
 
-    static func shimmeringText(_ spans: ChatTextSpans, maxWidth: CGFloat) -> (text: TelegramTextLayout, shimmer: CGImage?)? {
+    static func shimmeringText(_ spans: ChatTextSpans, maxWidth: CGFloat) -> (text: TelegramTextLayout, shimmer: LoomPixelImage?)? {
         let label = spans.paragraph.layout(width: maxWidth).selectable(alwaysStaticItems: true)
         guard label.lineCount > 0 else { return nil }
         return (label, label.blockMask(color: .blackTransparent))
@@ -385,7 +385,7 @@ struct ChatCompactPollCard {
         ]), let width = widths["width"]?.asFiniteDouble, let textWidth = widths["text"]?.asFiniteDouble,
            let headerWidth = widths["header"]?.asFiniteDouble, let mediaWidth = widths["media"]?.asFiniteDouble,
            let nameWidth = widths["option"]?.asFiniteDouble, headerWidth > 0 else { return nil }
-        func translatable(_ value: ChatCardText, maxWidth: CGFloat) -> (text: ChatDrawnSelectableText, shimmer: CGImage?)? {
+        func translatable(_ value: ChatCardText, maxWidth: CGFloat) -> (text: ChatDrawnSelectableText, shimmer: LoomPixelImage?)? {
             guard maxWidth > 0 else { return nil }
             switch value {
             case let .spans(sourceText):

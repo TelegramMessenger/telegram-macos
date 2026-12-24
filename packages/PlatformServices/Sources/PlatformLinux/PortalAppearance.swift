@@ -41,10 +41,13 @@ public final class PortalAppearance: PlatformAppearanceSource {
     }
 
     private let bus: PortalAppearanceBus
+    private let themeFiles: LinuxThemeFiles?
     private let deliver: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var observation: PlatformObservation?
+    private var themeFilesObservation: PlatformObservation?
     private var generation = 0
+    private var portal: PortalAppearanceSnapshot?
     private var appearance: PlatformAppearance = .light
     private var accentColor: PortalRGB?
     private var animationsEnabled = true
@@ -52,15 +55,24 @@ public final class PortalAppearance: PlatformAppearanceSource {
     private var displayObserver: [UInt64: Observer] = [:]
     private var lastObserverID: UInt64 = 0
 
-    public init(bus: PortalAppearanceBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+    public convenience init(bus: PortalAppearanceBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(bus: bus, themeFiles: LinuxThemeFiles(ProcessInfo.processInfo.environment, home: NSHomeDirectory()), deliver: deliver)
+    }
+
+    init(bus: PortalAppearanceBus, themeFiles: LinuxThemeFiles?,
+         schedule: (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) },
+         deliver: @escaping (@escaping () -> Void) -> Void) {
         self.bus = bus
+        self.themeFiles = themeFiles
         self.deliver = deliver
         observation = bus.observe { [weak self] _ in self?.refresh() }
+        if themeFiles != nil { themeFilesObservation = schedule { [weak self] in self?.update() } }
         refresh()
     }
 
     deinit {
         observation?.cancel()
+        themeFilesObservation?.cancel()
     }
 
     public var effectiveAppearance: PlatformAppearance {
@@ -118,21 +130,28 @@ public final class PortalAppearance: PlatformAppearanceSource {
     }
 
     private func apply(_ snapshot: PortalAppearanceSnapshot?, generation current: Int) {
+        let isCurrent: Bool = lock.withLock {
+            guard generation == current else { return false }
+            portal = snapshot
+            return true
+        }
+        if isCurrent { update() }
+    }
+
+    private func update() {
+        let files = themeFiles?.read()
         var appearanceIDs: [UInt64] = []
         var displayIDs: [UInt64] = []
 
         lock.lock()
-        guard generation == current else {
-            lock.unlock()
-            return
-        }
         let previousAppearance = appearance
         let previousAccent = accentColor
         let previousAnimations = animationsEnabled
 
-        appearance = snapshot?.colorScheme == 1 ? .dark : .light
-        accentColor = snapshot?.accentColor.flatMap { [$0.red, $0.green, $0.blue].allSatisfy((0...1).contains) ? $0 : nil }
-        animationsEnabled = snapshot?.enableAnimations ?? true
+        let colorScheme = portal?.colorScheme.flatMap { (1...2).contains($0) ? $0 : nil } ?? files?.colorScheme
+        appearance = colorScheme == 1 ? .dark : .light
+        accentColor = portal?.accentColor.flatMap { [$0.red, $0.green, $0.blue].allSatisfy((0...1).contains) ? $0 : nil }
+        animationsEnabled = portal?.enableAnimations != false && files?.enableAnimations != false
 
         if appearance != previousAppearance || accentColor != previousAccent {
             appearanceIDs = appearanceObservers.keys.sorted()

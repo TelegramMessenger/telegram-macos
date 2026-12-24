@@ -8,6 +8,8 @@ public protocol WidgetSurfaceStorage: AnyObject {
     var pixelFormat: UInt32 { get }
     var bytesPerElement: Int { get }
     var planeCount: Int { get }
+    func removeAllAttachments()
+    func setWidgetSRGB()
 }
 
 private enum SurfaceBudget {
@@ -36,13 +38,15 @@ public final class RetainedWidgetSurface<Surface: WidgetSurfaceStorage> {
         return layout(surface) != nil
     }
 
-    public init?(_ surface: Surface) {
+    public init?(_ surface: Surface, received: Bool = false) {
         guard let layout = Self.layout(surface) else { return nil }
         let bytes = layout.bytes
         SurfaceBudget.lock.lock()
         guard bytes <= WidgetSurfaceLayout.maximumRetainedBytes - SurfaceBudget.retainedBytes else { SurfaceBudget.lock.unlock(); return nil }
         SurfaceBudget.retainedBytes += bytes
         SurfaceBudget.lock.unlock()
+        if received { surface.removeAllAttachments() }
+        surface.setWidgetSRGB()
         self.surface = surface
         self.width = layout.width
         self.height = layout.height
