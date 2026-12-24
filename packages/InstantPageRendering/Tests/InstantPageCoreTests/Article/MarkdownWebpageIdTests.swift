@@ -1,7 +1,7 @@
 import Postbox
 import TelegramCore
 import XCTest
-@testable import InstantPageRendering
+@testable import InstantPageCore
 
 final class MarkdownWebpageIdTests: XCTestCase {
     func testEachMarkdownFileHasItsOwnPageId() {

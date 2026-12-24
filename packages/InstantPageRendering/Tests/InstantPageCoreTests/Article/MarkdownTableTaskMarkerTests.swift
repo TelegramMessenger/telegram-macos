@@ -1,8 +1,7 @@
 import TelegramCore
 import XCTest
-@testable import InstantPageRendering
+@testable import InstantPageCore
 
-@available(macOS 12.0, *)
 final class MarkdownTableTaskMarkerTests: XCTestCase {
     func testCheckboxReplacesOnlyAStandaloneMarker() {
         XCTAssertEqual(markdownSubstituteTaskMarkerPrefix(.plain("[]")), .plain("\u{2610}"))
