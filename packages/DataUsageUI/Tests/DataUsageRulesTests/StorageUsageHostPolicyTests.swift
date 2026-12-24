@@ -1,5 +1,5 @@
 import XCTest
-@testable import DataUsageUI
+import DataUsageRules
 
 final class StorageUsageHostPolicyTests: XCTestCase {
     func testTabRouteAcceptsAllowedTabsAndRejectsOthers() {

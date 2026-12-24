@@ -16,6 +16,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PreviewSenderRulesTests"
+               BuildableName = "PreviewSenderRulesTests"
+               BlueprintName = "PreviewSenderRulesTests"
+               ReferencedContainer = "container:packages/PreviewSenderUI">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "PreviewSenderUITests"
                BuildableName = "PreviewSenderUITests"
                BlueprintName = "PreviewSenderUITests"
