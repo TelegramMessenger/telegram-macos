@@ -2525,10 +2525,11 @@
  [[package]]
  name = "linebender_resource_handle"
  version = "0.1.1"
-@@ -3284,9 +3306,12 @@
+@@ -3284,9 +3306,13 @@
   "flate2",
   "gif",
   "image",
++ "moxcms",
 + "mozjpeg",
   "safer-ffi",
   "tempfile",
@@ -2538,7 +2539,7 @@
  ]
  
  [[package]]
-@@ -3461,6 +3486,30 @@
+@@ -3461,6 +3487,30 @@
   "pxfm",
  ]
  
@@ -2569,7 +2570,7 @@
  [[package]]
  name = "multiversion_no_op"
  version = "1.0.0"
-@@ -6302,6 +6351,15 @@
+@@ -6302,6 +6352,15 @@
   "wasm-bindgen",
  ]
  
@@ -3181,10 +3182,11 @@
  [[package]]
  name = "linux-raw-sys"
  version = "0.12.1"
-@@ -241,9 +297,12 @@
-  "ffmpeg-sidecar",
+@@ -242,9 +298,13 @@
   "flate2",
+  "gif",
   "image",
++ "moxcms",
 + "mozjpeg",
   "safer-ffi",
   "tempfile",
@@ -3194,7 +3196,7 @@
  ]
  
  [[package]]
-@@ -298,6 +357,30 @@
+@@ -299,6 +359,30 @@
   "pxfm",
  ]
  
@@ -3225,7 +3227,7 @@
  [[package]]
  name = "num-traits"
  version = "0.2.19"
-@@ -426,6 +509,15 @@
+@@ -427,6 +511,15 @@
   "getrandom 0.2.17",
  ]
  
@@ -3241,7 +3243,7 @@
  [[package]]
  name = "rustc_version"
  version = "0.4.1"
-@@ -523,6 +615,12 @@
+@@ -524,6 +617,12 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
  
@@ -3254,7 +3256,7 @@
  [[package]]
  name = "simd-adler32"
  version = "0.3.10"
-@@ -672,6 +770,15 @@
+@@ -673,6 +772,15 @@
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
  
@@ -3272,36 +3274,92 @@
  version = "0.1.12"
 --- a/host/media/Cargo.toml
 +++ b/host/media/Cargo.toml
-@@ -12,6 +12,9 @@
- ffmpeg-sidecar = { version = "2.7.1", default-features = false }
+@@ -13,6 +13,10 @@
  flate2 = "1"
+ gif = "0.14"
  image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
++moxcms = "0.8.2"
 +mozjpeg = { version = "0.10.13", default-features = false }
  safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
  tempfile = "3"
  tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "92df98dc209bc39b1e567ec74a8c86a0af5239de" }
 +webp = { version = "0.3.1", default-features = false }
 +zune-jpeg = "0.5.17"
+--- a/host/media/src/gif.rs
++++ b/host/media/src/gif.rs
+@@ -1,4 +1,4 @@
+-use super::{MAX_DURATION, MAX_PIXELS, Media, Size, frames::Frames};
++use super::{MAX_DURATION, MAX_PIXELS, Media, Size, frames::Frames, profile::ToSrgb};
+ use gif::{ColorOutput, DecodeOptions, Decoder, DecodingError, DisposalMethod, Frame};
+ use std::io::{Cursor, ErrorKind};
+ 
+@@ -39,6 +39,17 @@
+         }
+     }
+ 
++    fn recolor(&mut self, to_srgb: &ToSrgb) -> Option<()> {
++        let mut colors = self.colors;
++        to_srgb.convert(bytemuck::cast_slice_mut(&mut colors), 4)?;
++        for (old, new) in self.colors.iter_mut().zip(colors) {
++            if *old != 0 {
++                *old = new;
++            }
++        }
++        Some(())
++    }
++
+     fn rows<'a>(
+         &self,
+         canvas: &'a mut [u8],
+@@ -107,18 +118,22 @@
+     options.set_color_output(ColorOutput::Indexed);
+     let mut gif = options.read_info(Cursor::new(data)).ok()?;
+     let size = Size::new(gif.width().into(), gif.height().into())?;
++    let to_srgb = ToSrgb::new(gif.icc_profile().map(<[u8]>::to_vec));
+     let across = size.width as usize;
+     let mut frames = Frames::new(size);
+     let mut canvas = vec![0; size.bytes];
+     let (mut shown, mut indexes) = (Vec::new(), Vec::new());
+     let (mut starts, mut duration) = (Vec::new(), 0);
+     loop {
+-        let patch = match next(&mut gif, size.bytes / 4, &mut indexes) {
++        let mut patch = match next(&mut gif, size.bytes / 4, &mut indexes) {
+             Ok(Some(patch)) => patch,
+             Ok(None) => break,
+             Err(error) if ended(&error) && !starts.is_empty() => break,
+             Err(_) => return None,
+         };
++        if let Some(to_srgb) = &to_srgb {
++            patch.recolor(to_srgb)?;
++        }
+         let keeps = matches!(patch.dispose, DisposalMethod::Any | DisposalMethod::Keep);
+         if keeps {
+             patch.draw(&indexes, &mut canvas, across);
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
-@@ -1,6 +1,7 @@
+@@ -1,8 +1,11 @@
  #![forbid(unsafe_code)]
  
  mod frames;
++mod metadata;
 +mod photo;
  mod gif;
  mod process;
++mod profile;
  mod sound;
-@@ -13,7 +14,7 @@
+ mod stickers;
+ mod still;
+@@ -13,7 +16,8 @@
  
  use flate2::read::GzDecoder;
  use frames::Frames;
 -use image::{ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
 +use image::{AnimationDecoder, ColorType, ImageDecoder, ImageFormat, ImageReader, Limits, metadata::Orientation};
++use profile::ToSrgb;
  use safer_ffi::{prelude::*, slice};
  use std::{
      collections::HashMap,
-@@ -121,25 +122,158 @@
+@@ -121,25 +125,172 @@
          let format = image::guess_format(data).ok()?;
          match format {
              ImageFormat::Gif => gif::decode(data),
@@ -3333,17 +3391,27 @@
 +        let mut decoder = reader.into_decoder().ok()?;
 +        let (width, height) = decoder.dimensions();
 +        let size = Size::new(width, height)?;
-+        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
++        let (to_srgb, orientation) = metadata::metadata(data, &mut decoder);
 +        let opaque = match decoder.color_type() {
-+            ColorType::Rgb8 => still::opaque::<3>,
++            ColorType::Rgb8 if to_srgb.is_none() => still::opaque::<3>,
 +            ColorType::L8 => still::opaque::<1>,
-+            _ => return Self::picture(image::DynamicImage::from_decoder(decoder).ok()?, orientation),
++            _ => {
++                let image = image::DynamicImage::from_decoder(decoder).ok()?;
++                return Self::picture(image, to_srgb, orientation);
++            }
 +        };
 +        let (size, pixels) = opaque(decoder, size, orientation)?;
 +        Self::still(size, pixels)
 +    }
 +
-+    fn picture(mut image: image::DynamicImage, orientation: Orientation) -> Option<Self> {
++    fn picture(
++        mut image: image::DynamicImage,
++        to_srgb: Option<ToSrgb>,
++        orientation: Orientation,
++    ) -> Option<Self> {
++        if let Some(to_srgb) = to_srgb {
++            image = to_srgb.picture(image)?;
++        }
 +        image.apply_orientation(orientation);
 +        let pixels = image.into_rgba8();
 +        let size = Size::new(pixels.width(), pixels.height())?;
@@ -3376,6 +3444,9 @@
 +            return None;
 +        }
 +        let cmyk = decoder.components().len() == 4;
++        let to_srgb = (decoder.components().len() == 3)
++            .then(|| ToSrgb::new(header.icc_profile()))
++            .flatten();
 +        let mut output = if cmyk {
 +            decoder.to_colorspace(mozjpeg::ColorSpace::JCS_CMYK)
 +        } else {
@@ -3399,6 +3470,7 @@
 +        }
 +        Self::picture(
 +            image::RgbaImage::from_raw(size.width, size.height, pixels)?.into(),
++            to_srgb,
 +            orientation,
 +        )
 +    }
@@ -3417,7 +3489,7 @@
 +            return None;
 +        }
 +        if info.has_animation() {
-+            return Self::moving(decoder, limits);
++            return Self::moving(data, decoder, limits);
 +        }
 +        let pixels = webp::Decoder::new(data).decode()?;
 +        let picture = if pixels.is_alpha() {
@@ -3425,22 +3497,19 @@
 +        } else {
 +            image::RgbImage::from_raw(size.width, size.height, pixels.to_vec())?.into()
 +        };
-+        Self::picture(
-+            picture,
-+            decoder
-+                .orientation()
-+                .unwrap_or(Orientation::NoTransforms),
-+        )
++        let (to_srgb, orientation) = metadata::metadata(data, &mut decoder);
++        Self::picture(picture, to_srgb, orientation)
 +    }
 +
 +    fn moving<'a>(
++        data: &[u8],
 +        mut decoder: impl ImageDecoder + AnimationDecoder<'a>,
 +        limits: Limits,
 +    ) -> Option<Self> {
 +        decoder.set_limits(limits).ok()?;
 +        let (width, height) = decoder.dimensions();
 +        Size::new(width, height)?;
-+        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
++        let (to_srgb, orientation) = metadata::metadata(data, &mut decoder);
 +        let mut starts = Vec::new();
 +        let mut frames: Option<Frames> = None;
 +        let mut duration = 0;
@@ -3466,6 +3535,9 @@
 +            picture.apply_orientation(orientation);
 +            let size = Size::new(picture.width(), picture.height())?;
 +            let mut pixels = picture.into_rgba8().into_raw();
++            if let Some(to_srgb) = &to_srgb {
++                to_srgb.convert(&mut pixels, 4)?;
++            }
 +            premultiply(&mut pixels);
 +            frames.get_or_insert_with(|| Frames::new(size)).push_premultiplied(pixels)?;
 +        }
@@ -3475,7 +3547,7 @@
      fn still(size: Size, premultiplied: Vec<u8>) -> Option<Self> {
          if premultiplied.len() != size.bytes {
              return None;
-@@ -152,16 +286,6 @@
+@@ -152,16 +303,6 @@
          })
      }
  
@@ -3563,9 +3635,165 @@
  fn check(data: &[u8]) {
      if let Some(media) = Media::open(data) {
          assert!(media.starts.len() <= MAX_FRAMES);
+--- a/host/media/src/metadata.rs
++++ b/host/media/src/metadata.rs
+@@ -0,0 +1,152 @@
++use crate::profile::ToSrgb;
++use image::{ImageDecoder, metadata::Orientation};
++
++fn webp_chunk<'a>(data: &'a [u8], name: &[u8; 4]) -> Option<&'a [u8]> {
++    let mut rest = data.get(12..)?;
++    if !rest.starts_with(b"VP8X") {
++        return None;
++    }
++    loop {
++        let (header, body) = rest.split_first_chunk::<8>()?;
++        let size = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
++        if header.starts_with(name) {
++            return body.get(..size);
++        }
++        rest = body.get(size.checked_next_multiple_of(2)?..)?;
++    }
++}
++
++pub fn metadata(data: &[u8], decoder: &mut impl ImageDecoder) -> (Option<ToSrgb>, Orientation) {
++    let (profile, orientation) = if data.starts_with(b"RIFF") {
++        (
++            webp_chunk(data, b"ICCP").map(<[u8]>::to_vec),
++            webp_chunk(data, b"EXIF").and_then(Orientation::from_exif_chunk),
++        )
++    } else {
++        (
++            decoder.icc_profile().ok().flatten(),
++            decoder.orientation().ok(),
++        )
++    };
++    (
++        ToSrgb::new(profile),
++        orientation.unwrap_or(Orientation::NoTransforms),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{
++        Media,
++        photo::photo,
++        profile::tests::{display_p3, near, red, shown, with_profile},
++    };
++    use image::ImageFormat;
++
++    fn part(name: &[u8; 4], size: u32, body: &[u8]) -> Vec<u8> {
++        let mut part = name.to_vec();
++        part.extend(size.to_le_bytes());
++        part.extend(body);
++        part.resize(part.len().next_multiple_of(2), 0);
++        part
++    }
++
++    fn whole(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
++        part(name, body.len() as u32, body)
++    }
++
++    fn file(flags: u8, parts: &[Vec<u8>]) -> Vec<u8> {
++        let header = whole(b"VP8X", &[flags, 0, 0, 0, 39, 0, 0, 39, 0, 0]);
++        let body = [b"WEBP".to_vec(), header, parts.concat()].concat();
++        whole(b"RIFF", &body)
++    }
++
++    fn pixels() -> Vec<u8> {
++        let data = with_profile(red(), ImageFormat::WebP, display_p3());
++        let at = data.windows(4).position(|name| name == b"VP8L").unwrap();
++        data[at..].to_vec()
++    }
++
++    fn turned() -> Vec<u8> {
++        b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0".to_vec()
++    }
++
++    #[test]
++    fn a_webp_chunk_past_the_end_is_not_read() {
++        for size in [5, 0x1000_0000, u32::MAX - 1, u32::MAX] {
++            let data = file(0, &[whole(b"XMP ", b"abc"), part(b"ICCP", size, b"four")]);
++            assert_eq!(webp_chunk(&data, b"XMP "), Some(&b"abc"[..]));
++            assert_eq!(webp_chunk(&data, b"ICCP"), None);
++            assert_eq!(webp_chunk(&data, b"EXIF"), None);
++            let data = file(0, &[part(b"XMP ", size, b"four"), whole(b"ICCP", b"four")]);
++            assert_eq!(webp_chunk(&data, b"ICCP"), None);
++        }
++        let data = file(0, &[whole(b"ICCP", b"first"), whole(b"ICCP", b"second")]);
++        assert_eq!(webp_chunk(&data, b"ICCP"), Some(&b"first"[..]));
++        for end in 0..data.len() {
++            assert!(webp_chunk(&data[..end], b"EXIF").is_none());
++        }
++    }
++
++    #[test]
++    fn a_webp_with_a_cut_profile_or_orientation_keeps_its_picture() {
++        for name in [b"ICCP", b"EXIF"] {
++            for size in [4000, u32::MAX - 1] {
++                let data = file(0x20, &[pixels(), part(name, size, b"four")]);
++                assert!(near(&shown(&data), [200, 60, 50, 255]));
++                let sent = photo(&data, 1280).unwrap();
++                let picture = image::load_from_memory(&sent.jpeg).unwrap().into_rgba8();
++                assert!(near(&picture, [200, 60, 50, 255]));
++            }
++        }
++    }
++
++    #[test]
++    fn a_whole_webp_profile_and_orientation_are_used() {
++        let wide = image::RgbImage::from_pixel(40, 20, image::Rgb([200, 60, 50]));
++        let made = with_profile(wide.into(), ImageFormat::WebP, display_p3());
++        let at = made.windows(4).position(|name| name == b"VP8L").unwrap();
++        let mut data = file(
++            0x28,
++            &[
++                whole(b"ICCP", &display_p3()),
++                made[at..].to_vec(),
++                whole(b"EXIF", &turned()),
++            ],
++        );
++        data[27] = 19;
++        let picture = Media::open(&data).unwrap();
++        assert_eq!((picture.size.width, picture.size.height), (20, 40));
++        assert!(near(&shown(&data), [218, 42, 39, 255]));
++        let sent = photo(&data, 1280).unwrap();
++        assert_eq!((sent.width, sent.height), (20, 40));
++    }
++
++    #[test]
++    fn a_moving_webp_uses_its_profile_only_when_it_is_whole() {
++        let mut config = webp::WebPConfig::new().unwrap();
++        config.lossless = 1;
++        let mut encoder = webp::AnimEncoder::new(40, 40, &config);
++        let frames = [[200, 60, 50, 255], [60, 160, 70, 255]].map(|colour| colour.repeat(1600));
++        for (index, frame) in frames.iter().enumerate() {
++            encoder.add_frame(webp::AnimFrame::from_rgba(
++                frame,
++                40,
++                40,
++                index as i32 * 100,
++            ));
++        }
++        let moving = encoder.encode()[30..].to_vec();
++        for (profile, expected) in [
++            (whole(b"ICCP", &display_p3()), [218, 42, 39, 255]),
++            (part(b"ICCP", u32::MAX - 1, b"four"), [200, 60, 50, 255]),
++        ] {
++            let picture = Media::open(&file(0x22, &[moving.clone(), profile])).unwrap();
++            assert_eq!(picture.starts.len(), 2);
++            let mut pixels = vec![0; picture.size.bytes];
++            picture.render(0.0, &mut pixels).unwrap();
++            assert!(near(&pixels, expected), "{:?}", &pixels[..4]);
++        }
++    }
++}
 --- a/host/media/src/photo.rs
 +++ b/host/media/src/photo.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,236 @@
++use crate::metadata::metadata;
 +use image::{
 +    codecs::{jpeg::JpegEncoder, webp::WebPDecoder},
 +    DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage,
@@ -3582,10 +3810,10 @@
 +const QUALITY: u8 = 87;
 +const REFUSED: usize = usize::MAX;
 +
-+struct Photo {
-+    width: u32,
-+    height: u32,
-+    jpeg: Vec<u8>,
++pub struct Photo {
++    pub width: u32,
++    pub height: u32,
++    pub jpeg: Vec<u8>,
 +}
 +
 +fn on_white(picture: DynamicImage) -> RgbImage {
@@ -3609,7 +3837,7 @@
 +    }
 +}
 +
-+fn photo(data: &[u8], edge: u32) -> Option<Photo> {
++pub fn photo(data: &[u8], edge: u32) -> Option<Photo> {
 +    let format = image::guess_format(data).ok()?;
 +    let mut limits = Limits::default();
 +    limits.max_image_width = Some(MAX_SIDE);
@@ -3622,8 +3850,12 @@
 +    if width.max(height) > width.min(height) * MAX_RATIO || decoder.total_bytes() > MAX_ALLOC {
 +        return None;
 +    }
-+    let orientation = decoder.orientation().ok()?;
-+    let mut picture = DynamicImage::ImageRgb8(on_white(DynamicImage::from_decoder(decoder).ok()?));
++    let (to_srgb, orientation) = metadata(data, &mut decoder);
++    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
++    if let Some(to_srgb) = to_srgb {
++        picture = to_srgb.picture(picture)?;
++    }
++    picture = on_white(picture).into();
 +    if width.max(height) > edge {
 +        picture = picture.thumbnail(edge, edge);
 +    }
@@ -3750,6 +3982,25 @@
 +    }
 +
 +    #[test]
++    fn a_photo_is_sent_with_the_colours_of_its_profile() {
++        for (format, data) in crate::profile::tests::display_p3_files() {
++            let picture = seen(&photo(&data, 1280).unwrap());
++            let shown = picture.get_pixel(20, 20).0;
++            let near = shown.iter().zip([218, 42, 39]).all(|(&a, b)| a.abs_diff(b) < 6);
++            assert!(near, "{format:?} {shown:?}");
++        }
++        let half = RgbaImage::from_pixel(40, 40, image::Rgba([200, 60, 50, 128]));
++        let data = crate::profile::tests::with_profile(
++            half.into(),
++            ImageFormat::Png,
++            crate::profile::tests::display_p3(),
++        );
++        let shown = seen(&photo(&data, 1280).unwrap()).get_pixel(20, 20).0;
++        let near = shown.iter().zip([236, 148, 146]).all(|(&a, b)| a.abs_diff(b) < 6);
++        assert!(near, "{shown:?}");
++    }
++
++    #[test]
 +    fn a_wide_panorama_is_a_photo_and_a_strip_is_refused() {
 +        let made = photo(&png(halves(16_400, 1_000)), 1280).unwrap();
 +        assert_eq!((made.width, made.height), (1280, 78));
@@ -3776,5 +4027,322 @@
 +    #[test]
 +    fn a_small_buffer_gets_nothing() {
 +        assert_eq!(sent(&png(halves(64, 64)), 10), REFUSED);
++    }
++}
+--- a/host/media/src/profile.rs
++++ b/host/media/src/profile.rs
+@@ -0,0 +1,314 @@
++use image::DynamicImage;
++use moxcms::{
++    ColorProfile, DataColorSpace, Layout, TransferCharacteristics, Transform8BitExecutor,
++    TransformOptions,
++};
++use std::{panic::catch_unwind, sync::Arc};
++
++const RUN: usize = 1024;
++const SAME: u8 = 2;
++
++pub struct ToSrgb(Arc<Transform8BitExecutor>);
++
++impl ToSrgb {
++    pub fn new(profile: Option<Vec<u8>>) -> Option<Self> {
++        let profile = profile?;
++        catch_unwind(|| Self::read(&profile)).ok()?
++    }
++
++    fn read(data: &[u8]) -> Option<Self> {
++        let size = u32::from_be_bytes(*data.first_chunk()?) as usize;
++        let profile = ColorProfile::new_from_slice(data.get(..size)?).ok()?;
++        let transfer = profile.cicp.map(|cicp| cicp.transfer_characteristics);
++        let high_range = matches!(
++            transfer,
++            Some(TransferCharacteristics::Smpte2084 | TransferCharacteristics::Hlg)
++        );
++        if profile.color_space != DataColorSpace::Rgb || high_range {
++            return None;
++        }
++        let srgb = ColorProfile::new_srgb();
++        let options = TransformOptions {
++            allow_use_cicp_transfer: false,
++            ..Default::default()
++        };
++        let found = Self(
++            profile
++                .create_transform_8bit(Layout::Rgba, &srgb, Layout::Rgba, options)
++                .ok()?,
++        );
++        let colours: Vec<u8> = (0..216)
++            .flat_map(|index| [index / 36, index / 6 % 6, index % 6].map(|step| step * 51))
++            .collect();
++        let mut converted = colours.clone();
++        found.convert(&mut converted, 3)?;
++        let differs = colours
++            .iter()
++            .zip(&converted)
++            .any(|(old, new)| old.abs_diff(*new) > SAME);
++        differs.then_some(found)
++    }
++
++    pub fn convert(&self, pixels: &mut [u8], channels: usize) -> Option<()> {
++        let (mut from, mut to) = ([255; RUN * 4], [0; RUN * 4]);
++        for run in pixels.chunks_mut(RUN * channels) {
++            for (pixel, wide) in run.chunks_exact(channels).zip(from.as_chunks_mut::<4>().0) {
++                wide[..3].copy_from_slice(&pixel[..3]);
++            }
++            let used = run.len() / channels * 4;
++            self.0.transform(&from[..used], &mut to[..used]).ok()?;
++            for (pixel, wide) in run.chunks_exact_mut(channels).zip(to.as_chunks::<4>().0) {
++                pixel[..3].copy_from_slice(&wide[..3]);
++            }
++        }
++        Some(())
++    }
++
++    pub fn picture(&self, picture: DynamicImage) -> Option<DynamicImage> {
++        if !picture.color().has_color() {
++            return Some(picture);
++        }
++        if picture.color().has_alpha() {
++            let mut pixels = picture.into_rgba8();
++            self.convert(&mut pixels, 4)?;
++            return Some(pixels.into());
++        }
++        let mut pixels = picture.into_rgb8();
++        self.convert(&mut pixels, 3)?;
++        Some(pixels.into())
++    }
++}
++
++#[cfg(test)]
++pub mod tests {
++    use super::*;
++    use crate::{Media, Source};
++    use image::{
++        ExtendedColorType, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage,
++        codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder},
++    };
++
++    const RED: [u8; 3] = [200, 60, 50];
++
++    pub fn display_p3() -> Vec<u8> {
++        ColorProfile::new_display_p3().encode().unwrap()
++    }
++
++    pub fn with_profile(picture: DynamicImage, format: ImageFormat, profile: Vec<u8>) -> Vec<u8> {
++        fn write(mut encoder: impl ImageEncoder, picture: &DynamicImage, profile: Vec<u8>) {
++            encoder.set_icc_profile(profile).unwrap();
++            let (width, height) = (picture.width(), picture.height());
++            let colour = ExtendedColorType::from(picture.color());
++            encoder
++                .write_image(picture.as_bytes(), width, height, colour)
++                .unwrap();
++        }
++        let mut data = Vec::new();
++        match format {
++            ImageFormat::Png => write(PngEncoder::new(&mut data), &picture, profile),
++            ImageFormat::WebP => write(WebPEncoder::new_lossless(&mut data), &picture, profile),
++            _ => write(
++                JpegEncoder::new_with_quality(&mut data, 100),
++                &picture,
++                profile,
++            ),
++        }
++        data
++    }
++
++    pub fn red() -> DynamicImage {
++        RgbImage::from_pixel(40, 40, Rgb(RED)).into()
++    }
++
++    pub fn display_p3_files() -> Vec<(ImageFormat, Vec<u8>)> {
++        [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP]
++            .map(|format| (format, with_profile(red(), format, display_p3())))
++            .into()
++    }
++
++    fn lab() -> Vec<u8> {
++        let ramp: Vec<u8> = (0..=255).collect();
++        let mut table = b"mft1\0\0\0\0\x03\x03\x02\0".to_vec();
++        for index in 0..9 {
++            table.extend(u32::to_be_bytes(if index % 4 == 0 { 0x10000 } else { 0 }));
++        }
++        table.extend(ramp.repeat(3));
++        table.extend((0..24).map(|index| {
++            if ((index / 3) >> (2 - index % 3)) & 1 == 1 {
++                255
++            } else {
++                0
++            }
++        }));
++        table.extend(ramp.repeat(3));
++        let mut profile = display_p3()[..128].to_vec();
++        profile[16..24].copy_from_slice(b"Lab Lab ");
++        profile.extend(1u32.to_be_bytes());
++        profile.extend(b"A2B0");
++        profile.extend(144u32.to_be_bytes());
++        profile.extend((table.len() as u32).to_be_bytes());
++        profile.extend(table);
++        let size = profile.len() as u32;
++        profile[..4].copy_from_slice(&size.to_be_bytes());
++        profile
++    }
++
++    pub fn shown(data: &[u8]) -> Vec<u8> {
++        match Media::open(data).unwrap().source {
++            Source::Pixels(pixels) => pixels,
++            _ => panic!("not a still"),
++        }
++    }
++
++    pub fn near(pixels: &[u8], expected: [u8; 4]) -> bool {
++        pixels
++            .as_chunks::<4>()
++            .0
++            .iter()
++            .all(|pixel| pixel.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 2))
++    }
++
++    #[test]
++    fn display_p3_and_adobe_rgb_match_colorsync() {
++        let colours = [
++            RED,
++            [60, 160, 70],
++            [40, 90, 200],
++            [230, 180, 140],
++            [128, 128, 128],
++        ];
++        let display_p3 = [
++            [218, 42, 39],
++            [0, 163, 55],
++            [10, 91, 207],
++            [239, 177, 134],
++            [128, 128, 128],
++        ];
++        let adobe_rgb = [
++            [232, 57, 46],
++            [0, 161, 60],
++            [0, 90, 204],
++            [247, 181, 139],
++            [129, 129, 129],
++        ];
++        for (profile, expected) in [
++            (ColorProfile::new_display_p3(), display_p3),
++            (ColorProfile::new_adobe_rgb(), adobe_rgb),
++        ] {
++            let mut pixels = colours.repeat(700);
++            ToSrgb::new(profile.encode().ok())
++                .unwrap()
++                .convert(pixels.as_flattened_mut(), 3)
++                .unwrap();
++            for (index, pixel) in pixels.iter().enumerate() {
++                let expected = expected[index % expected.len()];
++                assert!(
++                    pixel.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 1),
++                    "{pixel:?} {expected:?}"
++                );
++            }
++        }
++    }
++
++    #[test]
++    fn stills_are_shown_with_the_colours_of_their_profile() {
++        for (format, data) in display_p3_files() {
++            assert!(near(&shown(&data), [218, 42, 39, 255]), "{format:?}");
++        }
++        let half = RgbaImage::from_pixel(40, 40, Rgba([200, 60, 50, 128]));
++        for format in [ImageFormat::Png, ImageFormat::WebP] {
++            let data = with_profile(half.clone().into(), format, display_p3());
++            assert!(near(&shown(&data), [109, 21, 20, 128]), "{format:?}");
++        }
++        let deep = DynamicImage::from(red().into_rgb16());
++        let data = with_profile(deep, ImageFormat::Png, display_p3());
++        assert!(near(&shown(&data), [218, 42, 39, 255]));
++    }
++
++    #[test]
++    fn moving_pictures_are_shown_with_the_colours_of_their_profile() {
++        let plain = std::fs::read("fixtures/sample.gif").unwrap();
++        let table = 13 + (3 << ((plain[10] & 7) + 1)) * usize::from(plain[10] >> 7);
++        let mut data = plain[..table].to_vec();
++        data.extend(b"\x21\xff\x0bICCRGBG1012");
++        for part in display_p3().chunks(255) {
++            data.push(part.len() as u8);
++            data.extend(part);
++        }
++        data.push(0);
++        data.extend(&plain[table..]);
++        let (plain, tagged) = (Media::open(&plain).unwrap(), Media::open(&data).unwrap());
++        let to_srgb = ToSrgb::new(Some(display_p3())).unwrap();
++        for &start in &plain.starts {
++            let (mut old, mut new) = (vec![0; plain.size.bytes], vec![0; plain.size.bytes]);
++            plain.render(start as f64 / 1e6, &mut old).unwrap();
++            tagged.render(start as f64 / 1e6, &mut new).unwrap();
++            assert_ne!(old, new);
++            to_srgb.convert(&mut old, 4).unwrap();
++            assert_eq!(old, new);
++        }
++    }
++
++    #[test]
++    fn other_profiles_leave_the_picture_as_it_is() {
++        let pq = ColorProfile::new_bt2020_pq().encode().unwrap();
++        let grey = ColorProfile::new_gray_with_gamma(1.8).encode().unwrap();
++        let srgb = ColorProfile::new_srgb().encode().unwrap();
++        let whole = display_p3();
++        let sized = |size: u32| [&size.to_be_bytes(), &whole[4..]].concat();
++        let size = whole.len() as u32;
++        let mut unsigned = whole.clone();
++        unsigned[36..40].copy_from_slice(b"none");
++        let cut = whole[..200].to_vec();
++        for profile in [
++            pq,
++            grey,
++            srgb,
++            lab(),
++            cut,
++            sized(0),
++            sized(127),
++            sized(128),
++            sized(size - 4),
++            sized(size + 1),
++            sized(u32::MAX),
++            unsigned,
++            b"hello".to_vec(),
++            Vec::new(),
++        ] {
++            assert!(ToSrgb::new(Some(profile.clone())).is_none());
++            let data = with_profile(red(), ImageFormat::Png, profile);
++            assert_eq!(shown(&data)[..4], [200, 60, 50, 255]);
++        }
++        for padding in [&[0; 8][..], b"padding"] {
++            let data = with_profile(red(), ImageFormat::Png, [&whole, padding].concat());
++            assert!(near(&shown(&data), [218, 42, 39, 255]));
++        }
++        let wide = ColorProfile::new_pro_photo_rgb().encode().unwrap();
++        let grey = RgbImage::from_pixel(40, 40, Rgb([90; 3]));
++        let data = with_profile(
++            DynamicImage::from(grey).into_luma8().into(),
++            ImageFormat::Png,
++            wide,
++        );
++        assert_eq!(shown(&data)[..4], [90, 90, 90, 255]);
++    }
++
++    #[test]
++    fn a_damaged_profile_never_refuses_the_picture() {
++        let profile = display_p3();
++        for index in 0..profile.len() {
++            for flip in [0x01, 0x80, 0xff] {
++                let mut damaged = profile.clone();
++                damaged[index] ^= flip;
++                if let Some(to_srgb) = ToSrgb::new(Some(damaged)) {
++                    assert!(to_srgb.picture(red()).is_some(), "{index} {flip}");
++                }
++            }
++            assert!(
++                ToSrgb::new(Some(profile[..index].to_vec()))
++                    .is_none_or(|to_srgb| { to_srgb.picture(red()).is_some() })
++            );
++        }
 +    }
 +}
