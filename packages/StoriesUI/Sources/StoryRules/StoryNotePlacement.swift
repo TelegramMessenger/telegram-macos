@@ -1,28 +1,29 @@
 import Foundation
+import LoomCore
 
-struct StoryNotePlacement: Codable, Equatable {
+package struct StoryNotePlacement: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case center, widthFraction, rotation
     }
 
     private var centerX: CGFloat
     private var centerY: CGFloat
-    var widthFraction: CGFloat
-    var rotation: CGFloat?
+    package var widthFraction: CGFloat
+    package var rotation: CGFloat?
 
-    var center: CGPoint {
+    package var center: CGPoint {
         get { CGPoint(x: centerX, y: centerY) }
         set { (centerX, centerY) = (newValue.x, newValue.y) }
     }
 
-    init(center: CGPoint = CGPoint(x: 0.805, y: 0.204375), widthFraction: CGFloat = 0.3, rotation: CGFloat? = nil) {
+    package init(center: CGPoint = CGPoint(x: 0.805, y: 0.204375), widthFraction: CGFloat = 0.3, rotation: CGFloat? = nil) {
         self.centerX = center.x
         self.centerY = center.y
         self.widthFraction = widthFraction
         self.rotation = rotation
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         var center = try values.nestedUnkeyedContainer(forKey: .center)
         self.centerX = try center.decode(CGFloat.self)
@@ -31,7 +32,7 @@ struct StoryNotePlacement: Codable, Equatable {
         self.rotation = try values.decodeIfPresent(CGFloat.self, forKey: .rotation)
     }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         var center = values.nestedUnkeyedContainer(forKey: .center)
         try center.encode(centerX)
@@ -40,7 +41,7 @@ struct StoryNotePlacement: Codable, Equatable {
         try values.encodeIfPresent(rotation, forKey: .rotation)
     }
 
-    func frame(in canvas: CGSize, constrained: Bool = true) -> CGRect {
+    package func frame(in canvas: CGSize, constrained: Bool = true) -> CGRect {
         guard canvas.width > 0, canvas.height > 0 else { return CGRect() }
         let widthFraction = widthFraction.isFinite ? widthFraction : 0.3
         let fraction = constrained ? min(0.65, max(0.15, widthFraction)) : max(0, widthFraction)
@@ -52,7 +53,19 @@ struct StoryNotePlacement: Codable, Equatable {
         return Self.square(x: min(canvas.width - size, max(0, x)), y: min(canvas.height - size, max(0, y)), size: size)
     }
 
-    func drawnFrame(in image: CGRect) -> CGRect {
+    package func contains(_ point: CGPoint) -> Bool {
+        let frame = frame(in: CGSize(width: 9, height: 16))
+        return hypot(point.x * 9 - frame.midX, point.y * 16 - frame.midY) <= frame.width / 2
+    }
+
+    package func selection(in stage: CGSize, constrained: Bool) -> Value {
+        guard stage.width > 0, stage.height > 0 else { return .null }
+        let frame = frame(in: stage, constrained: constrained)
+        return .record(["x": .double(frame.minX), "y": .double(frame.minY), "size": .double(frame.width),
+                        "rotation": .double(Double(rotation ?? 0)), "constrained": .bool(constrained)])
+    }
+
+    package func drawnFrame(in image: CGRect) -> CGRect {
         let frame = frame(in: image.size)
         return Self.square(x: image.origin.x + frame.origin.x,
                            y: image.origin.y + image.size.height - (frame.origin.y + frame.size.height), size: frame.size.width)

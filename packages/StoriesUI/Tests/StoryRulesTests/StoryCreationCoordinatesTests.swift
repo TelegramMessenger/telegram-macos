@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import StoriesUI
+@testable import StoryRules
 
 final class StoryCreationCoordinatesTests: XCTestCase {
     func testVideoCoordinatesIgnoreAltitudeAndAcceptTheGeographicLimits() throws {

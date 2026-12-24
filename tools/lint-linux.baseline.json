@@ -91,6 +91,7 @@
     "SceneEffects": ["RadialDust", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsState"],
     "SharedCore": ["SharedCore", "SharedCoreExports", "TGUIKit"],
+    "StoriesUI": ["StoryRules"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "Strings"],
     "Svg": ["SvgPlayback"],
     "SwiftMath": ["SwiftMath"],
