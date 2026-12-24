@@ -81,8 +81,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Jevga22](https://github.com/Jevga22) | 469 | Core | 16 | 5 | 57 |
 | 43 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
-| 45 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 46 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
+| 45 | [@CBEPX](https://github.com/CBEPX) | 434 | Core | 5 | 3 | 9 |
+| 46 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 47 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 48 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 49 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
