@@ -210,6 +210,12 @@ public enum Platform {
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
     }
+
+    public static func installAudio(_ audio: PlatformAudio) -> Bool {
+        guard let platform = current as? HeadlessPlatform else { return false }
+        platform.audio = audio
+        return true
+    }
 }
 
 public protocol PlatformObservation: AnyObject {

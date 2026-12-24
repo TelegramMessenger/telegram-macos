@@ -144,6 +144,18 @@ final class LinuxAudioTests: XCTestCase {
         output.close()
     }
 
+    func testInstallGivesThePlatformTheSoundAndKeepsItsOtherServices() {
+        let before = Platform.current
+        defer { Platform.install(before) }
+        let platform = Platform.headless()
+        Platform.install(platform)
+        let pasteboard = platform.pasteboard
+        XCTAssertTrue(LinuxAudio.install(engine.native()))
+        XCTAssertTrue(Platform.current === platform)
+        XCTAssertTrue(Platform.current.pasteboard === pasteboard)
+        XCTAssertNotNil(Platform.current.audio.makeOutput(stereo, speed: 1, gain: 1, source: Counter()))
+    }
+
     func testStartAnswersWhatTheDriverAnsweredAndAFailedStartLeavesNothingBehind() throws {
         for answer: Int32 in [1, 2] {
             engine.answer = answer

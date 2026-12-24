@@ -26,7 +26,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
-    let audio: PlatformAudio
+    var audio: PlatformAudio
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]

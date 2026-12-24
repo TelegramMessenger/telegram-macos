@@ -102,6 +102,11 @@ public final class LinuxAudio: PlatformAudio {
         self.native = native
     }
 
+    @discardableResult
+    public static func install(_ native: LinuxNativeSound) -> Bool {
+        Platform.installAudio(LinuxAudio(native: native))
+    }
+
     public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
         guard (4000 ... 192_000).contains(format.sampleRate), (1 ... 2).contains(format.channels), native.served() else { return nil }
         return LinuxPCMOutput(audio: self, format: format, speed: speed, gain: gain, source: source)
