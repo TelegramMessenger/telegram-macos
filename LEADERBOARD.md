@@ -61,8 +61,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 23 | [@CBEPX](https://github.com/CBEPX) | 1026 | Legend | 16 | 9 | 9 |
 | 24 | [@scarexx](https://github.com/scarexx) | 943 | Legend | 39 | 12 | 154 |
-| 25 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 26 | [@Breakdownx](https://github.com/Breakdownx) | 788 | Legend | 19 | 10 | 12 |
+| 25 | [@Breakdownx](https://github.com/Breakdownx) | 826 | Legend | 20 | 10 | 12 |
+| 26 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 27 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
 | 28 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
 | 29 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
