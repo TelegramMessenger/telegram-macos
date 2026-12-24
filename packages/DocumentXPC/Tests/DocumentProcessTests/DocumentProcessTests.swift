@@ -158,13 +158,13 @@ final class DocumentProcessTests: XCTestCase {
 
     func testTheClientReadsMarkdownPagesWithFormulasThroughBothPrograms() throws {
         for helper in [IsolatedHelper.document, .documentFast] {
-            let page = try XCTUnwrap(page(client(service(helper)), Self.page))
+            let service = service(helper), page = try XCTUnwrap(page(client(service), Self.page))
             XCTAssertTrue(page.markdown.text.hasPrefix("TitleText bold TGMDMATH"), page.markdown.text)
             XCTAssertEqual(page.markdown.runs.compactMap(\.link), ["https://xn--e1afmkfd.xn--p1ai/%D1%91?q=a%20b"])
             XCTAssertEqual(page.markdown.runs.compactMap { $0.components.first { $0.kind == 8 }?.columns.first }, [2, 2])
             XCTAssertEqual(pictures(page), ["x^2": Self.drawsFormulas, "\\frac{a}{b}": Self.drawsFormulas, "\\text{цена}": false])
             XCTAssertEqual(page.formulas.first { $0.block }?.latex, "\\frac{a}{b}")
-            XCTAssertEqual(running(helper).count, 1)
+            withExtendedLifetime(service) { XCTAssertEqual(running(helper).count, 1) }
         }
     }
 
