@@ -87,9 +87,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 49 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 50 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
-| 51 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 52 | [@Ampermetorka](https://github.com/Ampermetorka) | 359 | Core | 7 | 4 | – |
-| 53 | [@RealMidnightman](https://github.com/RealMidnightman) | 340 | Core | 6 | 5 | – |
+| 51 | [@RealMidnightman](https://github.com/RealMidnightman) | 365 | Core | 7 | 5 | – |
+| 52 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 53 | [@Ampermetorka](https://github.com/Ampermetorka) | 359 | Core | 7 | 4 | – |
 | 54 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 56 | [@TinyFrontier](https://github.com/TinyFrontier) | 312 | Core | 5 | 4 | – |
