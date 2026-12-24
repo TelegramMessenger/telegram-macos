@@ -64,10 +64,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
 | 26 | [@roxyash](https://github.com/roxyash) | 1314 | Legend | 23 | 12 | 6 |
 | 27 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
-| 28 | [@adirov](https://github.com/adirov) | 1080 | Legend | 17 | 11 | 3 |
-| 29 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 30 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 31 | [@TinyFrontier](https://github.com/TinyFrontier) | 1031 | Legend | 17 | 10 | – |
+| 28 | [@TinyFrontier](https://github.com/TinyFrontier) | 1106 | Legend | 18 | 11 | – |
+| 29 | [@adirov](https://github.com/adirov) | 1080 | Legend | 17 | 11 | 3 |
+| 30 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 31 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 32 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 33 | [@egoritak](https://github.com/egoritak) | 949 | Legend | 20 | 10 | – |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 897 | Legend | 20 | 9 | 31 |
