@@ -1,5 +1,5 @@
 {
-  "total": 348,
+  "total": 349,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -181,7 +181,7 @@
     "PeerMediaUI": ["PeerMediaPaging", "PeerMediaUI", "SharedMediaRows"],
     "PeerModerationUI": ["ModerationRules", "PeerModerationUI"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
-    "PlatformServices": ["CWinHTTP", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsBlockCipherNative", "PlatformWindowsCodeSigningNative"],
+    "PlatformServices": ["CWinHTTP", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsBlockCipherNative", "PlatformWindowsCodeSigningNative", "PlatformWindowsTextNative"],
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules", "PreviewSenderUI"],

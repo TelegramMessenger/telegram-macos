@@ -55,6 +55,7 @@ let package = Package(
 let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionService"]
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let windows = Target.Dependency.product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
 let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate")]
 #if os(Linux)
@@ -87,9 +88,10 @@ package.targets += services.map { .executableTarget(name: $0, dependencies: ["Do
 package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords"], sources: ["DocumentPoisonFileTests.swift"]))
 #if os(Linux)
 package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
-package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore", platform]
+package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore"]
 #endif
-package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }, exclude: Array(linuxOnly.suffix(1))))
+package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += [platform, windows]
+package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, windows, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }, exclude: Array(linuxOnly.suffix(1))))
 #else
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"

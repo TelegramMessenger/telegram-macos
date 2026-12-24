@@ -11,6 +11,11 @@ private func serve() -> Never {
     }) { request, isCancelled in
         PortableDocumentService.answer(request, isCancelled: isCancelled, readText: recognition.read)
     }
+    #elseif os(Windows)
+    let recognition = WindowsRecognitionService()
+    ProcessIsolatedHelper.run(.documentRecognition, prepare: PortableDocumentService.prepare) { request, isCancelled in
+        PortableDocumentService.answer(request, isCancelled: isCancelled, readText: recognition.read)
+    }
     #else
     ProcessIsolatedHelper.run(.documentRecognition, prepare: PortableDocumentService.prepare, work: PortableDocumentService.answer)
     #endif
