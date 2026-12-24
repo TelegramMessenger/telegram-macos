@@ -27,16 +27,32 @@ public func copyToClipboard(_ input: ChatTextInputState, rtf text: NSAttributedS
     #if canImport(Darwin)
     let rtf = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
     pb.declareTypes([.rtf, PlatformPasteboardType("TelegramTextPboardType")])
-    #else
-    pb.declareTypes([.string, PlatformPasteboardType("TelegramTextPboardType")])
-    #endif
     if let data = try? AdaptedPostboxEncoder().encode(input) {
         pb.setData(data, forType: PlatformPasteboardType("TelegramTextPboardType"))
     }
-    #if canImport(Darwin)
     guard let rtf else { return false }
     pb.setData(rtf, forType: .rtf)
-    #endif
     pb.setString(text.string, forType: .string)
+    #else
+    RichTextCopy(text.string, styles: input.attributes.compactMap(\.copiedStyle)).write(to: pb, telegram: try? AdaptedPostboxEncoder().encode(input))
+    #endif
     return true
 }
+
+#if !canImport(Darwin)
+private extension ChatTextInputAttribute {
+    var copiedStyle: (range: Range<Int>, style: RichTextCopy.Style)? {
+        switch self {
+        case .bold: return (range, .bold)
+        case .italic: return (range, .italic)
+        case .underline: return (range, .underline)
+        case .strikethrough: return (range, .strikethrough)
+        case .code: return (range, .code)
+        case .pre: return (range, .pre)
+        case .quote: return (range, .quote)
+        case let .url(_, url): return (range, .link(url))
+        case .spoiler, .uid, .animated, .date, .analyticsExcluded: return nil
+        }
+    }
+}
+#endif
