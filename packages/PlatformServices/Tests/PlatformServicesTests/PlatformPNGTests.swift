@@ -18,6 +18,49 @@ final class PlatformPNGTests: XCTestCase {
         }
     }
 
+    func testFilesKeepTheirExactBytes() throws {
+        var random = SeededBytes(), hashes = [UInt64]()
+        for (width, height) in [(1, 1), (97, 61), (640, 200), (5461, 3)] {
+            let count = width * height
+            let noise: [UInt8] = (0 ..< count * 4).map { _ in random.next() }
+            let opaque: [UInt8] = (0 ..< count * 4).map { index in
+                let value = random.next() % 4 &+ UInt8(truncatingIfNeeded: index / 4 % width / 3)
+                return index % 4 == 3 ? 255 : value
+            }
+            let repeats: [UInt8] = (0 ..< count * 4).map { index in
+                let column = index / 4 % 37, band = index / 4 / width / 5
+                return UInt8(truncatingIfNeeded: column * band + 128)
+            }
+            for pixels in [noise, opaque, repeats] {
+                for compressed in [true, false] {
+                    let png = try XCTUnwrap(PlatformPNG.encode(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels)), compressed: compressed))
+                    hashes.append(png.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 })
+                }
+            }
+        }
+        XCTAssertEqual(hashes, [
+            0xF862_E591_0EC4_FA13, 0xF862_E591_0EC4_FA13, 0x361F_66BB_529F_B2B3, 0x361F_66BB_529F_B2B3,
+            0xDB4F_47B7_6A76_71EA, 0xDB4F_47B7_6A76_71EA, 0x8BB5_B373_8A23_6EF9, 0x79FD_0483_3D15_8691,
+            0x4D55_B79C_60E2_34DF, 0xA164_BD66_D0C5_B10B, 0x4B51_7B23_50E7_5D66, 0x9F22_8EF1_6E34_10B9,
+            0xB655_A629_C634_E0E7, 0x5649_9CA2_CD99_C0A4, 0xE5D8_4284_2205_7FC9, 0xD54E_7370_A061_6601,
+            0x26BC_D6A7_407E_51AD, 0x1C4B_065E_59DD_0971, 0x248A_5EFE_70F5_8236, 0x905D_B6FE_ABF3_DC7A,
+            0xD49E_12CD_8C30_186A, 0x10CF_58E2_8F9C_D9E9, 0x4322_A472_2C1C_D855, 0x4E27_BB5C_4518_6C70,
+        ])
+    }
+
+    func testEveryColourAndAlphaIsDividedAndRounded() throws {
+        var pixels = [UInt8](), expected = [UInt8]()
+        for color in 0 ..< 256 {
+            for alpha in 0 ..< 256 {
+                let divided = alpha == 0 ? 0 : min(255, (color * 255 + alpha / 2) / alpha)
+                pixels += [UInt8(color), 0, UInt8(color), UInt8(alpha)]
+                expected += [UInt8(divided), 0, UInt8(divided), UInt8(alpha)]
+            }
+        }
+        let png = try XCTUnwrap(PlatformPNG.encode(width: 256, height: 256, premultipliedRGBA: pixels))
+        XCTAssertEqual(try decoded(png, width: 256, height: 256), expected)
+    }
+
     func testUncompressedPicturesKeepEveryPixelAndAreStored() throws {
         let ramp: [UInt8] = (0 ..< 300 * 70).flatMap { [UInt8(truncatingIfNeeded: $0 % 300), UInt8(truncatingIfNeeded: $0 / 300), 7, 255] }
         let png = try XCTUnwrap(PlatformPNG.encode(width: 300, height: 70, pixels: PlatformPixels(premultipliedRGBA: Data(ramp)), compressed: false))
