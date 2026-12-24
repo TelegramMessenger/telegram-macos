@@ -51,6 +51,7 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
+    {"package": "LockdownMode", "suite": "LockdownModeTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
