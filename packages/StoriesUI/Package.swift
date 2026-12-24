@@ -16,7 +16,9 @@ package = Package(
     products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
     targets: [
         .target(name: "StoriesUI", path: "Sources/StoriesUI/VideoNote"),
+        .target(name: "StoryViewerPolicy"),
         .testTarget(name: "StoriesUITests", dependencies: ["StoriesUI"], path: "Tests/StoriesUITests/VideoNote"),
+        .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
     ]
 )
 } else {
@@ -53,9 +55,12 @@ package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "StoryViewerPolicy"),
+        .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
         .target(
             name: "StoriesUI",
             dependencies: [
+                "StoryViewerPolicy",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
