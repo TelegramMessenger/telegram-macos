@@ -35,6 +35,26 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertEqual(padded, [76, 76, 76, 255, 9, 9, 9, 9, 29, 29, 29, 255, 7, 7, 7, 7])
     }
 
+    func testEveryPixelFollowsTheRoundedMatrix() {
+        let levels: [UInt8] = [0, 1, 2, 17, 64, 127, 128, 200, 254, 255]
+        var original: [UInt8] = []
+        for blue in levels { for green in levels { for red in levels {
+            original += [blue, green, red, blue ^ red]
+            if green == 17 { original += [blue, green, red, 9, 0, 0, 0, red, blue, green, red, 255] }
+        } } }
+        let filters = [ContentFilter.monochrome, ContentFilter(saturation: 0.37), ContentFilter(tint: 0xFFFFFF), ContentFilter(saturation: 0.8, tint: 0x40C0FF)]
+        for filter in filters {
+            let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
+            var pixels = original
+            filter.applyBGRA(&pixels, width: original.count / 8, height: 2, bytesPerRow: original.count / 2)
+            for start in stride(from: 0, to: original.count, by: 4) {
+                let source = (0 ..< 3).map { Int(original[start + 2 - $0]) }
+                let expected = weights.map { row in UInt8(clamping: (row[0] * source[0] + row[1] * source[1] + row[2] * source[2] + 512) / 1024) }
+                XCTAssertEqual(Array(pixels[start ..< start + 4]), [expected[2], expected[1], expected[0], original[start + 3]])
+            }
+        }
+    }
+
     func testCheckedBGRAPixelsRefuseLayoutsOutsideTheArray() {
         let original: [UInt8] = [0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255]
         let layouts: [(width: Int, height: Int, bytesPerRow: Int)] = [

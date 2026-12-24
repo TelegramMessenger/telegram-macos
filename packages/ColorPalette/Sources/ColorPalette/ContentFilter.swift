@@ -83,24 +83,25 @@ public struct ContentFilter: Hashable, Codable {
         guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
-        let weights = colorMatrix.coefficients(channels: [2, 1, 0]).map { Int32($0) }
+        let weights = colorMatrix.coefficients(channels: [2, 1, 0]).map { UInt64($0) }
+        func packed(_ first: UInt64, _ second: UInt64, _ third: UInt64) -> UInt64 { first | second << 21 | third << 42 }
+        func channel(_ sums: UInt64) -> UInt8 { UInt8(min(255, (sums & 0x1F_FFFF) / UInt64(PlatformColorMatrix.divisor))) }
+        let first = packed(weights[0], weights[1], weights[2]), second = packed(weights[4], weights[5], weights[6]), third = packed(weights[8], weights[9], weights[10])
+        let half = UInt64(PlatformColorMatrix.divisor / 2), halves = packed(half, half, half)
+        var last: (UInt8, UInt8, UInt8) = (0, 0, 0), mixed = last
         for row in 0 ..< height {
-            var index = row * bytesPerRow
-            for _ in 0 ..< width {
-                let first = Int32(pixels[index])
-                let second = Int32(pixels[index + 1])
-                let third = Int32(pixels[index + 2])
-                for destination in 0 ..< 3 {
-                    let sum = first * weights[destination] + second * weights[4 + destination] + third * weights[8 + destination]
-                    pixels[index + destination] = ContentFilter.channel(sum)
+            let start = row * bytesPerRow
+            for column in 0 ..< width {
+                let index = start &+ column &* 4
+                let source = (pixels[index], pixels[index + 1], pixels[index + 2])
+                guard source.0 | source.1 | source.2 != 0 else { continue }
+                if source != last {
+                    let sums = first &* UInt64(source.0) &+ second &* UInt64(source.1) &+ third &* UInt64(source.2) &+ halves
+                    (last, mixed) = (source, (channel(sums), channel(sums >> 21), channel(sums >> 42)))
                 }
-                index += 4
+                (pixels[index], pixels[index + 1], pixels[index + 2]) = mixed
             }
         }
-    }
-
-    private static func channel(_ sum: Int32) -> UInt8 {
-        return UInt8(clamping: (sum + PlatformColorMatrix.divisor / 2) / PlatformColorMatrix.divisor)
     }
 }
 
