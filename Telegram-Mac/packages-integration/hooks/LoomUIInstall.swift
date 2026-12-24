@@ -263,6 +263,7 @@ let telegramLoomLibraries: LoomLibraries = {
     windowAction("ui.confirm") { window, args, call in runConfirm(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, []) }) }
     libraries.implementAsync("ui.confirm") { args, call in
         guard let window = window(call), args.count >= 2 else { call.reply(.bool(false)); return }
+        call.waiveTimeout()
         runConfirm(call, window, args, offset: 0, onSuccess: { call.reply(.bool(true)) }, onCancel: { call.reply(.bool(false)) })
     }
     windowAction("ui.confirmTable") { window, args, call in
@@ -283,10 +284,12 @@ let telegramLoomLibraries: LoomLibraries = {
     windowAction("ui.choose") { window, args, call in runChoose(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, [.int($0)]) }) }
     libraries.implementAsync("ui.choose") { args, call in
         guard let window = window(call), args.count >= 2 else { call.reply(.null); return }
+        call.waiveTimeout()
         runChoose(call, window, args, offset: 0, onSuccess: { call.reply(.int($0)) }, onCancel: { call.reply(.null) })
     }
     libraries.implementAsync("ui.confirmOption") { args, call in
         guard let window = window(call), args.count >= 3 else { call.reply(.null); return }
+        call.waiveTimeout()
         let spec: [String: Value] = ["title": args.count > 3 ? args[3] : .null, "text": args[0], "ok": args[1], "option": args[2], "checked": .bool(args.count > 4 && args[4].isTruthy)]
         LoomAsk.present(for: window, spec: .record(LoomRecord(spec)), appName: appName, images: nil) { answer in
             guard case let .record(fields) = answer, fields["ok"]?.isTruthy == true else { call.reply(.null); return }
@@ -676,6 +679,7 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAsync("ui.menu") { args, call in
         guard let items = args.first, let view = call.origin as? LoomView else { call.reply(.null); return }
+        call.waiveTimeout()
         let context = account(call)
         let media = LoomMediaControl.menuFactory(context)
         var replied = false

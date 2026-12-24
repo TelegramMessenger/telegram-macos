@@ -146,4 +146,14 @@ final class SurfaceAuditTests: XCTestCase {
         XCTAssertTrue(body.contains("LoomScreenController.account(of:"))
         XCTAssertFalse(body.contains("owner(of:"))
     }
+
+    func testQuestionsAndMenusWaitForThePersonWithoutTheAwaitLimit() throws {
+        let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift")
+        guard let text = try? String(contentsOf: install, encoding: .utf8) else { throw XCTSkip("no app sources next to the package") }
+        for name in ["ui.ask", "ui.confirm", "ui.choose", "ui.confirmOption", "ui.confirmDestructive", "ui.menu"] {
+            let start = try XCTUnwrap(text.range(of: "libraries.implementAsync(\"\(name)\")"), name)
+            let end = try XCTUnwrap(text.range(of: "\n    }\n", range: start.upperBound..<text.endIndex), name)
+            XCTAssertTrue(text[start.upperBound..<end.lowerBound].contains("call.waiveTimeout()"), "\(name) drops an answer that comes after a minute")
+        }
+    }
 }
