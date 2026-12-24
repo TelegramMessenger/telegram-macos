@@ -154,7 +154,7 @@ final class PortablePageStrip: PageStrip {
             page = source.makePage(for: identifier)
             store(page, for: identifier)
         }
-        if currentIdentifier != identifier {
+        if currentIdentifier != identifier || selectedPage !== page {
             removeCurrentView()
             if let host, let view = page.pageHost.hostView {
                 view.frame = source.pageFrame(for: object)

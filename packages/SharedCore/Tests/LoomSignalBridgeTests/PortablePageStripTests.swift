@@ -62,6 +62,24 @@ final class PortablePageStripTests: XCTestCase {
         XCTAssertEqual(source.made, ["a", "b", "a"])
     }
 
+    func testInvalidateVisiblePageThenUpdatingArrangedObjectsReplacesView() {
+        let host = LoomHostView(frame: .zero)
+        let source = FakePageStripSource()
+        let strip = PortablePageStrip()
+        strip.install(in: host, source: source, cacheLimit: 10)
+        strip.arrangedObjects = ["a", "b"]
+        let initial = strip.selectedPage as? FakePage
+
+        strip.invalidatePage("a")
+        strip.arrangedObjects = ["a", "b", "c"]
+        let updated = strip.selectedPage as? FakePage
+        XCTAssertEqual(updated?.id, "a")
+        XCTAssertFalse(updated === initial)
+        XCTAssertEqual(source.made, ["a", "a"])
+        XCTAssertEqual(host.subviews.count, 1)
+        XCTAssertTrue(host.subviews.first === updated?.view)
+    }
+
     func testCacheLimitOneEvictsPreviousPage() {
         let host = LoomHostView(frame: .zero)
         let source = FakePageStripSource()
