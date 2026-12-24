@@ -267,6 +267,14 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/c/5", username: "alice", action: .album(album: 5, mode: .gifts))
     }
 
+    func testADraftThatStartsWithAMentionGetsASpace() {
+        for link in ["tg://resolve?domain=alice&text=", "tg://resolve?phone=1112223333&text=", "https://t.me/alice?text=", "https://t.me/+1112223333?text="] {
+            for (text, draft) in [("@gif%20cat", " @gif cat"), ("%40gif%20cat", " @gif cat"), ("%20@gif", " @gif"), ("hi%20@bob", "hi @bob")] {
+                assertPeer(link + text, username: link.contains("alice") ? "alice" : "1112223333", action: .inputText(text: draft, behavior: .automatic))
+            }
+        }
+    }
+
     func testAttachLinksOpenTheNamedBotWithItsParameter() {
         for link in ["https://t.me/alice?attach=bot&startattach=foo", "tg://resolve?domain=alice&attach=bot&startattach=foo"] {
             assertPeer(link, username: "alice", action: .attachBot("bot", "foo", ["bot"]))
