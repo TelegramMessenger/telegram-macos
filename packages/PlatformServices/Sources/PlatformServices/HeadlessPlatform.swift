@@ -75,6 +75,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay)
     }
 
+    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { PortableAACEncoder(configuration: configuration) }
+
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? {
