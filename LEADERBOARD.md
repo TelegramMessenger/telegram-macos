@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 65 | 23 | – |
 | 11 | [@set-night](https://github.com/set-night) | 1850 | Legend | 61 | 10 | 334 |
 | 12 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 13 | [@savvax](https://github.com/savvax) | 1633 | Legend | 41 | 14 | 93 |
+| 13 | [@savvax](https://github.com/savvax) | 1671 | Legend | 42 | 14 | 93 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1590 | Legend | 52 | 10 | 108 |
 | 15 | [@markovvii](https://github.com/markovvii) | 1541 | Legend | 37 | 13 | 121 |
 | 16 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
