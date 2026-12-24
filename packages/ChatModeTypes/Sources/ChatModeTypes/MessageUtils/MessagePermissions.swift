@@ -8,10 +8,6 @@ import TelegramMediaImages
 import ChatPermissions
 import TelegramTheme
 
-func canManageOwnChannelPost(_ message: Message, channel: TelegramChannel) -> Bool {
-    channel.hasPermission(.sendText) && !message.flags.contains(.Incoming) && !(message.extendedMedia is TelegramMediaAction)
-}
-
 public func canDeleteMessage(_ message:Message, account:Account, chatLocation: ChatLocation, mode: ChatMode) -> Bool {
 
     if case .searchHashtag = mode.customChatContents?.kind {
@@ -230,13 +226,6 @@ public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: Ch
     return false
 }
 
-private func hasFixedContent(_ media: Media) -> Bool {
-    if let file = media as? TelegramMediaFile {
-        return file.isStaticSticker || (file.isAnimatedSticker && !file.isEmojiAnimatedSticker) || file.isInstantVideo
-    }
-    return media is TelegramMediaContact || media is TelegramMediaAction || media is TelegramMediaMap || media is TelegramMediaDice
-}
-
 public func canEditMessage(_ message:Message, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
     
     
@@ -258,88 +247,17 @@ public func canEditMessage(_ message:Message, chatInteraction: any MessagePermis
         return true
     }
     
-    if message.forwardInfo != nil {
-        return false
-    }
-    
-    if message.flags.contains(.Unsent) || message.flags.contains(.Failed) || message.id.namespace == Namespaces.Message.Local {
-        return false
-    }
-    
-    if message.media.first is TelegramMediaStory {
-        return false
-    }
-    
-    if message.peers[message.id.peerId] is TelegramSecretChat {
-        return false
-    }
-    
-    if let media = message.anyMedia, hasFixedContent(media) || (media is TelegramMediaPoll && !ignorePoll) {
-        return false
-    }
-    
-    for attr in message.attributes {
-        if attr is InlineBotMessageAttribute {
-            return false
-        } else if let attr = attr as? AutoremoveTimeoutMessageAttribute, attr.timeout <= 60 {
-            return false
-        }
-    }
-//    if !chatInteraction.hasSetDestructiveTimer {
-//        return false
-//    }
-    
-    var timeInCondition = Int(message.timestamp) + Int(context.limitConfiguration.maxMessageEditingInterval) > context.account.network.getApproximateRemoteTimestamp()
-    
-    if message.media.first is TelegramMediaTodo {
-        timeInCondition = true
-    }
-    if let attr = message.suggestPostAttribute, attr.state == nil {
-        timeInCondition = true
-    }
-    
-    if let peer = coreMessageMainPeer(message) as? TelegramChannel {
-        if case .broadcast = peer.info {
-            if message.isScheduledMessage {
-                return peer.hasPermission(.sendText) || peer.hasPermission(.editAllMessages)
-            }
-            if peer.hasPermission(.pinMessages) {
-                timeInCondition = true
-            }
-            return timeInCondition && (peer.hasPermission(.editAllMessages) || canManageOwnChannelPost(message, channel: peer))
-        } else if case .group = peer.info {
-            if !message.flags.contains(.Incoming) {
-                if peer.hasPermission(.pinMessages) {
-                    return true
-                }
-                return timeInCondition
-            }
-        }
-    }
-    
-    if message.id.peerId == context.account.peerId {
-        return true
-    }
-    
-    
-    
-    if message.effectivelyIncoming(context.peerId) {
-        return false
-    }
-    
-    
-    if !timeInCondition {
-        return false
-    }
-    
-    
-    
-    return !message.flags.contains(.Unsent) && !message.flags.contains(.Failed)
+    return canEditMessage(message, media: message.anyMedia, isAnimatedEmoji: message.anyMedia.map(isAnimatedEmoji) == true, accountPeerId: context.peerId,
+                          timestamp: context.account.network.getApproximateRemoteTimestamp(), interval: context.limitConfiguration.maxMessageEditingInterval, ignorePoll: ignorePoll)
+}
+
+private func isAnimatedEmoji(_ media: Media) -> Bool {
+    (media as? TelegramMediaFile)?.isEmojiAnimatedSticker == true
 }
 
 public func canFactCheck(_ message: Message) -> Bool {
     guard let media = message.anyMedia else { return true }
-    return !hasFixedContent(media) && !(media is TelegramMediaPoll) && (media as? TelegramMediaFile)?.isEmojiAnimatedSticker != true
+    return !hasFixedContent(media, isAnimatedEmoji: isAnimatedEmoji(media)) && !(media is TelegramMediaPoll) && !isAnimatedEmoji(media)
 }
 
 public func canReportMessage(_ message: Message, _ context: any AccountContextProtocol) -> Bool {

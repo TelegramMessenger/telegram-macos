@@ -1,11 +1,11 @@
 import XCTest
-import WidgetRenderContract
+@_spi(WidgetRenderXPC) import WidgetRenderContract
 
 final class WidgetSurfaceAllocationTests: XCTestCase {
     private final class Buffer<Tag>: WidgetSurfaceStorage {
         var width = 4096
-        let height = 16384
-        let bytesPerRow = 16384
+        var height = 16384
+        var bytesPerRow = 16384
         var pixelFormat = WidgetSurfaceLayout.bgraPixelFormat
         var bytesPerElement = 4
         var planeCount = 0
@@ -53,5 +53,41 @@ final class WidgetSurfaceAllocationTests: XCTestCase {
         held.removeLast()
         XCTAssertNotNil(RetainedWidgetSurface(other))
         XCTAssertEqual(other.changes, ["sRGB"])
+    }
+
+    func testSnapshotRoundsUpAndRequiresTheEntireDocumentWithinOnePoint() throws {
+        let surface = Buffer<Int>()
+        surface.width = 300
+        surface.height = 200
+        surface.bytesPerRow = 1280
+        let allocation = try XCTUnwrap(RetainedWidgetSurface(surface))
+        func rows(_ height: Double, top: Double = 0) -> Int? {
+            guard let geometry = WidgetFrameGeometry(width: 150, height: height, top: top, pixelWidth: 300, pixelHeight: 200) else { return nil }
+            return WidgetSnapshotLayout(allocation, geometry: geometry)?.rows
+        }
+        XCTAssertEqual(rows(0.1), 1)
+        XCTAssertEqual(rows(10.25), 21)
+        XCTAssertEqual(rows(101), 200)
+        XCTAssertNil(rows(101.0.nextUp))
+        XCTAssertNil(rows(100, top: 0.25))
+    }
+
+    func testSnapshotLimitsIncludeRowPaddingAndUseAdmittedMetadata() throws {
+        let buffer = Buffer<Int>()
+        buffer.height = 2048
+        buffer.width = 2048
+        let frame = try XCTUnwrap(WidgetFrameGeometry(width: 2048, height: 2048, top: 0, pixelWidth: 2048, pixelHeight: 2048))
+        buffer.bytesPerRow = 8192
+        let exact = try XCTUnwrap(RetainedWidgetSurface(buffer))
+        buffer.bytesPerRow += 1
+        let padded = try XCTUnwrap(RetainedWidgetSurface(buffer))
+        XCTAssertEqual(WidgetSnapshotLayout(exact, geometry: frame)?.byteCount, 16 << 20)
+        XCTAssertNil(WidgetSnapshotLayout(padded, geometry: frame))
+        buffer.width += 1
+        buffer.bytesPerRow = buffer.width * 4
+        let wide = try XCTUnwrap(RetainedWidgetSurface(buffer))
+        let larger = try XCTUnwrap(WidgetFrameGeometry(width: 2049, height: 2048, top: 0, pixelWidth: 2049, pixelHeight: 2048))
+        XCTAssertNil(WidgetSnapshotLayout(wide, geometry: larger))
+        XCTAssertEqual(buffer.reads, 3)
     }
 }
