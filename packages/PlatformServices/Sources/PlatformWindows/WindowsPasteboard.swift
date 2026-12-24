@@ -63,14 +63,16 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     public var pasteboardItems: [PlatformPasteboardItem] {
+        let sequence = transport.sequenceNumber
         let currentTypes = types
-        if let paths = filePaths {
-            let urls = paths.compactMap(WindowsClipboardCodec.fileURL(from:))
-            if !urls.isEmpty {
-                return urls.map { PlatformPasteboardItem(types: currentTypes, fileURL: $0) }
-            }
+        guard !currentTypes.isEmpty, transport.sequenceNumber == sequence else { return [] }
+        if currentTypes.contains(.fileURL) {
+            let paths = filePaths
+            guard transport.sequenceNumber == sequence else { return [] }
+            let urls = paths?.compactMap(WindowsClipboardCodec.fileURL(from:)) ?? []
+            if !urls.isEmpty { return urls.map { PlatformPasteboardItem(types: currentTypes, fileURL: $0) } }
         }
-        return currentTypes.isEmpty ? [] : [PlatformPasteboardItem(types: currentTypes, fileURL: nil)]
+        return [PlatformPasteboardItem(types: currentTypes, fileURL: nil)]
     }
 
     @discardableResult

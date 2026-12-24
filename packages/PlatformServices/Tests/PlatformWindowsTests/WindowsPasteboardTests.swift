@@ -139,6 +139,22 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertNil(pasteboard.data(forType: richType))
     }
 
+    func testFileItemsStayWithOneClipboardCopy() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/Media/photo.jpg"))
+        let files = [WindowsClipboardEntry(format: .dropFiles, data: try XCTUnwrap(WindowsClipboardCodec.encodeDropFiles([file])))]
+        transport.setExternal([WindowsClipboardEntry(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText("caption"))])
+        transport.duringRead = { _, _ in XCTFail("Text does not require file data") }
+        XCTAssertEqual(pasteboard.pasteboardItems.first?.types, [.string])
+        transport.duringDiscovery = { $0.setExternal(files) }
+        XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
+        transport.duringDiscovery = nil
+        transport.duringRead = { board, _ in board.setExternal([]) }
+        XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
+        transport.duringRead = nil
+        transport.setExternal(files)
+        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), [file])
+    }
+
     func testDropFilesEncodesDecodesAndFiltersDangerousPaths() throws {
         let localA = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/Report%201.pdf"))
         let localADuplicate = try XCTUnwrap(URL(string: "file:///c:/users/alice/report%201.pdf"))
