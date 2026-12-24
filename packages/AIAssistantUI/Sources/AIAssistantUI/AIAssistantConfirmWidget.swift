@@ -1,44 +1,11 @@
 import ChatModeTypes
-import Foundation
 import LocalAgent
 
-enum AIAssistantConfirmWidget {
-    static let prefix = "confirm:"
-
-    enum State: String {
-        case pending
-        case approved
-        case declined
-        case expired
-    }
-
+extension AIAssistantConfirmWidget {
     static func data(_ confirmation: LocalAgentConfirmation, state: State, expires: Int32? = nil, always stored: LocalAgentAlwaysStored? = nil) -> String {
         let always = stored ?? LocalAgentAlwaysStored.of(confirmation)
-        return AIAssistantWidgetData.fit(trimming: confirmation.text) { text in
-            var object: [String: Any] = ["title": String(confirmation.title.prefix(80)), "text": text, "action": String(confirmation.actionTitle.prefix(24)), "state": state.rawValue]
-            if state == .pending, let expires {
-                object["expires"] = Int(expires)
-            }
-            if state == .pending, let label = always?.offer?.label {
-                object["always"] = label
-            }
-            if state == .pending, let once = always?.once {
-                object["once"] = once.text
-            }
-            if state == .pending, let reset = always?.reset {
-                object["reset"] = reset.text
-            }
-            return object
-        }
+        return data(title: confirmation.title, text: confirmation.text, action: confirmation.actionTitle, state: state, expires: expires, always: always?.offer?.label, once: always?.once?.text, reset: always?.reset?.text)
     }
-
-    static let alwaysRequest = prefix + "always"
-
-    static func isAlways(_ data: String) -> Bool {
-        return data == alwaysRequest
-    }
-
-    static let dictatorRequest = prefix + "dictator"
 
     static var dictatorButton: ChatAssistantCard.Button {
         return .init(L.aiAssistant.setupStageOpenDictator, request: dictatorRequest)
@@ -73,39 +40,6 @@ enum AIAssistantConfirmWidget {
     }
 
     static func clock(_ data: [String: Any]) -> ChatAssistantCard.Clock? {
-        guard data["state"] as? String == State.pending.rawValue, let expires = data["expires"] as? NSNumber else {
-            return nil
-        }
-        return .countdown(to: expires.int32Value)
-    }
-
-    static func expired(_ data: String?) -> String? {
-        guard let data, var object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["state"] as? String == State.pending.rawValue else {
-            return data
-        }
-        object["state"] = State.expired.rawValue
-        object.removeValue(forKey: "expires")
-        return AIAssistantWidgetData.sortedJSON(object, fallback: data)
-    }
-
-    static func state(_ data: String?) -> State? {
-        guard let data, let object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["action"] != nil else {
-            return nil
-        }
-        return (object["state"] as? String).flatMap(State.init(rawValue:))
-    }
-
-    static func answer(_ data: String) -> Bool? {
-        guard data.hasPrefix(prefix) else {
-            return nil
-        }
-        switch data.dropFirst(prefix.count) {
-        case "yes", "always":
-            return true
-        case "no":
-            return false
-        default:
-            return nil
-        }
+        return deadline(data).map { .countdown(to: $0) }
     }
 }
