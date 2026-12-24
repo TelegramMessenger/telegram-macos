@@ -76,11 +76,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
 | 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 39 | [@fizicore](https://github.com/fizicore) | 585 | Core | 11 | 8 | 51 |
-| 40 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 528 | Core | 14 | 7 | 9 |
-| 42 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 43 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 515 | Core | 12 | 5 | 31 |
+| 40 | [@ZHURIk29](https://github.com/ZHURIk29) | 553 | Core | 13 | 5 | 31 |
+| 41 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
+| 42 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 528 | Core | 14 | 7 | 9 |
+| 43 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 44 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 45 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 46 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 47 | [@Ampermetorka](https://github.com/Ampermetorka) | 434 | Core | 8 | 5 | – |
