@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
-| 63 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
+| 63 | [@ded-achtung](https://github.com/ded-achtung) | 291 | Regular | 14 | 3 | – |
 | 64 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 65 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 66 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
