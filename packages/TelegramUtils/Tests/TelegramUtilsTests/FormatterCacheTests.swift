@@ -79,12 +79,13 @@ final class FormatterCacheTests: XCTestCase {
         for identifier in ["UTC", "America/Los_Angeles", "Asia/Dubai"] {
             NSTimeZone.default = TimeZone(identifier: identifier)!
             let reference = DateFormatter()
+            reference.locale = SystemLanguage.formats
             reference.timeStyle = .short
             let date = Date(timeIntervalSince1970: 1_800_000_000)
             let formatter = FormatterCache.dateFormatter("reference") { $0.timeStyle = .short }
             XCTAssertEqual(formatter.string(from: date), reference.string(from: date))
             for template in ["MdY", "jmm", "EEEE"] {
-                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: .current))
+                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats))
             }
         }
     }

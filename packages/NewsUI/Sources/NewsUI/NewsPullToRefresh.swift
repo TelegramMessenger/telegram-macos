@@ -71,14 +71,14 @@ final class NewsPullToRefresh: LoomRuntimeDelegate {
             page.setRefresh(.pull(gap: gap))
         case "loadFeed":
             Platform.current.haptics.perform(.alignment, performanceTime: .drawCompleted)
-            page.setRefresh(.loading(at: ProcessInfo.processInfo.systemUptime))
+            page.setRefresh(.loading(at: PlatformClock.now))
             refresh(page.feed)
             loadingDisposable.set((refreshing(page.feed) |> deliverOnMainQueue).startStrict(next: { [weak self] active in
                 _ = self?.runtime.handle("refreshingChanged", [key, .bool(active)])
             }))
         case "finishDrop":
             loadingDisposable.set(nil)
-            page.setRefresh(.finishing(at: ProcessInfo.processInfo.systemUptime))
+            page.setRefresh(.finishing(at: PlatformClock.now))
         case "landDrop":
             page.setRefresh(.idle)
             impact(page.feed)

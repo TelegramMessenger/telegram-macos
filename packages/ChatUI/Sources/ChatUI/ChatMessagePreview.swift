@@ -314,6 +314,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
             }
             return children
         }
+        #if os(macOS)
         view.hostAccessibilityHitTest = { [weak view] point, fallback in
             guard let view, let window = view.window else { return fallback() }
             guard Platform.accessibilityTreeEnabled, !view.isConcealed else { return nil }
@@ -324,15 +325,16 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
             }
             return fallback()
         }
+        #endif
         Hosts.current.onAccessibility(view, press: { [weak self] in self?.item.accessibilityPerformPress() ?? false }, showMenu: { [weak self] in
-            guard let self, let window = self.view.window else { return false }
+            guard let self, let window = self.view.hostWindow else { return false }
             let point = self.view.convert(CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY), to: nil)
             guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
             self.showMenu(event)
             return true
         })
         view.onEmit = { [weak self, weak view] event, _ in
-            if event == "previewRowMenu", let native = view?.menuEvent { self?.showMenu(native) }
+            if event == "previewRowMenu", let native = view?.menuInput { self?.showMenu(native) }
         }
         view.onWindowChange = { [weak self] _ in self?.updateAuthorTracking() }
         content.onAuthorTracking = { [weak self] in self?.updateAuthorTracking() }
@@ -981,7 +983,7 @@ final class ChatPreviewParagraph {
             return text.interactions.copyValue(text.value, range) || self.text !== text || !permitsSelection
         }
         view.copyText = { [weak self] _ in self?.permitsSelection != true }
-        view.pointerCursor = { [weak self] point in self?.cursor(at: point)?.nativeCursor }
+        view.setPointerCursor { [weak self] point in (self?.cursor(at: point)).map { "\($0)" } }
         view.onWindowChange = { [weak self] change in
             guard let self else { return }
             ink.updateFontSmoothing()
@@ -997,12 +999,12 @@ final class ChatPreviewParagraph {
             case "previewLink":
                 if let target = arguments.first?.asString { openLink(target) }
             case "previewMenu":
-                if let event = view.menuEvent { openMenu(event) }
+                if let event = view.menuInput { openMenu(event) }
             case "previewActionHover":
                 finishHover()
             case "previewCode":
                 if let index = arguments.first?.asInt, codeCopies.indices.contains(index) {
-                    codeCopies[index].copyCode(window: view.window)
+                    codeCopies[index].copyCode(window: view.hostWindow)
                 }
             case "previewDate":
                 if let index = arguments.first?.asInt, dates.indices.contains(index) {
@@ -1060,9 +1062,7 @@ final class ChatPreviewParagraph {
     private static func rightToLeftQuoteGeometry(_ host: LoomHostTextLayout) -> LoomHostTextDecoration.SelectionGeometry? {
         let origins = host.origins
         let quoted = zip(host.lines, origins).map { line, origin in
-            let runs = line.runs
-            let rightToLeft = runs.first.map { $0.isRightToLeft } ?? false
-            return rightToLeft && origin.x < line.penOffset(flush: 1, width: host.size.width) - 1
+            line.isRightToLeft && origin.x < line.penOffset(flush: 1, width: host.size.width) - 1
         }
         guard quoted.contains(true) else { return nil }
         return .init(paintX: { _, origin in origin.x },
@@ -1325,7 +1325,7 @@ final class ChatPreviewParagraph {
 
     private func updatePress(_ pressed: Bool) {
         guard permitsSelection else { return }
-        let x = view.window?.pointerLocation.x
+        let x = view.window?.mouseLocationOutsideOfEventStream.x
         if pressed {
             pressX = x
         } else {

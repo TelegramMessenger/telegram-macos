@@ -8,7 +8,12 @@ extension XCTestCase {
     func openFixturePostbox() throws -> Postbox {
         initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        addTeardownBlock {
+            for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: root.path) {
+                if (try? FileManager.default.removeItem(at: root)) == nil { Thread.sleep(forTimeInterval: 0.01) }
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+        }
         let encryption = ValueBoxEncryptionParameters(
             forceEncryptionIfNoSet: false,
             key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),

@@ -60,6 +60,7 @@ package = Package(
             dependencies: [
                 "PeerMediaUI",
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),

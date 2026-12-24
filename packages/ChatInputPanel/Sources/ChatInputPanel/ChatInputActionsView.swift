@@ -172,7 +172,7 @@ final class ChatInputActionsModel {
 
     func showTimerMenu(_ items: [LoomMenuItem], anchor: InteractionContentAnchor.Region?, fromPress: Bool, pick: @escaping (Value) -> Void) {
         guard !items.isEmpty, let view = screen.menuView,
-              let event = screen.menuEvent ?? (fromPress ? screen.pressEvent(rect: anchor?.rect ?? view.bounds, acceptsClick: view.runtime.isHandlingDirectInput) : Platform.current.input.nativeEvent),
+              let event = screen.menuEvent ?? (fromPress ? screen.pressEvent(rect: anchor?.rect ?? view.bounds, acceptsClick: view.runtime.isHandlingDirectInput) : Platform.current.input.currentEvent),
               let context = (chatInteraction.context as? LoomUIContextProviding)?.loomUI.context else { return }
         let options = LoomMenuOptions(event: event, anchor: anchor?.view ?? view)
         view.withMenu(options) {

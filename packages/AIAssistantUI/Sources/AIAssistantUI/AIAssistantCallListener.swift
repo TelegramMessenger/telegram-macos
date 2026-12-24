@@ -94,7 +94,7 @@ public final class AIAssistantCallListener {
     private let transcribeQueue = DispatchQueue(label: "org.telegram.ai-assistant.call-transcribe")
     private let agent: Int
     private let agentName: String
-    private var parts: [(start: Double, speaker: String?, text: String)] = []
+    private var parts: [AssistantCallTranscript.Part] = []
     private var started = Date()
     private var transcription: AIAssistantCallTranscription!
     private var minutes = 1
@@ -112,7 +112,7 @@ public final class AIAssistantCallListener {
         self.directory = directory
         self.recorder = AIAssistantCallRecorder(directory: directory, chunkSeconds: 60)
         self.candidateLanguages = LocalAgentLanguages.candidates()
-        self.journalURL = AIAssistantCallListener.journalDirectory(context).appendingPathComponent("call-in-progress-\(UUID().uuidString.lowercased()).json")
+        self.journalURL = AIAssistantCallListener.journalDirectory(context).appendingPathComponent(AssistantCallJournal.fileName(UUID()))
         self.accountId = context.account.id
         self.accountPeer = context.peerId.toInt64()
         AIAssistantCallListener.liveJournals.insert(journalURL.lastPathComponent)
@@ -134,7 +134,7 @@ public final class AIAssistantCallListener {
             guard let self else {
                 return
             }
-            let transcript = AIAssistantCallListener.transcript(self.parts)
+            let transcript = AssistantCallTranscript.text(self.parts)
             DispatchQueue.main.async {
                 self.deliver(transcript: transcript, minutes: self.minutes, failure: failure)
             }
@@ -150,27 +150,14 @@ public final class AIAssistantCallListener {
     static func journals(_ context: any AccountContextProtocol) -> [URL] {
         let directory = journalDirectory(context)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return names.filter { name in
-            (name == "call-in-progress.json" || (name.hasPrefix("call-in-progress-") && name.hasSuffix(".json"))) && !liveJournals.contains(name)
-        }.sorted().map { directory.appendingPathComponent($0) }
+        return AssistantCallJournal.interrupted(names, live: liveJournals).map { directory.appendingPathComponent($0) }
     }
 
     private func saveJournal() {
         guard !detached else {
             return
         }
-        let object: [String: Any] = [
-            "heading": heading,
-            "started": started.timeIntervalSince1970,
-            "agent": agent,
-            "agentName": agentName,
-            "parts": parts.map { part -> [String: Any] in
-                var json: [String: Any] = ["start": part.start, "text": part.text]
-                json["speaker"] = part.speaker
-                return json
-            },
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: object) {
+        if let data = AssistantCallJournal(heading: heading, started: started, agent: agent, agentName: agentName, parts: parts).data {
             try? FileManager.default.createDirectory(at: journalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? AIAssistantEncryptedStorage.write(data, to: journalURL)
         }
@@ -183,31 +170,20 @@ public final class AIAssistantCallListener {
     }
 
     private static func recoverInterrupted(context: any AccountContextProtocol, url: URL) {
-        guard let data = try? AIAssistantEncryptedStorage.read(from: url) else {
+        guard let data = try? AIAssistantEncryptedStorage.read(from: url), let journal = AssistantCallJournal(data: data) else {
             return
         }
-        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let agent = object["agent"] as? Int, let heading = object["heading"] as? String else {
+        guard let contents = AIAssistantChats.shared(context: context).agentContents(id: journal.agent, name: journal.agentName ?? L.aiAssistant.callListenerCallNotes) else {
             return
         }
-        let started = Date(timeIntervalSince1970: object["started"] as? Double ?? Date().timeIntervalSince1970)
-        let parts = (object["parts"] as? [[String: Any]] ?? []).compactMap { part -> (start: Double, speaker: String?, text: String)? in
-            guard let text = part["text"] as? String else {
-                return nil
-            }
-            return (part["start"] as? Double ?? 0, part["speaker"] as? String, text)
-        }
-        let minutes = max(1, Int(((parts.last?.start ?? 0) / 60).rounded(.up)))
-        guard let contents = AIAssistantChats.shared(context: context).agentContents(id: agent, name: object["agentName"] as? String ?? L.aiAssistant.callListenerCallNotes) else {
-            return
-        }
-        let transcript = transcript(parts)
+        let transcript = AssistantCallTranscript.text(journal.parts)
         guard !transcript.isEmpty else {
             AIAssistantEncryptedStorage.removeItem(at: url)
-            contents.receive(L.aiAssistant.callListenerInterruptedWithoutTranscript(heading))
+            contents.receive(L.aiAssistant.callListenerInterruptedWithoutTranscript(journal.heading))
             return
         }
-        contents.receive(L.aiAssistant.callListenerInterruptedWithTranscript(heading))
-        if contents.runPrompt(prompt(heading: heading, started: started, minutes: minutes, transcript: transcript, partial: true)) {
+        contents.receive(L.aiAssistant.callListenerInterruptedWithTranscript(journal.heading))
+        if contents.runPrompt(prompt(heading: journal.heading, started: journal.started, minutes: journal.minutes, transcript: transcript, partial: true)) {
             AIAssistantEncryptedStorage.removeItem(at: url)
         }
     }
@@ -247,25 +223,6 @@ public final class AIAssistantCallListener {
 
     private func speakerName(_ label: String?) -> String? {
         return label.map { assistantCallSpeakerName($0, isGroup: isGroup, title: title, you: L.aiAssistant.callListenerYou) }
-    }
-
-    static func transcript(_ parts: [(start: Double, speaker: String?, text: String)]) -> String {
-        var lines: [(start: Double, speaker: String?, text: String)] = []
-        for part in parts.sorted(by: { $0.start < $1.start }) {
-            if let last = lines.last, last.speaker == part.speaker {
-                lines[lines.count - 1].text += " " + part.text
-            } else {
-                lines.append(part)
-            }
-        }
-        return lines.map { line in
-            let seconds = Int(line.start)
-            let time = String(format: "[%02d:%02d]", seconds / 60, seconds % 60)
-            if let speaker = line.speaker {
-                return "\(time) \(speaker): \(line.text)"
-            }
-            return "\(time) \(line.text)"
-        }.joined(separator: "\n")
     }
 
     private var callLanguage: String?

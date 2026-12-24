@@ -59,7 +59,7 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
         }
         self.list = list
         hoveredItem = item
-        _ = policy?.handle("hover", [key.map(Value.int) ?? .null, Self.cacheSource(for: item?.messageCountLocation), .double(CFAbsoluteTimeGetCurrent())])
+        _ = policy?.handle("hover", [key.map(Value.int) ?? .null, Self.cacheSource(for: item?.messageCountLocation), .double(Date.timeIntervalSinceReferenceDate)])
     }
 
     func cancel() {
@@ -84,13 +84,13 @@ final class ChatLoomDrawnDateHover: LoomRuntimeDelegate {
         guard hovered == key, let item = hoveredItem, list?.item(for: key) === item, let interaction = item.chatInteraction,
               let location = item.messageCountLocation else { return }
         let source = Self.cacheSource(for: location)
-        _ = runtime.handle("probeChecked", [.int(key), source, .double(CFAbsoluteTimeGetCurrent())])
+        _ = runtime.handle("probeChecked", [.int(key), source, .double(Date.timeIntervalSinceReferenceDate)])
         guard runtime.value(of: "fetch")?.isTruthy == true else { return }
         let generation = requestGeneration
         request.set((chatDateMessageCount(context: interaction.interactionContext, location: location) |> deliverOnMainQueue).start(next: { [weak self, weak item] count in
             guard let self, let item, self.requestGeneration == generation, self.hovered == key,
                   self.list?.item(for: key) === item, item.messageCountLocation == location else { return }
-            _ = self.policy?.handle("reply", [.int(key), source, count.map(Value.int) ?? .null, .double(CFAbsoluteTimeGetCurrent())])
+            _ = self.policy?.handle("reply", [.int(key), source, count.map(Value.int) ?? .null, .double(Date.timeIntervalSinceReferenceDate)])
         }))
     }
 

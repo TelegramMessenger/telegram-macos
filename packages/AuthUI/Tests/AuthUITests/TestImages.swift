@@ -1,1 +1,0 @@
-../../../ChatUI/Tests/ChatUITests/TestImages.swift

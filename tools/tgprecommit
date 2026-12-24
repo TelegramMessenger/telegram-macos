@@ -386,7 +386,7 @@ def check_share_assets(change, report):
 
 
 SKIN_PATHS = ("skins/", "tools/skins/", "packages/LoomTelegram/", "packages/LoomTelegramCLI/", "packages/LoomCompilerXPC/",
-              "packages/Loom/", "packages/LoomAppKit/Sources/LoomAppKit/Loom/", "packages/InputDataUI/Sources/InputDataUI/Loom/alerts.modal",
+              "packages/Loom/", "packages/LoomAppKit/Sources/LoomAppKit/Loom/", "packages/LoomAppKit/Sources/WindowChrome/Loom/", "packages/InputDataUI/Sources/InputDataUI/Loom/alerts.modal",
               "tools/lint-skin-coverage")
 SCREEN_FILES = (".loom", ".mock.json")
 

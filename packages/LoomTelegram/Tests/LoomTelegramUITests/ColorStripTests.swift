@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class ColorStripTests: WindowTestCase {
+extension ColorStripTests {
     static let legacyBehaviour = [
         "a 38 pt band, grayBackground with border lines at top and bottom, none when transparent: testBandAndTransparent",
         "30 pt swatches 5 pt apart from x 10, y 4; the selected one ringed by a 26 pt circle with a 2 pt border: testLayoutMatchesTheLegacyColourBand",
@@ -13,25 +13,6 @@ final class ColorStripTests: WindowTestCase {
         "swatches and the ring appear and leave with animateScaleSpring(bounce: false) from and to 0.1 and a 0.2 s easeOut fade; the ring keeps its spring (removeOnCompletion: false): testSoftGrowIsTheNonBounceSpring, testSoftGrowHoldKeepsTheEndValue, testSoftShrinkLeavesToATenth",
         "layout changes move over 0.2 s easeInOut: testAddButtonGoesAtFourColours",
     ]
-
-    func make(_ colors: [String], selected: Int = 0, add: Bool = true, transparent: Bool = false, width: CGFloat = 350) throws -> LoomView {
-        let list = "[" + colors.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
-        let doc = try LoomCompiler.compile("""
-        state colors = \(list)
-        state selected = \(selected)
-        state hex = ""
-        state seen = []
-        on select(id, i) { seen = seen + ["select " + str(i)] }
-        on add(id) { seen = seen + ["add"] }
-        on remove(id) { seen = seen + ["remove"] }
-        on hex(id, text) { seen = seen + ["hex " + text] }
-        VStack(spacing: 0, alignment: .leading) { ColorStrip(colors: colors, selected: selected, hex: $hex, add: \(add), transparent: \(transparent), id: "strip").frame(width: \(Int(width))) }
-        """, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: width, height: 38), trust: .app)
-        mountWindow(view)
-        view.updateNow()
-        return view
-    }
 
     func frames(_ view: LoomView, width: CGFloat, height: CGFloat) -> [CGRect] {
         var out: [CGRect] = []
@@ -43,10 +24,6 @@ final class ColorStripTests: WindowTestCase {
         }
         for s in view.layer?.sublayers ?? [] { visit(s, .zero) }
         return out.sorted { $0.minX < $1.minX }
-    }
-
-    func seen(_ view: LoomView) -> [String] {
-        view.runtime.value(of: "seen")?.asList?.compactMap(\.asString) ?? []
     }
 
     func testLayoutMatchesTheLegacyColourBand() throws {
@@ -84,20 +61,6 @@ final class ColorStripTests: WindowTestCase {
         let clear = try make(["#2481cc"], add: false, transparent: true)
         defer { closeLastTestWindow() }
         XCTAssertTrue(frames(clear, width: 350, height: 1).isEmpty)
-    }
-
-    func testClicksEmitTheLegacyActions() throws {
-        for (p, expected) in [(CGPoint(x: 60, y: 19), "select 1"), (CGPoint(x: 325, y: 19), "add"), (CGPoint(x: 280, y: 19), "remove")] {
-            let view = try make(["#2481cc", "#ff8800"], selected: 0)
-            sendClick(view, p)
-            XCTAssertEqual(seen(view), [expected])
-            closeLastTestWindow()
-        }
-        let view = try make(["#2481cc", "#ff8800"], selected: 0)
-        defer { closeLastTestWindow() }
-        let field = try XCTUnwrap(view.element(id: "strip.hex"))
-        XCTAssertEqual(field.style.limit, 7)
-        XCTAssertEqual(field.style.allow, "[#0-9a-fA-F]")
     }
 
     func testSoftGrowIsTheNonBounceSpring() throws {
@@ -152,19 +115,5 @@ final class ColorStripTests: WindowTestCase {
         func visit(_ l: CALayer) { out.append(l); (l.sublayers ?? []).forEach(visit) }
         view.layer.map(visit)
         return out
-    }
-
-    func testColorStripIsFreed() throws {
-        weak var weakView: LoomView?
-        try autoreleasepool {
-            let view = try make(["#2481cc", "#ff8800"], selected: 0)
-            view.runtime.set("selected", .int(1))
-            view.updateNow()
-            weakView = view
-            closeTestWindows(detach: true)
-        }
-        let deadline = Date().addingTimeInterval(1.5)
-        while weakView != nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        XCTAssertNil(weakView, "LoomView leaked")
     }
 }

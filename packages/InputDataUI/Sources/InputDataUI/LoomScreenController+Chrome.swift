@@ -29,17 +29,17 @@ final class LoomSearchBand {
     var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
     var onCancel: (() -> Void)?
     var onQuery: ((String) -> Void)?
+    var onHidden: (() -> Void)?
     init?(environment: LoomUIEnvironment) {
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero),
-              let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
-        (self.screen, self.environment, editorDocument) = (screen, environment, document)
+        guard let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
         field = LoomSearchField(frame: .zero, style: .init(presentation.search), editorOnly: true)
         field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
         editor = field.makeLoomPresentation(document: document)
-        screen.view.addSubview(editor)
-        screen.view.onHostLayout = { [weak self] in self?.layoutEditor() }
-        screen.view.onFrameSizeChange = { [weak self] _, _ in self?.view.needsLayout = true }
-        screen.onEvent = { [weak self] event, _ in if event == "cancel" { self?.onCancel?() } }
+        let slot = LoomHostedControl(editor, opacity: true, motion: true)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in element.style.image == "search.field" ? slot : nil }) else { return nil }
+        (self.screen, self.environment, editorDocument) = (screen, environment, document)
+        screen.view.clipsContent(false)
+        screen.onEvent = { [weak self] event, _ in if event == "cancel" { self?.onCancel?() } else { self?.onHidden?() } }
         field.onState = { [weak self] _, request, _ in self?.onQuery?(request ?? "") }
         field.onText = { [weak self] text in
             guard let self else { return }
@@ -65,14 +65,12 @@ final class LoomSearchBand {
         view.runtime.set("fill", .string(style?.background.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
         view.runtime.set("ink", .string(style?.ink.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
         view.updateNow()
-        layoutEditor()
     }
     func focus() {
-        layoutEditor()
+        view.updateNow()
         field.change(state: .focus, animated: false)
         _ = view.window?.makeFirstResponder(field.textInput)
     }
-    private func layoutEditor() { editor.frame = view.element(id: "field").map { view.rect(of: $0) } ?? .zero }
 }
 final class LoomPasteHandlerNode {
     static let top = NSMapTable<AnyObject, LoomPasteHandlerNode>.weakToWeakObjects()
@@ -126,28 +124,13 @@ extension LoomScreenController {
         let shown = view.runtime.value(of: slot)?.isTruthy ?? false
         guard shown != searchShown, let search = searchBand ?? makeSearchBand() else { return }
         searchShown = shown
-        searchAnimationGeneration += 1
-        let generation = searchAnimationGeneration, band = search.view, target = searchBandFrame(shown: shown), inContent = contentSectionsBar?.contentHeight != nil
         insetSectionsForSearch(shown, animated: animated)
-        Hosts.current.stopMotion(of: band)
+        if shown { search.view.isHidden = false }
+        layoutSearchBand()
+        search.view.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
         if shown {
-            if inContent { band.frame = target }
-            band.isHidden = false
-            if inContent {
-                Hosts.current.fade(band, to: 1, animated: false)
-                if animated { LoomHostMotion.host.play("searchShow", [], [.play("search.band", on: band.layer, flippedParent: band.superview?.isFlipped ?? true)]) }
-            } else {
-                Hosts.current.move(band, to: target.origin, animated: animated)
-            }
             search.focus()
         } else {
-            let finish = { [weak self, weak band] (_: Bool) in
-                guard self?.searchAnimationGeneration == generation, self?.searchShown == false else { return }
-                band?.isHidden = true
-                if inContent, let band { Hosts.current.fade(band, to: 1, animated: false) }
-            }
-            if inContent { Hosts.current.fade(band, to: 0, animated: animated, completion: finish) }
-            else { Hosts.current.move(band, to: target.origin, animated: animated, completion: finish) }
             search.field.change(state: .none, animated: animated)
             reportQuery("")
         }
@@ -155,7 +138,7 @@ extension LoomScreenController {
     private func makeSearchBand() -> LoomSearchBand? {
         guard let band = LoomSearchBand(environment: environment) else { return nil }
         searchBand = band
-        band.view.frame = searchBandFrame(shown: false)
+        layoutSearchBand()
         band.applyTheme(contentSectionsBar?.searchBandStyle)
         band.field.isLoading = searchIsLoading
         band.view.isHidden = true
@@ -165,13 +148,12 @@ extension LoomScreenController {
             self.set(slot, .bool(false))
             self.reportQuery("", force: true)
         }
+        band.onHidden = { [weak self, weak band] in if self?.searchShown == false { band?.view.isHidden = true } }
         view.addSubview(band.view, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? loomView)
         return band
     }
-    func layoutSearchBand() { searchBand?.view.frame = searchBandFrame(shown: searchShown) }
-    private func searchBandFrame(shown: Bool) -> NSRect {
-        let frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.height ?? 0)
-        return shown ? frame : frame.offsetBy(dx: 0, dy: -frame.height)
+    func layoutSearchBand() {
+        searchBand?.view.frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.height ?? 0)
     }
     public func refreshSearchBandStyle() { searchBand?.applyTheme(contentSectionsBar?.searchBandStyle) }
     private func reportQuery(_ query: String, force: Bool = false) {

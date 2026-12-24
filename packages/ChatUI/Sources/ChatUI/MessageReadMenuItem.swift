@@ -206,7 +206,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
             incoming: message.flags.contains(.Incoming), own: message.author?.id == chatInteraction.interactionContext.peerId,
             action: message.media.contains { $0 is TelegramMediaAction },
             unconsumed: message.attributes.contains { ($0 as? ConsumableContentMessageAttribute)?.consumed == false },
-            sent: Int(message.timestamp), now: Int(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970),
+            sent: Int(message.timestamp), now: Int(Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970),
             maxSize: appConfig.data?["chat_read_mark_size_threshold"] as? Double, expiry: appConfig.data?["chat_read_mark_expire_period"] as? Double
         )
         return LoomMenuHost.rows("chat.read.menu", bundle: .module, data: facts.loomValue, handler: "visibility").asList?.isEmpty == false

@@ -554,7 +554,6 @@
 		D0830FC424127473006198E7 /* new_folder.tgs in Resources */ = {isa = PBXBuildFile; fileRef = D0830FC324127468006198E7 /* new_folder.tgs */; };
 		E5A1B2C3D4E5F60718293C02 /* TelegramApplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */; };
 		D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D098C7181D7E175A007784E4 /* AppDelegate.swift */; };
-		E5A1B2C3D4E5F60718293A03 /* OfflineAccountSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */; };
 		E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */; };
 		D098C71B1D7E175A007784E4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D098C71A1D7E175A007784E4 /* Assets.xcassets */; };
 		D098C71E1D7E175A007784E4 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = D098C71C1D7E175A007784E4 /* MainMenu.xib */; };
@@ -1520,7 +1519,6 @@
 		27D43DAF27917747006968A6 /* libssl.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libssl.a; path = "core-xprojects/openssl/build/openssl/lib/libssl.a"; sourceTree = "<group>"; };
 		27D43DB12791774A006968A6 /* libcrypto.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libcrypto.a; path = "core-xprojects/openssl/build/openssl/lib/libcrypto.a"; sourceTree = "<group>"; };
 		27D43DB327917798006968A6 /* libmac_framework_objc_static.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libmac_framework_objc_static.a; path = "core-xprojects/webrtc/build/webrtc/libmac_framework_objc_static.a"; sourceTree = "<group>"; };
-		27D43DB527918ABB006968A6 /* Mozjpeg */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Mozjpeg; path = submodules/Mozjpeg; sourceTree = "<group>"; };
 		27D43DBD27919152006968A6 /* OpenSSLEncryptionProvider */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpenSSLEncryptionProvider; path = "submodules/telegram-ios/submodules/OpenSSLEncryptionProvider"; sourceTree = "<group>"; };
 		27D48B472A7273A200721995 /* menu_eye_slash.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_eye_slash.tgs; sourceTree = "<group>"; };
 		27D500E92B48035400587233 /* MediaPlayer */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MediaPlayer; path = "submodules/telegram-ios/submodules/MediaPlayer"; sourceTree = "<group>"; };
@@ -1820,7 +1818,6 @@
 		D098C7151D7E175A007784E4 /* Telegram.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Telegram.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramApplication.swift; sourceTree = "<group>"; };
 		D098C7181D7E175A007784E4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineAccountSeed.swift; sourceTree = "<group>"; };
 		E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTimeline.swift; sourceTree = "<group>"; };
 		D098C71A1D7E175A007784E4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D098C71F1D7E175A007784E4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -2809,7 +2806,6 @@
 				277C209627A2F6090070B3BF /* YuvConversion */,
 				277C209127A2F5680070B3BF /* ManagedFile */,
 				27D43DBD27919152006968A6 /* OpenSSLEncryptionProvider */,
-				27D43DB527918ABB006968A6 /* Mozjpeg */,
 				27ED5A692750CD4000BA55A7 /* FoundationUtils */,
 				27D696ED274F7AA2008A723E /* Strings */,
 				2785F802274F764100FDF88F /* ColorPalette */,
@@ -3317,7 +3313,6 @@
 				5D1C475964FAD1AA5BF7E679 /* main.swift */,
 				E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */,
 				D098C7181D7E175A007784E4 /* AppDelegate.swift */,
-				E5A1B2C3D4E5F60718293A04 /* OfflineAccountSeed.swift */,
 				E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */,
 				F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */,
 				C24949131E5B763F00D7ED5D /* ApplicationContext.swift */,
@@ -5184,7 +5179,6 @@
 				9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */,
 				E5A1B2C3D4E5F60718293C02 /* TelegramApplication.swift in Sources */,
 				D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */,
-				E5A1B2C3D4E5F60718293A03 /* OfflineAccountSeed.swift in Sources */,
 				E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */,
 				C2BB120A1ED87C5A00BDE46A /* ControllerExtension.swift in Sources */,
 				292D78AE5009669021D1D476 /* FeatureControllerAliases.swift in Sources */,

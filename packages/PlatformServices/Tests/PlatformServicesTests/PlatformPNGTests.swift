@@ -115,13 +115,35 @@ final class PlatformPNGTests: XCTestCase {
                 bytes += bytes[far ..< far + 140 + Int(random.next()) % 110]
             }
         }
-        var deflate = PlatformDeflate()
+        let packed = Self.deflate(bytes, isRaw: true)
+        XCTAssertLessThan(packed.count, bytes.count)
+        var reader = Inflate(bytes: packed)
+        XCTAssertEqual(try reader.read(), bytes)
+    }
+
+    func testRawOutputIsTheSameWithoutTheHeaderAndTheChecksum() {
+        for bytes in [[], [7], (0 ..< 200_000).map { UInt8($0 >> 9 & 255) }] as [[UInt8]] {
+            let packed = Self.deflate(bytes)
+            XCTAssertEqual(Array(packed.prefix(2)), [0x78, 0x01])
+            XCTAssertEqual(Self.deflate(bytes, isRaw: true), Array(packed[2 ..< packed.count - 4]))
+        }
+    }
+
+    private static func deflate(_ bytes: [UInt8], isRaw: Bool = false) -> [UInt8] {
+        var deflate = PlatformDeflate(isRaw: isRaw)
         deflate.write(bytes)
         deflate.finish()
-        let packed = deflate.takeOutput()
-        XCTAssertLessThan(packed.count, bytes.count)
-        var reader = Inflate(bytes: Array(packed[2 ..< packed.count - 4]))
-        XCTAssertEqual(try reader.read(), bytes)
+        return deflate.takeOutput()
+    }
+
+    func testChecksumsAreTheStandardOnesHoweverTheBytesAreSplit() {
+        let bytes = Array("123456789".utf8)
+        for length in 0 ... bytes.count {
+            var crc = PlatformCRC32()
+            crc.update(Array(bytes.prefix(length)))
+            crc.update(Array(bytes.dropFirst(length)))
+            XCTAssertEqual(crc.value, 0xCBF4_3926, "\(length)")
+        }
     }
 
     func testCodeLengthsStayWithinTheLimit() {

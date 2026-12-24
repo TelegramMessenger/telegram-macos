@@ -25,12 +25,22 @@ final class StoryRecorderOverlayWindowController {
     private let lock: LoomEmbeddedScreen?
     private weak var bar: StoryInputBar?
     private let hud: LoomEmbeddedScreen?
+    private static var serial = 0
+    let key: String
+    private(set) lazy var hudControl = hud.map { hud in
+        LoomHostedControl(hud.view, motion: true) { [weak self] element in self?.resize(element.frame.size) }
+    }
+    private var hudSize: CGSize
+    private var onLeft: (() -> Void)?
     private let statusDisposable = MetaDisposable()
     private var visible = false
     private(set) var removing = false
 
     init?(bar: StoryInputBar, recorder: any StoryRecordingSession, state: StoryInteraction.State, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
         self.bar = bar
+        Self.serial += 1
+        key = "storyInput:recording:\(Self.serial)"
+        hudSize = (bar.activeRect ?? bar.bounds).size
         let icons = darkAppearance.icons
         let colors = darkAppearance.colors
         let assets = ["storyRecording:voice": icons[.chatOverlayVoiceRecording], "storyRecording:video": icons[.chatOverlayVideoRecording],
@@ -51,7 +61,7 @@ final class StoryRecorderOverlayWindowController {
                                           "recordingAudio": .bool(recorder.isAudio), "recordingVoice": .bool(state.recordType == .voice),
                                           "recordingAnimated": .bool(animated)], images: images)
         }
-        hud = screen(bar.bounds)
+        hud = screen(hudSize.bounds)
         self.parent = parent
         self.arguments = arguments
         let size = NSMakeSize(120, 120)
@@ -79,9 +89,9 @@ final class StoryRecorderOverlayWindowController {
         publishLock(distance: 0)
         lock?.view.layer?.masksToBounds = false
         publishOverlay()
-        if let view = hud?.view {
-            view.layer?.masksToBounds = true
-            bar.view.addSubview(view)
+        hud?.view.layer?.masksToBounds = true
+        hud?.onEvent = { [weak self] name, _ in
+            if name == "left" { self?.onLeft?() }
         }
         statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdUpdates |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
@@ -93,7 +103,7 @@ final class StoryRecorderOverlayWindowController {
             }
         }))
         setAttached(bar.window != nil)
-        resize(bar.activeRect ?? bar.bounds)
+        publish()
     }
 
     private func publishOverlay(peak: Value = .null) {
@@ -145,7 +155,7 @@ final class StoryRecorderOverlayWindowController {
     
     private var restingOrigin: CGPoint {
         guard let bar else { return window.frame.origin }
-        let frame = hud?.view.frame ?? bar.activeRect ?? bar.bounds
+        let frame = bar.activeRect ?? bar.bounds
         let anchor = NSMakeRect(frame.maxX - 25, frame.minY + round((frame.height - 1) / 2), 1, 1)
         let rect = parent.convertToScreen(bar.view.convert(anchor, to: nil))
         let radius = window.frame.width / 2
@@ -189,7 +199,7 @@ final class StoryRecorderOverlayWindowController {
         }
 
         parent.detach(lockWindow)
-        lock?.view._change(opacity: 0, animated: false)
+        lock?.handle("leave", [false])
         lockWindow.orderOut(nil)
     }
 
@@ -243,7 +253,7 @@ final class StoryRecorderOverlayWindowController {
         micDisposable.set(nil)
         parent.detach(window)
         parent.detach(lockWindow)
-        lock?.view._change(opacity: 0, animated: true)
+        lock?.handle("leave", [true])
         publishOverlay()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, window, lockWindow] in
             guard self?.visible != true else { return }
@@ -273,17 +283,14 @@ final class StoryRecorderOverlayWindowController {
             setAttached(false)
             completion()
         }
-        guard animated, let view = hud?.view, view.layer != nil else {
-            finish()
-            hud?.view.removeFromSuperview()
-            return
-        }
-        performSubviewRemoval(view, animated: true, completed: { _ in finish() })
+        guard animated, let hud else { return finish() }
+        onLeft = finish
+        hud.handle("leave", [true])
     }
 
-    func resize(_ frame: CGRect) {
-        guard let view = hud?.view, view.frame != frame else { return }
-        view.frame = frame
+    private func resize(_ size: CGSize) {
+        guard hudSize != size else { return }
+        hudSize = size
         publish()
     }
 
@@ -292,8 +299,8 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func publish(voice: Value = .null, duration: Value = .null, held: Value = .null) {
-        guard let view = hud?.view else { return }
-        hud?.handle("recordingStatus", [.double(view.backingScaleFactor), .double(view.frame.width), .double(view.frame.height), voice, duration, held])
+        guard let hud else { return }
+        hud.handle("recordingStatus", [.double(hud.view.backingScaleFactor), .double(hudSize.width), .double(hudSize.height), voice, duration, held])
     }
 
     deinit {

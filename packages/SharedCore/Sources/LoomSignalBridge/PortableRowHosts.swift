@@ -5,7 +5,7 @@ import LoomUI
 import PlatformServices
 
 final class PortablePointerPlugin: LoomViewPlugin {
-    private let handler: PointerHandler
+    let handler: PointerHandler
     init(_ handler: PointerHandler) { self.handler = handler }
     func didRender(_ view: LoomView) { handler.didRender(view) }
     func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool { event.platformEvent.map { handler.pressed(view, at: point, event: $0) } == true }
@@ -19,7 +19,7 @@ extension LoomView: @retroactive PlatformWidgetSurface {
     public func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool { window?.firstResponder === self }
     public func resignWidgetFocus() { if window?.firstResponder === self { window?.makeFirstResponder(nil) } }
     public func onWidgetWindowChange(_ leave: (() -> Void)?) { onWindowWillChange = leave.map { action in { _ in action() } } }
-    public func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool { false }
+    public func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map(routeCapturedPointer) == true }
     public func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool { false }
     public func deliverWidgetGesture(_ event: PlatformInputEvent) {}
     public func routeWidgetKey(_ event: PlatformInputEvent, down: Bool) {}

@@ -28,12 +28,19 @@ public struct LoomAppLocale: Equatable {
         (self.uses24h, self.decimalSeparator) = (uses24h, decimalSeparator)
         (self.groupingSeparator, self.dates) = (groupingSeparator, dates)
     }
+
+    public init(language: String, baseLanguage: String, formats: Locale, dates: Value) {
+        let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: formats) ?? ""
+        self.init(language: language, baseLanguage: baseLanguage == language ? "" : baseLanguage, rtl: Locale.characterDirection(forLanguage: language) == .rightToLeft,
+                  region: formats.regionCode ?? "", uses24h: !hours.contains("a"), decimalSeparator: formats.decimalSeparator ?? ".", groupingSeparator: formats.groupingSeparator ?? ",", dates: dates)
+    }
 }
 
 public struct LoomAppInfo: Equatable {
     public let name: String, version: String, build: String, channel: String, liquidGlass: Bool
-    public init(name: String, version: String, build: String, channel: String, liquidGlass: Bool) {
-        (self.name, self.version, self.build) = (name, version, build)
+    public init(name: String, version: String? = nil, build: String? = nil, channel: String, liquidGlass: Bool) {
+        let bundled = { (key: String) in Bundle.main.infoDictionary?[key].map { String(describing: $0) } }
+        (self.name, self.version, self.build) = (name, version ?? bundled("CFBundleShortVersionString") ?? "1", build ?? bundled("CFBundleVersion") ?? "0")
         (self.channel, self.liquidGlass) = (channel, liquidGlass)
     }
 }
@@ -125,7 +132,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     private let accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: (String, LoomCall) -> AnyObject?
     private let callDevices: LoomAppDataCallDevices
     let settings: [String: LoomAppSetting]
-    package init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
+    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
         (self.accountManager, self.hooks, self.hostObject) = (accountManager, hooks, hostObject)
         callDevices = LoomAppDataCallDevices(accountManager)
         let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged)

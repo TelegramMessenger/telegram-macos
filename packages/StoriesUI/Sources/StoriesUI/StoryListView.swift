@@ -33,13 +33,12 @@ extension MediaArea {
     }
 }
 
-final class StoryViewerPageControl: LoomHostedControl, LoomHostFramedControl {
+final class StoryViewerPageControl: LoomHostedControl {
     static let prefix = "storyViewer:page:"
     let key: String
     let list: StoryListView
     var onSlot: ((NSSize) -> Void)?
-    private(set) var slot: CGRect = .zero
-    var dragOffset: CGFloat = 0
+    private var slot: CGSize?
 
     init(key: String, list: StoryListView) {
         self.key = key
@@ -47,10 +46,14 @@ final class StoryViewerPageControl: LoomHostedControl, LoomHostFramedControl {
         super.init(list.container)
     }
 
-    func slotChanged(_ frame: CGRect) {
-        slot = frame
-        list.place(frame.offsetBy(dx: 0, dy: dragOffset))
-        onSlot?(frame.size)
+    override func frame(for rect: CGRect) -> CGRect { rect.offsetBy(dx: 0, dy: list.containerBox.minY) }
+
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        let size = element.frame.size
+        guard size != slot else { return }
+        slot = size
+        list.resize(size)
+        onSlot?(size)
     }
 }
 
@@ -101,7 +104,7 @@ final class StoryListView {
     private(set) var inputView: StoryInputBar?
     let container = LoomHostView()
     private let presentationDisposable = MetaDisposable()
-    private(set) var frame: NSRect
+    private var size: CGSize
     private(set) var containerBox: CGRect = .zero
     fileprivate var stageSurface: LoomEmbeddedScreen?
 
@@ -119,26 +122,18 @@ final class StoryListView {
         }
     }
 
-    func place(_ frame: NSRect) {
-        let resized = frame.size != self.frame.size
-        self.frame = frame
-        if resized { updateLayout(size: frame.size, transition: .immediate) } else { move(to: frame.origin, animated: false) }
+    func resize(_ size: CGSize) {
+        guard size != self.size else { return }
+        self.size = size
+        updateLayout()
     }
 
-    func move(to origin: NSPoint, animated: Bool) {
-        frame.origin = origin
-        let target = NSPoint(x: origin.x + containerBox.minX, y: origin.y + containerBox.minY)
-        if animated { container._change(pos: target, animated: true) } else { container.setFrameOrigin(target) }
-    }
-
-    private var surfaceFrame: NSRect {
-        NSRect(x: -containerBox.minX, y: -containerBox.minY, width: frame.width, height: frame.height)
-    }
+    private var surfaceFrame: CGRect { CGRect(origin: CGPoint(x: 0, y: -containerBox.minY), size: size) }
 
     func overlaySurface() -> LoomView? {
         if let view = stageSurface?.view { return view }
         guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame) else { return nil }
+              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.style.image] }) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.layer?.masksToBounds = false
         container.addSubview(screen.view)
@@ -146,8 +141,21 @@ final class StoryListView {
         return screen.view
     }
 
-    func addOverlay(_ overlay: LoomHostView) {
-        overlaySurface()?.addSubview(overlay)
+    private var reactionOverlays: [String: LoomHostedControl] = [:]
+    private var reactionSerial = 0
+
+    func showReactionOverlay() -> (view: LoomHostView, hide: () -> Void)? {
+        guard let surface = overlaySurface() else { return nil }
+        reactionSerial += 1
+        let key = "reaction:\(reactionSerial)", overlay = LoomHostView()
+        overlay.isEventLess = true
+        reactionOverlays[key] = LoomHostedControl(overlay, opacity: true)
+        surface.handle("showReaction", [.string(key), .double(size.width), .double(size.height)])
+        surface.updateNow()
+        return (overlay, { [weak self] in
+            self?.stageSurface?.handle("hideReaction", [.string(key)])
+            self?.reactionOverlays[key] = nil
+        })
     }
 
     func setArguments(_ arguments: StoryArguments?) {
@@ -163,28 +171,24 @@ final class StoryListView {
         }))
     }
 
-    init(frame frameRect: NSRect) {
-        frame = frameRect
+    init(size: CGSize) {
+        self.size = size
         container.layer?.masksToBounds = false
+        container.isEventLess = true
         interactiveMedias.layer?.masksToBounds = false
         container.addSubview(interactiveMedias)
         interactiveMedias.isEventLess = true
     }
 
-    private func stagePlacement(_ size: CGSize, input: StoryInputKind?, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
+    private func stagePlacement(input: StoryInputKind?, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
         stageLayout.flatMap {
-            StoryStagePlacement.content($0, in: size, frame: frame.size, windowWidth: container.window?.frame.width ?? frame.width, scale: container.backingScaleFactor,
+            StoryStagePlacement.content($0, in: size, windowWidth: container.window?.frame.width ?? size.width, scale: container.backingScaleFactor,
                                         input: input?.rawValue ?? "", wide: wide, recording: recording)
         }
     }
 
     private func aspectSize() -> NSSize {
-        stagePlacement(frame.size, input: nil, wide: false, recording: false)?.media.size ?? .zero
-    }
-
-    func reactionOverlayFrame() -> CGRect? {
-        guard let stageLayout, stageLayout.handle("placeReaction", [.double(frame.width), .double(frame.height)]) else { return nil }
-        return StoryStagePlacement.rect(stageLayout.value(of: "reactionPlacement"))
+        stagePlacement(input: nil, wide: false, recording: false)?.media.size ?? .zero
     }
 
     private func showStoryMenu(event: PlatformInputEvent, anchor control: LoomPresentationHost) {
@@ -237,7 +241,7 @@ final class StoryListView {
         view.yieldsSurface = { [weak self] point in self?.streamMessages?.screen.view.hitTest(point) != nil }
         view.view.onWindowChange = { [weak self] change in
             guard let self, case .attachment(.some) = change, self.morph == nil else { return }
-            self.updateLayout(size: self.frame.size, transition: .immediate)
+            self.updateLayout()
             if self.pendingMorphSource != nil {
                 DispatchQueue.main.async { [weak self] in self?.startPendingMorph() }
             }
@@ -284,8 +288,7 @@ final class StoryListView {
             arguments?.interaction.update { $0.isSeeking = false }
         case "pauseOverlay": resetInputView()
         case "pauseOverlayEnded":
-            let transition: ContainedViewLayoutTransition = values.first?.isTruthy == true ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-            updateLayout(size: frame.size, transition: transition)
+            updateLayout(animated: values.first?.isTruthy == true)
         case "author":
             if let peerId = story?.peer?.id { arguments?.actions?.openPeerInfo(peerId, chrome?.headerAnchor(values.first)) }
         case "date":
@@ -342,8 +345,7 @@ final class StoryListView {
         if oldValue.isMuted != value.isMuted { value.isMuted ? current?.mute() : current?.unmute() }
         if oldValue.volume != value.volume { current?.setVolume(value.volume) }
         syncChromeMute(isMuted: value.isMuted, volume: value.volume)
-        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
-        if value.inputRecording != oldValue.inputRecording { updateLayout(size: frame.size, transition: transition) }
+        if value.inputRecording != oldValue.inputRecording { updateLayout(animated: animated) }
         applyMessages(value, animated: animated)
         if let groupId = entry?.peer.id {
             if let curInput = value.inputs[groupId], let prevInput = oldValue.inputs[groupId] {
@@ -361,27 +363,26 @@ final class StoryListView {
         DispatchQueue.main.async { [weak self] in self?.syncChromeHeader(animated: false) }
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(animated: Bool = false) {
         if let morph, morph.phase == .opening, size != morphLayoutSize { morph.finish() }
         let presentation = arguments?.interaction.presentation
-        if let placement = stagePlacement(size, input: inputView?.kind,
-                                          wide: presentation?.wideInput == true, recording: presentation?.inputRecording != nil) {
+        if let placement = stagePlacement(input: inputView?.kind, wide: presentation?.wideInput == true, recording: presentation?.inputRecording != nil) {
             containerBox = placement.container
-            transition.updateFrame(view: container, frame: placement.container.offsetBy(dx: frame.minX, dy: frame.minY))
-            if let surface = stageSurface?.view { transition.updateFrame(view: surface, frame: surfaceFrame) }
+            stageSurface?.view.frame = surfaceFrame
+            inputView?.stageX = containerBox.minX
             if let inputView, inputView.window != nil, placement.input.height > 0 {
-                transition.updateFrame(view: inputView.view, frame: placement.input)
+                inputView.frame = placement.input.offsetBy(dx: containerBox.minX, dy: 0)
             }
             if let current, interactiveMedias.superview == container {
-                transition.updateFrame(view: interactiveMedias, frame: placement.media)
+                interactiveMedias.frame = placement.media.offsetBy(dx: containerBox.minX, dy: 0)
                 current.magnify?.contentSize = placement.media.size
-                for sub in [current.surface] + (chrome.map { [$0.view] } ?? []) {
-                    transition.updateFrame(view: sub, frame: placement.media.size.bounds)
+                for sub in [current.surface] + (chrome.map { [$0.view] } ?? []) where sub.frame != placement.media.size.bounds {
+                    sub.frame = placement.media.size.bounds
                 }
                 chrome?.layout()
             }
         }
-        inputView?.updateInputState(animated: transition.isAnimated)
+        inputView?.updateInputState(animated: animated)
     }
     
     private var morph: StoryMorphTransition?
@@ -424,7 +425,7 @@ final class StoryListView {
         guard let control = pendingMorphSource, let window = container.window else { return }
         pendingMorphSource = nil
         window.contentView?.layoutSubtreeIfNeeded()
-        morphLayoutSize = frame.size
+        morphLayoutSize = size
         setMorphInTransition(true)
         guard let morph = StoryMorphTransition.open(content: interactiveMedias, from: control, targetRadius: 10, chrome: morphChrome, restore: { [weak self] in self?.restoreMorphContent() }) else {
             setMorphInTransition(false)
@@ -451,7 +452,7 @@ final class StoryListView {
             if let first = container.subviews.first { container.addSubview(interactiveMedias, positioned: .below, relativeTo: first) }
             else { container.addSubview(interactiveMedias) }
             interactiveMedias.alphaValue = 1
-            updateLayout(size: frame.size, transition: .immediate)
+            updateLayout()
         }
     }
 
@@ -488,7 +489,7 @@ final class StoryListView {
             let current = StoryLayoutView(frame: aspectSize().bounds)
             self.current = current
             addMedia(current)
-            updateLayout(size: frame.size, transition: .immediate)
+            updateLayout()
             return
         }
 
@@ -512,7 +513,7 @@ final class StoryListView {
             if let surface = stageSurface?.view { container.addSubview(inputView.view, positioned: .below, relativeTo: surface) } else { container.addSubview(inputView.view) }
             inputView.installInputStateUpdate({ [weak self] state in
                 if state == .focus { self?.arguments?.inputFocus() } else { self?.arguments?.inputUnfocus() }
-                if let self { self.updateLayout(size: self.frame.size, transition: .animated(duration: 0.2, curve: .easeOut)) }
+                self?.updateLayout(animated: true)
             })
             inputView.update(entry.item, animated: false)
             inputView.setArguments(arguments, groupId: entry.peer.id)
@@ -572,7 +573,7 @@ final class StoryListView {
         chrome?.put("unsupported", .bool(current.unsupported))
         syncChromeShade()
         applyMessages(arguments.interaction.presentation, animated: true)
-        updateLayout(size: frame.size, transition: .immediate)
+        updateLayout()
         syncChromeHeader(animated: false)
 
         current.onStateUpdate = { [weak self] in self?.updateStoryState($0) }
@@ -589,12 +590,8 @@ final class StoryListView {
     
     private func applyMessages(_ presentation: StoryInteraction.State, animated: Bool) {
         guard let state = presentation.mediaCall?.messages, !state.messages.isEmpty, let arguments else {
-            if let streamMessages {
-                performSubviewRemoval(streamMessages.screen.view, animated: animated, completed: { [streamMessages] _ in
-                    withExtendedLifetime(streamMessages) {}
-                })
-                self.streamMessages = nil
-            }
+            streamMessages?.leave(animated: animated)
+            streamMessages = nil
             return
         }
         if streamMessages == nil {

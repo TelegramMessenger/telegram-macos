@@ -11,10 +11,12 @@ final class PathWithSingleSlashesTests: XCTestCase {
             XCTAssertEqual(name.pathWithSingleSlashes.pathExtension, ext, name)
         }
         XCTAssertEqual("///a//é///".pathWithSingleSlashes, "/a/é/")
+        XCTAssertEqual("a//é.日//".pathWithSingleSlashes.deletingPathExtension, "a/é")
+        XCTAssertEqual("a\\\\é.pdf".pathWithSingleSlashes.pathExtension, "pdf")
     }
 
     func testOtherNamesStayAsTheyAre() {
-        for name in ["", "/", "/é/", "a/b.c", "a/ /b", "C:\\\\a:/b", "/\u{301}/a"] {
+        for name in ["", "/", "/é/", "a/b.c", "a/ /b", "C:\\a:/b", "/\u{301}/a"] {
             XCTAssertEqual(name.pathWithSingleSlashes as String, name)
         }
     }

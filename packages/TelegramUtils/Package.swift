@@ -26,7 +26,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "PeerPresenceRefresh", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
-        .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "RepliesPeerIds", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "TelegramUtils",
@@ -65,9 +65,8 @@ if portableOnly {
     let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"] + (hasEngine ? ["TelegramUtils"] : [])
     package.products = portable.map { .library(name: $0, targets: [$0]) }
     package.targets.removeAll { !portable.contains($0.name) && !(hasEngine && $0.name == "TelegramUtilsTests") }
-    package.dependencies = [.package(name: "SharedCore", path: "../SharedCore")] + (hasEngine ? [
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore")] + (hasEngine ? [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
     ] : [])

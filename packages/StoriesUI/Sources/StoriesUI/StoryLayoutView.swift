@@ -1,6 +1,7 @@
 import Foundation
 import LoomUI
 import FoundationUtils; import Colors
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -172,7 +173,7 @@ class StoryLayoutView {
     }
     
     func layout() {
-        self.updateLayout(size: self.overlay.frame.size, transition: .immediate)
+        updateLayout(size: overlay.frame.size)
     }
     
     var duration: Double {
@@ -183,7 +184,7 @@ class StoryLayoutView {
         
     }
     
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: CGSize) {
         if let magnify { magnify.contentSize = magnify.bounds.size }
     }
     
@@ -194,7 +195,7 @@ class StoryLayoutView {
     }
 
     func restart() {
-        updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: 0)))
+        updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: 0)))
     }
 
     func appear(isMuted: Bool, volume: Float) {
@@ -238,16 +239,16 @@ class StoryLayoutView {
         if case .paused = current?.status { return }
         if let current {
             updateState(.paused(playbackStatus(.paused, generation: current.generationTimestamp,
-                timestamp: current.timestamp + (ProcessInfo.processInfo.systemUptime - current.generationTimestamp), volume: volume)))
+                timestamp: current.timestamp + (PlatformClock.now - current.generationTimestamp), volume: volume)))
         } else {
-            updateState(.paused(playbackStatus(.paused, generation: ProcessInfo.processInfo.systemUptime, timestamp: 0)))
+            updateState(.paused(playbackStatus(.paused, generation: PlatformClock.now, timestamp: 0)))
         }
     }
 
     private func resumeClock(volume: Float?) {
         let current = state.status
         if case .playing = current?.status { return }
-        updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: current?.timestamp ?? 0,
+        updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: current?.timestamp ?? 0,
             volume: current == nil ? nil : volume)))
     }
 
@@ -536,9 +537,9 @@ class StoryImageView : StoryLayoutView {
     }
     
     
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        if magnify == nil { transition.updateFrame(layer: imageLayer.layer, frame: size.bounds) }
+    override func updateLayout(size: CGSize) {
+        super.updateLayout(size: size)
+        if magnify == nil { imageLayer.layer.frame = size.bounds }
     }
 }
 
@@ -669,17 +670,17 @@ class StoryVideoView : StoryImageView {
         }
         switch status.status {
         case .playing:
-            updateState(.playing(playbackStatus(.playing, generation: ProcessInfo.processInfo.systemUptime, timestamp: result, seekId: nextSeekdId())))
+            updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: result, seekId: nextSeekdId())))
         case .paused:
-            updateState(.paused(playbackStatus(.paused, generation: ProcessInfo.processInfo.systemUptime, timestamp: result, seekId: nextSeekdId())))
+            updateState(.paused(playbackStatus(.paused, generation: PlatformClock.now, timestamp: result, seekId: nextSeekdId())))
         case .buffering:
             break
         }
     }
     
     
-    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        super.updateLayout(size: size, transition: transition)
-        transition.updateFrame(view: view, frame: size.bounds)
+    override func updateLayout(size: CGSize) {
+        super.updateLayout(size: size)
+        if view.frame != size.bounds { view.frame = size.bounds }
     }
 }

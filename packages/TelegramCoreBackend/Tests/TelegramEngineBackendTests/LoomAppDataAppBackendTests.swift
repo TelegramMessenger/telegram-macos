@@ -85,6 +85,13 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(pack, .record(installed))
     }
 
+    func testTheFormatsOfTheComputerAndTheLanguageOfTheAppAreSeparate() {
+        let german = LoomAppLocale(language: "fa-raw", baseLanguage: "fa", formats: Locale(identifier: "de-DE"), dates: .null)
+        XCTAssertEqual(german, LoomAppLocale(language: "fa-raw", baseLanguage: "fa", rtl: true, region: "DE", uses24h: true, decimalSeparator: ",", groupingSeparator: "."))
+        let american = LoomAppLocale(language: "en", baseLanguage: "en", formats: Locale(identifier: "en-US"), dates: .null)
+        XCTAssertEqual(american, LoomAppLocale(language: "en", baseLanguage: "", rtl: false, region: "US", uses24h: false))
+    }
+
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private var liteModeChanges = 0
     private let theme = ValuePromise(LoomAppTheme(dark: false, name: "Day", accent: "#2481cc", bubbles: true, fontSize: 13), ignoreRepeated: true)

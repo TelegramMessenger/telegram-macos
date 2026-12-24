@@ -80,7 +80,7 @@ public struct WindowsDisplayLayout: Equatable {
             return hypot(CGFloat(max(0, main.left - rect.right, rect.left - main.right)),
                          CGFloat(max(0, main.top - rect.bottom, rect.top - main.bottom)))
         }
-        var origins = Array(repeating: CGPoint.zero, count: monitors.count)
+        var origins = Array(repeating: CGPoint(), count: monitors.count)
         var pending = IndexSet(integersIn: 1..<monitors.count)
         var reached = [0]
         var deferredCorners: [(index: Int, origin: CGPoint)] = []

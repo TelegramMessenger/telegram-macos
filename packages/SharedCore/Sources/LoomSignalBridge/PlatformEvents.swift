@@ -1,6 +1,7 @@
 import Colors
 import Foundation
 import LoomCore
+import LoomNavigation
 import LoomUI
 import PlatformServices
 
@@ -24,7 +25,11 @@ public extension PlatformHost {
 
 public extension PlatformInputEvent {
     func native<Native>() -> Native? { self as? Native }
+    #if os(macOS)
     var loomEvent: LoomInputEvent? { self as? LoomInputEvent }
+    #else
+    var loomEvent: LoomInputEvent? { self as? LoomInputEvent ?? HostInput(self) }
+    #endif
 }
 
 public extension LoomInputEvent {
@@ -57,6 +62,8 @@ public extension LoomView {
         event.loomEvent.map { scrollWheel(with: $0) }
         #endif
     }
+    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.keyPress.flatMap { LoomKeyNames.navigation($0) } }
+    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
     static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
 }
 
@@ -74,7 +81,9 @@ public extension LoomView {
         #if os(macOS)
         event.native().map { handleRevealScrollWheel($0, at: point) } == true
         #else
-        false
+        guard let point, let event = event.loomEvent, surface.scroll(event, at: point) else { return false }
+        updateIfPending()
+        return true
         #endif
     }
 }
@@ -89,10 +98,24 @@ public extension LoomMenuPresenter {
     func show(event: PlatformInputEvent, fromHost host: PlatformHost) { if let event = event.loomEvent, let host = host as? LoomHost { show(event: event, from: host) } }
 }
 
+public extension PlatformCurve {
+    init(_ name: LoomStageCurve) {
+        switch name {
+        case .linear: self = .linear
+        case .easeIn: self = .easeIn
+        case .easeInEaseOut: self = .easeInOut
+        case .spring: self = .spring
+        default: self = .easeOut
+        }
+    }
+}
+
+public extension LoomTiming {
+    static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomRevealMotion.far : .named(curve.rawValue) }
+}
+
 #if os(macOS)
 public extension LoomView {
-    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.loomEvent.flatMap { keyName($0) } }
-    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 
@@ -106,25 +129,10 @@ public extension CAMediaTimingFunctionName {
     var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
 }
 
-public extension PlatformCurve {
-    init(_ name: CAMediaTimingFunctionName) {
-        switch name {
-        case .linear: self = .linear
-        case .easeIn: self = .easeIn
-        case .easeInEaseOut: self = .easeInOut
-        case .spring: self = .spring
-        default: self = .easeOut
-        }
-    }
-}
-
 public extension CAMediaTimingFunction {
     static func curve(_ curve: PlatformCurve) -> CAMediaTimingFunction { LoomTiming.curve(curve).function }
 }
 
-public extension LoomTiming {
-    static func curve(_ curve: PlatformCurve) -> LoomTiming { curve == .spring ? LoomView.scrollTiming : .named(curve.rawValue) }
-}
 #else
 public extension LoomStageCurve {
     var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }

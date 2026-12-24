@@ -1,6 +1,7 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 import text
 import ui
@@ -13,6 +14,7 @@ state recordingAnimated = false
 state recordingAudio = false
 state locked = false
 state finished = false
+state gone = false
 
 on microphone(inside, hidden, w, h, peak) {
     let audio = recordingAudio
@@ -23,6 +25,15 @@ on microphone(inside, hidden, w, h, peak) {
         "inside": inside, "hidden": hidden, "level": level,
         "accent": recordingColors.accent, "red": recordingColors.red
     ]])
+}
+
+on leave(animated) {
+    if animated {
+        withAnimation(0.2) { gone = true }
+        after(0.2) { emit("left") }
+    } else {
+        gone = true
+    }
 }
 
 on hold() {
@@ -140,17 +151,19 @@ func overlayLabel(state) = l10n(state == "voice" ? "VoiceOver.Chat.RecordModeVoi
     : "VoiceOver.MessageContextSend")
 
 ZStack(alignment: .topLeading) {
-    if rec.part == "hud" {
+    if rec.part == "hud" && !gone {
         ZStack(alignment: .topLeading) {
             StoryRecordingHud(r: rec, timer: rec.hud.duration == nil ? "" : recordingTimer(rec.hud.duration), hintX: recordingHintX(rec.w, rec.hud.statusWidth, rec.hud.hintW, rec.hud.scale))
-        }.transition("fade/0.2|").id("hud")
+        }.transition("fade/0.2|fade/0.2").id("hud")
     }
     if rec.part == "overlay" && rec.overlay.hidden != true {
         ZStack {
             StoryRecordingOverlay(r: rec, circle: overlayCircle(rec.overlay), label: overlayLabel(rec.overlay.state))
         }.transition("springGrow@0.1/0.4/spring|fade/0.2").id("overlay")
     }
-    if rec.part == "lock" {
-        StoryRecordingLock(r: rec)
+    if rec.part == "lock" && !gone {
+        ZStack(alignment: .topLeading) {
+            StoryRecordingLock(r: rec)
+        }.transition("|fade/0.2").id("lock")
     }
 }.fillWidth().fillHeight()

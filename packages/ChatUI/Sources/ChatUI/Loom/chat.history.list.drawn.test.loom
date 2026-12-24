@@ -391,3 +391,11 @@ test "A row without data keeps its height and hosts nothing" {
     scenario("unavailable")
     expect(element("m1").frame.height == 44)
 }
+
+test "an empty chat covers the messages and uncovers them again" {
+    handle("cover", args: [true, true])
+    expect(covered)
+    advance(100)
+    handle("cover", args: [false, false])
+    expect(!covered)
+}

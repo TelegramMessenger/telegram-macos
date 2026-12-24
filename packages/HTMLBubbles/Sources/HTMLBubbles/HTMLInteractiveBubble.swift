@@ -307,7 +307,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         let single = event.scrollPhase == .none && event.momentumScrollPhase == .none
         let starts = event.scrollPhase == .mayBegin || event.scrollPhase == .began
         let point = event.locationInWindow
-        wheel.route(event, single: single, starts: starts, enabled: !HTMLWidgetTestMode.usesPreviousBehavior,
+        wheel.route(event, single: single, starts: starts, enabled: true,
                     inside: surfaceContains(view.point(point, fromHost: nil)), decide: {
             wheelRoute = nil
             view.runtime.handle("wheel", [
