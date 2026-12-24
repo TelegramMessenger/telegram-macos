@@ -108,11 +108,11 @@ static void share_window_station(void) {
     LocalFree(descriptor);
 }
 
-static void share_file(wchar_t *path) {
+static void share_file(wchar_t *path, DWORD rights) {
     PSECURITY_DESCRIPTOR descriptor = NULL;
     PACL current = NULL, allowed = NULL;
     if (GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &current, NULL, &descriptor) != ERROR_SUCCESS) return;
-    if (allow_containers(current, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, &allowed)) {
+    if (allow_containers(current, rights, &allowed)) {
         SetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, allowed, NULL);
         LocalFree(allowed);
     }
@@ -134,7 +134,7 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
         size_t length = wcslen(found.cFileName) + 1;
         if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
         wmemcpy(path + folder, found.cFileName, length);
-        share_file(path);
+        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
     } while (FindNextFileW(search, &found));
     FindClose(search);
     return TRUE;
@@ -189,7 +189,7 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     BOOL started = FALSE;
     if (!InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
     InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
-    share_file(program);
+    share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
     InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.lpDesktop = desktop_name;
@@ -221,15 +221,27 @@ finish:
     return started;
 }
 
+static wchar_t *wide_path(const char *path) {
+    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+    wchar_t *wide = length > 0 ? malloc((size_t)length * sizeof(wchar_t)) : NULL;
+    if (wide) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, length);
+    return wide;
+}
+
+void isolated_process_share_file(const char *path) {
+    wchar_t *file = wide_path(path);
+    DWORD attributes = file ? GetFileAttributesW(file) : INVALID_FILE_ATTRIBUTES;
+    if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) share_file(file, FILE_GENERIC_READ);
+    free(file);
+}
+
 isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds) {
     isolated_process process = { 0, 0, 0, 0, ERROR_INVALID_PARAMETER };
     PTP_TIMER memory_watch = NULL;
     HANDLE child_input = NULL, child_output = NULL, input = NULL, output = NULL, job = NULL;
     PROCESS_INFORMATION helper = { 0 };
-    int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, program, -1, NULL, 0);
-    wchar_t *path = length > 0 ? malloc((size_t)length * sizeof(wchar_t)) : NULL;
+    wchar_t *path = wide_path(program);
     if (!path) return process;
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, program, -1, path, length);
     if (CreatePipe(&child_input, &output, NULL, 1 << 16) && CreatePipe(&input, &child_output, NULL, 1 << 16)
         && SetHandleInformation(child_input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) && SetHandleInformation(child_output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
         && (job = create_job(cpu_seconds)) && (memory_watch = watch_memory(job)) && create_helper(path, child_input, child_output, job, &helper)) {
