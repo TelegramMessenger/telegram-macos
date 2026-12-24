@@ -85,6 +85,7 @@ SUITES = [
     {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
     {"package": "InputView", "suite": "InputViewTests", "submodules": []},
     {"package": "NeuralActivityViews", "suite": "NeuralActivityMotionTests", "submodules": []},
+    {"package": "NeuralActivityViews", "suite": "NeuralActivityViewsTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "RichTextEditorViews", "suite": "EditorTextGeometryTests", "submodules": []},
     {"package": "InstantPageUI", "suite": "InstantPageStateTests", "submodules": []},
     {"package": "WalletUI", "suite": "WalletUITests", "submodules": []},
