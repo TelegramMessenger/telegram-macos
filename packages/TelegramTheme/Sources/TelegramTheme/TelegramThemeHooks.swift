@@ -1,3 +1,4 @@
+import LoomGeometry
 import Foundation
 import LoomCore; import LoomUI; import PlatformServices; import Colors
 import ColorPalette
@@ -776,9 +777,7 @@ public struct TelegramThemeHooks {
     }
 
     private static var _shared: TelegramThemeHooks?
-    public static var platformImage: (LoomImage) -> PlatformImage = { image in
-        image.pixels.flatMap { PlatformImage(width: $0.width, height: $0.height, scale: $0.scale, pixels: PlatformPixels(premultipliedRGBA: $0.premultipliedRGBA)) } ?? .empty
-    }
+    public static var platformImage: (LoomImage) -> PlatformImage = { $0.platformImage }
 
     public static var shared: TelegramThemeHooks {
         guard let value = _shared else {
@@ -853,9 +852,6 @@ enum TelegramThemeContentImages {
         let height = Int(ceil(size.height * scale))
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         guard width > 0, height > 0, let source = image.cgImage(scale: scale, size: bounds.size) else { return nil }
-        return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: LoomRasterSpace.sRGB) { context in
-            context.draw(source, in: bounds)
-            filter.apply(toNative: context)
-        }.map { LoomImage($0, size: size) }
+        return source.filtered(filter, size: bounds.size).map { LoomImage($0, size: size) }
     }
 }

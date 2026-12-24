@@ -11,7 +11,7 @@ from checkout_links import checkout_links
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
+FOUNDATION = ("ApiCredentials", "BoundedInflate", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
 UMBRELLAS = ("SharedCore",)
 STANDALONE = ("LoomTelegram",)
 SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")

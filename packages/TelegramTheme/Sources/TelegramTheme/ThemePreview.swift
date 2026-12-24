@@ -1,6 +1,6 @@
+import LoomGeometry
 import LoomCore; import Foundation
 import ColorPalette
-import ImageDecodeXPC
 import SwiftSignalKit
 import TelegramCore
 import ThemeInk
@@ -13,7 +13,7 @@ public func themeThumbnailBackground(palette: ColorPalette, bubbled: Bool, wallp
         guard bubbled else { return .color(color: palette.chatBackground.cgColor) }
         return decodedBackgroundMode(wallpaper, palette: palette, maxSize: size, emoticonThemes: emoticonThemes, forThumbnail: true)
             ?? TelegramPresentationTheme.defaultBackground(palette)
-    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+    } |> runOn(Queue(queue: ThemePictures.queue))
 }
 
 public func chatThemeThumbnailBackground(palette: ColorPalette, bubbled: Bool, backgroundMode: TableBackgroundMode) -> Signal<LoomPixelImage, NoError> {
@@ -30,7 +30,7 @@ private func thumbnailBackground(_ size: CGSize, palette: ColorPalette, bubbled:
 }
 
 public func themeBackgroundImage(_ size: CGSize, scale: CGFloat = System.backingScale, palette: ColorPalette, bubbled: Bool, background: TableBackgroundMode) -> LoomPixelImage? {
-    LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { drawBg(background, isDark: palette.isDark, bubbled: bubbled, rect: size.bounds, in: $0) }
+    drawThemeBackground(background, size: size, scale: scale, isDark: palette.isDark, bubbled: bubbled)
 }
 
 public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode, artwork: (TelegramThemeImage) -> LoomImage) -> LoomPixelImage {

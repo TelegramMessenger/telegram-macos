@@ -1,3 +1,4 @@
+import LoomGeometry
 import LoomCore; import Foundation
 import Strings
 import SwiftSignalKit
@@ -63,8 +64,10 @@ public enum AppearanceThumbSource : Int32 {
 public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     case avatar(PeerId, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
     case emptyAvatar(PeerId, String, PlatformColor, NSSize, CGFloat, Bool, Bool)
+    #if os(macOS)
     case media(Media, TransformImageArguments, CGFloat, UInt?)
     case slot(SlotMachineValue, TransformImageArguments, CGFloat)
+    #endif
     case background(Wallpaper, ColorPalette, NSSize)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
     public func hash(into hasher: inout Hasher) {
@@ -92,6 +95,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(scale)
             hasher.combine(isForum)
             hasher.combine(isMonoforum)
+        #if os(macOS)
         case let .media(media, transform, scale, layout):
             hasher.combine("media")
             
@@ -124,6 +128,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(slot)
             hasher.combine(transform)
             hasher.combine(scale)
+        #endif
         case let .theme(source, bubbled, thumbSource):
             hasher.combine(bubbled)
             
@@ -218,6 +223,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
                   .emptyAvatar(_, rhsSymbol, rhsColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
             return lhsSymbol == rhsSymbol && lhsColor == rhsColor && lhsSize == rhsSize && lhsScale == rhsScale
                 && lhsIsForum == rhsIsForum && lhsIsMonoforum == rhsIsMonoforum
+        #if os(macOS)
         case let (.media(lhsMedia, lhsArguments, lhsScale, lhsFlags), .media(rhsMedia, rhsArguments, rhsScale, rhsFlags)):
             guard lhsMedia.id == rhsMedia.id else { return false }
             if let lhsMap = lhsMedia as? TelegramMediaMap, let rhsMap = rhsMedia as? TelegramMediaMap,
@@ -227,6 +233,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             return lhsArguments == rhsArguments && lhsFlags == rhsFlags && lhsScale == rhsScale
         case let (.slot(lhsValue, lhsArguments, lhsScale), .slot(rhsValue, rhsArguments, rhsScale)):
             return lhsValue == rhsValue && lhsArguments == rhsArguments && lhsScale == rhsScale
+        #endif
         case let (.theme(lhsSource, lhsBubbled, lhsThumb), .theme(rhsSource, rhsBubbled, rhsThumb)):
             return lhsSource == rhsSource && lhsBubbled == rhsBubbled && lhsThumb == rhsThumb
         case let (.background(wallpaper, colors, size), .background(otherWallpaper, otherColors, otherSize)):
@@ -302,18 +309,82 @@ private final class WallpaperCache {
     }
 }
 
-private extension LoomScopedImageCache {
+#if os(macOS)
+private typealias PictureCache = LoomScopedImageCache
+#else
+private final class PictureCache {
+    private struct Entry {
+        let image: LoomPixelImage
+        let cost: Int
+        var used: TimeInterval
+    }
+
+    private let countLimit: Int
+    private let byteLimit: Int
+    private let idleTimeout: TimeInterval
+    private let lock = NSLock()
+    private var entries: [Int: Entry] = [:]
+    private var bytes = 0
+
+    init(countLimit: Int, byteLimit: Int, idleTimeout: TimeInterval, closedScopeGrace: TimeInterval, volatileAfter: TimeInterval, sweepInterval: TimeInterval) {
+        (self.countLimit, self.byteLimit, self.idleTimeout) = (countLimit, byteLimit, idleTimeout)
+    }
+
+    func setImage(_ image: LoomPixelImage, forKey key: Int) {
+        let now = ProcessInfo.processInfo.systemUptime, cost = image.bytesPerRow * image.height
+        lock.withLock {
+            remove(key)
+            for (key, entry) in entries where now - entry.used > idleTimeout { remove(key) }
+            guard cost <= byteLimit else { return }
+            entries[key] = Entry(image: image, cost: cost, used: now)
+            bytes += cost
+            while entries.count > countLimit || bytes > byteLimit, let oldest = entries.min(by: { $0.value.used < $1.value.used }) { remove(oldest.key) }
+        }
+    }
+
+    func image(forKey key: Int) -> LoomPixelImage? {
+        lock.withLock {
+            guard entries[key] != nil else { return nil }
+            entries[key]?.used = ProcessInfo.processInfo.systemUptime
+            return entries[key]?.image
+        }
+    }
+
+    func removeAll() {
+        lock.withLock {
+            entries.removeAll()
+            bytes = 0
+        }
+    }
+
+    private func remove(_ key: Int) {
+        if let entry = entries.removeValue(forKey: key) { bytes -= entry.cost }
+    }
+}
+#endif
+
+private extension PictureCache {
     func cacheImage(_ image: LoomPixelImage, for key: PhotoCacheKeyEntry) {
+        #if os(macOS)
         setImage(image, sampleBuffer: nil, forKey: key.hashValue)
+        #else
+        setImage(image, forKey: key.hashValue)
+        #endif
     }
 
     func cachedImage(for key: PhotoCacheKeyEntry) -> LoomPixelImage? {
+        #if os(macOS)
         return image(forKey: key.hashValue)?.0
+        #else
+        return image(forKey: key.hashValue)
+        #endif
     }
 
+    #if os(macOS)
     func cachedResult(for key: PhotoCacheKeyEntry, highQuality: Bool = true) -> TransformImageResult? {
         return cachedImage(for: key).map { TransformImageResult($0, highQuality) }
     }
+    #endif
 }
 
 private let megabyte = 1024 * 1024
@@ -324,13 +395,15 @@ private let closedScreenGrace: TimeInterval = 15
 
 private let unusedVolatileAfter: TimeInterval = 30
 
-private let peerPhotoCache = LoomScopedImageCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
+private let peerPhotoCache = PictureCache(countLimit: 200, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
+private let wallpaperCache = WallpaperCache(20)
+
+#if os(macOS)
 private let offscreenVolatileAfter: TimeInterval = 3
 
 private let photosCache = LoomScopedImageCache(countLimit: 200, byteLimit: 24 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
 private let photoThumbsCache = LoomScopedImageCache(countLimit: 200, byteLimit: 6 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: offscreenVolatileAfter, sweepInterval: offscreenVolatileAfter)
 private let themeThums = LoomScopedImageCache(countLimit: 200, byteLimit: 3 * megabyte, idleTimeout: 5 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
-private let wallpaperCache = WallpaperCache(20)
 
 private let smallStickerPromotionLock = NSLock()
 private let stickersCache = LoomScopedImageCache(countLimit: 400, byteLimit: 8 * megabyte, idleTimeout: 10 * minute, closedScopeGrace: closedScreenGrace, volatileAfter: unusedVolatileAfter, sweepInterval: 10)
@@ -340,13 +413,16 @@ private extension TelegramMediaFile {
         return self.isStaticSticker || self.isAnimatedSticker || self.isVideoSticker || self.isStaticEmoji
     }
 }
+#endif
 
 public func purgeImageCachesForMemoryPressure() {
     peerPhotoCache.removeAll()
+    #if os(macOS)
     photosCache.removeAll()
     photoThumbsCache.removeAll()
     themeThums.removeAll()
     stickersCache.removeAll()
+    #endif
     wallpaperCache.clearAll()
     clearMessageBubbleImageCache()
     #if !SHARE
@@ -381,6 +457,7 @@ public func cacheEmptyPeerPhoto(image:LoomPixelImage, peerId:PeerId, symbol: Str
     let entry:PhotoCacheKeyEntry = .emptyAvatar(peerId, symbol, color, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
+#if os(macOS)
 private func cachedPhoto(for entry: PhotoCacheKeyEntry, fullCache: LoomScopedImageCache) -> TransformImageResult? {
     return fullCache.cachedResult(for: entry) ?? photoThumbsCache.cachedResult(for: entry, highQuality: false)
 }
@@ -432,6 +509,7 @@ public func cacheSlot(_ result: TransformImageResult, value: SlotMachineValue, a
         stickersCache.cacheImage(image, for: .slot(value, arguments, scale))
     }
 }
+#endif
 
 public func cacheBackground(_ result: Wallpaper, palette: ColorPalette, size: NSSize, background: TableBackgroundMode, scaleFactor: CGFloat = System.backingScale) -> Void {
     let entry:PhotoCacheKeyEntry = .background(result, palette, NSSize(width: size.width * scaleFactor, height: size.height * scaleFactor))
@@ -441,6 +519,7 @@ public func cachedBackground(_ wallpaper: Wallpaper, palette: ColorPalette, size
     return wallpaperCache.cachedImage(for: .background(wallpaper, palette, NSSize(width: size.width * scaleFactor, height: size.height * scaleFactor)))
 }
 
+#if os(macOS)
 public func cachedThemeThumb(source: ThemeSource, bubbled: Bool, thumbSource: AppearanceThumbSource = .general) -> Signal<TransformImageResult?, NoError> {
     let entry: PhotoCacheKeyEntry = .theme(source, bubbled, thumbSource)
     return .single(themeThums.cachedResult(for: entry))
@@ -453,3 +532,4 @@ public func cacheThemeThumb(_ result: TransformImageResult, source: ThemeSource,
         themeThums.cacheImage(image, for: entry)
     }
 }
+#endif

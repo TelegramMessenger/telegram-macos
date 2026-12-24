@@ -49,15 +49,12 @@ public enum LoomArtwork {
         return value
     }
 
-    public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
+    static func current(_ id: String, _ document: Document) -> (document: Document, trust: LoomTrust, theme: LoomTheme) {
         let value = resolve(id, document)
         lock.lock()
         let dark = isDark
         lock.unlock()
-        var theme = dark() ? value.night : value.day
-        theme.colors.merge(colors) { _, next in next }
-        let context = LoomUIContext(theme: theme, localize: { $0 })
-        return LoomLayerHost(document: value.document, context: context, initialState: state, size: size, images: images, trust: value.trust, scale: scale, startsSources: false, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry)
+        return (value.document, value.trust, dark() ? value.night : value.day)
     }
 
     private static let documents = NSCache<NSString, DocumentBox>()
@@ -77,15 +74,6 @@ public enum LoomArtwork {
 
     public static func image(_ id: String, bundle: Bundle, state: [String: Value], colors: [String: LoomColor] = [:], images: LoomImageSource? = nil, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage? {
         guard let document = document(id, bundle: bundle) else { return nil }
-        let host = host(id, document: document, state: state, size: .zero, scale: scale, images: images, rendersInitially: false, colors: colors)
-        func render(_ host: LoomLayerHost) -> LoomPixelImage? {
-            host.sizesToFit = true
-            host.updateNow()
-            return LoomLayerSnapshot.image(of: host, space: space)
-        }
-        if let output = render(host) { return output }
-        var theme = LoomTheme.light
-        theme.colors.merge(colors) { _, next in next }
-        return render(LoomLayerHost(document: document, theme: theme, initialState: state, images: images, trust: .app, scale: scale, startsSources: false, rendersInitially: false))
+        return render(id, document, state: state, colors: colors, images: images, scale: scale, space: space)
     }
 }

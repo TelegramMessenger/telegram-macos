@@ -1,0 +1,1 @@
+../TelegramTheme/ThemeArtworkCanvas.swift

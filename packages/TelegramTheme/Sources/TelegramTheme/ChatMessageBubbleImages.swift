@@ -1,3 +1,4 @@
+import LoomGeometry
 import LoomCore; import Foundation; import PlatformServices
 import Colors; import FoundationUtils
 import LoomUI

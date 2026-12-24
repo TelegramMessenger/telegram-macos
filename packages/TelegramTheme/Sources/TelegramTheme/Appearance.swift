@@ -1,3 +1,4 @@
+import LoomGeometry
 import Foundation; import Svg
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
@@ -60,7 +61,7 @@ enum ThemeGlyph {
         let height = height ?? width
         let source = #"<svg xmlns='http://www.w3.org/2000/svg' width="\#(width * 2)" height="\#(height * 2)" viewBox="0 0 \#(width) \#(height)">\#(artwork)</svg>"#
         let data = Data(source.utf8)
-        let mask = LoomImage(data: data)?.cgImage ?? createSvgImageNano(data, CGSize(width: width * 2, height: height * 2), nil)!
+        let mask = themeGlyphMask(data, size: CGSize(width: width * 2, height: height * 2))!
         return LoomImage(mask, size: CGSize(width: width, height: height))
     }
 
@@ -75,7 +76,7 @@ enum ThemeGlyph {
             return tile
         }
         let mask = #"<svg xmlns='http://www.w3.org/2000/svg' width="20" height="20"><path d="M0 0h10v10H0z M10 10h10v10H10z"/></svg>"#
-        return createSvgImage(Data(mask.utf8), size, PlatformColor(0xfdfdfd).cgColor, PlatformColor(0xcbcbcb).cgColor, CGFloat(scale), true)!
+        return themeVectorTile(Data(mask.utf8), size: size, scale: CGFloat(scale), background: PlatformColor(0xfdfdfd), foreground: PlatformColor(0xcbcbcb))!
     }
 
     static let pinTip = template(12, height: 10, #"<path d="M0 0H12L6 10z"/>"#)
@@ -107,7 +108,7 @@ private func generatePollIcon(_ mark: PollMark, background: PlatformColor) -> Lo
 
 private func generateSecretThumb(_ image: LoomPixelImage, small: Bool = false) -> LoomPixelImage {
     let size = small ? NSMakeSize(floor(image.size.width * 0.7), floor(image.size.height * 0.7)) : image.size
-    return renderThemeArtwork(size, [.mask(image), .blend(.difference), .fill(.white), .image(image, size.bounds)], scale: 1)
+    return renderThemeArtwork(size, [.mask(image), .difference, .fill(.white), .image(image, size.bounds)], scale: 1)
 }
 
 public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: PlatformColor, bottom: PlatformColor), scale: CGFloat) -> LoomPixelImage? {
@@ -702,11 +703,9 @@ public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any
     if filterChanged { purgeImageCachesForMemoryPressure() }
     window?.apply(appearance: theme.colors.appearance, background: theme.colors.background, titlebar: theme.colors.grayBackground)
     _themeSignal.set(theme)
-    if reveal != nil || LoomView.isReplacingAppearance {
-        LoomView.afterAppearanceChange {
-            window?.layoutAfterAppearanceChange()
-            reveal?()
-        }
+    finishAppearanceChange(isAnimated: reveal != nil) {
+        window?.layoutAfterAppearanceChange()
+        reveal?()
     }
 }
 

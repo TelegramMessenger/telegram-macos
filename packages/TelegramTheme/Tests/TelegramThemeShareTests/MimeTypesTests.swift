@@ -94,7 +94,9 @@ final class MimeTypesTests: XCTestCase {
         XCTAssertEqual(Array(MIMEType("ü", isExt: true).utf8), Array("Ö".utf8))
         XCTAssertNil(fileExt("bad"))
         XCTAssertNil(fileExt("bad:row"))
+        #if os(macOS)
         XCTAssertEqual(MIMEType("jpeg", isExt: true), "image/jpeg")
+        #endif
         XCTAssertEqual(MIMEType("telegram-mime-fixture-unregistered", isExt: true), "application/octet-stream")
         let folder = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -119,6 +121,7 @@ final class MimeTypesTests: XCTestCase {
         setMimeTypesFileURL(file)
         XCTAssertEqual(fileExt(type), "e255")
         XCTAssertEqual(MIMEType("e0", isExt: true), type)
+        #if os(macOS)
         var before = malloc_statistics_t()
         var after = malloc_statistics_t()
         malloc_zone_statistics(nil, &before)
@@ -126,5 +129,6 @@ final class MimeTypesTests: XCTestCase {
         malloc_zone_statistics(nil, &after)
         XCTAssertGreaterThan(Int(before.size_in_use) - Int(after.size_in_use), rows.count * MemoryLayout<String>.stride)
         XCTAssertLessThan(Int(before.blocks_in_use) - Int(after.blocks_in_use), rows.count / 2)
+        #endif
     }
 }

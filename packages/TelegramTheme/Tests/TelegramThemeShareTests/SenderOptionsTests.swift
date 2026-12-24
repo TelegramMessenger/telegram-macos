@@ -3,7 +3,16 @@ import TelegramThemeShare
 import XCTest
 
 final class SenderOptionsTests: XCTestCase {
-    func testSenderOptionsPreserveOrderWithoutDuplicates() {
+    func testSenderOptionsPreserveOrderWithoutDuplicates() throws {
+        #if !os(macOS)
+        let types = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("mp4:video/mp4\npdf:application/pdf".utf8).write(to: types)
+        setMimeTypesFileURL(types)
+        defer {
+            setMimeTypesFileURL(nil)
+            try? FileManager.default.removeItem(at: types)
+        }
+        #endif
         let video = URL(fileURLWithPath: "/video.mp4")
         let document = URL(fileURLWithPath: "/document.pdf")
         XCTAssertEqual(takeSenderOptions(for: []), [.file])

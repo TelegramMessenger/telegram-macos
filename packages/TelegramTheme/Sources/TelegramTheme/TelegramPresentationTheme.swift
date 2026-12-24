@@ -1,8 +1,7 @@
+import LoomGeometry
 import Foundation
-import ImageDecodeXPC
 import Strings
-import Svg
-import ObjcUtils
+import BoundedInflateNative
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
@@ -19,7 +18,7 @@ public var presentationThemeSignal: Signal<PresentationTheme, NoError> { present
 private func defaultPresentationImage(_ image: LoomImage?) -> LoomImage {
     image ?? LoomImage(LoomImage(size: CGSize(width: 1, height: 1)).precomposed(scale: 1))
 }
-private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, nil, { localizedString("SearchField.Search") }, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: PlatformColor.accent), icon: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote"))), collapse: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Collapse"))), expand: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Expand")))), indicatorColor: PlatformColor.accent, backgroundColor: PlatformColor.grayBackground, selectingColor: PlatformColor.selectText, textColor: PlatformColor.text, accentColor: PlatformColor.accent, grayTextColor: PlatformColor.grayText, fontSize: 13))
+private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, nil, { searchPlaceholder() }, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: PlatformColor.accent), icon: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote"))), collapse: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Collapse"))), expand: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Expand")))), indicatorColor: PlatformColor.accent, backgroundColor: PlatformColor.grayBackground, selectingColor: PlatformColor.selectText, textColor: PlatformColor.text, accentColor: PlatformColor.accent, grayTextColor: PlatformColor.grayText, fontSize: 13))
 public var presentation: PresentationTheme { _presentationTheme.with { $0 } }
 public func updateTheme(_ theme: PresentationTheme) {
     assert(Thread.isMainThread)
@@ -27,8 +26,7 @@ public func updateTheme(_ theme: PresentationTheme) {
     LoomFontFamily.current = theme.fonts
     ContentFilter.current = theme.contentFilter
     InputViewTheme.current = theme.inputTheme
-    LoomView.defaultBackgroundColor = { presentation.colors.background.cgColor }
-    LoomView.defaultListBackgroundColor = { presentation.colors.listBackground.cgColor }
+    useThemeColorsInViews()
     presentationThemeUpdates.putNext(theme)
 }
 public extension SearchTheme {
@@ -55,13 +53,6 @@ extension ColorPalette: PlatformSurfacePalette {
     public var darkBackground: PlatformColor { darkPalette.background }
     public var usesPlainMaterial: Bool { name == systemPalette.name || name == whitePalette.name }
 }
-public protocol AppearanceViewProtocol: LoomAppearanceView { func updateLocalizationAndTheme(theme: PresentationTheme) }
-public extension AppearanceViewProtocol {
-    func applyAppearance(_ theme: AnyObject) { if let theme = theme as? PresentationTheme { updateLocalizationAndTheme(theme: theme) } }
-}
-extension LoomHostView: AppearanceViewProtocol { public func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
-public extension LoomScreenHost { func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
-
 public final class TelegramTabBarTheme { init() {} }
 public final class TelegramChatListTheme {
     public let activeDraggingBackgroundColor: PlatformColor
@@ -78,7 +69,7 @@ extension WallpaperSettings {
     public func withUpdatedColor(_ color: UInt32?) -> WallpaperSettings { WallpaperSettings(blur: blur, motion: motion, colors: color != nil ? [color!] : [], intensity: intensity) }
 }
 public func averageColor(of image: LoomImage) -> PlatformColor {
-    image.cgImage.flatMap { Platform.current.averageColor(of: $0, in: PlatformColorSpace(deviceColorSpace) ?? .sRGB) } ?? .black
+    image.cgImage.flatMap { $0.averageColor } ?? .black
 }
 public func getAverageColor(_ image: LoomImage) -> PlatformColor { serviceTint(averageColor(of: image)) }
 public func getAverageColor(_ color: PlatformColor) -> PlatformColor { serviceTint(color.sRGB) }
@@ -156,8 +147,8 @@ func decodedBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSiz
     func loadImage(_ resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> LoomImage? {
         let path = wallpaperPath(resource, palette: forThumbnail ? theme.colors : palette, settings: settings, gift: gift)
         let limit = max(maxSize.width, maxSize.height) * (forThumbnail ? System.backingScale : scaleFactor)
-        guard (1...CGFloat(ImageDecodeLimits.maximumSide)).contains(limit), let data = MediaBoxContent.read(path: path),
-              let image = isolatedCGImage(data: data, maxPixelSize: Int(limit), preservingSourceColorSpace: true, preservingSourceBitDepth: true) else { return nil }
+        guard (1...ThemePictures.maximumSide).contains(limit), let data = MediaBoxContent.read(path: path),
+              let image = ThemePictures.wallpaper(data, side: Int(limit)) else { return nil }
         return LoomImage(image, size: image.size)
     }
 
@@ -236,8 +227,8 @@ private func builtinBackground(isDark: Bool) -> LoomImage? {
     builtinBackgroundLock.unlock()
     guard let url = Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil),
           let data = try? Data(contentsOf: url),
-          let svg = TGGUnzipData(data, 8 * 1024 * 1024),
-          let pattern = createSvgImageNano(svg, NSMakeSize(400, 800), nil) else {
+          let svg = NativeBoundedInflate.decompress(data, format: .gzip, maximumOutputSize: 8 * 1024 * 1024),
+          let pattern = themePatternImage(svg, size: NSMakeSize(400, 800)) else {
         return nil
     }
     let image = isDark ? LoomImage(generateDarkPatternMask(pattern, intensity: 0.5)) : LoomImage(pattern, size: NSMakeSize(400, 800))
@@ -288,13 +279,13 @@ open class TelegramPresentationTheme : PresentationTheme {
         backgroundColor: PlatformColor.black.withAlphaComponent(0.05)
     )
 
-    open var chatReadMarkServiceOverlayBubble1: CGImage { _chatReadMarkServiceOverlayBubble1 }
-    open var chatReadMarkServiceOverlayBubble2: CGImage { _chatReadMarkServiceOverlayBubble2 }
-    open var chatChannelViewsOverlayServiceBubble: CGImage { _chatChannelViewsOverlayServiceBubble }
-    open var chatDiceStakeOverlayServiceBubble: CGImage { _chatDiceStakeOverlayServiceBubble }
-    open var chat_comments_overlay: CGImage { _chat_comments_overlay }
-    open var chat_toggle_selected: CGImage { _chat_toggle_selected }
-    open var chat_toggle_unselected: CGImage { _chat_toggle_unselected }
+    open var chatReadMarkServiceOverlayBubble1: LoomPixelImage { _chatReadMarkServiceOverlayBubble1 }
+    open var chatReadMarkServiceOverlayBubble2: LoomPixelImage { _chatReadMarkServiceOverlayBubble2 }
+    open var chatChannelViewsOverlayServiceBubble: LoomPixelImage { _chatChannelViewsOverlayServiceBubble }
+    open var chatDiceStakeOverlayServiceBubble: LoomPixelImage { _chatDiceStakeOverlayServiceBubble }
+    open var chat_comments_overlay: LoomPixelImage { _chat_comments_overlay }
+    open var chat_toggle_selected: LoomPixelImage { _chat_toggle_selected }
+    open var chat_toggle_unselected: LoomPixelImage { _chat_toggle_unselected }
 
     open var blurServiceColor: PlatformColor {
         return PlatformColor.black.withAlphaComponent(colors.isDark ? 0.5 : 0.25)
@@ -647,7 +638,7 @@ private final class ThemeObservers {
 public let themeSignal = Signal(ThemeObservers().subscribe)
 
 extension ColorPalette {
-    public var transparentBackground: CGColor {
+    public var transparentBackground: LoomColor {
         LoomImage(theme.icons[.transparentBackground], size: theme.icons[.transparentBackground].backingSize).pattern
     }
 }

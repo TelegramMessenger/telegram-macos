@@ -150,7 +150,7 @@ let engineModules = [
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [
-    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "TelegramIconsTheme",
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
     "TelegramMediaResources", "ThemeSettings",
 ]
 if portableOnly {
