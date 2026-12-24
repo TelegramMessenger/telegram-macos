@@ -81,10 +81,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@TheStalin1](https://github.com/TheStalin1) | 649 | Legend | 61 | 3 | 48 |
 | 43 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 44 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 46 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 47 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 48 | [@shttrkk](https://github.com/shttrkk) | 524 | Core | 22 | 5 | 21 |
+| 45 | [@shttrkk](https://github.com/shttrkk) | 599 | Core | 23 | 6 | 21 |
+| 46 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
+| 47 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 48 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 49 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 50 | [@bozzhik](https://github.com/bozzhik) | 478 | Core | 11 | 5 | 3 |
 | 51 | [@Pilot767](https://github.com/Pilot767) | 471 | Core | 10 | 5 | – |
