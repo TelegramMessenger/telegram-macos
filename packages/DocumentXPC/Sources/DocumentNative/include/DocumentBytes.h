@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <CoreFoundation/CoreFoundation.h>
-#include <CoreGraphics/CoreGraphics.h>
 #include <CoreVideo/CoreVideo.h>
 
 typedef struct sqlite3_stmt sqlite3_stmt;
