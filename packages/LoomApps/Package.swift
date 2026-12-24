@@ -36,7 +36,8 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-            ]),
+            ],
+            exclude: ["Windows"]),
         .target(
             name: "LoomAppsBridge",
             dependencies: [
@@ -71,14 +72,26 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-#if os(Windows)
-let absentTests = ["StandardIOTests.swift"]
-#else
-let absentTests: [String] = []
-#endif
 
 if portableOnly {
     package.dependencies.removeAll { $0.name == "PlatformMac" }
+#if os(Windows)
+    let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"])
+    let isolation: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
+    package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+    package.targets.first { $0.name == "LoomAppsBridge" }?.dependencies.append(isolation)
+    if let host = package.targets.first(where: { $0.name == "LoomAppsHost" }) {
+        host.dependencies.removeFirst()
+        host.dependencies.append(isolation)
+        host.exclude = ["Mac"]
+    }
+    package.targets.first { $0.name == "LoomAppHostCLI" }?.linkerSettings = [windowsStack]
+    if let tests = package.targets.first(where: { $0.name == "LoomAppsTests" }) {
+        tests.dependencies += ["LoomAppHostCLI", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
+        tests.exclude = ["LoomAppHostMenuTests.swift", "StandardIOTests.swift"]
+        tests.linkerSettings = [windowsStack]
+    }
+#else
     package.products.removeAll { ["LoomAppsHost", "loom-app-host"].contains($0.name) }
     package.targets.removeAll { ["LoomAppsHost", "LoomAppHostCLI", "LoomAppsTests"].contains($0.name) }
     package.targets.append(.testTarget(
@@ -90,5 +103,6 @@ if portableOnly {
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ],
-        exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"] + absentTests))
+        exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"]))
+#endif
 }

@@ -82,6 +82,13 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertEqual(leapDay?.birthday, DateComponents(month: 2, day: 29))
     }
 
+    func testVCardAllowsSpacesAfterItsMarks() throws {
+        let card = "BEGIN:VCARD \r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL:1\r\nEND:VCARD\t \r\n"
+        XCTAssertEqual(DocumentVCardParser.sources(Data((card + card).utf8))?.count, 2)
+        XCTAssertNotNil(DocumentVCardParser.contact(Data(card.utf8)) { $0 })
+        XCTAssertNil(DocumentVCardParser.sources(Data(card.replacingOccurrences(of: "BEGIN:VCARD", with: "BEGIN:VCARD x").utf8)))
+    }
+
     func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {
         let folded = Data("BEGIN:VCARD\nVERSION:3.0\nN:Example;Alice;;;\nORG:A very long organi\n zation na\n\tme folded\nEMAIL:al\n ice@example.org\nTEL;TYPE=CELL:+14155552671\nEND:VCARD\n".utf8)
         let foldedContact = try XCTUnwrap(DocumentVCardParser.contact(folded) { $0 })

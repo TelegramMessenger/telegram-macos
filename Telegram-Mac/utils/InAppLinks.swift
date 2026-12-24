@@ -407,9 +407,10 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
         resolver(context).comments(username: username, threadId: threadId, commentId: commentId)
     case let .topic(_, username, context, threadId, commentId):
         resolver(context).topic(username: username, threadId: threadId, commentId: commentId)
-    case let .followResolvedName(_, username, postId, forceProfile, context, action, callback):
+    case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
+        let referrer = affiliateReferrer(in: link, startPrefixes: context.appConfiguration.affiliateStartPrefixes)
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-        resolver(context).follow(username: username, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
+        resolver(context).follow(username: username, referrer: referrer, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
     case let .botInvite(_, username, context, callback):
         return resolver(context).botInvite(username: username, isExternal: isExternal, callback: callback, afterComplete: afterComplete)
     case let .inviteBotToGroup(_, username, context, action, rights, isChannel, callback):
@@ -467,7 +468,7 @@ extension LinkResolver {
 }
 
 private extension LinkResolver {
-    func follow(username: String, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
+    func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
@@ -477,12 +478,10 @@ private extension LinkResolver {
             }
             lookup = channel
         } else {
-            var referrer: String?
-            if case let .start(parameter, _) = action {
-                let prefix = context.appConfiguration.getStringValue("starref_start_param_prefixes", orElse: "_tgref_")
-                if parameter.hasPrefix(prefix) { referrer = String(parameter.suffix(parameter.length - prefix.length)) }
+            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
+                guard peer == nil, referrer != nil else { return .single(peer?._asPeer()) }
+                return resolveUsernameOrPhoneSignal(username: username, referrer: nil, context: context) |> map { $0?._asPeer() }
             }
-            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> map { $0?._asPeer() }
         }
         _ = origin.preserving(pending(lookup |> take(1))).start(next: { peer in
             if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked {

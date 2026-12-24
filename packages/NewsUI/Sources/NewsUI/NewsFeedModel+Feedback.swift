@@ -65,11 +65,11 @@ extension NewsFeedModel {
             guard applied else { return }
             switch command {
             case .showPanel:
-                let now = ProcessInfo.processInfo.systemUptime
+                let now = PlatformClock.now
                 state.panelAppearTimes = NewsFeedbackTiming.pruned(state.panelAppearTimes, now: now)
                 state.panelAppearTimes[post] = now
             case .finishUndo:
-                let now = ProcessInfo.processInfo.systemUptime
+                let now = PlatformClock.now
                 state.postAppearTimes = NewsFeedbackTiming.pruned(state.postAppearTimes, now: now)
                 state.postAppearTimes[post] = now
                 if appears { state.morphRestored.remove(post) } else { state.morphRestored.insert(post) }

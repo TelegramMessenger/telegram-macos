@@ -36,6 +36,8 @@ public final class EmojiAnimationEffect {
         host.zoom(from: from, to: to, duration: duration, spring: spring, completion: completion)
     }
 
+    public func leave(animated: Bool) { host.leave(animated: animated) }
+
     public func updatePoint(_ point: NSPoint) {
         host.place(CGRect(origin: point, size: animationSize))
     }

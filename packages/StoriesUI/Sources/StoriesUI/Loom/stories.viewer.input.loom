@@ -75,6 +75,10 @@ on refreshPlaceholder(v) {
     }
 }
 
+state recordings = []
+
+on showRecordings(ids) { recordings = ids }
+
 state likeLeaving = []
 state appearMotion = ["key": 0, "y": []]
 state likeLeavingJob = nil
@@ -286,12 +290,11 @@ on finishField(v, measured, single, minimum, maximum) {
     let height = single ? (v.live ? 40 : 50) : min(maximum, max(minimum, measured)) + (v.live ? 6 : 16)
     let pos = composerPosition(v, f.width, v.live || f.wide ? height : 50)
     composerLayout = [
-        "host": inputFrame(0, pos.hostY, f.width, pos.hostHeight),
-        "bar": inputFrame(0, pos.barY, f.width, pos.barHeight),
-        "context": inputFrame(0, pos.hostHeight - height - suggestionsArea, f.width, suggestionsArea),
+        "host": inputFrame(0, pos.hostY, v.pageWidth ?? f.width, pos.hostHeight),
+        "bar": inputFrame(v.stageX ?? 0, pos.barY, f.width, pos.barHeight),
         "relative": inputFrame(0, suggestionsArea, f.width, 1),
         "textHeight": single ? 26 : measured,
-        "value": ["w": f.width, "h": pos.hostHeight, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
+        "value": ["w": f.width, "h": pos.hostHeight, "shift": v.stageX, "slides": v.animated, "contextY": pos.hostHeight - height - suggestionsArea, "barH": pos.barHeight, "fieldHeight": height, "fieldWidth": f.fieldWidth,
             "action": f.action, "like": f.like, "toggle": f.toggle, "sendAs": v.sendAs ?? ["on": false], "bg": v.live ? v.ink.idleBg : v.background]
     ]
 }
@@ -545,6 +548,8 @@ component StoryInputExtraAction(a) {
     .accessibility(a.label, role: "button")
 }
 
+func inputSlide(bar) = bar.slides ? 0.2 : 0
+
 component StoryInputReply(r) {
     let glyph = storyInputReactionGlyph(r.like.wideInput, r.like.emojiState)
     let icon = storyInputIcon(glyph)
@@ -587,6 +592,28 @@ component StoryInputReply(r) {
             .animation(duration: 0.2, curve: "easeOut")
             .id("reply.action")
     }.frame(width: r.w, height: r.h)
+        .offset(x: r.shift ?? 0)
+        .animation(duration: inputSlide(r), curve: "easeOut")
+        .id("reply.stage")
+}
+
+component StoryInputHosts(r) {
+    ZStack(alignment: .topLeading) {
+        if r.contextY != nil {
+            ZStack(alignment: .topLeading) {
+                Media("storyInput:context").frame(width: r.w, height: suggestionsArea).id("reply.context")
+            }.frame(width: 1, height: 1, alignment: .topLeading)
+                .offset(x: r.shift ?? 0, y: r.contextY)
+                .animation(duration: inputSlide(r), curve: "easeOut")
+        }
+        ZStack(alignment: .topLeading) {
+            for id in slice(recordings, 0, 8) key id {
+                Media(id).frame(width: r.w, height: r.barH).offset(y: r.top).id(id)
+            }
+        }.frame(width: 1, height: 1, alignment: .topLeading)
+            .offset(x: r.shift ?? 0)
+            .animation(duration: inputSlide(r), curve: "easeOut")
+    }.frame(width: 1, height: 1, alignment: .topLeading)
 }
 
 component StoryInputLive(l) {
@@ -630,6 +657,9 @@ component StoryInputLive(l) {
             .animation(duration: 0.2, curve: "easeOut")
             .id("live.action")
     }.frame(width: l.w, height: l.h)
+        .offset(x: l.shift ?? 0)
+        .animation(duration: inputSlide(l), curve: "easeOut")
+        .id("live.stage")
 }
 
 let wordJoiner = fromCodepoints([8288])
@@ -659,6 +689,7 @@ ZStack(alignment: .topLeading) {
     }
     if kind == "reply" {
         StoryInputReply(r: bar.reply)
+        StoryInputHosts(r: bar.reply)
     }
     if kind == "live" {
         StoryInputLive(l: bar.live)

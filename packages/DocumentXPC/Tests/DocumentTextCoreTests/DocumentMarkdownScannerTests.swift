@@ -187,6 +187,63 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         }
     }
 
+    func testHTMLBlocksUTF8MatchesUnicodeScalarReferenceOnGeneratedInputs() {
+        var random = SeededGenerator(state: 0x51a7_3001)
+        let parts = [
+            "<p>", "</p>", "<div class='a > b'>", "</div>", "<td>", "<th>", "</td>",
+            "<pre>", "</pre>", "<script>", "</script>", "<SCRIPT>", "</STYLE>", "<style>",
+            "<blockquote>", "<figcaption>", "<a href=\"https://example.org\">", "</a>",
+            "<custom-very-long-element-name>", "</custom-very-long-element-name>",
+            "<!-- note -->", "<?pi?>", "<![CDATA[raw]]>", "<!DOCTYPE html>",
+            "&amp;", "&nbsp;", "&mdash;", "&AMP;", "&no;", "&#65;", "&#+65;", "&#x42;", "&#0;", "&#99999999999999;", "&#xD800;",
+            " ", "\t", "\n", "\r", "\u{0c}", "word", "é", "Привет", "😀", "日本語", "<", "&",
+        ]
+        for _ in 0 ..< 400 {
+            let count = Int.random(in: 1 ... 30, using: &random)
+            let html = (0 ..< count).map { _ in parts[Int.random(in: parts.indices, using: &random)] }.joined()
+            XCTAssertEqual(DocumentMarkdownHTML.blocks(html), DocumentMarkdownHTML.blocks(Array(html.unicodeScalars)), html.debugDescription)
+        }
+    }
+
+    func testPreparedSourceHandlesPreflightAndMathWithoutRegressions() throws {
+        let plain = "# Title\n\nParagraph without math.\n\n- a\n- b\n"
+        let plainLF = try XCTUnwrap(markdownPreparedSource(data: Data(plain.utf8)))
+        let plainCRLF = try XCTUnwrap(markdownPreparedSource(data: Data(plain.replacingOccurrences(of: "\n", with: "\r\n").utf8)))
+        XCTAssertEqual(plainLF.text, plain)
+        XCTAssertEqual(plainCRLF.text, plain)
+        XCTAssertTrue(plainLF.formulasByPlaceholder.isEmpty)
+
+        let utf16LE = Data([0xff, 0xfe]) + Data("Hi\r\nOk".utf16.flatMap { [UInt8($0 & 0xff), UInt8($0 >> 8)] })
+        XCTAssertEqual(markdownPreparedSource(data: utf16LE)?.text, "\u{feff}Hi\nOk")
+
+        let kept = try XCTUnwrap(markdownPreparedSource(data: Data("`\r\r\n$x$\n$y$".utf8)))
+        XCTAssertEqual(kept.text, "`\r\n$x$\nTGMDMATH0TGMD")
+
+        let combiningFence = " \u{0301}```\n" + String(repeating: ">", count: 65) + "x"
+        XCTAssertNil(markdownPreparedSource(data: Data(combiningFence.utf8)))
+        let realFence = "  ```\n" + String(repeating: ">", count: 65) + "x\n```"
+        XCTAssertNotNil(markdownPreparedSource(data: Data(realFence.utf8)))
+
+        XCTAssertNotNil(markdownPreparedSource(data: Data((String(repeating: ">", count: 64) + "ok").utf8)))
+        XCTAssertNil(markdownPreparedSource(data: Data((String(repeating: ">", count: 65) + "no").utf8)))
+        XCTAssertNotNil(markdownPreparedSource(data: Data((String(repeating: " ", count: 96) + "ok").utf8)))
+        XCTAssertNil(markdownPreparedSource(data: Data((String(repeating: " ", count: 97) + "no").utf8)))
+
+        let multiByteAtLimit = String(repeating: "ж", count: 32_768)
+        XCTAssertNotNil(markdownPreparedSource(data: Data(multiByteAtLimit.utf8)))
+        XCTAssertNil(markdownPreparedSource(data: Data((multiByteAtLimit + "a").utf8)))
+
+        let voidTags = String(repeating: "<BR><img src=\"x\"><source><hr/>", count: 40) + "<div>ok</div>"
+        XCTAssertNotNil(markdownPreparedSource(data: Data(voidTags.utf8)))
+        XCTAssertNotNil(markdownPreparedSource(data: Data(String(repeating: "<div>", count: 64).utf8)))
+        XCTAssertNil(markdownPreparedSource(data: Data(String(repeating: "<div>", count: 65).utf8)))
+
+        let mixed = "Plain\n$a^2 + b^2$ and \\(x + 1\\)\n```\n$ignored$\n```\n$$\n\\sum x\n$$\n"
+        let prepared = try XCTUnwrap(markdownPreparedSource(data: Data(mixed.utf8)))
+        XCTAssertEqual(prepared.formulasByPlaceholder.count, 3)
+        XCTAssertTrue(prepared.text.contains("$ignored$"))
+    }
+
     private func assertLinear<Element>(_ name: String, _ partLength: Int, make: (Int) -> Counted<Element>, scan: (Counted<Element>) -> Void, line: UInt = #line) {
         let counts = [500, 1000, 2000].map { count -> Int in
             let input = make(count)

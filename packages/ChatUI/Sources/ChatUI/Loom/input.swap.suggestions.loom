@@ -1,6 +1,7 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0.2
+meta keepsTimers = true
 
 state rows = []
 state bubble = nil
@@ -9,6 +10,8 @@ state ranked = []
 state replacementRun = nil
 state appearRun = 0
 state appearing = false
+state spot = nil
+state leaving = false
 
 func recentPosition(recent, id) {
     let index = indexOf(recent, id)
@@ -57,7 +60,12 @@ on place(anchorX, anchorY, availableWidth, visible, animated, first, nextRows) {
         appearing = true
         debounce("swap.appear", 0.2) { appearing = false }
     }
-    emit("placement", ["x": x, "y": anchorY - 55, "w": width, "h": 55, "visible": visible, "move": animated && !first])
+    spot = ["x": x, "y": anchorY - 55, "w": width, "visible": visible, "move": animated && !first]
+}
+
+on close() {
+    leaving = true
+    after(0.2) { emit("left") }
 }
 
 func bubblePath(w, n) {
@@ -72,12 +80,22 @@ component Suggestions(width) {
 }
 
 ZStack(alignment: .topLeading) {
-    if bubble != nil && bubble.width > 0 {
-        SwapSuggestionsBubble(path: bubblePath(bubble.width, bubble.notch), width: bubble.width)
-            .animation(duration: bubble.animated ? 0.2 : 0, curve: .easeOut)
-            .id("swap.bubble")
-        Suggestions(width: bubble.width).offset(x: 5, y: 5)
+    if spot != nil {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                if bubble.width > 0 {
+                    SwapSuggestionsBubble(path: bubblePath(bubble.width, bubble.notch), width: bubble.width)
+                        .animation(duration: bubble.animated ? 0.2 : 0, curve: .easeOut)
+                        .id("swap.bubble")
+                    Suggestions(width: bubble.width).offset(x: 5, y: 5)
+                }
+            }.fillWidth().fillHeight().cursor("arrow")
+                .keyframes(opacity: appearing ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: appearRun)
+                .id("swap.popup")
+        }.frame(width: spot.w, height: 55).clip().hidden(!spot.visible)
+            .opacity(leaving ? 0 : 1)
+            .offset(x: spot.x, y: spot.y)
+            .animation(duration: leaving || spot.move ? 0.2 : 0, curve: .easeOut)
+            .id("swap.stage")
     }
-}.fillWidth().fillHeight().cursor("arrow")
-    .keyframes(opacity: appearing ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: appearRun)
-    .id("swap.popup")
+}.fillWidth().fillHeight()

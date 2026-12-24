@@ -4,9 +4,6 @@ import LocalAgent
 
 public final class AIAssistantLiveTranscript {
     private static var sessions: [String: AIAssistantLiveTranscript] = [:]
-    private static let contextLimit = 12000
-    private static let mergeGap: Double = 20
-    private static let lineLimit = 1200
 
     public static func isLive(key: String) -> Bool {
         return sessions[key] != nil
@@ -25,7 +22,7 @@ public final class AIAssistantLiveTranscript {
         if let existing = sessions[key] {
             existing.contents = contents
             existing.widget = nil
-            existing.line = nil
+            existing.live.startNewLine()
             existing.attach()
             existing.refreshWidget()
             return
@@ -75,11 +72,8 @@ public final class AIAssistantLiveTranscript {
     private let recorder: AIAssistantCallRecorder
     private let directory: URL
     private let queue = DispatchQueue(label: "org.telegram.ai-assistant.live-transcript")
-    private var parts: [(start: Double, speaker: String?, text: String)] = []
     private var widget: Int32?
-    private var line: (id: Int32, speaker: String, text: String, end: Double)?
-    private var speakers = Set<String>()
-    private lazy var card = AIAssistantLiveWidget.Card(key: key, title: heading, started: Date())
+    private lazy var live = AssistantLiveTranscript(.init(key: key, title: heading, started: Date()))
     private var shownWidget = ""
     private static let languageKey = "ai_assistant_live_language"
     private var language = AIAssistantCallLanguage(initial: UserDefaults.standard.string(forKey: AIAssistantLiveTranscript.languageKey))
@@ -154,9 +148,8 @@ public final class AIAssistantLiveTranscript {
             guard let self else {
                 return nil
             }
-            let transcript = AIAssistantCallListener.transcript(self.parts)
-            let clipped = transcript.count > AIAssistantLiveTranscript.contextLimit ? "…\n" + String(transcript.suffix(AIAssistantLiveTranscript.contextLimit)) : transcript
-            return L.aiAssistant.liveTranscriptLiveCallContext(heading, clipped.isEmpty ? L.aiAssistant.liveTranscriptNothingSaidYet : clipped)
+            let transcript = self.live.context
+            return L.aiAssistant.liveTranscriptLiveCallContext(heading, transcript.isEmpty ? L.aiAssistant.liveTranscriptNothingSaidYet : transcript)
         }, commands: [
             AIAssistantAttachment.Command(text: "stop", description: L.aiAssistant.liveTranscriptStopTheLiveTranscript, run: {
                 AIAssistantLiveTranscript.stop(key: key)
@@ -180,8 +173,8 @@ public final class AIAssistantLiveTranscript {
     private func speakingChanged(_ names: [String]) {
         let label = names.isEmpty ? nil : names.sorted().joined(separator: " & ")
         recorder.externalSpeaker = label
-        if card.speaking != label {
-            card.speaking = label
+        if live.card.speaking != label {
+            live.card.speaking = label
             refreshWidget()
         }
     }
@@ -255,7 +248,7 @@ public final class AIAssistantLiveTranscript {
                 }
                 let message = AIAssistantChatContents.describe(error)
                 DispatchQueue.main.async {
-                    self.card.error = message
+                    self.live.card.error = message
                     self.refreshWidget()
                 }
             }
@@ -264,26 +257,19 @@ public final class AIAssistantLiveTranscript {
     }
 
     private func heard(_ text: String, speaker: String, start: Double, end: Double) {
-        card.error = nil
+        live.card.error = nil
         guard !AIAssistantDominantSpeaker.isHallucination(text) else {
             return
         }
-        parts.append((start, speaker, text))
-        speakers.insert(speaker)
+        live.keep(text, speaker: speaker, start: start)
         guard let contents else {
             return
         }
-        if let current = line, current.speaker == speaker, start - current.end < AIAssistantLiveTranscript.mergeGap, current.text.count + text.count < AIAssistantLiveTranscript.lineLimit {
-            let merged = current.text + " " + text
-            line = (contents.speakerLine(current.id, speaker: speaker, text: merged), speaker, merged, end)
-        } else {
-            line = (contents.speakerLine(nil, speaker: speaker, text: text), speaker, text, end)
-            card.lines += 1
-        }
-        if card.ended != nil {
+        let line = live.next(text, speaker: speaker, start: start, end: end)
+        live.shown(line, id: contents.speakerLine(line.id, speaker: speaker, text: line.text))
+        if live.card.ended != nil {
             contents.endSpeakerLines()
         }
-        card.speakers = speakers.count
         refreshWidget()
     }
 
@@ -291,7 +277,7 @@ public final class AIAssistantLiveTranscript {
         guard let contents else {
             return
         }
-        let data = card.data
+        let data = live.card.data
         guard data != shownWidget || widget == nil else {
             return
         }
@@ -314,17 +300,17 @@ public final class AIAssistantLiveTranscript {
                 }
             }
         }
-        card.ended = Date()
+        live.card.ended = Date()
         guard let contents else {
             return
         }
         refreshWidget()
-        let transcript = AIAssistantCallListener.transcript(parts)
         let heading = self.heading
         let key = self.key
         if contents.attachment?.key == key {
-            contents.attachment = AIAssistantAttachment(key: key, title: heading, context: {
-                return L.aiAssistant.liveTranscriptEndedCallContext(heading, transcript.isEmpty ? L.aiAssistant.liveTranscriptNothingWasSaid : String(transcript.suffix(AIAssistantLiveTranscript.contextLimit)))
+            contents.attachment = AIAssistantAttachment(key: key, title: heading, context: { [live] in
+                let transcript = live.endedContext
+                return L.aiAssistant.liveTranscriptEndedCallContext(heading, transcript.isEmpty ? L.aiAssistant.liveTranscriptNothingWasSaid : transcript)
             }, commands: [
                 AIAssistantAttachment.Command(text: "detach", description: L.aiAssistant.liveTranscriptDetachTranscript, run: { [weak contents] in
                     contents?.detach(key: key, note: L.aiAssistant.liveTranscriptTranscriptDetached)

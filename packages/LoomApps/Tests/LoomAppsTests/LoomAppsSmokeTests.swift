@@ -1,4 +1,9 @@
+#if os(Windows)
+import IsolatedServiceChecks
+import WinSDK
+#else
 import Darwin
+#endif
 @testable import LoomAppsBridge
 import LoomAppsCore
 import LoomCompilerServer
@@ -28,10 +33,32 @@ final class LoomAppsSmokeTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    #if os(Windows)
+    private static let showsIcon = false
+    private static let folder: URL = {
+        let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        return try! IsolatedHelperFolder.make(["loom-app-host": "loom-app-host"], files: [build.appendingPathComponent("LoomTelegram_LoomTelegram.resources")])
+    }()
+
+    override class func tearDown() { IsolatedHelperFolder.remove(folder) }
+
+    private var helper: URL { Self.folder.appendingPathComponent("loom-app-host.exe") }
+
+    private func kill(_ pid: Int32) {
+        let process = OpenProcess(DWORD(PROCESS_TERMINATE), false, DWORD(pid))
+        XCTAssertTrue(TerminateProcess(process, 9))
+        CloseHandle(process)
+    }
+    #else
+    private static let showsIcon = true
+
+    private func kill(_ pid: Int32) { Darwin.kill(pid, SIGKILL) }
+
     private var helper: URL {
         if let bundled = ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] { return URL(fileURLWithPath: bundled) }
         return Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("loom-app-host")
     }
+    #endif
 
     static let compiler: LoomCompilerClient = {
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
@@ -101,6 +128,7 @@ final class LoomAppsSmokeTests: XCTestCase {
         return session
     }
 
+    #if !os(Windows)
     private func launchHost(_ redirections: String, input: Pipe = Pipe(), output: Pipe = Pipe()) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -141,6 +169,30 @@ final class LoomAppsSmokeTests: XCTestCase {
         }
     }
 
+    #else
+    func testHostRefusesToStartOutsideItsProtectedProcess() throws {
+        let process = Process()
+        process.executableURL = helper
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 70)
+    }
+
+    func testThemeChangeReachesTheRunningApp() throws {
+        let manager = makeManager(Recorder())
+        try manager.store.save(LoomAppManifest(id: "theme", title: "Theme"), source: "Text(\"Same\").id(\"label\").foreground(\"text\")\n")
+        let session = try start(manager, "theme")
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "label" } })
+        let light = probe(session)["elements"]
+        manager.setDark(true)
+        let dark = probe(session)
+        XCTAssertTrue(elements(dark).contains { $0.id == "label" && $0.text == "Same" })
+        XCTAssertNotEqual(light, dark["elements"])
+        manager.stopAll()
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+    }
+    #endif
+
     func testDemoAppReadsTheChatListThroughTelegramAndOpensAChat() throws {
         let leaked = (0..<24).compactMap { _ in FileHandle(forReadingAtPath: "/etc/hosts") }
         let recorder = Recorder()
@@ -160,11 +212,11 @@ final class LoomAppsSmokeTests: XCTestCase {
             XCTAssertTrue(texts.contains(title), "\(title) missing from \(texts)")
         }
         XCTAssertFalse(texts.contains("Loom Helper Bot"))
-        XCTAssertEqual(fields["icon"], .bool(true))
+        XCTAssertEqual(fields["icon"], .bool(Self.showsIcon))
         XCTAssertEqual(fields["subscriptions"], .int(2))
         XCTAssertNotNil(fields["inheritedFiles"]?.asInt)
         print("LoomAppsSmoke inheritedFiles=\(fields["inheritedFiles"]?.asInt ?? -1) of \(leaked.count) opened, sandboxed=\(fields["sandboxed"] == .bool(true)), helper=\(helper.path)")
-        if ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] != nil { XCTAssertEqual(fields["sandboxed"], .bool(true)) }
+        if !Self.showsIcon || ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] != nil { XCTAssertEqual(fields["sandboxed"], .bool(true)) }
 
         session.tap("chat-peer:2:42")
         XCTAssertTrue(waitFor(10) { recorder.opened == ["peer:2:42"] }, "log: \(session.log)")
@@ -232,7 +284,7 @@ final class LoomAppsSmokeTests: XCTestCase {
             inspected = tool(manager, "loom_inspect_app", ["app": "glance"])
             return texts(inspected).contains("First version") && texts(inspected).contains("14")
         }, "\(inspected)")
-        XCTAssertEqual(inspected["icon"] as? Bool, true)
+        XCTAssertEqual(inspected["icon"] as? Bool, Self.showsIcon)
 
         let edited = tool(manager, "loom_write_app", ["app": "glance", "source": source.replacingOccurrences(of: "First version", with: "Second version")])
         XCTAssertEqual(edited["running"] as? Bool, true)
@@ -358,9 +410,9 @@ final class LoomAppsSmokeTests: XCTestCase {
 
         let pid = session.processIdentifier
         XCTAssertGreaterThan(pid, 0)
-        kill(pid, SIGKILL)
+        kill(pid)
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
-        XCTAssertEqual(session.phase, .ended("crashed (signal 9)"))
+        XCTAssertEqual(session.phase, .ended(Self.showsIcon ? "crashed (signal 9)" : "exited (9)"))
         let again = try start(manager, "snoop")
         XCTAssertNotEqual(again.processIdentifier, pid)
         manager.stopAll()

@@ -22,6 +22,17 @@ final class AppConfigurationValueTests: XCTestCase {
         XCTAssertEqual(configuration.channelRestrictAdsLevel, 50)
     }
 
+    func testAffiliatePrefixesAreReadAsAList() {
+        var configuration = AppConfiguration.defaultValue
+        XCTAssertEqual(configuration.affiliateStartPrefixes, ["_tgr_"])
+        configuration.data = .dictionary(["starref_start_param_prefixes": .array([.string("_a_"), .string("_b_")])])
+        XCTAssertEqual(configuration.affiliateStartPrefixes, ["_a_", "_b_"])
+        for value in [JSON.string("_a_"), .array([]), .array([.number(1)])] {
+            configuration.data = .dictionary(["starref_start_param_prefixes": value])
+            XCTAssertEqual(configuration.affiliateStartPrefixes, ["_tgr_"])
+        }
+    }
+
     func testGroupProfileIconUsesTheGroupKeyWithoutWhitespace() {
         var configuration = AppConfiguration.defaultValue
         XCTAssertEqual(configuration.groupProfileIconLevel, 7)

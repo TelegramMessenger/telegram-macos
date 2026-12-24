@@ -3,6 +3,9 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
+#if !canImport(CoreGraphics)
+import Colors
+#endif
 
 public enum LoomPluginImageHandle {
     case avatar(TelegramReadPeerID)
@@ -170,7 +173,15 @@ final class LoomPluginImages: LoomImageSource {
         let newH = max(1, Int((Double(image.height) * ratio).rounded()))
         return Platform.current.image(image)?.pixels(width: newW, height: newH, colorSpace: colorSpace)
             .flatMap { PlatformImage(width: newW, height: newH, pixels: $0) }
-            .flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
+            .flatMap(native)
+    }
+
+    static func native(_ image: PlatformImage) -> LoomPixelImage? {
+        #if canImport(CoreGraphics)
+        return Platform.current.nativeImage(image, as: LoomPixelImage.self)
+        #else
+        return image.cgImage
+        #endif
     }
 }
 

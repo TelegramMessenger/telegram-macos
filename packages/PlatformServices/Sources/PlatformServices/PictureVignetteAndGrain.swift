@@ -1,6 +1,6 @@
 import Foundation
 
-struct PictureVignetteAndGrain {
+struct PictureVignetteAndGrain: PictureFilter {
     private let bounds: CGRect
     private let size: SIMD2<Float>
     private let vignette: Float
@@ -12,6 +12,7 @@ struct PictureVignetteAndGrain {
     private var bottomRight = SIMD2<Float>.zero
     private var topLeft = SIMD2<Float>.zero
     private var topRight = SIMD2<Float>.zero
+    private var known = [(point: SIMD2<Float>, gradient: SIMD2<Float>)](repeating: (SIMD2(repeating: .nan), .zero), count: 16_384)
 
     init?(extent: CGRect, vignette: Double, grain: Double) {
         bounds = extent.normalized
@@ -54,14 +55,18 @@ struct PictureVignetteAndGrain {
         return SIMD4(min(1, max(0, color.x)), min(1, max(0, color.y)), min(1, max(0, color.z)), 1) * pixel.w
     }
 
-    private static func gradient(_ point: SIMD2<Float>) -> SIMD2<Float> {
+    private mutating func gradient(_ point: SIMD2<Float>) -> SIMD2<Float> {
+        let slot = abs(point.x) + abs(point.y) < 0x1p24 ? (Int(point.y) << 2 | Int(point.x) & 3) & 16_383 : 0
+        if known[slot].point == point { return known[slot].gradient }
         func hash(_ x: Float, _ y: Float) -> Float { sin(x * 12.9898 + y * 78.233) * 43758.5453 }
         let lattice = (point + 0.5) / 256
         let value = hash(lattice.x, lattice.y) * 1.3647
         let permutation = (value - floor(value)) * 2 - 1
         let seed = hash(permutation, 0.5 / 256)
         let pair = SIMD2(seed, seed * 1.2154)
-        return (pair - pair.rounded(.down)) * 8 - 5
+        let gradient = (pair - pair.rounded(.down)) * 8 - 5
+        known[slot] = (point, gradient)
+        return gradient
     }
 
     private mutating func grainNoise(_ position: SIMD2<Float>) -> Float {
@@ -71,11 +76,11 @@ struct PictureVignetteAndGrain {
                 bottomLeft = topLeft
                 bottomRight = topRight
             } else {
-                bottomLeft = Self.gradient(next)
-                bottomRight = Self.gradient(next + SIMD2(1, 0))
+                bottomLeft = gradient(next)
+                bottomRight = gradient(next + SIMD2(1, 0))
             }
-            topLeft = Self.gradient(next + SIMD2(0, 1))
-            topRight = Self.gradient(next + 1)
+            topLeft = gradient(next + SIMD2(0, 1))
+            topRight = gradient(next + 1)
             cell = next
         }
         let f = position - next

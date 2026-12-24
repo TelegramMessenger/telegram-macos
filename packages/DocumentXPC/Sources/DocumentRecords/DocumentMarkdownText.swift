@@ -16,6 +16,17 @@ public struct DocumentMarkdownText: Codable {
             self.columns = columns
         }
 
+        fileprivate var isValidBlock: Bool {
+            guard identity > 0, identity <= 100_000, value >= 0, value <= 1_000_000_000, (hint?.utf8.count ?? 0) <= 32768, columns.count <= 32 else { return false }
+            for column in columns where column < 0 || column > 2 { return false }
+            switch kind {
+            case 0, 2, 3, 4, 5, 6, 7, 8, 9, 10: return true
+            case 1: return value >= 1 && value <= 6
+            case 11: return value < 32
+            default: return false
+            }
+        }
+
         public var block: Block? {
             guard identity > 0, identity <= 100_000, value >= 0, value <= 1_000_000_000, (hint?.utf8.count ?? 0) <= 32768, columns.count <= 32, columns.allSatisfy({ (0 ... 2).contains($0) }) else { return nil }
             switch kind {
@@ -92,19 +103,32 @@ public struct DocumentMarkdownText: Codable {
     }
 
     private static func validate(text: String, runs: [Run]) -> Bool {
-        guard text.utf16.count <= 400_000, runs.count <= 20_000 else { return false }
-        let units = Array(text.utf16)
+        guard runs.count <= 20_000 else { return false }
+        var utf16Count = 0
+        var hasSurrogate = false
+        for b in text.utf8 {
+            if b < 0x80 {
+                utf16Count += 1
+            } else if b >= 0xf0 {
+                utf16Count += 2
+                hasSurrogate = true
+            } else if b >= 0xc0 {
+                utf16Count += 1
+            }
+        }
+        guard utf16Count <= 400_000 else { return false }
+        let units = hasSurrogate ? Array(text.utf16) : []
         func boundary(_ index: Int) -> Bool {
-            index == 0 || index == units.count || !(0xdc00 ... 0xdfff).contains(units[index]) || !(0xd800 ... 0xdbff).contains(units[index - 1])
+            !hasSurrogate || index == 0 || index == units.count || !(0xdc00 ... 0xdfff).contains(units[index]) || !(0xd800 ... 0xdbff).contains(units[index - 1])
         }
         var end = 0
         var nodes: [Int: (component: Component, parent: Int)] = [:]
         var totalStrings = 0
         for run in runs {
-            guard run.location == end, run.length > 0, run.length <= units.count - end, boundary(end), boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
+            guard run.location == end, run.length > 0, run.length <= utf16Count - end, boundary(end), boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
             var parent = 0
             for component in run.components.reversed() {
-                guard component.block != nil else { return false }
+                guard component.isValidBlock else { return false }
                 if let node = nodes[component.identity] {
                     guard node.parent == parent, node.component == component else { return false }
                 } else {
@@ -113,13 +137,23 @@ public struct DocumentMarkdownText: Codable {
                 }
                 parent = component.identity
             }
-            for value in [run.link, run.image, run.alternate] {
-                let count = value?.utf8.count ?? 0
+            if let link = run.link {
+                let count = link.utf8.count
+                guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
+                totalStrings += count
+            }
+            if let image = run.image {
+                let count = image.utf8.count
+                guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
+                totalStrings += count
+            }
+            if let alternate = run.alternate {
+                let count = alternate.utf8.count
                 guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
                 totalStrings += count
             }
             end += run.length
         }
-        return end == units.count
+        return end == utf16Count
     }
 }

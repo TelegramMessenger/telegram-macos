@@ -119,7 +119,7 @@ extension ChatController {
         }
 
         chatInteraction.toggleUnderMouseMessage = { [weak self] in
-            if let event = Platform.current.input.nativeEvent, let `self` = self {
+            if let event = Platform.current.input.currentEvent, let `self` = self {
                 let row = self.genericView.history.row(atWindowPoint: event.locationInWindow)
                 if row != -1 {
                     let item = self.genericView.history.item(at: row)

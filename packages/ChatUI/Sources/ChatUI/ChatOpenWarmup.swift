@@ -19,7 +19,11 @@ public enum ChatOpenWarmup {
     private static var retained: AnyObject?
 
     private static let inputParts = [ChatInputDocumentKinds.recordingPanelID, "chat.input.iconbutton", "chat.input.accessory"]
-    private static let iconGroups = 9
+    private static let icons: [[TelegramIconsTheme.Key]] = [
+        [.chat_header_back, .chat_header_search], [.chat_header_actions, .chat_header_done], [.chat_header_call, .chat_header_voice_call],
+        [.chat_header_translate, .chat_header_translate_actions], [.chat_header_bot_settings, .chat_header_dismiss],
+        [.chatEntertainment, .chat_input_attach], [.chat_input_ai], [.chatInlineDismiss], [.send_message_large]
+    ]
 
     private static var documents: [LoomScreenSource] {
         let input = ChatInputPanelBundle.bundle
@@ -82,41 +86,10 @@ public enum ChatOpenWarmup {
         for source in sources {
             steps.append { prefetchImages(source, environment: environment) }
         }
-        for group in 0 ..< iconGroups {
-            steps.append { warmIcons(group, theme: theme) }
+        for keys in icons {
+            steps.append { keys.forEach { _ = theme.icons[$0] } }
         }
-        return steps
-    }
-
-    private static func warmIcons(_ group: Int, theme: TelegramPresentationTheme) {
-        let icons = theme.icons
-        switch group {
-        case 0:
-            _ = icons[.chat_header_back]
-            _ = icons[.chat_header_search]
-        case 1:
-            _ = icons[.chat_header_actions]
-            _ = icons[.chat_header_done]
-        case 2:
-            _ = icons[.chat_header_call]
-            _ = icons[.chat_header_voice_call]
-        case 3:
-            _ = icons[.chat_header_translate]
-            _ = icons[.chat_header_translate_actions]
-        case 4:
-            _ = icons[.chat_header_bot_settings]
-            _ = icons[.chat_header_dismiss]
-        case 5:
-            _ = icons[.chatEntertainment]
-            _ = icons[.chat_input_attach]
-        case 6:
-            _ = icons[.chat_input_ai]
-        case 7:
-            _ = icons[.chatInlineDismiss]
-        default:
-            _ = icons[.send_message_large]
-            _ = TelegramThemeHooks.shared.image(.iconMonoforumToggle)
-        }
+        return steps + [{ _ = TelegramThemeHooks.shared.image(.iconMonoforumToggle) }]
     }
 
     private static func prefetchImages(_ source: LoomScreenSource, environment: LoomUIEnvironment?) {

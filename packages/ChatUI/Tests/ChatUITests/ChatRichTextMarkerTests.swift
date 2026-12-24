@@ -32,7 +32,7 @@ final class ChatRichTextMarkerTests: XCTestCase {
     func testMarkersStylingWireEnumsAndRoundTrips() throws {
         XCTAssertEqual(try rich("tg://user?id=5000000000"), .textMentionName(text: .bold(.plain("Alice")), peerId: 5_000_000_000))
         XCTAssertEqual(try rich("tg://timestamp?t=1800000000"), .textDate(text: .bold(.plain("Alice")), date: 1_800_000_000, format: nil))
-        for link in ["tg://user?id=0", "tg://user?id=-1", "tg://user?id=4503599627370496", "tg://timestamp?t=2147483648", "https://telegram.org"] {
+        for link in ["tg://user?id=0", "tg://user?id=-1", "tg://user?id=4503599627370496", "tg://timestamp?t=2147483648", "tg://timestamp?t=1800000000&f=x", "https://telegram.org"] {
             XCTAssertEqual(try rich(link), .url(text: .bold(.plain("Alice")), url: link, webpageId: nil))
         }
 
@@ -59,12 +59,15 @@ final class ChatRichTextMarkerTests: XCTestCase {
         XCTAssertTrue(plainEntities(blocks("tg://user?id=5000000000")).contains { $0.type == .TextMention(peerId: peerId) })
         XCTAssertTrue(plainEntities(blocks("tg://timestamp?t=1800000000")).contains { if case let .FormattedDate(_, value) = $0.type { return value == 1_800_000_000 }; return false })
 
-        let datePage = InstantPage(blocks: [.paragraph(.textDate(text: .plain("Tomorrow"), date: 1_800_000_000, format: nil))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let output = richTextOutgoing(from: datePage)
-        XCTAssertEqual(try XCTUnwrap(richTextInstantPage(from: output.blocks, media: output.media)).blocks, datePage.blocks)
+        let formats: [MessageTextEntityType.DateTimeFormat?] = [nil, .relative, .full(timeFormat: .long, dateFormat: .long, dayOfWeek: true), .dateAndTime]
+        for format in formats {
+            let datePage = InstantPage(blocks: [.paragraph(.textDate(text: .plain("Tomorrow"), date: 1_800_000_000, format: format))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let output = richTextOutgoing(from: datePage)
+            XCTAssertEqual(try XCTUnwrap(richTextInstantPage(from: output.blocks, media: output.media)).blocks, datePage.blocks)
 
-        let doc = richTextDocument(text: "Tomorrow", entities: [.init(range: 0..<8, type: .FormattedDate(format: .full(timeFormat: .short, dateFormat: .short, dayOfWeek: false), date: 1_800_000_000))])
-        XCTAssertTrue(plainEntities(outgoingBlocks(fromSelection: doc.blocks)).contains { if case let .FormattedDate(_, date) = $0.type { return date == 1_800_000_000 }; return false })
+            let entities = [MessageTextEntity(range: 0..<8, type: .FormattedDate(format: format, date: 1_800_000_000))]
+            XCTAssertEqual(plainEntities(outgoingBlocks(fromSelection: richTextDocument(text: "Tomorrow", entities: entities).blocks)), entities)
+        }
     }
 }
 

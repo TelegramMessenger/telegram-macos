@@ -27,7 +27,7 @@ extension ChatLoomDrawnCard {
     }
 
     mutating func addTextBlock(_ block: ChatServicePayloads.TextBlock, at origin: CGPoint) {
-        if let image = block.image?.cgImage {
+        if let image = block.image {
             add(.picture(image, CGRect(origin: origin, size: image.backingSize), flipped: true))
         }
         addText(block.label, at: CGPoint(x: origin.x + block.textOrigin.x, y: origin.y + block.textOrigin.y),

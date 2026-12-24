@@ -1,0 +1,80 @@
+import Foundation
+import ImageDecodeCore
+import ImageDecodeTransport
+import PlatformServices
+import Svg
+
+enum PortableImageDecodeService {
+    static func answer(_ request: IsolatedHelperRequest, isCancelled _: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
+        let workingSet = ImageDecodeWorkingSet()
+        do {
+            try workingSet.reserve(request.payload.count)
+            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions, decode.profile == nil else { return .failure(.malformedInput) }
+            let reply = try reply(to: decode, workingSet: workingSet)
+            return withExtendedLifetime(workingSet) { reply.map { .success($0.message.data) } ?? .failure(.unsupportedInput) }
+        } catch ImageDecodeWorkingSet.Failure.busy {
+            return .failure(.resourceLimit)
+        } catch {
+            return .failure(.unsupportedInput)
+        }
+    }
+
+    private static func reply(to request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        switch request.options.format {
+        case .automatic, .webP, .pluginPNG, .pluginJPEG: return try picture(request, workingSet: workingSet)
+        case .stickerThumbnail: return try outline(request, workingSet: workingSet)
+        case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
+        }
+    }
+
+    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard let header = ImageDecodeFileHeader(request.source), !header.isAnimated, options.frameIndex == 0,
+              header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: header.width, height: header.height, requested: options.maxPixelSize) else { return nil }
+        var reply = ImageDecodeReply(width: header.width, height: header.height)
+        reply.type = header.kind.rawValue
+        reply.orientation = header.orientation
+        reply.properties = ["PixelWidth": NSNumber(value: header.width), "PixelHeight": NSNumber(value: header.height), "Orientation": NSNumber(value: header.orientation)]
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(header.width, header.height)))
+        let outputBytes = (Int(Double(header.width) * ratio) + 16) * (Int(Double(header.height) * ratio) + 16) * 4
+        let pixelCount = min(header.width * header.height, PictureDecoder.maximumPixels)
+        let decoderBytes = max(pixelCount * 20, header.kind == .webP ? min(request.source.count * 200, PictureDecoder.maximumPixels * 20) : 0)
+        try workingSet.reserve(decoderBytes + request.source.count * 2 + outputBytes)
+        let isThumbnail = options.thumbnail || max(header.width, header.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: header.width, height: header.height)
+        var source = [UInt8](request.source)
+        header.hideBlocks(in: &source, exceptFirstEXIF: isThumbnail && options.transform && header.orientation != 1)
+        guard let picture = PictureDecoder.decode(source, pixelCount: pixelCount, maximumSide: maximum), let rgba = picture.pixels?.premultipliedRGBA else { return nil }
+        var pixels = [UInt8](rgba)
+        for index in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(index, index + 2) }
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (picture.width, picture.height, picture.width * 4)
+        reply.pixels = Data(pixels)
+        reply.opaque = !header.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func outline(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options, size = options.outputSize
+        guard let svg = ImageDecodeStickerOutline.svg(request.source, size: size, side: options.stickerSide ?? 512) else { return nil }
+        let parserBytes = ImageDecodeWorkingSet.svgParserBytes(inputBytes: svg.count)
+        try workingSet.reserve(parserBytes * 2 + Int(ceil(Double(size.width) * options.scale)) * Int(ceil(Double(size.height) * options.scale)) * 16)
+        SvgSetWorkingMemoryLimit(UInt(parserBytes))
+        defer { SvgSetWorkingMemoryLimit(0) }
+        guard let image = createSvgImage(svg, size, color(options.backgroundRGBA), color(options.foregroundRGBA), CGFloat(options.scale), options.opaque),
+              !SvgWorkingMemoryLimitExceeded(), max(image.width, image.height) <= options.maxPixelSize else { return nil }
+        var reply = ImageDecodeReply(width: image.width, height: image.height)
+        reply.type = "public.svg-image"
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (image.width, image.height, image.bytesPerRow)
+        reply.pixels = Data(image.pixels)
+        return reply
+    }
+
+    private static func color(_ values: [Double]?) -> SvgColor? {
+        guard let values, values.count == 4, values.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
+        return SvgColor(red: CGFloat(values[0]), green: CGFloat(values[1]), blue: CGFloat(values[2]), alpha: CGFloat(values[3]))
+    }
+}

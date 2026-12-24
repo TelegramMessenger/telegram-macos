@@ -70,7 +70,7 @@ public struct DocumentPictureRenderer<Picture: DocumentPicture> {
     public func attachment(_ data: Data, filename: String, isImageExtension: (String) -> Bool, isBitmap: (Data) -> Bool, pixels: (Picture.Raster) -> Data?) -> DocumentTextAttachment? {
         guard data.count <= DocumentTextAttachment.maximumBytes else { return nil }
         let original = DocumentTextAttachment(data: data, filename: filename)
-        let pathExtension = NSString(string: filename).pathExtension.lowercased()
+        let pathExtension = NSString(string: filename.split { "/\\".contains($0) }.last.map(String.init) ?? "").pathExtension.lowercased()
         guard Self.imageExtensions.contains(pathExtension) || isImageExtension(pathExtension), !isBitmap(data), let picture = open(data), Self.isDrawable(picture.size),
               let raster = Self.raster(of: picture), raster.width * raster.height * 4 <= DocumentTextAttachment.maximumBytes - data.count, let bytes = pixels(raster.image) else { return original }
         return DocumentTextAttachment(data: data, filename: filename, preview: DocumentImagePreview(data: bytes, width: raster.width, height: raster.height, size: picture.size))

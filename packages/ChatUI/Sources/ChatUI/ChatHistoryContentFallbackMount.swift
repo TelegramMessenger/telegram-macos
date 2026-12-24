@@ -95,7 +95,7 @@ final class ChatHistoryContentFallbackMount {
     private weak var keyboardView: LoomView?
     private var selectionRuntime: LoomRuntime?
     private var selecting = false
-    private var overrideLabels: NSHashTable<OverrideLabel>?
+    private var overrideLabels = LoomWeakSet<OverrideLabel>()
     private var publishedTrust = LoomTrust.app
     private let menu = MetaDisposable()
     private var menuRevision = 0
@@ -147,7 +147,7 @@ final class ChatHistoryContentFallbackMount {
             menuRevision += 1
             menu.set(nil)
         }
-        let hosted = overrideLabels?.allObjects ?? []
+        let hosted = overrideLabels.live
         let selectionCanvas = keyboardView ?? hosted.first(where: { $0.canvas.selectedTextRange != nil })?.canvas ?? view
         let previousSelection = selection(in: selectionCanvas)
         screen.presentationOverride = item.presentation
@@ -236,7 +236,7 @@ final class ChatHistoryContentFallbackMount {
         view.copyText = Self.suppressDefaultCopy
         if publishedTrust != screen.trust {
             publishedTrust = screen.trust
-            for label in overrideLabels?.allObjects ?? [] { publishOverrideLabel(label) }
+            for label in overrideLabels.live { publishOverrideLabel(label) }
         }
         if let paletteIdentity, paletteIdentity != view.theme.identity, !paletteRefreshQueued {
             paletteRefreshQueued = true
@@ -252,13 +252,11 @@ final class ChatHistoryContentFallbackMount {
         guard screen.trust == .app, texts[slot] != nil, let document = Self.labelDocument else { return nil }
         let label = OverrideLabel(document: document, slot: slot, theme: view.theme, registry: registry)
         let canvas = label.canvas
-        let hosted = overrideLabels ?? NSHashTable<OverrideLabel>.weakObjects()
-        hosted.add(label)
-        overrideLabels = hosted
+        overrideLabels.insert(label)
         configureInteraction(canvas)
         canvas.acceptsFocus = true
         canvas.routesKeys = true
-        canvas.shouldScroll = { [weak self] event in self?.screen.externalScroll?(event) != true }
+        canvas.shouldScroll = { [weak self] event in event.platformEvent.flatMap { self?.screen.externalScroll?($0) } != true }
         canvas.preservesPointerFocus = { [weak canvas] point in canvas?.bounds.contains(point) != true }
         canvas.onEmit = { [weak self, weak canvas] action, values in
             guard let self, let canvas, screen.trust == .app else { return }
@@ -407,12 +405,12 @@ final class ChatHistoryContentFallbackMount {
 
     private func perform(_ action: String, _ values: [Value], in canvas: LoomView) {
         switch action {
-        case "menu": showMenu(event: canvas.menuEvent)
+        case "menu": showMenu(event: canvas.menuInput)
         case "select": _ = item.accessibilityPerformPress()
         case "updateApp": ChatCompactUnsupportedItem.openAppUpdate()
         case "textPress":
             let event = Platform.current.input.currentEvent
-            let x = event?.hostWindow === canvas.window ? event?.locationInWindow.x : canvas.window?.pointerLocation.x
+            let x = event?.hostWindow === canvas.window ? event?.locationInWindow.x : canvas.window?.mouseLocationOutsideOfEventStream.x
             _ = reduceSelection("textPress", [values.first ?? .null, .double(x ?? 0)])
         case "textSelectionKey":
             if !moveSelection(forward: values.first?.isTruthy == true, in: canvas) { canvas.passEvent() }
@@ -453,7 +451,7 @@ final class ChatHistoryContentFallbackMount {
     }
 
     private func showTextMenu(_ slot: Slot, in canvas: LoomView) {
-        let event = canvas.menuEvent
+        let event = canvas.menuInput
         guard let event, let text = texts[slot], mayCopy(text.label),
               let labelElement = canvas.element(id: slot.labelID), let ink = canvas.element(id: slot.inkID) else { showMenu(event: event); return }
         let point = canvas.convert(event.locationInWindow, from: nil)

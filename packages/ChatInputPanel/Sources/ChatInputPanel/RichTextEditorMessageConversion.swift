@@ -122,7 +122,7 @@ private func richTextParagraphBlocks(text: String, entities: [MessageTextEntity]
             case let .TextUrl(url): unitAttrs[i].link = url
             case let .TextMention(peerId):
                 if peerId.namespace == Namespaces.Peer.CloudUser { unitAttrs[i].link = "tg://user?id=\(peerId.id._internalGetInt64Value())" }
-            case let .FormattedDate(_, date): unitAttrs[i].link = "tg://timestamp?t=\(date)"
+            case let .FormattedDate(format, date): unitAttrs[i].link = ChatInputRichTextEditorLink.dateLink(date, format)
             case .CustomEmoji: unitAttrs[i].emoji = entityEmoji
             default: break
             }
@@ -190,7 +190,7 @@ private func runs(from richText: RichText, _ attrs: CharacterAttributes = .plain
         return atom { $0.emoji = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: alt.isEmpty ? nil : alt) }
     case let .textSpoiler(t): return styled(t) { $0.spoiler = true }
     case let .textMentionName(t, peerId): return styled(t) { $0.link = "tg://user?id=\(peerId)" }
-    case let .textDate(t, date, _): return styled(t) { $0.link = "tg://timestamp?t=\(date)" }
+    case let .textDate(t, date, format): return styled(t) { $0.link = ChatInputRichTextEditorLink.dateLink(date, format) }
     case let .textButton(button): return atom { $0.button = buttonRef(from: button) }
     case let .marked(t), let .email(t, _), let .phone(t, _), let .anchor(t, _), let .`subscript`(t), let .superscript(t),
          let .textMention(t), let .textAutoEmail(t), let .textAutoPhone(t), let .textAutoUrl(t), let .textBankCard(t),
@@ -676,7 +676,7 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> 
 }
 
 private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity]) {
-    let text = NSMutableString()
+    let text = NSMutableString(string: "")
     var attributes: [ChatTextInputAttribute] = []
     var isFirst = true
     func nextBlock() {
@@ -707,7 +707,7 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
             if let link = attrs.link {
                 switch ChatInputRichTextEditorLink.parse(link) {
                 case let .mention(peerId): attributes.append(.uid(range, peerId.id._internalGetInt64Value()))
-                case let .date(date): attributes.append(.date(range, date))
+                case let .date(date, format): attributes.append(.date(range, date, format: format))
                 case let .url(url): attributes.append(.url(range, url))
                 }
             }

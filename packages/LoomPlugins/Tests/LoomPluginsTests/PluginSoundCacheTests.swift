@@ -44,7 +44,13 @@ final class PluginSoundCacheTests: XCTestCase {
         return f
     }
 
-    private func heapBytes() -> Int { var s = malloc_statistics_t(); malloc_zone_statistics(nil, &s); return Int(s.size_in_use) }
+    private func heapBytes() -> Int {
+        #if canImport(Darwin)
+        var s = malloc_statistics_t(); malloc_zone_statistics(nil, &s); return Int(s.size_in_use)
+        #else
+        return 0
+        #endif
+    }
 
     func testInstalledSoundsAreMappedFromTheCacheAndLeaveWithThePlugin() throws {
         let dir = try pluginTestDirectory(prefix: "loom-sound-cache-")
@@ -85,8 +91,10 @@ final class PluginSoundCacheTests: XCTestCase {
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, shapes.sounds.count)
             print("plugin-sound-memory payloads=\(total) heap-before=\(heapBefore) heap-after=\(heapAfter)")
         }
+        #if canImport(Darwin)
         XCTAssertGreaterThan(heapBefore, total * 9 / 10)
         XCTAssertLessThan(heapAfter, 8 << 20)
+        #endif
 
         decodes = 0
         let reopened = try LoomPluginRegistry(root: dir, store: { store }, compile: compile)

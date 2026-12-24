@@ -201,41 +201,19 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
         pins.hold(animated: range.length > 0)
-        let list = self.list
-        motion.begin(view: list.loomView, removing: removing, reshaping: reshaping, targets: { view, root in
-            Self.rowMotionTargets(list: list, items: items, range: range, presented: true, view: view, root: root)
-        })
+        motion.begin(view: list.loomView, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
     }
 
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {
-        let list = self.list
-        self.motion.end(motion, view: list.loomView, targets: { view, root in
-            Self.rowMotionTargets(list: list, items: items, range: range, presented: false, view: view, root: root)
-        })
+        self.motion.end(motion, view: list.loomView, rows: { rows(items, in: range) })
         calibrateDocumentFrame()
         pins.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
     }
 
-    private static func rowMotionTargets(list: ChatLoomHistoryList, items: [HostedRowItem], range: NSRange, presented: Bool, view: LoomView, root: LoomHostLayer) -> [AnyHashable: LoomRowMotion.Target] {
-        guard let root = root.appKitLayer else { return [:] }
-        let window = range.location ..< min(items.count, range.location + range.length)
-        var result: [AnyHashable: LoomRowMotion.Target] = [:]
-        for index in window {
-            let item = items[index]
-            guard let key = list.drawnKey(for: item), let element = list.realizedRowElement(key: key), !isLifted(element, in: view) else { continue }
-            result[item.stableId] = LoomRowMotion.drawnTarget(of: element, view: view, root: root, presented: presented)
+    private func rows(_ items: [HostedRowItem], in range: NSRange) -> [AnyHashable: Element] {
+        items[range.location ..< min(items.count, range.location + range.length)].reduce(into: [:]) { rows, item in
+            rows[item.stableId] = list.drawnKey(for: item).flatMap { list.realizedRowElement(key: $0) }
         }
-        return result
-    }
-
-    private static func isLifted(_ element: Element, in view: LoomView) -> Bool {
-        var current: Element? = element
-        for _ in 0 ..< 6 {
-            guard let candidate = current else { return false }
-            if view.unprojectedFrame(of: candidate) != nil { return true }
-            current = candidate.parent
-        }
-        return false
     }
 
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {
@@ -425,7 +403,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
     func selectionScroller(for event: PlatformInputEvent) -> LoomView? {
         guard !event.modifiers.contains(.control),
-              let view = list.loomView, let window = view.window, event.hostWindow === window,
+              let view = list.loomView, let window = view.hostWindow, event.hostWindow === window,
               window.host(at: event.locationInWindow)?.isWithin(view) == true,
               let scroll = list.scrollElement else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)

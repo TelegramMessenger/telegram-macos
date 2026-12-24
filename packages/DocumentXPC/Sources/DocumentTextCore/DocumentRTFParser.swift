@@ -55,6 +55,7 @@ private struct DocumentRTFReader {
         var fallback = 1
         var fieldLink = -1
         var ownsDestination = false
+        var namesPicture = false
     }
 
     private struct Run {
@@ -146,6 +147,7 @@ private struct DocumentRTFReader {
             state.fieldLink = link(DocumentRTFField.address(instruction))
             instruction = []
         }
+        if inner.namesPicture, inner.ownsDestination { skipping = 1 }
     }
 
     private mutating func link(_ address: String?) -> Int {
@@ -342,6 +344,9 @@ private struct DocumentRTFReader {
         case .paragraph: newline()
         case .section: endParagraph()
         case .skipped: enter(.skipped)
+        case .pictureName:
+            enter(.skipped)
+            state.namesPicture = true
         case .ignored: break
         case .codePage: documentPage = DocumentRTFCodePage(value ?? 1252)
         case let .page(number): documentPage = DocumentRTFCodePage(number)
@@ -476,7 +481,7 @@ private struct DocumentRTFReader {
 }
 
 private enum DocumentRTFWord {
-    case unicode, fallback, character(UInt16), paragraph, section, skipped, ignored
+    case unicode, fallback, character(UInt16), paragraph, section, skipped, pictureName, ignored
     case codePage, page(Int), fonts, colors, exactColors, field, instruction, result
     case defaultFont, font, fixed, pitch, charset, fontPage, component(Int)
     case screenColor, otherColor, exactComponent
@@ -492,7 +497,7 @@ private enum DocumentRTFWord {
             "emspace": .character(0x2003), "enspace": .character(0x2002),
             "zwj": .character(0x200d), "zwnj": .character(0x200c),
             "ansicpg": .codePage, "ansi": .page(1252), "mac": .page(10_000), "pc": .page(437), "pca": .page(850),
-            "fonttbl": .fonts, "colortbl": .colors, "field": .field, "cs": .ignored, "fldinst": .instruction, "fldrslt": .result,
+            "fonttbl": .fonts, "colortbl": .colors, "field": .field, "cs": .ignored, "NeXTGraphic": .pictureName, "fldinst": .instruction, "fldrslt": .result,
             "deff": .defaultFont, "f": .font, "fmodern": .fixed, "fprq": .pitch, "fcharset": .charset, "cpg": .fontPage,
             "red": .component(0), "green": .component(1), "blue": .component(2),
             "expandedcolortbl": .exactColors, "cssrgb": .screenColor, "csgenericrgb": .screenColor, "cspthree": .otherColor, "csgray": .otherColor, "c": .exactComponent,

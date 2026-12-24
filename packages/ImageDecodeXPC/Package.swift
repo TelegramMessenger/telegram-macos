@@ -19,7 +19,6 @@ let package = Package(
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "Strings", path: "../Strings"),
@@ -52,7 +51,8 @@ let package = Package(
             .linkedLibrary("webp"),
             .linkedLibrary("sharpyuv"),
         ]),
-        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", "ImageDecodeWebPNative"]),
+        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation"]),
+        .target(name: "ImageDecodeWebP", dependencies: ["ImageDecodeCore", "ImageDecodeValidation", "ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeServer", dependencies: [
             "ImageDecodeCore",
@@ -73,7 +73,7 @@ let package = Package(
             .linkedFramework("IOSurface"),
         ]),
         .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
-        .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
+        .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation", "ImageDecodeWebP"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
             .product(name: "IsolatedBulk", package: "PlatformMac"),
@@ -89,7 +89,6 @@ let package = Package(
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "MacPixels", package: "PlatformMac"),
-            .product(name: "libwebp", package: "libwebp"),
         ]),
     ]
 )
@@ -103,8 +102,8 @@ if portableOnly {
     let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
     package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
-    let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeCore", "ImageDecodeCoreTests"] : []
-    package.targets = package.targets.filter { libwebp.contains($0.name) } + [
+    let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeWebP", "ImageDecodeCoreTests"] : []
+    package.targets = package.targets.filter { (["ImageDecodeCore"] + libwebp).contains($0.name) } + [
         .target(name: "ImageDecodeValidation"),
         .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
@@ -113,4 +112,18 @@ if portableOnly {
         .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
+    #if os(Linux)
+    let media = root.appendingPathComponent("core-xprojects/loom-media/build").path
+    if FileManager.default.fileExists(atPath: media + "/libloom_media.a") {
+        let process: Target.Dependency = .product(name: "IsolatedProcess", package: "PlatformIsolation")
+        package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "Svg", path: "../Svg")]
+        package.products.append(.executable(name: "ImageDecodeService", targets: ["ImageDecodeService"]))
+        package.targets += [
+            .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
+                    linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")]),
+            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg"]),
+            .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services]),
+        ]
+    }
+    #endif
 }

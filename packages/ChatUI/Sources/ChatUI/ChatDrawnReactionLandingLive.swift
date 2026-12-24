@@ -23,25 +23,18 @@ extension ChatDrawnReactionLanding {
     }
 }
 
-enum ChatDrawnReactionConceal {
-    static let key = "drawnReactionLanding.conceal"
-    static let safety: TimeInterval = 4
-
-    static func hide(_ layers: [LoomHostLayer]) { Hosts.current.conceal(layers, key: key, safety: safety) }
-    static func show(_ layers: [LoomHostLayer]) { Hosts.current.reveal(layers, key: key) }
-}
-
 enum ChatDrawnReactionFlight {
+    static let iconSafety: TimeInterval = 4
+
     static func start(_ reaction: ChatReactionsLayout.Reaction, from source: NSRect, to target: NSRect, view: LoomView,
-                      concealing icon: [LoomHostLayer], snapshot: Any?, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
+                      icon: LoomElementBacking?, conceals: Bool, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
         guard let window = view.window else { return nil }
         let layer = reaction.getInlineLayer()
-        if layer.contents == nil, let snapshot {
+        if layer.contents == nil, let snapshot = icon?.picture() {
             layer.contents = snapshot
             layer.contentsGravity = .resizeAspect
         }
-        let handoff = icon.isEmpty ? nil : ChatReactionIconHandoff(hide: { ChatDrawnReactionConceal.hide(icon) },
-                                                                    show: { ChatDrawnReactionConceal.show(icon) })
+        let handoff = conceals ? icon.map { icon in ChatReactionIconHandoff(hide: { icon.hide(for: iconSafety) }, show: { icon.show() }) } : nil
         if let handoff, layer.contents == nil {
             layer.contentDidUpdate = { _ in
                 DispatchQueue.main.async { handoff.contentDidDraw() }
@@ -92,19 +85,15 @@ extension ChatDrawnReactionLanding.Environment {
             fly: { landing, source, target, completion in
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
                       let view = list.loomView, view.window != nil else { return nil }
-                let iconLayers = list.drawnReactionIconLayers(for: row, value: landing.key.value)
-                let icon = selected.value.count == 1 ? iconLayers : []
-                return ChatDrawnReactionFlight.start(selected, from: source, to: target, view: view, concealing: icon,
-                                                     snapshot: Hosts.current.firstContents(of: iconLayers),
-                                                     isLarge: landing.interactive.isLarge, completion: completion)
+                return ChatDrawnReactionFlight.start(selected, from: source, to: target, view: view, icon: list.drawnReactionIcon(for: row, value: landing.key.value),
+                                                     conceals: selected.value.count == 1, isLarge: landing.interactive.isLarge, completion: completion)
             },
             land: { landing, flew in
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
-                      let window = list.loomView?.window else { return }
-                if !landing.interactive.isLarge, let parent = window.contentView {
-                    let icon = list.drawnReactionIconLayers(for: row, value: landing.key.value)
-                    effects.playDrawnReactionCenter(selected, in: parent, started: { ChatDrawnReactionConceal.hide(icon) },
-                                                    finished: { ChatDrawnReactionConceal.show(icon) })
+                      let window = list.loomView?.hostWindow else { return }
+                if !landing.interactive.isLarge, let parent = list.loomView?.window?.contentView {
+                    let icon = list.drawnReactionIcon(for: row, value: landing.key.value)
+                    effects.playDrawnReactionCenter(selected, in: parent, started: { icon?.hide(for: ChatDrawnReactionFlight.iconSafety) }, finished: { icon?.show() })
                 }
                 selected.runEffect(landing.key.value, landing.interactive.isLarge)
                 if flew {
@@ -131,14 +120,9 @@ extension ChatLoomHistoryList {
         return root.hasPendingUpdate ? .waiting : .unavailable
     }
 
-    func drawnReactionIconLayers(for item: HostedRowItem, value: MessageReaction.Reaction) -> [LoomHostLayer] {
+    func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> LoomElementBacking? {
         guard let root = loomView, let key = drawnKey(for: item),
-              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), element.rendered else { return [] }
-        var layers = LoomRowMotion.renderLayers(in: element)
-        if element.kind == .media, let layer = root.nativeView(for: element)?.layer, layer.superlayer != nil, !layers.contains(where: { $0 === layer }) {
-            layers.append(layer)
-        }
-        layers += LoomRowMotion.nativeLayers(in: element, view: root, rowLayers: layers)
-        return layers
+              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), element.rendered else { return nil }
+        return LoomElementBacking(element, in: root, withHosted: true)
     }
 }

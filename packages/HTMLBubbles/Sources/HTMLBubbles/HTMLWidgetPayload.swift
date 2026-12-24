@@ -2,10 +2,6 @@ import Foundation
 import zlib
 import WidgetRenderXPC
 
-enum HTMLWidgetTestMode {
-    static let usesPreviousBehavior = false
-}
-
 public enum HTMLWidgetPayload {
     public static let maximumHTMLSize = 4 * 1024 * 1024
 
@@ -20,6 +16,6 @@ public enum HTMLWidgetPayload {
     }
 
     public static func decode(_ payload: Data, completion: @escaping (String?) -> Void) {
-        WidgetPayloadDecoder.shared.decode(payload, gzipOnly: HTMLWidgetTestMode.usesPreviousBehavior, completion: completion)
+        WidgetPayloadDecoder.shared.decode(payload, completion: completion)
     }
 }

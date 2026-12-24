@@ -1,5 +1,22 @@
 import Foundation
 
+extension SIMD4 where Scalar == Float {
+    func limited(from low: Float = 0, to high: Float = 1) -> Self {
+        let raised = Self(repeating: low).replacing(with: self, where: self .>= low)
+        return Self(repeating: high).replacing(with: raised, where: raised .< high)
+    }
+}
+
+protocol PictureFilter {
+    mutating func apply(_ pixel: SIMD4<Float>, _ x: CGFloat, _ y: CGFloat) -> SIMD4<Float>
+}
+
+extension PictureFilter {
+    mutating func apply(_ line: inout [SIMD4<Float>], _ first: CGFloat, _ y: CGFloat) {
+        for i in line.indices { line[i] = apply(line[i], first + CGFloat(i) + 0.5, y) }
+    }
+}
+
 struct PictureGaussian {
     let width: Int
     let height: Int
@@ -245,7 +262,7 @@ struct PictureHighlightsAndShadows {
     }
 
     func apply(_ color: SIMD4<Float>, linear: Bool) -> SIMD4<Float> {
-        let peak = min(1, max(0, color.x, color.y, color.z))
+        let peak = min(1, max(max(max(0, color.x), color.y), color.z))
         guard peak > 0 else { return SIMD4(0, 0, 0, 1) }
         let weights = lookup(peak)
         func normalized(_ c: Float) -> Float { min(peak, max(0, c)) / peak }

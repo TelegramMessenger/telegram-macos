@@ -17,18 +17,18 @@ final class PortableImageExportTests: XCTestCase {
         return try XCTUnwrap(PlatformImage(width: width, height: height, scale: 2, pixels: pixels)).storage.identity
     }
 
-    private func checkJPEG(_ file: Data?, width: Int, height: Int, filePath: StaticString = #filePath, line: UInt = #line) throws {
+    private func checkJPEG(_ file: Data?, width: Int, height: Int, frameMarker: UInt8 = 192, filePath: StaticString = #filePath, line: UInt = #line) throws {
         let bytes = try XCTUnwrap(file, file: filePath, line: line)
         XCTAssertEqual(bytes.prefix(2), Data([255, 216]), file: filePath, line: line)
         XCTAssertEqual(bytes.suffix(2), Data([255, 217]), file: filePath, line: line)
-        let frame = Data([255, 192, 0, 17, 8, UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255), 3])
+        let frame = Data([255, frameMarker, 0, 17, 8, UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255), 3])
         XCTAssertNotNil(bytes.range(of: frame), file: filePath, line: line)
     }
 
     func testJPEGHandlesOddEdgesQualityAndThumbnailSizing() throws {
         let native = try image(301, 113)
         let full = try XCTUnwrap(platform.jpegData(native, quality: 1))
-        try checkJPEG(full, width: 301, height: 113)
+        try checkJPEG(full, width: 301, height: 113, frameMarker: 194)
         XCTAssertEqual(full, platform.jpegData(native, quality: 1))
         let compact = try XCTUnwrap(platform.jpegData(native, quality: 0))
         XCTAssertLessThan(compact.count, full.count)
@@ -77,7 +77,7 @@ final class PortableImageExportTests: XCTestCase {
         for (gray, scan) in cases {
             let pixels = PlatformPixels(premultipliedRGBA: Data([gray, gray, gray, 255]))
             let native = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels)).storage.identity
-            let file = try XCTUnwrap(platform.jpegData(native, quality: 1))
+            let file = try XCTUnwrap(platform.jpegData(native, quality: 1, preservingColorProfile: true))
             let start = try XCTUnwrap(file.range(of: Data([0xff, 0xda, 0, 12])))
             XCTAssertEqual(file.dropFirst(start.lowerBound + 14).dropLast(2), Data(scan))
         }
@@ -120,9 +120,9 @@ final class PortableImageExportTests: XCTestCase {
             var digest: UInt64 = 0xcbf2_9ce4_8422_2325
             for (width, height) in [(1, 1), (8, 8), (7, 9), (33, 17), (24, 41), (301, 113)] {
                 let pixels = (0..<height).flatMap { y in (0..<width).flatMap { x in kind.color(x, y).map { UInt8($0) } } }
-                let native = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels)))).storage.identity
+                let picture = PlatformPixels(premultipliedRGBA: Data(pixels))
                 for quality: Float in [0, 0.3, 0.5, 0.9, 1] {
-                    for byte in try XCTUnwrap(platform.jpegData(native, quality: quality)) { digest = (digest ^ UInt64(byte)) &* 0x100_0000_01b3 }
+                    for byte in try XCTUnwrap(PlatformJPEG.encode(width: width, height: height, pixels: picture, quality: Double(quality), tagged: false)) { digest = (digest ^ UInt64(byte)) &* 0x100_0000_01b3 }
                 }
             }
             XCTAssertEqual(digest, kind.digest, kind.name)
