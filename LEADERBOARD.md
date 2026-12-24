@@ -119,8 +119,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
 | 81 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 82 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
-| 83 | [@tkorsi](https://github.com/tkorsi) | 228 | Regular | 3 | 3 | 3 |
-| 84 | [@starsinc1708](https://github.com/starsinc1708) | 226 | Regular | 55 | 0 | – |
+| 83 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
+| 84 | [@tkorsi](https://github.com/tkorsi) | 228 | Regular | 3 | 3 | 3 |
 | 85 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
 | 86 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 87 | [@addavriance](https://github.com/addavriance) | 217 | Regular | 6 | 2 | – |
