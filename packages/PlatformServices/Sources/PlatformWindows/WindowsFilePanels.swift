@@ -21,6 +21,14 @@ public final class WindowsFilePanels: PlatformFilePanels {
         }
     }
 
+    public func mimeType(forExtension ext: String) -> String? {
+        WindowsFileTypeLookup.mimeType(forExtension: ext)
+    }
+
+    public func filenameExtension(forMIMEType type: String) -> String? {
+        WindowsFileTypeLookup.filenameExtension(forMIMEType: type)
+    }
+
     @discardableResult
     public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
@@ -51,5 +59,9 @@ public final class WindowsFilePanels: PlatformFilePanels {
             }
             panel.setCancelHandler { session.cancel() }
         }
+    }
+
+    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
     }
 }
