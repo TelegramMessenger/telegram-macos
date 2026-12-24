@@ -29,6 +29,8 @@ public enum LinuxServices {
         }
     }
 
+    private static var installed: PlatformServicing?
+
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
@@ -48,8 +50,9 @@ public enum LinuxServices {
 
     @discardableResult
     public static func install(directory: URL? = nil, options: Options = Options()) -> Bool {
-        guard Platform.isHeadless else { return false }
+        guard Platform.isHeadless, Platform.current !== installed else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
+        installed = Platform.current
         return true
     }
 }

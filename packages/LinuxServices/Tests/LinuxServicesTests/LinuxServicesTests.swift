@@ -82,6 +82,7 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     private func install(_ body: String?, programs: URL = LinuxServicesTests.programs) {
+        Platform.install(Platform.headless())
         LinuxServices.install(directory: programs, options: LinuxServices.Options(geocoder: endpoint, transport: answering(body)))
     }
 
@@ -169,8 +170,10 @@ final class LinuxServicesTests: XCTestCase {
         Platform.install(Platform.headless())
         XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint)))
         XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
-        XCTAssertTrue(LinuxServices.install(directory: Self.programs))
-        XCTAssertFalse(Platform.current.geocoder is LinuxGeocoder)
+        let first = Platform.current
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs))
+        XCTAssertTrue(Platform.current === first)
+        XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {
