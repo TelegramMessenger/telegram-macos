@@ -29,36 +29,52 @@ pub unsafe extern "C" fn pc_big_combine(operation: i32, a: *const u8, a_length: 
     unsafe { emit(&bytes_of(&result), out, capacity) }
 }
 
-fn is_probable_prime(value: &BigUint, rounds: usize) -> bool {
+const SMALL_PRIMES: [u32; 16] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53];
+
+fn trial_division(value: &BigUint) -> Option<bool> {
+    if value.bits() <= 32 {
+        let small_val = value.iter_u32_digits().next().unwrap_or(0);
+        if small_val < 2 {
+            return Some(false);
+        }
+        for small in SMALL_PRIMES {
+            if small_val == small {
+                return Some(true);
+            }
+            if small_val % small == 0 {
+                return Some(false);
+            }
+        }
+        return None;
+    }
+    for small in SMALL_PRIMES {
+        if (value % small).is_zero() {
+            return Some(false);
+        }
+    }
+    None
+}
+
+fn miller_rabin_rounds(value: &BigUint, rounds: usize) -> bool {
     let one = BigUint::one();
-    let two = &one + &one;
-    if *value < two {
-        return false;
-    }
-    for small in [2u32, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37] {
-        let small = BigUint::from(small);
-        if *value == small {
-            return true;
-        }
-        if (value % &small).is_zero() {
-            return false;
-        }
-    }
+    let two = BigUint::from(2u32);
     let minus_one = value - &one;
+    let range = &minus_one - &one;
     let shift = minus_one.trailing_zeros().unwrap_or(0);
     let odd = &minus_one >> shift;
-    let mut random = vec![0u8; value.to_bytes_be().len() + 8];
-    'witness: for _ in 0..rounds {
-        if getrandom::fill(&mut random).is_err() {
-            return false;
-        }
-        let base = BigUint::from_bytes_be(&random) % (&minus_one - &one) + &two;
+    let witness_len = (value.bits() as usize).div_ceil(8) + 8;
+    let mut random = vec![0u8; witness_len * rounds];
+    if getrandom::fill(&mut random).is_err() {
+        return false;
+    }
+    'witness: for chunk in random.chunks_exact(witness_len) {
+        let base = BigUint::from_bytes_be(chunk) % &range + &two;
         let mut x = base.modpow(&odd, value);
         if x == one || x == minus_one {
             continue;
         }
         for _ in 1..shift {
-            x = &x * &x % value;
+            x = (&x * &x) % value;
             if x == minus_one {
                 continue 'witness;
             }
@@ -68,43 +84,86 @@ fn is_probable_prime(value: &BigUint, rounds: usize) -> bool {
     true
 }
 
+#[cfg(test)]
+fn is_probable_prime(value: &BigUint, rounds: usize) -> bool {
+    if let Some(result) = trial_division(value) {
+        return result;
+    }
+    if rounds == 0 {
+        return true;
+    }
+    if !miller_rabin_rounds(value, 1) {
+        return false;
+    }
+    rounds == 1 || miller_rabin_rounds(value, rounds - 1)
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_big_is_safe_prime(data: *const u8, length: usize) -> bool {
     let value = unsafe { number(data, length) };
-    is_probable_prime(&value, 64) && is_probable_prime(&((&value - BigUint::one()) >> 1u32), 64)
+    if value < BigUint::from(5u32) {
+        return false;
+    }
+    let half = (&value - BigUint::one()) >> 1u32;
+    let p_small = trial_division(&value);
+    if p_small == Some(false) {
+        return false;
+    }
+    let q_small = trial_division(&half);
+    if q_small == Some(false) {
+        return false;
+    }
+    let p_needs_mr = p_small.is_none();
+    let q_needs_mr = q_small.is_none();
+    if p_needs_mr && !miller_rabin_rounds(&value, 1) {
+        return false;
+    }
+    if q_needs_mr && !miller_rabin_rounds(&half, 1) {
+        return false;
+    }
+    if p_needs_mr && !miller_rabin_rounds(&value, 63) {
+        return false;
+    }
+    !q_needs_mr || miller_rabin_rounds(&half, 63)
 }
 
-fn mask(seed: &[u8], length: usize) -> Vec<u8> {
-    let mut result = Vec::with_capacity(length + 20);
+fn xor_mgf1(seed: &[u8], target: &mut [u8]) {
     let mut counter = 0u32;
-    while result.len() < length {
-        result.extend_from_slice(&Sha1::new().chain_update(seed).chain_update(counter.to_be_bytes()).finalize());
+    let mut offset = 0usize;
+    while offset < target.len() {
+        let digest = Sha1::new().chain_update(seed).chain_update(counter.to_be_bytes()).finalize();
+        let take = (target.len() - offset).min(digest.len());
+        for index in 0..take {
+            target[offset + index] ^= digest[index];
+        }
+        offset += take;
         counter += 1;
     }
-    result.truncate(length);
-    result
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pc_rsa_oaep_encrypt(n: *const u8, n_length: usize, e: *const u8, e_length: usize, data: *const u8, length: usize, out: *mut u8, capacity: usize) -> isize {
     let (n, e, data) = unsafe { (number(n, n_length), number(e, e_length), input(data, length)) };
     let size = (n.bits() as usize).div_ceil(8);
-    let mut seed = [0u8; 20];
-    if size < 42 || data.len() > size - 42 || getrandom::fill(&mut seed).is_err() {
+    if size < 42 || data.len() > size - 42 {
         return -1;
     }
-    let mut block = Sha1::digest([]).to_vec();
-    block.resize(size - 21 - data.len() - 1, 0);
-    block.push(1);
-    block.extend_from_slice(data);
-    let block_mask = mask(&seed, block.len());
-    block.iter_mut().zip(block_mask).for_each(|(value, mask)| *value ^= mask);
-    let seed_mask = mask(&block, 20);
-    seed.iter_mut().zip(seed_mask).for_each(|(value, mask)| *value ^= mask);
-    let message = BigUint::from_bytes_be(&[&seed[..], &block].concat());
+    let mut encoded = vec![0u8; size - 1];
+    let (seed, block) = encoded.split_at_mut(20);
+    if getrandom::fill(seed).is_err() {
+        return -1;
+    }
+    let label_hash = Sha1::digest([]);
+    block[..20].copy_from_slice(&label_hash);
+    let data_start = block.len() - data.len();
+    block[data_start - 1] = 1;
+    block[data_start..].copy_from_slice(data);
+    xor_mgf1(seed, block);
+    xor_mgf1(block, seed);
+    let message = BigUint::from_bytes_be(&encoded);
     let encrypted = message.modpow(&e, &n).to_bytes_be();
-    let mut result = vec![0u8; size - encrypted.len()];
-    result.extend_from_slice(&encrypted);
+    let mut result = vec![0u8; size];
+    result[size - encrypted.len()..].copy_from_slice(&encrypted);
     unsafe { emit(&result, out, capacity) }
 }
 
@@ -114,11 +173,27 @@ mod tests {
 
     #[test]
     fn classifies_primes() {
-        for (value, prime) in [(1u32, false), (2, true), (9, false), (561, false), (7919, true), (6601, false), (104729, true), (104730, false)] {
+        for (value, prime) in [
+            (0u32, false),
+            (1, false),
+            (2, true),
+            (3, true),
+            (4, false),
+            (5, true),
+            (9, false),
+            (53, true),
+            (561, false),
+            (7919, true),
+            (6601, false),
+            (104729, true),
+            (104730, false),
+        ] {
             assert_eq!(is_probable_prime(&BigUint::from(value), 20), prime, "{value}");
         }
-        assert!(unsafe { pc_big_is_safe_prime([0u8, 23].as_ptr(), 2) });
-        assert!(!unsafe { pc_big_is_safe_prime([0u8, 29].as_ptr(), 2) });
+        for &(candidate, safe) in &[(2u16, false), (3, false), (5, true), (7, true), (11, true), (13, false), (23, true), (29, false), (47, true), (59, true), (83, true), (107, true), (109, false)] {
+            let bytes = candidate.to_be_bytes();
+            assert_eq!(unsafe { pc_big_is_safe_prime(bytes.as_ptr(), bytes.len()) }, safe, "{candidate}");
+        }
     }
 
     #[test]
@@ -126,5 +201,26 @@ mod tests {
         let mut out = [0u8; 4];
         let count = unsafe { pc_big_combine(1, [3u8].as_ptr(), 1, [5u8].as_ptr(), 1, [7u8].as_ptr(), 1, out.as_mut_ptr(), 4) };
         assert_eq!((count, out[0]), (1, 5));
+    }
+
+    #[test]
+    fn rsa_oaep_round_trips_structure() {
+        let mut n = vec![0u8; 64];
+        n[0] = 0xc0;
+        n[63] = 0x01;
+        let e = [1u8];
+        let payload = b"telegram-oaep-check";
+        let mut out = vec![0u8; 64];
+        let written = unsafe { pc_rsa_oaep_encrypt(n.as_ptr(), n.len(), e.as_ptr(), e.len(), payload.as_ptr(), payload.len(), out.as_mut_ptr(), out.len()) };
+        assert_eq!(written, 64);
+        assert_eq!(out[0], 0);
+        let mut seed = out[1..21].to_vec();
+        let mut db = out[21..].to_vec();
+        xor_mgf1(&db, &mut seed);
+        xor_mgf1(&seed, &mut db);
+        assert_eq!(&db[..20], Sha1::digest([]).as_slice());
+        let sep = db[20..].iter().position(|&b| b == 1).unwrap() + 20;
+        assert!(db[20..sep].iter().all(|&b| b == 0));
+        assert_eq!(&db[sep + 1..], payload);
     }
 }

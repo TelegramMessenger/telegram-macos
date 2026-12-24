@@ -99,7 +99,8 @@ pub(crate) struct ConvertScratch {
 }
 
 pub fn micros(units: i64, scale: u64) -> i64 {
-    (i128::from(units) * 1_000_000 / i128::from(scale.max(1))) as i64
+    let value = i128::from(units) * 1_000_000 / i128::from(scale.max(1));
+    value.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
 fn turn(matrix: [i32; 4]) -> u32 {
@@ -900,5 +901,14 @@ mod tests {
             Plane::with_scratch(&data, stride, (w, h), dst, &mut scratch).unwrap().average_into(&mut got);
             assert_eq!(got, exact_box(&data, stride, w, h, dst), "mismatch {w}x{h} -> {dst:?}");
         }
+    }
+
+    #[test]
+    fn micros_saturates_extreme_durations() {
+        assert_eq!(micros(i64::MAX, 1), i64::MAX);
+        assert_eq!(micros(i64::MAX, 1000), i64::MAX);
+        assert_eq!(micros(i64::MIN, 1), i64::MIN);
+        assert_eq!(micros(1_000, 1_000), 1_000_000);
+        assert_eq!(micros(0, 0), 0);
     }
 }
