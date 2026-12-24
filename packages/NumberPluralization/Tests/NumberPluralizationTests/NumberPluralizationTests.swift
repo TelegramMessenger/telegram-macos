@@ -16,6 +16,21 @@ final class NumberPluralizationTests: XCTestCase {
         }
     }
 
+    func testICULocaleKeywordsDoNotChangePluralRules() {
+        let cases: [(String, NumberPluralizationForm)] = [
+            ("fr@calendar=gregorian", .one), ("fr-CA@calendar=gregorian", .one),
+            ("pt-PT@numbers=latn", .other), ("pt-Latn-PT@numbers=latn", .other),
+            ("pt-BR@numbers=latn", .one), ("pt_AO@numbers=latn", .other),
+            ("en-US@collation=search_test", .other), ("en-custom@numbers=latn", .other),
+        ]
+        for (locale, zeroForm) in cases {
+            XCTAssertEqual(numberPluralizationForm(languageCodehash(locale), 0), zeroForm, locale)
+        }
+        XCTAssertEqual(numberPluralizationForm(languageCodehash("pt-PT@numbers=latn"), 1), .one)
+        XCTAssertEqual(numberPluralizationForm(languageCodehash("en-US@collation=search_test"), 1), .one)
+        XCTAssertEqual(numberPluralizationForm(languageCodehash("en-custom@numbers=latn"), 1), .other)
+    }
+
     func testKnownPluralRules() {
         let cases: [(String, [Int32], [NumberPluralizationForm])] = [
             ("ru", [1, 2, 5, 11, 12, 21, .min, .max], [.one, .few, .many, .many, .many, .one, .other, .many]),
