@@ -185,14 +185,13 @@ final class VideoExportFileTests: XCTestCase {
         XCTAssertFalse(file.finish())
     }
 
-    func testSoundWithoutItsTrackFailsAndEmptyTracksAreLeftOut() throws {
+    func testSoundWithoutItsTrackFails() throws {
         let silent = try XCTUnwrap(makeFile())
         XCTAssertFalse(write((.audio, 0, 0, 1024, true, 10), to: silent))
-        let file = try XCTUnwrap(makeFile(hasAudio: true))
-        XCTAssertTrue(write((.video, 0, 0, 3000, true, 0), to: file))
-        XCTAssertTrue(write((.audio, 0, 0, 1024, true, 10), to: file))
-        XCTAssertTrue(file.finish())
-        let tracks = Boxes([UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))).tracks
+    }
+
+    func testEmptyTracksAreLeftOut() throws {
+        let tracks = try Boxes(export([(.video, 0, 0, 3000, true, 0), (.audio, 0, 0, 1024, true, 10)])).tracks
         XCTAssertEqual(tracks.map { $0.size("vmhd") }, [0])
     }
 
