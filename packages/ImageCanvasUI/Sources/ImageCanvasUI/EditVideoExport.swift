@@ -429,7 +429,7 @@ enum EditVideoExport {
                     return
                 }
                 writer.finishWriting {
-                    guard !stopped.with({ $0 }), writer.status == .completed, !writer.wroteMoovAtEnd else { fail(); return }
+                    guard !stopped.with({ $0 }), writer.status == .completed else { fail(); return }
                     guard !finished.swap(true) else { return }
                     subscriber.putNext(url)
                     subscriber.putCompletion()

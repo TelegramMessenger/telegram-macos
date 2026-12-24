@@ -120,7 +120,7 @@
     "HTMLBubbles": ["ChatModeTypes", "HostedRows", "InputDataUI", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomAssetWire", "LoomCore", "LoomUI", "SharedCore", "TelegramTheme", "WidgetRenderXPC", "WidgetSandbox"],
     "HiddenChats": ["SharedCore"],
     "HostedRows": ["InputDataUI", "LoomAppKit", "LoomUI", "SharedCore", "TelegramTheme"],
-    "ImageCanvasUI": ["AppAnalytics", "FFMpegBinding", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramMediaPlayer", "TelegramTheme"],
+    "ImageCanvasUI": ["AppAnalytics", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramMediaPlayer", "TelegramTheme"],
     "ImageDecodeServer": ["BoundedInflateNative", "BoundedMemory"],
     "ImageDecodeXPC": ["BoundedMemory"],
     "InAppSettings": ["Postbox", "Strings", "SwiftSignalKit", "TelegramCore"],

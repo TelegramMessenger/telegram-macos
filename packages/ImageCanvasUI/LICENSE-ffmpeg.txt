@@ -1,0 +1,34 @@
+VideoExportFile.swift and VideoExportHeader.swift in Sources/CanvasMetrics write the same MP4
+files as FFmpeg 8.1.4 (https://ffmpeg.org) did for the export of edited videos, apart from the
+box that names the program. They are written in Swift, after the format and after files that
+FFmpeg wrote. These parts follow existing code:
+
+- The start of the edit list when the first pictures are reordered, and the end of a track,
+  follow libavformat/movenc.c.
+- The functions of movenc.c for the boxes stco, stsz, stsc, stss, esds and btrt and for the
+  durations of samples were read before the Swift code was written.
+- The order of the packets in chunks of half a second follows FFMpegMP4StreamWriter.m of
+  Telegram for iOS (https://github.com/TelegramMessenger/telegram-ios).
+
+The notice of movenc.c:
+
+MOV, 3GP, MP4 muxer
+Copyright (c) 2003 Thomas Raivio
+Copyright (c) 2004 Gildas Bazin <gbazin at videolan dot org>
+Copyright (c) 2009 Baptiste Coudurier <baptiste dot coudurier at gmail dot com>
+
+This file is part of FFmpeg.
+
+FFmpeg is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+FFmpeg is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with FFmpeg; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
