@@ -104,8 +104,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@vitalikgpt](https://github.com/vitalikgpt) | 431 | Core | 14 | 3 | – |
 | 66 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
 | 67 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 68 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 69 | [@larrymandes](https://github.com/larrymandes) | 395 | Core | 23 | 1 | 29 |
+| 68 | [@larrymandes](https://github.com/larrymandes) | 405 | Core | 24 | 1 | 29 |
+| 69 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 70 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 71 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
