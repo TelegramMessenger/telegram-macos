@@ -21,6 +21,7 @@ public struct PlatformParagraph: Hashable {
 }
 
 public struct PlatformTextShadow: Hashable {
+    public static let key = NSAttributedString.Key("NSShadow")
     public let color: PlatformColor
     public let offset: CGSize
     public let blur: CGFloat
