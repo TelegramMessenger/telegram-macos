@@ -2,6 +2,7 @@ import AssetBytes
 import MediaDecodeFFmpeg
 import Foundation
 import MacVideoPixels
+import MediaDecodeValidation
 import MediaDecodeXPC
 import PlatformServices
 
@@ -18,26 +19,21 @@ enum MediaDecodeImages {
         return (normalized.concatenating(CGAffineTransform(scaleX: scale, y: scale)), output)
     }
 
-    static func firstFrameImage(_ buffer: MacVideoPixels.FrameBuffer, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize,
+    static func firstFrameImage(_ pixels: MacVideoPixels, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize,
                                 makeTransfer: () -> PlatformVideoTransfer? = { MacVideoTransfer()?.transfer }) -> PlatformImage? {
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-        let format: MediaDecodeFramePlan.Format
-        switch CVPixelBufferGetPixelFormatType(buffer) {
+        let width = pixels.width, height = pixels.height, format: MediaDecodeFramePlan.Format
+        switch pixels.pixelFormat {
         case MacVideoPixels.packedFormat: format = .bgra
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: format = .videoRangeNV12
+        case MacVideoPixels.videoRangeFormat: format = .videoRangeNV12
         default: format = .other
         }
         guard let (display, outputSize) = firstFrameGeometry(size: CGSize(width: width, height: height), transform: transform, aspect: aspect, maximumSize: maximumSize),
               let plan = MediaDecodeFramePlan(width: width, height: height, output: outputSize, format: format,
                                               a: transform.a, b: transform.b, c: transform.c, d: transform.d) else { return nil }
-        var imageTransform = display
-        var resampleRotated: Bool?
-        if case let .orientedNV12(rotated, resample) = plan.conversion {
-            guard let (orientation, _) = firstFrameGeometry(size: plan.transferSize, transform: transform, aspect: 1, maximumSize: outputSize) else { return nil }
-            imageTransform = orientation
-            if resample { resampleRotated = rotated }
+        guard case let .orientedNV12(rotated, resample) = plan.conversion else {
+            return pixels.firstFrame(sourceSize: plan.transferSize, outputSize: outputSize, transform: display, converts: plan.conversion != .bgra, makeTransfer: makeTransfer)
         }
-        return MacVideoImages.firstFrameImage(buffer: buffer, sourceSize: plan.transferSize, outputSize: outputSize, transform: imageTransform,
-                                              isBGRA: plan.conversion == .bgra, resampleRotated: resampleRotated, makeTransfer: makeTransfer)
+        guard let (orientation, _) = firstFrameGeometry(size: plan.transferSize, transform: transform, aspect: 1, maximumSize: outputSize) else { return nil }
+        return pixels.firstFrame(sourceSize: plan.transferSize, outputSize: outputSize, transform: orientation, rotated: resample ? rotated : nil, makeTransfer: makeTransfer)
     }
 }

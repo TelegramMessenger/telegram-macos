@@ -69,7 +69,7 @@ test "plain and masked folder icons keep their rectangular drag frames" {
     expect(element("folder.icon.-1").frame.width == 36 && element("folder.icon.-1").frame.height == 30)
     expect(element("folder.icon.2").frame.width == 36 && element("folder.icon.2").frame.height == 30)
     tap("folder.2", x: 48, y: 12)
-    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+    expectCall("foldersSidebar.select", args: ["2", false], count: 1)
 }
 
 test "badges sit over the icon's top trailing half, inside the column, on whole device pixels" {
@@ -117,7 +117,7 @@ test "reordering a selected folder keeps its row id, focus and drop target" {
     expect(element("folder.2").frame.y == element("folder.3").frame.y + element("folder.3").frame.height)
     focus("folder.2")
     tap("folder.2")
-    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+    expectCall("foldersSidebar.select", args: ["2", true], count: 1)
     expect(selectedElementId == "folder.2")
     handle("previewFolder", args: ["folder.2"])
     expect(element("drop.selected").exists && element("folder.icon.accent").exists)
@@ -134,6 +134,10 @@ test "a removed selection leaves every remaining folder unselected" {
     expect(element("folder.-1").exists && element("folder.3").exists && !element("folder.2").exists)
     expect(element("folder.icon.-1").exists && element("folder.title.3").exists)
     expect(selectedElementId == "")
+    tap("folder.-1")
+    tap("folder.3")
+    expectCall("foldersSidebar.select", args: ["-1", false], count: 1)
+    expectCall("foldersSidebar.select", args: ["3", false], count: 1)
     handle("previewFolder", args: ["folder.-1"])
     expect(element("drop.idle").exists)
     handle("previewFolder", args: ["folder.3"])
@@ -151,7 +155,7 @@ test "a shared folder uses the same selected id for styling and drops" {
     expect(count(folderMenu(m.rows[2], false)) == 7 && folderMenu(m.rows[2], false)[4].id == "share")
     focus("folder.3")
     tap("folder.3")
-    expectCall("foldersSidebar.select", args: ["3"], count: 1)
+    expectCall("foldersSidebar.select", args: ["3", true], count: 1)
     expect(selectedElementId == "folder.3")
     handle("previewFolder", args: ["folder.3"])
     expect(element("drop.selected").exists && element("folder.icon.accent").exists)
@@ -161,7 +165,29 @@ test "a shared folder uses the same selected id for styling and drops" {
 
 test "tapping a folder selects it" {
     tap("folder.2")
-    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+    expectCall("foldersSidebar.select", args: ["2", false], count: 1)
+}
+
+test "a tap says whether the folder is already open" {
+    tap("folder.-1")
+    expectCall("foldersSidebar.select", args: ["-1", true], count: 1)
+    tap("folder.3")
+    expectCall("foldersSidebar.select", args: ["3", false], count: 1)
+    handle("update", args: [[...m, "selectedId": "3"]])
+    tap("folder.3")
+    expectCall("foldersSidebar.select", args: ["3", true], count: 1)
+    tap("folder.-1")
+    expectCall("foldersSidebar.select", args: ["-1", false], count: 1)
+    expectCall("foldersSidebar.select", count: 4)
+}
+
+test "the keyboard still opens the focused folder after a reorder" {
+    handle("update", args: [[...m, "selectedId": "2", "premium": true]])
+    focus("folder.2")
+    handle("update", args: [[...m, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
+    key("return")
+    expectCall("foldersSidebar.select", args: ["2", true], count: 1)
+    expectCall("foldersSidebar.select", count: 1)
 }
 
 test "without premium All Chats stays first and the rest reorder" {

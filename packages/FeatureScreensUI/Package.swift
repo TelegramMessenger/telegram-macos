@@ -88,7 +88,7 @@ package = Package(
         .target(
             name: "FeatureScreensUI",
             dependencies: [
-                .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AdminLogFacts",
                 "AppRecovery",
                 "NotificationRules",

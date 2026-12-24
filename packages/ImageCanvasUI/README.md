@@ -2,7 +2,7 @@
 
 `EditVideoController` queues a logical output URL through `PendingVideoRenders`. Re-encoded edits use `EditVideoExport.exportProgressively`; passthrough exports retain the existing complete-file path. The presence of `macos_killswitch_disable_chat_streaming_video_writer` in app configuration selects the legacy writer.
 
-The streaming writer uses the H.264 and AAC encoders of `Platform.current` and the shared `FFMpegMP4StreamWriter`. It reserves space for the final MP4 metadata before writing media packets. Published media bytes remain fixed; finalization changes only that reserved header. A header overflow fails the streaming export instead of publishing a non-faststart file. Legacy fallback is allowed before growing body bytes have been published to the resource pipeline.
+The streaming writer uses the H.264 and AAC encoders of `Platform.current` and `VideoExportFile` from `CanvasMetrics`. It reserves space for the final MP4 metadata before writing media packets. Published media bytes remain fixed; finalization changes only that reserved header. A header overflow fails the streaming export instead of publishing a non-faststart file. Legacy fallback is allowed before growing body bytes have been published to the resource pipeline.
 
 ## Upload contract
 

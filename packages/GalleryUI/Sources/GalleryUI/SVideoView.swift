@@ -221,7 +221,7 @@ public class SVideoView: LoomHostView {
         videoPlayback?.hidePreview()
     }
 
-    public func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult?, live: Bool) {
+    func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult?, live: Bool) {
         guard case let .image(image)? = state else { return }
         let previewImage = rotation.preview(image)
         if live {

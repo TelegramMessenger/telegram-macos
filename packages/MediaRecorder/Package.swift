@@ -14,7 +14,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
-    ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
 ]
 
 let package = Package(
@@ -24,12 +23,12 @@ let package = Package(
         .library(name: "AppTooltips", targets: ["AppTooltips"]),
         .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
     ],
-    dependencies: [.package(name: "Loom", path: "../Loom")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "MediaRecorder",
-            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom"), .product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),

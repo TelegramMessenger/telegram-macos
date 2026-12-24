@@ -1,7 +1,8 @@
 import PlatformServices
 import WebKit
 
-final class InstantPageWebView: WKWebView {
+final class InstantPageWebView: WKWebView, PlatformWebEmbedPage {
+    var host: PlatformHost { self }
     fileprivate var enableScrolling = true
     fileprivate var policy: WebEmbedPolicy?
 

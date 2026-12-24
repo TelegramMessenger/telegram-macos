@@ -22,6 +22,7 @@ public protocol ChatCompactMediaChromeRow: ChatFloatingAvatarRow, ChatCompactVer
     var commentsBorder: Bool { get }
     var commentsOverlay: Bool { get }
     var commentsOverlayRound: Bool { get }
+    var markup: ChatCompactChrome.Markup? { get }
 }
 
 extension ChatCompactChrome {
@@ -106,6 +107,11 @@ extension ChatCompactMediaChromeRow {
     public var commentsBorder: Bool { true }
     public var commentsOverlay: Bool { false }
     public var commentsOverlayRound: Bool { false }
+    public var markup: ChatCompactChrome.Markup? { nil }
+
+    public func activate(_ anchor: String) -> Bool {
+        ChatCompactChrome.activateMarkup(anchor, markup: markup, message: parent, interaction: chatInteraction) ?? false
+    }
 
     public func openCompactComments() -> Bool {
         guard let comments else { return false }

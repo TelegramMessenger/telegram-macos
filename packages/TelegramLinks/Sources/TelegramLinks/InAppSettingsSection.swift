@@ -24,6 +24,9 @@ public enum InAppSettingsSection : Equatable {
     case edit_profile(EditProfileSubSection?)
     case change_number
     case my_stories
+    case my_profile
+    case qr_code
+    case power_saving
     case general
     case chat
 
@@ -77,7 +80,7 @@ public enum InAppSettingsSection : Equatable {
         public init?(rawValue: String, components: [String]) {
             let third = components.count > 2 ? components[2] : nil
             switch rawValue {
-            case "phone": self = .phone
+            case "phone", "phone-number": self = .phone
             case "calls": self = .calls
             case "p2p": self = .p2p
             case "forwards": self = .forwards
@@ -90,7 +93,7 @@ public enum InAppSettingsSection : Equatable {
             case "two-step": self = .two_step
             case "email": self = .email
             case "auto-delete": self = .auto_delete(third.flatMap(AutoDeleteSubSection.init))
-            case "data-settings": self = .data_settings
+            case "data-settings", "active-websites": self = .data_settings
             case "saved-music": self = .saved_music
             default: return nil
             }
@@ -130,9 +133,9 @@ public enum InAppSettingsSection : Equatable {
             let third = components.count > 2 ? components[2] : nil
             switch rawValue {
             case "storage": self = .storage
-            case "network": self = .network
+            case "network", "usage": self = .network
             case "auto-download": self = .auto_download
-            case "proxy": self = .proxy(third.flatMap(ProxySubSection.init))
+            case "proxy": self = .proxy(third == "add-proxy" ? .add : third.flatMap(ProxySubSection.init))
             default: return nil
             }
         }
@@ -203,8 +206,9 @@ public enum InAppSettingsSection : Equatable {
         switch first {
         case "themes": self = .themes
         case "devices": self = .devices(second.flatMap(DevicesSubSection.init))
-        case "folders": self = .folders(second.flatMap(FoldersSubSection.init))
+        case "folders": self = .folders(second == "create" ? .new : second.flatMap(FoldersSubSection.init))
         case "privacy": self = .privacy(second.flatMap { PrivacySubSection(rawValue: $0, components: components) })
+        case "auto_delete": self = .privacy(.auto_delete(nil))
         case "phone_privacy": self = .phone_privacy
         case "enable_log": self = .enable_log
         case "password": self = .password
@@ -216,16 +220,19 @@ public enum InAppSettingsSection : Equatable {
         case "business": self = .business(second.flatMap(BusinessSubSection.init))
         case "stars": self = .stars(second.flatMap(StarsSubSection.init))
         case "premium": self = .premium
-        case "language": self = .language
+        case "language": self = second == "do-not-translate" ? .translation(.do_not_translate) : .language
         case "translation": self = .translation(second.flatMap(TranslationSubSection.init))
         case "ton": self = .ton
         case "appearance": self = .appearance(second.flatMap { AppearanceSubSection(rawValue: $0, components: components) })
         case "data": self = .data(second.flatMap { DataSubSection(rawValue: $0, components: components) })
         case "notifications": self = .notifications(second.flatMap { NotificationsSubSection(rawValue: $0, components: components) })
         case "calls": self = .calls(second.flatMap(CallsSubSection.init))
-        case "edit-profile", "edit": self = .edit_profile(second.flatMap(EditProfileSubSection.init))
-        case "change-number": self = .change_number
+        case "edit-profile", "edit_profile", "edit": self = second == "change-number" ? .change_number : .edit_profile(second.flatMap(EditProfileSubSection.init))
+        case "change-number", "change_number": self = .change_number
         case "my-stories": self = .my_stories
+        case "my-profile": self = .my_profile
+        case "qr-code": self = .qr_code
+        case "power-saving": self = .power_saving
         case "chat": self = .chat
         default: return nil
         }

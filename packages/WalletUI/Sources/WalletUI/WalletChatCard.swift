@@ -3,7 +3,7 @@ import InputDataUI
 import LoomCore
 import Localization
 import LoomUI
-import SceneEffects
+import InteractiveDiamond
 import SwiftSignalKit
 import PlatformServices; import FoundationUtils
 
@@ -21,7 +21,7 @@ public final class WalletChatCardView {
     private var gramDiamondView = InteractiveDiamondView(frame: CGRect(x: 0, y: 0, width: 64, height: 64))
 
     public init(frame: CGRect) {
-        let document = WalletCardAssets.shadersRegistered ? Self.document : nil
+        let document = LoomShaders.isAvailable ? Self.document : nil
         showsCard = document != nil
         view = LoomView(document: document ?? Document(nodes: [Node(kind: .group)]), context: LoomUIContext(theme: LoomTheme.light, localize: _NSLocalizedString), frame: frame, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
@@ -95,8 +95,8 @@ public final class WalletChatCardView {
         return (point(0), point(-width / 2), point(width / 2))
     }
 
-    public func acceptTransferDiamond(_ diamond: InteractiveDiamondView) {
-        guard WalletCardDiamond.isSupported else { return }
+    public func acceptTransferDiamond(_ slot: LoomViewSlot) {
+        guard WalletCardDiamond.isSupported, let diamond = slot.owner as? InteractiveDiamondView else { return }
         gramDiamondView.onMotionUpdated = nil
         gramDiamondView.isRenderingEnabled = false
         gramDiamondView.slot.view.removeFromSuperview()

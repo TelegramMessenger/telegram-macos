@@ -1,7 +1,5 @@
 #if !canImport(AppKit)
 import Foundation
-import LoomCore
-import LoomUI
 import MediaDecodeXPC
 @testable import MediaPlayerVideo
 import PlatformServices
@@ -28,7 +26,6 @@ final class PortableSampleBuffersTests: XCTestCase {
         XCTAssertEqual(buffers.videoPresentationDimensions(hidden), CGSize(width: 2, height: 1))
         XCTAssertTrue(buffers.hasVideoImageBuffer(hidden))
         XCTAssertFalse(buffers.hasVideoImageBuffer(SampleFilm.sound(from: 0)))
-        XCTAssertEqual(buffers.sampleTimescale(picture), 30)
     }
 
     func testPicturesBeforeTheSeekTimeArePreroll() {
@@ -65,12 +62,5 @@ final class PortableSampleBuffersTests: XCTestCase {
         XCTAssertEqual(place(5254), 5254.0 / 44100)
     }
 
-    func testADisplayThatIsNotAQueueShowsThePictureItself() {
-        let layer = LoomEffects.videoLayer()
-        buffers.enqueueSample(SampleFilm.picture(7), on: layer)
-        XCTAssertEqual((layer.contents as? LoomPixelImage)?.pixels.first, 7)
-        buffers.enqueueSample(buffers.sampleMarkedDoNotDisplay(SampleFilm.picture(9))!, on: layer)
-        XCTAssertEqual((layer.contents as? LoomPixelImage)?.pixels.first, 7)
-    }
 }
 #endif

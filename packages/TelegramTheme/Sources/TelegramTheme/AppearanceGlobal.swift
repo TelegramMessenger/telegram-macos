@@ -83,9 +83,7 @@ final class AppearanceObservers {
     }
 
     private static func currentDay() -> Int32 {
-        var now: time_t = time_t(Date().timeIntervalSince1970)
-        var timeinfo: tm = tm()
-        localtime_r(&now, &timeinfo)
+        let timeinfo = DateUtils.localTime(time(nil))
         return timeinfo.tm_year * 1000 + timeinfo.tm_yday
     }
 

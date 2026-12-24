@@ -1,3 +1,4 @@
+import DocumentClientCore
 import DocumentMessages
 import DocumentRecords
 import Foundation
@@ -5,60 +6,6 @@ import Foundation
 import MacPixels
 #endif
 import PlatformServices
-
-public final class DocumentCancellation {
-    public init() {}
-    private let lock = NSLock()
-    private var cancelled = false
-    private var action: (() -> Void)?
-
-    public func cancel() {
-        lock.lock()
-        cancelled = true
-        let action = self.action
-        self.action = nil
-        lock.unlock()
-        action?()
-    }
-
-    public var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
-
-    func install(_ action: @escaping () -> Void) {
-        lock.lock()
-        let cancelled = self.cancelled
-        if !cancelled { self.action = action }
-        lock.unlock()
-        if cancelled { action() }
-    }
-}
-
-final class DocumentBudget {
-    private let lock = NSLock()
-    private let maximumCount: Int
-    private let maximumBytes: Int
-    private var used = (count: 0, bytes: 0)
-
-    init(count: Int, bytes: Int) {
-        maximumCount = count
-        maximumBytes = bytes
-    }
-
-    var usage: (count: Int, bytes: Int) { lock.withLock { used } }
-
-    func reserve(_ bytes: Int) -> Bool {
-        lock.withLock {
-            guard used.count < maximumCount, bytes <= maximumBytes - used.bytes else { return false }
-            used = (used.count + 1, used.bytes + bytes)
-            return true
-        }
-    }
-
-    func release(_ bytes: Int) { lock.withLock { used = (used.count - 1, used.bytes - bytes) } }
-}
 
 public final class DocumentClient {
     private static let logLock = NSLock()
@@ -90,7 +37,8 @@ public final class DocumentClient {
         init(_ name: String, parts: DocumentWarmupParts, budget: DocumentLossBudget, service: @escaping () -> IsolatedService) {
             queue = DispatchQueue(label: "org.telegram.Document." + name, qos: .userInitiated, autoreleaseFrequency: .workItem)
             self.service = service
-            warmth = DocumentWarmth(service: service, parts: parts, budget: budget) { DocumentClient.log?("DocumentClient[\(name)] " + $0) }
+            warmth = DocumentWarmth(service: service, parts: parts, budget: budget, message: { DocumentRequest(.warmUp($0)).message },
+                                    prewarmDisplayProfile: DocumentReceivedPDFWire.prewarmDisplayProfile) { DocumentClient.log?("DocumentClient[\(name)] " + $0) }
         }
     }
 

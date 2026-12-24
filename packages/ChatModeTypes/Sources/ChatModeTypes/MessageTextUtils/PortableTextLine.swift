@@ -10,6 +10,7 @@ public extension LoomClusterLine {
         TextLineMetrics(width: typographicBounds.width, ascent: typographicBounds.ascent, descent: typographicBounds.descent, leading: typographicBounds.leading)
     }
     var width: CGFloat { typographicBounds.width }
+    var descent: CGFloat { typographicBounds.descent }
     var trailingWhitespace: CGFloat { typographicBounds.trailingWhitespace }
     var stringRange: NSRange { characterRange }
     var trimmedWidth: CGFloat { width - trailingWhitespace }
@@ -18,6 +19,10 @@ public extension LoomClusterLine {
     var inkBounds: CGRect { glyphBounds }
     func penOffset(flush: CGFloat, width: CGFloat) -> CGFloat { pen(flush: flush, width: width) }
     func offset(at index: Int) -> CGFloat { caret(at: index).primary }
+    func offsets(at index: Int) -> (primary: CGFloat, secondary: CGFloat) {
+        let caret = caret(at: index)
+        return (caret.primary, caret.secondary)
+    }
     func index(at position: CGPoint) -> Int { character(at: position) }
     func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
         var result: [(minX: CGFloat, maxX: CGFloat)] = []

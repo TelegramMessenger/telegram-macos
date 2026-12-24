@@ -71,7 +71,7 @@ final class MediaDecodeAudioTests: XCTestCase {
     func testBatchReadsUseOneRequestAndSeekAndRecoveryDropTheRemainingPackets() throws {
         let start = Locked<Int64>(0)
         let helper = FakeMediaHelper { command, _, reply in
-            if case let .seek(_, value, timescale, _) = command { start.withLock { $0 = CMTimeConvertScale(CMTime(value: value, timescale: timescale), timescale: 48000, method: .default).value } }
+            if case let .seek(_, value, timescale, _) = command { start.withLock { $0 = Int64((Double(value) * 48000 / Double(timescale)).rounded()) } }
             guard case .read = command, let batch = try? audioReply((0 ..< 4).map { packet(UInt8($0), pts: start.current + Int64($0 * 480)) }) else { return false }
             reply(FakeMediaHelper.message(batch))
             return true

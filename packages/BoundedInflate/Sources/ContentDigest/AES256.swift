@@ -1,3 +1,7 @@
+#if canImport(CommonCrypto)
+import CommonCrypto
+#endif
+
 struct BitSlicedBlocks {
     typealias Lanes = SIMD4<UInt64>
 
@@ -205,36 +209,27 @@ struct BitSlicedBlocks {
         self.plane7 = columns.plane7.rest ^ columns.plane6.sum
     }
 
-    mutating func invertRowShift() {
-        for _ in 0 ..< 3 { self.shiftRows() }
-    }
-
-    mutating func invertColumnMix() {
-        for _ in 0 ..< 3 { self.mixColumns() }
-    }
-
-    mutating func invertSubstitution() {
-        self.invertAffineTransform()
-        self.substituteBytes()
-        self.invertAffineTransform()
-    }
-
-    @inline(never)
-    private mutating func invertAffineTransform() {
-        let blocks = self
-        self.plane0 = ~(blocks.plane2 ^ blocks.plane5 ^ blocks.plane7)
-        self.plane1 = blocks.plane3 ^ blocks.plane6 ^ blocks.plane0
-        self.plane2 = ~(blocks.plane4 ^ blocks.plane7 ^ blocks.plane1)
-        self.plane3 = blocks.plane5 ^ blocks.plane0 ^ blocks.plane2
-        self.plane4 = blocks.plane6 ^ blocks.plane1 ^ blocks.plane3
-        self.plane5 = blocks.plane7 ^ blocks.plane2 ^ blocks.plane4
-        self.plane6 = blocks.plane0 ^ blocks.plane3 ^ blocks.plane5
-        self.plane7 = blocks.plane1 ^ blocks.plane4 ^ blocks.plane6
-    }
-
     mutating func substituteBytes() {
         let inputs = SubstitutionInputs(self)
         self = BitSlicedBlocks(inputs, inverted: SubstitutionInverse(inputs))
+    }
+
+    mutating func invertSubstituteBytes() {
+        self.invertAffineMap()
+        self.substituteBytes()
+        self.invertAffineMap()
+    }
+
+    private mutating func invertAffineMap() {
+        let old = self
+        self.plane0 = ~(old.plane2 ^ old.plane5 ^ old.plane7)
+        self.plane1 = old.plane3 ^ old.plane6 ^ old.plane0
+        self.plane2 = ~(old.plane4 ^ old.plane7 ^ old.plane1)
+        self.plane3 = old.plane5 ^ old.plane0 ^ old.plane2
+        self.plane4 = old.plane6 ^ old.plane1 ^ old.plane3
+        self.plane5 = old.plane7 ^ old.plane2 ^ old.plane4
+        self.plane6 = old.plane0 ^ old.plane3 ^ old.plane5
+        self.plane7 = old.plane1 ^ old.plane4 ^ old.plane6
     }
 
     @inline(never)
@@ -328,8 +323,8 @@ public final class AES256 {
     public static let keyLength = 32
     public static let blockLength = 16
 
-    private static let rounds = 14
-    private var roundKeys: [BitSlicedBlocks]
+    static let rounds = 14
+    private(set) var roundKeys: [BitSlicedBlocks]
 
     public init(key: [UInt8]) {
         precondition(key.count == AES256.keyLength)
@@ -361,8 +356,25 @@ public final class AES256 {
         guard key.count == keyLength, counter.count == blockLength, count >= 0, count <= input.count, count <= output.count else {
             return false
         }
+        #if canImport(CommonCrypto)
+        var cryptor: CCCryptorRef?
+        let created = CCCryptorCreateWithMode(CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding), counter, key, key.count, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &cryptor)
+        guard created == CCCryptorStatus(kCCSuccess), let cryptor = cryptor else {
+            return false
+        }
+        defer {
+            CCCryptorRelease(cryptor)
+        }
+        guard count > 0 else {
+            return true
+        }
+        var moved = 0
+        let updated = CCCryptorUpdate(cryptor, input, count, &output, output.count, &moved)
+        return updated == CCCryptorStatus(kCCSuccess) && moved == count
+        #else
         AES256(key: key).applyCounterMode(counter: counter, input: count == input.count ? input : Array(input[0 ..< count]), output: &output)
         return true
+        #endif
     }
 
     public func applyCounterMode(counter: [UInt8], input: [UInt8], output: inout [UInt8]) {
@@ -384,59 +396,6 @@ public final class AES256 {
             }
             for place in start + whole * 8 ..< min(start + BitSlicedBlocks.byteCount, length) {
                 output[place] = input[place] ^ UInt8(truncatingIfNeeded: keystream[whole] >> UInt64(place % 8 * 8))
-            }
-        }
-    }
-
-    public func encryptChain(_ input: [UInt8], vector: [UInt8]) -> [UInt8]? {
-        guard vector.count == AES256.blockLength, input.count % AES256.blockLength == 0 else {
-            return nil
-        }
-        var output = [UInt8]()
-        output.reserveCapacity(input.count)
-        var chained = vector
-        for start in stride(from: 0, to: input.count, by: AES256.blockLength) {
-            for index in 0 ..< AES256.blockLength {
-                chained[index] ^= input[start + index]
-            }
-            var batch = chained + [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount - AES256.blockLength)
-            var blocks = BitSlicedBlocks(bytes: batch)
-            self.encrypt(&blocks)
-            blocks.write(to: &batch)
-            chained = Array(batch[0 ..< AES256.blockLength])
-            output += chained
-        }
-        return output
-    }
-
-    public func decryptChain(_ input: [UInt8], vector: [UInt8]) -> [UInt8]? {
-        guard vector.count == AES256.blockLength, input.count % AES256.blockLength == 0 else {
-            return nil
-        }
-        let previous = vector + input
-        var output = [UInt8]()
-        output.reserveCapacity(input.count)
-        for start in stride(from: 0, to: input.count, by: BitSlicedBlocks.byteCount) {
-            let count = min(BitSlicedBlocks.byteCount, input.count - start)
-            var batch = Array(input[start ..< start + count]) + [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount - count)
-            var blocks = BitSlicedBlocks(bytes: batch)
-            self.decrypt(&blocks)
-            blocks.write(to: &batch)
-            for index in 0 ..< count {
-                output.append(batch[index] ^ previous[start + index])
-            }
-        }
-        return output
-    }
-
-    private func decrypt(_ blocks: inout BitSlicedBlocks) {
-        blocks ^= self.roundKeys[AES256.rounds]
-        for round in (0 ..< AES256.rounds).reversed() {
-            blocks.invertRowShift()
-            blocks.invertSubstitution()
-            blocks ^= self.roundKeys[round]
-            if round > 0 {
-                blocks.invertColumnMix()
             }
         }
     }

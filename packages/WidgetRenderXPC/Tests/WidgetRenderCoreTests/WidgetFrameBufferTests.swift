@@ -4,19 +4,8 @@ import WidgetRenderContract
 import XCTest
 
 final class WidgetFrameBufferTests: XCTestCase {
-    private final class Surface: WidgetSurfaceStorage {
-        let width: Int
-        let height: Int
-        var bytesPerRow: Int { width * 4 }
-        var allocationSize: Int { bytesPerRow * height }
-        let pixelFormat = WidgetSurfaceLayout.bgraPixelFormat
-        let bytesPerElement = 4
-        let planeCount = 0
-        var busy = false
-
-        init(_ width: Int, _ height: Int) { (self.width, self.height) = (width, height) }
-        func removeAllAttachments() { XCTFail("Local frame") }
-        func setWidgetSRGB() {}
+    private final class Surface: StageTestFrame {
+        override func removeAllAttachments() { XCTFail("Local frame") }
     }
 
     private final class Targets: PlatformLayerTargets, PlatformLayerTarget, PlatformLayerRenderer {
@@ -57,7 +46,7 @@ final class WidgetFrameBufferTests: XCTestCase {
         let targets = Targets()
         weak var partial: Surface?
         var attempts = 0
-        let buffers = WidgetFrameBuffers(targets: targets) { width, height -> Surface? in
+        let buffers = WidgetFrameBuffers(targets: targets) { width, height -> PlatformFrameSurface? in
             attempts += 1
             guard attempts != 4 else { return nil }
             let surface = Surface(width, height)
@@ -96,7 +85,7 @@ final class WidgetFrameBufferTests: XCTestCase {
         let width = 4096, height = 16384
         weak let held = buffers.resize(pixelWidth: width, pixelHeight: height).first?.1
         XCTAssertNotNil(held)
-        XCTAssertNil(RetainedWidgetSurface(Surface(1, 1)))
+        XCTAssertNil(WidgetSurfaceAllocation(Surface(1, 1)))
         targets.deferFrame = true
         let done = expectation(description: "Delivered on main")
         XCTAssertTrue(buffers.submit(0, readback: true, synchronize: { _ in false }, process: {
@@ -110,13 +99,13 @@ final class WidgetFrameBufferTests: XCTestCase {
         buffers.release()
         XCTAssertEqual(buffers.pixelHeight, 0)
         XCTAssertEqual(buffers.count, 0)
-        let other = try XCTUnwrap(RetainedWidgetSurface(Surface(width, height)))
+        let other = try XCTUnwrap(WidgetSurfaceAllocation(Surface(width, height)))
         withExtendedLifetime(other) {
-            XCTAssertNil(RetainedWidgetSurface(Surface(1, 1)))
+            XCTAssertNil(WidgetSurfaceAllocation(Surface(1, 1)))
             targets.finish()
             wait(for: [done], timeout: 2)
             XCTAssertNil(held)
-            XCTAssertNotNil(RetainedWidgetSurface(Surface(1, 1)))
+            XCTAssertNotNil(WidgetSurfaceAllocation(Surface(1, 1)))
         }
     }
 
@@ -124,9 +113,9 @@ final class WidgetFrameBufferTests: XCTestCase {
         let targets = Targets()
         let buffers = WidgetFrameBuffers(targets: targets, makeSurface: Surface.init)
         let first = try XCTUnwrap(buffers.resize(pixelWidth: 20, pixelHeight: 8).first?.1.surface as? Surface)
-        first.busy = true
-        XCTAssertEqual(buffers.free { ($0.surface as? Surface)?.busy == true }, 1)
-        first.busy = false
+        first.isInUse = true
+        XCTAssertEqual(buffers.free { $0.surface.isInUse }, 1)
+        first.isInUse = false
         targets.deferFrame = true
         let done = expectation(description: "Older frame")
         XCTAssertTrue(buffers.submit(0, readback: false, synchronize: { _ in false }, process: { _ in }, completion: { _ in done.fulfill() }))

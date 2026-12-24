@@ -11,5 +11,4 @@ public enum LayerBatch {
     }
 
     public static func commit() { Platform.current.compositor.commit() }
-    public static func joinFrame() { Platform.current.compositor.openImplicit() }
 }

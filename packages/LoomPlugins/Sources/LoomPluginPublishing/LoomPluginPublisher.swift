@@ -255,7 +255,7 @@ public struct LoomPluginPublisher {
     public static func importModel(_ data: Data, _ fileExtension: String, _ sha256: String) throws -> Data {
         let ext = fileExtension.lowercased()
         guard ext == "glb" || ext == "gltf" else {
-            throw LoomPluginPublishFailure("Telegram imports .\(ext) models with SceneKit in its sandboxed service; the publisher runs only the glTF importer that service uses, so ship the model as .glb")
+            throw LoomPluginPublishFailure("Telegram imports .\(ext) models in its sandboxed service; the publisher runs only the glTF importer that service uses, so ship the model as .glb")
         }
         let limits = ModelPreviewLimits.plugin
         guard Int64(data.count) <= limits.maxFileSize else { throw LoomPluginError.budget("The model is over \(limits.maxFileSize) bytes") }

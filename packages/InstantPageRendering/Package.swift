@@ -21,16 +21,15 @@ let renderingPackages: [Package.Dependency] = [
     .package(name: "TelegramContext", path: "../TelegramContext"),
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "InputView", path: "../InputView"),
+    .package(name: "DocumentXPC", path: "../DocumentXPC"),
 ]
 let nativePackages: [Package.Dependency] = [
     .package(name: "PlatformMac", path: "../PlatformMac"),
-    .package(name: "DocumentXPC", path: "../DocumentXPC"),
     .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
 ]
 let nativeRendering: [Target.Dependency] = [
     .product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-    .product(name: "DocumentXPC", package: "DocumentXPC"),
 ]
 let nativeTests: [Target.Dependency] = [
     .product(name: "DocumentXPC", package: "DocumentXPC"),
@@ -62,7 +61,7 @@ let core: [Target] = [
 let package = Package(
     name: "InstantPageRendering",
     platforms: [.macOS(.v10_13)],
-    products: (portableOnly ? [.library(name: "InstantPageCore", targets: ["InstantPageCore"])] : [])
+    products: [.library(name: "InstantPageCore", targets: ["InstantPageCore"])]
         + (hasRendering ? [.library(name: "InstantPageRendering", targets: ["InstantPageRendering"])] : []),
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -71,8 +70,9 @@ let package = Package(
       + (hasRendering ? renderingPackages : [])
       + (portableOnly && hasEngine ? [
           .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings"),
-          .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
-      ] : []),
+          .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
+      ] : [])
+      + (portableOnly && hasEngine && !hasRendering ? [.package(name: "DocumentXPC", path: "../DocumentXPC")] : []),
     targets: core + (hasRendering ? [
         .target(
             name: "InstantPageRendering",
@@ -84,8 +84,8 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "ChatInputText", package: "InputView"),
-            ] + (portableOnly ? [] : nativeRendering),
-            exclude: portableOnly ? ["DocumentPreviewRenderer.swift", "InstantPageFormulaMedia.swift", "MarkdownInstantPage.swift"] : []),
+                .product(name: "DocumentXPC", package: "DocumentXPC"),
+            ] + (portableOnly ? [] : nativeRendering)),
         .testTarget(
             name: "InstantPageRenderingTests",
             dependencies: [

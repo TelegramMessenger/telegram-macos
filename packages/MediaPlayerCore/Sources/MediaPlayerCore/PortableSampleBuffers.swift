@@ -1,7 +1,5 @@
 #if !canImport(AppKit)
 import Foundation
-import LoomCore
-import LoomUI
 import MediaDecodeXPC
 import PlatformServices
 
@@ -113,26 +111,6 @@ final class PortableSampleBuffers: PlatformSampleBuffers {
 
     func makeAudioNormalizer() -> any PlatformAudioSampleNormalizer {
         PortableAudioSampleNormalizer()
-    }
-
-    func sampleTimescale(_ sample: AnyObject) -> Int32? {
-        guard let (buffer, _) = PortableSample.read(sample), buffer.position.isNumeric else { return nil }
-        return buffer.position.timescale
-    }
-
-    func enqueueSample(_ sample: AnyObject, on display: AnyObject) {
-        if let queue = display as? PlatformSampleQueue {
-            queue.enqueue(sample)
-            return
-        }
-        guard let layer = display as? LoomVideoLayer, let (buffer, mark) = PortableSample.read(sample), mark != .hidden,
-              let picture = PortableSample.picture(buffer) else { return }
-        let pixels = picture.bgra()
-        let show = {
-            let turned = PortableSampleVideoLayer.turned(pixels, width: picture.width, height: picture.height, by: layer.quarterTurns)
-            layer.contents = LoomPixelImage(width: turned.width, height: turned.height, bytesPerRow: turned.width * 4, pixels: turned.pixels)
-        }
-        if Thread.isMainThread { show() } else { DispatchQueue.main.async(execute: show) }
     }
 }
 #endif

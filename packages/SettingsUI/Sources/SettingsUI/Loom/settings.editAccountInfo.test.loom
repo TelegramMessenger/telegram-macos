@@ -113,10 +113,15 @@ test "a failed save gives Done back with the same error and keeps the draft" {
 
 test "a birthday is written from its raw day, month and year" {
     expect(dayStart(1815, 12, 10) == -4861728000 && dayStart(2000, 2, 29) == 951782400 && dayStart(2000, 3, 1) == 951868800 && dayStart(1970, 1, 1) == 0 && dayStart(1969, 12, 31) == -86400 && dayStart(1900, 3, 1) == -2203891200)
-    expect(birthdayText(["day": 10, "month": 12, "year": 1815]) == formatDate(-4861728000, ["style": "medium", "calendar": "gregorian"], nil, "UTC"))
-    expect(birthdayText(["day": 29, "month": 2, "year": nil]) == formatDate(951782400, ["pattern": "MMM d", "calendar": "gregorian"], nil, "UTC"))
-    expect(contains(birthdayText(["day": 10, "month": 12, "year": 1815]), "1815") && !contains(birthdayText(["day": 12, "month": 5, "year": nil]), "2000"))
-    expect(birthdayText(nil) == "" && birthdayText(["day": 29, "month": 2, "year": 1900]) == "" && birthdayText(["day": 31, "month": 4, "year": nil]) == "" && birthdayText(["day": 1, "month": 13, "year": 2001]) == "")
+    expect(birthdayText(["day": 10, "month": 12, "year": 1815], nil) == formatDate(-4861728000, ["style": "medium", "calendar": "gregorian"], nil, "UTC"))
+    expect(birthdayText(["day": 29, "month": 2, "year": nil], nil) == formatDate(951782400, ["pattern": datePattern("MMMd"), "calendar": "gregorian"], nil, "UTC"))
+    expect(contains(birthdayText(["day": 10, "month": 12, "year": 1815], nil), "1815") && !contains(birthdayText(["day": 12, "month": 5, "year": nil], nil), "2000"))
+    expect(birthdayText(nil, nil) == "" && birthdayText(["day": 29, "month": 2, "year": 1900], nil) == "" && birthdayText(["day": 31, "month": 4, "year": nil], nil) == "" && birthdayText(["day": 1, "month": 13, "year": 2001], nil) == "")
+}
+
+test "a birthday without a year has the order of its language" {
+    expect(birthdayText(["day": 10, "month": 12, "year": nil], "en_US") == "Dec 10" && birthdayText(["day": 10, "month": 12, "year": nil], "en_GB") == "10 Dec")
+    expect(birthdayText(["day": 10, "month": 12, "year": nil], "de") == "10. Dez." && birthdayText(["day": 10, "month": 12, "year": nil], "ja") == "12月10日")
 }
 
 test "converting a video fills the first fifth of the ring and sending it fills the rest" {

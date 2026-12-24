@@ -38,6 +38,16 @@ static NSString *sourceLanguage(TISInputSourceRef source) {
     return languages.firstObject;
 }
 
+static NSArray<NSString *> *sourceLanguages(BOOL (^accepts)(TISInputSourceRef source)) {
+    NSArray *sources = CFBridgingRelease(TISCreateInputSourceList(NULL, false));
+    NSMutableArray<NSString *> *languages = [NSMutableArray array];
+    for (id source in sources) {
+        NSString *language = accepts((__bridge TISInputSourceRef)source) ? sourceLanguage((__bridge TISInputSourceRef)source) : nil;
+        if (language) [languages addObject:language];
+    }
+    return languages;
+}
+
 @implementation MacSystem
 
 + (NSString *)deviceModelName {
@@ -52,13 +62,13 @@ static NSString *sourceLanguage(TISInputSourceRef source) {
 }
 
 + (NSArray<NSString *> *)keyboardLanguages {
-    NSArray *sources = CFBridgingRelease(TISCreateInputSourceList(NULL, false));
-    NSMutableArray<NSString *> *languages = [NSMutableArray array];
-    for (id source in sources) {
-        NSString *language = sourceLanguage((__bridge TISInputSourceRef)source);
-        if (language) [languages addObject:language];
-    }
-    return languages;
+    return sourceLanguages(^BOOL(TISInputSourceRef source) { return YES; });
+}
+
++ (NSArray<NSString *> *)typingLanguages {
+    return sourceLanguages(^BOOL(TISInputSourceRef source) {
+        return [(__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceCategory) isEqualToString:(__bridge NSString *)kTISCategoryKeyboardInputSource];
+    });
 }
 
 + (NSString *)keyboardLanguage {

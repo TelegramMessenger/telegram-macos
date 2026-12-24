@@ -56,7 +56,7 @@ struct IconPNG {
                 started = true
                 compressed.append(contentsOf: chunk)
             case "IEND":
-                guard !compressed.isEmpty, length == 0, end + 4 == bytes.count else { return nil }
+                guard !compressed.isEmpty, length == 0 else { return nil }
                 return
             default:
                 guard bytes[index + 4] & 32 != 0 else { return nil }

@@ -127,7 +127,7 @@ The native image allowlist is process-sticky as in the base; changing to Allow a
 | EXTENDED | Cached animated-sticker, idle dice and slots loops | `MediaAnimatedStickerView`, `ChatDiceContentView`, `SlotsMediaContentView`; policies use `.onceEnd` when restricted rather than selecting `.loop` on both branches |
 | EXTENDED | Gallery neighboring-video preload | `SVideoController` |
 | EXTENDED | Audio neighboring-track prefetch | `AudioPlayerController` |
-| EXTENDED | Story preload and preload cancellation | `StoryChatContent`, `ChatListController` |
+| EXTENDED | Story preload and preload cancellation | `StoryChatContent`, `StoryContentContext`, `ChatListController` |
 
 ## Destructive actions and assistant
 

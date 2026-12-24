@@ -1,14 +1,13 @@
 import MacPixels
 import AppKit
 import BoundedMemory
-import IOSurface
 import XCTest
 @testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentReceivedPDFSurfaceTests: XCTestCase {
     private func metadata(_ image: CGImage) -> DocumentPDFMetadata { DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: image.width, height: image.height)) }
-    private func encoded(_ image: CGImage) throws -> (metadata: Data, surface: IOSurface) { try XCTUnwrap(DocumentReceivedPDFWire.encodeSurface(metadata: metadata(image), image: image)) }
+    private func encoded(_ image: CGImage) throws -> (metadata: Data, surface: DocumentSurface) { try XCTUnwrap(DocumentReceivedPDFWire.encodeSurface(metadata: metadata(image), image: image)) }
 
     private func specimen(width: Int = 401, height: Int = 603, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), half: Bool = true, bgra: Bool = false, bytesPerRow: Int? = nil) throws -> CGImage {
         try makeTestImage(width: width, height: height, space: space, bgra: bgra, half: half, bytesPerRow: bytesPerRow) { context in
@@ -61,10 +60,10 @@ final class DocumentReceivedPDFSurfaceTests: XCTestCase {
     }
 
     func testAPageKeepsItsSurfaceAndForgedMetadataIsRefused() throws {
-        weak var retained: IOSurface?
+        weak var retained: DocumentSurface?
         var page: DocumentPDFPage?
         let source = try specimen(width: 8, height: 8, half: false)
-        let parts = try autoreleasepool { () -> (metadata: Data, surface: IOSurface) in
+        let parts = try autoreleasepool { () -> (metadata: Data, surface: DocumentSurface) in
             let parts = try encoded(source)
             retained = parts.surface
             page = DocumentReceivedPDFWire.decode(metadata: parts.metadata, surface: parts.surface)

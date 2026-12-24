@@ -10,8 +10,6 @@ import InputDataUI
 import TelegramUtils
 import LottiePlayer
 
-public typealias LoomRichText = InputDataUI.LoomInputRichText
-
 private final class LoomRichInputCounter {
     let view: LoomView
     private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
@@ -234,7 +232,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
                 let width = measurementWidth.resolve(availableWidth: maxWidth)
                 if style.text.isEmpty { return CGSize(width: maxWidth, height: 0) }
                 let inputTheme = field["appearance"]?.asString == "dark" ? TelegramThemeHooks.shared.darkAppearance().inputTheme : theme.inputTheme
-                let state = LoomRichText.state(style.text, options["entities"])
+                let state = ChatTextRecords.state(style.text, options["entities"])
                 let editor = InputEditingSession(size: .zero)
                 editor.inputTheme = inputTheme
                 editor.set(state)
@@ -472,7 +470,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             } : { _ in false }
         }
         textView.interactions.processAttriburedCopy = field["richCopy"]?.isTruthy == true ? { attributedString in
-            LinkHooks.shared.globalLinkExecutor().copyAttributedString(attributedString)
+            LinkHooks.executor?.copyAttributedString(attributedString) ?? false
         } : { _ in false }
         level = options["level"]?.asInt
         builtin = Set((options["builtin"]?.asList ?? []).compactMap { Int64($0.text) })
@@ -564,7 +562,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             if !matchesText(reported?.text, style.text) || (changedByScreen && reported?.entities != entities) {
                 applying = true
                 textView.interactions.inputDidUpdate = { _ in }
-                textView.set(LoomRichText.state(style.text, entities))
+                textView.set(ChatTextRecords.state(style.text, entities))
                 reported = (style.text, entities)
                 applying = false
             }
@@ -586,7 +584,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         guard !applying, textView.interactions.canMutateContent else { return }
         onInputStateChange?(textView, state)
         let input = state.textInputState()
-        let entities = LoomRichText.records(input.attributes)
+        let entities = ChatTextRecords.records(input.attributes)
         if matchesText(reported?.text, input.inputText) && reported?.entities == entities { return }
         reported = (input.inputText, entities)
         if plainGrowing {
@@ -640,7 +638,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
     public func setSecretText(_ text: String) {
         applying = true
         textView.interactions.inputDidUpdate = { _ in }
-        textView.set(LoomRichText.state(text, .list([])))
+        textView.set(ChatTextRecords.state(text, .list([])))
         reported = (text, .list([]))
         applying = false
         textView.interactions.inputDidUpdate = { [weak self] state in

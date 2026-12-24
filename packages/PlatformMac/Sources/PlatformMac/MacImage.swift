@@ -95,10 +95,10 @@ public extension MacPlatform {
 
     func nativeImage(_ image: PlatformImage) -> AnyObject? { image.cgImage }
 
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
-        guard maximumPixelSize > 0, quality.isFinite, (0...1).contains(quality) else { return nil }
-        let options: [CFString: NSNumber] = [kCGImageDestinationImageMaxPixelSize: maximumPixelSize as NSNumber,
-                                             kCGImageDestinationLossyCompressionQuality: quality as NSNumber]
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int?) -> Data? {
+        guard (maximumPixelSize ?? 1) > 0, quality.isFinite, (0...1).contains(quality) else { return nil }
+        var options: [CFString: NSNumber] = [kCGImageDestinationLossyCompressionQuality: quality as NSNumber]
+        if let maximumPixelSize { options[kCGImageDestinationImageMaxPixelSize] = maximumPixelSize as NSNumber }
         return imageData(nativeImage, typeIdentifier: "public.jpeg", options: options as CFDictionary)
     }
 }

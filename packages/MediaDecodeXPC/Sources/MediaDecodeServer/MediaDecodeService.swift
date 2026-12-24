@@ -1,5 +1,6 @@
 import Foundation
 import IsolatedXPC
+import MacVideoPixels
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 import PlatformServices
@@ -13,8 +14,7 @@ public enum MediaDecodeService {
 final class MediaDecodeHelperCore {
     private static let maximumPictures = 8
     private static let isWarm: Bool = {
-        guard let frame = MDDecoderPrewarm()?.takeRetainedValue(), let surface = CVPixelBufferGetIOSurface(frame)?.takeUnretainedValue() else { return false }
-        return MediaDecodeLimits.validSurface(surface)
+        (MDDecoderPrewarm()?.takeRetainedValue()).flatMap { MacVideoPixels($0).surface }.map { MediaDecodeLimits.validSurface($0.frame) } ?? false
     }()
 
     private let audioBudget = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)

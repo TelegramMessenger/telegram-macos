@@ -36,4 +36,11 @@ public extension DocumentClient {
             }
         }, rejected: { [callbacks] in callbacks.async(execute: $0) }, completion: completion)
     }
+
+    func prefetchContact(message: String, vCard: String) -> DocumentContactPreview {
+        contactPrefetcher.prepare(message: message, vCard: vCard, parse: { [weak self] vCard, reply in
+            guard let self else { reply(nil); return DocumentCancellation() }
+            return self.parseContact(vCard: vCard, completion: reply)
+        }, keepWarm: { [weak self] in self?.keepWarm(prewarm: false) ?? DocumentCancellation() })
+    }
 }

@@ -83,11 +83,7 @@ let targets: [Target] = [
             .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
             .unsafeFlags(["-O3", "-DNDEBUG", "-w"]),
         ],
-        linkerSettings: [
-            .linkedLibrary("psapi", .when(platforms: [.windows])),
-            .linkedLibrary("shell32", .when(platforms: [.windows])),
-            .linkedLibrary("user32", .when(platforms: [.windows])),
-        ]
+        linkerSettings: ["psapi", "shell32", "user32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
     ),
     .target(
         name: "LeanRuntime",

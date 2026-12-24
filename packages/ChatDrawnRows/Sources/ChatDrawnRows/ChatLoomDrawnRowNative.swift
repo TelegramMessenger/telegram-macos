@@ -146,6 +146,7 @@ public struct ChatLoomDrawnRowTarget {
         if host?.drawnVisualRegion(key: key, local: local) != nil { return false }
         if let time, time.contains(local) { return false }
         if region(at: local) != nil { return false }
+        if anchors.contains(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) || ChatLoomDrawnRichText.buttonAnchor(at: local, in: anchors) != nil { return false }
         return canReplyMessage(message, peerId: item.chatInteraction.peerId, chatLocation: item.chatInteraction.chatLocation, mode: item.chatInteraction.mode)
     }
 
@@ -531,7 +532,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
-        guard let window = root.window, eventWindow === window else { return nil }
+        guard let window = root.hostWindow, eventWindow === window else { return nil }
         if LoomModals.blocksContent(in: window) { return nil }
         return window.host(at: location)
     }
@@ -588,6 +589,7 @@ public final class ChatLoomDrawnRowNative {
     private func scalePress(_ element: Element, root: LoomView) {
         if root.pressScale(element, on: true) {
             scaledPresses.append(element)
+            #if os(macOS)
             if element.style.id.hasPrefix("mk"), let layer = (element.renderObject as? LoomHostLayer)?.appKitLayer {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
@@ -596,6 +598,7 @@ public final class ChatLoomDrawnRowNative {
                 layer.addSublayer(highlight)
                 pressHighlights.append(highlight)
             }
+            #endif
         }
     }
 
@@ -1117,7 +1120,7 @@ public final class ChatLoomDrawnRowNative {
                                   allowsHostedContent: Bool = false) -> Int {
         cancelPendingMenu()
         menuVersion += 1
-        pendingMenu = MenuRequest(row: target.forceRow, window: root.window,
+        pendingMenu = MenuRequest(row: target.forceRow, window: root.hostWindow,
                                   pointer: event.map { (root.convert($0.locationInWindow, from: nil), $0.locationInWindow) },
                                   isFragmentAdOverflow: isFragmentAdOverflow, allowsHostedContent: allowsHostedContent)
         return menuVersion
@@ -1136,7 +1139,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func pendingMenuLocation(_ request: MenuRequest, root: LoomView) -> NSPoint? {
-        guard let host, root === host.drawnRoot, let window = root.window, window === request.window,
+        guard let host, root === host.drawnRoot, let window = root.hostWindow, window === request.window,
               let target = host.drawnTarget(key: request.row.key),
               request.accepts(target.forceRow, visibleRect: root.visibleRect) else { return nil }
         if let pointer = request.pointer {
@@ -1166,7 +1169,7 @@ public final class ChatLoomDrawnRowNative {
 
     private func finishMenuRequest(key: Int, version: Int, root: LoomView, event: PlatformInputEvent?) -> PlatformInputEvent? {
         guard menuVersion == version, let request = pendingMenu, request.row.key == key else { return nil }
-        guard let window = root.window, let point = pendingMenuLocation(request, root: root) else {
+        guard let window = root.hostWindow, let point = pendingMenuLocation(request, root: root) else {
             cancelPendingMenu()
             return nil
         }
@@ -1522,7 +1525,7 @@ public final class ChatLoomDrawnRowNative {
                     if !data.isEmpty { selection += selection.isEmpty ? data : " " + data }
                 }
                 focusWatch.watch(root.window)
-                let color = root.window?.isKeyWindow == true ? layout.selectText : PlatformColor(.lightGray)
+                let color = root.window?.isKeyWindow == true ? layout.selectText : PlatformColor(white: 2 / 3, alpha: 1)
                 if !selection.isEmpty { fields["sc"] = ChatLoomDrawnRecord.color(color) }
             }
         }
