@@ -111,7 +111,7 @@ extension ChatInteraction: ChatVoiceTranscriptionInteraction {
         if let floor = hiddenChatsFloor {
             return chatDictationLanguage(visibleHistory: hiddenChatsVisibleHistory(context: context, peerId: peerId, threadId: chatLocation.threadId, floor: floor))
         }
-        return chatDictationLanguage(context: context, peerId: peerId)
+        return chatDictationLanguage(engine: context.engine, peerId: peerId)
     }
 
     public func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {

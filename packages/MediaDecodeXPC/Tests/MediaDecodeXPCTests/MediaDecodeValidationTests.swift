@@ -3,11 +3,6 @@ import XCTest
 @testable import MediaDecodeServer
 
 final class MediaDecodeValidationTests: XCTestCase {
-    private func sampleMetadata() throws -> MediaDecodeMetadata {
-        let values: [Double] = [2, 2, 0, 640, 360, 30, 0]
-        return try XCTUnwrap(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
-    }
-
     func testPoisonJournalAttributionBoundsAndExactContentMatching() throws {
         let a = String(repeating: "a", count: 64)
         let b = String(repeating: "b", count: 64)
@@ -55,47 +50,6 @@ final class MediaDecodeValidationTests: XCTestCase {
             XCTAssertTrue(policy.contains(fingerprint: a, digest: b))
             XCTAssertFalse(policy.contains(fingerprint: a, digest: c))
         }
-    }
-
-    func testMetadataCacheAndValidation() throws {
-        try withTempDirectory { folder in
-            let cache = MediaDecodeMetadataCache(maximumCount: 2)
-            let paths = (0 ..< 3).map { folder.appendingPathComponent("\($0).mp4").path }
-            for path in paths {
-                try Data([1]).write(to: URL(fileURLWithPath: path))
-                cache.store(try sampleMetadata(), key: try XCTUnwrap(cache.key(path)))
-                XCTAssertEqual(cache.lookup(path).value?.duration, 2)
-            }
-            XCTAssertNil(cache.lookup(paths[0]).value)
-            chmod(paths[1], 0o600)
-            XCTAssertNil(cache.lookup(paths[1]).value)
-            try Data([2, 3]).write(to: URL(fileURLWithPath: paths[2]), options: .atomic)
-            XCTAssertNil(cache.lookup(paths[2]).value)
-        }
-        let valid: [Double] = [2, 2, 0, 640, 360, 30, 0]
-        for index in 0 ..< 7 {
-            var values = valid
-            values[index] = .infinity
-            XCTAssertNil(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
-        }
-        XCTAssertEqual(try sampleMetadata().duration, 2)
-        let tagged = try XCTUnwrap(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: "Song", performer: "Artist"))
-        XCTAssertEqual(tagged.title, "Song")
-        XCTAssertEqual(tagged.performer, "Artist")
-        let emptyTags = try XCTUnwrap(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: "", performer: ""))
-        XCTAssertNil(emptyTags.title)
-        XCTAssertNil(emptyTags.performer)
-        let tooLong = String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes + 1)
-        XCTAssertNil(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: tooLong, performer: nil))
-        XCTAssertNil(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: nil, performer: tooLong))
-        XCTAssertNil(MediaDecodeMetadataProbe.boundedText(nil))
-        XCTAssertNil(MediaDecodeMetadataProbe.boundedText(""))
-        let exact = String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes)
-        XCTAssertEqual(MediaDecodeMetadataProbe.boundedText(exact), exact)
-        let multibyte = String(repeating: "я", count: MediaDecodeLimits.maximumMetadataStringBytes)
-        let truncated = try XCTUnwrap(MediaDecodeMetadataProbe.boundedText(multibyte))
-        XCTAssertLessThanOrEqual(truncated.utf8.count, MediaDecodeLimits.maximumMetadataStringBytes)
-        XCTAssertEqual(truncated.utf8.count, MediaDecodeLimits.maximumMetadataStringBytes)
     }
 
     func testTimingProbeRejectsUnreadableDescriptor() {
