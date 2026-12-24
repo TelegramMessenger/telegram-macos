@@ -188,12 +188,12 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     private var placeholder: String?
     private(set) var placeholderLabel: LoomCoreTextBackend.Label?
     private var placedPlaceholder: CGRect?
-    private var fieldPlaceholderColor: CGColor?
+    private var fieldPlaceholderColor: LoomColor?
     static let placeholderColorToken = "fieldPlaceholder"
     private static let placeholderCellInset: CGFloat = 2
     static let caretColorToken = "fieldCaret"
 
-    private var paletteKey: (ink: CGColor, text: CGColor?, card: CGColor?)?
+    private var paletteKey: (ink: LoomColor, text: LoomColor?, card: LoomColor?)?
     private var fieldCaretColor: PlatformColor?
     private var fieldStyle = LoomInputFieldStyle()
     private var applying = false
