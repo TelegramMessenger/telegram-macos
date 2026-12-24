@@ -56,6 +56,7 @@ SUITES = [
     {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
     {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": []},
     {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
     {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},

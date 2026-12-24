@@ -28,10 +28,12 @@ package = Package(
     targets: [
         .target(name: "CanvasMetrics"),
         .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
+        .target(name: "PhotoEditing"),
+        .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
         .target(
             name: "ImageCanvasUI",
             dependencies: [
-                "CanvasMetrics", "FFMpegBinding", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
+                "CanvasMetrics", "PhotoEditing", "FFMpegBinding", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "TelegramMediaPlayer", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
                 "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),
@@ -42,7 +44,7 @@ package = Package(
         .testTarget(
             name: "ImageCanvasUITests",
             dependencies: [
-                "ImageCanvasUI", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
+                "ImageCanvasUI", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -53,5 +55,7 @@ package = Package(
 package = Package(name: "ImageCanvasUI", targets: [
     .target(name: "CanvasMetrics"),
     .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
+    .target(name: "PhotoEditing"),
+    .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
 ])
 }
