@@ -104,11 +104,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
 | 66 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
 | 67 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 68 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 69 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
-| 70 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 71 | [@DemidPT](https://github.com/DemidPT) | 200 | Regular | 3 | 3 | – |
-| 72 | [@bozzhik](https://github.com/bozzhik) | 200 | Regular | 6 | 2 | – |
+| 68 | [@bozzhik](https://github.com/bozzhik) | 225 | Regular | 7 | 2 | – |
+| 69 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 70 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
+| 71 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 72 | [@DemidPT](https://github.com/DemidPT) | 200 | Regular | 3 | 3 | – |
 | 73 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 74 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
 | 75 | [@le-sanzhar](https://github.com/le-sanzhar) | 181 | Regular | 4 | 2 | 6 |
