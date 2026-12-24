@@ -6,6 +6,23 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
+    func testCaptureSettingsUseEachDevicesWindowsPage() {
+        let service: PlatformWorkspace = workspace
+        XCTAssertTrue(service.openCapturePrivacySettings(for: .audio))
+        XCTAssertTrue(service.openCapturePrivacySettings(for: .video))
+        XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
+        XCTAssertTrue(shell.files.isEmpty)
+    }
+
+    func testCaptureSettingsReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
+        shell.accept = false
+        XCTAssertFalse(workspace.openCapturePrivacySettings(for: .audio))
+        shell.accept = true
+        XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: "ms-settings:privacy-microphone"))))
+        XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone"])
+        XCTAssertFalse(base.openCapturePrivacySettings(for: .video))
+    }
+
     func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {
         let paths = ["C:\\docs\\\u{e9}.txt", "C:\\docs\\e\u{301}.txt",
                      "C:\\\u{e9}\\a.txt", "C:\\e\u{301}\\b.txt"]
