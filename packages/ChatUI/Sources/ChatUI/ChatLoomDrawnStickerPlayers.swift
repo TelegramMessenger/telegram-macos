@@ -97,7 +97,7 @@ final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer, LoomLayerProvide
 
     var playsMedia: Bool { true }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard let item = owner?.rowItem?(key) as? ChatCompactStickerItem, item !== shown || size != shownSize else { return }
         apply(item, size: size)
     }

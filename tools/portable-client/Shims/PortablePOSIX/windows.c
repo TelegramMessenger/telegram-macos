@@ -139,6 +139,13 @@ int32_t portable_close(int32_t fd) {
 }
 
 intptr_t posix_read(int32_t fd, void *data, intptr_t count) {
+    if (count < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (count == 0) {
+        return 0;
+    }
     DWORD moved = 0;
     if (!ReadFile(handle_of(fd), data, (DWORD)(count > 0x40000000 ? 0x40000000 : count), &moved, NULL)) {
         DWORD error = GetLastError();
@@ -148,6 +155,13 @@ intptr_t posix_read(int32_t fd, void *data, intptr_t count) {
 }
 
 intptr_t posix_write(int32_t fd, const void *data, intptr_t count) {
+    if (count < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (count == 0) {
+        return 0;
+    }
     DWORD moved = 0;
     if (!WriteFile(handle_of(fd), data, (DWORD)(count > 0x40000000 ? 0x40000000 : count), &moved, NULL)) {
         return fail(GetLastError());
@@ -156,6 +170,13 @@ intptr_t posix_write(int32_t fd, const void *data, intptr_t count) {
 }
 
 static intptr_t at_offset(int32_t fd, void *data, intptr_t count, int64_t offset, bool writing) {
+    if (count < 0 || offset < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (count == 0) {
+        return 0;
+    }
     HANDLE handle = handle_of(fd);
     LARGE_INTEGER zero = {0};
     LARGE_INTEGER position;
@@ -165,8 +186,9 @@ static intptr_t at_offset(int32_t fd, void *data, intptr_t count, int64_t offset
     OVERLAPPED overlapped = {0};
     overlapped.Offset = (DWORD)offset;
     overlapped.OffsetHigh = (DWORD)(offset >> 32);
+    DWORD chunk = (DWORD)(count > 0x40000000 ? 0x40000000 : count);
     DWORD moved = 0;
-    BOOL done = writing ? WriteFile(handle, data, (DWORD)count, &moved, &overlapped) : ReadFile(handle, data, (DWORD)count, &moved, &overlapped);
+    BOOL done = writing ? WriteFile(handle, data, chunk, &moved, &overlapped) : ReadFile(handle, data, chunk, &moved, &overlapped);
     DWORD error = GetLastError();
     SetFilePointerEx(handle, position, NULL, FILE_BEGIN);
     if (!done) {

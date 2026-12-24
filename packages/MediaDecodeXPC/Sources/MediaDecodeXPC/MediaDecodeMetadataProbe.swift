@@ -2,6 +2,11 @@ import Foundation
 import MediaDecodeValidation
 
 public enum MediaDecodeMetadataProbe {
+    public static func assetURL(fileExtension: String, snapshot: (String) -> URL?) -> URL {
+        let ext = fileExtension.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 122).contains($0) }) ? fileExtension : ""
+        return snapshot(ext) ?? URL(string: "tgmedia://local/media." + ext)!
+    }
+
     public static func facts(duration: Double, audio: (duration: Double, start: Double)?, video: (size: CGSize, frameRate: Double)?) -> [Int64]? {
         let numbers: [Double] = [duration, audio?.duration ?? 0, audio?.start ?? 0, Double(abs(video?.size.width ?? 0)), Double(abs(video?.size.height ?? 0)), video?.frameRate ?? 0, 0]
         guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }) else { return nil }

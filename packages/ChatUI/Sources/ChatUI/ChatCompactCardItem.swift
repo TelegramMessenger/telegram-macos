@@ -395,7 +395,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return CGRect(x: content.minX, y: y, width: reactions.size.width, height: reactions.size.height)
     }
 
-    var bubbleMask: (CGImage, PlatformEdgeInsets) {
+    var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: geometry?.leading ?? isIncoming, neighbors: neighbors)
     }
 
@@ -510,13 +510,13 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             let parts = anchor.split(separator: ":").map(String.init)
             if parts.first == "webpage" { return card.activateWebpage(anchor, morph: morph) }
             guard parts.count >= 2, parts[0] == "poll" else { return false }
-            let state = card.source.voteState
+            let rules = card.source.rules
             switch parts[1] {
             case "option":
                 guard parts.count >= 3, let identifier = Data(base64Encoded: parts[2]),
                       let option = card.options.first(where: { $0.source.option.opaqueIdentifier == identifier }) else { return false }
                 if parts.count == 3 {
-                    ChatPollActions.vote(option.source.option, state: state, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.tap(identifier), message: card.source.message, interaction: chatInteraction)
                     return true
                 }
                 if parts.count == 4, parts[3] == "media" { return card.openOptionMedia(option.source.option.opaqueIdentifier, interaction: chatInteraction) }
@@ -524,7 +524,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             case "action", "voters":
                 if let action = card.source.actionText, card.source.actionEnabled,
                    parts[1] == "action" || action != L.chat.pollSubmitVote {
-                    ChatPollActions.invokeAction(state, interaction: chatInteraction)
+                    ChatPollActions.perform(rules.button, message: card.source.message, interaction: chatInteraction)
                 }
                 return true
             default:

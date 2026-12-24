@@ -63,9 +63,9 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
     let sending: Bool
     let isFailed: Bool
-    private let stateIcon: CGImage?
+    private let stateIcon: LoomPixelImage?
     let statusLook: ChatHistoryStatus.Look
-    private let readIcon: CGImage?
+    private let readIcon: LoomPixelImage?
     private let neighbors: MessageBubbleImageNeighbors
     private(set) var geometry: ChatCompactMediaGeometry
     var leading: Bool { geometry.leading ?? isIncoming }
@@ -512,7 +512,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         }
     }
 
-    var bubbleMask: (CGImage, PlatformEdgeInsets) {
+    var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
     }
 

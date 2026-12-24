@@ -197,7 +197,11 @@ static DWORD WINAPI follow(LPVOID context) {
     void (*changed)(void) = (void (*)(void))context;
     HKEY key = NULL;
     HANDLE event = CreateEventW(NULL, FALSE, FALSE, NULL);
-    if (event == NULL || RegOpenKeyExW(HKEY_CURRENT_USER, theme, 0, KEY_NOTIFY, &key) != ERROR_SUCCESS) {
+    if (event == NULL) {
+        return 1;
+    }
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, theme, 0, KEY_NOTIFY, &key) != ERROR_SUCCESS) {
+        CloseHandle(event);
         return 1;
     }
     while (RegNotifyChangeKeyValue(key, FALSE, REG_NOTIFY_CHANGE_LAST_SET, event, TRUE) == ERROR_SUCCESS) {
@@ -206,6 +210,8 @@ static DWORD WINAPI follow(LPVOID context) {
             break;
         }
     }
+    RegCloseKey(key);
+    CloseHandle(event);
     return 0;
 }
 
@@ -292,6 +298,9 @@ bool client_is_packaged(void) {
 }
 
 int32_t client_registry_read(const uint16_t *key, const uint16_t *name, uint16_t *value, int32_t capacity) {
+    if (capacity <= 0 || value == NULL) {
+        return -1;
+    }
     DWORD size = (DWORD)capacity * sizeof(*value);
     LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, NULL, value, &size);
     return status == ERROR_SUCCESS ? (int32_t)wcslen(value) : status == ERROR_MORE_DATA ? 0 : -1;

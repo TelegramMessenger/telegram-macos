@@ -91,7 +91,7 @@ impl Queue {
         f32: FromSample<T>,
     {
         self.heard = Some(Instant::now());
-        if self.end.is_some() {
+        if self.end.is_some() || channels == 0 || rate == 0 || self.rate == 0 {
             return;
         }
         if self.blocks.is_empty() {
@@ -318,8 +318,10 @@ impl Recording {
 #[ffi_export]
 pub fn client_microphone_open(id: u32, endpoint: char_p::Ref<'_>, ready: Ready) -> ClientOpened {
     let (recording, endpoint) = (Recording::new(id, ready), endpoint.to_str().to_owned());
+    lock(&RECORDINGS).insert(id, recording.clone());
     let shared = recording.clone();
     if thread::Builder::new().name("microphone".into()).spawn(move || shared.run(&endpoint)).is_err() {
+        lock(&RECORDINGS).remove(&id);
         return ClientOpened { rate: 0, end: End::Unavailable as u32 };
     }
     let waiting = |queue: &mut Queue| !queue.opened && queue.end.is_none();
@@ -328,12 +330,12 @@ pub fn client_microphone_open(id: u32, endpoint: char_p::Ref<'_>, ready: Ready) 
     if let Some(end) = end {
         queue.closed = true;
         drop(queue);
+        lock(&RECORDINGS).remove(&id);
         recording.changed.notify_all();
         return ClientOpened { rate: 0, end: end as u32 };
     }
     let rate = queue.rate;
     drop(queue);
-    lock(&RECORDINGS).insert(id, recording);
     ready(id);
     ClientOpened { rate, end: 0 }
 }
@@ -542,5 +544,16 @@ mod tests {
         client_microphone_close(9);
         println!("{length:.3} s, peak {peak}, {opened:?}");
         assert!((length - 10.).abs() < 0.3 && peak > 0);
+    }
+
+    #[test]
+    fn queue_ignores_zero_channels_or_zero_rate() {
+        let mut queue = Queue::default();
+        queue.write(&[0.5f32, -0.5], 2, 48_000);
+        queue.follow(48_000);
+        queue.write(&[0.5f32, -0.5], 0, 48_000);
+        queue.write(&[0.5f32, -0.5], 2, 0);
+        let mut out = [0i16; 4];
+        assert_eq!(queue.read(&mut out).count, 0);
     }
 }

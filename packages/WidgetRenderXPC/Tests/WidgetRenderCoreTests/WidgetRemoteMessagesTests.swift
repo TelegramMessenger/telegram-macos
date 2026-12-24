@@ -1,8 +1,6 @@
+import Foundation
 import XCTest
 import WidgetRenderContract
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 
 final class WidgetRemoteMessagesTests: XCTestCase {
     func testSurfacePlacementsFromTheServiceAreBounded() {

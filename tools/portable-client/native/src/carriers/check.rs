@@ -81,13 +81,21 @@ fn read(socket: &mut TcpStream, until: Instant, closed: Failure) -> Result<Vec<u
     let mut buffer = [0u8; 4 << 10];
     loop {
         let left = until.saturating_duration_since(Instant::now());
-        if socket.set_read_timeout(Some(left)).is_err() {
+        if left.is_zero() {
+            return Err(Failure::Silent);
+        }
+        if socket.set_read_timeout(Some(left.max(Duration::from_millis(1)))).is_err() {
             return Err(Failure::Silent);
         }
         match socket.read(&mut buffer) {
             Ok(0) => return Err(closed),
             Ok(count) => return Ok(buffer[..count].to_vec()),
-            Err(error) if matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                if Instant::now() >= until {
+                    return Err(Failure::Silent);
+                }
+            }
             Err(_) => return Err(closed),
         }
     }

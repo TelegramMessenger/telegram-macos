@@ -5,7 +5,7 @@ import TelegramUtils
 import InputTextView
 
 struct ChatTextSendFlightSource {
-    let contents: CGImage
+    let contents: LoomPixelImage
     let fieldRect: NSRect
     let textRect: NSRect
     let baseline: NSPoint
@@ -61,7 +61,7 @@ final class ChatTextSendFlight {
         launch(from: view, snapshot: snapshot, field: fieldView.convert(fieldBounds, to: nil), text: scrollView.convert(scrollView.bounds, to: nil), baseline: baseline)
     }
 
-    private func launch(from view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
+    private func launch(from view: ChatControllerView, snapshot: LoomPixelImage, field: NSRect, text: NSRect, baseline: NSPoint) {
         guard let window = view.view.window else { return }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.text)
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.text, frame: field, snapshot: snapshot, snapshotFrame: text,

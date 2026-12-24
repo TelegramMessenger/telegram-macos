@@ -6,6 +6,18 @@ final class MediaDecodeWireTests: XCTestCase {
         [audio ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), video ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), codec]
     }
 
+    func testMetadataSourceUsesOnlyLowercaseASCIILettersAndDigits() {
+        let snapshot = URL(fileURLWithPath: "/snapshot.mp4")
+        for ext in ["", "../bad", "m4a?x", "MP4", "é", "a\0b", "mp4", "m4a"] {
+            let expected = ["mp4", "m4a"].contains(ext) ? ext : ""
+            XCTAssertEqual(MediaDecodeMetadataProbe.assetURL(fileExtension: ext) { value in
+                XCTAssertEqual(value, expected)
+                return snapshot
+            }, snapshot)
+            XCTAssertEqual(MediaDecodeMetadataProbe.assetURL(fileExtension: ext) { _ in nil }.absoluteString, "tgmedia://local/media." + expected)
+        }
+    }
+
     func testTimingWireValidation() {
         let value = MediaDecodeTiming(values: timingValues())
         XCTAssertEqual(value?.audio?.start, 100)

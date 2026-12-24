@@ -262,7 +262,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         return CGSize(width: width, height: height)
     }
 
-    func drawnImageName(_ image: CGImage) -> String? {
+    func drawnImageName(_ image: LoomPixelImage) -> String? {
         drawnRows.images.admit([image])?.first
     }
 

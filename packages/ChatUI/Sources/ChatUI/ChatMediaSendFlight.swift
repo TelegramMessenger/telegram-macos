@@ -1,6 +1,7 @@
 import Foundation
 import InlineStickerLayer
 import PlatformServices; import Colors
+import LoomCore
 import LoomUI
 import Postbox
 import TelegramMedia
@@ -8,12 +9,12 @@ import TelegramUtils
 
 public struct ChatMediaSendFlightSource {
     public let rect: NSRect
-    public let snapshot: CGImage?
+    public let snapshot: LoomPixelImage?
     public let cornerRadius: CGFloat
     public let sourceLayer: LoomHostLayer?
     private let screenRect: NSRect?
 
-    public init(rect: NSRect, snapshot: CGImage?, cornerRadius: CGFloat = 0, sourceLayer: LoomHostLayer? = nil, window: PlatformWindow? = nil) {
+    public init(rect: NSRect, snapshot: LoomPixelImage?, cornerRadius: CGFloat = 0, sourceLayer: LoomHostLayer? = nil, window: PlatformWindow? = nil) {
         self.rect = rect
         self.snapshot = snapshot
         self.cornerRadius = cornerRadius
@@ -21,7 +22,7 @@ public struct ChatMediaSendFlightSource {
         self.screenRect = window?.convertToScreen(rect)
     }
 
-    public init?(view: PlatformHost, rect: NSRect, sourceLayer: LoomHostLayer?, isOwnLayer: Bool = false, capture: @autoclosure () -> CGImage?) {
+    public init?(view: PlatformHost, rect: NSRect, sourceLayer: LoomHostLayer?, isOwnLayer: Bool = false, capture: @autoclosure () -> LoomPixelImage?) {
         guard let window = view.hostWindow, rect.width >= 1, rect.height >= 1 else { return nil }
         let content = sourceLayer?.appKitLayer
         var image = GifPlayerBuffer.snapshot(for: content)
