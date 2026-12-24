@@ -1,6 +1,6 @@
 import XCTest
 import SceneSimulation
-@testable import SceneEffects
+@testable import SceneEffectsCore
 
 final class DustGeometryTests: XCTestCase {
     func testDissolveHonorsBudgetBeyondSixteenPointBlocks() {

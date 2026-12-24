@@ -1,4 +1,4 @@
-@testable import SceneEffects
+@testable import SceneEffectsCore
 import XCTest
 
 final class DiamondRasterTests: XCTestCase {

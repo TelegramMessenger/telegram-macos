@@ -1,70 +1,75 @@
 import Foundation
 
-struct DiamondStyle: Equatable {
-    enum Appearance: UInt32, CaseIterable, Sendable {
+public struct DiamondStyle: Equatable {
+    public enum Appearance: UInt32, CaseIterable, Sendable {
         case blue = 0
         case white = 1
         case cool = 2
     }
-    var appearance: Appearance = .blue
-    var tint: SIMD4<Float> = .zero
-    enum AnimationMode: String, CaseIterable, Sendable {
+    public var appearance: Appearance = .blue
+    public var tint: SIMD4<Float> = .zero
+    public enum AnimationMode: String, CaseIterable, Sendable {
         case continuous
         case reference
         case entrance
     }
-    var animationMode: AnimationMode = .entrance
-    var referenceAnimationLoops: Bool = true
-    var animateOnAppear: Bool = false
-    var rotationSpeed: Float = 2 * .pi / 18 * 1.70775
-    var sparkles: Bool = true
-    var mainSparkleOnRotation: Bool = false
-    var backgroundStars: Bool = true
-    var widthCompensation: Bool = true
-    var refraction: Float = 0.72
-    var brightness: Float = 1
-    var zoom: Float = 0.72
-    var whiten: Float = 0
-    var swayScale: Float = 0
-    var floatAmplitude: Float = 0
-    var floatPeriod: Float = 3.2
-    var tilt: Float = 0
-    var lean: Float = 0
-    var releaseDecay: Float = 0
-    var releaseTilt: Float = 0
-    var tapToSpin: Bool = false
-    var dragGrow: Float = 1
-    var growShift: Float = 0
-    var verticalOffset: Float = 0
-    var growDamping: Float = 0.42
-    var widthPoints: Float = 0
-    var starOpacity: Float = 1
-    var starZoom: Float = 1
-    var starReferenceSize: Float = 0
-    var starEmission: Float = 1
-    var rightwardStars: Bool = false
-    var burstSize: Float = 1
-    var burstFadeInDuration: Float = 0.5
-    var steadyStars: Bool = true
-    init() {}
+    public var animationMode: AnimationMode = .entrance
+    public var referenceAnimationLoops: Bool = true
+    public var animateOnAppear: Bool = false
+    public var rotationSpeed: Float = 2 * .pi / 18 * 1.70775
+    public var sparkles: Bool = true
+    public var mainSparkleOnRotation: Bool = false
+    public var backgroundStars: Bool = true
+    public var widthCompensation: Bool = true
+    public var refraction: Float = 0.72
+    public var brightness: Float = 1
+    public var zoom: Float = 0.72
+    public var whiten: Float = 0
+    public var swayScale: Float = 0
+    public var floatAmplitude: Float = 0
+    public var floatPeriod: Float = 3.2
+    public var tilt: Float = 0
+    public var lean: Float = 0
+    public var releaseDecay: Float = 0
+    public var releaseTilt: Float = 0
+    public var tapToSpin: Bool = false
+    public var dragGrow: Float = 1
+    public var growShift: Float = 0
+    public var verticalOffset: Float = 0
+    public var growDamping: Float = 0.42
+    public var widthPoints: Float = 0
+    public var starOpacity: Float = 1
+    public var starZoom: Float = 1
+    public var starReferenceSize: Float = 0
+    public var starEmission: Float = 1
+    public var rightwardStars: Bool = false
+    public var burstSize: Float = 1
+    public var burstFadeInDuration: Float = 0.5
+    public var steadyStars: Bool = true
+    public init() {}
 }
 
 private func interpolate<Vector: SIMD>(_ start: Vector, _ end: Vector, _ fraction: Float) -> Vector where Vector.Scalar == Float {
     start + (end - start) * fraction
 }
 
-struct DiamondTransferAnimation {
-    enum Phase {
+public struct DiamondTransferAnimation {
+    public enum Phase {
         case sending
         case receiving
         case completion
     }
 
-    static let completionDuration: Float = 1.8
-    let phase: Phase
-    let startTime: Float
+    public static let completionDuration: Float = 1.8
+    public let phase: Phase
+    public let startTime: Float
 
-    func presentation(at time: Float) -> (energy: Float, scale: Float, offset: Float) {
+    public init(phase: Phase, startTime: Float) {
+        self.phase = phase
+        self.startTime = startTime
+    }
+
+    public func presentation(at time: Float) -> (energy: Float, scale: Float, offset: Float) {
         let t = max(0, time - self.startTime)
         let energy: Float
         let hit: Float
@@ -87,7 +92,7 @@ struct DiamondTransferAnimation {
     }
 }
 
-struct DiamondMotion {
+public struct DiamondMotion {
     private struct TapRotation {
         var velocity: Float
         var boost: Float
@@ -108,57 +113,58 @@ struct DiamondMotion {
         }
     }
 
-    static let referencePitch: Float = -0.104458
+    public static let referencePitch: Float = -0.104458
+    public init() {}
     private static let pitchLimit: Float = 1.1
     private static let springFrequency: Float = 3 * 2 * .pi
     private static let springDamping: Float = 0.8
     private static let tapUnlockSpeedMultiplier: Float = 1.4
 
-    private(set) var yaw: Float = 0
-    var externalYaw: Float = 0
-    var renderedYaw: Float { self.yaw + self.lean + self.externalYaw }
-    private(set) var pitch: Float = Self.referencePitch
-    private(set) var isDragging = false
-    var zoom: Float = 1
-    var mainSparkleOnRotation = false {
+    public private(set) var yaw: Float = 0
+    public var externalYaw: Float = 0
+    public var renderedYaw: Float { self.yaw + self.lean + self.externalYaw }
+    public private(set) var pitch: Float = Self.referencePitch
+    public private(set) var isDragging = false
+    public var zoom: Float = 1
+    public var mainSparkleOnRotation = false {
         didSet {
             if self.mainSparkleOnRotation != oldValue {
                 self.rotationSparkle = DiamondSparkleAnimation.RotationPulse()
             }
         }
     }
-    private(set) var rotationSparkle = DiamondSparkleAnimation.RotationPulse()
+    public private(set) var rotationSparkle = DiamondSparkleAnimation.RotationPulse()
 
     private var targetYaw: Float = 0
     private var targetPitch: Float = Self.referencePitch
     private var rawPitchOffset: Float = 0
     private var yawSpringVelocity: Float = 0
     private var pitchSpringVelocity: Float = 0
-    private(set) var isAppearanceImpulseActive = false
+    public private(set) var isAppearanceImpulseActive = false
     private var yawVelocity: Float = 0
-    var swayScale: Float = 0 {
+    public var swayScale: Float = 0 {
         didSet {
             if swayScale != 0 && swayPhase == nil {
                 swayPhase = SIMD2(Float.random(in: 0 ..< 2 * .pi), Float.random(in: 0 ..< 2 * .pi))
             }
         }
     }
-    var tilt: Float = 0
-    var targetLean: Float = 0
-    private(set) var lean: Float = 0
+    public var tilt: Float = 0
+    public var targetLean: Float = 0
+    public private(set) var lean: Float = 0
     private var leanVelocity: Float = 0
-    var releaseDecay: Float = 0
-    var releaseTilt: Float = 0
+    public var releaseDecay: Float = 0
+    public var releaseTilt: Float = 0
     private var swayPhase: SIMD2<Float>?
     private var spinVelocity: Float = 0
-    private(set) var spinAtPress: Float = 0
+    public private(set) var spinAtPress: Float = 0
     private var spinDecay: Float = 0.7
     private var lastDragTime: Double = 0
     private var timeSinceRelease: Float = 10
     private var tapRotation: TapRotation?
     private var entranceInterrupted = false
 
-    mutating func tap(direction: Float, speed: Float, mode: DiamondStyle.AnimationMode, time: Float, appearance: DiamondStyle.Appearance = .blue) -> Bool? {
+    public mutating func tap(direction: Float, speed: Float, mode: DiamondStyle.AnimationMode, time: Float, appearance: DiamondStyle.Appearance = .blue) -> Bool? {
         guard !isDragging else { return nil }
         let tapUnlockSpeed = abs(speed) * Self.tapUnlockSpeedMultiplier
         let triggersBurst: Bool
@@ -185,23 +191,23 @@ struct DiamondMotion {
         return triggersBurst
     }
 
-    mutating func spin(_ velocity: Float, decay: Float) {
+    public mutating func spin(_ velocity: Float, decay: Float) {
         spinVelocity += velocity
         spinDecay = max(decay, 0.05)
     }
 
-    mutating func stopSpin() {
+    public mutating func stopSpin() {
         spinVelocity = 0
     }
 
-    mutating func setSpin(_ velocity: Float, decay: Float) {
+    public mutating func setSpin(_ velocity: Float, decay: Float) {
         guard !isDragging else { return }
         tapRotation = nil
         spinVelocity = velocity
         spinDecay = max(decay, 0.05)
     }
 
-    mutating func pushFromBelow(strength: Float = 1.0) {
+    public mutating func pushFromBelow(strength: Float = 1.0) {
         guard !isDragging else { return }
         pitchSpringVelocity -= strength
         isAppearanceImpulseActive = true
@@ -213,7 +219,7 @@ struct DiamondMotion {
         return swayScale * (0.17 * sin(frequencies.x * time + phase.x) + 0.10 * sin(frequencies.y * time + phase.y))
     }
 
-    mutating func fling(direction: Float, impulse: Float? = nil) {
+    public mutating func fling(direction: Float, impulse: Float? = nil) {
         guard !isDragging else { return }
         let currentVelocity = yawSpringVelocity
         targetYaw = yaw
@@ -241,7 +247,7 @@ struct DiamondMotion {
         timeSinceRelease = 0.75
     }
 
-    mutating func begin(at time: Double) {
+    public mutating func begin(at time: Double) {
         spinAtPress = spinVelocity
         isDragging = true
         isAppearanceImpulseActive = false
@@ -257,7 +263,7 @@ struct DiamondMotion {
         lastDragTime = time
     }
 
-    mutating func drag(dx: Float, dy: Float, scale: Float, at time: Double) {
+    public mutating func drag(dx: Float, dy: Float, scale: Float, at time: Double) {
         guard isDragging else { return }
         let sensitivity = Float.pi / max(scale, 100)
         let deltaYaw = dx * sensitivity
@@ -269,7 +275,7 @@ struct DiamondMotion {
         lastDragTime = time
     }
 
-    mutating func end(at time: Double, cancelled: Bool = false) {
+    public mutating func end(at time: Double, cancelled: Bool = false) {
         isDragging = false
         timeSinceRelease = 0
         targetPitch = Self.referencePitch
@@ -291,7 +297,7 @@ struct DiamondMotion {
         }
     }
 
-    mutating func step(dt: Float, speed: Float, reduceMotion: Bool,
+    public mutating func step(dt: Float, speed: Float, reduceMotion: Bool,
                        mode: DiamondStyle.AnimationMode = .continuous, time: Float = 0, appearance: DiamondStyle.Appearance = .blue) {
         let dt = min(max(dt, 0), 0.05)
         if reduceMotion {
@@ -398,11 +404,11 @@ struct DiamondMotion {
         }
     }
 
-    mutating func changeReferenceAppearance(from old: DiamondStyle.Appearance, to new: DiamondStyle.Appearance, time: Float) {
+    public mutating func changeReferenceAppearance(from old: DiamondStyle.Appearance, to new: DiamondStyle.Appearance, time: Float) {
         targetYaw += Self.referenceYaw(time: time, appearance: new) - Self.referenceYaw(time: time, appearance: old)
     }
 
-    static func referenceYaw(time: Float, appearance: DiamondStyle.Appearance = .blue) -> Float {
+    public static func referenceYaw(time: Float, appearance: DiamondStyle.Appearance = .blue) -> Float {
         let frame = DiamondReferenceHighlights.frame(at: time, appearance: appearance)
         if appearance == .white {
             let progress = frame < 59 ? frame/59 : (120-frame)/61
@@ -419,56 +425,56 @@ struct DiamondMotion {
     }
 }
 
-struct DiamondStarBurst {
-    static let lifetime: Float = 6.4
-    let startTime: Float
-    let seed: UInt32
-    var isFromTap: Bool = false
+public struct DiamondStarBurst {
+    public static let lifetime: Float = 6.4
+    public let startTime: Float
+    public let seed: UInt32
+    public var isFromTap: Bool = false
 }
 
-enum DiamondEntrance {
-    static let spinBoost: Float = 12.6
-    static let spinDecay: Float = 0.95 / 1.4
-    static let steadyStarCount = 240
-    static let burstStarCount = 144
+public enum DiamondEntrance {
+    public static let spinBoost: Float = 12.6
+    public static let spinDecay: Float = 0.95 / 1.4
+    public static let steadyStarCount = 240
+    public static let burstStarCount = 144
 
-    static func extraAngle(at time: Float) -> Float {
+    public static func extraAngle(at time: Float) -> Float {
         spinBoost * spinDecay * (1 - exp(-max(0, time) / spinDecay))
     }
 
-    static func angularTravel(from start: Float, to end: Float, speed: Float) -> Float {
+    public static func angularTravel(from start: Float, to end: Float, speed: Float) -> Float {
         guard speed != 0 else { return 0 }
         return speed * max(0, end-start)
             + (speed > 0 ? 1 : -1) * (extraAngle(at:end)-extraAngle(at:start))
     }
 
-    static func highlightTime(at time: Float, entrance: Bool) -> Float {
+    public static func highlightTime(at time: Float, entrance: Bool) -> Float {
         let time = max(0, time)
         return entrance ? time + 4 * spinDecay * (1 - exp(-time / spinDecay)) : time
     }
 
-    static func particleTime(at time: Float, entrance: Bool) -> Float {
+    public static func particleTime(at time: Float, entrance: Bool) -> Float {
         let time = max(0,time)
         return entrance ? time + 2.2 * (1-exp(-time)) : time
     }
 }
 
-enum DiamondLightAnimation {
+public enum DiamondLightAnimation {
     private static let facetSweepSpeed: Float = 0.5
 
-    struct State {
-        var crown: SIMD4<Float>
-        var pavilion: SIMD4<Float>
-        var sweep: SIMD4<Float>
-        var crownSweep: SIMD4<Float>
-        var rightCrownSweep: SIMD4<Float>
-        var leftCrownSweep: SIMD4<Float>
-        var pavilionSweep: SIMD4<Float>
-        var rightPavilionSweep: SIMD4<Float>
-        var leftPavilionSweep: SIMD4<Float>
+    public struct State {
+        public var crown: SIMD4<Float>
+        public var pavilion: SIMD4<Float>
+        public var sweep: SIMD4<Float>
+        public var crownSweep: SIMD4<Float>
+        public var rightCrownSweep: SIMD4<Float>
+        public var leftCrownSweep: SIMD4<Float>
+        public var pavilionSweep: SIMD4<Float>
+        public var rightPavilionSweep: SIMD4<Float>
+        public var leftPavilionSweep: SIMD4<Float>
     }
 
-    static func state(time: Float) -> State {
+    public static func state(time: Float) -> State {
         let frame = max(0, time * 60).truncatingRemainder(dividingBy: 180)
         let sweepFrame = max(0, time * 60 * facetSweepSpeed).truncatingRemainder(dividingBy: 180)
         let times: [Float] = [0, 39, 99, 179]
@@ -522,8 +528,8 @@ enum DiamondLightAnimation {
     }
 }
 
-enum DiamondReferenceHighlights {
-    static let lastFrameTime: Float = 179.0 / 60.0
+public enum DiamondReferenceHighlights {
+    public static let lastFrameTime: Float = 179.0 / 60.0
 
     struct Event {
         let frame: Float
@@ -549,7 +555,7 @@ enum DiamondReferenceHighlights {
         var opacity: Float
     }
 
-    static func frame(at time: Float, appearance: DiamondStyle.Appearance = .blue) -> Float {
+    public static func frame(at time: Float, appearance: DiamondStyle.Appearance = .blue) -> Float {
         let frame = max(0, time * 60).truncatingRemainder(dividingBy: 180)
         return appearance == .white ? frame * 121 / 180 : frame
     }
@@ -580,7 +586,7 @@ enum DiamondReferenceHighlights {
         let opacity: [Key]
     }
 
-    static func facetFlashes(at time: Float) -> (crown: SIMD4<Float>, pavilion: SIMD4<Float>) {
+    public static func facetFlashes(at time: Float) -> (crown: SIMD4<Float>, pavilion: SIMD4<Float>) {
         let frame = frame(at: time, appearance: .white)
         var crown = SIMD4<Float>.zero, pavilion = SIMD4<Float>.zero
         for flash in whiteFacetFlashes {
@@ -784,13 +790,13 @@ enum DiamondReferenceHighlights {
     ]
 }
 
-enum DiamondSparkleAnimation {
-    struct State {
-        var shape: SIMD4<Float>
-        var haloScale: Float
+public enum DiamondSparkleAnimation {
+    public struct State {
+        public var shape: SIMD4<Float>
+        public var haloScale: Float
     }
 
-    struct RotationPulse {
+    public struct RotationPulse {
         private static let rotationInterval: Float = .pi
         private static let probability: Float = 0.6
         private static let highSpeedThreshold: Float = 2 * .pi
@@ -800,8 +806,9 @@ enum DiamondSparkleAnimation {
         private var rotation: Float = 0
         private var age: Float = 0
         private var from = State(shape: .zero, haloScale: 1)
+        public init() {}
 
-        var state: State {
+        public var state: State {
             guard self.age < Self.duration else { return State(shape: .zero, haloScale: 1) }
             if self.age < Self.rise {
                 let t = DiamondSparkleAnimation.smoothstep(self.age / Self.rise)
@@ -812,7 +819,7 @@ enum DiamondSparkleAnimation {
             return DiamondSparkleAnimation.state(time: min(33.0 / 60.0, self.age - Self.rise))
         }
 
-        mutating func advance(rotation: Float, dt: Float) {
+        public mutating func advance(rotation: Float, dt: Float) {
             self.age = min(Self.duration, self.age + dt)
             self.rotation += abs(rotation)
             let speed = dt > 0 ? abs(rotation) / dt : 0
@@ -827,7 +834,7 @@ enum DiamondSparkleAnimation {
         }
     }
 
-    static func state(time: Float, appearance: DiamondStyle.Appearance = .blue) -> State {
+    public static func state(time: Float, appearance: DiamondStyle.Appearance = .blue) -> State {
         let frame = DiamondReferenceHighlights.frame(at: time, appearance: appearance)
         if appearance == .white {
             return State(shape: SIMD4(
@@ -856,12 +863,12 @@ enum DiamondSparkleAnimation {
                      haloScale: groupScale(frame: frame - 8))
     }
 
-    struct MainPlacement {
-        var faceRotation: Float
-        var visibility: Float
+    public struct MainPlacement {
+        public var faceRotation: Float
+        public var visibility: Float
     }
 
-    static func mainPlacement(xAxis: SIMD4<Float>, zAxis: SIMD4<Float>, angularSpeed: Float = 0, rotationTriggered: Bool = false) -> MainPlacement {
+    public static func mainPlacement(xAxis: SIMD4<Float>, zAxis: SIMD4<Float>, angularSpeed: Float = 0, rotationTriggered: Bool = false) -> MainPlacement {
         let pitch = DiamondMotion.referencePitch
         let referenceFront = SIMD4<Float>(0, -sin(pitch), cos(pitch), 0)
         var bestFacing: Float = -1

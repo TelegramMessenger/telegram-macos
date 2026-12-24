@@ -35,7 +35,7 @@ public struct ReactionBurstPattern {
     public static let frameCount: CGFloat = 91
     static let parentScale: CGFloat = 0.99
 
-    static var duration: Double {
+    public static var duration: Double {
         return Double(frameCount / frameRate)
     }
 
@@ -105,7 +105,7 @@ public struct ReactionBurstPattern {
              opacity: [Keyframe(50, [100], fadeEasing), Keyframe(60, [0])]),
     ]
 
-    static let tracks: [[Sample]] = (0 ..< copyCount).map { copy in
+    public static let tracks: [[Sample]] = (0 ..< copyCount).map { copy in
         let steps = Int(ceil(duration * 120))
         return (0 ... steps).map { sample(copy: copy, frame: frameCount * CGFloat($0) / CGFloat(steps)) }
     }

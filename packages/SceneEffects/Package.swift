@@ -6,10 +6,11 @@ let geometry: Target.Dependency = .product(name: "LoomGeometry", package: "Loom"
 let simulations: [Target] = [
     .target(name: "SceneSimulation", dependencies: [geometry], path: "Simulation"),
     .target(name: "RadialDust", dependencies: ["SceneSimulation", geometry], path: "Sources/DustLayer/RadialDust"),
+    .target(name: "SceneEffectsCore", dependencies: ["SceneSimulation"]),
 ]
-let models: [Target.Dependency] = ["RadialDust", "SceneSimulation"]
-let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust"]
-let excluded = ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom"]
+let models: [Target.Dependency] = ["RadialDust", "SceneSimulation", "SceneEffectsCore"]
+let tests: [Target.Dependency] = ["SceneEffects"]
+let excluded = ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom", "SceneEffectsCore"]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -26,6 +27,9 @@ package = Package(
         .library(
             name: "SceneEffects",
             targets: ["SceneEffects"]),
+        .library(
+            name: "SceneEffectsCore",
+            targets: ["SceneEffectsCore"]),
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -59,6 +63,9 @@ package = Package(
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
             ]),
         .testTarget(
+            name: "SceneEffectsCoreTests",
+            dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
+        .testTarget(
             name: "SceneEffectsTests",
             dependencies: tests + [
                 .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -71,7 +78,10 @@ package = Package(
 } else {
 package = Package(
     name: "SceneEffects",
-    products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
+    products: [
+        .library(name: "SceneEffects", targets: ["SceneEffects"]),
+        .library(name: "SceneEffectsCore", targets: ["SceneEffectsCore"]),
+    ],
     dependencies: [.package(name: "Loom", path: "../Loom")],
     targets: simulations + [
         .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
@@ -83,10 +93,9 @@ package = Package(
             "InteractiveDiamond/GramDiamond.metal", "InteractiveDiamond/InteractiveDiamondHostedLayer.swift",
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),
-        .testTarget(name: "SceneEffectsTests", dependencies: tests, path: "Tests/SceneEffectsTests", exclude: [
-            "CustomReactionEffectTests.swift", "DustEffectsTests.swift", "PremiumSceneTests.swift", "SceneEffectsShaderLibraryTests.swift",
-            "ThemeDissolveCoverTests.swift", "ThemeDissolveTests.swift",
-        ]),
+        .testTarget(
+            name: "SceneEffectsCoreTests",
+            dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
     ]
 )
 }

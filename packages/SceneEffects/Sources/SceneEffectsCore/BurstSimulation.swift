@@ -1,18 +1,18 @@
 import Foundation
 
-struct BurstSimulation {
-    enum Effect { case confetti, strike }
+public struct BurstSimulation {
+    public enum Effect { case confetti, strike }
 
-    struct Particle: Equatable {
-        let sprite: Int
-        let size: CGSize
-        let mass: Float
-        let spin: Float
-        var position: CGPoint
-        var velocity: SIMD2<Float>
-        var rotation: Float = 0
-        var scale: CGFloat = 1
-        var opacity: Float = 1
+    public struct Particle: Equatable {
+        public let sprite: Int
+        public let size: CGSize
+        public let mass: Float
+        public let spin: Float
+        public var position: CGPoint
+        public var velocity: SIMD2<Float>
+        public var rotation: Float = 0
+        public var scale: CGFloat = 1
+        public var opacity: Float = 1
     }
 
     private struct Generator {
@@ -27,14 +27,14 @@ struct BurstSimulation {
     private let effect: Effect
     private let height: CGFloat
     private var trajectories: [Particle] = []
-    private(set) var hidden = false
-    var firstStep: Double? { effect == .strike && !trajectories.isEmpty ? 1.0 / 60 : nil }
-    var particles: [Particle] { hidden ? [] : trajectories }
+    public private(set) var hidden = false
+    public var firstStep: Double? { effect == .strike && !trajectories.isEmpty ? 1.0 / 60 : nil }
+    public var particles: [Particle] { hidden ? [] : trajectories }
     private var generator: Generator
     private var time: Float = 0
     private var turbulence = [Float](repeating: 0, count: 20)
 
-    init(_ effect: Effect, size: CGSize, stars: Bool = false, reduceMotion: Bool, seed: UInt64) {
+    public init(_ effect: Effect, size: CGSize, stars: Bool = false, reduceMotion: Bool, seed: UInt64) {
         self.effect = effect
         height = size.height
         generator = Generator(seed: seed)
@@ -79,7 +79,7 @@ struct BurstSimulation {
         }
     }
 
-    mutating func advance(_ duration: Double, reduceMotion: Bool) -> Bool {
+    public mutating func advance(_ duration: Double, reduceMotion: Bool) -> Bool {
         if reduceMotion && effect == .strike { hidden = true }
         guard effect == .strike || !reduceMotion, !trajectories.isEmpty, duration.isFinite, time < 12 else { return true }
         guard duration > 0 else { return false }

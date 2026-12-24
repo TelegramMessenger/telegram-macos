@@ -19,34 +19,35 @@ private extension SIMD4 where Scalar == Float {
     }
 }
 
-struct DiamondMatrix {
-    var columns: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+public struct DiamondMatrix {
+    public var columns: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    public init(columns: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)) { self.columns = columns }
 
-    var transpose: DiamondMatrix {
+    public var transpose: DiamondMatrix {
         let (a, b, c, d) = columns
         return DiamondMatrix(columns: (SIMD4(a.x, b.x, c.x, d.x), SIMD4(a.y, b.y, c.y, d.y),
                                        SIMD4(a.z, b.z, c.z, d.z), SIMD4(a.w, b.w, c.w, d.w)))
     }
 
-    static func * (lhs: DiamondMatrix, rhs: DiamondMatrix) -> DiamondMatrix {
+    public static func * (lhs: DiamondMatrix, rhs: DiamondMatrix) -> DiamondMatrix {
         let (a, b, c, d) = rhs.columns
         return DiamondMatrix(columns: (lhs * a, lhs * b, lhs * c, lhs * d))
     }
 
-    static func * (matrix: DiamondMatrix, vector: SIMD4<Float>) -> SIMD4<Float> {
+    public static func * (matrix: DiamondMatrix, vector: SIMD4<Float>) -> SIMD4<Float> {
         let start = matrix.columns.0 * vector.x + matrix.columns.1 * vector.y
         return start + matrix.columns.2 * vector.z + matrix.columns.3 * vector.w
     }
 }
 
-extension SIMD2 where Scalar == Float {
+public extension SIMD2 where Scalar == Float {
     var diamondLength: Float { (self * self).sum().squareRoot() }
 }
 
-struct DiamondLensHull {
-    let center: SIMD2<Float>, radius: Float, edges: [SIMD4<Float>]
+public struct DiamondLensHull {
+    public let center: SIMD2<Float>, radius: Float, edges: [SIMD4<Float>]
 
-    init?(vertices: [SIMD4<Float>], transform: DiamondMatrix, halfSize: SIMD2<Float>) {
+    public init?(vertices: [SIMD4<Float>], transform: DiamondMatrix, halfSize: SIMD2<Float>) {
         func project(_ vertex: SIMD4<Float>) -> SIMD2<Float> {
             let p = transform * vertex
             return SIMD2(p.x, -p.y) / p.w * halfSize
@@ -83,26 +84,26 @@ struct DiamondLensHull {
     }
 }
 
-struct DiamondGeometry {
-    static let roundingRadius: Float = 0.055
-    static let crownRoundingRadius: Float = 0.32865
-    static let girdleRoundingRadius: Float = 0.073114
-    static let outlineBow: Float = 0.106987
-    struct Vertex {
-        var position: SIMD4<Float>
-        var normal: SIMD4<Float>
-        var surface: SIMD4<Float>
+public struct DiamondGeometry {
+    public static let roundingRadius: Float = 0.055
+    public static let crownRoundingRadius: Float = 0.32865
+    public static let girdleRoundingRadius: Float = 0.073114
+    public static let outlineBow: Float = 0.106987
+    public struct Vertex {
+        public var position: SIMD4<Float>
+        public var normal: SIMD4<Float>
+        public var surface: SIMD4<Float>
     }
 
-    private(set) var vertices: [Vertex] = []
-    private(set) var planes: [SIMD4<Float>] = []
+    public private(set) var vertices: [Vertex] = []
+    public private(set) var planes: [SIMD4<Float>] = []
 
     fileprivate init(vertices: [Vertex], planes: [SIMD4<Float>]) {
         self.vertices = vertices
         self.planes = planes
     }
 
-    init() {
+    public init() {
         let girdle: [SIMD2<Float>] = [SIMD2(0.70024, 1), SIMD2(1, 0.70024),
             SIMD2(1, -0.70024), SIMD2(0.70024, -1), SIMD2(-0.70024, -1),
             SIMD2(-1, -0.70024), SIMD2(-1, 0.70024), SIMD2(-0.70024, 1)]
@@ -380,10 +381,10 @@ enum DiamondRounding {
 }
 
 
-struct DiamondSparkleGeometry {
-    struct Anchor {
-        var position: SIMD4<Float>
-        var normal: SIMD4<Float>
+public struct DiamondSparkleGeometry {
+    public struct Anchor {
+        public var position: SIMD4<Float>
+        public var normal: SIMD4<Float>
     }
 
     static func anchors(on geometry: DiamondGeometry) -> [Anchor] {
@@ -436,14 +437,14 @@ struct DiamondSparkleGeometry {
         return result
     }
 
-    struct HighlightInstance {
-        var position: SIMD4<Float>
-        var facing: SIMD4<Float>
-        var axisX: SIMD4<Float>
-        var axisY: SIMD4<Float>
+    public struct HighlightInstance {
+        public var position: SIMD4<Float>
+        public var facing: SIMD4<Float>
+        public var axisX: SIMD4<Float>
+        public var axisY: SIMD4<Float>
     }
 
-    struct Reference {
+    public struct Reference {
         let anchors: [Anchor]
         private let appearance: DiamondStyle.Appearance
         private let events: [DiamondReferenceHighlights.Event]
@@ -451,7 +452,7 @@ struct DiamondSparkleGeometry {
         private let sourceScale: Float
         private let top: Float
 
-        init(geometry: DiamondGeometry, appearance: DiamondStyle.Appearance = .blue) {
+        public init(geometry: DiamondGeometry, appearance: DiamondStyle.Appearance = .blue) {
             self.appearance = appearance
             let events = DiamondReferenceHighlights.events(for: appearance)
             self.events = events
@@ -479,7 +480,7 @@ struct DiamondSparkleGeometry {
             }
         }
 
-        func smallInstances(at time: Float) -> [HighlightInstance] {
+        public func smallInstances(at time: Float) -> [HighlightInstance] {
             var result: [HighlightInstance] = []
             result.reserveCapacity(3)
             for (i, event) in events.enumerated() {
@@ -493,7 +494,7 @@ struct DiamondSparkleGeometry {
             return result
         }
 
-        func streakInstances(at time: Float) -> [HighlightInstance] {
+        public func streakInstances(at time: Float) -> [HighlightInstance] {
             let inverse = DiamondMath.rotation(x: DiamondMotion.referencePitch,
                                                y: DiamondMotion.referenceYaw(time: time, appearance: appearance)).transpose
             let view = inverse * SIMD4<Float>(0, 0, 1, 0)
@@ -526,9 +527,9 @@ struct DiamondSparkleGeometry {
         }
     }
 
-    struct Vertex {
-        var contours: SIMD4<Float>
-        var material: SIMD4<Float>
+    public struct Vertex {
+        public var contours: SIMD4<Float>
+        public var material: SIMD4<Float>
     }
     private struct Outline {
         var vertices: [SIMD2<Float>]
@@ -543,9 +544,9 @@ struct DiamondSparkleGeometry {
         }
     }
 
-    let main: [Vertex]
-    let small: [Vertex]
-    let streakVertices: [Vertex]
+    public let main: [Vertex]
+    public let small: [Vertex]
+    public let streakVertices: [Vertex]
 
     fileprivate init(main: [Vertex], small: [Vertex], streakVertices: [Vertex]) {
         self.main = main
@@ -553,7 +554,7 @@ struct DiamondSparkleGeometry {
         self.streakVertices = streakVertices
     }
 
-    init() {
+    public init() {
         func tessellate(_ wide: Outline, _ narrow: Outline, layer: Float) -> [Vertex] {
             var result: [Vertex] = []
             for segment in wide.vertices.indices {
@@ -611,14 +612,14 @@ struct DiamondSparkleGeometry {
         outgoing: [SIMD2(194.3, -0.2), SIMD2(2.7, 96.8), SIMD2(-194.3, 0.2), SIMD2(-2.7, -96.8)])
 }
 
-struct DiamondSilhouette {
+public struct DiamondSilhouette {
     fileprivate let widths: [Float]
 
     fileprivate init(widths: [Float]) {
         self.widths = widths
     }
 
-    init(geometry: DiamondGeometry) {
+    public init(geometry: DiamondGeometry) {
         let points = Array(Set(geometry.vertices.map(\.position)))
         widths = (0...90).map { i in
             let model = DiamondMath.rotation(x: DiamondMotion.referencePitch, y: Float(i) * .pi / 360)
@@ -632,7 +633,7 @@ struct DiamondSilhouette {
         }
     }
 
-    func horizontalScale(yaw: Float, pitch: Float) -> Float {
+    public func horizontalScale(yaw: Float, pitch: Float) -> Float {
         let quadrant = abs(yaw.remainder(dividingBy: .pi / 2))
         let sample = min(90, quadrant * 360 / .pi)
         let i = min(89, Int(sample)), t = sample - Float(i)
@@ -649,15 +650,15 @@ struct DiamondSilhouette {
     }
 }
 
-struct DiamondRenderData {
-    let geometry: DiamondGeometry
-    let sparkles: DiamondSparkleGeometry
-    let anchors: [DiamondSparkleGeometry.Anchor]
-    let silhouette: DiamondSilhouette
-    let facetProjection: SIMD4<Float>
-    let lensVertices: [SIMD4<Float>]
+public struct DiamondRenderData {
+    public let geometry: DiamondGeometry
+    public let sparkles: DiamondSparkleGeometry
+    public let anchors: [DiamondSparkleGeometry.Anchor]
+    public let silhouette: DiamondSilhouette
+    public let facetProjection: SIMD4<Float>
+    public let lensVertices: [SIMD4<Float>]
 
-    init() {
+    public init() {
         let geometry = DiamondGeometry()
         self.geometry = geometry
         self.sparkles = DiamondSparkleGeometry()
@@ -720,7 +721,7 @@ struct DiamondRenderData {
         self.lensVertices = lensVertices
     }
 
-    static func load() -> DiamondRenderData? {
+    public static func load() -> DiamondRenderData? {
         guard let data = try? Data(contentsOf: Self.cacheURL, options: .mappedIfSafe), data.count <= 16 * 1024 * 1024,
               let archive = try? PropertyListDecoder().decode(Archive.self, from: data),
               archive.version == Self.cacheVersion, archive.parameters == Self.cacheParameters,
@@ -745,7 +746,7 @@ struct DiamondRenderData {
         )
     }
 
-    func store() {
+    public func store() {
         DispatchQueue.global(qos: .utility).async {
             let archive = Archive(
                 version: Self.cacheVersion, parameters: Self.cacheParameters,
@@ -783,24 +784,24 @@ struct DiamondRenderData {
     }
 }
 
-enum DiamondMath {
-    static let cameraDistance: Float = 6
-    static let cameraScale: Float = 0.948985
+public enum DiamondMath {
+    public static let cameraDistance: Float = 6
+    public static let cameraScale: Float = 0.948985
 
-    static func cameraW(z: Float) -> Float {
+    public static func cameraW(z: Float) -> Float {
         (1 - z / cameraDistance) / cameraScale
     }
 
-    static func cameraPoint(_ world: SIMD4<Float>) -> SIMD2<Float> {
+    public static func cameraPoint(_ world: SIMD4<Float>) -> SIMD2<Float> {
         SIMD2(world.x, world.y) / cameraW(z: world.z)
     }
 
-    static func cameraRay(at point: SIMD2<Float>) -> (origin: SIMD4<Float>, direction: SIMD4<Float>) {
+    public static func cameraRay(at point: SIMD2<Float>) -> (origin: SIMD4<Float>, direction: SIMD4<Float>) {
         (SIMD4(0, 0, cameraDistance, 1),
          SIMD4(SIMD3(point.x / cameraScale, point.y / cameraScale, -cameraDistance).normalized, 0))
     }
 
-    static func rotation(x: Float, y: Float) -> DiamondMatrix {
+    public static func rotation(x: Float, y: Float) -> DiamondMatrix {
         let (sinX, cosX, sinY, cosY) = (sin(x), cos(x), sin(y), cos(y))
         return DiamondMatrix(columns: (
             SIMD4(cosY, sinX * sinY, -cosX * sinY, 0), SIMD4(0, cosX, sinX, 0),
@@ -808,7 +809,7 @@ enum DiamondMath {
         ))
     }
 
-    static func projection(aspect: Float, zoom: Float, perspective: Bool = true) -> DiamondMatrix {
+    public static func projection(aspect: Float, zoom: Float, perspective: Bool = true) -> DiamondMatrix {
         let halfHeight = Float(1.52) / zoom * max(1, 1 / max(aspect, 0.01))
         let halfWidth = halfHeight * aspect
         if perspective {

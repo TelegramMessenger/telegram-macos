@@ -108,6 +108,7 @@ SUITES = [
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "submodules": []},
+    {"package": "SceneEffects", "suite": "SceneEffectsCoreTests", "submodules": []},
     {"package": "RingBuffer", "suite": "RingBufferTests", "submodules": []},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": []},

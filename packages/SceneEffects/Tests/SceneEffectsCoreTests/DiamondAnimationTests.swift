@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SceneEffects
+@testable import SceneEffectsCore
 
 final class DiamondAnimationTests: XCTestCase {
     func testBurstBudgetExpiryAndMotionPolicy() {

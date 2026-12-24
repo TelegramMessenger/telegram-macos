@@ -1,5 +1,5 @@
 import XCTest
-@testable import SceneEffects
+@testable import SceneEffectsCore
 
 final class BurstSimulationTests: XCTestCase {
     private let size = CGSize(width: 720, height: 480)

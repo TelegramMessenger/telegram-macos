@@ -1,5 +1,5 @@
 {
-  "total": 166,
+  "total": 168,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -87,7 +87,7 @@
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
     "RingBuffer": ["RingBuffer"],
-    "SceneEffects": ["RadialDust", "SceneSimulation"],
+    "SceneEffects": ["RadialDust", "SceneEffectsCore", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsState"],
     "SharedCore": ["SharedCore", "SharedCoreExports", "TGUIKit"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "Strings"],

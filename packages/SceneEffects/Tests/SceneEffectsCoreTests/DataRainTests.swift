@@ -1,5 +1,5 @@
 import XCTest
-@testable import SceneEffects
+@testable import SceneEffectsCore
 
 final class DataRainTests: XCTestCase {
     func testFrameUsesRoundedPixelsAndShaderClock() throws {

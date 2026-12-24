@@ -1,31 +1,31 @@
 import Foundation
 import SceneSimulation
 
-struct ThemeDissolveUniforms: Equatable {
-    var viewWidth: Float
-    var viewHeight: Float
-    var columns: Float
-    var rows: Float
-    var block: Float
-    var time: Float
-    var sweep: Float
-    var jitter: Float
-    var ragged: Float
-    var drag: Float
-    var kick: Float
-    var lifeMin: Float
-    var lifeMax: Float
-    var seed: Float
-    var windX: Float
-    var windY: Float
-    var speckFraction: Float
-    var vanish: Float
-    var mirror: Float
-    var radial: Float
-    var originX: Float
-    var originY: Float
+public struct ThemeDissolveUniforms: Equatable {
+    public var viewWidth: Float
+    public var viewHeight: Float
+    public var columns: Float
+    public var rows: Float
+    public var block: Float
+    public var time: Float
+    public var sweep: Float
+    public var jitter: Float
+    public var ragged: Float
+    public var drag: Float
+    public var kick: Float
+    public var lifeMin: Float
+    public var lifeMax: Float
+    public var seed: Float
+    public var windX: Float
+    public var windY: Float
+    public var speckFraction: Float
+    public var vanish: Float
+    public var mirror: Float
+    public var radial: Float
+    public var originX: Float
+    public var originY: Float
 
-    var values: [Float] {
+    public var values: [Float] {
         [viewWidth, viewHeight, columns, rows, block, time, sweep, jitter, ragged, drag, kick,
          lifeMin, lifeMax, seed, windX, windY, speckFraction, vanish, mirror, radial, originX, originY]
     }
@@ -64,27 +64,27 @@ public struct ThemeDissolveStyle {
     public init() {
     }
 
-    var duration: Double {
+    public var duration: Double {
         return Double(sweep + lifeMax)
     }
 
-    func grid(for size: CGSize) -> (block: CGFloat, columns: Int, rows: Int) {
+    public func grid(for size: CGSize) -> (block: CGFloat, columns: Int, rows: Int) {
         guard let grid = DustGrid(size: size, block: block, limit: maxBlocks) else { return (1, 1, 1) }
         return (grid.block, grid.columns, grid.rows)
     }
 
-    func uniforms(size: CGSize, block: CGFloat, columns: Int, rows: Int, time: Float, seed: Float, mirrored: Bool) -> ThemeDissolveUniforms {
+    public func uniforms(size: CGSize, block: CGFloat, columns: Int, rows: Int, time: Float, seed: Float, mirrored: Bool) -> ThemeDissolveUniforms {
         return ThemeDissolveUniforms(viewWidth: Float(size.width), viewHeight: Float(size.height), columns: Float(columns), rows: Float(rows), block: Float(block), time: time, sweep: sweep, jitter: jitter, ragged: ragged, drag: drag, kick: kick, lifeMin: lifeMin, lifeMax: lifeMax, seed: seed, windX: windX, windY: windY, speckFraction: speckFraction, vanish: vanish, mirror: mirrored ? 1 : 0, radial: radial ? 1 : 0, originX: Float(size.width / 2), originY: Float(size.height / 2))
     }
 }
 
-struct ThemeDissolvePlan {
-    let duration: Double
-    let instances: Int
+public struct ThemeDissolvePlan {
+    public let duration: Double
+    public let instances: Int
     private let initial: ThemeDissolveUniforms
-    var mirrored: Bool { initial.mirror != 0 }
+    public var mirrored: Bool { initial.mirror != 0 }
 
-    init(style: ThemeDissolveStyle, size: CGSize, intoDark: Bool, bubbled: Bool?) {
+    public init(style: ThemeDissolveStyle, size: CGSize, intoDark: Bool, bubbled: Bool?) {
         let grid = style.grid(for: size)
         instances = grid.columns * grid.rows
         let seed = (grid.columns * 257 + grid.rows * 131) % 60_000
@@ -93,7 +93,7 @@ struct ThemeDissolvePlan {
                                  time: 0, seed: Float(seed), mirrored: bubbled ?? !intoDark)
     }
 
-    func frame(at time: Float) -> ThemeDissolveUniforms {
+    public func frame(at time: Float) -> ThemeDissolveUniforms {
         var frame = initial
         frame.time = time
         return frame

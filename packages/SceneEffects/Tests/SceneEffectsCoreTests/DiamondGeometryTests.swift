@@ -3,7 +3,7 @@ import XCTest
 #if canImport(simd)
 import simd
 #endif
-@testable import SceneEffects
+@testable import SceneEffectsCore
 
 final class DiamondGeometryTests: XCTestCase {
     private static let data = DiamondRenderData()
