@@ -67,7 +67,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
 | 29 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
 | 30 | [@egoritak](https://github.com/egoritak) | 861 | Legend | 17 | 10 | – |
-| 31 | [@fizicore](https://github.com/fizicore) | 810 | Legend | 14 | 11 | 51 |
+| 31 | [@fizicore](https://github.com/fizicore) | 848 | Legend | 15 | 11 | 51 |
 | 32 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 778 | Legend | 17 | 8 | 31 |
 | 34 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
