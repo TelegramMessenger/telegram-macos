@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 8288 | Legend | 694 | 86 | 70 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 7984 | Legend | 113 | 86 | 18 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 8022 | Legend | 114 | 86 | 18 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7664 | Legend | 365 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -63,10 +63,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1238 | Legend | 29 | 15 | 18 |
 | 25 | [@fizicore](https://github.com/fizicore) | 1184 | Legend | 23 | 14 | 51 |
 | 26 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
-| 27 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 28 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 29 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 30 | [@Ampermetorka](https://github.com/Ampermetorka) | 1000 | Legend | 18 | 11 | – |
+| 27 | [@Ampermetorka](https://github.com/Ampermetorka) | 1075 | Legend | 19 | 12 | – |
+| 28 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 29 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 30 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 31 | [@adirov](https://github.com/adirov) | 967 | Legend | 15 | 10 | 3 |
 | 32 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
