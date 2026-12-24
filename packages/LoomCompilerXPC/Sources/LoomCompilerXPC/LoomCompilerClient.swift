@@ -15,7 +15,11 @@ public final class LoomCompilerClient {
     }
 
     public static var isServiceBundled: Bool {
-        FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.loomCompile.name).xpc").path)
+        #if os(macOS)
+        return FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.loomCompile.name).xpc").path)
+        #else
+        return IsolatedHelper.loomCompile.program() != nil
+        #endif
     }
 
     public static func install() {
