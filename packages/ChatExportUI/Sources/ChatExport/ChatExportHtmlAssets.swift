@@ -20,17 +20,23 @@ package struct ExportThemeColors {
 }
 
 enum ExportHTMLAssets {
-    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        var result = string
-        result = result.replacingOccurrences(of: "&", with: "&amp;")
-        result = result.replacingOccurrences(of: "<", with: "&lt;")
-        result = result.replacingOccurrences(of: ">", with: "&gt;")
-        result = result.replacingOccurrences(of: "\"", with: "&quot;")
-        if convertNewlines {
-            result = result.replacingOccurrences(of: "\r\n", with: "\n")
-            result = result.replacingOccurrences(of: "\n", with: "<br>")
+    // Goes over Unicode scalars: a mark after a quote joins it into one character, and a search for the quote doesn't find that.
+    static func escape(_ string: String, _ replacements: [Unicode.Scalar: String]) -> String {
+        var result = String.UnicodeScalarView()
+        for scalar in string.unicodeScalars {
+            if let replacement = replacements[scalar] {
+                result.append(contentsOf: replacement.unicodeScalars)
+            } else {
+                result.append(scalar)
+            }
         }
-        return result
+        return String(result)
+    }
+
+    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
+        let result = escape(string, ["&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"])
+        guard convertNewlines else { return result }
+        return result.replacingOccurrences(of: "\r\n", with: "\n", options: .literal).replacingOccurrences(of: "\n", with: "<br>", options: .literal)
     }
 
     static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {

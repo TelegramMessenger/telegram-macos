@@ -76,8 +76,8 @@ final class ChatExportRunTests: XCTestCase {
         ChatExportSettings(mediaTypes: media, sizeLimit: .max, path: saved.path, fromTimestamp: from, untilTimestamp: until, encrypted: encrypted)
     }
 
-    private func export(_ context: ChatExportContext, _ settings: ChatExportSettings, password: String? = nil) throws -> ExportUpdate {
-        try read(exportChatToHtml(context: context, peerId: ada, peerTitle: "Ada Park", settings: settings, password: password) |> filter { update in
+    private func export(_ context: ChatExportContext, _ settings: ChatExportSettings, password: String? = nil, title: String = "Ada Park") throws -> ExportUpdate {
+        try read(exportChatToHtml(context: context, peerId: ada, peerTitle: title, settings: settings, password: password) |> filter { update in
             switch update {
             case .completed, .failed: return true
             case .progress, .encrypting: return false
@@ -103,6 +103,48 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertFalse(page.contains("{{"))
         let photos = try FileManager.default.subpathsOfDirectory(atPath: saved.path).filter { $0.contains("/photos/") }
         XCTAssertTrue(try photos.contains { try Data(contentsOf: saved.appendingPathComponent($0)) == picture }, "\(photos)")
+    }
+
+    func testNamesTextsAndLinksOfOtherPeopleStayTextAndFilesStayInTheFolder() throws {
+        let glued = ["\u{301}", "\u{338}", "\u{200D}", "\u{FE0F}"].flatMap { ["\"\($0) onmouseover=alert(1) x=\"\($0)", "'\($0));alert(1)//", "<\($0)img src=x>&\($0)"] }
+        let names = ["plain\nname", "../../x", "..", "/etc/passwd", "..\\..\\x", "a/../b", "<img src=x onerror=alert(1)>", "\"><script>alert(1)</script>", "it's \"so\"\r\nand so", "\u{1F600}", String(repeating: "long", count: 100), "50% #1 {{title}}"] + glued
+        let links = ["https://example.com/", "javascript:alert(1)//", "javascript:\u{E33}=alert(1)//", " java\tscript:\u{FF9E}=alert(1)//", "data:text/html,", "vbscript:\u{301}"]
+        var id: Int32 = 0, usual: Set<String> = [], contents: Set<Data> = []
+        for (index, name) in names.enumerated() {
+            let author = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(10 + index))), person = user(author, name, name)
+            _ = try read(postbox.transaction { $0.updatePeersInternal([person]) { $1 } })
+            let resource = LocalFileMediaResource(fileId: Int64(100 + index)), content = Data("file \(index)".utf8)
+            postbox.mediaBox.storeResourceData(resource.id, data: content, synchronous: true)
+            contents.insert(content)
+            let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: Int64(100 + index)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: Int64(content.count),
+                                         attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+            func add(_ attributes: [MessageAttribute], _ media: [Media] = []) throws { id += 1; try self.add(id, name, from: author, attributes, media) }
+            try add([AuthorSignatureMessageAttribute(signature: name)], [file])
+            for type in links.map({ MessageTextEntityType.TextUrl(url: $0 + name) }) + [.Url, .Email, .PhoneNumber, .Mention, .Hashtag, .BotCommand, .Pre(language: name), .Code] {
+                try add([TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< (name as NSString).length, type: type)])])
+            }
+            if index == 0 {
+                _ = try export(context(), settings(), title: name)
+                usual = Set(HTMLTag.all(in: try page("ChatExport_plain_name")).flatMap(\.shape))
+            }
+        }
+        for name in names {
+            let before = Set(self.names)
+            guard case let .completed(url, _, false) = try export(context(), settings(name == names[1] ? .all : []), title: name) else { return XCTFail(name) }
+            let folder = url.deletingLastPathComponent()
+            XCTAssertEqual(Set(self.names).subtracting(before), [folder.lastPathComponent])
+            let tags = HTMLTag.all(in: try String(contentsOf: url, encoding: .utf8))
+            XCTAssertEqual(Set(tags.flatMap(\.shape)).subtracting(usual), [], name)
+            var files: Set<Data> = []
+            for link in tags.flatMap({ [$0.attributes["href"], $0.attributes["src"]].compactMap { $0 } }) where !link.hasPrefix("#") {
+                if let scheme = link.unicodeScalars.firstIndex(of: ":").map({ String(link[..<$0]) }) { XCTAssertTrue(["http", "https", "mailto", "tel"].contains(scheme), link); continue }
+                let target = folder.appendingPathComponent(try XCTUnwrap(link.removingPercentEncoding)).standardizedFileURL
+                XCTAssertTrue(target.path.hasPrefix(folder.standardizedFileURL.path + "/"), link)
+                files.insert(try Data(contentsOf: target))
+            }
+            XCTAssertEqual(files.isSuperset(of: contents), name == names[1], name)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: self.folder.path).filter { $0 != "postbox" && $0 != "staging" }, ["saved"])
     }
 
     func testAProtectedMessageIsLeftOut() throws {
@@ -160,5 +202,38 @@ final class ChatExportRunTests: XCTestCase {
         try add(1, "hello")
         XCTAssertEqual(try export(context(history: { _, _, _ in .complete() }), settings()), .failed(ExportFailure(.history)))
         XCTAssertEqual(try export(context(), settings(encrypted: true)), .failed(ExportFailure(.password)))
+    }
+}
+
+/// Start tags as a browser reads them: a quote ends a value, whatever mark follows it.
+private struct HTMLTag {
+    var name = "", attributes: [String: String] = [:]
+    var shape: [String] { [name] + attributes.keys.map { "\(name) \($0)" } }
+
+    static func all(in page: String) -> [HTMLTag] {
+        let page = Array(page.unicodeScalars), space: Set<Unicode.Scalar> = [" ", "\n", "\r", "\t"]
+        var tags: [HTMLTag] = [], at = 0
+        func text(until isEnd: (Unicode.Scalar) -> Bool) -> String {
+            let start = at
+            while at < page.count, !isEnd(page[at]) { at += 1 }
+            return String(String.UnicodeScalarView(page[start ..< at]))
+        }
+        while at + 1 < page.count {
+            guard page[at] == "<", page[at + 1].isASCII, page[at + 1].properties.isAlphabetic else { at += 1; continue }
+            at += 1
+            var tag = HTMLTag(name: text { space.contains($0) || $0 == "/" || $0 == ">" })
+            while at < page.count, page[at] != ">" {
+                if space.contains(page[at]) || page[at] == "/" { at += 1; continue }
+                let name = text { space.contains($0) || $0 == "=" || $0 == ">" || $0 == "/" }
+                var value = ""
+                if at + 1 < page.count, page[at] == "=" {
+                    at += 1
+                    if page[at] == "\"" || page[at] == "'" { let quote = page[at]; at += 1; value = text { $0 == quote }; at += 1 } else { value = text { space.contains($0) || $0 == ">" } }
+                }
+                tag.attributes[name] = [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")].reduce(value) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .literal) }
+            }
+            tags.append(tag)
+        }
+        return tags
     }
 }
