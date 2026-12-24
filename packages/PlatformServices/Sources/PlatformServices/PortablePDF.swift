@@ -275,7 +275,8 @@ private struct PortablePDFComposer {
         if let background = style.background {
             drawing += fill(background.map(number).joined(separator: " "), line - typeface.descent * size, (typeface.ascent + typeface.descent) * size)
         }
-        drawing += "BT /F\(face + 1) \(number(size)) Tf \(ink) rg \(number(style.kern)) Tc 1 0 0 1 \(number(start)) \(number(line)) Tm <"
+        let slant = style.font.isItalic && !typeface.isSlanted ? "0.2" : "0"
+        drawing += "BT /F\(face + 1) \(number(size)) Tf \(ink) rg \(number(style.kern)) Tc 1 0 \(slant) 1 \(number(start)) \(number(line)) Tm <"
         drawing += codes.map(PortablePDFFile.hex).joined()
         drawing += "> Tj ET\n"
         let thickness = max(typeface.underlineThickness * size, 0.5)

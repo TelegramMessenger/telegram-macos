@@ -182,6 +182,15 @@ final class PortablePDFTests: XCTestCase {
         XCTAssertEqual(content.components(separatedBy: " re f").count - 1, 2)
     }
 
+    func testAnItalicTheSystemLacksIsSlanted() throws {
+        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab")))
+        let text = NSMutableAttributedString(string: "a\nb")
+        text.addAttribute(NSAttributedString.Key("NSFont"), value: PlatformPDFFont(size: 12, isItalic: true), range: NSRange(location: 2, length: 1))
+        let content = self.text(try XCTUnwrap(make(text, fonts)))
+        XCTAssertTrue(content.contains("1 0 0 1 36 "))
+        XCTAssertTrue(content.contains("1 0 0.2 1 36 "))
+    }
+
     func testDamagedFontsNeverCrash() throws {
         var font = PDFTestFont(characters: "abя")
         font.composite = [1, 2]

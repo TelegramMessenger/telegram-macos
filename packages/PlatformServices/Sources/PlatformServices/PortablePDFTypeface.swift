@@ -21,6 +21,7 @@ final class PortablePDFTypeface {
     let capHeight: CGFloat
     let box: [CGFloat]
     let italicAngle: CGFloat
+    let isSlanted: Bool
     private let face: OpenTypeFace
     private let glyphCount: Int
     private(set) var codes = [Code(glyph: 0, text: "")]
@@ -52,7 +53,9 @@ final class PortablePDFTypeface {
         xHeight = bounded(isExtended ? em(metrics, 86) : nil, 0.5)
         capHeight = bounded(isExtended ? em(metrics, 88) : nil, 0.7)
         box = [36, 38, 40, 42].map { (em(head, $0) ?? 0) * 1000 }
-        italicAngle = post?.uint(4, 4).map { CGFloat(Int32(bitPattern: UInt32($0))) / 65536 } ?? 0
+        let angle = post?.uint(4, 4).map { CGFloat(Int32(bitPattern: UInt32($0))) / 65536 } ?? 0
+        italicAngle = angle
+        isSlanted = angle != 0 || names.style.contains { $0.contains("Italic") || $0.contains("Oblique") }
         (self.face, self.font, glyphCount) = (face, font, count)
     }
 
