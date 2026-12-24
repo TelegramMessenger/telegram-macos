@@ -41,6 +41,7 @@
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
     "LiveCaptions": "its helper needs the library of core-xprojects/tinyasr/build.sh, which the CI job does not build; without it the manifest offers only the client",
     "LoomCompilerXPC": "needs the submodule Loom, which the CI job does not have",
+    "LoomPlugins": "needs the submodule Loom, which the CI job does not have",
     "TelegramCallsCore": "needs the engine of tools/engine and the submodule tgcalls, which the CI job does not have",
     "TelegramHelpers": "needs the engine of tools/engine, which the CI job does not have",
     "TelegramXPC": "needs the submodules Loom, regex and libprisma, which the CI job does not have",

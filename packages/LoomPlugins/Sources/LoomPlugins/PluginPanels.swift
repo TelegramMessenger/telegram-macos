@@ -351,6 +351,7 @@ private final class PluginPanelBody {
     private weak var session: LoomPluginSession?
     private let floating: LoomPluginFloatingChrome?
     private let localize: (String) -> String
+    private var isLayingOut = false
     var onAction: ((String) -> Void)?
 
     init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme, ownsHeader: Bool,
@@ -417,6 +418,9 @@ private final class PluginPanelBody {
     }
 
     private func layout() {
+        guard !isLayingOut else { return }
+        isLayingOut = true
+        defer { isLayingOut = false }
         root.updateNow()
         let content = root.element(id: "panelContent")
         view.isHidden = content == nil
