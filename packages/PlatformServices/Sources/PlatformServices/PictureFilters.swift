@@ -5,7 +5,7 @@ struct PictureGaussian {
     let height: Int
     let step: Int
     let border: Int
-    private let weights: [Float]
+    let weights: [Float]
 
     init?(width: Int, height: Int, sigma: CGFloat, cost: Int, reserve: (Int, Int) -> Bool) {
         guard sigma > 0, sigma <= 128 else { return nil }
@@ -42,34 +42,88 @@ struct PictureGaussian {
     func apply(pixel: (Int, Int) -> SIMD4<Float>) -> [SIMD4<Float>] {
         let radius = weights.count - 1
         var output = [SIMD4<Float>](repeating: .zero, count: width * height)
-        var line = [SIMD4<Float>](repeating: .zero, count: max(width, height) + 2 * radius)
-        func filter(length: Int, start: Int, stride: Int) {
-            for i in 0..<radius {
-                line[i] = line[radius]
-                line[radius + length + i] = line[radius + length - 1]
-            }
-            for i in 0..<length {
-                let center = i + radius
-                var color = line[center] * weights[0]
-                for k in 1...radius {
-                    color += (line[center - k] + line[center + k]) * weights[k]
-                }
-                output[start + i * stride] = color
-            }
-        }
+        var line = [SIMD4<Float>](repeating: .zero, count: width + 2 * radius)
         if step > 1 { downsample(pixel: pixel, into: &output) }
         for y in 0..<height {
             for x in 0..<width { line[radius + x] = step == 1 ? pixel(x, y) : output[y * width + x] }
-            filter(length: width, start: y * width, stride: 1)
+            for i in 0..<radius {
+                line[i] = line[radius]
+                line[radius + width + i] = line[radius + width - 1]
+            }
+            filter(line, length: width, dest: y * width, center: radius, stride: 1, into: &output)
         }
-        for x in 0..<width {
-            for y in 0..<height { line[radius + y] = output[y * width + x] }
-            filter(length: height, start: x, stride: width)
+        let tile = min(width, 16)
+        let window = 2 * radius + 1
+        var ring = [SIMD4<Float>](repeating: .zero, count: 2 * window * tile)
+        func load(_ row: Int, _ slot: Int, length: Int, start: Int) {
+            let target = slot * tile
+            let source = row * width + start
+            for x in 0..<length {
+                let value = output[source + x]
+                ring[target + x] = value
+                ring[target + window * tile + x] = value
+            }
+        }
+        var start = 0
+        while start < width {
+            let length = min(tile, width - start)
+            for t in -radius...radius {
+                load(min(height - 1, max(0, t)), t < 0 ? t + window : t, length: length, start: start)
+            }
+            for y in 0..<height {
+                if y > 0 {
+                    let t = y + radius
+                    load(min(height - 1, t), t % window, length: length, start: start)
+                }
+                let slot = y % window
+                let center = (slot + (slot < radius ? window : 0)) * tile
+                filter(ring, length: length, dest: y * width + start, center: center, stride: tile, into: &output)
+            }
+            start += length
         }
         return output
     }
 
-    private func downsample(pixel: (Int, Int) -> SIMD4<Float>, into output: inout [SIMD4<Float>]) {
+    private func filter(_ source: [SIMD4<Float>], length: Int, dest: Int, center: Int, stride: Int, into output: inout [SIMD4<Float>]) {
+        let radius = weights.count - 1
+        let w0 = weights[0]
+        var i = 0
+        while i + 8 <= length {
+            let c = center + i
+            var a0 = source[c] * w0, a1 = source[c + 1] * w0, a2 = source[c + 2] * w0, a3 = source[c + 3] * w0
+            var a4 = source[c + 4] * w0, a5 = source[c + 5] * w0, a6 = source[c + 6] * w0, a7 = source[c + 7] * w0
+            var offset = stride
+            for k in 1...radius {
+                let w = weights[k]
+                a0 += (source[c - offset] + source[c + offset]) * w
+                a1 += (source[c - offset + 1] + source[c + offset + 1]) * w
+                a2 += (source[c - offset + 2] + source[c + offset + 2]) * w
+                a3 += (source[c - offset + 3] + source[c + offset + 3]) * w
+                a4 += (source[c - offset + 4] + source[c + offset + 4]) * w
+                a5 += (source[c - offset + 5] + source[c + offset + 5]) * w
+                a6 += (source[c - offset + 6] + source[c + offset + 6]) * w
+                a7 += (source[c - offset + 7] + source[c + offset + 7]) * w
+                offset += stride
+            }
+            let d = dest + i
+            output[d] = a0; output[d + 1] = a1; output[d + 2] = a2; output[d + 3] = a3
+            output[d + 4] = a4; output[d + 5] = a5; output[d + 6] = a6; output[d + 7] = a7
+            i += 8
+        }
+        while i < length {
+            let c = center + i
+            var color = source[c] * w0
+            var offset = stride
+            for k in 1...radius {
+                color += (source[c - offset] + source[c + offset]) * weights[k]
+                offset += stride
+            }
+            output[dest + i] = color
+            i += 1
+        }
+    }
+
+    func downsample(pixel: (Int, Int) -> SIMD4<Float>, into output: inout [SIMD4<Float>]) {
         let ramp = (0..<step).map { Float(2 * $0 + 1) / Float(2 * step * step) }
         for row in -1..<height {
             for dy in 0..<step {
@@ -94,8 +148,8 @@ struct PictureGaussian {
 }
 
 struct PictureColorCube {
-    private let colors: [SIMD4<Float>]
-    private let dimension: Int
+    let colors: [SIMD4<Float>]
+    let dimension: Int
 
     init?(_ data: Data, dimension: Int) {
         guard (2...128).contains(dimension), data.count == dimension * dimension * dimension * 16 else { return nil }
@@ -117,21 +171,19 @@ struct PictureColorCube {
     }
 
     func lookup(_ pixel: SIMD4<Float>) -> SIMD4<Float> {
-        func coordinate(_ channel: Float) -> (Int, Float) {
-            let value = min(1, max(0, channel)) * Float(dimension - 1)
-            let cell = min(dimension - 2, Int(value))
-            return (cell, value - Float(cell))
-        }
-        let (r, x) = coordinate(pixel.x), (g, y) = coordinate(pixel.y), (b, z) = coordinate(pixel.z)
-        func row(_ index: Int) -> SIMD4<Float> {
-            colors[index] + (colors[index + 1] - colors[index]) * x
-        }
-        func plane(_ index: Int) -> SIMD4<Float> {
-            let first = row(index)
-            return first + (row(index + dimension) - first) * y
-        }
+        let scale = Float(dimension - 1)
+        let red = min(1, max(0, pixel.x)) * scale
+        let green = min(1, max(0, pixel.y)) * scale
+        let blue = min(1, max(0, pixel.z)) * scale
+        let r = min(dimension - 2, Int(red)), g = min(dimension - 2, Int(green)), b = min(dimension - 2, Int(blue))
+        let x = red - Float(r), y = green - Float(g), z = blue - Float(b)
         let index = (b * dimension + g) * dimension + r
-        let first = plane(index)
-        return first + (plane(index + dimension * dimension) - first) * z
+        let nextRow = index + dimension
+        let plane = index + dimension * dimension
+        let first = colors[index] + (colors[index + 1] - colors[index]) * x
+        let middle = first + (colors[nextRow] + (colors[nextRow + 1] - colors[nextRow]) * x - first) * y
+        let low = colors[plane] + (colors[plane + 1] - colors[plane]) * x
+        let high = low + (colors[plane + dimension] + (colors[plane + dimension + 1] - colors[plane + dimension]) * x - low) * y
+        return middle + (high - middle) * z
     }
 }
