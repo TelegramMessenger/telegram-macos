@@ -110,7 +110,7 @@ public final class ChatMessagePreviewWidgetMount {
         guard let bubble = HTMLInteractiveBubble() else { return nil }
         self.item = item
         self.bubble = bubble
-        view.wantsLayer = true
+        view.adoptLayer(true)
         view.layer?.masksToBounds = true
         bubble.onContentChanged = { [weak item] size, _ in
             item?.contentDidChange(size)

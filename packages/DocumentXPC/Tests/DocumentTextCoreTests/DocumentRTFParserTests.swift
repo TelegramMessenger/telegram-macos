@@ -109,6 +109,10 @@ final class DocumentRTFParserTests: XCTestCase {
         XCTAssertEqual(text("a{\\pict\\bin5 }}}}}b}c\\bin2 xyz"), "acz")
     }
 
+    func testThePicturesOfAFolderLeaveNoNameOrMark() {
+        XCTAssertEqual(text(#"a {{\NeXTGraphic one.tif \width240 \height300}\'ac}. {{\NeXTGraphic two.tif}\'ac\'e9}\'ac"#), "a . \u{e9}\u{ac}")
+    }
+
     func testListsStylesAndHiddenTextGiveWhatAppKitGives() throws {
         let list = #"{\*\listtable{\list{\listlevel\levelnfc23{\leveltext\'01\u8226 ?;}{\levelnumbers;}}\listid1}}{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}\pard\ls1\ilvl0 {\listtext\tab\u8226 ?\tab}one\par{\listtext\tab\u8226 ?\tab}two\par\pard end"#
         XCTAssertEqual(text(list), "one\ntwo\nend")

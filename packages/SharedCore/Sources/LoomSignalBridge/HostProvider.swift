@@ -23,9 +23,6 @@ public protocol HostProvider: AnyObject {
     func clipsContent(_ host: LoomPlatformView) -> Bool
     func layOut(_ host: LoomPlatformView)
     func linkText(at hit: LoomPlatformView?) -> LoomPlatformView?
-    func stopMotion(of host: LoomPlatformView)
-    func move(_ host: LoomPlatformView, to origin: CGPoint, animated: Bool, completion: ((Bool) -> Void)?)
-    func fade(_ host: LoomPlatformView, to opacity: CGFloat, animated: Bool, completion: ((Bool) -> Void)?)
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func attach(_ accessory: AnyObject, to host: PlatformHost)
@@ -33,13 +30,14 @@ public protocol HostProvider: AnyObject {
     func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)
     func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool)
+    func sink(_ host: LoomPlatformView)
+    func stage(_ view: LoomView, springPivot: @escaping (Element, LoomPlatformView) -> CGPoint?)
+    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
     func visibleFraction(of host: PlatformHost) -> CGFloat
     func dropAppearAnimations(_ view: LoomView)
     func dropStaleMoves(_ view: LoomView)
-    func conceal(_ layers: [LoomHostLayer], key: String, safety: TimeInterval)
-    func reveal(_ layers: [LoomHostLayer], key: String)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?)
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
@@ -56,10 +54,13 @@ public protocol HostProvider: AnyObject {
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject
     func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin
+    func pointerHandler(of view: LoomView) -> PointerHandler?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
+    func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
     func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject?
+    func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer?
     func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource?
     func pageStrip() -> PageStrip
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool
@@ -70,13 +71,8 @@ public protocol HostProvider: AnyObject {
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
-    func pointerHandler(of view: LoomView) -> PointerHandler?
     func picture(_ image: LoomImage) -> PlatformImage
     func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect?
-    func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
-    func displayed(_ layers: [LoomHostLayer], _ frame: CGRect, in root: LoomView) -> (windowFrame: CGRect, image: LoomPixelImage)?
-    func firstContents(of layers: [LoomHostLayer]) -> Any?
-    func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer?
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)]
     func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer
     #endif
@@ -84,8 +80,6 @@ public protocol HostProvider: AnyObject {
 
 public extension HostProvider {
     func beforeCommit(_ action: @escaping () -> Void) -> () -> Void { beforeCommit(order: 1_999_999, idle: false, action) }
-    func move(_ host: LoomPlatformView, to origin: CGPoint, animated: Bool) { move(host, to: origin, animated: animated, completion: nil) }
-    func fade(_ host: LoomPlatformView, to opacity: CGFloat, animated: Bool) { fade(host, to: opacity, animated: animated, completion: nil) }
 }
 
 public protocol HostProviding: AnyObject {

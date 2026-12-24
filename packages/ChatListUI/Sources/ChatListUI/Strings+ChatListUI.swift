@@ -50,6 +50,7 @@ enum L {
         static var muteUntilOK: String { Localization.translate(key: "ChatList.Mute.Until.OK", hash: 0xbe854da8e8492a59) }
         static var muteUntilTitle: String { Localization.translate(key: "ChatList.Mute.Until.Title", hash: 0x2c88767f2bf8974d) }
         static var openMiniApp: String { Localization.translate(key: "ChatList.OpenMiniApp", hash: 0x7bc444a029b189c3) }
+        static var popoverConfirm: String { Localization.translate(key: "ChatList.Popover.Confirm", hash: 0x4298295afd57db9e) }
         static var searchPlaceholder: String { Localization.translate(key: "ChatList.Search.Placeholder", hash: 0xa1a132d3dcaff0d4) }
         static var ungroup: String { Localization.translate(key: "ChatList.Ungroup", hash: 0x1c5b9d473e3d4118) }
         static var ungroupChats: String { Localization.translate(key: "ChatList.UngroupChats", hash: 0xa95d9f04db33b08c) }

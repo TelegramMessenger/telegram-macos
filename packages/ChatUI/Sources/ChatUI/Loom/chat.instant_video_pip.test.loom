@@ -26,11 +26,47 @@ test "Playing progress changes keep the video and show and hide arguments" {
     expect(playbackRing(ring) == ["visible": true, "progress": 0.35, "force": false])
     set(ring: ["phase": "playing", "progress": 1])
     expect(element("video").visible)
-    handle("show", args: [1000, 800, false, true])
-    expectEvent("place", args: [1000, 470, false], count: 1)
-    expectEvent("place", args: [780, 470, true], count: 1)
-    handle("hide", args: [1000, 800, true])
-    expectEvent("slideOut", args: [1000, 470, true], count: 1)
+}
+
+test "The bubble slides in from its edge and leaves the same way" {
+    set(width: 1000)
+    set(height: 800)
+    set(outside: true)
+    set(drag: nil)
+    expect(bubbleX() == 1000 && bubbleY() == 130)
+    handle("show", args: [true])
+    expect(bubbleX() == 780 && bubbleY() == 130)
+    handle("hide", args: [true])
+    expect(bubbleX() == 1000)
+    advance(100)
+    handle("show", args: [true])
+    advance(300)
+    expectEvent("left", count: 0)
+    handle("hide", args: [true])
+    advance(300)
+    expectEvent("left", count: 1)
+    handle("show", args: [false])
+    handle("hide", args: [false])
+    expectEvent("left", count: 2)
+}
+
+test "A dragged bubble settles in the nearest corner and one past the edge stops" {
+    set(width: 1000)
+    set(height: 800)
+    set(outside: false)
+    set(drag: nil)
+    handle("dragged", args: [-400, 300, false])
+    expect(bubbleX() == 380 && bubbleY() == 430)
+    handle("dragged", args: [-400, 300, true])
+    expect(corner == "bottomLeft")
+    expect(bubbleX() == 20 && bubbleY() == 500)
+    handle("dragged", args: [-150, 0, false])
+    expect(opacity == 0.35)
+    handle("dragged", args: [-150, 0, true])
+    expectEvent("stop", count: 1)
+    expect(corner == "bottomLeft")
+    expect(opacity == 1)
+    expectEvent("playOrPause", count: 0)
 }
 
 test "Paused progress keeps click and drag behavior" {
@@ -42,17 +78,8 @@ test "Paused progress keeps click and drag behavior" {
     expect(playbackRing(ring) == ["visible": true, "progress": 0.6, "force": true])
     set(ring: ["phase": "paused", "progress": 1])
     expect(element("video").visible)
-    handle("pointerDown", args: [780, 470])
-    handle("pointerUp", args: [780, 470, 1000, 800])
+    tap("bubble")
     expectEvent("playOrPause", args: [], count: 1)
-    expectEvent("place", args: [780, 470, true], count: 1)
-    expectEvent("fade", args: [1, true], count: 1)
-    handle("pointerDrag", args: [150, 0, 1000, 800])
-    expectEvent("place", args: [930, 470, false], count: 1)
-    expectEvent("fade", args: [0.35, false], count: 1)
-    handle("pointerUp", args: [930, 470, 1000, 800])
-    expectEvent("stop", args: [], count: 1)
-    expectEvent("fade", args: [1, true], count: 2)
 }
 
 test "Floating playback follows timed camera changes and forgets them on the next message" {

@@ -47,7 +47,7 @@ FILES = {
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
 }
 
-PARTS = (".cargo", "Sources", "engine", "native")
+PARTS = (".cargo", "Sources", "Tests", "engine", "native")
 EDITED = ("Sources", "engine")
 SERVICES_PACKAGE = 'let servicesPackage = "'
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
@@ -167,7 +167,7 @@ def copy_generated(base, cache):
 
 
 def build_engine(base, cache):
-    for name in (".cargo", "native"):
+    for name in (".cargo", "Tests", "native"):
         copy(HERE / name, base / name)
     for name, source in SWIFT_SOURCES.items():
         copy(source, base / "Sources" / name)

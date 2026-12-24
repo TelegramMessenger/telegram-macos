@@ -24,7 +24,7 @@ public enum LoomPluginArchive {
         return value
     }
 
-    private static func crc32(_ data: Data) -> UInt32 {
+    static func crc32(_ data: Data) -> UInt32 {
         var sum = UInt32.max
         for byte in data {
             sum = (sum >> 8) ^ checksums[Int(UInt8(truncatingIfNeeded: sum) ^ byte)]

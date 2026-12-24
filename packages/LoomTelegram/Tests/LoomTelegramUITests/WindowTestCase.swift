@@ -6,6 +6,26 @@ import XCTest
 @testable import LoomCore
 @testable import LoomUI
 
+typealias TestWindow = NSWindow
+typealias TestHostView = NSView
+typealias TestControl = LoomNativeControl
+typealias TestMouse = NSEvent.EventType
+typealias TestModifiers = NSEvent.ModifierFlags
+
+func makeTestWindow(showing view: TestHostView) -> TestWindow {
+    let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    return window
+}
+
+func closeTestWindow(_ window: TestWindow, detach: Bool = false) {
+    if detach { window.contentView = nil }
+    window.close()
+}
+
+func makeNativeInputContext() -> LoomUIContext { RichInputRowTests.context { _ in } }
+
 enum OffscreenWindow {
     case hidden, orderedFront
 }

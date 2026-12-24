@@ -9,24 +9,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramUtils
 
-struct ChatLoomDrawnDustSnapshot {
-    let windowFrame: CGRect
-    let image: LoomPixelImage
-    private let layers: [LoomHostLayer]
-
-    init?(frame: CGRect, in root: LoomView, layers: [LoomHostLayer]) {
-        guard let shown = Hosts.current.displayed(layers, frame, in: root) else { return nil }
-        (windowFrame, image, self.layers) = (shown.windowFrame, shown.image, layers)
-    }
-
-    @discardableResult
-    func start(_ apply: (CGRect, LoomPixelImage) -> Bool) -> Bool {
-        guard apply(windowFrame, image) else { return false }
-        Platform.current.compositor.batch(animated: false) { layers.forEach { $0.isHidden = true } }
-        return true
-    }
-}
-
 extension ChatLoomHistoryList {
     private static let filePreviewKinds: [QuickPreviewMedia.Kind?] = {
         let source = LoomScreenSource.bundled(id: "chat.history.row-routing", bundle: .module)
@@ -53,11 +35,12 @@ extension ChatLoomHistoryList {
         return (root, rect, content.bubbled ? 16 : 10)
     }
 
-    func drawnDustSnapshot(for item: HostedRowItem) -> ChatLoomDrawnDustSnapshot? {
-        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key) else { return nil }
-        let renderLayers = LoomRowMotion.renderLayers(in: row)
-        let layers = renderLayers + LoomRowMotion.nativeLayers(in: row, view: root, rowLayers: renderLayers)
-        return ChatLoomDrawnDustSnapshot(frame: drawnContentFrame(target).frame, in: root, layers: layers)
+    func drawnDust(for item: HostedRowItem, _ apply: (CGRect, LoomPixelImage) -> Bool) {
+        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key) else { return }
+        let backing = LoomElementBacking(row, in: root, withHosted: true)
+        guard let shown = backing.displayed(in: drawnContentFrame(target).frame), apply(root.convert(shown.frame, to: nil), shown.image) else { return }
+        backing.hide()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { withExtendedLifetime(backing) {} }
     }
 
     func drawnReactionRect(for item: HostedRowItem, value: MessageReaction.Reaction) -> NSRect? {

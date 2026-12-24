@@ -52,6 +52,8 @@ extension ImageDecodeRequest {
 }
 
 extension ImageDecodeLimits {
+    static let maximumCarriedBytes = maximumOutputBytes
+    static let surfaceAttachments = IsolatedAttachmentCount(surfaces: 1)
     static func alignedRow(_ bytes: Int) -> Int { XPCFrameSurface.alignedRow(bytes: bytes) }
     static func acceptsProfile(_ profile: Data) -> Bool { MacColorSpaces.isRGB(.profile(profile)) }
 

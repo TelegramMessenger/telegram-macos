@@ -1,5 +1,4 @@
 import ApiCredentials
-import TelegramCoreBackend
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
 import LoomPlugins
@@ -36,51 +35,30 @@ func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
 }
 
 final class UnauthorizedApplicationContext {
-    let account: UnauthorizedAccount
-    let rootController: LoomNavigationHost
-    let window:Window
-    let modal: LoomNavigationHost
-    let sharedContext: SharedAccountContext
+    let signIn: SignIn, sharedContext: SharedAccountContext
+    var account: UnauthorizedAccount { signIn.account }
+    var modal: LoomNavigationHost { signIn.modal }
 
-    private let updates: SwiftSignalKit.Disposable
-    private let authBackend: LoomAppDataAuthBackend
-
-    init?(window:Window, sharedContext: SharedAccountContext, account: UnauthorizedAccount, otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])) {
-        let host = AuthStepsHost(window: window)
-        let hooks = LoomAppDataAuthHooks(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, appName: appName, languageCode: appearanceSignal |> map { $0.language.baseLanguageCode }, currentLanguage: { appCurrentLanguage.baseLanguageCode }, formatPhone: formatPhoneNumber, openProxy: { host.openProxy(call: $0, network: $1, accountManager: sharedContext.accountManager) }, pickPhoto: host.pickSignupPhoto, removePhoto: host.removeSignupPhoto, presentationAnchor: { host.presentationAnchor }, bindSecret: { key, call, submit, attach in host.bindSecret(key: key, call: call, onSubmit: submit, onAttach: attach).map { LoomAppDataAuthSecret(text: $0.text, submit: $0.submit, clear: $0.clear, fill: $0.fill, isAttached: $0.isAttached) } }, countries: host.countryValues)
-        let backend = LoomAppDataAuthBackend(account: account, accountManager: sharedContext.accountManager, activeAccounts: sharedContext.activeAccounts |> map { ($0.primary, $0.accounts.map { ($0.0, $0.1) }) }, otherAccountPhoneNumbers: otherAccountPhoneNumbers, switchToAccount: { sharedContext.switchToAccount(id: $0, action: nil) }, hooks: hooks)
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: backend) else { return nil }
+    init?(window: Window, sharedContext: SharedAccountContext, request: OpenAccounts.SignInRequest) {
+        guard let signIn = SignIn(request, accounts: sharedContext.openAccounts, window: window, frame: window.contentView?.bounds ?? window.contentLayoutRect,
+                                  switchToAccount: { sharedContext.switchToAccount(id: $0, action: nil) }) else { return nil }
+        (self.signIn, self.sharedContext) = (signIn, sharedContext)
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
-        LoomWindowScale.shared.setMinimum(NSMakeSize(screen.meta.dimension("minimumWindowWidth"), screen.meta.dimension("minimumWindowHeight")), for: window)
-        updates = managedAppConfigurationUpdates(accountManager: sharedContext.accountManager, network: account.network).start()
+        let meta = signIn.screen.meta
+        LoomWindowScale.shared.setMinimum(NSMakeSize(meta.dimension("minimumWindowWidth"), meta.dimension("minimumWindowHeight")), for: window)
         if window.frame.height < window.minSize.height || window.frame.width < window.minSize.width {
             window.setFrame(NSMakeRect(window.frame.minX, window.frame.minY, window.minSize.width, window.minSize.height), display: true)
             window.center()
+            signIn.modal._frameRect = window.contentView?.bounds ?? window.contentLayoutRect
         }
-        self.authBackend = backend
-        (self.account, self.window, self.sharedContext) = (account, window, sharedContext)
-        self.rootController = LoomNavigationHost(type(of: screen), screen, window)
-        rootController._frameRect = window.contentView?.bounds ?? window.contentLayoutRect
-        let authModal = rootController.modalOptions
-        authModal.fillsWindow = screen.meta["fullScreen"]?.isTruthy == true
-        authModal.isClosable = screen.meta["closable"]?.isTruthy != false
-        authModal.dynamicBackground = { [weak screen] in (screen?.backdorColor).map { PlatformColor($0) } ?? .clear }
-        authModal.onEscape = { [weak screen] in screen?.handle("escape") == true ? .invoked : .rejected }
-        self.modal = rootController
-        rootController.alwaysAnimate = true
-        account.shouldBeServiceTaskMaster.set(.single(.now))
         #if DEBUG
-        OfflineAccountSeed.runIfRequested(account: account, accountManager: sharedContext.accountManager)
+        if ApiEnvironment.isolatedTestProfile != nil, let fixtures = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED"] {
+            OfflineAccountSeed.run(fixtures, account: account, accountManager: sharedContext.accountManager, folder: ApiEnvironment.containerURL?.path, pixelSize: { path in
+                NSImage(contentsOfFile: path)?.representations.first.map { PixelDimensions(width: Int32($0.pixelsWide), height: Int32($0.pixelsHigh)) }
+            })
+        }
         #endif
     }
-
-    func applyExternalLoginCode(_ code: String) { authBackend.applyExternalLoginCode(code) }
-
-    deinit {
-        account.shouldBeServiceTaskMaster.set(.single(.never))
-        updates.dispose()
-    }
-
 }
 
 enum ApplicationContextLaunchAction {
@@ -90,13 +68,14 @@ enum ApplicationContextLaunchAction {
     case story(PeerId)
 }
 
-final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
+final class AuthorizedApplicationContext: NSObject {
 
     var rootView: LoomView { return split.view }
 
     let context: AccountContext
     private let window:Window
-    private let split: LoomSplit
+    private let columns: WindowColumns
+    private var split: LoomSplit { columns.split }
     private var splitLayout: MainSplitLoomLayout?
     private var wallpaperPhase = 0
     private let leftController: MainShellSession
@@ -201,13 +180,6 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         LoomWindowScale.shared.setMinimum(NSMakeSize(380, 550), for: window)
         context.account.importableContacts.set(.single([:]))
         let layout = MainSplitLoomLayout.current
-        let split = LoomSplit(frame: NSRect(origin: .zero, size: window.contentView!.bounds.size))
-        self.split = split
-        split.layoutTokens = LoomSkinHost.tokens
-        split.sidebarSide = layout.sidebarSide
-        split.collapseToSingle = true
-        split.setProportion(LoomSplitProportion(min: 650, max: 1250), state: .dual)
-        split.view.layer?.cornerRadius = 0
         splitLayout = layout
         rightController = LoomNavigationHost(emptyController, context.window) { ChatController.binding($0)?.isPrimaryChat == true }
         rightController.pushInterceptor = { [weak window] controller in
@@ -217,8 +189,22 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         _ = HiddenChatsContext.context(for: context.account)
         HiddenChatsCoordinator.shared.reconcilePins(context: context)
         window.rootViewController = rightController
-        leftController = MainShellSession(context)
+        let shell = MainShellSession(context)
+        leftController = shell
+        columns = WindowColumns(frame: NSRect(origin: .zero, size: window.contentView!.bounds.size), list: { shell.root }, content: rightController,
+                                settings: .init(width: { FastSettings.leftColumnWidth }, setWidth: FastSettings.updateLeftColumnWidth, isNarrow: { FastSettings.isMinimisize }, setNarrow: { FastSettings.isMinimisize = $0 }),
+                                cursor: { $0.nativeCursor })
         super.init()
+        split.layoutTokens = LoomSkinHost.tokens
+        split.sidebarSide = layout.sidebarSide
+        split.view.layer?.cornerRadius = 0
+        columns.emptyPage = { [weak self] in self?.currentEmptyController ?? LoomScreenHost() }
+        columns.canFold = { shell.isCanMinimisize() }
+        columns.willChange = { [weak self] in self?.splitViewDidNeedSwapToLayout(state: $0.legacy) }
+        columns.didChange = { [weak self] in
+            self?.context.layout = $0.legacy
+            self?.scheduleWindowChrome()
+        }
         installBindings(context, window: window)
         observeWindow(context, window: window)
         observeAccount(context, window: window)
@@ -269,8 +255,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         if #available(macOS 10.15, *), let walletContext = context.walletContext {
             subscriptions.add(AccountTonConnect(context: context, wallet: walletContext))
         }
-        self.split.mustMinimisize = FastSettings.isMinimisize
-        self.split.delegate = self
+        columns.start()
         liveSplitLayout = MainSplitLoomLayout.observe { [weak self] layout in
             self?.applySplitLayout(layout)
         }
@@ -813,32 +798,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         })
     }
 
-    func splitResizeCursor(at point: NSPoint) -> NSCursor? {
-        let trailing = split.sidebarSide == .trailing
-        if FastSettings.isMinimisize {
-            return trailing ? .resizeLeft : .resizeRight
-        } else {
-            if split.bounds.width - point.x <= 380 { return trailing ? .resizeRight : .resizeLeft }
-            return PlatformCursorShape.resizeLeftRight.nativeCursor
-        }
-    }
-
-    func splitViewShouldResize(at point: NSPoint) {
-        if !FastSettings.isMinimisize {
-            let fixedLeading = self.split.fixedLeadingWidth
-            let maxWidth = self.split.bounds.width - 380 - fixedLeading
-            let adjustedX = point.x - fixedLeading
-            let result = round(min(max(adjustedX, 300), maxWidth))
-            FastSettings.updateLeftColumnWidth(result)
-            self.split.updateStartSize(size: NSMakeSize(result, result), pane: leftController.root)
-        }
-    }
-
-    func splitViewDidNeedSwapToLayout(state loomState: LoomSplitState) {
-        splitViewDidNeedSwapToLayout(state: loomState.legacy)
-    }
-
-    func splitViewDidNeedSwapToLayout(state: SplitViewState) {
+    private func splitViewDidNeedSwapToLayout(state: SplitViewState) {
         if context.layout != .none, (context.layout == .single) != (state == .single),
            let controller = rightController.controller as? LoomScreenController,
            controller.screenId == "settings.editAccountInfo",
@@ -854,35 +814,8 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
         default:
             Analytics.shared.setLayout(.regular)
         }
-        let split = self.split
-        let compact = state == .minimisize && !split.isAutoMinimisize
-        if FastSettings.isMinimisize != compact { FastSettings.isMinimisize = compact }
-        split.mustMinimisize = compact
         updateSplitChrome(for: state)
-        switch state {
-        case .single:
-            if split.contains(pane: leftController.root) { split.remove(pane: leftController.root) }
-        case .dual, .minimisize:
-            if rightController.empty !== currentEmptyController { rightController.empty = currentEmptyController }
-            let width = state == .dual ? FastSettings.leftColumnWidth : 90
-            if split.contains(pane: leftController.root) {
-                split.updateStartSize(size: NSSize(width: width, height: width), pane: leftController.root)
-            } else {
-                split.insert(pane: leftController.root, proportion: LoomSplitProportion(min: width, max: width), at: split.fixedPaneCount)
-            }
-        default:
-            return
-        }
-        if !split.contains(pane: rightController) {
-            let index = split.fixedPaneCount + (state == .single ? 0 : 1)
-            split.insert(pane: rightController, proportion: LoomSplitProportion(min: 380, max: .greatestFiniteMagnitude), at: index)
-        }
-        if state == .single, rightController.empty !== leftController.root { rightController.empty = leftController.root }
-        context.layout = state
-        scheduleWindowChrome()
     }
-
-    func splitViewIsCanMinimisize() -> Bool { return self.leftController.isCanMinimisize() }
 
     deinit {
         window.removeAllHandlers(for: self)

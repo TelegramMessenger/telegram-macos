@@ -70,7 +70,7 @@ final class ChatInputSelectionProvider {
         let delete = TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).size
         let forward = TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).size
         let plan = ChatInputRootPlanner.shared.resolve("selectionLayout", [
-            selection, loomD(size.width), loomD(size.height), loomD(ChatInputMetrics.inputBottomInset),
+            selection, loomD(size.width), loomD(size.height), .double(12),
             [loomD(delete.width), loomD(delete.height)], [loomD(forward.width), loomD(forward.height)],
             ChatInputButtonsLoomMotion.record(transition)
         ], document: nil, theme: screen.theme ?? environment.context.theme, cache: false)

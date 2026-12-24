@@ -3,6 +3,9 @@ import SwiftSignalKit
 import TelegramMediaResources
 import XCTest
 @testable import TelegramHelpers
+#if os(Windows)
+import WinSDK
+#endif
 
 final class ArchiverContextTests: XCTestCase {
     private var root = URL(fileURLWithPath: "/")
@@ -42,8 +45,21 @@ final class ArchiverContextTests: XCTestCase {
     private func leftover(_ name: String, age: TimeInterval) throws -> URL {
         let url = URL(fileURLWithPath: NSTemporaryDirectory() + name)
         try Data([1]).write(to: url)
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+        try setAge(age, of: url)
         return url
+    }
+
+    private func setAge(_ age: TimeInterval, of url: URL) throws {
+        let date = Date().addingTimeInterval(-age)
+        #if os(Windows)
+        let handle = CreateFileW(Array(url.path.utf16) + [0], DWORD(FILE_WRITE_ATTRIBUTES), DWORD(FILE_SHARE_READ), nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil)
+        defer { CloseHandle(handle) }
+        let ticks = UInt64((date.timeIntervalSince1970 + 11_644_473_600) * 10_000_000)
+        var time = FILETIME(dwLowDateTime: DWORD(truncatingIfNeeded: ticks), dwHighDateTime: DWORD(ticks >> 32))
+        XCTAssertTrue(SetFileTime(handle, nil, nil, &time), url.lastPathComponent)
+        #else
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        #endif
     }
 
     private func archives(of id: Int64) -> [String] {
@@ -84,10 +100,10 @@ final class ArchiverContextTests: XCTestCase {
         let notZip = try leftover("tarchive-\(tag).txt", age: 2 * day)
         let folder = URL(fileURLWithPath: NSTemporaryDirectory() + "tarchive-\(tag)-folder.zip")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * day)], ofItemAtPath: folder.path)
+        try setAge(2 * day, of: folder)
         let first = try source(4), second = try source(5)
         guard case let .done(kept)? = finish(first) else { return XCTFail("the first archive did not finish") }
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * day)], ofItemAtPath: kept.path)
+        try setAge(2 * day, of: kept)
         guard case let .done(last)? = finish(second) else { return XCTFail("the second archive did not finish") }
         let exists = [stale, fresh, foreign, notZip, folder, kept, last].map { FileManager.default.fileExists(atPath: $0.path) }
         XCTAssertEqual(exists, [false, true, true, true, true, true, true])

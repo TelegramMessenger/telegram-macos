@@ -43,14 +43,14 @@ extension LoomScreenController {
             hostState.stopOpening = nil
             guard isLoaded(), view.window != nil else { return }
             Hosts.current.layOut(view)
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = PlatformClock.now
             publishOpening(started: now, ends: LoomModalMorph.reduceMotion() ? now : transitionEnd(from: now))
         }
     }
 
     func shortenOpening(closing: Bool = false) {
         guard openingSlot != nil, let opening = hostState.opening else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         guard now < opening.ends else { return }
         let ends = closing ? now : min(opening.ends, transitionEnd(from: now))
         if opening.ends - ends > 0.02 { publishOpening(started: opening.started, ends: ends) }

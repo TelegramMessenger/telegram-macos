@@ -272,7 +272,7 @@ class SaveTests(FolderTests):
 
 
 class EngineTests(FolderTests):
-    NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
+    NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "Tests/EngineTests/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
 
     def stage(self, *names, arguments=(), recorded=b""):
         def build(base, cache):

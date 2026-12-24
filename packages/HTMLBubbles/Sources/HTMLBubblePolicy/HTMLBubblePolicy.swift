@@ -86,7 +86,7 @@ public enum HTMLBubbleLinks {
         for item in components.queryItems ?? [] {
             params[item.name] = item.value ?? ""
         }
-        let command = (components.path as NSString).lastPathComponent
+        let command = components.path.split(separator: "/").last.map(String.init) ?? "/"
         return (command, params)
     }
 }

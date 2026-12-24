@@ -41,6 +41,66 @@ final class PortableSurface: PortableSizedLayer, ImageSurface, SpriteSurface {
     }
 }
 
+final class PortableTextureEffect: LoomLayerProvider {
+    typealias Frame = (Double, Double, Double, Double) -> TextureEffectFrame?
+    static let painting = DispatchQueue(label: "org.telegram.texture-effect", qos: .userInteractive)
+    private let layer = SimpleLayer()
+    private let rain: MatrixRain
+    private let frame: Frame
+    private let start = ProcessInfo.processInfo.systemUptime
+    private var link: LoomFrameLink?
+    private var size = CGSize.zero
+    private var shown: TextureEffectFrame?
+    private var isPainting = false
+    var nativeContent: LoomHostLayer { layer }
+    var playsMedia: Bool { true }
+
+    init(_ rain: MatrixRain, opacity: Float, frame: @escaping Frame) {
+        (self.rain, self.frame) = (rain, frame)
+        layer.opacity = opacity
+        link = LoomScreenFrames.shared.link(maxFps: 30, paused: true) { [weak self] _ in self?.draw() }
+    }
+
+    convenience init?(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping Frame) {
+        let pictures = images.compactMap { name in
+            Bundle.main.url(forResource: name, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { LoomPictureBackends.current?.image(from: $0, size: nil, scale: 1) }
+        }
+        guard vertex == "matrixVertex", fragment == "matrixFragment", images.count == 2, pictures.count == 2, let rain = MatrixRain(symbols: pictures[0], noise: pictures[1]) else { return nil }
+        self.init(rain, opacity: opacity, frame: frame)
+    }
+
+    deinit { link?.invalidate() }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        self.size = size
+        if size.width.isFinite, size.height.isFinite, layer.bounds.size != size { layer.bounds.size = size }
+        layer.contentsScale = scale.isFinite && scale > 0 ? scale : 1
+    }
+
+    func setPlayable(_ playable: Bool) { link?.isPaused = !playable }
+
+    private var isSeen: Bool {
+        guard let host = layer.hostView, let window = host.window, let parent = host.superview else { return true }
+        return window.isVisible && !host.isHidden && parent.visibleRect.intersects(host.frame)
+    }
+
+    private func draw() {
+        guard !isPainting, isSeen, let next = frame(size.width, size.height, layer.contentsScale, ProcessInfo.processInfo.systemUptime - start) else { return }
+        if let shown, shown == next { return }
+        isPainting = true
+        Self.painting.async { [weak self, rain] in
+            let image = rain.image(width: Int(next.width), height: Int(next.height), time: next.time)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isPainting = false
+                guard let image else { return }
+                self.layer.contents = image
+                self.shown = next
+            }
+        }
+    }
+}
+
 final class PortableLayerMount: LayerMount {
     let slot = LoomLayerSlot()
     private let layer: LoomHostLayer

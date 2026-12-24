@@ -13,8 +13,6 @@ private final class WalletPeerBalanceSource {
     weak var view: PlatformHost?
     let frame: CGRect
     private weak var slotHost: LoomView?
-    private var wasClipped: Bool?
-    private var moveContent: ((CGFloat) -> Void)?
 
     init?(view: PlatformHost?) {
         guard let view, view.hostWindow != nil, !view.bounds.isEmpty else { return nil }
@@ -27,36 +25,6 @@ private final class WalletPeerBalanceSource {
         slotHost?.handle("balanceSlot", [.bool(active)])
         if !active { slotHost = nil }
     }
-
-    func hold() {
-        guard let view = (view as? LoomHost)?.appKitView, let layer = view.layer, wasClipped == nil else { return }
-        wasClipped = layer.masksToBounds
-        layer.masksToBounds = true
-        let contents = view.subviews.compactMap(\.layer).map { ($0, $0.transform) }
-        moveContent = { offset in contents.forEach { layer, transform in (layer.transform, layer.transform.m42) = (transform, transform.m42 + offset) } }
-    }
-
-    func update(progress: CGFloat, dismissing: Bool) {
-        guard let view, wasClipped != nil else { return }
-        let lift = Self.smooth(progress / (dismissing ? 0.4 : 0.3))
-        moveContent?((view.isFlipped ? -1.0 : 1.0) * view.bounds.height * lift)
-    }
-
-    private static func smooth(_ value: CGFloat) -> CGFloat {
-        let value = max(0, min(1, value))
-        return value * value * (3 - 2 * value)
-    }
-
-    func restore() {
-        lift(false)
-        guard let wasClipped else { return }
-        withoutLayerActions {
-            moveContent?(0)
-            (view as? LoomHost)?.appKitView?.layer?.masksToBounds = wasClipped
-        }
-        moveContent = nil
-        self.wasClipped = nil
-    }
 }
 
 @available(macOS 10.15, *)
@@ -67,7 +35,6 @@ private final class WalletPeerBalanceFlight {
     private var animator: LoomFrameLink?
     private var progress: CGFloat = 0
     private var isDismissing = false
-    private var usesFlight = false
     private var sourceVisible = false
     private var closing = false
     private var sourceFrame: CGRect = .zero
@@ -81,9 +48,8 @@ private final class WalletPeerBalanceFlight {
             case "prepareFlight": self.modal?.view.superview?.layer?.isOpaque = false
             case "presentCard": animateIn()
             case "dismissCard": dismiss()
-            case "hideCard": self.modal?.screen.handle("dim", [.double(ProcessInfo.processInfo.systemUptime), .bool(self.modal?.screen.appearanceAnimated == true)])
+            case "hideCard": self.modal?.screen.handle("dim", [.double(PlatformClock.now), .bool(self.modal?.screen.appearanceAnimated == true)])
             case "restoreCard": finishTransition(restoreSource: true)
-            case "hold": holdSource()
             case "slot": transitionSource?.lift(arguments.first == .bool(true))
             case "flies": followFlight(duration: arguments.first?.asDouble ?? 0)
             case "left": finishClose()
@@ -94,7 +60,7 @@ private final class WalletPeerBalanceFlight {
 
     deinit {
         animator?.invalidate()
-        transitionSource?.restore()
+        transitionSource?.lift(false)
     }
 
     private func finishClose() { modal?.closeDirectly(animationType: .noneDelayed(duration: 0)) }
@@ -103,10 +69,9 @@ private final class WalletPeerBalanceFlight {
         guard !closing else { return }
         closing = true
         sourceVisible = measureSource(initial: false)
-        usesFlight = false
         isDismissing = progress >= 1
         let handled = animate(to: 0)
-        if !usesFlight && (!sourceVisible || !handled) { transitionSource?.restore() }
+        if !sourceVisible || !handled { transitionSource?.lift(false) }
         if !handled { finishClose() }
     }
 
@@ -118,8 +83,6 @@ private final class WalletPeerBalanceFlight {
         return !sourceFrame.isEmpty && !host.bounds.isEmpty && visible.intersects(sourceFrame)
     }
 
-    private func holdSource() { if sourceVisible { transitionSource?.hold(); usesFlight = true } }
-
     private func animateIn() {
         modal?.view.layoutSubtreeIfNeeded()
         modal?.screen.loomView?.layoutSubtreeIfNeeded()
@@ -129,7 +92,7 @@ private final class WalletPeerBalanceFlight {
 
     private func finishTransition(restoreSource: Bool) {
         animator?.invalidate(); animator = nil
-        if restoreSource { transitionSource?.restore() }
+        if restoreSource { transitionSource?.lift(false) }
     }
 
     private func flight() -> Value {
@@ -147,7 +110,7 @@ private final class WalletPeerBalanceFlight {
     private func animate(to target: CGFloat) -> Bool {
         animator?.invalidate()
         transitionTarget = target
-        transitionStart = ProcessInfo.processInfo.systemUptime
+        transitionStart = PlatformClock.now
         return modal?.screen.handle(target == 1 ? "enter" : "leave", [flight()]) == true
     }
 
@@ -155,9 +118,8 @@ private final class WalletPeerBalanceFlight {
         let from = progress, target = transitionTarget, start = transitionStart
         let animator = LoomScreenFrames.shared.link(maxFps: 120, { [weak self] _ in
             guard let self else { return }
-            let fraction = min(1, (ProcessInfo.processInfo.systemUptime - start) / max(0.001, duration))
+            let fraction = min(1, (PlatformClock.now - start) / max(0.001, duration))
             self.progress = from + (target - from) * CGFloat(fraction)
-            if self.usesFlight { self.transitionSource?.update(progress: self.progress, dismissing: self.isDismissing) }
             if fraction >= 1 {
                 self.finishTransition(restoreSource: target == 0)
                 if target == 0 { self.finishClose() }
@@ -181,7 +143,7 @@ public func showWalletPeerBalance(context: any AccountContextProtocol, environme
     _ = controller.screen.hostObject("walletCard") { media }
     controller.screen.analyticsContext = origin
     controller.analyticsContext = origin
-    _ = WalletPeerBalanceFlight(controller, source: WalletPeerBalanceSource(view: morphSource?()?.appKitView), card: card)
+    _ = WalletPeerBalanceFlight(controller, source: WalletPeerBalanceSource(view: morphSource?() as? PlatformHost), card: card)
     let presentation = origin.beginPresentation()
     let onDeinit = controller.onDeinit
     controller.onDeinit = {

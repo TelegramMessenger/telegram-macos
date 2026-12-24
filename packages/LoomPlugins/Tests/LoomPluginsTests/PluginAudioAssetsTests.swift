@@ -207,11 +207,13 @@ final class PluginAudioAssetsTests: XCTestCase {
     }
 
     func testRuntimeViewPlaysPackageSoundsOnlyWhileGranted() throws {
+        #if canImport(AppKit)
         let previous = LoomAudioEngine.shared
         let engine = LoomAudioEngine(offline: true)
         LoomAudioEngine.shared = engine
         defer { LoomAudioEngine.shared = previous }
         LoomAudio.install()
+        #endif
         let p = payload()
         let saved = LoomPluginPackage.isolatedAudioDecoder
         LoomPluginPackage.isolatedAudioDecoder = { _, _, _ in p }
@@ -225,16 +227,20 @@ final class PluginAudioAssetsTests: XCTestCase {
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
         let session = try runtime.open(item, context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 320, height: 200)))
-        let audio = try XCTUnwrap(view.plugin(LoomAudioPlugin.self))
         XCTAssertNotNil(view.sounds)
         XCTAssertFalse(view.sounds?.audioAllowed ?? true)
+        #if canImport(AppKit)
+        let audio = try XCTUnwrap(view.plugin(LoomAudioPlugin.self))
         audio.perform("audio.play", [.string("jump")])
         XCTAssertEqual(audio.session.stats.plays, 0)
+        #endif
         try runtime.grantFromSettings("audio", record: XCTUnwrap(registry.record(package.manifest.id)))
         XCTAssertTrue(view.sounds?.audioAllowed ?? false)
+        #if canImport(AppKit)
         audio.perform("audio.play", [.string("jump")])
         XCTAssertEqual(audio.session.stats.plays, 1)
         audio.perform("audio.play", [.string("builtin:coin")])
         XCTAssertEqual(audio.session.stats.plays, 2)
+        #endif
     }
 }

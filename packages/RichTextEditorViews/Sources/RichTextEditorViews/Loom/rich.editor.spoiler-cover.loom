@@ -2,15 +2,17 @@ meta background = "clear"
 meta acceptsFocus = false
 meta pixelSnap = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 state cover = []
 state revealed = false
-state duration = 0
 
 on updateCover(lines, words) { cover = revealed ? [] : count(words) > 0 ? words : lines }
 on dissolve() {
-    duration = revealed ? 0 : 0.3
-    revealed = true
+    if !revealed {
+        revealed = true
+        after(0.3) { emit("dissolved") }
+    }
 }
 
 component Cover(rect, index) {
@@ -23,3 +25,4 @@ ZStack(alignment: .topLeading) {
         Cover(rect: rect, index: index)
     }
 }.fillWidth().fillHeight().layoutDirection(.leftToRight).clip()
+    .opacity(revealed ? 0 : 1).animation(duration: revealed ? 0.3 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)").id("spoiler-cover")

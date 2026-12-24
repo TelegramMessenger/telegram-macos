@@ -9,7 +9,9 @@ On the Mac, `MediaDecodeServer` reads films, sounds and stickers in an XPC servi
 | `Playback/vp9` | Compiles the VP9 decoder of the libvpx that Telegram-iOS pins, with its NEON, SSE2, SSSE3 and AVX2 C code selected for the processor at run time, and without its assembly and threads |
 | `Sources/MediaPlayback` | `PlaybackSession` serves byte ranges of one file to the helper and receives frames and samples. A video comes as I420 planes with its colour matrix and the way it was filmed, the rest as RGBA. `VideoProbe` checks a video that is sent |
 | `Sources/MediaPlaybackHelper` | The program of the helper, the only one that links the crate |
-| `Sources/MediaPlaybackNative` | The two C functions of the crate |
+| `Sources/MediaPlaybackNative` | The three C functions of the crate |
+
+`Platform.current.mediaFiles` asks the same helper about a song or a video that is sent: its tags, length and size, its cover, or its first frame. `IsolatedMediaFiles` in `PlatformServices` gives it the parts of the file that it asks for, and `src/files.rs` answers.
 
 ## Build and test
 

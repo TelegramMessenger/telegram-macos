@@ -22,8 +22,7 @@ public final class LoomAppsManager {
     }
 
     public static func bundledHelper(in bundle: Bundle = .main) -> URL {
-        bundle.bundleURL
-            .appendingPathComponent("Contents/Helpers/\(helperName).app/Contents/MacOS/\(helperName)", isDirectory: false)
+        bundle.bundleURL.appendingPathComponent(LoomAppProcess.bundledPath, isDirectory: false)
     }
 
     public var running: [String] { sessions.keys.sorted() }

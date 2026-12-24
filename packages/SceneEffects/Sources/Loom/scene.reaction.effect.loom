@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
+meta keepsTimers = true
 
 let burstBase = 0.25
 let burstCanvas = 512
@@ -20,6 +21,7 @@ state reaction = ["kind": "particles", "mirrored": false, "duration": 0, "copies
 state lottie = false
 state since = 0
 state box = ["x": 0, "y": 0, "width": 0, "height": 0]
+state leaving = false
 state zoom = ["scale": 1, "values": [], "duration": 0, "curve": "linear", "since": 0]
 
 on start(showsLottie, at) {
@@ -28,6 +30,11 @@ on start(showsLottie, at) {
     if reaction.kind == "pattern" {
         after(reaction.duration) { emit("finished") }
     }
+}
+
+on leave() {
+    withAnimation(0.2) { leaving = true }
+    after(0.2) { emit("left") }
 }
 
 on place(x, y, w, h) {
@@ -99,4 +106,4 @@ ZStack(alignment: .topLeading) {
     .frame(width: boxSide(box.width, width), height: boxSide(box.height, height))
     .offset(x: box.x, y: box.y)
     .id("box")
-}.frame(width: width, height: height)
+}.frame(width: width, height: height).opacity(leaving ? 0 : 1)

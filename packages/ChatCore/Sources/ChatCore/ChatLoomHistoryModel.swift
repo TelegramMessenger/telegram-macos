@@ -197,9 +197,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         view.onWindowWillChange = { [weak self] _ in
             self?.surface?.surfaceHistoryDetached()
         }
-        view.onWindowChange = { [weak self] event in
-            guard let self, case let .attachment(window) = event else { return }
-            self.onWindowChange?(window)
+        view.onWindowChange = { [weak self, weak view] event in
+            guard let self, case .attachment = event else { return }
+            self.onWindowChange?(view?.hostWindow)
             self.containerDidMoveToWindow()
         }
         view.onLiveResize = { [weak self] event in
@@ -975,7 +975,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public func updateEmpties(animated: Bool = false) {
         guard let onEmpty else { return }
         onEmpty(isEmpty, animated)
-        surface?.surfaceView._change(opacity: isEmpty ? 0 : 1, animated: animated)
+        surface?.surfaceView.runtime.handle("cover", [.bool(isEmpty), .bool(animated)])
     }
 
     @discardableResult public func merge(with transition: ChatHistoryTransition, appearAnimated: Bool = false) -> Bool {

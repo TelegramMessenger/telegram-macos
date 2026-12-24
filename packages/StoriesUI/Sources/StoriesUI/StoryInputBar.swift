@@ -35,9 +35,8 @@ final class StoryInputBar {
     private var recording: StoryRecorderOverlayWindowController? {
         recordings.last.flatMap { $0.removing ? nil : $0 }
     }
-    var activeRect: CGRect? {
-        didSet { recording?.resize(activeRect ?? bounds) }
-    }
+    var activeRect: CGRect?
+    var stageX: CGFloat = 0
 
     var view: LoomView { screen.view }
     var window: HandlerWindow? { screen.view.window as? HandlerWindow }
@@ -113,14 +112,22 @@ final class StoryInputBar {
         } else if let recording {
             recording.remove(animated: animated) { [weak self, weak recording] in
                 self?.recordings.removeAll { $0 === recording }
+                self?.showRecordings()
             }
         }
+        showRecordings()
+    }
+
+    private func showRecordings() {
+        screen.handle("showRecordings", [.list(recordings.map { .string($0.key) })])
     }
 
     private func nativeControl(for name: String) -> LoomNativeControl? {
         if name == "storyInput:field", let composer {
             return composer.field
         }
+        if name == "storyInput:context" { return composer?.contextHolder }
+        if let recording = recordings.first(where: { $0.key == name }) { return recording.hudControl }
         if name == "storyInput:sendAs", let holder = composer?.sendAsHolder {
             return holder
         }
@@ -197,7 +204,7 @@ final class StoryInputBar {
               case let .record(frame)? = mode[String(path[1])],
               let x = frame["x"]?.asDouble, let y = frame["y"]?.asDouble,
               let w = frame["w"]?.asDouble, let h = frame["h"]?.asDouble else { return nil }
-        return CGRect(x: x, y: y, width: w, height: h)
+        return CGRect(x: x + (mode["shift"]?.asDouble ?? 0), y: y, width: w, height: h)
     }
 
     func show(_ action: String, anchor id: String) {
