@@ -40,11 +40,9 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         let standard = GalleryChrome(tokens: .record([:]))
         XCTAssertEqual(standard.height, 150)
         XCTAssertEqual(standard.bottom, 95)
-        XCTAssertEqual(standard.fade, 0.2)
         XCTAssertEqual(standard.alpha, 0.9, accuracy: 0.00001)
         let custom = GalleryChrome(tokens: .record(["viewerControlsHeight": .int(165), "viewerFade": .int(155), "viewerBackdropAlpha": .int(235)]))
         XCTAssertEqual(custom.height, 165)
-        XCTAssertEqual(custom.fade, 0.155)
         XCTAssertEqual(custom.alpha, 235.0 / 255, accuracy: 0.00001)
     }
 

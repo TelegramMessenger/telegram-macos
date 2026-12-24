@@ -9,3 +9,23 @@ test "viewer can change tint, timing and reserved space independently" {
     expect(chrome.direct && chrome.height == 160 && chrome.bottom == 90)
     expect(chrome.white == 34 / 255 && chrome.alpha == 235 / 255 && chrome.fade == 0.15)
 }
+
+test "the backdrop can close while opening and open again" {
+    handle("measure", args: [[:]])
+    expect(!shown)
+    handle("show", args: [true])
+    expect(shown)
+    handle("show", args: [false])
+    expect(!shown)
+    handle("show", args: [true])
+    expect(shown)
+}
+
+test "returning from picture in picture starts a fresh fade" {
+    handle("measure", args: [[:]])
+    handle("show", args: [true])
+    handle("reset")
+    expect(!shown && !animated)
+    handle("show", args: [true])
+    expect(shown && animated)
+}
