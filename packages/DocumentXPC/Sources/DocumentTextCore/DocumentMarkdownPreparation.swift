@@ -1,32 +1,10 @@
-import DocumentTextCore
-import DocumentXPC
 import Foundation
-import MacPixels
-import PlatformFormulaMac
-import PlatformServices
-import SwiftMath
 
-extension DocumentParser {
-    @available(macOS 12.0, *)
-    static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
-        guard data.count <= markdownSafetyLimits.maxFileSize,
-              let source = markdownDecodedSourceText(data)?.replacingOccurrences(of: "\r\n", with: "\n"),
-              markdownPassesPreflight(text: source, limits: markdownSafetyLimits) else { return nil }
-        let prepared = markdownPreparedSource(text: source, limits: markdownSafetyLimits)
-        guard let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
-        let formulas = prepared.formulasByPlaceholder.values.map {
-            DocumentPreparedMarkdown.Formula(placeholder: $0.placeholder, latex: $0.latex, block: $0.mode == .block, raster: renderMarkdownFormula($0.latex, block: $0.mode == .block))
-        }
-        let value = DocumentPreparedMarkdown(markdown: markdown, formulas: formulas)
-        return value.isValid ? value : nil
-    }
-
-    private static func renderMarkdownFormula(_ latex: String, block: Bool) -> DocumentFormulaRaster? {
-        guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
-              formula.size.width <= 2048, formula.size.height <= 1024,
-              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: PlatformImage($0), size: formula.size) }) else { return nil }
-        return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
-    }
+public func markdownPreparedSource(data: Data) -> MarkdownPreparedSource? {
+    guard data.count <= markdownSafetyLimits.maxFileSize,
+          let source = markdownDecodedSourceText(data)?.replacingOccurrences(of: "\r\n", with: "\n"),
+          markdownPassesPreflight(text: source, limits: markdownSafetyLimits) else { return nil }
+    return markdownPreparedSource(text: source, limits: markdownSafetyLimits)
 }
 
 private let markdownVoidHTMLTags: Set<String> = [
@@ -61,20 +39,20 @@ private struct MarkdownSafetyLimits {
 
 private let markdownSafetyLimits = MarkdownSafetyLimits()
 
-private enum MarkdownFormulaMode {
+public enum MarkdownFormulaMode {
     case inline
     case block
 }
 
-private struct MarkdownFormulaDescriptor {
-    let placeholder: String
-    let latex: String
-    let mode: MarkdownFormulaMode
+public struct MarkdownFormulaDescriptor {
+    public let placeholder: String
+    public let latex: String
+    public let mode: MarkdownFormulaMode
 }
 
-private struct MarkdownPreparedSource {
-    let text: String
-    let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
+public struct MarkdownPreparedSource {
+    public let text: String
+    public let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
 }
 
 private func markdownDecodedSourceText(_ data: Data) -> String? {

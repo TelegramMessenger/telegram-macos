@@ -53,7 +53,7 @@ let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionSe
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
-package.dependencies.removeAll { ["PlatformMac", "Svg", "SwiftMath", "libphonenumber"].contains($0.name) }
+package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contains($0.name) }
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
@@ -66,7 +66,7 @@ for target in package.targets where target.name == "DocumentXPC" {
         }
     }
 }
-package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentXPC", platform]))
+package.targets.append(.target(name: "DocumentPortableServer", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform]))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process]) }
