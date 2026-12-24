@@ -7,6 +7,7 @@ import LottiePlayer
 import MediaDecodeXPC
 import PlatformServices
 import SwiftSignalKit
+import TelegramMediaImages
 
 public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError> {
     Signal { subscriber in
@@ -19,9 +20,26 @@ public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> S
     }
 }
 
-public func generatePlatformVideoScrubberThumbs(asset: AnyObject, composition: AnyObject, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError>? { nil }
+public func generatePlatformVideoScrubberThumbs(asset: AnyObject, composition: AnyObject, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError>? {
+    PortableVideoStills(asset: asset, composition: composition)?.scrubber(size: size, count: count, gradually: true, blur: true)
+}
 
-public func generatePlatformVideoAvatarPreview(asset: AnyObject, composition: AnyObject, highSize: CGSize, lowSize: CGSize, seconds: Double) -> Signal<(LoomPixelImage?, LoomPixelImage?), NoError>? { nil }
+public func generatePlatformVideoAvatarPreview(asset: AnyObject, composition: AnyObject, highSize: CGSize, lowSize: CGSize, seconds: Double) -> Signal<(LoomPixelImage?, LoomPixelImage?), NoError>? {
+    PortableVideoStills(asset: asset, composition: composition)?.avatarPreview(highSize: highSize, lowSize: lowSize, at: seconds)
+}
+
+extension PortableVideoStills: @retroactive VideoThumbnailSource {
+    public var duration: Time? { length.map { ($0.ticks, $0.timescale) } }
+
+    public func thumbnailTime(at seconds: Double) -> Time? {
+        PlatformVideoTime(seconds: seconds, timescale: 1_000_000_000).map { ($0.ticks, $0.timescale) }
+    }
+
+    public func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping Reply) -> () -> Void {
+        let request = read(ticks: ticks, timescale: timescale, maximumSize: size) { tick, image in reply(tick, timescale, 0, image?.cgImage) }
+        return { request.cancel() }
+    }
+}
 
 private final class ScrubberFrames {
     private static let timescale: Int32 = 1000

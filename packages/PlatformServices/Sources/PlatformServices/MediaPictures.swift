@@ -7,8 +7,9 @@ private final class MediaPictureCursor {
     private var reader: (url: URL, value: PlatformMediaPictureReader)?
     private var current: PlatformMediaPicture?
     private var upcoming: PlatformMediaPicture?
+    private let isCancelled: () -> Bool
 
-    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding) { (self.track, self.decoder) = (track, decoder) }
+    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding, _ isCancelled: @escaping () -> Bool) { (self.track, self.decoder, self.isCancelled) = (track, decoder, isCancelled) }
 
     func frame(at time: MediaTicks) throws -> PlatformVideoFrame? {
         guard let index = track.index(at: time) else { return nil }
@@ -42,6 +43,7 @@ private final class MediaPictureCursor {
     }
 
     private func read() throws -> PlatformMediaPicture? {
+        guard !isCancelled() else { throw MediaDecodingFailure() }
         switch reader?.value.read() {
         case let .next(picture)?:
             guard picture.frame.look.turn == .none else { throw MediaDecodingFailure() }
@@ -68,12 +70,12 @@ final class MediaPictures {
         return pictures.renderer(managesColor: true)
     }()
 
-    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures) {
+    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, isCancelled: @escaping () -> Bool = { false }) {
         let size = composition.renderSize
         guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
               PlatformVideoFrame.bytes(width: width, height: height) > 0, let first = composition.pictures.first else { return nil }
         (self.composition, pictures, self.size) = (composition, output, (width, height))
-        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder)) })
+        cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { ($0.id, MediaPictureCursor($0, decoder, isCancelled)) })
         switch composition.rule {
         case let .filter(_, step?, _, _): self.step = step
         case let .compositor(_, step, _), let .placed(_, step, _): self.step = step
