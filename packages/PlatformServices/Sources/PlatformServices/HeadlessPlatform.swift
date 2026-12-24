@@ -71,10 +71,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         videoSamples?.videoSampleTiming(of: sample)
     }
 
-    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
+    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers ?? Platform.samplePlayback?.sampleBuffers }
 
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
-        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay)
+        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) ?? Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay)
     }
 
     func pasteboard(named name: String) -> PlatformPasteboard {
