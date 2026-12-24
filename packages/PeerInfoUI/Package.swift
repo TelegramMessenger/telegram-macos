@@ -31,19 +31,22 @@ let deps: [(String, String)] = [
 let package = Package(
     name: "PeerInfoUI",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"])],
-    dependencies: portableOnly ? [] : [
-        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    products: portableOnly ? [.library(name: "PeerInfoHeaderActions", targets: ["PeerInfoHeaderActions"])] : [.library(name: "PeerInfoUI", targets: ["PeerInfoUI"]), .library(name: "PeerInfoHeaderActions", targets: ["PeerInfoHeaderActions"])],
+    dependencies: [.package(name: "Loom", path: "../Loom")] + (portableOnly ? [] : [
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+    ] + deps.map { .package(name: $0.0, path: $0.1) }),
     targets: [
-        .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
+        .target(name: "PeerInfoLayout"),
+        .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "PeerInfoUI",
             dependencies: [
-                "PeerInfoLayout", .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "PeerInfoLayout", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
                 .product(name: "LoomCore", package: "Loom"),

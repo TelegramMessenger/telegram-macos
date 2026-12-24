@@ -1,3 +1,4 @@
+import PeerInfoHeaderActions
 import Foundation; import PlatformServices
 import ChatCore
 import ColorPalette
@@ -59,7 +60,14 @@ enum PeerInfoHeaderInk {
     }
 }
 
+struct PeerInfoHeaderProfileKey: Hashable {
+    let account: PeerId
+    let peer: PeerId
+    let thread: Int64?
+}
+
 protocol PeerInfoPageHeaderRow: AnyObject {
+    var headerProfile: PeerInfoHeaderProfileKey { get }
     var headerActions: PeerInfoHeaderActionSet { get }
     var layout: LoomRecord { get }
     var editing: Bool { get }
@@ -91,6 +99,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     private(set) var layoutFacts: LoomRecord = [:]
     private var measuredLayout: (viewport: LoomRecord, layout: LoomRecord)?
     private(set) var headerActions = PeerInfoHeaderActionSet.empty
+    var headerProfile: PeerInfoHeaderProfileKey { .init(account: context.peerId, peer: peerView.peerId, thread: threadId) }
     private let badges: (left: Value, right: Value)
     var profileNameInteractions = TextViewInteractions()
     var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.shared.globalLinkExecutor() } } }
