@@ -448,8 +448,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         let path = temporaryMediaPath("voice_message", "ogg")
         self.path = path
         let uploadManager:PreUploadManager? = liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil
-        let dataItem = DataItem(path: path)
-        recorder = ManagedAudioRecorder(liveUploading: uploadManager, dataItem: dataItem)
+        recorder = ManagedAudioRecorder(liveUploading: uploadManager, path: path)
         super.init(autohold: autohold)
     }
     

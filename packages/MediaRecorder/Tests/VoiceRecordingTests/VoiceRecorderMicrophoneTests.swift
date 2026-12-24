@@ -1,28 +1,14 @@
 import Foundation
 import PlatformServices
-import SwiftSignalKit
-@testable import MediaRecorder
-import OnDeviceSpeech
+@testable import VoiceRecording
 import XCTest
 
-final class AudioRecorderMicrophoneTests: XCTestCase {
+final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
     private var devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
-    private var states: [AudioRecordingState] = []
-    private var levels: [Float] = []
-    private var disposables: [Disposable] = []
-    private let path = NSTemporaryDirectory() + "microphone-\(UUID().uuidString).ogg"
 
-    override func tearDown() {
-        disposables.forEach { $0.dispose() }
-        try? FileManager.default.removeItem(atPath: path)
-    }
-
-    private func makeRecorder() -> ManagedAudioRecorderContext {
-        XCTAssertTrue(Thread.isMainThread)
-        let recordingState = ValuePromise<AudioRecordingState>(.paused(duration: 0.0), ignoreRepeated: false)
-        let micLevel = ValuePromise<Float>(0.0, ignoreRepeated: false)
-        disposables = [recordingState.get().start(next: { self.states.append($0) }), micLevel.get().start(next: { self.levels.append($0) })]
-        return ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path), devices: devices)
+    private func makeRecorder() -> VoiceRecorder {
+        try? FileManager.default.removeItem(atPath: path("voice"))
+        return VoiceRecorder(path: path("voice"), queue: .main, codec: codec, devices: devices, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
     }
 
     private var duration: Double {
@@ -99,7 +85,7 @@ final class AudioRecorderMicrophoneTests: XCTestCase {
         devices.opened[0].playTone(seconds: 0.5)
         recorder.discard()
         XCTAssertEqual(devices.opened.map(\.isStopped), [true])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path("voice")))
     }
 
     func testDictationHearsTheMicrophone() {
@@ -115,7 +101,7 @@ final class AudioRecorderMicrophoneTests: XCTestCase {
     }
 
     func testTheRecorderDoesNotKeepItselfAliveThroughTheMicrophone() {
-        var recorder: ManagedAudioRecorderContext? = makeRecorder()
+        var recorder: VoiceRecorder? = makeRecorder()
         weak var released = recorder
         recorder?.start()
         recorder = nil

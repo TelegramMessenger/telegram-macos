@@ -1,5 +1,5 @@
 {
-  "total": 171,
+  "total": 173,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -77,7 +77,7 @@
     "LoomTelegramAPI": ["LoomTelegramAPI", "TextDetection"],
     "LottiePlayer": ["LottieFrameStorage"],
     "MediaDecodeXPC": ["MediaDecodeValidation"],
-    "MediaRecorder": ["AppTooltips"],
+    "MediaRecorder": ["AppTooltips", "VoiceRecording"],
     "ModelPreviewUI": ["ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],

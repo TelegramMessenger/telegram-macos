@@ -114,6 +114,7 @@
   "InstantPageUI -> InstantPageRendering": "Uses shared rich text layout, media and rendering helpers for the article screen.",
   "ThemeInk -> LoomUI": "Render shared theme documents through LoomContextInk for the app and share extension.",
   "RichTextEditorViews -> RichTextEditorCore": "Uses the shared document and editing model for the AppKit canvas.",
+  "VoiceRecording -> PlatformServices": "Records from the microphone of the platform; builds on Linux and Windows",
   "MediaRecorder -> OpusBinding": "Encodes and trims voice recordings in Opus.",
   "PeerPresenceRefresh -> SharedCore": "Uses TelegramUserPresence and the main-queue SwiftSignalKit timer.",
   "MediaPlayerCore -> LottiePlayer": "Uses IsolatedMediaResourceInput and ContentFilterVideoFrames in IsolatedMediaFrameSource.",
