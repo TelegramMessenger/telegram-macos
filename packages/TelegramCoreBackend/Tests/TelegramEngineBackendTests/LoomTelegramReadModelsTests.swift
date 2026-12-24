@@ -969,7 +969,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
 
     func testAvatarRepresentationsKeepTheirOrderDimensionsAndPageLimit() {
         guard case let .user(user) = contact(7, "Ada") else { return XCTFail("Expected a user") }
-        let photos = (0...200).map { index in
+        let photos = (0...200).map { (index: Int) -> TelegramMediaImageRepresentation in
             TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: Int32(index + 1), height: Int32(index + 20)),
                                              resource: LocalFileMediaResource(fileId: Int64(index)), progressiveSizes: [],
                                              immediateThumbnailData: nil, hasVideo: false)
