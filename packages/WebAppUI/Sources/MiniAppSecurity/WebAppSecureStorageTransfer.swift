@@ -1,11 +1,11 @@
 import Foundation
 import PlatformServices
 
-enum WebAppSecureStorageKey {
+package enum WebAppSecureStorageKey {
     static let maxKeyLength = 1024
     static let maxValueLength = 1024 * 1024
 
-    enum Invalid: Equatable {
+    package enum Invalid: Equatable {
         case key
         case value
     }
@@ -14,16 +14,16 @@ enum WebAppSecureStorageKey {
         return "WebBot\(botId)U"
     }
 
-    static func prefix(uuid: String, botId: UInt64) -> String {
+    package static func prefix(uuid: String, botId: UInt64) -> String {
         return botPrefix(botId: botId) + uuid + "Key_"
     }
 
-    static func isValidUuid(_ uuid: String) -> Bool {
+    package static func isValidUuid(_ uuid: String) -> Bool {
         guard !uuid.isEmpty, uuid.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), let value = Int64(uuid) else { return false }
         return String(value) == uuid
     }
 
-    static func parse(account: String, botId: UInt64) -> (uuid: String, key: String)? {
+    package static func parse(account: String, botId: UInt64) -> (uuid: String, key: String)? {
         let botPrefix = botPrefix(botId: botId)
         guard account.hasPrefix(botPrefix) else { return nil }
         let rest = account.dropFirst(botPrefix.count)
@@ -48,7 +48,7 @@ enum WebAppSecureStorageKey {
         return source.botId == destination.botId && source.uuid != destination.uuid && !activeUuids.contains(source.uuid)
     }
 
-    static func validate(key: String, value: String?) -> Invalid? {
+    package static func validate(key: String, value: String?) -> Invalid? {
         guard let value else { return nil }
         if key.utf8.count > maxKeyLength { return .key }
         if value.utf8.count > maxValueLength { return .value }
@@ -56,18 +56,18 @@ enum WebAppSecureStorageKey {
     }
 }
 
-struct WebAppSecureStorageTransfer {
-    static let service = "TMASecureStorage"
-    static let journalService = "TMASecureStorage.transfer.v1"
-    static let lock = NSRecursiveLock()
+package struct WebAppSecureStorageTransfer {
+    package static let service = "TMASecureStorage"
+    package static let journalService = "TMASecureStorage.transfer.v1"
+    package static let lock = NSRecursiveLock()
     let secrets: PlatformSecrets
 
-    init(secrets: PlatformSecrets = Platform.current.secrets) {
+    package init(secrets: PlatformSecrets = Platform.current.secrets) {
         self.secrets = secrets
     }
 
     @discardableResult
-    func recover(toPrefix: String, activeUuids: Set<String>) throws -> (source: String, conflicts: Int)? {
+    package func recover(toPrefix: String, activeUuids: Set<String>) throws -> (source: String, conflicts: Int)? {
         Self.lock.lock()
         defer { Self.lock.unlock() }
         guard let data = try secrets.read(service: Self.journalService, account: toPrefix) else { return nil }
@@ -96,7 +96,7 @@ struct WebAppSecureStorageTransfer {
         return (source, conflicts)
     }
 
-    func transfer(fromPrefix: String, toPrefix: String, activeUuids: Set<String>) throws {
+    package func transfer(fromPrefix: String, toPrefix: String, activeUuids: Set<String>) throws {
         guard WebAppSecureStorageKey.isTransfer(from: fromPrefix, to: toPrefix, activeUuids: activeUuids) else {
             throw PlatformSecretsError.failed
         }

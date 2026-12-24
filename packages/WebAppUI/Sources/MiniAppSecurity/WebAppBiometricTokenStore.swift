@@ -1,13 +1,13 @@
 import Foundation
 import PlatformServices
 
-final class WebAppBiometricTokenState {
-    struct Saved: Equatable {
+package final class WebAppBiometricTokenState {
+    package struct Saved: Equatable {
         var scoped: Bool
-        var legacyPending: Bool
+        package var legacyPending: Bool
     }
 
-    static let shared = WebAppBiometricTokenState()
+    package static let shared = WebAppBiometricTokenState()
 
     private let lock = NSLock()
     private var values: [String: Saved] = [:]
@@ -33,7 +33,7 @@ final class WebAppBiometricTokenState {
     }
 }
 
-struct WebAppBiometricTokenStore {
+package struct WebAppBiometricTokenStore {
     static let service = "TelegramMiniApp.v2"
     static let legacyService = "TelegramMiniApp"
     static let migrationService = "TelegramMiniApp.migration.v1"
@@ -43,7 +43,7 @@ struct WebAppBiometricTokenStore {
     let testingEnvironment: Bool
     let state: WebAppBiometricTokenState
 
-    init(verified: PlatformVerifiedSecrets = Platform.current.verifiedSecrets, secrets: PlatformSecrets = Platform.current.secrets, testingEnvironment: Bool = false, state: WebAppBiometricTokenState = .shared) {
+    package init(verified: PlatformVerifiedSecrets = Platform.current.verifiedSecrets, secrets: PlatformSecrets = Platform.current.secrets, testingEnvironment: Bool = false, state: WebAppBiometricTokenState = .shared) {
         self.verified = verified
         self.secrets = secrets
         self.testingEnvironment = testingEnvironment
@@ -68,7 +68,7 @@ struct WebAppBiometricTokenStore {
         }
     }
 
-    func saved(accountId: Int64, botId: Int64) -> WebAppBiometricTokenState.Saved {
+    package func saved(accountId: Int64, botId: Int64) -> WebAppBiometricTokenState.Saved {
         let account = account(accountId: accountId, botId: botId)
         if let saved = state.value(account) { return saved }
         let scoped = verified.contains(service: Self.service, account: account, store: .current)
@@ -78,17 +78,17 @@ struct WebAppBiometricTokenStore {
         return state.insertIfAbsent(saved, account: account)
     }
 
-    func tokenSaved(accountId: Int64, botId: Int64, legacyOwner: Bool) -> Bool {
+    package func tokenSaved(accountId: Int64, botId: Int64, legacyOwner: Bool) -> Bool {
         let saved = saved(accountId: accountId, botId: botId)
         return saved.scoped || (saved.legacyPending && legacyOwner)
     }
 
-    func read(accountId: Int64, botId: Int64, accessGranted: Bool, reason: String? = nil) throws -> Data? {
+    package func read(accountId: Int64, botId: Int64, accessGranted: Bool, reason: String? = nil) throws -> Data? {
         guard accessGranted else { throw PlatformSecretsError.failed }
         return try verified.makeReader(reason: reason).read(service: Self.service, account: account(accountId: accountId, botId: botId), store: .current)
     }
 
-    func set(_ token: Data?, accountId: Int64, botId: Int64, accessGranted: Bool, isCurrent: () -> Bool = { true }) throws {
+    package func set(_ token: Data?, accountId: Int64, botId: Int64, accessGranted: Bool, isCurrent: () -> Bool = { true }) throws {
         guard accessGranted else { throw PlatformSecretsError.failed }
         if let token, token.count > 1024 { throw PlatformSecretsError.failed }
         Self.lock.lock()
@@ -110,7 +110,7 @@ struct WebAppBiometricTokenStore {
         state.set(.init(scoped: true, legacyPending: false), account: account)
     }
 
-    func importLegacy(accountId: Int64, botId: Int64, reason: String, accessGranted: Bool, userConfirmed: Bool, isCurrent: () -> Bool = { true }) throws -> Data {
+    package func importLegacy(accountId: Int64, botId: Int64, reason: String, accessGranted: Bool, userConfirmed: Bool, isCurrent: () -> Bool = { true }) throws -> Data {
         guard accessGranted, userConfirmed else { throw PlatformSecretsError.failed }
         let account = account(accountId: accountId, botId: botId)
         let reader = verified.makeReader(reason: reason)

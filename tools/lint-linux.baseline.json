@@ -1,5 +1,5 @@
 {
-  "total": 165,
+  "total": 166,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -104,7 +104,7 @@
     "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", "WidgetEngineContract", "WidgetEngineCore"],
     "ThemeSettings": ["ThemeSettings"],
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],
-    "WebAppUI": ["BrowserFind"],
+    "WebAppUI": ["BrowserFind", "MiniAppSecurity"],
     "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
   }
 }

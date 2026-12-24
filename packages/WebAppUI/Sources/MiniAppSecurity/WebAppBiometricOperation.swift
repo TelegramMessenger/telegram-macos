@@ -1,11 +1,13 @@
 import Foundation
 
-final class WebAppBiometricOperation {
+package final class WebAppBiometricOperation {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var pending: UInt64?
 
-    func begin() -> UInt64? {
+    package init() {}
+
+    package func begin() -> UInt64? {
         lock.lock()
         defer { lock.unlock() }
         guard pending == nil else { return nil }
@@ -14,13 +16,13 @@ final class WebAppBiometricOperation {
         return generation
     }
 
-    func isCurrent(_ operation: UInt64) -> Bool {
+    package func isCurrent(_ operation: UInt64) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return pending == operation
     }
 
-    func finish(_ operation: UInt64) -> Bool {
+    package func finish(_ operation: UInt64) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard pending == operation else { return false }
@@ -28,7 +30,7 @@ final class WebAppBiometricOperation {
         return true
     }
 
-    func cancel() {
+    package func cancel() {
         lock.lock()
         defer { lock.unlock() }
         pending = nil
