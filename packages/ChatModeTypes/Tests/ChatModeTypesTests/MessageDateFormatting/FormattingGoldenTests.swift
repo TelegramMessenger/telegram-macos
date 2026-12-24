@@ -73,6 +73,28 @@ final class FormattingGoldenTests: XCTestCase {
         return body()
     }
 
+    private func recorded() throws -> [String] {
+        try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    private func compare(_ lines: [String], with expected: [String]) {
+        XCTAssertEqual(lines.count, expected.count)
+        for (line, recorded) in zip(lines, expected) where line != recorded {
+            XCTFail("\(line)\n   recorded: \(recorded)")
+        }
+    }
+
+    func testTextsWithoutRegionOrTimeZoneMatchTheRecordedOutput() throws {
+        let names = ["autoremoveLocalized", "stringForDuration", "stringForTime", "stringForTimestamp", "timeIntervalString", "timerText"]
+        func fixed(_ lines: [String]) -> [String] {
+            lines.filter { line in names.contains { line.hasPrefix("UTC \($0) ") } }
+        }
+        let lines = fixed(render().map { "UTC \($0)" })
+        XCTAssertEqual(Set(lines.map { $0.split(separator: " ")[1] }).count, names.count)
+        compare(lines, with: fixed(try recorded()))
+    }
+
+    #if os(macOS)
     func testFormattingMatchesTheRecordedOutput() throws {
         let lines = ["UTC", "Asia/Dubai", "America/Los_Angeles"].flatMap { zone in
             withTimeZone(zone) { render().map { "\(zone) \($0)" } }
@@ -81,12 +103,9 @@ final class FormattingGoldenTests: XCTestCase {
             try lines.joined(separator: "\n").appending("\n").write(to: FormattingGoldenTests.fixture, atomically: true, encoding: .utf8)
             return
         }
-        let expected = try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.count, expected.count)
-        for (line, recorded) in zip(lines, expected) where line != recorded {
-            XCTFail("\(line)\n   recorded: \(recorded)")
-        }
+        compare(lines, with: try recorded())
     }
+    #endif
 
     func testFormattingTimings() throws {
         var report: [String] = []
