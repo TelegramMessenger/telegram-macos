@@ -9,6 +9,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
+TLOTTIE = ROOT / "core-xprojects/tlottie"
 
 
 def run(*command, cwd=PACKAGE, **environment):
@@ -29,10 +30,14 @@ def main():
     engine = options.engine.resolve()
     run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
     run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, cwd=WINDOW)
+    if not (TLOTTIE / "build/libtlottie.a").is_file():
+        run("sh", TLOTTIE / "build.sh", cwd=ROOT)
     folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": str(WINDOW / "target/release")}
     flags = ["--configuration", options.configuration, "--jobs", options.jobs, "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration
+    if not (output / "LottieRenderService").is_file():
+        sys.exit("The drawer of animated stickers was not built: " + str(output / "LottieRenderService"))
     strings = output / "en.lproj"
     if not strings.exists():
         strings.symlink_to(ROOT / "Telegram-Mac/en.lproj", target_is_directory=True)

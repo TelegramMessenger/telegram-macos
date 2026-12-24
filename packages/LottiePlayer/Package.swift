@@ -58,3 +58,22 @@ let package = Package(
             path: "Tests/LottiePlayerTests"),
     ])
 )
+
+#if !os(macOS)
+if !portableOnly {
+    package.dependencies += [
+        .package(name: "Strings", path: "../Strings"),
+        .package(name: "TelegramXPC", path: "../TelegramXPC"),
+    ]
+    package.products.append(.library(name: "LottieRemoteHooks", targets: ["LottieRemoteHooks"]))
+    package.targets.append(.target(
+        name: "LottieRemoteHooks",
+        dependencies: [
+            "LottiePlayer",
+            .product(name: "Colors", package: "Strings"),
+            .product(name: "LottieRenderXPC", package: "TelegramXPC"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ],
+        path: "Sources/LottieRemoteHooks"))
+}
+#endif

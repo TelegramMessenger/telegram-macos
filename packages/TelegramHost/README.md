@@ -33,4 +33,6 @@ packages/TelegramHost/.build/debug/Telegram
 | `--production` | signs in on Telegram's real servers instead of the test servers |
 | `--day`, `--night` | ignores the appearance of the system |
 
+`build.py` also builds `core-xprojects/tlottie` (Rust, once) and the `LottieRenderService` of [TelegramXPC](../TelegramXPC), and leaves it next to `Telegram`. `TelegramLinux` starts the process backend of `PlatformIsolation` before its window opens, and `TelegramStart` hands the animations of stickers and of the sign-in pages to that process. The program never draws them itself: where the helper is missing or can't lock itself down, they stay empty, and the next animation tries again.
+
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.

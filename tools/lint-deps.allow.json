@@ -338,10 +338,13 @@
   "BubbleText -> PlatformServices": "The ink of a folded quote is a portable PlatformColor; builds on Linux and Windows",
   "RichMessageLayout -> PlatformServices": "Finds the link under the pointer in lines read through PlatformTextLine; builds on Linux and Windows",
   "TelegramHost -> small package": "The start code of the app off the Mac and the start file of each platform (#3284); no Mac target links it, so it costs the Mac builds nothing",
+  "TelegramLinux -> IsolatedProcess": "Starts the process backend that runs the drawer of animated stickers, before the window opens",
   "TelegramLinux -> LoomDesktopHost": "Loom's window for Linux; its module is called LoomDesktop",
+  "TelegramLinux -> LottieRenderService": "Builds the drawer program next to the app, where the process backend looks for its helpers",
   "TelegramTests -> TelegramLinux": "The tests start the built program and read what its window shows",
   "AuthUI -> TelegramEngineBackend": "Holds the sign-in steps of the engine that the Mac app and the start code of Linux both open",
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
+  "TelegramStart -> LottieRemoteHooks": "Installs the hook that draws animated stickers in the drawer process, as the app target does on the Mac",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it"

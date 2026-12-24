@@ -1,4 +1,5 @@
 import Foundation
+import IsolatedProcess
 import LoomDesktop
 import TelegramStart
 
@@ -26,6 +27,7 @@ let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
+    ProcessIsolatedBackend.install()
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, warn: report)
     if let sample {

@@ -6,6 +6,7 @@ import Localization
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import LottieRemoteHooks
 import PlatformServices
 import Postbox
 import SettingsUI
@@ -36,6 +37,7 @@ public final class TelegramStart {
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
+        LottieRemoteHooks.install(log: warn)
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         libraries = StartLibraries(shared.accountManager, window: window)
