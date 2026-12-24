@@ -131,6 +131,7 @@ SUITES = [
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
+    {"package": "PollResultsUI", "suite": "PollDraftRulesTests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "DataUsageUI", "suite": "DataUsageRulesTests", "submodules": []},
     {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": []},
