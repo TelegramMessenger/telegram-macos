@@ -1,4 +1,3 @@
-import ChatModeTypes
 import PlatformServices
 import Postbox
 import TelegramCore
@@ -64,5 +63,7 @@ public func notificationReplyDestination(for target: MessageId, peer: Peer?, thr
         return (nil, EngineMessageReplySubject(messageId: target, quote: nil, innerSubject: nil))
     }
     guard let peer, peer.isForum else { return (nil, nil) }
-    return (threadId, makeThreadReplySubject(peerId: target.peerId, threadId: threadId, isMonoforum: false))
+    guard let threadId, threadId != Message.newTopicThreadId else { return (threadId, nil) }
+    let topic = MessageId(peerId: target.peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: threadId))
+    return (threadId, EngineMessageReplySubject(messageId: topic, quote: nil, innerSubject: nil))
 }

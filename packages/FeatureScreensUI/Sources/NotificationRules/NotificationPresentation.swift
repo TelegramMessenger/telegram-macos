@@ -1,11 +1,12 @@
 import Foundation
 import Postbox
 import TelegramCore
-import TelegramUtils
 
-struct NotificationPresentation {
-    let muted: Bool, sound: PeerMessageSound
+public struct NotificationPresentation {
+    let muted: Bool
+    public let sound: PeerMessageSound
     let showPreview, hideSender: Bool
+    public static let visible = NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: false)
     enum Preview {
         case message(secret: Bool)
         case reaction
@@ -20,19 +21,26 @@ struct NotificationPresentation {
         }
         return content()
     }
-    func photo<Photo>(_ photo: Photo?, screenLocked: Bool) -> Photo? { hideSender || screenLocked ? nil : photo }
+    func photo<Photo>(_ photo: @autoclosure () -> Photo?, screenLocked: Bool) -> Photo? { hideSender || screenLocked ? nil : photo() }
     func reactionTitle(_ title: String, screenLocked: Bool) -> String { hideSender || screenLocked ? appName : title }
+}
+
+extension TelegramPeerNotificationSettings {
+    var isMuted: Bool {
+        guard case let .muted(until) = muteState else { return false }
+        return until > Int32(Date().timeIntervalSince1970)
+    }
 }
 
 private func effectiveCategorySound(_ sound: PeerMessageSound) -> PeerMessageSound {
     return sound == defaultCloudPeerNotificationSound ? .default : sound
 }
 
-func reactionNotificationPresentation(settings: PeerReactionNotificationSettings) -> NotificationPresentation {
+public func reactionNotificationPresentation(settings: PeerReactionNotificationSettings) -> NotificationPresentation {
     return NotificationPresentation(muted: false, sound: effectiveCategorySound(settings.sound), showPreview: true, hideSender: settings.hideSender == .hide)
 }
 
-func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?) -> NotificationPresentation {
+public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?) -> NotificationPresentation {
     let categorySettings: MessageNotificationSettings
     switch peer {
     case let channel as TelegramChannel:
@@ -51,9 +59,9 @@ func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotifica
     return NotificationPresentation(muted: peerSettings?.isMuted ?? false, sound: sound, showPreview: showPreview, hideSender: false)
 }
 
-struct StoryNotificationPresentation { let hideSender: Bool, sound: PeerMessageSound }
+public struct StoryNotificationPresentation { public let hideSender: Bool, sound: PeerMessageSound }
 
-func storyNotificationPresentation(peerSettings: PeerStoryNotificationSettings, globalSettings: PeerStoryNotificationSettings, isTopPeer: Bool) -> StoryNotificationPresentation? {
+public func storyNotificationPresentation(peerSettings: PeerStoryNotificationSettings, globalSettings: PeerStoryNotificationSettings, isTopPeer: Bool) -> StoryNotificationPresentation? {
     let enabled: Bool
     switch peerSettings.mute {
     case .muted: enabled = false
@@ -92,11 +100,12 @@ func splitMessageNotificationText(_ text: String) -> (text: String, subtitle: St
     return (String(text[body..<end]), String(text[..<first]))
 }
 
-struct NotificationHistory {
+public struct NotificationHistory {
     private var keys: Set<String> = [], order: [String] = [], oldest = 0
-    func contains(_ key: String) -> Bool { keys.contains(key) }
+    public init() {}
+    public func contains(_ key: String) -> Bool { keys.contains(key) }
 
-    mutating func record(_ key: String) {
+    public mutating func record(_ key: String) {
         guard keys.insert(key).inserted else { return }
         if order.count < 1000 { return order.append(key) }
         keys.remove(order[oldest])

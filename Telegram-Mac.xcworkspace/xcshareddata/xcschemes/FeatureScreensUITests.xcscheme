@@ -32,6 +32,16 @@
                ReferencedContainer = "container:packages/FeatureScreensUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "NotificationRulesTests"
+               BuildableName = "NotificationRulesTests"
+               BlueprintName = "NotificationRulesTests"
+               ReferencedContainer = "container:packages/FeatureScreensUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

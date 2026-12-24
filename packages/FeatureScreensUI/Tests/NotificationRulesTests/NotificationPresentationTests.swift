@@ -3,7 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import FeatureScreensUI
+@testable import NotificationRules
 
 final class NotificationPresentationTests: XCTestCase {
     private func story(_ id: Int64, _ stamp: Int32, _ unseen: Bool = true) -> EngineStorySubscriptions.Item {
@@ -139,12 +139,12 @@ final class NotificationPresentationTests: XCTestCase {
             (.messages([incoming], .root, nil), other.id, true),
             (.messages([scheduled], .root, nil), me.id, true),
             (.reaction(scheduled, me, .builtin("👍"), 0, nil, nil), me.id, false),
-        ] as [(NotificationListener.Source, PeerId, Bool)] {
+        ] as [(NotificationSource, PeerId, Bool)] {
             XCTAssertEqual(source.sender(of: source.messages[0])?.id, sender)
             XCTAssertEqual(source.shouldNotify(source.messages[0], accountPeerId: me.id), notifies)
         }
-        XCTAssertTrue(NotificationListener.Source.messages([scheduled], .root, nil).isScheduledDelivery(scheduled))
-        XCTAssertFalse(NotificationListener.Source.reaction(scheduled, other, .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
+        XCTAssertTrue(NotificationSource.messages([scheduled], .root, nil).isScheduledDelivery(scheduled))
+        XCTAssertFalse(NotificationSource.reaction(scheduled, other, .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
     }
 
     func testHiddenPreviewsNeverBuildMessageReactionOrThreadText() {
@@ -286,12 +286,12 @@ final class NotificationPresentationTests: XCTestCase {
             waitForExpectations(timeout: 8)
         }
 
-        let vis = NotificationListener.StoryNotification(peer: story(1, 100).peer, hideSender: false, sound: .default)
-        let hid = NotificationListener.StoryNotification(peer: story(2, 100).peer, hideSender: true, sound: .default)
-        let last = NotificationListener.StoryNotification(peer: story(3, 100).peer, hideSender: false, sound: .default)
-        for (batch, locked, expected) in [([], false, []), ([hid], false, []), ([vis, hid], false, [vis.peer.id]), ([vis, hid, last], true, []), ([vis, hid, last], false, [vis.peer.id, last.peer.id])] as [([NotificationListener.StoryNotification], Bool, [PeerId])] {
+        let vis = StoryNotification(peer: story(1, 100).peer, hideSender: false, sound: .default)
+        let hid = StoryNotification(peer: story(2, 100).peer, hideSender: true, sound: .default)
+        let last = StoryNotification(peer: story(3, 100).peer, hideSender: false, sound: .default)
+        for (batch, locked, expected) in [([], false, []), ([hid], false, []), ([vis, hid], false, [vis.peer.id]), ([vis, hid, last], true, []), ([vis, hid, last], false, [vis.peer.id, last.peer.id])] as [([StoryNotification], Bool, [PeerId])] {
             var loads: [PeerId] = [], starts = 0, emissions: [[PeerId]] = []
-            let photos = NotificationListener.storyPhotos(batch, screenLocked: locked) { peer in
+            let photos = storyNotificationPhotos(batch, screenLocked: locked) { peer -> Signal<(PeerId, Int?), NoError> in
                 loads.append(peer.id); return Signal { sub in starts += 1; sub.putNext((peer.id, nil)); return EmptyDisposable }
             }
             (photos |> take(1)).start(next: { emissions.append($0.map(\.0)) }).dispose()
