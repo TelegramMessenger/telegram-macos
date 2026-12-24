@@ -1,10 +1,9 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 13,
+  "total": 11,
   "packages": {
     "BoundedInflate": 2,
     "DocumentXPC": 1,
-    "ImageCanvasUI": 2,
     "ImageDecodeXPC": 1,
     "MediaDecodeXPC": 4,
     "MediaPlayerCore": 1,
@@ -14,8 +13,6 @@
     "packages/BoundedInflate/Sources/ContentDigest/AES256.swift": ["CommonCrypto"],
     "packages/BoundedInflate/Sources/ContentDigest/SHA256Digest.swift": ["CommonCrypto"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentPixels.swift": ["IOSurface"],
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoEditorSession.swift": ["AVFoundation"],
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": ["AVFoundation"],
     "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodePixels.swift": ["IOSurface"],
     "packages/MediaDecodeXPC/Sources/MediaDecodeValidation/PortableMediaTime.swift": ["CoreMedia"],
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeClient.swift": ["CoreMedia", "IOSurface"],
@@ -29,7 +26,7 @@
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 402,
+  "apple_total": 394,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingBubbleView.swift": 1,
     "packages/AuthUI/Sources/AuthUI/AuthLoomMedia.swift": 1,
@@ -53,7 +50,6 @@
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentSubjectWire.swift": 15,
     "packages/EntertainmentUI/Sources/EntertainmentUI/StickerPremiumPreview.swift": 2,
     "packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallLoomSession.swift": 1,
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": 8,
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 17,
     "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeOptions.swift": 1,
     "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodePixels.swift": 27,
