@@ -44,6 +44,19 @@ private struct MediaSoundFilter {
         }
         return sum
     }
+
+    func sampleStereo(_ samples: [Float], at center: Int, fraction: Double) -> (Float, Float) {
+        let place = fraction * Double(Self.phases), phase = min(Int(place), Self.phases - 1), blend = Float(place - Double(phase))
+        let width = half * 2, a = phase * width, b = a + width
+        var left: Float = 0, right: Float = 0, index = (center + 1 - half) * 2
+        for tap in 0 ..< width {
+            let weight = table[a + tap] + (table[b + tap] - table[a + tap]) * blend
+            left += samples[index] * weight
+            right += samples[index + 1] * weight
+            index += 2
+        }
+        return (left, right)
+    }
 }
 
 private final class MediaSoundWindow {
@@ -175,8 +188,13 @@ final class MediaSoundMix {
         try window.load(first ..< Int(place(range.upperBound - 1).rounded(.down)) + filter.half + 1)
         for output in range {
             let place = place(output), whole = place.rounded(.down), center = Int(whole) - first
-            let left = filter.sample(window.samples, at: center, fraction: place - whole, channel: 0, channels: source)
-            emit(output, left, source == 1 ? left : filter.sample(window.samples, at: center, fraction: place - whole, channel: 1, channels: source))
+            if source == 2 {
+                let (left, right) = filter.sampleStereo(window.samples, at: center, fraction: place - whole)
+                emit(output, left, right)
+            } else {
+                let left = filter.sample(window.samples, at: center, fraction: place - whole, channel: 0, channels: source)
+                emit(output, left, left)
+            }
         }
     }
 }
