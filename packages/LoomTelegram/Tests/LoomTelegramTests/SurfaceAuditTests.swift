@@ -15,6 +15,10 @@ final class SurfaceAuditTests: XCTestCase {
         return walker.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }.sorted { $0.path < $1.path }
     }
 
+    private func source(_ file: URL) throws -> String {
+        try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
+    }
+
     func testRuntimeReachesNothingOutsideTheEngine() throws {
         let forbidden = [
             #"NSWorkspace\.shared\.(open|launch|activate|selectFile|openApplication|setDesktopImage|recycle)"#,
@@ -41,7 +45,7 @@ final class SurfaceAuditTests: XCTestCase {
         for module in ["LoomCore", "LoomUI", "LoomTelegram"] {
             for file in swiftFiles(loom.appendingPathComponent("Sources/\(module)")) {
                 let name = "\(module)/\(file.lastPathComponent)"
-                let text = try String(contentsOf: file, encoding: .utf8)
+                let text = try source(file)
                 for (n, line) in text.components(separatedBy: "\n").enumerated() {
                     let range = NSRange(line.startIndex..., in: line)
                     for pattern in forbidden {
@@ -63,7 +67,7 @@ final class SurfaceAuditTests: XCTestCase {
         var leaks: [String] = []
         var checked = 0
         for file in swiftFiles(app) {
-            let text = try String(contentsOf: file, encoding: .utf8)
+            let text = try source(file)
             guard gated.contains(where: { text.contains($0) }) else { continue }
             let shipped = signed[file.lastPathComponent] ?? []
             if !shipped.isEmpty {
@@ -101,7 +105,7 @@ final class SurfaceAuditTests: XCTestCase {
 
     func testReleaseRequiresSignedOverrides() throws {
         let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift")
-        guard let text = try? String(contentsOf: install, encoding: .utf8) else { throw XCTSkip("no app sources next to the package") }
+        guard let text = try? source(install) else { throw XCTSkip("no app sources next to the package") }
         func body(_ name: String) -> String? {
             guard let start = text.range(of: name), let open = text.range(of: "{", range: start.upperBound..<text.endIndex) else { return nil }
             var depth = 0
@@ -133,7 +137,7 @@ final class SurfaceAuditTests: XCTestCase {
 
     func testLoomAccountLookupSeesEmbeddedScreens() throws {
         let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift")
-        guard let text = try? String(contentsOf: install, encoding: .utf8) else { throw XCTSkip("no app sources next to the package") }
+        guard let text = try? source(install) else { throw XCTSkip("no app sources next to the package") }
         let signature = try XCTUnwrap(text.range(of: "func account(_ call: LoomCall)"))
         let openingBrace = try XCTUnwrap(text[signature.upperBound...].firstIndex(of: "{"))
         var depth = 0

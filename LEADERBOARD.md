@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7664 | Legend | 365 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 4124 | Legend | 74 | 51 | 50 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 4199 | Legend | 75 | 52 | 50 |
 | 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 8 | [@vedma1337](https://github.com/vedma1337) | 3483 | Legend | 114 | 28 | 614 |
 | 9 | [@savvax](https://github.com/savvax) | 2661 | Legend | 58 | 25 | 96 |
@@ -88,10 +88,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 50 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 51 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
-| 52 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 53 | [@apolovenckov](https://github.com/apolovenckov) | 498 | Core | 27 | 1 | – |
-| 54 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 55 | [@ded-achtung](https://github.com/ded-achtung) | 441 | Core | 18 | 5 | – |
+| 52 | [@ded-achtung](https://github.com/ded-achtung) | 516 | Core | 19 | 6 | – |
+| 53 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 54 | [@apolovenckov](https://github.com/apolovenckov) | 498 | Core | 27 | 1 | – |
+| 55 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 56 | [@le-sanzhar](https://github.com/le-sanzhar) | 434 | Core | 8 | 5 | 9 |
 | 57 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
 | 58 | [@vezmenov](https://github.com/vezmenov) | 423 | Core | 7 | 5 | – |
