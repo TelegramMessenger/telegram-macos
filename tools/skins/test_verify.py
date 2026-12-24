@@ -371,6 +371,9 @@ Text(title).onTap { emit("Separator()") }''')
 
         def run(command, env):
             seen.append((command, env.get("LOOM_HEADLESS")))
+            self.assertEqual(command[1], "--test")
+            self.assertEqual(command[2], screen)
+            self.assertEqual(command[3], "--prelude")
             return 1, "FAIL assertion expected 1 == 2"
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
@@ -380,8 +383,6 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertIn("tdesktop/plain", problems[0])
         self.assertIn("expected 1 == 2", problems[0])
         self.assertEqual(seen[0][1], "1")
-        self.assertIn("--test", seen[0][0])
-        self.assertIn("--prelude", seen[0][0])
 
     def test_desktop_runner_reports_unavailable_runner(self):
         screen = self.screen("plain", "Page()")
@@ -397,13 +398,20 @@ Text(title).onTap { emit("Separator()") }''')
     def test_desktop_runner_captures_day_night_trees_layout_and_detects_regression_and_missing(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".mock.loom").touch()
+        themes = self.root / "tools/loom/theme/themes.json"
+        themes.parent.mkdir(parents=True, exist_ok=True)
+        themes.write_text("{}")
         prior_root = self.root / "prior"
         prior_screen = self.screen("plain", "Page()", prior_root / self.folder.relative_to(self.root))
         prior_screen.with_suffix(".mock.loom").touch()
         prior_prelude = prior_root / verify.coverage["PRELUDE"]
         prior_prelude.parent.mkdir(parents=True, exist_ok=True)
         prior_prelude.write_text(PRELUDE)
+        prior_themes = prior_root / "tools/loom/theme/themes.json"
+        prior_themes.parent.mkdir(parents=True, exist_ok=True)
+        prior_themes.write_text("{}")
         runner = self.fake_desktop_runner()
+        seen_themes = []
 
         def run_changed_layout(command, env):
             is_prior = Path(command[1]).is_relative_to(prior_root)
@@ -413,28 +421,41 @@ Text(title).onTap { emit("Separator()") }''')
             shot = Path(command[command.index("--shot") + 1])
             tree = Path(command[command.index("--tree") + 1])
             theme = command[command.index("--theme") + 1]
+            seen_themes.append(theme)
+            self.assertTrue(theme.endswith(":Day") or theme.endswith(":Night"), theme)
             shot.write_bytes(f"{theme}-{is_prior}".encode())
             tree.write_text("[]")
             return 0, ""
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_changed_layout):
             problems, shots = verify.check_shots(screen, "builtin", None, {}, reference=(prior_root, {}))
-        self.assertEqual(sorted(shots), ["plain/day.png", "plain/night.png"])
+        self.assertEqual(sorted(shots), ["plain/plain-default-dark.png", "plain/plain-default.png"])
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("night", problems[0])
+        self.assertIn("plain-default-dark", problems[0])
         self.assertIn("clipping", problems[0])
+        self.assertTrue(any(t == f"{themes}:Night" for t in seen_themes))
 
         def run_missing_night(command, env):
             if "--validate" in command:
                 return 0, "[]"
             theme = command[command.index("--theme") + 1]
-            if theme == "day":
+            if theme.endswith(":Day"):
                 Path(command[command.index("--shot") + 1]).write_bytes(b"png")
             return 0, ""
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_night):
             missing_problems, _ = verify.check_shots(screen, "builtin", None, {})
-        self.assertTrue(any("missing or empty image night.png" in p for p in missing_problems), missing_problems)
+        self.assertTrue(any("missing or empty image plain-default-dark.png" in p for p in missing_problems), missing_problems)
+
+        def run_unreadable_validate(command, env):
+            if "--validate" in command:
+                return 0, "[warning] GPU fallback active\nnot json"
+            Path(command[command.index("--shot") + 1]).write_bytes(b"png")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_unreadable_validate):
+            unreadable_problems, _ = verify.check_shots(screen, "builtin", None, {})
+        self.assertTrue(any("unreadable output" in p for p in unreadable_problems), unreadable_problems)
 
     def test_desktop_runner_named_skin_without_loom_bin_reports_clearly(self):
         screen = self.screen("plain", "Page()")
@@ -447,10 +468,10 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(len(results["tdesktop"]), 1)
         self.assertIn("named skins require LOOM_BIN", results["tdesktop"][0])
 
-    def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_mock_json(self):
-        loom_screen = self.screen("call.peer", "Page()")
-        loom_screen.with_suffix(".mock.loom").write_text('scenario "default" {}\nscenario "ringing" {}\nscenario "active" {}\n')
-        self.assertEqual(verify.mock_scenarios(loom_screen), ["default", "ringing", "active"])
+    def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
+        loom_screen = self.screen("peerinfo.contact", "Page()")
+        loom_screen.with_suffix(".mock.loom").write_text('scenario "contact" {}\nscenario "compact" {}\n')
+        self.assertEqual(verify.mock_scenarios(loom_screen), ["default", "contact", "compact"])
         json_screen = self.screen("settings.main", "Page()")
         json_screen.with_suffix(".mock.json").write_text(json.dumps({"scenarios": {"compact": {}, "empty": {}}}))
         self.assertEqual(verify.mock_scenarios(json_screen), ["default", "compact", "empty"])

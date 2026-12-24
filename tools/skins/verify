@@ -299,7 +299,7 @@ def mock_scenarios(file):
         except OSError:
             return ["default"]
         names = list(dict.fromkeys(re.findall(r'^\s*scenario\s+"([^"]+)"', text, re.MULTILINE)))
-        return names or ["default"]
+        return ["default", *[name for name in names if name != "default"]]
     mock_json = file.with_suffix(".mock.json")
     if mock_json.is_file():
         try:
@@ -316,26 +316,39 @@ def mock_scenarios(file):
 
 
 def filter_theme_issues(issues, theme):
-    expected = ("light", "day") if theme == "day" else ("dark", "night")
+    expected = ("light", "day") if theme == "Day" else ("dark", "night")
     return [issue for issue in issues if not isinstance(issue, dict) or issue.get("theme") in (None, *expected)]
 
 
 def parse_validation_issues(output):
     text = output.strip()
     if not text:
-        return []
-    for start in (text.find("["), text.find("{")):
-        if start == -1:
-            continue
+        return None
+    decoder = json.JSONDecoder()
+    index = 0
+    while index < len(text):
+        pos = min((p for p in (text.find("[", index), text.find("{", index)) if p != -1), default=-1)
+        if pos == -1:
+            return None
         try:
-            parsed = json.loads(text[start:])
+            parsed, end = decoder.raw_decode(text, pos)
         except ValueError:
+            index = pos + 1
+            continue
+        if text[end:].strip():
+            index = pos + 1
             continue
         if isinstance(parsed, list):
             return parsed
         if isinstance(parsed, dict) and isinstance(parsed.get("issues"), list):
             return parsed["issues"]
-    return []
+        return None
+    return None
+
+
+def desktop_theme_arg(theme, root=None):
+    themes = (root or ROOT) / "tools/loom/theme/themes.json"
+    return f"{themes}:{theme}" if themes.is_file() else theme
 
 
 def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
@@ -352,12 +365,14 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             issues = None
         else:
             issues = parse_validation_issues(validate_out)
-        for theme in ("day", "night"):
-            stem = theme if scenario == "default" else f"{scenario}.{theme}"
+            if issues is None:
+                failures.append(f"{skin}/{screen}: LoomDesktop --validate ({scenario}) returned unreadable output\n{validate_out.strip()[-400:]}")
+        for theme, suffix in (("Day", ""), ("Night", "-dark")):
+            stem = f"{screen}-{scenario}{suffix}"
             png = folder / f"{stem}.png"
             sidecar = png.with_suffix(".png.json")
             code, output = run(
-                [runner, file, "--shot", png, "--tree", sidecar, "--theme", theme, "--prelude", prelude, *scenario_args],
+                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *scenario_args],
                 env,
             )
             if code:
@@ -378,7 +393,7 @@ def check_test(file, skin, out, profiles):
             return [f"{skin}/{file.stem}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"], {}
         env = desktop_environment(skin, file.stem)
         prelude = desktop_prelude(file, profiles)
-        code, output = run([runner, file, "--test", "--prelude", prelude], env)
+        code, output = run([runner, "--test", file, "--prelude", prelude], env)
         return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
