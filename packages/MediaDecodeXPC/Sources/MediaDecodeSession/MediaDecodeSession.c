@@ -393,7 +393,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         if (!video && (stream->codecpar->sample_rate < 8000 || stream->codecpar->sample_rate > 192000 || stream->codecpar->ch_layout.nb_channels < 1 || stream->codecpar->ch_layout.nb_channels > 64)) continue;
         if (!open_stream_codec(session, stream, options)) continue;
         session->stream = (int)index;
-        if (thumbnail) {
+        if (thumbnail || session->format->iformat == av_find_input_format("mov")) {
             for (unsigned int other = 0; other < session->format->nb_streams; other++) {
                 session->format->streams[other]->discard = other == index ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
             }
