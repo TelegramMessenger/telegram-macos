@@ -357,6 +357,99 @@ Text(title).onTap { emit("Separator()") }''')
         pack.assert_called_once_with(str(self.root / "skins/pack.py"))
         self.assertEqual(path.read_text(), "original")
 
+    def fake_desktop_runner(self):
+        runner = self.root / "LoomDesktop"
+        runner.write_text("#!/bin/sh\nexit 0\n")
+        runner.chmod(0o755)
+        return runner
+
+    def test_desktop_runner_reports_failing_document_test_with_skin_screen_and_assertion(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".test.loom").touch()
+        runner = self.fake_desktop_runner()
+        seen = []
+
+        def run(command, env):
+            seen.append((command, env.get("LOOM_HEADLESS")))
+            return 1, "FAIL assertion expected 1 == 2"
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
+            problems, shots = verify.check_test(screen, "tdesktop", None, {False: self.prelude, True: self.prelude})
+        self.assertEqual(shots, {})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("tdesktop/plain", problems[0])
+        self.assertIn("expected 1 == 2", problems[0])
+        self.assertEqual(seen[0][1], "1")
+        self.assertIn("--test", seen[0][0])
+        self.assertIn("--prelude", seen[0][0])
+
+    def test_desktop_runner_reports_unavailable_runner(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".test.loom").touch()
+        screen.with_suffix(".mock.loom").touch()
+        missing = self.root / "missing-LoomDesktop"
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(missing)):
+            test_errors, _ = verify.check_test(screen, "builtin", None, {})
+            shot_errors, _ = verify.check_shots(screen, "builtin", None, {})
+        self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in test_errors))
+        self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in shot_errors))
+
+    def test_desktop_runner_captures_day_night_trees_layout_and_detects_regression_and_missing(self):
+        screen = self.screen("plain", "Page()")
+        screen.with_suffix(".mock.loom").touch()
+        prior_root = self.root / "prior"
+        prior_screen = self.screen("plain", "Page()", prior_root / self.folder.relative_to(self.root))
+        prior_screen.with_suffix(".mock.loom").touch()
+        prior_prelude = prior_root / verify.coverage["PRELUDE"]
+        prior_prelude.parent.mkdir(parents=True, exist_ok=True)
+        prior_prelude.write_text(PRELUDE)
+        runner = self.fake_desktop_runner()
+
+        def run_changed_layout(command, env):
+            is_prior = Path(command[1]).is_relative_to(prior_root)
+            if "--validate" in command:
+                issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow"}]
+                return 0, json.dumps(issues)
+            shot = Path(command[command.index("--shot") + 1])
+            tree = Path(command[command.index("--tree") + 1])
+            theme = command[command.index("--theme") + 1]
+            shot.write_bytes(f"{theme}-{is_prior}".encode())
+            tree.write_text("[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_changed_layout):
+            problems, shots = verify.check_shots(screen, "builtin", None, {}, reference=(prior_root, {}))
+        self.assertEqual(sorted(shots), ["plain/day.png", "plain/night.png"])
+        self.assertTrue(any("clipping" in p or "Title" in p for p in problems), problems)
+
+        def run_missing_night(command, env):
+            if "--validate" in command:
+                return 0, "[]"
+            theme = command[command.index("--theme") + 1]
+            if theme == "day":
+                Path(command[command.index("--shot") + 1]).write_bytes(b"png")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_night):
+            missing_problems, _ = verify.check_shots(screen, "builtin", None, {})
+        self.assertTrue(any("missing or empty image night.png" in p for p in missing_problems), missing_problems)
+
+    def test_desktop_runner_never_overwrites_macos_goldens(self):
+        path = verify.golden_path("builtin")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        original = json.dumps({"macOS": "15", "shots": {"plain/day.png": "abc"}})
+        path.write_text(original)
+        runner = self.fake_desktop_runner()
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(platform, "mac_ver", return_value=("", (), "")):
+            errors = verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"})
+        self.assertTrue(any("--update" in e for e in errors))
+        self.assertEqual(path.read_text(), original)
+        with patch.dict(os.environ, {}, clear=False), patch.object(platform, "mac_ver", return_value=("", (), "")):
+            os.environ.pop("LOOM_DESKTOP_BIN", None)
+            errors_non_mac = verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"})
+        self.assertTrue(errors_non_mac)
+        self.assertEqual(path.read_text(), original)
+
 
 if __name__ == "__main__":
     unittest.main()
