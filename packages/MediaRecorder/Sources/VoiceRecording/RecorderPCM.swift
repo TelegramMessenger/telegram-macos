@@ -96,6 +96,13 @@ struct RecorderWaveformMeter {
     var micLevelPeak: Int16 = 0
     var micLevelPeakCount: Int = 0
 
+    mutating func trim(from start: Double, to end: Double) {
+        let lower = min(samples.count, Int(Double(samples.count) * max(0, min(1, start))))
+        let upper = min(samples.count, Int(Double(samples.count) * max(0, min(1, end))))
+        samples = lower < upper ? Array(samples[lower ..< upper]) : []
+        (peak, peakCount) = (0, 0)
+    }
+
     mutating func consume(_ packet: [UInt8], reportMicLevel: (Float) -> Void) {
         var peak = self.peak
         var peakCount = self.peakCount
@@ -175,16 +182,12 @@ private func pcm16Bytes(_ samples: [Int16]) -> [UInt8] {
     return bytes
 }
 
-private func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
+func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
     (0 ..< bytes.count / 2).map { pcm16Sample(bytes, at: $0) }
 }
 
 func recorderPCM16Data(_ samples: [Int16]) -> Data {
     Data(pcm16Bytes(samples))
-}
-
-func recorderPCM16Samples(_ data: Data) -> [Int16] {
-    pcm16Samples([UInt8](data))
 }
 
 struct LinearPCM16Resampler {

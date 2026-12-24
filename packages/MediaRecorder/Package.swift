@@ -30,12 +30,13 @@ let package = Package(
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "MediaRecorder",
-            dependencies: deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+            dependencies: ["VoiceRecording"] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+        .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
             name: "MediaRecorderTests",
             dependencies: [
-                "MediaRecorder",
-                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
+                "MediaRecorder", "VoiceRecording",
                 .product(name: "OpusBinding", package: "OpusBinding"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -51,12 +52,24 @@ let portableOnly = true
 
 if portableOnly {
 package.products = []
-package.dependencies = []
-package.targets.removeAll { $0.name == "AppTooltips" }
-let recorder = package.targets.first { $0.name == "MediaRecorder" }
-recorder?.path = "Sources/MediaRecorder/PCM"
-recorder?.dependencies = []
-let tests = package.targets.first { $0.name == "MediaRecorderTests" }
-tests?.path = "Tests/MediaRecorderTests/PCM"
-tests?.dependencies = ["MediaRecorder"]
+package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+package.targets.removeAll { !["VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
+}
+
+#if os(Windows)
+let opusLibrary = "opus.lib"
+#else
+let opusLibrary = "libopus.a"
+#endif
+
+if portableOnly, let folder = Context.environment["VOICE_OPUS_LIBRARY"], !folder.isEmpty {
+package.products.append(.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"]))
+package.targets += [
+    .target(
+        name: "COpusPackets",
+        cSettings: [.unsafeFlags(["-I\(folder)/include/third_party/opus/src/include"])],
+        linkerSettings: [.unsafeFlags(["\(folder)/lib/\(opusLibrary)"]), .linkedLibrary("m", .when(platforms: [.linux]))]),
+    .target(name: "OpusPackets", dependencies: ["COpusPackets", "VoiceRecording"]),
+    .testTarget(name: "OpusPacketsTests", dependencies: ["OpusPackets", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
+]
 }
