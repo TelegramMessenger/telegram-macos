@@ -20,10 +20,15 @@ private enum OldConverter {
               layout.acceptsI420(y: (pixels.y.count, pixels.strideY), u: (pixels.u.count, pixels.strideU), v: (pixels.v.count, pixels.strideV)) else { return nil }
         return image(frame, size) { column, row in
             let luma = Float(pixels.y[row * pixels.strideY + column])
-            let sample = (pixels.u[row / 2 * pixels.strideU + column / 2], pixels.v[row / 2 * pixels.strideV + column / 2])
+            let uIndex: Int = row / 2 * pixels.strideU + column / 2
+            let vIndex: Int = row / 2 * pixels.strideV + column / 2
+            let sample = (pixels.u[uIndex], pixels.v[vIndex])
             let u = Float(sample.0) - 127.5, v = Float(sample.1) - 127.5
             func byte(_ value: Float) -> UInt8 { UInt8(clamping: Int(value.rounded())) }
-            return (byte(luma + 1.403 * v), byte(luma - 0.344 * u - 0.714 * v), byte(luma + 1.770 * u))
+            let red: Float = luma + 1.403 * v
+            let green: Float = luma - 0.344 * u - 0.714 * v
+            let blue: Float = luma + 1.770 * u
+            return (byte(red), byte(green), byte(blue))
         }
     }
 
@@ -167,7 +172,8 @@ final class CallVideoConversionTests: XCTestCase {
         var count = 0
         for (width, height) in sizes {
             let item = try make(width, height, padding: (3, 1, 2), random: &random)
-            for target in [(1, 1), (1, height), (width, 1), (width - width / 3, height - height / 4), (max(1, width / 2), max(1, height / 2)), (width, height), (max(1, width - 1), height)] {
+            let targets: [(Int, Int)] = [(1, 1), (1, height), (width, 1), (width - width / 3, height - height / 4), (max(1, width / 2), max(1, height / 2)), (width, height), (max(1, width - 1), height)]
+            for target in targets {
                 guard target.0 >= 1, target.1 >= 1 else { continue }
                 let new = try XCTUnwrap(item.frame.bitmap(item.pixels, size: .init(width: target.0, height: target.1), order: .rgba))
                 XCTAssertEqual([new.width, new.height], [target.0, target.1])
