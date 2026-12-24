@@ -78,13 +78,6 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
-        .testTarget(
-            name: "TelegramCoreBackendTests",
-            dependencies: [
-                "TelegramCoreBackend",
-                .product(name: "SharedCore", package: "SharedCore"),
-            ]
-        ),
     ]
 )
 

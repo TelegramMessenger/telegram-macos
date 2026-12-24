@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class BotAdminPickerTests: XCTestCase {
     func testChannelLinkUsesAdminPermission() {
