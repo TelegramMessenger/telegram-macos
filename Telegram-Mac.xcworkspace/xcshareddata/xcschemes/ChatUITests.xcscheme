@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/ChatUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "ChatPeerRulesTests"
+               BuildableName = "ChatPeerRulesTests"
+               BlueprintName = "ChatPeerRulesTests"
+               ReferencedContainer = "container:packages/ChatUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

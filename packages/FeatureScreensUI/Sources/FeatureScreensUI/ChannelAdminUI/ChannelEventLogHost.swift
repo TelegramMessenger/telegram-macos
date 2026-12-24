@@ -74,22 +74,13 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
         entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
         avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
-        return AdminLogPage(events: events.map { AdminLogFact($0, media: \.anyMedia) }, more: more, complete: complete).loomValue
+        return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: \.anyMedia) }, more: more, complete: complete).loomValue
     }
 
     func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
         history.update(ids.compactMap { id in
-            guard let event = entries[id]?.event else { return nil }
-            let message: Message
-            switch event.action {
-            case let .editMessage(previous, current):
-                let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
-                message = current.withUpdatedMedia([webpage])
-            case let .deleteMessage(m), let .sendMessage(m), let .updatePinned(.some(m)):
-                message = channelEventLogMessageWithTimestamp(m, event.date)
-            default: return nil
-            }
-            let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: event, isRevealed: revealed.contains(id))
+            guard let entry = entries[id], let message = AdminLogItem(entry).message(original: original) else { return nil }
+            let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: entry.event, isRevealed: revealed.contains(id))
             return .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
         })
     }
@@ -114,11 +105,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     }
 
     func openFilters(_ admins: [RenderedChannelParticipant], _ selection: Value, _ call: LoomCall) {
-        let records = admins.map { item -> EventPeer in
-            if case .creator = item.participant { return EventPeer(item.peer._asPeer(), creator: true) }
-            return EventPeer(item.peer._asPeer())
-        }
-        LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, admins: records).loomValue, "selection": selection],
+        LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, admins).loomValue, "selection": selection],
                             native: ["avatarPeers": admins.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
     }
     func openPeer(_ id: PeerId, _ call: LoomCall) {

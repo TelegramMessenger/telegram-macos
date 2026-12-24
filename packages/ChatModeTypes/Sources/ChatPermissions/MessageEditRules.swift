@@ -40,9 +40,6 @@ public func canEditMessage(_ message: Message, media: Media?, isAnimatedEmoji: B
             return false
         }
     }
-//    if !chatInteraction.hasSetDestructiveTimer {
-//        return false
-//    }
     
     var timeInCondition = Int(message.timestamp) + Int(interval) > timestamp
     

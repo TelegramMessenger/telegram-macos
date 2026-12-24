@@ -89,6 +89,7 @@ let package = Package(
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "ChatPeerRules", dependencies: ["SharedCore"]),
+        .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules", "SharedCore"]),
         .target(name: "ChatPollRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "ChatPollRulesTests", dependencies: ["ChatPollRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(
@@ -158,5 +159,6 @@ package.products = []
 package.dependencies = [.package(name: "TelegramEngine", path: engine)]
 package.targets = [
     .target(name: "ChatPeerRules", dependencies: engineModules),
+    .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules"] + engineModules),
 ]
 }
