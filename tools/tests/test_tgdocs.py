@@ -236,6 +236,31 @@ class TgdocsRecipeRankingTests(unittest.TestCase):
         self.assertEqual(hits(("library",)), [])
 
 
+class TgdocsWordFormTests(unittest.TestCase):
+    def test_forms_of_a_word_share_a_term(self):
+        for forms in (("setting", "settings"), ("binding", "bindings", "bind"), ("crash", "crashes", "crashed", "crashing"),
+                      ("switch", "switches", "switching"), ("class", "classes"), ("box", "boxes"), ("fix", "fixes"),
+                      ("cache", "caches", "caching"), ("index", "indexes", "indexed"), ("query", "queries"), ("string", "strings")):
+            with self.subTest(forms=forms):
+                self.assertEqual(len({tgdocs_core.stem(form) for form in forms}), 1)
+        for word in ("status", "this", "class", "speed", "address"):
+            self.assertEqual(tgdocs_core.stem(word), word)
+
+    def test_every_stop_word_is_dropped_and_every_synonym_is_reached(self):
+        for word in tgdocs_core.STOP:
+            self.assertEqual(tgdocs_core.query_terms(word)[0], [], word)
+        for word, synonyms in tgdocs_core.SYNONYMS.items():
+            terms, expanded = tgdocs_core.query_terms(word)
+            found = {term for term, _ in terms + expanded}
+            self.assertLessEqual({tgdocs_core.stem(synonym) for synonym in synonyms}, found, word)
+
+    def test_plural_queries_find_the_same_sections(self):
+        index = tgdocs_core.load_index()
+        for one, many in (("crash", "crashes"), ("setting", "settings"), ("binding", "bindings")):
+            first, second = ([doc for _, doc in tgdocs_core.score_sections(index, query, limit=5)[0]] for query in (one, many))
+            self.assertGreaterEqual(len(set(first) & set(second)), 4, (one, many))
+
+
 class TgdocsEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
