@@ -134,6 +134,42 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual([contact.birthday?.year, contact.birthday?.month, contact.birthday?.day], [1985, 4, 12])
     }
 
+    func testQRRecognitionThroughTheHelper() throws {
+        let rows = [0x1fca7f, 0x105941, 0x17425d, 0x17585d, 0x17555d, 0x105041, 0x1fd57f,
+                    0x001c00, 0x090c55, 0x1922a5, 0x1bb3d4, 0x0a0433, 0x1bb265, 0x178d00,
+                    0x19c87f, 0x02be41, 0x01cb5d, 0x0d425d, 0x13975d, 0x0b4041, 0x18d77f]
+        let width = 160, height = 144
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let client = client(service(.documentRecognition))
+        let blank = try image()
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+        for y in 20 ..< 104 {
+            for x in 28 ..< 112 where rows[(y - 20) / 4] & (1 << ((x - 28) / 4)) != 0 {
+                let offset = (y * width + x) * 4
+                pixels[offset] = 0
+                pixels[offset + 1] = 0
+                pixels[offset + 2] = 0
+            }
+        }
+        let picture = try image()
+        let codes = try XCTUnwrap(answer { client.recognize(image: picture, mode: .qr, progress: { _ in }, completion: $0) })
+        XCTAssertEqual(codes.map(\.text), ["tg://test"])
+        let code = try XCTUnwrap(codes.first)
+        XCTAssertEqual(code.kind, .qr)
+        XCTAssertEqual(code.topLeft.x, 28.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.topLeft.y, 124.0 / 144, accuracy: 0.02)
+        XCTAssertEqual(code.bottomRight.x, 112.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.bottomRight.y, 40.0 / 144, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.origin.x, code.topLeft.x, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.origin.y, code.bottomRight.y, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.size.width, 84.0 / 160, accuracy: 0.02)
+        XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
+        XCTAssertNil(poison)
+    }
+
     func testTheClientReadsTextAndContactsThroughBothPrograms() throws {
         for helper in [IsolatedHelper.document, .documentFast] {
             let client = client(service(helper))
