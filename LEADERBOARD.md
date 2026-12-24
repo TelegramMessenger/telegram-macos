@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@lexeler](https://github.com/lexeler) | 7145 | Legend | 100 | 76 | 18 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 3899 | Legend | 71 | 48 | 50 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 3974 | Legend | 72 | 49 | 50 |
 | 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3679 | Legend | 79 | 29 | 2133 |
 | 8 | [@vedma1337](https://github.com/vedma1337) | 3395 | Legend | 112 | 27 | 614 |
 | 9 | [@savvax](https://github.com/savvax) | 2473 | Legend | 55 | 23 | 96 |
