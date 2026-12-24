@@ -140,7 +140,10 @@ final class VoiceBlobOffscreenTests: XCTestCase {
         v.runtime.set("on", .bool(true))
         v.updateNow()
         let l = try XCTUnwrap(v.element(id: "blob")?.renderObject as? VoiceBlobLayer)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertLessThanOrEqual(l.blobs[0].generation, 2)
+        let outlines = Set((0 ..< 30).compactMap { _ -> CGPath? in
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            return l.blobs[0].shape.path
+        })
+        XCTAssertTrue((1 ... 2).contains(outlines.count), "\(outlines.count)")
     }
 }

@@ -296,10 +296,15 @@ final class ClientPages {
               extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
         do {
             let account = backend ?? account
-            let made = try app.screen(id, background: background, state: state, backend: { _ in account }) { [weak self] in
+            let install: (LoomLibraries) -> Void = { [weak self] in
                 self?.install($0, id)
                 extend($0)
             }
+            #if os(Linux) || os(Windows)
+            let made = id == "settings.root" ? try app.hosted(id, state: state, backend: account, libraries: install) : try app.screen(id, background: background, state: state, backend: { _ in account }, libraries: install)
+            #else
+            let made = try app.screen(id, background: background, state: state, backend: { _ in account }, libraries: install)
+            #endif
             let preview = id == "settings.appearance" ? try self.preview?() : nil
             made.sized = preview?.size
             made.draw { [weak self, weak made, avatars, appearance = app.appearance] in art($0, $1, $2) || appearance.thumbnail($0, $1, $2) || preview?.draw($0, $1, $2, on: made) == true || avatars.draw($0, $1, $2, on: made) || self?.emoji($0, $1, $2, made) == true }

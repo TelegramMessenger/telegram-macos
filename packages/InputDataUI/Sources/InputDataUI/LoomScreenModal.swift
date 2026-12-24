@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 import AppAnalytics
@@ -76,8 +76,8 @@ open class LoomScreenModal: ModalPresentable {
     }
     open func viewDidAppear(_ animated: Bool) {
         if canBecomeResponder, let window {
-            if becomeFirstResponder() == true { window.applyResponderIfNeeded() }
-            else { _ = window.makeFirstResponder(window.firstResponder) }
+            if becomeFirstResponder() == true { window.refocus() }
+            else { _ = window.makeFirstResponder(window.focusTarget) }
         }
         trackAppearance()
         currentPage.viewDidAppear(animated)
@@ -203,15 +203,15 @@ open class LoomScreenModal: ModalPresentable {
         let motion = [Value.double(Double(width)), .bool(morphing)]
         if morphing {
             if !animated {
-                content.layer?.opacity = pushing ? 0 : 1
+                Hosts.current.fade(content, to: pushing ? 0 : 1, animated: false)
                 if !pushing { finish(true) }
             } else if pushing {
                 LoomHostMotion.host.play("pagePush", motion, [.play("page.incoming", on: pageView.layer), .play("page.outgoing", on: content.layer)])
-                content.layer?.opacity = 0
+                Hosts.current.fade(content, to: 0, animated: false)
             } else {
-                content.layer?.opacity = 1
+                Hosts.current.fade(content, to: 1, animated: false)
                 LoomHostMotion.host.play("pagePop", motion, [.hold("page.outgoing", on: pageView.layer), .play("page.incoming", on: content.layer)]) { finish(true) }
-                pageView.layer?.opacity = 0
+                Hosts.current.fade(pageView, to: 0, animated: false)
             }
         } else {
             if !pushing {
@@ -343,8 +343,8 @@ open class LoomScreenModal: ModalPresentable {
     }
     public private(set) lazy var view = { modalLoad(); return screen.view }()
     public func isLoaded() -> Bool { loaded }
-    weak var presentationWindow: Window?
-    public var window: Window? { modal?.window ?? presentationWindow ?? screen.window }
+    weak var presentationWindow: HandlerWindow?
+    public var window: HandlerWindow? { modal?.window ?? presentationWindow ?? screen.window }
     public var frame: NSRect { loaded ? contentFrame : modalFrame }
     public var modalSize: NSSize { frame.size }
     public func modalLoad() {
@@ -737,7 +737,7 @@ open class LoomScreenModal: ModalPresentable {
     }
     open func modalMeasure(_ size: NSSize) {
         if let slot = windowSizeSlot {
-            if let fitted = documentSize(forWindow: modal?.window.contentView?.frame.size ?? size, slot: slot), fitted != screen._frameRect.size {
+            if let fitted = documentSize(forWindow: modal?.window.contentHost?.frame.size ?? size, slot: slot), fitted != screen._frameRect.size {
                 screen._frameRect.size = fitted
                 modal?.resize(to: fitted, animated: false)
             }
@@ -754,7 +754,7 @@ open class LoomScreenModal: ModalPresentable {
         modal?.resize(to: NSMakeSize(contentWidth(available: size.width), contentHeight(available: size.height)), animated: false)
     }
     open func updateSize(_ animated: Bool) {
-        guard !isFixedSize, let contentSize = modal?.window.contentView?.frame.size else { return }
+        guard !isFixedSize, let contentSize = modal?.window.contentHost?.frame.size else { return }
         modal?.resize(to: NSMakeSize(contentWidth(available: contentSize.width), contentHeight(available: contentSize.height)), animated: animated)
     }
     private func contentWidth(available: CGFloat) -> CGFloat {

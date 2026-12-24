@@ -80,6 +80,7 @@ struct MDSession {
     int audioCapacity;
     int audioByteCount;
     int64_t nextAudioTimestamp;
+    int64_t nextOutputSample;
     int stream;
     bool video;
     bool draining;
@@ -513,6 +514,36 @@ static MDSessionOutput retain_output(MDSession *session, MDSessionFrame *output)
     return MDSessionOutputReady;
 }
 
+static int read_audio(MDSession *session, AVFrame *frame, MDSessionFrame *output) {
+    int channels = session->info.channels;
+    int samples = frame ? frame->nb_samples : 0;
+    int capacity = swr_get_out_samples(session->resampler, samples);
+    if (!frame && capacity == 0) return 0;
+    if (capacity < 1 || capacity > 131072) return -1;
+    int bytes = capacity * channels * 2;
+    if (bytes > session->audioCapacity) {
+        uint8_t *audio = av_realloc(session->audio, bytes);
+        if (!audio) return -1;
+        session->audio = audio;
+        session->audioCapacity = bytes;
+    }
+    int count = swr_convert(session->resampler, &session->audio, capacity, frame ? (const uint8_t **)frame->extended_data : NULL, samples);
+    if (count <= 0) return count;
+    if (session->resamplerRate != session->info.sampleRate) {
+        output->pts = session->nextOutputSample;
+        output->timescale = session->info.sampleRate;
+        output->duration = count;
+        if (__builtin_add_overflow(output->pts, count, &session->nextOutputSample)) return -1;
+    }
+    output->audioBytes = session->audio;
+    output->audioByteCount = count * channels * 2;
+    session->audioByteCount = output->audioByteCount;
+    output->sampleCount = count;
+    output->sampleRate = session->info.sampleRate;
+    output->channels = channels;
+    return 1;
+}
+
 static int convert_audio(MDSession *session, AVFrame *frame, MDSessionFrame *output) {
     if (frame->sample_rate < 8000 || frame->sample_rate > 192000 || frame->nb_samples < 1 || frame->nb_samples > 65536 || frame->ch_layout.nb_channels < 1 || frame->ch_layout.nb_channels > 64) return -1;
     int channels = session->info.channels;
@@ -524,26 +555,21 @@ static int convert_audio(MDSession *session, AVFrame *frame, MDSessionFrame *out
         int result = swr_alloc_set_opts2(&session->resampler, &destination, AV_SAMPLE_FMT_S16, session->info.sampleRate, &frame->ch_layout, (enum AVSampleFormat)frame->format, frame->sample_rate, 0, NULL);
         av_channel_layout_uninit(&destination);
         if (result < 0 || swr_init(session->resampler) < 0 || av_channel_layout_copy(&session->resamplerLayout, &frame->ch_layout) < 0) return -1;
+        session->nextOutputSample = AV_NOPTS_VALUE;
         session->resamplerRate = frame->sample_rate;
         session->resamplerFormat = frame->format;
     }
-    int capacity = swr_get_out_samples(session->resampler, frame->nb_samples);
-    if (capacity < 1 || capacity > 131072) return -1;
-    int bytes = capacity * channels * 2;
-    if (bytes > session->audioCapacity) {
-        uint8_t *audio = av_realloc(session->audio, bytes);
-        if (!audio) return -1;
-        session->audio = audio;
-        session->audioCapacity = bytes;
+    int rate = session->info.sampleRate;
+    if (frame->sample_rate != rate) {
+        int64_t start = av_rescale(output->pts, rate, output->timescale);
+        if (start == AV_NOPTS_VALUE || __builtin_sub_overflow(start, swr_get_delay(session->resampler, rate), &start)) return -1;
+        int64_t tolerance = av_rescale_rnd(1, rate, output->timescale, AV_ROUND_UP);
+        int64_t gap;
+        if (session->nextOutputSample == AV_NOPTS_VALUE || __builtin_sub_overflow(start, session->nextOutputSample, &gap) || gap < -tolerance || gap > tolerance) {
+            session->nextOutputSample = start;
+        }
     }
-    int count = swr_convert(session->resampler, &session->audio, capacity, (const uint8_t **)frame->extended_data, frame->nb_samples);
-    if (count <= 0) return count;
-    output->audioBytes = session->audio;
-    output->audioByteCount = count * channels * 2;
-    output->sampleCount = count;
-    output->sampleRate = session->info.sampleRate;
-    output->channels = channels;
-    return 1;
+    return read_audio(session, frame, output);
 }
 
 static int read_thumbnail_packet(MDSession *session) {
@@ -662,7 +688,6 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
                         continue;
                     }
                     converted = audioStatus > 0;
-                    if (converted) session->audioByteCount = output->audioByteCount;
                 }
             }
             session->pendingFrame = false;
@@ -670,7 +695,14 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             if (converted) return MDDecodeFrame;
             break;
         }
-        if (result == AVERROR_EOF) return MDDecodeEnd;
+        if (result == AVERROR_EOF) {
+            if (session->resampler && session->resamplerRate != session->info.sampleRate) {
+                int status = read_audio(session, NULL, output);
+                if (status < 0) break;
+                if (status > 0) return MDDecodeFrame;
+            }
+            return MDDecodeEnd;
+        }
         if (result != AVERROR(EAGAIN) || session->draining) break;
         do {
             av_packet_unref(session->packet);

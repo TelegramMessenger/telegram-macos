@@ -146,7 +146,7 @@ public func showCallWindow(_ session: PCallSession) { callScreen(.success(sessio
 
 public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallResult) {
     assert(Thread.isMainThread)
-    callScreen(result, source: WindowSource.underCursor(fits: CallWindowTransition.fits))
+    callScreen(result, source: Hosts.current.sourceUnderCursor(fits: CallWindowTransition.fits))
 }
 
 public extension PCallSession {

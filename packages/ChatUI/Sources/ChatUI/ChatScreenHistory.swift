@@ -10,13 +10,13 @@ import InputDataUI
 
 extension ChatControllerView {
     func updateEmptyHistory(_ presentation: TelegramPresentationTheme) {
-        let size = history.frame.size
+        let empty = loomHistoryList.pins.empty
         if let paid = ChatEmptyPeerItem.paidMessages(chatInteraction: chatInteraction) {
-            history.emptyItem = ChatLoomHistoryPaidEmptyItem(size, peer: paid.peer, stars: paid.stars, interaction: chatInteraction, presentation: presentation)
+            empty.card = ChatLoomHistoryPaidEmptyItem(peer: paid.peer, stars: paid.stars, interaction: chatInteraction)
         } else if let text = ChatEmptyPeerItem.compactText(chatInteraction: chatInteraction, presentation: presentation) {
-            history.emptyItem = ChatLoomHistoryEmptyPeerItem(size, text: text, interaction: chatInteraction, presentation: presentation)
+            empty.card = ChatLoomHistoryEmptyPeerItem(text: text, interaction: chatInteraction, presentation: presentation)
         } else {
-            history.emptyItem = ChatEmptyPeerItem(size, chatInteraction: chatInteraction, theme: presentation)
+            empty.card = ChatEmptyPeerItem(chatInteraction: chatInteraction, theme: presentation)
         }
     }
 
@@ -73,15 +73,13 @@ extension ChatControllerView {
         }
     }
 
-    func updateHeaderInsets(_ screen: LoomRecord, animated: Bool) {
-        history.updateStickInset(screen.number("stick"), animated: animated)
+    func updateHeaderInsets(_ screen: LoomRecord) {
         let content = screen.number("content")
         if history.contentInsets.top != content { history.contentInsets = .init(top: content) }
     }
 
     func protectHistory() {
-        for view in [history.view] + history.mountedViewportAccessories {
-            view.protectFromCapture(isCopyProtectionEnabled)
-        }
+        Hosts.current.protectFromCapture(history.view, isCopyProtectionEnabled)
+        loomHistoryList.pins.protect(isCopyProtectionEnabled)
     }
 }

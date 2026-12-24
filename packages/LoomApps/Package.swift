@@ -78,17 +78,17 @@ let absentTests: [String] = []
 #endif
 
 if portableOnly {
-package.dependencies.removeAll { $0.name == "PlatformMac" }
-package.products.removeAll { ["LoomAppsHost", "loom-app-host"].contains($0.name) }
-package.targets.removeAll { ["LoomAppsHost", "LoomAppHostCLI", "LoomAppsTests"].contains($0.name) }
-package.targets.append(.testTarget(
-    name: "LoomAppsTests",
-    dependencies: [
-        "LoomAppsCore",
-        "LoomAppsBridge",
-        .product(name: "LoomCore", package: "Loom"),
-        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-        .product(name: "PlatformServices", package: "PlatformServices"),
-    ],
-    exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"] + absentTests))
+    package.dependencies.removeAll { $0.name == "PlatformMac" }
+    package.products.removeAll { ["LoomAppsHost", "loom-app-host"].contains($0.name) }
+    package.targets.removeAll { ["LoomAppsHost", "LoomAppHostCLI", "LoomAppsTests"].contains($0.name) }
+    package.targets.append(.testTarget(
+        name: "LoomAppsTests",
+        dependencies: [
+            "LoomAppsCore",
+            "LoomAppsBridge",
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ],
+        exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"] + absentTests))
 }

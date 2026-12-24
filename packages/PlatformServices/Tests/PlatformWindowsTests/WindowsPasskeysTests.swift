@@ -71,14 +71,13 @@ final class WindowsPasskeysTests: XCTestCase {
         XCTAssertEqual(host.closed, [0])
     }
 
-    func testOnlyAPlainHostNameIsAccepted() {
-        let broken = ["", ".", "telegram.org.", ".org", "a..b", "-a.org", "a-.org", "Telegram.org", "telegram.org:80", "telegram.org/", "a\",\"b", "a\\b", "a b", "a\0b", "телеграм.рф",
-                      String(repeating: "a", count: 64) + ".org", Array(repeating: "abcdefg", count: 32).joined(separator: ".")]
-        for name in broken { ask(name, relyingParty: name) }
+    func testOnlyTelegramIsAccepted() {
+        let others = ["", "telegram.org.", "Telegram.org", "a.telegram.org", "telegram.org:80", "telegram.org/", "localhost", "example.org", "a\",\"b", "телеграм.рф"]
+        for name in others { ask(name, relyingParty: name) }
         XCTAssertTrue(host.queries.isEmpty)
-        for name in broken { XCTAssertEqual(results[name], [nil], name) }
-        for name in ["localhost", "xn--80ak6aa92e.com", "a-1.telegram.org"] { ask(relyingParty: name) }
-        XCTAssertEqual(host.queries.first?.relyingParty, "localhost")
+        for name in others { XCTAssertEqual(results[name], [nil], name) }
+        ask()
+        XCTAssertEqual(host.queries.map(\.relyingParty), ["telegram.org"])
     }
 
     func testNothingIsAskedWithoutAChallengeAWindowOrWindowsSupport() {

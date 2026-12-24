@@ -17,7 +17,7 @@ package = Package(
         .library(name: "ImageCanvasUI", targets: ["ImageCanvasUI"]),
     ],
     dependencies: [
-        .package(name: "FFMpegBinding", path: "../../submodules/telegram-ios/submodules/FFMpegBinding"), .package(name: "AppAnalytics", path: "../AppAnalytics"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "SharedCore", path: "../SharedCore"), .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"), .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
@@ -33,7 +33,7 @@ package = Package(
         .target(
             name: "ImageCanvasUI",
             dependencies: [
-                "CanvasMetrics", "PhotoEditing", "FFMpegBinding", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
+                "CanvasMetrics", "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
                 "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),

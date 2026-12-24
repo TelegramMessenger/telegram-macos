@@ -30,3 +30,14 @@ test "relative timestamps use the supplied zone across midnight" {
     expect(relativeTimestampIn(1767223800, 1767227400, "en_US", "Asia/Tokyo") == "today at " + shortTime(8, 30, "en_US"))
     expect(relativeTimestampIn(1767223800, 1767227400, "en_US", "UTC") == formatDate(1767223800, "dateTimeSeconds", "en_US", "UTC"))
 }
+
+test "near days keep their names across New Year" {
+    expect(lastSeen(1798718400 - dateParts(1798718400).tzOffset, 1798804800 - dateParts(1798804800).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "yesterday at 12:00")
+    expect(messageListDate(1798718400 - dateParts(1798718400).tzOffset, 1798804800 - dateParts(1798804800).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "Thu")
+    expect(messageListDate(1798286400 - dateParts(1798286400).tzOffset, 1798804800 - dateParts(1798804800).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "Sat")
+    expect(messageListDate(1798200000 - dateParts(1798200000).tzOffset, 1798804800 - dateParts(1798804800).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "25.12.26")
+    expect(lastSeen(1861876800 - dateParts(1861876800).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "yesterday at 12:00")
+    expect(messageListDate(1861876800 - dateParts(1861876800).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "Sun")
+    expect(messageListDate(1861444800 - dateParts(1861444800).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "Tue")
+    expect(messageListDate(1861358400 - dateParts(1861358400).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "25.12.28")
+}

@@ -18,11 +18,10 @@ public protocol WidgetRenderServiceXPC: AnyObject {
 }
 
 public protocol WidgetRenderClientXPC: AnyObject {
-    associatedtype Surface
     func preparedMessage(_ payload: Data, sourceBytes: Int)
     func diag(_ kind: String, detail: String)
     func reset()
-    func surface(_ slot: Int, surface: Surface)
+    func surface(_ slot: Int, surface: PlatformFrameSurface)
     func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
     func state(_ data: Data)
     func surfaces(_ data: Data)
@@ -64,7 +63,7 @@ public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
     public func destroy() { post(.destroy) }
 }
 
-public final class WidgetRenderClientChannel<Surface: AnyObject>: WidgetRenderClientXPC {
+public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
     fileprivate enum Kind: UInt16 {
         case preparedMessage = 1, diag, reset, surface, frame, state, surfaces, menu
     }
@@ -83,7 +82,7 @@ public final class WidgetRenderClientChannel<Surface: AnyObject>: WidgetRenderCl
 
     public func diag(_ kind: String, detail: String) { post(.diag) { $0.put(kind); $0.put(detail) } }
     public func reset() { post(.reset) }
-    public func surface(_ slot: Int, surface: Surface) { post(.surface, attachments: IsolatedAttachments(surfaces: [surface])) { $0.put(Int32(slot)) } }
+    public func surface(_ slot: Int, surface: PlatformFrameSurface) { post(.surface, attachments: IsolatedAttachments(surfaces: [surface])) { $0.put(Int32(slot)) } }
 
     public func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
         post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) }
@@ -153,8 +152,8 @@ public enum WidgetRenderChannel {
         }
     }
 
-    public static func receive<Client: WidgetRenderClientXPC>(_ message: IsolatedChannel.Message, for client: Client) -> Bool {
-        guard let kind = WidgetRenderClientChannel<AnyObject>.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
+    public static func receive(_ message: IsolatedChannel.Message, for client: WidgetRenderClientXPC) -> Bool {
+        guard let kind = WidgetRenderClientChannel.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
         if let reply = message.reply {
             guard kind == .menu else { return false }
             client.menu(message.body) { choice in reply(body { $0.put(Int32(truncatingIfNeeded: choice)) }) }
@@ -171,7 +170,7 @@ public enum WidgetRenderChannel {
             case .reset: return client.reset
             case .surface:
                 let slot = Int(try reader.integer(Int32.self))
-                guard let surface = message.attachments.surfaces[0] as? Client.Surface else { throw IsolatedFailureCode.malformedInput }
+                guard let surface = message.attachments.surfaces[0] as? PlatformFrameSurface else { throw IsolatedFailureCode.malformedInput }
                 return { client.surface(slot, surface: surface) }
             case .frame:
                 let (number, slot) = (Int(try reader.integer(Int64.self)), Int(try reader.integer(Int32.self)))

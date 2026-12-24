@@ -1,7 +1,6 @@
 import CanvasMetrics
 import Foundation
 import PlatformServices
-import FFMpegBinding
 
 struct EditVideoStreamingConfiguration {
     var videoBitRate: Int
@@ -30,7 +29,6 @@ final class EditVideoStreamingWriter {
     private let expectedDuration: Double
 
     var onFileGrowth: ((Int64, Int64) -> Void)?
-    private var headerEnd: Int64 = 0
 
     private let lock = NSLock()
     private let muxQueue = DispatchQueue(label: "EditVideoStreamingWriter.mux")
@@ -42,24 +40,17 @@ final class EditVideoStreamingWriter {
     private var audioChannels = 2
     private var audioBitrate = 64000
 
-    private var writer: FFMpegMP4StreamWriter?
+    private var file: VideoExportFile?
+    private var reservedHeaderSize: Int64 = 0
     private var videoEncoder: PlatformH264Encoder?
 
-    private var headerWritten = false
     private var pendingPackets: [Packet] = []
     private var pendingVideoPacketCount = 0
     private var videoTimeline = VideoExportTimeline(timescale: EditVideoStreamingWriter.videoTimescale, frameRate: 0)
     private var videoExtradata: Data?
     private var audioExtradata: Data?
-    private var muxAudioPriming: Int64 = 0
-    private var muxHasAudio = false
-    private var videoStreamIndex: Int32 = -1
-    private var audioStreamIndex: Int32 = -1
 
     private var statusValue: Status = .unknown
-    private var wroteMoovAtEndValue = false
-
-    var wroteMoovAtEnd: Bool { lock.withLock { wroteMoovAtEndValue } }
     private var interleaving = VideoExportInterleaving()
     private var videoBlock: (() -> Void)?
     private var audioBlock: (() -> Void)?
@@ -97,18 +88,7 @@ final class EditVideoStreamingWriter {
         guard self.status == .unknown else { return }
         self.videoTimeline = VideoExportTimeline(timescale: EditVideoStreamingWriter.videoTimescale, frameRate: configuration.frameRate)
         let reservationFrameRate = configuration.frameRate.isFinite ? max(configuration.frameRate, 240.0) : 240.0
-        let reservedMoovSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
-        guard let writer = FFMpegMP4StreamWriter(path: self.outputPath, reservedMoovSize: reservedMoovSize) else {
-            self.fail()
-            return
-        }
-        writer.writeObserver = { [weak self] fileSize, finalizing in
-            guard let self, !finalizing, self.headerEnd > 0, self.status == .writing else {
-                return
-            }
-            self.onFileGrowth?(fileSize, self.headerEnd)
-        }
-        self.writer = writer
+        self.reservedHeaderSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
 
         self.videoEncoder = Platform.current.makeH264Encoder(PlatformH264EncoderConfiguration(
             width: Int(self.dimensions.width), height: Int(self.dimensions.height), frameRate: configuration.frameRate,
@@ -124,7 +104,7 @@ final class EditVideoStreamingWriter {
         defer {
             self.lock.unlock()
         }
-        guard self.writer != nil, self.videoEncoder != nil, self.statusValue == .unknown else {
+        guard self.videoEncoder != nil, self.statusValue == .unknown else {
             return false
         }
         self.statusValue = .writing
@@ -311,11 +291,8 @@ final class EditVideoStreamingWriter {
             self.audioHeaderSent = true
             self.audioPriming = encoder.primingFrames
             let audioSpecificConfig = Data(VideoExportTimeline.aacDecoderConfiguration(sampleRate: self.audioSampleRate, channels: self.audioChannels))
-            let priming = self.audioPriming
             self.muxQueue.async {
                 self.audioExtradata = audioSpecificConfig
-                self.muxAudioPriming = priming
-                self.muxHasAudio = true
                 self.tryWriteHeader()
             }
         }
@@ -358,7 +335,7 @@ final class EditVideoStreamingWriter {
 
     private func enqueue(_ packet: Packet) {
         guard self.status == .writing else { return }
-        if !self.headerWritten || !self.videoTimeline.isResolved {
+        if self.file == nil {
             self.pendingPackets.append(packet)
             if packet.isVideo {
                 self.pendingVideoPacketCount += 1
@@ -381,31 +358,34 @@ final class EditVideoStreamingWriter {
         if force {
             self.resolveVideoReorderDepth()
         }
-        guard !self.headerWritten, self.videoTimeline.isResolved, let writer = self.writer, let videoExtradata = self.videoExtradata else {
+        guard self.file == nil, self.videoTimeline.isResolved, let videoExtradata = self.videoExtradata else {
             return
         }
         self.lock.lock()
         let expectsAudio = self.interleaving.hasAudio
         self.lock.unlock()
-        if expectsAudio && !self.muxHasAudio && !force {
+        if expectsAudio && self.audioExtradata == nil && !force {
             return
         }
 
-        self.videoStreamIndex = writer.addVideoStream(with: .H264, width: Int32(self.dimensions.width), height: Int32(self.dimensions.height), extradata: videoExtradata, timescale: EditVideoStreamingWriter.videoTimescale)
-        if self.muxHasAudio, let audioExtradata = self.audioExtradata {
-            self.audioStreamIndex = writer.addAudioStream(withSampleRate: Int32(self.audioSampleRate), channels: Int32(self.audioChannels), bitrate: Int32(self.audioBitrate), initialPadding: Int32(self.muxAudioPriming), extradata: audioExtradata)
+        let audio = self.audioExtradata.flatMap {
+            VideoExportTrackFormat.aac(sampleRate: self.audioSampleRate, channels: self.audioChannels, bitRate: self.audioBitrate, configuration: $0)
         }
-        guard self.videoStreamIndex >= 0, !self.muxHasAudio || self.audioStreamIndex >= 0 else {
+        guard self.audioExtradata == nil || audio != nil,
+            let video = VideoExportTrackFormat.h264(width: Int(self.dimensions.width), height: Int(self.dimensions.height), timescale: Int(EditVideoStreamingWriter.videoTimescale), configuration: videoExtradata),
+            let file = VideoExportFile(path: self.outputPath, reservedHeaderSize: self.reservedHeaderSize, video: video, audio: audio),
+            self.status == .writing else {
+            try? FileManager.default.removeItem(atPath: self.outputPath)
             self.fail()
             return
         }
-        guard writer.writeHeader() else {
-            self.fail()
-            return
+        let headerSize = file.headerSize
+        file.onGrowth = { [weak self] fileSize in
+            guard let self, self.status == .writing else { return }
+            self.onFileGrowth?(fileSize, headerSize)
         }
-        self.headerWritten = true
-        self.headerEnd = writer.headerEnd
-        self.onFileGrowth?(self.headerEnd, self.headerEnd)
+        self.file = file
+        self.onFileGrowth?(headerSize, headerSize)
 
         let pending = self.pendingPackets
         self.pendingPackets = []
@@ -415,15 +395,14 @@ final class EditVideoStreamingWriter {
     }
 
     private func write(_ packet: Packet) {
-        guard self.status == .writing, let writer = self.writer else {
+        guard self.status == .writing, let file = self.file else {
             return
         }
-        let streamIndex = packet.isVideo ? self.videoStreamIndex : self.audioStreamIndex
-        guard streamIndex >= 0 else {
-            return
-        }
-        let dts = packet.isVideo ? self.videoTimeline.decodeTime(presentationTime: packet.pts) : packet.pts
-        if !writer.writePacket(withStreamIndex: streamIndex, data: packet.data, pts: packet.pts, dts: dts, duration: packet.duration, isKeyframe: packet.isKeyframe) {
+        let decodeTime = packet.isVideo ? self.videoTimeline.decodeTime(presentationTime: packet.pts) : packet.pts
+        let written = file.write(VideoExportPacket(
+            data: packet.data, presentationTime: packet.pts, decodeTime: decodeTime, duration: packet.duration, isKeyframe: packet.isKeyframe
+        ), to: packet.isVideo ? .video : .audio)
+        if !written {
             self.fail()
         }
     }
@@ -433,27 +412,17 @@ final class EditVideoStreamingWriter {
             self.lock.withLock { self.videoEncoder }?.finish()
             self.audioQueue.sync {}
             self.muxQueue.async {
-                if !self.headerWritten {
+                if self.file == nil {
                     self.tryWriteHeader(force: true)
                 }
-                if let writer = self.writer, self.headerWritten, self.status == .writing {
-                    if writer.finish() {
-                        self.lock.lock()
-                        self.wroteMoovAtEndValue = writer.wroteMoovAtEnd
-                        if self.statusValue == .writing && !writer.wroteMoovAtEnd {
-                            self.statusValue = .completed
-                        }
-                        self.lock.unlock()
-                        if writer.wroteMoovAtEnd {
-                            self.fail()
-                        }
-                    } else {
-                        self.fail()
+                if self.status == .writing, self.file?.finish() == true {
+                    self.lock.withLock {
+                        if self.statusValue == .writing { self.statusValue = .completed }
                     }
-                } else if self.status == .writing {
+                } else {
                     self.fail()
                 }
-                self.writer = nil
+                self.file = nil
                 completion()
             }
         }

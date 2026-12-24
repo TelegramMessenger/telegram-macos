@@ -1,11 +1,11 @@
 import Foundation
 import ImageDecodeTransport
 import PlatformServices
-#if canImport(MacPixels)
+#if canImport(CoreGraphics)
 import MacPixels
 import PlatformRasterMac
 
-public typealias ImageDecodeImage = MacRaster.Image
+public typealias ImageDecodeImage = CGImage
 
 extension PlatformImage {
     var encodable: AnyObject? { cgImage }
@@ -14,14 +14,14 @@ extension PlatformImage {
 public extension ImageDecodeColorSpace {
     static let displayP3 = ImageDecodeColorSpace(MacColorSpaces.native(.displayP3)!)!
 
-    init?(_ colorSpace: MacRaster.ColorSpace) {
+    init?(_ colorSpace: CGColorSpace) {
         guard let profile = MacColorSpaces.profile(of: colorSpace) else { return nil }
         self.init(iccData: profile)
     }
 }
 
 public extension ImageDecodeOptions {
-    init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: MacRaster.ColorSpace) {
+    init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: CGColorSpace) {
         self.init(displayThumbnail: maxPixelSize)
         if !CFEqual(colorSpace, MacColorSpaces.native(.sRGB)) {
             guard let space = ImageDecodeColorSpace(colorSpace) else { return nil }
@@ -44,6 +44,10 @@ public typealias ImageDecodeImage = LoomPixelImage
 
 extension PlatformImage {
     var encodable: AnyObject? { storage.identity }
+}
+
+public extension ImageDecodeColorSpace {
+    static let displayP3 = ImageDecodeColorSpace(iccData: PlatformColorSpace.displayP3.portableProfile!)!
 }
 
 public extension ImageDecodeOptions {

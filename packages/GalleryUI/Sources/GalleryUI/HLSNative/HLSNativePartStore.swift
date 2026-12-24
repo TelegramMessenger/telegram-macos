@@ -1,12 +1,13 @@
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
+import TelegramMedia
 import TelegramCore
 import Postbox
 import TelegramMediaPlayer
 import HLSPlayback
 
-final class HLSNativePartStore {
+final class HLSNativePartStore: HLSNativePartMaker {
     private static let readTimeout: Double = 10.0
 
     private let engine: TelegramEngine

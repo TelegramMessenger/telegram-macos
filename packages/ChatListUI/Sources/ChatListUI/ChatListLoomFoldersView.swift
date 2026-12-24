@@ -76,12 +76,12 @@ final class ChatListLoomFolders {
             guard let self, let view, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: view)
         })
-        (folderDrop, folderDropHost) = (drop, view.acceptDrops(drop))
+        (folderDrop, folderDropHost) = (drop, Hosts.current.acceptDrops(drop, on: view))
         view.shouldScroll = { [weak self] event in
-            self?.handleStripScroll(event) != true
+            event.platformEvent.flatMap { self?.handleStripScroll($0) } != true
         }
         view.onHostScrollWheel = { [weak self] event in
-            self?.forwardStoryScrollIfTracking(event) == true
+            event.platformEvent.flatMap { self?.forwardStoryScrollIfTracking($0) } == true
         }
         view.horizontalScrollClaim = { [weak view] point in
             guard let view else { return false }

@@ -226,7 +226,7 @@ package final class DraftStore {
 
     private static func validate(_ files: [String: Data]) throws {
         guard files.count <= maxFiles, files.values.reduce(0, { $0 + $1.count }) <= maxTotalBytes else {
-            throw StudioError.budget("A draft holds at most \(maxFiles) files and 1 MB")
+            throw StudioError.budget("A draft holds at most \(maxFiles) files and \(maxTotalBytes >> 20) MB")
         }
         guard Set(files.keys.map { $0.lowercased() }).count == files.count else {
             throw StudioError.denied("Draft file names must be distinct")

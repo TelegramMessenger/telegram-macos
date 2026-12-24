@@ -274,7 +274,7 @@ final class WalletCollectablesStage {
 
     func placeFromDetails(_ id: String, color: Bool, source: LoomView, sourceRect: CGRect) -> Bool {
         guard !sourceRect.isEmpty, placements.count < WalletCollectablesStage.limit, canPlace(id, color: color),
-              let gift = collectibles[id], let window = card?.view?.window, source.window === window,
+              let gift = collectibles[id], let window = card?.view?.hostWindow, source.window === window,
               let spot = card?.spreadSticker(excluding: id, aim: nil, scale: 1), let overlay = prepareOverlay(window) else { return false }
         let frame = overlay.view.convert(sourceRect, from: source)
         let origin = WalletStickerPose(x: frame.midX, y: frame.midY, side: frame.width, border: 0)
@@ -288,7 +288,7 @@ final class WalletCollectablesStage {
     }
 
     func menuAction(_ id: String, color: Bool) {
-        guard canEdit, let card, let window = card.view?.window else {
+        guard canEdit, let card, let window = card.view?.hostWindow else {
             return
         }
         let artwork = WalletCollectibleArtworks.shared.current(id)
@@ -324,7 +324,7 @@ final class WalletCollectablesStage {
     }
 
     func beginCellDrag(_ id: String, windowPoint: CGPoint) -> Bool {
-        guard let gift = collectibles[id], let window = gridView?.coordinateView?.window, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay) else {
+        guard let gift = collectibles[id], let window = gridView?.coordinateView?.hostWindow, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay) else {
             return false
         }
         let origin = WalletStickerTile(cell).loomValue
@@ -357,7 +357,7 @@ final class WalletCollectablesStage {
             let detached = event == "stickerDetach"
             guard var sticker = placements.first(where: { $0.gift.address == id }) else { return }
             if detached { sticker = sticker.updated(x: number(3), y: number(4), angle: number(5), scale: number(6), geometryVersion: 1) }
-            guard let card, let window = card.view?.window, let start = card.windowPoint(point(1)), let overlay = prepareOverlay(window), let origin = card.stickerPose(sticker, in: overlay.view) else { return }
+            guard let card, let window = card.view?.hostWindow, let start = card.windowPoint(point(1)), let overlay = prepareOverlay(window), let origin = card.stickerPose(sticker, in: overlay.view) else { return }
             _ = pick(id, gift: sticker.gift, origin: origin.loomValue, fromCard: true, scale: number(detached ? 7 : 3), windowPoint: start)
         case "stickerMove", "stickerRelease":
             guard drag?.fromCard == true else { return }
@@ -372,7 +372,7 @@ final class WalletCollectablesStage {
         case "stickerEditing":
             gridView?.publish()
         case "stickerMenu":
-            if let view = card?.view, case let .record(facts)? = arguments.last { showMenu(for: id, facts: facts, event: view.menuEvent ?? Platform.current.input.currentEvent, anchor: view) }
+            if let view = card?.view, case let .record(facts)? = arguments.last { showMenu(for: id, facts: facts, event: (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent, anchor: view) }
         default:
             break
         }
@@ -400,7 +400,7 @@ final class WalletCollectablesStage {
     private static func overlayHost(for view: LoomView) -> PlatformHost? {
         var host = view.parentHost
         while let current = host, !(current is LoomView) { host = current.parentHost }
-        return (host ?? view.enclosingScrollView ?? view.parentHost)?.parentHost
+        return (host ?? view.parentHost)?.parentHost
     }
 
     private func prepareOverlay(_ window: PlatformWindow) -> WalletStickerOverlay? {
@@ -654,7 +654,7 @@ final class WalletStickerOverlay {
         view.onEmit = { [weak self] name, arguments in
             self?.event?(name, arguments)
         }
-        view.runtime.set("wave", .bool(WalletCardDiamond.isSupported && WalletCardAssets.shadersRegistered))
+        view.runtime.set("wave", .bool(WalletCardDiamond.isSupported && LoomShaders.isAvailable))
     }
 
     private func updateBackingScale() {

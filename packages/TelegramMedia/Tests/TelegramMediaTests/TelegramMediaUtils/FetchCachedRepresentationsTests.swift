@@ -44,16 +44,16 @@ final class FetchCachedRepresentationsTests: XCTestCase {
     func testWriteCachedImageAndVideoRenderUploadState() throws {
         let image = makeTestImage(), okURL = FileManager.default.temporaryDirectory.appendingPathComponent("write-ok-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: okURL) }
-        XCTAssertTrue(writeCachedImage(image, to: okURL, type: kUTTypePNG, quality: 0.4))
+        XCTAssertTrue(writeCachedImage(image, to: okURL, type: "public.png", quality: 0.4))
         XCTAssertTrue(FileManager.default.fileExists(atPath: okURL.path))
         let badURL = FileManager.default.temporaryDirectory.appendingPathComponent("missing-dir-\(UUID().uuidString)/out.png")
-        XCTAssertFalse(writeCachedImage(image, to: badURL, type: kUTTypePNG, quality: 0.4))
+        XCTAssertFalse(writeCachedImage(image, to: badURL, type: "public.png", quality: 0.4))
         XCTAssertFalse(FileManager.default.fileExists(atPath: badURL.path))
 
-        let path = try XCTUnwrap(writeCachedImageFile(image, type: kUTTypeJPEG, quality: 0.5))
+        let path = try XCTUnwrap(writeCachedImageFile(image, type: "public.jpeg", quality: 0.5))
         defer { try? FileManager.default.removeItem(atPath: path) }
         XCTAssertTrue(path.hasPrefix(NSTemporaryDirectory()) && FileManager.default.fileExists(atPath: path))
-        XCTAssertNil(writeCachedImageFile(image, directory: NSTemporaryDirectory() + "missing-\(UUID().uuidString)/", type: kUTTypePNG, quality: 0.4))
+        XCTAssertNil(writeCachedImageFile(image, directory: NSTemporaryDirectory() + "missing-\(UUID().uuidString)/", type: "public.png", quality: 0.4))
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("upload-\(UUID().uuidString).mp4"), totalSize = 1_500_000
         let bytes = Data((0 ..< totalSize).map { UInt8(($0 &* 31) & 0xff) })

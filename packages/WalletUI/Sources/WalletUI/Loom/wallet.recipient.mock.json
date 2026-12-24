@@ -3,5 +3,9 @@
     "height": 376,
     "libraries": {
         "payments.transferLink": {"value": {"address": "alice.ton", "amount": 5000000000, "comment": "invoice 42"}}
+    },
+    "scenarios": {
+        "refused": {"libraries": {"payments.transferLink": {"value": {"address": "", "amount": null, "comment": null}}}},
+        "tooLong": {"libraries": {"payments.transferLink": {"value": null}}}
     }
 }

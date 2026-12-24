@@ -5,6 +5,7 @@ import SwiftSignalKit
 import ThemeSettings
 
 public func isSolarNight(at time: Date, sunrise: Date, sunset: Date, timeZone: TimeZone) -> Bool {
+    guard sunrise != sunset else { return true }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     func localSecond(_ date: Date) -> Int {

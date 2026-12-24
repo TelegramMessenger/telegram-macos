@@ -1,0 +1,118 @@
+import Foundation
+import SwiftSignalKit
+import TelegramMediaResources
+import XCTest
+@testable import TelegramHelpers
+
+final class ArchiverContextTests: XCTestCase {
+    private var root = URL(fileURLWithPath: "/")
+    private var context = ArchiverContext()
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("tg_temp_archive_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        context = ArchiverContext()
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func source(_ id: Int64) throws -> ArchiveSource {
+        try Data([1, 2, 3]).write(to: root.appendingPathComponent("file"))
+        return .resource(LocalFileArchiveMediaResource(randomId: id, path: root.path))
+    }
+
+    private func finish(_ source: ArchiveSource) -> ArchiveStatus? {
+        let finished = DispatchSemaphore(value: 0)
+        var last: ArchiveStatus?
+        let disposable = context.archive(source, startIfNeeded: true).start(next: { status in
+            switch status {
+            case .done, .fail:
+                last = status
+                finished.signal()
+            default:
+                break
+            }
+        })
+        defer { disposable.dispose() }
+        return finished.wait(timeout: .now() + 20) == .success ? last : nil
+    }
+
+    private func leftover(_ name: String, age: TimeInterval) throws -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory() + name)
+        try Data([1]).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+        return url
+    }
+
+    private func archives(of id: Int64) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []
+        return names.filter { $0.hasPrefix("tarchive-\(id)-") }
+    }
+
+    func testAnArchiveOfNothingEndsWithAFailure() {
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: 1, path: root.path))
+        XCTAssertEqual(finish(source), .fail(.zipFail))
+    }
+
+    func testARemoveWithoutARunDoesNotCancelTheNextRun() throws {
+        let source = try source(2)
+        context.remove(source)
+        guard case let .done(url)? = finish(source) else { return XCTFail("the archive did not finish") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func testTwoRunsOfOneSourceWriteTwoFiles() throws {
+        let source = try source(3)
+        guard case let .done(first)? = finish(source) else { return XCTFail("the first archive did not finish") }
+        context.remove(source)
+        guard case let .done(second)? = finish(source) else { return XCTFail("the second archive did not finish") }
+        XCTAssertNotEqual(first, second)
+        for url in [first, second] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    func testArchivesLeftForADayAreRemovedWhenARunStartsButNotThoseOfRunsThatAreKept() throws {
+        let tag = UUID().uuidString, day: TimeInterval = 24 * 60 * 60
+        let stale = try leftover("tarchive-\(tag)-stale.zip", age: 2 * day)
+        let fresh = try leftover("tarchive-\(tag)-fresh.zip", age: day / 2)
+        let foreign = try leftover("other-\(tag).zip", age: 2 * day)
+        let notZip = try leftover("tarchive-\(tag).txt", age: 2 * day)
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory() + "tarchive-\(tag)-folder.zip")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * day)], ofItemAtPath: folder.path)
+        let first = try source(4), second = try source(5)
+        guard case let .done(kept)? = finish(first) else { return XCTFail("the first archive did not finish") }
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * day)], ofItemAtPath: kept.path)
+        guard case let .done(last)? = finish(second) else { return XCTFail("the second archive did not finish") }
+        let exists = [stale, fresh, foreign, notZip, folder, kept, last].map { FileManager.default.fileExists(atPath: $0.path) }
+        XCTAssertEqual(exists, [false, true, true, true, true, true, true])
+        for url in [stale, fresh, foreign, notZip, folder, kept, last] { try? FileManager.default.removeItem(at: url) }
+    }
+
+    func testACancelledRunLeavesNoFileAndTheNextRunOfTheSameSourceFinishes() throws {
+        let chunk = Data((0 ..< 65536).map { _ in UInt8.random(in: 0 ... 255) })
+        for index in 0 ..< 400 { try chunk.write(to: root.appendingPathComponent("file\(index)")) }
+        let id = Int64.random(in: 1 ... Int64.max), context = self.context, cancelled = DispatchSemaphore(value: 0)
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: id, path: root.path))
+        var asked = false
+        let disposable = context.archive(source, startIfNeeded: true).start(next: { status in
+            guard case let .progress(value) = status, value > 0, !asked else { return }
+            asked = true
+            context.remove(source)
+            cancelled.signal()
+        })
+        defer { disposable.dispose() }
+        XCTAssertEqual(cancelled.wait(timeout: .now() + 20), .success)
+        let deadline = Date().addingTimeInterval(20)
+        while !archives(of: id).isEmpty, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertEqual(archives(of: id), [])
+        guard case let .done(url)? = finish(source) else { return XCTFail("the next archive did not finish") }
+        XCTAssertEqual(archives(of: id), [url.lastPathComponent])
+        try? FileManager.default.removeItem(at: url)
+    }
+}

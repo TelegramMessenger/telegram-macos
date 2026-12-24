@@ -36,7 +36,7 @@ private final class PictureInPictureSession {
         self.item = item
         let frame = CGRect(origin: origin, size: size)
         panel = Platform.current.application.makeAuxiliaryWindow(.media, contentRect: frame, title: "")!
-        events = popupWindow(frame)
+        events = Hosts.current.popupWindow(frame)
         let host = stage.view
         host.frame = CGRect(origin: .zero, size: size)
         host.layer?.cornerRadius = 4

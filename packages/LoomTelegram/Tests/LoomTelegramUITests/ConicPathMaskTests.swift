@@ -14,10 +14,6 @@ final class ConicPathMaskTests: WindowTestCase {
         return view
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
-    }
-
     private func gradient(_ view: LoomView, _ id: String) throws -> LoomGradientLayer {
         try XCTUnwrap(Renderer.gradientLayers(layer(view, id)).first)
     }

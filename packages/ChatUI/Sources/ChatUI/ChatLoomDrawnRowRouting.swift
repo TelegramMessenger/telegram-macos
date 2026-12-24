@@ -113,11 +113,8 @@ enum ChatLoomDrawnRegionActions {
         if let card = target.item as? ChatCompactCardItem {
             return card.activate(anchor.id, morph: anchorMorphRegion(anchor.id, target: target, root: root, host: host))
         }
-        if let media = target.item as? ChatCompactMediaItem {
+        if let media = target.item as? ChatCompactMediaChromeRow {
             return media.activate(anchor.id)
-        }
-        if let attachment = target.item as? ChatCompactAttachmentItem {
-            return attachment.activate(anchor.id)
         }
         if let text = target.item as? ChatCompactTextItem {
             if anchor.id.hasPrefix("richtext:media:") {

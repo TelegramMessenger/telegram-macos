@@ -1,14 +1,13 @@
 import Foundation
 import DocumentMessages
 import PlatformServices
+@_exported import DocumentClientCore
 @_exported import DocumentRecords
 
 extension DocumentLimits {
     public static let maximumPendingBytes = 512 * 1024 * 1024
-    public static let maximumQueued = 16
     public static let maximumQueuedMessages = 272
     public static let maximumPendingMessageBytes = 32 * 1024 * 1024
-    public static let watchdog: TimeInterval = 120
 
     public static func surfaceLayout(_ surface: DocumentSurface) -> DocumentSurfaceLayout {
         DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat)

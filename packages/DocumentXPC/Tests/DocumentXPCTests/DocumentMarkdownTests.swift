@@ -27,6 +27,16 @@ final class DocumentMarkdownTests: XCTestCase {
         }
     }
 
+    func testInlineStylesAndAlignmentsMatchFoundation() {
+        for (style, native) in [(DocumentMarkdownText.InlineStyle.emphasized, InlinePresentationIntent.emphasized), (.stronglyEmphasized, .stronglyEmphasized), (.code, .code), (.strikethrough, .strikethrough),
+                                (.softBreak, .softBreak), (.lineBreak, .lineBreak), (.inlineHTML, .inlineHTML)] {
+            XCTAssertEqual(style.rawValue, native.rawValue)
+        }
+        for (alignment, native) in [(DocumentMarkdownText.Alignment.left, PresentationIntent.TableColumn.Alignment.left), (.center, .center), (.right, .right)] {
+            XCTAssertEqual(alignment.rawValue, native.rawValue)
+        }
+    }
+
     func testMarkdownRejectsMalformedRangesAndUnboundedIntents() throws {
         let valid = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# title".utf8)))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])

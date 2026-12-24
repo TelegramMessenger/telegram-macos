@@ -12,22 +12,18 @@ import Colors
 import MediaDecodeXPC
 import PlatformServices
 
-private func isolatedMediaSignature(_ info: stat) -> [Int64] {
-    #if os(macOS)
-    return [Int64(info.st_dev), Int64(info.st_ino), Int64(info.st_size), Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec)]
-    #elseif os(Linux)
-    return [Int64(info.st_dev), Int64(info.st_ino), Int64(info.st_size), Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec)]
-    #endif
+private func isolatedMediaFile(_ path: String) -> (handle: FileHandle, size: Int64, identity: String)? {
+    Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: .max)
 }
 
-private func cloneMediaFileSnapshot(_ descriptor: Int32, _ path: String) -> Bool {
+private func cloneMediaFileSnapshot(_ file: FileHandle, _ path: String) -> Bool {
     #if os(macOS)
-    return path.withCString { fclonefileat(descriptor, AT_FDCWD, $0, 0) } == 0
+    return path.withCString { fclonefileat(file.fileDescriptor, AT_FDCWD, $0, 0) } == 0
     #elseif os(Linux)
     let destination = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
     guard destination >= 0 else { return false }
     let request = UInt(UInt32(0x4000_0000) | (UInt32(MemoryLayout<Int32>.size) << 16) | (UInt32(0x94) << 8) | 9)
-    let cloned = ioctl(destination, request, descriptor) == 0
+    let cloned = ioctl(destination, request, file.fileDescriptor) == 0
     close(destination)
     if !cloned { unlink(path) }
     return cloned
@@ -44,17 +40,15 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
     public let identity: String
 
     public init?(path: String, cancellation: MediaDecodeOpenCancellation? = nil) {
-        var info = stat()
-        guard cancellation?.isCancelled != true, lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+        guard cancellation?.isCancelled != true, let key = isolatedMediaFile(path)?.identity,
               let reader = MediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
-        let key = isolatedMediaSignature(info)
         guard let identity = IsolatedMediaIdentityCache.shared.identity(key, size: reader.contentSize) ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
         self.reader = reader
         self.size = reader.contentSize
         self.identity = identity
     }
 
-    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: [Int64], cancellation: MediaDecodeOpenCancellation?) -> String? {
+    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: String, cancellation: MediaDecodeOpenCancellation?) -> String? {
         var hash = SHA256Digest()
         var bytes = [UInt8](repeating: 0, count: Int(min(reader.contentSize, Int64(maximumRead))))
         var offset: Int64 = 0
@@ -67,8 +61,7 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
             offset += Int64(read)
         }
         let identity = "content:" + SHA256Digest.hexadecimal(hash.finalize())
-        var current = stat()
-        if lstat(path, &current) == 0, isolatedMediaSignature(current) == key {
+        if isolatedMediaFile(path)?.identity == key {
             IsolatedMediaIdentityCache.shared.store(key, size: reader.contentSize, identity: identity)
         }
         return identity
@@ -92,14 +85,14 @@ final class IsolatedMediaIdentityCache {
 
     private let lock = NSLock()
     private let capacity: Int
-    private var values: [[Int64]: (size: Int64, identity: String)] = [:]
-    private var order: [[Int64]] = []
+    private var values: [String: (size: Int64, identity: String)] = [:]
+    private var order: [String] = []
 
     init(capacity: Int) {
         self.capacity = max(1, capacity)
     }
 
-    func identity(_ key: [Int64], size: Int64) -> String? {
+    func identity(_ key: String, size: Int64) -> String? {
         lock.lock(); defer { lock.unlock() }
         guard let value = values[key], value.size == size else { return nil }
         if let index = order.firstIndex(of: key) { order.remove(at: index) }
@@ -107,7 +100,7 @@ final class IsolatedMediaIdentityCache {
         return value.identity
     }
 
-    func store(_ key: [Int64], size: Int64, identity: String) {
+    func store(_ key: String, size: Int64, identity: String) {
         lock.lock(); defer { lock.unlock() }
         if let index = order.firstIndex(of: key) { order.remove(at: index) }
         values[key] = (size, identity)
@@ -126,22 +119,13 @@ final class IsolatedMediaThumbnailInput: MediaDecodeInputSource {
     let identity: String
     let resourceIdentity: String?
 
-    init?(path: String, identity: String?, cancelled: @escaping () -> Bool, cloneFile: (Int32, String) -> Bool = cloneMediaFileSnapshot) {
-        guard !cancelled() else { return nil }
-        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else { return nil }
+    init?(path: String, identity: String?, cancelled: @escaping () -> Bool, cloneFile: (FileHandle, String) -> Bool = cloneMediaFileSnapshot) {
+        guard !cancelled(), let file = isolatedMediaFile(path) else { return nil }
         let snapshot = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(".thumbnail-" + UUID().uuidString).path
-        let cloned = cloneFile(descriptor, snapshot)
-        defer { if cloned { unlink(snapshot) } }
-        let expected = isolatedMediaSignature(info)
-        let isCurrent: () -> Bool = {
-            if cloned { return true }
-            var current = stat()
-            return lstat(path, &current) == 0 && isolatedMediaSignature(current) == expected
-        }
+        let cloned = cloneFile(file.handle, snapshot)
+        defer { if cloned { try? FileManager.default.removeItem(atPath: snapshot) } }
+        let expected = file.identity
+        let isCurrent = { cloned || isolatedMediaFile(path)?.identity == expected }
         guard !cancelled(), let reader = MediaBoxContent.reader(path: cloned ? snapshot : path), reader.contentSize > 0, isCurrent() else { return nil }
         self.isCurrent = isCurrent
         self.reader = reader

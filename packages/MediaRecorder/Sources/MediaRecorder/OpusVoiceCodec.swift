@@ -1,11 +1,14 @@
 import Foundation
+#if canImport(OpusBinding)
 import OpusBinding
+#endif
 import VoiceRecording
 
 public func trimOpusFile(_ path: String, to outputPath: String, start: Double, end: Double) -> Bool {
     return trimVoice(path, to: outputPath, start: start, end: end, codec: OpusVoiceCodec())
 }
 
+#if canImport(OpusBinding)
 struct OpusVoiceCodec: VoiceCodec {
     func encoder(into file: VoiceFile) -> VoiceEncoder? {
         let writer = TGOggOpusWriter()
@@ -89,3 +92,16 @@ private final class OpusVoiceDecoder: VoiceDecoder {
         return Int(reader.read(&buffer, bufSize: Int32(samples)))
     }
 }
+#else
+public enum VoicePackets {
+    public static var codec: OpusPacketCodec?
+}
+
+struct OpusVoiceCodec: VoiceCodec {
+    private let codec = VoicePackets.codec.map { OggOpusVoiceCodec(packets: $0) }
+
+    func encoder(into file: VoiceFile) -> VoiceEncoder? { codec?.encoder(into: file) }
+    func encoder(continuing file: VoiceFile) -> VoiceEncoder? { codec?.encoder(continuing: file) }
+    func decoder(path: String) -> VoiceDecoder? { codec?.decoder(path: path) }
+}
+#endif

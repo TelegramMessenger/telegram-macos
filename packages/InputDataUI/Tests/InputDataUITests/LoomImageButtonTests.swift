@@ -1,6 +1,4 @@
-import AppKit
 import XCTest
-import LoomAppKit; import FoundationUtils; import Colors
 import LoomCompiler
 import LoomTelegram
 @testable import LoomCore
@@ -9,16 +7,10 @@ import LoomUI
 
 final class LoomImageButtonTests: XCTestCase {
     override func setUp() {
-        super.setUp()
         UITestBootstrap.install()
         if InputDataUIHooks.current == nil {
             InputDataUIHooks.install(InputDataUIHooks(mainWindow: { fatalError("Unexpected window access") }))
         }
-    }
-    private func makeImage(width: Int = 20, height: Int = 20) -> CGImage {
-        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        ctx.setFillColor(PlatformColor.white.cgColor); ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        return ctx.makeImage()!
     }
     private func click(_ loom: LoomView, id: String) throws {
         loom.updateNow()
@@ -41,7 +33,7 @@ final class LoomImageButtonTests: XCTestCase {
     func testRightButtonKeepsItsAnchorAndWidthAcrossChromeUpdates() throws {
         let source = "meta rightButton = \"action\"\nstate action = [\"image\": \"search\", \"label\": \"Search\", \"hidden\": true]\nstate taps = 0\non rightButton() { taps = taps + 1 }\nScreen { Text(\"Page\") }"
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let search = makeImage(), close = makeImage(width: 16); var alternate = false
+        let search = UITestBootstrap.pixels(20, 20), close = UITestBootstrap.pixels(16, 20); var alternate = false
         let environment = LoomUIEnvironment {
             var theme = LoomTheme.light; theme.images = { name in name == "search" || alternate ? search : close }
             return LoomUIContext(theme: theme, localize: { alternate ? "New " + $0 : "Local " + $0 })
@@ -74,12 +66,11 @@ final class LoomImageButtonTests: XCTestCase {
     func testBandHostsTheEditorAndForwardsChangesAndClearing() throws {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let band = try XCTUnwrap(LoomSearchBand(environment: environment))
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 360, height: band.height), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; defer { window.close() }
-        window.contentView = band.view; band.applyTheme()
+        let window = UITestBootstrap.window(360, band.height); defer { window.close() }
+        band.view.frame = NSRect(x: 0, y: 0, width: 360, height: band.height); window.contentView?.addSubview(band.view); band.applyTheme()
         var queries: [String] = []; band.onQuery = { queries.append($0) }
         band.focus(); let search = band.field
-        XCTAssertTrue(window.firstResponder === search.textInput); XCTAssertTrue(search.textInput.isDescendant(of: band.view))
+        XCTAssertTrue(window.firstResponder === search.textInput); XCTAssertTrue(window.hasFocus(in: band.view))
         let editor = try XCTUnwrap(band.view.subviews.compactMap { $0 as? LoomView }.first)
         search.setString("profile"); editor.updateNow(); XCTAssertEqual(queries.last, "profile")
         let target = editor.rect(of: try XCTUnwrap(editor.element(id: "search-clear")))

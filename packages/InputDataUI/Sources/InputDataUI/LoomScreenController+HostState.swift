@@ -1,17 +1,17 @@
 import Foundation; import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 
 final class LoomHostState {
     static let longestOpening: CFTimeInterval = 1
     var focus: PlatformObservation?
-    weak var pressWindow: Window?
-    var openingObserver: CFRunLoopObserver?
+    weak var pressWindow: HandlerWindow?
+    var stopOpening: (() -> Void)?
     var opening: (started: CFTimeInterval, ends: CFTimeInterval)?
 
     deinit {
         pressWindow?.removeAllHandlers(for: self)
-        if let openingObserver { CFRunLoopRemoveObserver(CFRunLoopGetMain(), openingObserver, .commonModes) }
+        stopOpening?()
     }
 }
 
@@ -37,18 +37,15 @@ extension LoomScreenController {
     }
 
     func followOpening() {
-        guard openingSlot != nil, hostState.opening == nil, hostState.openingObserver == nil else { return }
-        let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 1_999_999) { [weak self] observer, _ in
-            if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        guard openingSlot != nil, hostState.opening == nil, hostState.stopOpening == nil else { return }
+        hostState.stopOpening = Hosts.current.beforeCommit { [weak self] in
             guard let self else { return }
-            hostState.openingObserver = nil
+            hostState.stopOpening = nil
             guard isLoaded(), view.window != nil else { return }
-            view.layoutSubtreeIfNeeded()
+            Hosts.current.layOut(view)
             let now = ProcessInfo.processInfo.systemUptime
             publishOpening(started: now, ends: LoomModalMorph.reduceMotion() ? now : transitionEnd(from: now))
         }
-        hostState.openingObserver = observer
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     func shortenOpening(closing: Bool = false) {
@@ -67,22 +64,11 @@ extension LoomScreenController {
     }
 
     private func transitionEnd(from now: CFTimeInterval) -> CFTimeInterval {
-        var end = now, current = Optional(view)
-        while let ancestor = current {
-            if let layer = ancestor.layer {
-                for key in layer.animationKeys() ?? [] {
-                    guard let animation = layer.animation(forKey: key), animation.repeatCount == 0, animation.repeatDuration == 0, !animation.autoreverses, animation.speed > 0 else { continue }
-                    let begin = animation.beginTime > 0 ? layer.convertTime(animation.beginTime, to: nil) : now
-                    end = max(end, begin + animation.duration / Double(animation.speed))
-                }
-            }
-            current = ancestor.superview
-        }
-        return min(end, now + LoomHostState.longestOpening)
+        min(Hosts.current.transitionEnd(of: view, from: now), now + LoomHostState.longestOpening)
     }
 
     func followFocus() {
-        guard focusSlot != nil || pressFocusSlot != nil, let window = view.window as? Window else { return }
+        guard focusSlot != nil || pressFocusSlot != nil, let window = view.window as? HandlerWindow else { return }
         if focusSlot != nil {
             hostState.focus = window.observeFocus { [weak self] in
                 DispatchQueue.main.async { self?.syncFocusState() }
@@ -92,8 +78,8 @@ extension LoomScreenController {
         guard pressFocusSlot != nil else { return }
         hostState.pressWindow?.removeAllHandlers(for: hostState)
         hostState.pressWindow = window
-        window.set(mouseHandler: { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }, with: hostState, for: .mouseDown, priority: .supreme)
-        window.set(mouseHandler: { [weak self] _ in self?.releaseFocus(); return .rejected }, with: hostState, for: .mouseUp, priority: .supreme)
+        window.set(.mouseDown, with: hostState, priority: .supreme) { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }
+        window.set(.mouseUp, with: hostState, priority: .supreme) { [weak self] _ in self?.releaseFocus(); return .rejected }
     }
 
     func pressFocus(in window: PlatformWindow?) {

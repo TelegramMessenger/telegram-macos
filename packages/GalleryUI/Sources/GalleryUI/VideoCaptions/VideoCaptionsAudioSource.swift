@@ -2,233 +2,8 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import HLSPlayback
+import TelegramMedia
 import MediaDecodeXPC
-
-final class VideoCaptionsAudioSource {
-    struct HLS {
-        let file: FileMediaReference
-        let playlist: FileMediaReference
-
-        init(file: FileMediaReference, playlist: FileMediaReference) {
-            self.file = file
-            self.playlist = playlist
-        }
-    }
-
-    private final class Cancellation: @unchecked Sendable {
-        private let lock = NSLock()
-        private var cancelled = false
-        private var semaphore: DispatchSemaphore?
-
-        var isCancelled: Bool {
-            self.lock.lock()
-            defer { self.lock.unlock() }
-            return self.cancelled
-        }
-
-        func set(_ semaphore: DispatchSemaphore?) {
-            self.lock.lock()
-            self.semaphore = semaphore
-            let cancelled = self.cancelled
-            self.lock.unlock()
-            if cancelled {
-                semaphore?.signal()
-            }
-        }
-
-        func cancel() {
-            self.lock.lock()
-            self.cancelled = true
-            let semaphore = self.semaphore
-            self.lock.unlock()
-            semaphore?.signal()
-        }
-    }
-
-    private final class Box<T>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var storedValue: T?
-
-        var value: T? {
-            get {
-                self.lock.lock()
-                defer { self.lock.unlock() }
-                return self.storedValue
-            } set(value) {
-                self.lock.lock()
-                self.storedValue = value
-                self.lock.unlock()
-            }
-        }
-    }
-
-    private let engine: TelegramEngine
-    private let userLocation: MediaResourceUserLocation
-    private let file: FileMediaReference
-    private let hls: HLS?
-    private let queue = DispatchQueue(label: "org.telegram.videoCaptions.audio", qos: .userInitiated)
-
-    private var playlist: HLSMediaPlaylist?
-
-    init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, file: FileMediaReference, hls: HLS?) {
-        self.engine = engine
-        self.userLocation = userLocation
-        self.file = file
-        self.hls = hls
-    }
-
-    func samples(range: Range<Double>) -> Signal<[Float]?, NoError> {
-        return Signal { subscriber in
-            let cancellation = Cancellation()
-            self.queue.async {
-                if cancellation.isCancelled {
-                    return
-                }
-                let samples = self.read(range: range, cancellation: cancellation)
-                if cancellation.isCancelled {
-                    return
-                }
-                subscriber.putNext(samples)
-                subscriber.putCompletion()
-            }
-            return ActionDisposable {
-                cancellation.cancel()
-            }
-        }
-    }
-
-    private func read(range: Range<Double>, cancellation: Cancellation) -> [Float]? {
-        guard let window = VideoCaptionAudioWindow(range) else { return nil }
-        if let hls = self.hls, !self.isLocal(cancellation: cancellation) {
-            return self.read(hls: hls, window: window, cancellation: cancellation)
-        }
-        guard let size = self.file.media.size else {
-            return nil
-        }
-        return decodeAudio(size: size, read: { bytes in
-            return self.bytes(self.file, size: size, range: bytes, cancellation: cancellation)
-        }, window: window, isCancelled: {
-            return cancellation.isCancelled
-        })
-    }
-
-    private func isLocal(cancellation: Cancellation) -> Bool {
-        let result = Box<Bool>()
-        let semaphore = DispatchSemaphore(value: 0)
-        cancellation.set(semaphore)
-        let disposable = (self.engine.resources.status(resource: EngineMediaResource(self.file.media.resource))
-        |> take(1)).start(next: { status in
-            result.value = status == .Local
-            semaphore.signal()
-        })
-        semaphore.wait()
-        disposable.dispose()
-        cancellation.set(nil)
-        return result.value ?? false
-    }
-
-    private func read(hls: HLS, window: VideoCaptionAudioWindow, cancellation: Cancellation) -> [Float]? {
-        guard let size = hls.file.media.size, let playlist = self.playlist(hls: hls, cancellation: cancellation) else {
-            return nil
-        }
-        var result: [Float]?
-        for segment in playlist.segments {
-            guard let part = window.segment(start: segment.start, end: segment.end) else { continue }
-            if cancellation.isCancelled {
-                return nil
-            }
-
-            guard let header = self.bytes(hls.file, size: size, range: playlist.initSegment, cancellation: cancellation), let body = self.bytes(hls.file, size: size, range: segment.byteRange, cancellation: cancellation) else {
-                return nil
-            }
-            let data = header + body
-
-            guard let samples = decodeAudio(size: Int64(data.count), read: { bytes in
-                return data.subdata(in: (data.startIndex + Int(bytes.lowerBound)) ..< (data.startIndex + Int(bytes.upperBound)))
-            }, window: part, isCancelled: {
-                return cancellation.isCancelled
-            }) else {
-                continue
-            }
-            var combined = result ?? [Float](repeating: 0.0, count: window.sampleRange.count)
-            result = nil
-            for (index, sample) in zip(part.sampleRange, samples) {
-                combined[index] += sample
-            }
-            result = combined
-        }
-        return result
-    }
-
-    private func playlist(hls: HLS, cancellation: Cancellation) -> HLSMediaPlaylist? {
-        if let playlist = self.playlist {
-            return playlist
-        }
-        guard let size = hls.file.media.size, size > 0,
-              let playlistSize = hls.playlist.media.size, (1...2097152).contains(playlistSize) else { return nil }
-        let result = Box<HLSMediaPlaylist>()
-        let semaphore = DispatchSemaphore(value: 0)
-        let quality = HLSNativeQualityFile(level: 0, file: hls.file, playlistFile: hls.playlist, size: size)
-        let loader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: [quality], startLevel: 0)
-        cancellation.set(semaphore)
-        DispatchQueue.main.async {
-            guard !cancellation.isCancelled else { return }
-            loader.onPlaylist = { _, playlist in
-                result.value = playlist
-                semaphore.signal()
-            }
-            loader.onPlaylistRejected = { _ in semaphore.signal() }
-            loader.start()
-        }
-        _ = semaphore.wait(timeout: .now() + 30)
-        cancellation.set(nil)
-        DispatchQueue.main.async { loader.cancel() }
-        self.playlist = result.value
-        return self.playlist
-    }
-
-    private func bytes(_ file: FileMediaReference, size: Int64, range: Range<Int64>, cancellation: Cancellation) -> Data? {
-        if range.isEmpty || range.lowerBound < 0 || range.upperBound > size || range.upperBound - range.lowerBound > 67108864 || cancellation.isCancelled {
-            return nil
-        }
-        let result = Box<Data>()
-        let semaphore = DispatchSemaphore(value: 0)
-        cancellation.set(semaphore)
-        let dataDisposable = self.engine.resources.rangeData(resource: EngineMediaResource(file.media.resource), size: size, range: range).start(next: { data, _ in
-            if Int64(data.count) == range.upperBound - range.lowerBound {
-                result.value = data
-                semaphore.signal()
-            }
-        })
-        let fetchDisposable = MetaDisposable()
-        if semaphore.wait(timeout: .now() + 0.05) == .timedOut {
-            let fetch = self.engine.resources.fetch(
-                reference: file.resourceReference(file.media.resource),
-                userLocation: self.userLocation,
-                userContentType: .video,
-                range: (range, .default),
-                statsCategory: .video,
-                preferBackgroundReferenceRevalidation: true,
-                continueInBackground: false
-            )
-            |> map { _ -> Void in
-                return Void()
-            }
-            |> `catch` { _ -> Signal<Void, NoError> in
-                return .complete()
-            }
-            fetchDisposable.set((fetch
-            |> then(.complete()
-            |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
-            |> restart).start())
-            _ = semaphore.wait(timeout: .now() + 30)
-        }
-        dataDisposable.dispose()
-        fetchDisposable.dispose()
-        cancellation.set(nil)
-        return cancellation.isCancelled ? nil : result.value
-    }
-}
 
 private final class CaptionRangeInput: MediaDecodeInputSource {
     let size: Int64
@@ -251,49 +26,63 @@ private final class CaptionRangeInput: MediaDecodeInputSource {
     }
 }
 
-private extension VideoCaptionsAudioSource {
-    func decodeAudio(size: Int64, read: @escaping (Range<Int64>) -> Data?, window: VideoCaptionAudioWindow, isCancelled: () -> Bool) -> [Float]? {
-        guard size > 0 else { return nil }
-        let input = CaptionRangeInput(size: size, bytes: read)
-        let opened = Box<MediaDecodeStream>()
-        let ready = DispatchSemaphore(value: 0)
-        MediaDecodeClient.shared.open(input: input, size: size, identity: "captions-" + file.media.resource.id.stringRepresentation + "-\(size)", audio: true, hardware: false) { result in
-            opened.value = try? result.get()
-            ready.signal()
+extension MediaDecodeStream: VideoCaptionAudioStream {
+    package func readAudio(completion: @escaping (VideoCaptionAudioFrame?) -> Void) {
+        read { result in
+            guard case let .success(.audio(frame)?) = result else { completion(nil); return }
+            completion(VideoCaptionAudioFrame(data: frame.data, channels: frame.channels, sampleCount: frame.sampleCount,
+                                              sampleRate: frame.sampleRate, seconds: frame.presentationTimeSeconds))
         }
-        func wait(_ semaphore: DispatchSemaphore) -> Bool {
-            while !isCancelled() {
-                if semaphore.wait(timeout: .now() + 0.1) == .success { return true }
+    }
+}
+
+private extension VideoCaptionAudioFile {
+    init(engine: TelegramEngine, file: FileMediaReference, userLocation: MediaResourceUserLocation) {
+        let resource = EngineMediaResource(file.media.resource)
+        self.init(
+            size: file.media.size,
+            isLocal: engine.resources.status(resource: resource) |> map { $0 == .Local },
+            data: { range in
+                engine.resources.rangeData(resource: resource, size: file.media.size ?? 0, range: range) |> map { data, _ in data }
+            },
+            fetch: { range in
+                engine.resources.fetch(
+                    reference: file.resourceReference(file.media.resource),
+                    userLocation: userLocation,
+                    userContentType: .video,
+                    range: (range, .default),
+                    statsCategory: .video,
+                    preferBackgroundReferenceRevalidation: true,
+                    continueInBackground: false
+                )
+                |> map { _ -> Void in
+                    return Void()
+                }
+                |> `catch` { _ -> Signal<Void, NoError> in
+                    return .complete()
+                }
+            })
+    }
+}
+
+extension VideoCaptionsReader {
+    convenience init(engine: TelegramEngine, file: FileMediaReference, hls: (playlist: FileMediaReference, file: FileMediaReference)?) {
+        let userLocation = file.userLocation
+        self.init(file: VideoCaptionAudioFile(engine: engine, file: file, userLocation: userLocation), hls: hls.map { hls in
+            HLS(file: VideoCaptionAudioFile(engine: engine, file: hls.file, userLocation: userLocation),
+                playlistSize: hls.playlist.media.size, playlist: Signal { subscriber in
+                    let quality = HLSNativeQualityFile(level: 0, file: hls.file, playlistFile: hls.playlist, size: hls.file.media.size ?? 0)
+                    let loader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: [quality], startLevel: 0)
+                    loader.onPlaylist = { _, playlist in subscriber.putNext(playlist) }
+                    loader.onPlaylistRejected = { _ in subscriber.putNext(nil) }
+                    loader.start()
+                    return ActionDisposable { loader.cancel() }
+                })
+        }, open: { size, read, completion in
+            let identity = "captions-" + file.media.resource.id.stringRepresentation + "-\(size)"
+            MediaDecodeClient.shared.open(input: CaptionRangeInput(size: size, bytes: read), size: size, identity: identity, audio: true, hardware: false) { result in
+                completion(try? result.get())
             }
-            return false
-        }
-        guard wait(ready), let stream = opened.value else { return nil }
-        defer { stream.close() }
-        if let seconds = window.seekSeconds {
-            let sought = DispatchSemaphore(value: 0)
-            stream.seek(toSeconds: seconds, preferredTimescale: VideoCaptionAudioWindow.timescale) { _ in sought.signal() }
-            guard wait(sought) else { return nil }
-        }
-        var samples = [Float](repeating: 0, count: window.sampleRange.count)
-        var mixer = VideoCaptionPCM(window: window)
-        var found = false
-        for _ in 0 ..< 32768 {
-            let box = Box<MediaDecodeAudioFrame>()
-            let pending = DispatchSemaphore(value: 0)
-            stream.read { result in
-                if case let .success(.audio(frame)?) = result { box.value = frame }
-                pending.signal()
-            }
-            guard wait(pending) else { return nil }
-            guard let frame = box.value else { break }
-            let pts = frame.presentationTimeSeconds
-            guard pts.isFinite else { return nil }
-            if pts >= window.range.upperBound { break }
-            if mixer.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts,
-                         start: window.origin, into: &samples) {
-                found = true
-            }
-        }
-        return found ? samples : nil
+        })
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import CoreAudio
 import InstantPageRendering
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomCore
@@ -9,6 +10,7 @@ import TelegramTheme
 import ChatHistoryModel
 import ChatUI
 @testable import InputDataUI
+@testable import LockdownMode
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -22,11 +24,22 @@ enum UITestBootstrap {
         return window
     }()
 
+    static let silenced: Bool = {
+        var isAudible: UInt32 = 0
+        var property = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessIsAudible, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, UInt32(MemoryLayout<UInt32>.size), &isAudible) == noErr
+    }()
+
     private static let installed: Void = {
+        precondition(silenced, "the tests would play sounds")
+        LockdownMode.defaults = UserDefaults(suiteName: "ChatUITests.lockdown") ?? .standard
+        LockdownMode.defaults.removePersistentDomain(forName: "ChatUITests.lockdown")
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
         System.liquidGlass = false
+        LoomController.onReady = { $0.ready.set(.single(true)) }
+        LoomController.onKeyWindowChange = { $0.isKeyWindow.set(.single($1)) }
         ChatUIHooks.install(.placeholder)
         ChatHistoryModelHooks.install(.placeholder)
         if InputDataUIHooks.current == nil {
