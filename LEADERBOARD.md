@@ -77,9 +77,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@CBEPX](https://github.com/CBEPX) | 509 | Core | 6 | 4 | 9 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 499 | Core | 11 | 5 | – |
 | 40 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 42 | [@egoritak](https://github.com/egoritak) | 473 | Core | 11 | 5 | – |
-| 43 | [@Jevga22](https://github.com/Jevga22) | 469 | Core | 16 | 5 | 57 |
+| 41 | [@Jevga22](https://github.com/Jevga22) | 494 | Core | 17 | 5 | 57 |
+| 42 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
+| 43 | [@egoritak](https://github.com/egoritak) | 473 | Core | 11 | 5 | – |
 | 44 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 45 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 46 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
