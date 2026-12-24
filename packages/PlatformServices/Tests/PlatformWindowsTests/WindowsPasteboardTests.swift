@@ -7,6 +7,23 @@ final class WindowsPasteboardTests: XCTestCase {
     private let transport = FakeClipboardTransport()
     private lazy var pasteboard = WindowsPasteboard(transport: transport)
 
+    func testPictureChecksTheSequenceAfterDiscoveryAndAfterReadingBytes() throws {
+        let reader: PlatformPasteboardReading = pasteboard
+        let images = [.png, WindowsClipboardFormat.jpeg].map { WindowsClipboardEntry(format: $0, data: Data([1])) }
+        transport.setExternal(images)
+        transport.duringDiscovery = { $0.setExternal(images) }
+        XCTAssertNil(reader.pictureWithoutText)
+        transport.duringDiscovery = nil
+        let load = try XCTUnwrap(reader.pictureWithoutText)
+        var reads: [WindowsClipboardFormat] = []
+        transport.duringRead = { board, format in
+            reads.append(format)
+            board.setExternal(images)
+        }
+        XCTAssertNil(load())
+        XCTAssertEqual(reads, [.png])
+    }
+
     func testCopyAndReadUnicodeTextNormalizesLineEndingsAndTracksChanges() {
         let initial = pasteboard.changeCount
         XCTAssertTrue(pasteboard.copy("Hello\nWorld\r\nПривет 👋\rEnd"))
@@ -435,13 +452,17 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
     private var entries: [WindowsClipboardEntry] = []
     private(set) var sequenceNumber: UInt32 = 1
     var acceptWrites = true
+    var duringDiscovery: ((FakeClipboardTransport) -> Void)?
+    var duringRead: ((FakeClipboardTransport, WindowsClipboardFormat) -> Void)?
 
     func availableFormats() -> [WindowsClipboardFormat] {
-        entries.map(\.format)
+        defer { duringDiscovery?(self) }
+        return entries.map(\.format)
     }
 
     func read(_ format: WindowsClipboardFormat) -> Data? {
-        entries.first { $0.format == format }?.data
+        defer { duringRead?(self, format) }
+        return entries.first { $0.format == format }?.data
     }
 
     func write(_ entries: [WindowsClipboardEntry]) -> Bool {
