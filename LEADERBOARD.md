@@ -88,9 +88,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 50 | [@RealMidnightman](https://github.com/RealMidnightman) | 413 | Core | 9 | 5 | – |
 | 51 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 52 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 53 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 54 | [@shttrkk](https://github.com/shttrkk) | 384 | Core | 18 | 4 | 21 |
+| 52 | [@shttrkk](https://github.com/shttrkk) | 409 | Core | 19 | 4 | 21 |
+| 53 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
+| 54 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 372 | Core | 23 | 1 | – |
 | 56 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 57 | [@ded-achtung](https://github.com/ded-achtung) | 366 | Core | 16 | 4 | – |
