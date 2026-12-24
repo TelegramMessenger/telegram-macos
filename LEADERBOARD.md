@@ -78,9 +78,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 679 | Legend | 17 | 8 | 9 |
 | 40 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 41 | [@TheStalin1](https://github.com/TheStalin1) | 649 | Legend | 61 | 3 | 48 |
-| 42 | [@TinyFrontier](https://github.com/TinyFrontier) | 614 | Legend | 11 | 6 | – |
-| 43 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 44 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
+| 42 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
+| 43 | [@TinyFrontier](https://github.com/TinyFrontier) | 614 | Legend | 11 | 6 | – |
+| 44 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 46 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 47 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
