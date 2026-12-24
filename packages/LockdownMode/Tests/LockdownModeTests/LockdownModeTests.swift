@@ -1,8 +1,12 @@
 import XCTest
+import Foundation
+import PlatformServices
+#if !LOOM_PORTABLE
 import PlatformMac
 import WebKit
 import ImageIO
 import AppKit
+#endif
 @testable import LockdownMode
 
 final class LockdownModeTests: XCTestCase {
@@ -225,52 +229,61 @@ final class LockdownModeTests: XCTestCase {
     }
 
     func testTogglePersistsAndNotifiesOnce() {
-        let suite = "LockdownModeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
+        withDefaults { defaults in
+            var received: [Bool] = []
+            let token = NotificationCenter.default.addObserver(forName: LockdownMode.changed, object: nil, queue: nil) { note in
+                received.append(note.userInfo?["enabled"] as? Bool ?? false)
+            }
+            defer { NotificationCenter.default.removeObserver(token) }
+            XCTAssertFalse(LockdownMode.isEnabled)
+            LockdownMode.isEnabled = true
+            LockdownMode.isEnabled = true
+            XCTAssertTrue(LockdownMode.isEnabled)
+            XCTAssertTrue(defaults.bool(forKey: LockdownMode.key))
+            LockdownMode.isEnabled = false
+            XCTAssertEqual(received, [true, false])
         }
-        var received: [Bool] = []
-        let token = NotificationCenter.default.addObserver(forName: LockdownMode.changed, object: nil, queue: nil) { note in
-            received.append(note.userInfo?["enabled"] as? Bool ?? false)
-        }
-        defer { NotificationCenter.default.removeObserver(token) }
-        XCTAssertFalse(LockdownMode.isEnabled)
-        LockdownMode.isEnabled = true
-        LockdownMode.isEnabled = true
-        XCTAssertTrue(LockdownMode.isEnabled)
-        XCTAssertTrue(defaults.bool(forKey: LockdownMode.key))
-        LockdownMode.isEnabled = false
-        XCTAssertEqual(received, [true, false])
     }
 
-    func testWebLockdownAppliesOnlyWhenEnabled() {
-        let suite = "LockdownModeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
+    func testWebPolicyForwardsOnlyRestrictedConfigurations() {
+        final class Configuration: PlatformWebViewConfiguration {
+            var requests: [Bool] = []
+            func enableLockdown(ephemeral: Bool) { requests.append(ephemeral) }
         }
-        let off = WKWebViewConfiguration()
-        LockdownMode.applyWebLockdown(to: off)
-        XCTAssertTrue(off.websiteDataStore.isPersistent)
-        LockdownMode.isEnabled = true
-        let on = WKWebViewConfiguration()
-        LockdownMode.applyWebLockdown(to: on)
-        XCTAssertFalse(on.websiteDataStore.isPersistent)
-        XCTAssertTrue(on.defaultWebpagePreferences.isLockdownModeEnabled)
-        let keep = WKWebViewConfiguration()
-        LockdownMode.applyWebLockdown(to: keep, ephemeral: false)
-        XCTAssertTrue(keep.websiteDataStore.isPersistent)
-        XCTAssertTrue(keep.defaultWebpagePreferences.isLockdownModeEnabled)
-        LockdownMode.setRule(.allow, for: .advancedWebFeatures)
-        let allowed = WKWebViewConfiguration()
-        LockdownMode.applyWebLockdown(to: allowed)
-        XCTAssertTrue(allowed.websiteDataStore.isPersistent)
-        XCTAssertFalse(allowed.defaultWebpagePreferences.isLockdownModeEnabled)
+        withDefaults { _ in
+            let configuration = Configuration()
+            LockdownMode.applyWebLockdown(to: configuration)
+            XCTAssertTrue(configuration.requests.isEmpty)
+            LockdownMode.isEnabled = true
+            LockdownMode.applyWebLockdown(to: configuration)
+            LockdownMode.applyWebLockdown(to: configuration, ephemeral: false)
+            LockdownMode.setRule(.allow, for: .advancedWebFeatures)
+            LockdownMode.applyWebLockdown(to: configuration)
+            XCTAssertEqual(configuration.requests, [true, false])
+        }
+    }
+
+    #if !LOOM_PORTABLE
+    func testWebLockdownAppliesOnlyWhenEnabled() {
+        withDefaults { _ in
+            let off = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: off)
+            XCTAssertTrue(off.websiteDataStore.isPersistent)
+            LockdownMode.isEnabled = true
+            let on = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: on)
+            XCTAssertFalse(on.websiteDataStore.isPersistent)
+            XCTAssertTrue(on.defaultWebpagePreferences.isLockdownModeEnabled)
+            let keep = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: keep, ephemeral: false)
+            XCTAssertTrue(keep.websiteDataStore.isPersistent)
+            XCTAssertTrue(keep.defaultWebpagePreferences.isLockdownModeEnabled)
+            LockdownMode.setRule(.allow, for: .advancedWebFeatures)
+            let allowed = WKWebViewConfiguration()
+            LockdownMode.applyWebLockdown(to: allowed)
+            XCTAssertTrue(allowed.websiteDataStore.isPersistent)
+            XCTAssertFalse(allowed.defaultWebpagePreferences.isLockdownModeEnabled)
+        }
     }
 
     func testWebViewsShareAProcessPoolThatOutlivesThem() {
@@ -310,4 +323,5 @@ final class LockdownModeTests: XCTestCase {
             XCTAssertTrue(LockdownMode.restrictImageFormats())
         }
     }
+    #endif
 }

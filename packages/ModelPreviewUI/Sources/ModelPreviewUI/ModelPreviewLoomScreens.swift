@@ -81,10 +81,6 @@ private final class ModelViewerSceneControl: LoomHostProvider {
 
     deinit { task?.cancel() }
 
-    private static func gray(_ white: CGFloat) -> CGColor {
-        CGColorSpace(name: CGColorSpace.genericGrayGamma2_2).flatMap { CGColor(colorSpace: $0, components: [white, 1]) } ?? CGColor(gray: white, alpha: 1)
-    }
-
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let state = ModelViewerSceneState.parse(element.style.image) else { return }
         if sceneView.isWireframe != state.wireframe { sceneView.isWireframe = state.wireframe }
@@ -94,10 +90,10 @@ private final class ModelViewerSceneControl: LoomHostProvider {
         case .dramatic: .dramatic
         case .studio: .studio
         }
-        let (background, isDark): (CGColor, Bool) = switch state.background {
-        case .light: (Self.gray(0.94), false)
-        case .dark: (Self.gray(0.1), true)
-        case .theme: (theme.color(nil, default: "background"), theme.isDark)
+        let (background, isDark): (PlatformColor, Bool) = switch state.background {
+        case .light: (PlatformColor(red: 0.94, green: 0.94, blue: 0.94), false)
+        case .dark: (PlatformColor(red: 0.1, green: 0.1, blue: 0.1), true)
+        case .theme: (PlatformColor(theme.color(nil, default: "background")), theme.isDark)
         }
         sceneView.backgroundTint = background
         if sceneView.lighting != lighting || sceneView.isDark != isDark { sceneView.update(lighting: lighting, isDark: isDark) }

@@ -1,6 +1,6 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 44,
+  "total": 41,
   "packages": {
     "AvatarEditorUI": 1,
     "BoundedInflate": 3,
@@ -14,7 +14,6 @@
     "MediaDecodeXPC": 4,
     "MediaPlayerCore": 4,
     "MediaRecorder": 2,
-    "ModelPreviewUI": 3,
     "OnDeviceSpeech": 1,
     "StoriesUI": 3,
     "TelegramMedia": 2,
@@ -52,9 +51,6 @@
     "packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayerView.swift": ["AVFoundation"],
     "packages/MediaRecorder/Sources/MediaRecorder/ManagedAudioRecorder.swift": ["AudioToolbox"],
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": ["AVFoundation"],
-    "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": ["ModelIO", "SceneKit"],
-    "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImportInterop.swift": ["ModelIO"],
-    "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImporter.swift": ["SceneKit"],
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/AudioRecording/AudioRecorder.swift": ["AudioToolbox"],
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationRendering.swift": ["AVFoundation"],
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": ["AVFoundation"],
@@ -75,7 +71,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1398,
+  "apple_total": 1380,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -254,8 +250,6 @@
     "packages/MediaPlayerCore/Sources/MediaPlayerCore/IsolatedMediaFrameSource.swift": 1,
     "packages/MediaRecorder/Sources/MediaRecorder/ChatRecordingState.swift": 2,
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": 17,
-    "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": 12,
-    "packages/ModelPreviewUI/Sources/ModelPreviewUI/ModelPreviewLoomScreens.swift": 6,
     "packages/NewsUI/Sources/NewsUI/NewsPostContent.swift": 5,
     "packages/NewsUI/Sources/NewsUI/NewsRowImages.swift": 14,
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": 6,

@@ -1,13 +1,104 @@
 import Dispatch
 import Foundation
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import XCTest
 
 final class WindowsFilePanelsTests: XCTestCase {
     private let driver = FakeDriver()
     private var results: [String] = []
     private lazy var panels = WindowsFilePanels(driver: driver, deliver: { $0() })
+
+    func testPhotoSelectionUsesSharedMediaRequest() throws {
+        let window = FakeWindow(windowHandle: 42)
+        var counts: [Int] = []
+        let panel = try XCTUnwrap(panels.choosePhotos(limit: 1, in: window) { counts.append($0.count) })
+        XCTAssertEqual(driver.requests.last?.mode, .open)
+        XCTAssertEqual(driver.requests.last?.ownerWindowHandle, 42)
+        XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), false)
+        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.heic;*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi")])
+        panel.cancel()
+        driver.respond(.chosen(["C:\\late.jpg"]))
+        XCTAssertEqual(counts, [0])
+        XCTAssertEqual(driver.cancelledSessions, 1)
+    }
+
+    func testPhotoSelectionCopiesOrderedMediaUpToLimit() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let image = folder.appendingPathComponent("first.jpg")
+        let movie = folder.appendingPathComponent("second.mov")
+        try Data([1]).write(to: image)
+        try Data([2]).write(to: movie)
+        var sources = [image, movie]
+        var expected: [Data?] = [Data([1]), Data([2])]
+        #if !os(Windows)
+        for target in [image, folder, folder.appendingPathComponent("missing")] {
+            let link = folder.appendingPathComponent("link\(sources.count).jpg")
+            try files.createSymbolicLink(at: link, withDestinationURL: target)
+            sources.append(link)
+            expected.append(target == image ? Data([1]) : nil)
+        }
+        #endif
+        let selection = [folder.appendingPathComponent("skip.txt")] + sources + [image]
+        #if os(Windows)
+        let paths = try selection.map { try XCTUnwrap(WindowsFilePath.windowsPath(from: $0)) }
+        #else
+        let paths = selection.map { "\\\\localhost" + $0.path.replacingOccurrences(of: "/", with: "\\") }
+        #endif
+        let window = FakeWindow(windowHandle: 42)
+        var photos: [PlatformPhoto] = []
+        _ = panels.choosePhotos(limit: sources.count, in: window) { photos = $0 }
+        XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), true)
+        driver.respond(.chosen(paths))
+        XCTAssertEqual(photos.count, sources.count)
+        for (photo, data) in zip(photos, expected) {
+            let copied = expectation(description: "copy")
+            _ = photo.copy(into: folder) { url in
+                defer { copied.fulfill() }
+                guard let data else { return XCTAssertNil(url) }
+                guard let url else { return XCTFail("Missing copy") }
+                XCTAssertFalse(sources.contains(url))
+                let attributes = try? files.attributesOfItem(atPath: url.path)
+                XCTAssertEqual(attributes?[.type] as? FileAttributeType, .typeRegular)
+                XCTAssertEqual(try? Data(contentsOf: url), data)
+            }
+            wait(for: [copied], timeout: 5)
+        }
+    }
+
+    func testFileTypeNormalizationAndRegistryKeys() {
+        let lookup = WindowsFileTypeLookup.self
+        XCTAssertEqual(lookup.mimeType(forExtension: " .JPG\n") { name, path in
+            XCTAssertEqual(name, "Content Type")
+            XCTAssertEqual(path, ".jpg")
+            return " IMAGE/JPEG\n"
+        }, "image/jpeg")
+        XCTAssertEqual(lookup.filenameExtension(forMIMEType: " IMAGE/JPEG\n") { name, path in
+            XCTAssertEqual(name, "Extension")
+            XCTAssertEqual(path, "MIME\\Database\\Content Type\\image/jpeg")
+            return " .JPG\n"
+        }, "jpg")
+        XCTAssertEqual(lookup.filenameExtension(forMIMEType: "video/mp4") { _, _ in ".MP4" }, "mp4")
+        for ext in ["", " ", ".", "...", "../jpg", "a\\b", "j\0pg", "a..b"] {
+            XCTAssertNil(lookup.mimeType(forExtension: ext) { _, _ in "image/jpeg" })
+            XCTAssertNil(lookup.filenameExtension(forMIMEType: "image/jpeg") { _, _ in ext })
+        }
+        for type in ["", " ", "image", "image/", "/jpeg", "a/b/c", "image/..", "image/j\\pg", "image/j\0pg", "a/ b"] {
+            XCTAssertNil(lookup.filenameExtension(forMIMEType: type) { _, _ in ".jpg" })
+            XCTAssertNil(lookup.mimeType(forExtension: "jpg") { _, _ in type })
+        }
+    }
+
+    #if os(Windows)
+    func testMIMEQueriesUseWindowsRegistry() {
+        let service: PlatformFilePanels = panels
+        XCTAssertEqual(service.mimeType(forExtension: ".JPG"), "image/jpeg")
+        XCTAssertEqual(service.filenameExtension(forMIMEType: "IMAGE/JPEG"), "jpg")
+    }
+    #endif
 
     func testOpenFolderAndSaveDialogs() {
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))

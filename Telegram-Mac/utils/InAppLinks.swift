@@ -234,7 +234,7 @@ private func confirmExternalLink(window: Window, information: String, origin: In
             confirmLockdownCategory(for: window, category: .links, title: L.inAppLinks.confirmOpenExternalHeader, information: information, action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: useLoomCaption, completion: complete)
             return
         }
-        LoomAppUI.ask(information, title: L.inAppLinks.confirmOpenExternalHeader, ok: L.inAppLinks.confirmOpenExternalOK, for: window) { answer in
+        LoomAppUI.ask(information, title: L.inAppLinks.confirmOpenExternalHeader, ok: L.inAppLinks.confirmOpenExternalOK, plain: true, for: window) { answer in
             complete(answer.ok)
             decision.dismissed()
         }
@@ -338,7 +338,7 @@ private func executeExternalLink(_ link: String, needConfirm: Bool, window: Wind
         return
     }
     let origin = InAppLinkOrigin(analyticsContext)
-    guard !link.isEmpty, let target = ExternalLinkTarget(link.trimmed, isEmail: LoomText.isValidEmail) else { return }
+    guard !link.isEmpty, let target = ExternalLinkTarget(link, isEmail: LoomText.isValidEmail) else { return }
     let url = target.url
     let lockdown = LockdownMode.effectiveRule(for: .links) == .ask
     var needConfirm = needConfirm || lockdown || url.host != target.unescapedHost

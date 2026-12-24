@@ -1,12 +1,11 @@
 import Foundation
 import SceneKit
 import ModelIO
-import ModelPreviewCore
+import LoomModelPayload
 import LoomWireBytes
-import PlatformModelMac
 import PlatformRasterMac
 
-enum ModelPreviewExtractor {
+enum MacModelExtractor {
 
     static func extract(_ root: SCNNode, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
         var state = State(limits: limits)
@@ -74,7 +73,7 @@ enum ModelPreviewExtractor {
         extractAnimations: () throws -> [ModelPreviewPayload.AnimationClip]
     ) throws -> ModelPreviewPayload {
         guard !state.meshes.isEmpty else {
-            throw ModelPreviewImportError.emptyModel
+            throw MacModelImportError.emptyModel
         }
         let skeleton = joints.isEmpty ? nil : ModelPreviewPayload.Skeleton(joints: joints)
         let animations = joints.isEmpty ? [] : try extractAnimations()
@@ -88,9 +87,9 @@ enum ModelPreviewExtractor {
         do {
             try payload.validate(limits: state.limits)
         } catch ModelPreviewPayloadError.limitExceeded {
-            throw ModelPreviewImportError.tooComplex
+            throw MacModelImportError.tooComplex
         } catch {
-            throw ModelPreviewImportError.failed
+            throw MacModelImportError.failed
         }
         return payload
     }
@@ -120,7 +119,7 @@ enum ModelPreviewExtractor {
                 return index
             }
             guard materials.count < limits.maxMaterials else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             let index = Int32(materials.count)
             materials.append(build(&textures))
@@ -133,15 +132,15 @@ enum ModelPreviewExtractor {
             material: (inout State) throws -> Int32
         ) throws {
             guard meshes.count < limits.maxMeshes else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             vertices += mesh.positions.count / 3
             triangles += mesh.indices.count / 3
             guard vertices <= limits.maxVertices, triangles <= limits.maxTriangles else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             guard mesh.positions.allSatisfy({ $0.isFinite }) else {
-                throw ModelPreviewImportError.failed
+                throw MacModelImportError.failed
             }
             var mesh = mesh
             mesh.material = try material(&self)
@@ -297,7 +296,7 @@ enum ModelPreviewExtractor {
             try state.appendMesh(mesh) { state in
                 guard !materials.isEmpty else { return -1 }
                 let mat = materials[elementIndex % materials.count]
-                return try state.materialIndex(mat) { ModelPreviewExtractor.material(mat, textures: &$0) }
+                return try state.materialIndex(mat) { MacModelExtractor.material(mat, textures: &$0) }
             }
         }
     }
@@ -344,7 +343,7 @@ enum ModelPreviewExtractor {
             guard !output.indices.isEmpty else { continue }
             try state.appendMesh(output) { state in
                 guard let mat = submesh.material else { return -1 }
-                return try state.materialIndex(mat) { ModelPreviewExtractor.mdlMaterial(mat, textures: &$0) }
+                return try state.materialIndex(mat) { MacModelExtractor.mdlMaterial(mat, textures: &$0) }
             }
         }
     }
@@ -359,7 +358,7 @@ enum ModelPreviewExtractor {
         }
         let count = mesh.vertexCount
         guard [.float2, .float3, .float4].contains(data.format), mdlFormatComponents(data.format) >= components,
-              let bytes = ModelPreviewImportInterop.attribute(data, named: name, in: mesh, rowBytes: components * 4) else {
+              let bytes = MacModelImportInterop.attribute(data, named: name, in: mesh, rowBytes: components * 4) else {
             return nil
         }
         return readRows(bytes, offset: 0, stride: data.stride, count: count, components: components, width: 4) {
@@ -384,8 +383,8 @@ enum ModelPreviewExtractor {
         let idxWidth = readMDLComponentWidth(idxAttr.format)
         let wtWidth = readMDLComponentWidth(wtAttr.format)
         guard idxWidth > 0, wtWidth > 0,
-              let idxBytes = ModelPreviewImportInterop.attribute(idxData, named: MDLVertexAttributeJointIndices, in: mesh, rowBytes: idxComps * idxWidth),
-              let wtBytes = ModelPreviewImportInterop.attribute(wtData, named: MDLVertexAttributeJointWeights, in: mesh, rowBytes: wtComps * wtWidth) else {
+              let idxBytes = MacModelImportInterop.attribute(idxData, named: MDLVertexAttributeJointIndices, in: mesh, rowBytes: idxComps * idxWidth),
+              let wtBytes = MacModelImportInterop.attribute(wtData, named: MDLVertexAttributeJointWeights, in: mesh, rowBytes: wtComps * wtWidth) else {
             return nil
         }
         let localPaths = bind.jointPaths ?? rig.jointPaths
@@ -491,19 +490,19 @@ enum ModelPreviewExtractor {
         default: return nil
         }
         let (length, overflow) = count.multipliedReportingOverflow(by: bytesPerIndex)
-        guard !overflow, let bytes = ModelPreviewImportInterop.buffer(submesh.indexBuffer, length: length) else { return nil }
+        guard !overflow, let bytes = MacModelImportInterop.buffer(submesh.indexBuffer, length: length) else { return nil }
         func idx(_ pos: Int) -> UInt32 { readIndex(bytes, width: bytesPerIndex, position: pos) }
         switch submesh.geometryType {
         case .triangles:
             let tris = count / 3
-            guard tris <= limits.maxTriangles else { throw ModelPreviewImportError.tooComplex }
+            guard tris <= limits.maxTriangles else { throw MacModelImportError.tooComplex }
             var out: [UInt32] = []
             out.reserveCapacity(tris * 3)
             for i in 0 ..< tris * 3 { out.append(idx(i)) }
             return out
         case .quads:
             let quads = count / 4
-            guard quads * 2 <= limits.maxTriangles else { throw ModelPreviewImportError.tooComplex }
+            guard quads * 2 <= limits.maxTriangles else { throw MacModelImportError.tooComplex }
             var out: [UInt32] = []
             out.reserveCapacity(quads * 6)
             for q in 0 ..< quads {
@@ -514,7 +513,7 @@ enum ModelPreviewExtractor {
             return out
         case .triangleStrips:
             let tris = count - 2
-            guard tris <= limits.maxTriangles else { throw ModelPreviewImportError.tooComplex }
+            guard tris <= limits.maxTriangles else { throw MacModelImportError.tooComplex }
             var out: [UInt32] = []
             out.reserveCapacity(tris * 3)
             for t in 0 ..< tris {
@@ -528,7 +527,7 @@ enum ModelPreviewExtractor {
         case .variableTopology:
             guard let topology = submesh.topology, let countsBuf = topology.faceTopology else { return nil }
             let faceCount = topology.faceCount
-            guard let counts = ModelPreviewImportInterop.buffer(countsBuf, length: faceCount) else { return nil }
+            guard let counts = MacModelImportInterop.buffer(countsBuf, length: faceCount) else { return nil }
             var out: [UInt32] = []
             var cursor = 0
             let limit = limits.maxTriangles * 3
@@ -538,7 +537,7 @@ enum ModelPreviewExtractor {
                 if n >= 3 {
                     for s in 1 ..< n - 1 {
                         out.append(contentsOf: [idx(cursor), idx(cursor + s), idx(cursor + s + 1)])
-                        if out.count > limit { throw ModelPreviewImportError.tooComplex }
+                        if out.count > limit { throw MacModelImportError.tooComplex }
                     }
                 }
                 cursor += n
@@ -625,7 +624,7 @@ enum ModelPreviewExtractor {
 
     static func uniqueClipName(_ raw: String, used: inout Set<String>, maxBytes: Int) throws -> String {
         let name = sanitizeName(raw, fallback: "clip_\(used.count)", maxBytes: maxBytes)
-        guard !name.isEmpty else { throw ModelPreviewImportError.tooComplex }
+        guard !name.isEmpty else { throw MacModelImportError.tooComplex }
         if used.insert(name).inserted { return name }
         for number in 2...(used.count + 2) {
             let suffix = "_\(number)"
@@ -634,7 +633,7 @@ enum ModelPreviewExtractor {
             let candidate = prefix + suffix
             if used.insert(candidate).inserted { return candidate }
         }
-        throw ModelPreviewImportError.tooComplex
+        throw MacModelImportError.tooComplex
     }
 
     static func normalizeQuat(_ q: SIMD4<Float>) -> SIMD4<Float> {
@@ -713,7 +712,7 @@ enum ModelPreviewExtractor {
         let (rowBytes, rowOverflow) = components.multipliedReportingOverflow(by: width)
         let (elements, elementOverflow) = components.multipliedReportingOverflow(by: count)
         guard !rowOverflow, !elementOverflow,
-              ModelPreviewImportInterop.rowExtent(offset: offset, stride: stride, count: count, rowBytes: rowBytes, length: data.count) != nil else { return nil }
+              MacModelImportInterop.rowExtent(offset: offset, stride: stride, count: count, rowBytes: rowBytes, length: data.count) != nil else { return nil }
         var result: [Element] = []
         result.reserveCapacity(elements)
         let start = data.startIndex + offset
@@ -749,7 +748,7 @@ enum ModelPreviewExtractor {
             return nil
         }
         guard primitives <= limits.maxTriangles else {
-            throw ModelPreviewImportError.tooComplex
+            throw MacModelImportError.tooComplex
         }
         let data = element.data
         let available = data.count / bytes
@@ -1002,7 +1001,7 @@ private struct SceneKitRigBuilder {
         }
 
         guard orderedBones.count <= limits.maxJoints else {
-            throw ModelPreviewImportError.tooComplex
+            throw MacModelImportError.tooComplex
         }
 
         if let container = skeletonContainer, container !== root {
@@ -1037,7 +1036,7 @@ private struct SceneKitRigBuilder {
             } else {
                 localMatrix = bone.simdConvertTransform(matrix_identity_float4x4, to: root)
             }
-            let (bt, br, bs) = ModelPreviewExtractor.decomposeTRS(localMatrix)
+            let (bt, br, bs) = MacModelExtractor.decomposeTRS(localMatrix)
 
             let invBind: simd_float4x4
             if let provided = rawInverseBind[ObjectIdentifier(bone)] {
@@ -1047,7 +1046,7 @@ private struct SceneKitRigBuilder {
                 invBind = abs(simd_determinant(worldBind)) > 1e-6 ? simd_inverse(worldBind) : matrix_identity_float4x4
             }
 
-            let name = ModelPreviewExtractor.sanitizeName(bone.name ?? "", fallback: "joint_\(index)", maxBytes: limits.maxNameBytes)
+            let name = MacModelExtractor.sanitizeName(bone.name ?? "", fallback: "joint_\(index)", maxBytes: limits.maxNameBytes)
             joints.append(ModelPreviewPayload.Joint(
                 name: name,
                 parentIndex: parentIndex,
@@ -1076,12 +1075,12 @@ private struct SceneKitRigBuilder {
         }
     }
 
-    func readSkinWeights(skinner: SCNSkinner, vertexCount: Int) -> ModelPreviewExtractor.SkinVertexData? {
+    func readSkinWeights(skinner: SCNSkinner, vertexCount: Int) -> MacModelExtractor.SkinVertexData? {
         guard vertexCount > 0, !joints.isEmpty else { return nil }
         let idxSource = skinner.boneIndices
         let wtSource = skinner.boneWeights
-        guard let (rawIndices, idxComps) = ModelPreviewExtractor.readIntVectors(idxSource),
-              let rawWeights = ModelPreviewExtractor.readVectors(wtSource, components: wtSource.componentsPerVector) else {
+        guard let (rawIndices, idxComps) = MacModelExtractor.readIntVectors(idxSource),
+              let rawWeights = MacModelExtractor.readVectors(wtSource, components: wtSource.componentsPerVector) else {
             return nil
         }
         let wtComps = wtSource.componentsPerVector
@@ -1089,7 +1088,7 @@ private struct SceneKitRigBuilder {
             return nil
         }
         let boneMap: [Int] = skinner.bones.map { boneIndexByObject[ObjectIdentifier($0)] ?? 0 }
-        return ModelPreviewExtractor.packSkinWeights(vertexCount: vertexCount, components: min(idxComps, wtComps)) { v, k in
+        return MacModelExtractor.packSkinWeights(vertexCount: vertexCount, components: min(idxComps, wtComps)) { v, k in
             let bi = rawIndices[v * idxComps + k]
             let bw = rawWeights[v * wtComps + k]
             guard bi >= 0, bi < boneMap.count, bw.isFinite, bw > 0 else { return nil }
@@ -1130,7 +1129,7 @@ private struct SceneKitRigBuilder {
             let clipDuration = min(limits.maxAnimationDuration, max(0, duration.isFinite ? duration : 0))
             let tracks = try buildTracks(from: channels, duration: clipDuration, totalKeyframes: &totalKeyframes)
             guard !tracks.isEmpty else { return }
-            let uniqueName = try ModelPreviewExtractor.uniqueClipName(name, used: &usedNames, maxBytes: limits.maxNameBytes)
+            let uniqueName = try MacModelExtractor.uniqueClipName(name, used: &usedNames, maxBytes: limits.maxNameBytes)
             clips.append(ModelPreviewPayload.AnimationClip(name: uniqueName, duration: clipDuration, tracks: tracks, events: []))
         }
 
@@ -1149,7 +1148,7 @@ private struct SceneKitRigBuilder {
                 }
             }
         }
-        guard !entriesExceeded else { throw ModelPreviewImportError.tooComplex }
+        guard !entriesExceeded else { throw MacModelImportError.tooComplex }
 
         var directBoneChannels: [Int: RawChannel] = [:]
         var directBoneDuration: Float = 0
@@ -1157,7 +1156,7 @@ private struct SceneKitRigBuilder {
 
         for entry in entries {
             guard clips.count < limits.maxAnimationClips else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             let scnAnim = entry.player.animation
             let animation = SceneAnimation(scnAnim)
@@ -1185,7 +1184,7 @@ private struct SceneKitRigBuilder {
 
         if !directBoneChannels.isEmpty {
             guard clips.count < limits.maxAnimationClips else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             try appendClip(name: "default", channels: directBoneChannels, duration: directBoneDuration)
         }
@@ -1195,7 +1194,7 @@ private struct SceneKitRigBuilder {
 
     private func collectPropertyAnimation(_ animation: SceneAnimation, ownerNode: SCNNode, fallbackDuration: Float, into channels: inout [Int: RawChannel], remainingSamples: inout Int, depth: Int = 0) throws {
         if let members = animation.members {
-            guard depth < 32 else { throw ModelPreviewImportError.tooComplex }
+            guard depth < 32 else { throw MacModelImportError.tooComplex }
             let d = Float(animation.duration > 0 ? animation.duration : Double(fallbackDuration))
             for sub in members {
                 try collectPropertyAnimation(sub, ownerNode: ownerNode, fallbackDuration: d, into: &channels, remainingSamples: &remainingSamples, depth: depth + 1)
@@ -1220,7 +1219,7 @@ private struct SceneKitRigBuilder {
         let duration = Float(animation.duration > 0 ? animation.duration : Double(fallbackDuration))
         let safeDuration = duration.isFinite && duration >= 0 ? duration : 0
 
-        guard let values = animation.samples(maximum: min(limits.maxKeyframesPerTrack, remainingSamples)) else { throw ModelPreviewImportError.tooComplex }
+        guard let values = animation.samples(maximum: min(limits.maxKeyframesPerTrack, remainingSamples)) else { throw MacModelImportError.tooComplex }
         remainingSamples -= values.count
         let samples = values.map { (max(0, $0.fraction.isFinite ? $0.fraction * safeDuration : 0), $0.value) }
         guard !samples.isEmpty else { return }
@@ -1229,7 +1228,7 @@ private struct SceneKitRigBuilder {
         let isRoot = joints[jointIndex].parentIndex < 0
         let rootTransform = isRoot ? skeletonRootToSceneRoot : matrix_identity_float4x4
         let applyRootTransform = isRoot && rootTransform != matrix_identity_float4x4
-        let (_, rootRotation, rootScale) = applyRootTransform ? ModelPreviewExtractor.decomposeTRS(rootTransform) : (.zero, SIMD4<Float>(0, 0, 0, 1), SIMD3<Float>(1, 1, 1))
+        let (_, rootRotation, rootScale) = applyRootTransform ? MacModelExtractor.decomposeTRS(rootTransform) : (.zero, SIMD4<Float>(0, 0, 0, 1), SIMD3<Float>(1, 1, 1))
 
         func appendRotation(_ raw: SIMD4<Float>, at time: Float) {
             let q = applyRootTransform ? (simd_quatf(vector: rootRotation) * simd_quatf(vector: raw)).normalized.vector : raw
@@ -1251,7 +1250,7 @@ private struct SceneKitRigBuilder {
                 }
             case "orientation":
                 let v = nsValue.scnVector4Value
-                appendRotation(ModelPreviewExtractor.normalizeQuat(SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), Float(v.w))), at: time)
+                appendRotation(MacModelExtractor.normalizeQuat(SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), Float(v.w))), at: time)
             case "rotation":
                 let v = nsValue.scnVector4Value
                 let axis = SIMD3<Float>(Float(v.x), Float(v.y), Float(v.z))
@@ -1275,7 +1274,7 @@ private struct SceneKitRigBuilder {
                 }
             case "transform":
                 let m = rootTransform * simd_float4x4(nsValue.scnMatrix4Value)
-                let (t, r, s) = ModelPreviewExtractor.decomposeTRS(m)
+                let (t, r, s) = MacModelExtractor.decomposeTRS(m)
                 channel.translations.append((time, t))
                 channel.rotations.append((time, r))
                 channel.scales.append((time, s))
@@ -1299,14 +1298,14 @@ private struct SceneKitRigBuilder {
             for (t, _) in rSorted { rawTimes.append(min(duration, max(0, t))) }
             for (t, _) in sSorted { rawTimes.append(min(duration, max(0, t))) }
             rawTimes.sort()
-            let times = ModelPreviewExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
+            let times = MacModelExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
             guard !times.isEmpty else { continue }
             guard times.count <= limits.maxKeyframesPerTrack else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             totalKeyframes += times.count
             guard totalKeyframes <= limits.maxTotalKeyframes else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
 
             func resampleVec3(_ source: [(Float, SIMD3<Float>)]) -> [Float] {
@@ -1363,7 +1362,7 @@ private struct SceneKitRigBuilder {
     private func sampleQuat(_ samples: [(Float, SIMD4<Float>)], at time: Float) -> SIMD4<Float> {
         sample(samples, at: time, fallback: SIMD4<Float>(0, 0, 0, 1)) { q0v, q1v, u in
             let aligned = simd_dot(q0v, q1v) < 0 ? -q1v : q1v
-            return ModelPreviewExtractor.normalizeQuat(simd_slerp(simd_quatf(vector: q0v), simd_quatf(vector: aligned), u).vector)
+            return MacModelExtractor.normalizeQuat(simd_slerp(simd_quatf(vector: q0v), simd_quatf(vector: aligned), u).vector)
         }
     }
 }
@@ -1410,7 +1409,7 @@ private struct ModelIORigBuilder {
         let paths = skeleton.jointPaths
         guard !paths.isEmpty else { return }
         guard paths.count <= limits.maxJoints else {
-            throw ModelPreviewImportError.tooComplex
+            throw MacModelImportError.tooComplex
         }
         let bindTransforms = skeleton.jointBindTransforms.float4x4Array
         let restTransforms = skeleton.jointRestTransforms.float4x4Array
@@ -1439,9 +1438,9 @@ private struct ModelIORigBuilder {
             } else {
                 localBind = bindWorld
             }
-            let (bt, br, bs) = ModelPreviewExtractor.decomposeTRS(localBind)
+            let (bt, br, bs) = MacModelExtractor.decomposeTRS(localBind)
             let leaf = parts.last.map(String.init) ?? "joint_\(i)"
-            let name = ModelPreviewExtractor.sanitizeName(leaf, fallback: "joint_\(i)", maxBytes: limits.maxNameBytes)
+            let name = MacModelExtractor.sanitizeName(leaf, fallback: "joint_\(i)", maxBytes: limits.maxNameBytes)
             joints.append(ModelPreviewPayload.Joint(
                 name: name,
                 parentIndex: parentIndex,
@@ -1477,16 +1476,16 @@ private struct ModelIORigBuilder {
                   packed.translations.timeSampleCount <= limits.maxKeyframesPerTrack,
                   packed.rotations.timeSampleCount <= limits.maxKeyframesPerTrack,
                   packed.scales.timeSampleCount <= limits.maxKeyframesPerTrack else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             let tTimes = packed.translations.keyTimes.map(\.doubleValue)
             let rTimes = packed.rotations.keyTimes.map(\.doubleValue)
             let sTimes = packed.scales.keyTimes.map(\.doubleValue)
             let rawTimes = (tTimes + rTimes + sTimes).filter { $0.isFinite }.sorted()
-            let uniqueTimes = ModelPreviewExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
+            let uniqueTimes = MacModelExtractor.dedupeSortedTimes(rawTimes, epsilon: 1e-5)
             guard let minTime = uniqueTimes.first, let maxTime = uniqueTimes.last else { continue }
             guard uniqueTimes.count <= limits.maxKeyframesPerTrack else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             let duration = min(limits.maxAnimationDuration, Float(max(0, maxTime - minTime)))
             let shiftedTimes = uniqueTimes.map { min(duration, max(0, Float($0 - minTime))) }
@@ -1501,7 +1500,7 @@ private struct ModelIORigBuilder {
             guard !mappedJoints.isEmpty else { continue }
             let keyframes = shiftedTimes.count * mappedJoints.count
             guard keyframes <= limits.maxTotalKeyframes - totalKeyframes else {
-                throw ModelPreviewImportError.tooComplex
+                throw MacModelImportError.tooComplex
             }
             totalKeyframes += keyframes
 
@@ -1534,7 +1533,7 @@ private struct ModelIORigBuilder {
                     outR.reserveCapacity(shiftedTimes.count * 4)
                     for step in 0 ..< shiftedTimes.count {
                         let arr = sampledR[step]
-                        let q = localIndex < arr.count ? ModelPreviewExtractor.normalizeQuat(arr[localIndex].vector) : joints[jointIdx].bindRotation
+                        let q = localIndex < arr.count ? MacModelExtractor.normalizeQuat(arr[localIndex].vector) : joints[jointIdx].bindRotation
                         outR.append(contentsOf: [q.x, q.y, q.z, q.w])
                     }
                 }
@@ -1547,7 +1546,7 @@ private struct ModelIORigBuilder {
                     scales: outS
                 ))
             }
-            let name = try ModelPreviewExtractor.uniqueClipName(packed.name, used: &usedNames, maxBytes: limits.maxNameBytes)
+            let name = try MacModelExtractor.uniqueClipName(packed.name, used: &usedNames, maxBytes: limits.maxNameBytes)
             clips.append(ModelPreviewPayload.AnimationClip(name: name, duration: duration, tracks: tracks, events: []))
         }
         return clips

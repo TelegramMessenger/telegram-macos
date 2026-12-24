@@ -48,6 +48,10 @@ public struct VideoTrimModel: Equatable {
     public struct Playhead: Equatable {
         public let frame: CGRect
         public let isHidden: Bool
+
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.isHidden == rhs.isHidden && NSEqualRects(lhs.frame, rhs.frame)
+        }
     }
 
     public struct Layout: Equatable {
@@ -64,6 +68,15 @@ public struct VideoTrimModel: Equatable {
         public let color: String
         public let leftHandle: CGRect
         public let rightHandle: CGRect
+
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            NSEqualRects(lhs.strip, rhs.strip) && NSEqualRects(lhs.frame, rhs.frame)
+                && lhs.showsFrame == rhs.showsFrame && lhs.curtainLeftWidth == rhs.curtainLeftWidth
+                && lhs.curtainRightX == rhs.curtainRightX && lhs.curtainRightWidth == rhs.curtainRightWidth
+                && lhs.leftGripX == rhs.leftGripX && lhs.rightGripX == rhs.rightGripX && lhs.gripY == rhs.gripY
+                && lhs.framePath == rhs.framePath && lhs.color == rhs.color
+                && NSEqualRects(lhs.leftHandle, rhs.leftHandle) && NSEqualRects(lhs.rightHandle, rhs.rightHandle)
+        }
     }
 
     public var width: CGFloat = 1
@@ -93,7 +106,7 @@ public struct VideoTrimModel: Equatable {
         return max(1, width)
     }
 
-    func thumbnailRequest(displaySize: CGSize, scale: CGFloat) -> (size: CGSize, pixels: CGSize, count: Int)? {
+    package func thumbnailRequest(displaySize: CGSize, scale: CGFloat) -> (size: CGSize, pixels: CGSize, count: Int)? {
         let width = stripWidth
         let limit: CGFloat = 64
         guard width.isFinite, width > 1, displaySize.width.isFinite, displaySize.height.isFinite,
@@ -108,37 +121,37 @@ public struct VideoTrimModel: Equatable {
 
     public var stripRect: CGRect {
         let stripHeight = isCollapsedTrack ? max(0, height - VideoTrimModel.collapsedInset) : VideoTrimModel.stripHeight
-        return CGRect(x: 0, y: floor((height - stripHeight) / 2), width: stripWidth, height: stripHeight)
+        return NSMakeRect(0, floor((height - stripHeight) / 2), stripWidth, stripHeight)
     }
 
     public var timelineRect: CGRect {
         let strip = stripRect
         let handle = VideoTrimModel.handleWidth
-        return CGRect(x: handle, y: strip.minY, width: max(0, strip.width - handle * 2), height: strip.height)
+        return NSMakeRect(handle, NSMinY(strip), max(0, NSWidth(strip) - handle * 2), NSHeight(strip))
     }
 
     public var leftHandleRect: CGRect {
-        return CGRect(x: x(for: trimStart) - VideoTrimModel.handleWidth, y: stripRect.minY, width: VideoTrimModel.handleWidth, height: stripRect.height)
+        return NSMakeRect(x(for: trimStart) - VideoTrimModel.handleWidth, NSMinY(stripRect), VideoTrimModel.handleWidth, NSHeight(stripRect))
     }
 
     public var rightHandleRect: CGRect {
-        return CGRect(x: x(for: trimEnd), y: stripRect.minY, width: VideoTrimModel.handleWidth, height: stripRect.height)
+        return NSMakeRect(x(for: trimEnd), NSMinY(stripRect), VideoTrimModel.handleWidth, NSHeight(stripRect))
     }
 
     public func x(for value: Double) -> CGFloat {
         let rect = timelineRect
         guard duration > 0 else {
-            return rect.minX
+            return NSMinX(rect)
         }
-        return rect.minX + rect.width * CGFloat(min(1, max(0, value / duration)))
+        return NSMinX(rect) + NSWidth(rect) * CGFloat(min(1, max(0, value / duration)))
     }
 
     public func value(for x: CGFloat) -> Double {
         let rect = timelineRect
-        guard rect.width > 0 else {
+        guard NSWidth(rect) > 0 else {
             return 0
         }
-        return Double(min(1, max(0, (x - rect.minX) / rect.width))) * duration
+        return Double(min(1, max(0, (x - NSMinX(rect)) / NSWidth(rect)))) * duration
     }
 
     public var isTrimmed: Bool {
@@ -174,12 +187,12 @@ public struct VideoTrimModel: Equatable {
         let rect = timelineRect
         let clamped = min(trimEnd, max(trimStart, time))
         let px = min(x(for: trimEnd), max(x(for: trimStart), x(for: clamped)))
-        var span = CGRect(x: 0, y: 0, width: stripWidth, height: height)
-        if let adjoining, px >= adjoining.minX, px <= adjoining.maxX {
-            span = span.union(adjoining)
+        var span = NSMakeRect(0, 0, stripWidth, height)
+        if let adjoining, px >= NSMinX(adjoining), px <= NSMaxX(adjoining) {
+            span = NSUnionRect(span, adjoining)
         }
-        let hidden = isCollapsedTrack || drag?.isTrimming == true || rect.width <= 1
-        return Playhead(frame: CGRect(x: floor(px - 1), y: span.minY, width: 2, height: span.height), isHidden: hidden)
+        let hidden = isCollapsedTrack || drag?.isTrimming == true || NSWidth(rect) <= 1
+        return Playhead(frame: NSMakeRect(floor(px - 1), NSMinY(span), 2, NSHeight(span)), isHidden: hidden)
     }
 
     public var layout: Layout {
@@ -187,7 +200,7 @@ public struct VideoTrimModel: Equatable {
         let startX = x(for: trimStart)
         let endX = x(for: trimEnd)
         let handle = VideoTrimModel.handleWidth
-        let frame = CGRect(x: startX - handle, y: strip.minY, width: endX - startX + handle * 2, height: strip.height)
+        let frame = NSMakeRect(startX - handle, NSMinY(strip), endX - startX + handle * 2, NSHeight(strip))
         let gripX = (handle - 1 - VideoTrimModel.gripSize.width) / 2
         return Layout(
             strip: strip,
@@ -195,14 +208,14 @@ public struct VideoTrimModel: Equatable {
             showsFrame: !isCollapsedTrack && isTrimmingEnabled,
             curtainLeftWidth: max(0, startX - 1),
             curtainRightX: endX + 1,
-            curtainRightWidth: max(0, strip.width - endX - 1),
+            curtainRightWidth: max(0, NSWidth(strip) - endX - 1),
             leftGripX: gripX,
-            rightGripX: frame.width - gripX - VideoTrimModel.gripSize.width,
-            gripY: floor((strip.height - VideoTrimModel.gripSize.height) / 2),
-            framePath: VideoTrimModel.framePath(width: frame.width, height: frame.height),
+            rightGripX: NSWidth(frame) - gripX - VideoTrimModel.gripSize.width,
+            gripY: floor((NSHeight(strip) - VideoTrimModel.gripSize.height) / 2),
+            framePath: VideoTrimModel.framePath(width: NSWidth(frame), height: NSHeight(frame)),
             color: color,
-            leftHandle: leftHandleRect.insetBy(dx: -VideoTrimModel.hitSlop / 2, dy: 0),
-            rightHandle: rightHandleRect.insetBy(dx: -VideoTrimModel.hitSlop / 2, dy: 0)
+            leftHandle: NSInsetRect(leftHandleRect, -VideoTrimModel.hitSlop / 2, 0),
+            rightHandle: NSInsetRect(rightHandleRect, -VideoTrimModel.hitSlop / 2, 0)
         )
     }
 
@@ -223,23 +236,23 @@ public struct VideoTrimModel: Equatable {
         guard width.isFinite, height.isFinite, width >= radius * 2, height >= radius * 2 else {
             return ""
         }
-        var path = roundedRectPath(CGRect(x: 0, y: 0, width: width, height: height), radius: radius)
+        var path = roundedRectPath(NSMakeRect(0, 0, width, height), radius: radius)
         let sideInset = VideoTrimModel.handleWidth - 1
         let innerWidth = width - sideInset * 2
         let innerHeight = height - VideoTrimModel.frameLineWidth * 2
         if innerWidth >= 4, innerHeight >= 4 {
-            path += " " + roundedRectPath(CGRect(x: sideInset, y: VideoTrimModel.frameLineWidth, width: innerWidth, height: innerHeight), radius: 2)
+            path += " " + roundedRectPath(NSMakeRect(sideInset, VideoTrimModel.frameLineWidth, innerWidth, innerHeight), radius: 2)
         }
         return path
     }
 
     private static func roundedRectPath(_ rect: CGRect, radius: CGFloat) -> String {
-        let r = min(radius, rect.width / 2, rect.height / 2)
+        let r = min(radius, NSWidth(rect) / 2, NSHeight(rect) / 2)
         let k = r * 0.5522847498
-        let minX = rect.minX
-        let minY = rect.minY
-        let maxX = rect.maxX
-        let maxY = rect.maxY
+        let minX = NSMinX(rect)
+        let minY = NSMinY(rect)
+        let maxX = NSMaxX(rect)
+        let maxY = NSMaxY(rect)
         var parts: [String] = []
         parts.append("M\(number(minX + r)) \(number(minY))")
         parts.append("H\(number(maxX - r))")
@@ -276,7 +289,7 @@ public struct VideoTrimModel: Equatable {
             }
             return [.selectTrack]
         }
-        guard isEnabled, duration > 0, timelineRect.width > 0 else {
+        guard isEnabled, duration > 0, NSWidth(timelineRect) > 0 else {
             return []
         }
         let slop = VideoTrimModel.hitSlop
@@ -286,9 +299,9 @@ public struct VideoTrimModel: Equatable {
         let endX = x(for: trimEnd)
         let inRange = pointX >= startX - 2 && pointX <= endX + 2
         let onPlayhead = usesStoryTrimming && inRange && abs(pointX - x(for: position)) <= 3
-        let inLeft = isTrimmingEnabled && !onPlayhead && pointX >= left.minX - slop && pointX < left.maxX + slop
-        let inRight = isTrimmingEnabled && !onPlayhead && pointX >= right.minX - slop && pointX < right.maxX + slop
-        if inLeft && (!inRight || abs(pointX - left.midX) <= abs(pointX - right.midX)) {
+        let inLeft = isTrimmingEnabled && !onPlayhead && pointX >= NSMinX(left) - slop && pointX < NSMaxX(left) + slop
+        let inRight = isTrimmingEnabled && !onPlayhead && pointX >= NSMinX(right) - slop && pointX < NSMaxX(right) + slop
+        if inLeft && (!inRight || abs(pointX - NSMidX(left)) <= abs(pointX - NSMidX(right))) {
             drag = .left(value: trimStart)
             return [.beginTrimming]
         } else if inRight {
@@ -309,7 +322,7 @@ public struct VideoTrimModel: Equatable {
         guard isEnabled, let drag else {
             return []
         }
-        let width = timelineRect.width
+        let width = NSWidth(timelineRect)
         guard isCollapsedTrack || (duration > 0 && width > 0) else {
             return []
         }
@@ -362,7 +375,7 @@ public struct VideoTrimModel: Equatable {
         switch drag {
         case .left:
             var effects: [Effect] = []
-            if trimEnd <= maximumDuration ?? duration, x(for: trimStart) - timelineRect.minX <= VideoTrimModel.snapDistance {
+            if trimEnd <= maximumDuration ?? duration, x(for: trimStart) - NSMinX(timelineRect) <= VideoTrimModel.snapDistance {
                 trimStart = 0
                 effects.append(.trim(start: trimStart, end: trimEnd, isRight: false))
             }
@@ -370,7 +383,7 @@ public struct VideoTrimModel: Equatable {
             return effects
         case .right:
             var effects: [Effect] = []
-            if duration - trimStart <= maximumDuration ?? duration, timelineRect.maxX - x(for: trimEnd) <= VideoTrimModel.snapDistance {
+            if duration - trimStart <= maximumDuration ?? duration, NSMaxX(timelineRect) - x(for: trimEnd) <= VideoTrimModel.snapDistance {
                 trimEnd = duration
                 effects.append(.trim(start: trimStart, end: trimEnd, isRight: true))
             }
