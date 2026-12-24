@@ -208,6 +208,13 @@ public final class LocalizedTextRecorder {
 }
 
 public enum LocalizedArguments {
+    #if os(Windows)
+    @TaskLocal static var active: LocalizedTextRecorder?
+
+    public static func record<T>(_ recorder: LocalizedTextRecorder, _ body: () -> T) -> T {
+        return $active.withValue(recorder, operation: body)
+    }
+    #else
     @usableFromInline static let key: pthread_key_t = {
         var key = pthread_key_t()
         pthread_key_create(&key, nil)
@@ -230,6 +237,7 @@ public enum LocalizedArguments {
         }
         return Unmanaged<LocalizedTextRecorder>.fromOpaque(pointer).takeUnretainedValue()
     }
+    #endif
 }
 
 #if DEBUG
