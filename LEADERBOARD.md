@@ -127,8 +127,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 89 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 90 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 91 | [@addavriance](https://github.com/addavriance) | 150 | Regular | 2 | 2 | – |
-| 92 | [@tkorsi](https://github.com/tkorsi) | 150 | Regular | 2 | 2 | – |
+| 91 | [@tkorsi](https://github.com/tkorsi) | 153 | Regular | 2 | 2 | 3 |
+| 92 | [@addavriance](https://github.com/addavriance) | 150 | Regular | 2 | 2 | – |
 | 93 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 94 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 95 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
