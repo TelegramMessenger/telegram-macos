@@ -1,5 +1,5 @@
 {
-  "total": 312,
+  "total": 313,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -55,6 +55,7 @@
     "PlatformIsolation",
     "PlatformServices",
     "PollResultsUI",
+    "PremiumUI",
     "RingBuffer",
     "SceneEffects",
     "SharedCore",
@@ -155,6 +156,7 @@
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["CWinHTTP", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative"],
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
+    "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules"],
     "QrStudioUI": ["QrStudioModel"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry"],
