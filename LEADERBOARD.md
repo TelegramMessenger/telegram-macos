@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 7825 | Legend | 687 | 80 | 70 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 7900 | Legend | 688 | 81 | 70 |
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7626 | Legend | 364 | 88 | 1309 |
 | 3 🥉 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 4 | [@lexeler](https://github.com/lexeler) | 6631 | Legend | 92 | 72 | 18 |
@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2389 | Legend | 139 | 41 | 452 |
 | 10 | [@savvax](https://github.com/savvax) | 2360 | Legend | 53 | 22 | 96 |
 | 11 | [@Stognushenko12](https://github.com/Stognushenko12) | 2157 | Legend | 67 | 24 | – |
-| 12 | [@set-night](https://github.com/set-night) | 1940 | Legend | 66 | 10 | 334 |
+| 12 | [@set-night](https://github.com/set-night) | 1955 | Legend | 67 | 10 | 334 |
 | 13 | [@markovvii](https://github.com/markovvii) | 1829 | Legend | 41 | 16 | 121 |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1590 | Legend | 52 | 10 | 108 |
@@ -67,9 +67,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
 | 29 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
 | 30 | [@egoritak](https://github.com/egoritak) | 861 | Legend | 17 | 10 | – |
-| 31 | [@fizicore](https://github.com/fizicore) | 848 | Legend | 15 | 11 | 51 |
-| 32 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 778 | Legend | 17 | 8 | 31 |
+| 31 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
+| 32 | [@fizicore](https://github.com/fizicore) | 848 | Legend | 15 | 11 | 51 |
+| 33 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 34 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
 | 35 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 36 | [@adirov](https://github.com/adirov) | 716 | Legend | 10 | 8 | 3 |
