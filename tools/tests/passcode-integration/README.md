@@ -7,7 +7,7 @@ python3 tools/tests/passcode-integration/run.py --configuration release --repeat
 
 Add `--scratch /tmp/passcode-integration-validation` for incremental builds.
 
-The runner compiles the real BuildConfig Objective-C module, PasscodeCore crypto,
+The runner compiles the real BuildConfig module, PasscodeCore crypto,
 and SwiftSignalKit. It reads the current app hook, AccountManager setup, and
 PasscodeCredentialHooks source files directly. Only the credential-storage
 singleton, app preferences, and platform/account scaffolding are substituted.
