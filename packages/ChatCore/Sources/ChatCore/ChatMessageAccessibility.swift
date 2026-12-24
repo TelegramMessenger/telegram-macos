@@ -3,6 +3,7 @@ import Postbox
 import TelegramCore
 import LoomCore
 import FoundationUtils
+import Strings
 
 public struct ChatMessageAccessibility {
     public struct PollOption {
@@ -239,7 +240,7 @@ private extension TelegramMediaFile {
     var accessibilityDuration: Int? {
         for attribute in attributes {
             if case let .Video(duration, _, _, _, _, _, _) = attribute {
-                return Int(duration)
+                return Int(wholeSeconds: duration)
             }
         }
         return nil

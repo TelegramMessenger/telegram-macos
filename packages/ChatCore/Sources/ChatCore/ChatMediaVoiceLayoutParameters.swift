@@ -12,6 +12,7 @@ import ChatModeTypes
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
+import Strings
 import LoomCore; import LoomUI
 
 public func canTranscribeMessage(_ message: Message, context: any AccountContextProtocol) -> Bool {
@@ -24,7 +25,7 @@ public func canTranscribeMessage(_ message: Message, context: any AccountContext
     }
     let hasTrial = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0) > 0
     let maxTrialDuration = context.appConfiguration.getGeneralValue("transcribe_audio_trial_duration_max", orElse: 0)
-    return hasTrial && maxTrialDuration > Int(file.duration ?? 0)
+    return hasTrial && maxTrialDuration > Int(wholeSeconds: file.duration ?? 0)
 }
 
 public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
