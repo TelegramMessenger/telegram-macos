@@ -13,6 +13,10 @@ final class PlatformVideoEncoderTests: XCTestCase {
         XCTAssertNil(Platform.headless().makeVideoFileExport(request))
     }
 
+    func testHeadlessHasNoEditSession() {
+        XCTAssertNil(Platform.headless().makeVideoEditSession(url: URL(fileURLWithPath: NSTemporaryDirectory() + "no-such-video.mp4")))
+    }
+
     func testFileExportRetainsExactMillisecondTicks() throws {
         let asset = NSObject()
         let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("video.mp4")
