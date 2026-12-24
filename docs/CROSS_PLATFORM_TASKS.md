@@ -3544,7 +3544,7 @@ Includes the regression cases from [#710](https://github.com/TelegramMessenger/t
 
 **Source files and line counts**
 
-- Under `packages/AIAssistantUI/Sources/` — `AIAssistantUI/AIFloatingAssistant.swift` (2,698), `AIAssistantUI/AIFloatingPanelView.swift` (120), `AIAssistantUI/AIFloatingSheetHost.swift` (57), `AIAssistantUI/AIFloatingBubbleView.swift` (558), `AIAssistantUI/AIFloatingMessageHighlight.swift` (117), `AIAssistantUI/AIFloatingPanelResize.swift` (116), `AIAssistantUI/AIFloatingViewport.swift` (38), `AIAssistantUI/AIDuckChatBubbleLayer.swift` (646), `AIAssistantUI/Loom/ai.floating.panel.loom` (9), `AIAssistantUI/Loom/ai.floating.bubble.loom` (142), `AIAssistantUI/Loom/ai.floating.highlight.loom` (91), `AIAssistantUI/Loom/ai.floating.swap.loom` (39), `AIAssistantUI/Loom/ai.panel.motion.loom` (45)
+- Under `packages/AIAssistantUI/Sources/` — `AIAssistantUI/AIFloatingAssistant.swift` (2,698), `AIAssistantUI/AIFloatingPanelView.swift` (120), `AIAssistantUI/AIFloatingSheetHost.swift` (57), `AIAssistantUI/AIFloatingBubbleView.swift` (558), `AIAssistantUI/AIFloatingMessageHighlight.swift` (117), `AIAssistantUI/AIFloatingPanelResize.swift` (116), `AssistantMotion/AIFloatingViewport.swift` (49), `AIAssistantUI/AIDuckChatBubbleLayer.swift` (646), `AIAssistantUI/Loom/ai.floating.panel.loom` (9), `AIAssistantUI/Loom/ai.floating.bubble.loom` (142), `AIAssistantUI/Loom/ai.floating.highlight.loom` (91), `AIAssistantUI/Loom/ai.floating.swap.loom` (39), `AIAssistantUI/Loom/ai.panel.motion.loom` (45)
 
 **Independently mergeable PRs**
 
