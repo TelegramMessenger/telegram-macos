@@ -240,7 +240,7 @@ final class ChatListFolderDragPresentation {
 
     private func showPreview() {
         if dragFrame.isEmpty { dragFrame = NSRect(x: screenPoint.x - imageSize.width / 2, y: screenPoint.y - imageSize.height / 2, width: imageSize.width, height: imageSize.height) }
-        preview = floatingPicture(image, frame: dragFrame)
+        preview = Hosts.current.floatingPicture(image, frame: dragFrame)
     }
 
     private func targetFrame(added: Bool) -> NSRect? {

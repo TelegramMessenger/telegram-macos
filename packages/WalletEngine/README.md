@@ -27,11 +27,17 @@ the `scripts/rebuild` flag forces a rebuild the same way it does for the others)
 To rebuild only this dependency:
 
 ```shell
-sh core-xprojects/wallet-engine/wallet-engine/build.sh \
+bash core-xprojects/wallet-engine/wallet-engine/build.sh \
   submodules/telegram-ios/third-party/wallet-engine/wallet-engine \
   core-xprojects/wallet-engine/build \
   packages/WalletEngine
 ```
+
+On Linux and in Git Bash on Windows the same command builds the library for the
+host: `libwallet_engine.a` or `wallet_engine.lib` in `core-xprojects/wallet-engine/build`
+and the C header and modulemap in `Sources/wallet_engineFFI`. The manifest then links
+that library in place of the xcframework, and `swift test` runs in this folder. Set
+`PYTHON` when Python 3 is not called `python3`.
 
 Requirements: the wallet-engine submodule, and a Rust toolchain (rustup installs
 the version pinned in the engine's `rust-toolchain.toml` automatically):

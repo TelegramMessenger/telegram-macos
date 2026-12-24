@@ -260,7 +260,7 @@ public class GalleryViewer {
         self.contentInteractions = contentInteractions
         let screen = Platform.current.screens.main
         let bounds = NSRect(origin: .zero, size: screen?.frame.size ?? context.hostWindow.contentHost?.bounds.size ?? .zero)
-        self.window = galleryWindow(bounds, title: L.voiceOver.galleryTitle, on: screen)
+        self.window = Hosts.current.galleryWindow(bounds, title: L.voiceOver.galleryTitle, on: screen)
         backdrop.backgroundColor = PlatformColor(white: chrome.white, alpha: chrome.alpha).cgColor
         backdrop.frame = bounds
         var topInset: CGFloat = 0

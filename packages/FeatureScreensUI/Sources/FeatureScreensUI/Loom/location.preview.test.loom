@@ -4,7 +4,16 @@ test "coordinates and great-circle distance come from the document" {
     expect(round(metersBetween(["latitude": 51.5072, "longitude": -0.1276], ["latitude": 51.5, "longitude": -0.12])) == 958)
     expect(round(metersBetween(["latitude": 0, "longitude": 0], ["latitude": 0, "longitude": 0])) == 0)
     expect(distanceText() == "51.5072, -0.1276")
-    expect(details() == "London WC2N 5DN • 51.5072, -0.1276")
+}
+
+test "coordinates stand in for the address only when there is none" {
+    expect(details() == "London WC2N 5DN")
+    set(userLocation: ["latitude": 51.5, "longitude": -0.12])
+    expect(details() == "London WC2N 5DN • \(distanceText())")
+    expect(distanceText() != coordinateText())
+    set(userLocation: nil)
+    set(venue: ["latitude": 51.5072, "longitude": -0.1276, "title": nil, "address": nil])
+    expect(details() == "51.5072, -0.1276")
 }
 
 test "venue and user focus capture the requested map position" {
@@ -16,4 +25,10 @@ test "venue and user focus capture the requested map position" {
     expect(mapRequest() == "venue-preview:51.5,-0.12,0.005,1")
     handle("open", args: ["map_data"])
     expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.005,2")
+}
+
+test "the map fills the window behind its controls" {
+    expect(element("map").frame.height == 560)
+    expect(element("open-maps").frame.y > element("map").frame.height / 2)
+    expect(element("open-maps").frame.y + element("open-maps").frame.height < element("map").frame.height)
 }

@@ -195,9 +195,9 @@ on timelinePointer(pointer) {
                         right = left + distance
                     }
                     if left != rangeStart || right != currentEnd {
+                        trimDrag["x"] = trimDrag.x + (kind == "right" ? right - currentEnd : left - rangeStart) * stripInner()
                         rangeStart = left
                         rangeEnd = right
-                        trimDrag["x"] = pointer.x
                         trimDrag["moved"] = true
                         if still != keptFrame(left, right) { emit("clearStill") }
                         seeking = false

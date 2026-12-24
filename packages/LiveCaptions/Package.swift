@@ -7,7 +7,13 @@ let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()
 
-let library = root.appendingPathComponent("core-xprojects/tinyasr/build").path
+#if os(Windows)
+let library = root.appendingPathComponent("core-xprojects/tinyasr/build/windows/tinyasr.lib")
+#elseif os(Linux)
+let library = root.appendingPathComponent("core-xprojects/tinyasr/build/linux/libtinyasr.a")
+#else
+let library = root.appendingPathComponent("core-xprojects/tinyasr/build/libtinyasr.a")
+#endif
 
 let package = Package(
     name: "LiveCaptions",
@@ -30,8 +36,9 @@ let package = Package(
             path: "Sources/TinyASR",
             publicHeadersPath: "include",
             linkerSettings: [
-                .unsafeFlags(["-L\(library)"]),
+                .unsafeFlags(["-L\(library.deletingLastPathComponent().path)"]),
                 .linkedLibrary("tinyasr"),
+                .linkedLibrary("ntdll", .when(platforms: [.windows])),
             ]),
         .target(
             name: "LiveCaptionsContract",
@@ -73,16 +80,25 @@ let package = Package(
             path: "Tests/LiveCaptionsStreamsTests"),
         .testTarget(
             name: "LiveCaptionsCoreTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsStreams", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [
+                "LiveCaptions",
+                "LiveCaptionsCore",
+                .target(name: "LiveCaptionsServiceRunner", condition: .when(platforms: [.linux, .windows])),
+                "LiveCaptionsStreams",
+                .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ],
             path: "Tests/LiveCaptionsCoreTests"),
     ]
 )
 
-#if os(macOS)
-let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = !FileManager.default.fileExists(atPath: library + "/libtinyasr.a")
+var portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#if !os(macOS)
+portableOnly = portableOnly || !FileManager.default.fileExists(atPath: library.path)
 package.dependencies.removeAll { $0.name == "PlatformMac" }
+package.products.removeAll { $0.name == "LiveCaptionsServiceRunner" }
+package.products.append(.executable(name: "LiveCaptionsService", targets: ["LiveCaptionsServiceRunner"]))
 for target in package.targets {
     target.dependencies.removeAll {
         guard case let .productItem(_, package, _, _) = $0 else { return false }
@@ -99,5 +115,5 @@ package.targets.append(.testTarget(
     name: "CallCaptionsEngineTests",
     dependencies: ["LiveCaptions"],
     path: "Tests/LiveCaptionsCoreTests",
-    exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))
+    exclude: ["CaptionProcessTests.swift", "CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))
 }

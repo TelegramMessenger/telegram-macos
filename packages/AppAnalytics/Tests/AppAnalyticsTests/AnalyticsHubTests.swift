@@ -8,6 +8,8 @@ import PlatformServices; import FoundationUtils; import Colors
 
 private final class SampleController: LoomController {}
 private final class TaggedController: LoomController {}
+private final class CalendarController: LoomController {}
+private final class WebsiteController<Page>: LoomController {}
 
 final class AnalyticsHubTests: AnalyticsFlowTestCase {
     private func makeHub() -> Analytics { hub(expectFlowEnd: false) }
@@ -103,6 +105,10 @@ final class AnalyticsHubTests: AnalyticsFlowTestCase {
 
         XCTAssertFalse(AnalyticsCoverage.screenForClass.isEmpty)
         for (_, screen) in AnalyticsCoverage.screenForClass { XCTAssertNotNil(AnalyticsScreen(rawValue: screen.rawValue)) }
+        let calendar = CalendarController()
+        XCTAssertEqual([calendar, WebsiteController<Int>(), SampleController()].map { AnalyticsScreenTracker.screen(for: $0) }, [.appCalendar, .browserTonsite, nil])
+        calendar.analyticsScreen = .chat
+        XCTAssertEqual(AnalyticsScreenTracker.screen(for: calendar), .chat)
         XCTAssertEqual([1, 5, 6, 500].map { AnalyticsValues.Count(bucketing: $0) }, [._1, ._2_5, ._6_20, ._101_plus])
         XCTAssertEqual([9, 10, 60, 3600].map { AnalyticsValues.CallDuration(bucketing: $0) }, [.under10s, ._10s_1m, ._1m_5m, ._30m_plus])
         XCTAssertEqual(AnalyticsEvents.StarsPurchaseSuccessStars(bucketing: 999), ._100_999)

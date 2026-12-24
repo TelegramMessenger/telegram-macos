@@ -77,27 +77,6 @@ let telegramLoomLibraries: LoomLibraries = {
               (try? data.write(to: file, options: .atomic)) != nil else { return nil }
         return file
     }
-    func page(_ args: [Value], _ call: LoomCall) -> (LoomScreenController, String, [String: Value])? {
-        guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view), let id = args.first?.text, !id.isEmpty else { return nil }
-        if args.count > 1, case let .record(record) = args[1] { return (screen, id, record.dictionary) }
-        return (screen, id, [:])
-    }
-    func runConfirm(_ call: LoomCall, _ window: PlatformWindow, _ args: [Value], offset: Int, onSuccess: @escaping () -> Void, onCancel: (() -> Void)? = nil) {
-        let destructive = args.count > offset + 3 && args[offset + 3].isTruthy
-        let cancel = args.count > offset + 4 && !args[offset + 4].text.isEmpty ? args[offset + 4].text : L.alert.cancel
-        let ok = args.count > offset + 2 && !args[offset + 2].text.isEmpty ? args[offset + 2].text : L.alert.ok
-        LoomAppUI.ask(args[offset + 1].text, title: args[offset] == .null ? appName : args[offset].text, ok: ok, cancel: cancel, destructive: destructive, fullHeader: call.ownerScreen?.meta["confirmLayout"] == "fullHeader", for: window) { answer in
-            if answer.ok { onSuccess() } else { onCancel?() }
-        }
-    }
-    func runChoose(_ call: LoomCall, _ window: PlatformWindow, _ args: [Value], offset: Int, onSuccess: @escaping (Int) -> Void, onCancel: (() -> Void)? = nil) {
-        let option = args[offset + 1].text.isEmpty ? nil : args[offset + 1].text
-        let header = args.count > offset + 2 && !args[offset + 2].text.isEmpty ? args[offset + 2].text : appName
-        let button = args.count > offset + 3 && !args[offset + 3].text.isEmpty ? args[offset + 3].text : L.alert.ok
-        LoomAppUI.ask(args[offset].text, title: header, ok: button, third: option, fullHeader: call.ownerScreen?.meta["confirmLayout"] == "fullHeader", for: window) { answer in
-            if answer.ok { onSuccess(answer.third ? 1 : 0) } else { onCancel?() }
-        }
-    }
     func accountAction(_ name: String, _ body: @escaping (AccountContext, [Value], LoomCall) -> Void) {
         libraries.implementAction(name) { args, call in if let context = account(call) { body(context, args, call) } }
     }
@@ -107,93 +86,11 @@ let telegramLoomLibraries: LoomLibraries = {
     func accountSource(_ name: String, _ body: @escaping (AccountContext, [Value], LoomCall, @escaping (Value) -> Void) -> () -> Void) {
         libraries.implementSource(name) { args, call, update in account(call).map { body($0, args, call, update) } ?? {} }
     }
+    LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: window, account: account, menu: { call in
+        let context = account(call)
+        return ((context?.loomUI ?? telegramLoomUI).context, LoomMediaControl.menuFactory(context))
+    }))
 
-    windowAction("ui.confirm") { window, args, call in runConfirm(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, []) }) }
-    libraries.implementAsync("ui.confirm") { args, call in
-        guard let window = window(call), args.count >= 2 else { call.reply(.bool(false)); return }
-        runConfirm(call, window, args, offset: 0, onSuccess: { call.reply(.bool(true)) }, onCancel: { call.reply(.bool(false)) })
-    }
-    windowAction("ui.confirmTable") { window, args, call in
-        guard args.count == 6 else { return }
-        let rows = (args[5].asList ?? []).compactMap { row -> ModalAlertData.TableRow? in
-            guard case let .record(fields) = row else { return nil }
-            let icon: ModalAlertData.TableRow.Icon?
-            switch fields["currency"]?.asString {
-            case "TON": icon = .init(key: "TON", image: TelegramThemeHooks.shared.image(.iconTonCurrency).precomposed(), accessibilityLabel: "TON")
-            case "XTR": icon = .init(key: "XTR", image: TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(), accessibilityLabel: L.voiceOver.commonStars)
-            default: icon = nil
-            }
-            return .init(title: fields["label"]?.text ?? "", value: fields["value"]?.text ?? "", valueLineLimit: 1, icon: icon)
-        }
-        let data = ModalAlertData(title: args[1].text, info: args[2].text, description: nil, ok: args[3].text, options: [], mode: .confirm(text: args[4].text, isThird: false), footer: ModalAlertData.Footer.table(id: "footer", rows: rows))
-        showModalAlert(for: window, data: data, completion: { _ in call.send(args[0].text, []) })
-    }
-    windowAction("ui.choose") { window, args, call in runChoose(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, [.int($0)]) }) }
-    libraries.implementAsync("ui.choose") { args, call in
-        guard let window = window(call), args.count >= 2 else { call.reply(.null); return }
-        runChoose(call, window, args, offset: 0, onSuccess: { call.reply(.int($0)) }, onCancel: { call.reply(.null) })
-    }
-    libraries.implementAsync("ui.confirmOption") { args, call in
-        guard let window = window(call), args.count >= 3 else { call.reply(.null); return }
-        let spec: [String: Value] = ["title": args.count > 3 ? args[3] : .null, "text": args[0], "ok": args[1], "option": args[2], "checked": .bool(args.count > 4 && args[4].isTruthy)]
-        LoomAsk.present(for: window, spec: .record(LoomRecord(spec)), appName: appName, images: nil) { answer in
-            guard case let .record(fields) = answer, fields["ok"]?.isTruthy == true else { call.reply(.null); return }
-            call.reply(fields["checked"] ?? .bool(false))
-        }
-    }
-    libraries.implementAsync("ui.ask") { args, call in
-        guard let window = window(call), let spec = args.first else { call.reply(LoomAsk.answer(button: "cancel", checked: false)); return }
-        call.waiveTimeout()
-        let origin = call.origin as? LoomView
-        let screen = origin.flatMap(LoomScreenController.owner(of:))
-        let host = LoomAskHost(owner: screen ?? origin, images: screen?.images, layers: screen?.layers, account: screen?.account,
-                               trust: screen?.trust ?? origin?.trust ?? .untrusted, send: { call.send($0, $1) })
-        LoomAsk.present(for: window, spec: spec, appName: appName, images: screen?.images, host: host) { call.reply($0) }
-    }
-    libraries.implementAction("ui.askUpdate") { args, call in
-        guard let spec = args.first, let origin = call.origin as? LoomView else { return }
-        LoomAsk.update(owner: LoomScreenController.owner(of: origin) ?? origin, spec: spec)
-    }
-    libraries.implementAction("ui.tooltip") { args, call in
-        guard args.count >= 2, let view = call.origin as? LoomView else { return }
-        let options = args.count > 2 ? args[2] : .null
-        if let anchor = view.popoverAnchor(id: args[0].text) {
-            LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call)
-        } else if let asked = LoomAsk.anchor(args[0].text, owner: LoomScreenController.owner(of: view) ?? view) {
-            LoomTooltipCall.show(at: .init(view: asked.view, rect: asked.rect), text: args[1].text, options: options, call: call)
-        }
-    }
-    libraries.implementAction("ui.confirmOption") { args, call in
-        guard let window = window(call), args.count >= 4 else { return }
-        let header = args.count > 4 && args[4] != .null ? args[4].text : appName
-        LoomAppUI.ask(args[1].text, title: header, ok: args[2].text, option: args[3].text, checked: args.count > 5 && args[5].isTruthy, for: window) { answer in
-            if answer.ok { call.send(args[0].text, [.bool(answer.checked)]) }
-        }
-    }
-    libraries.implementAction("ui.modal") { args, call in
-        guard args.count >= 3, let (screen, id, state) = page(args, call), let context = account(call), let window = window(call) else { return }
-        guard let modal = LoomScreens.modal(id, context: context, state: state, trust: screen.trust, onResult: { result in
-            DispatchQueue.main.async { call.send(args[2].text, [result]) }
-        }) else { return }
-        if modal.screen.images == nil { modal.screen.images = screen.images }
-        var options: LoomRecord = [:]
-        if args.count > 3, case let .record(record) = args[3] { options = record }
-        if let names = options["stickers"]?.asList {
-            for name in names.prefix(100) {
-                if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
-            }
-        }
-        let origin = call.origin as? LoomView
-        let source = options["source"]?.asString.flatMap { id in origin.map { LoomModalSource.element(id, in: $0) } } ?? .automatic
-        LoomScreens.present(modal, for: window, style: options["style"]?.asString.flatMap(LoomModalStyle.init(name:)) ?? .sheet, source: source)
-    }
-    libraries.implementAction("ui.forward") { args, call in
-        guard args.count == 3, let (screen, id, state) = page(args, call), let context = account(call), let window = window(call) else { return }
-        let result = screen.onResult
-        let tag = args[2]
-        LoomScreens.present(id, context: context, state: state, window: window, trust: screen.trust, onResult: { result?(.list([tag, $0])) })
-        screen.leave()
-    }
     libraries.implementAction("ui.pickContact") { args, call in
         guard args.count == 3, let context = account(call), let ids = args[2].asList else { return }
         let excluded = ids.compactMap { Int64($0.text).map(PeerId.init) }
@@ -230,10 +127,6 @@ let telegramLoomLibraries: LoomLibraries = {
             if args.count == 4, args[3].text == "restrict" { values.append(LoomAppDataAccountBackend.ban(member.flatMap { id in participants.with { $0[id]?.participant } }, visible: visible)) }
             call.send(args[0].text, values)
         })
-    }
-    libraries.implementAction("app.openSystemSettings") { args, _ in
-        let panes: [String: SystemSettingsCategory] = ["notifications": .notifications, "microphone": .microphone, "camera": .camera, "speechRecognition": .speechRecognition, "sharing": .sharing, "accessibility": .accessibility, "storage": .storage]
-        if let pane = args.first.flatMap({ panes[$0.text] }) { openSystemSettings(pane) }
     }
     libraries.implementAction("app.exportTheme") { args, _ in
         let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
@@ -277,11 +170,6 @@ let telegramLoomLibraries: LoomLibraries = {
             call.send(event, [.record(["path": .string(path)])])
         }
     }
-    libraries.implementAction("ui.dragPoint") { args, call in
-        guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.window else { return }
-        let frame = view.rect(of: target), point = view.convert(event.locationInWindow, from: nil)
-        if frame.contains(point), view.bounds.contains(point) { call.send(args[1].text, [.record(["x": .double(point.x - frame.minX), "y": .double(point.y - frame.minY)])]) }
-    }
     accountAction("ui.pickStatusEmoji") { context, args, call in
         guard args.count == 2, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: args[1].text) else { return }
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: LoomScreenController.owner(of: view)?.analyticsContext ?? Analytics.shared.unresolvedContext())
@@ -308,36 +196,10 @@ let telegramLoomLibraries: LoomLibraries = {
         }) as? LoomScreenHost else { return }
         LoomPopovers.show(controller, in: view, element: args[1].text, edge: .maxY, inset: NSMakePoint(frame.width - controller.frame.width, -frame.height), isStatic: true)
     }
-    libraries.implementAction("ui.publish") { args, call in
-        guard let screen = call.ownerScreen else { return }
-        if let publish = screen.onPublish { publish(args.first ?? .null) } else { screen.onResult?(args.first ?? .null) }
-    }
-    libraries.implementAction("ui.done") { args, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null) }
-    libraries.implementAction("ui.push") { args, call in
-        guard let (screen, id, state) = page(args, call) else { return }
-        screen.pushPage(id, state: state, event: args.count > 2 ? args[2].text : "")
-    }
     libraries.implementSource("device.systemName") { _, _, update in
         update(.string(ApiEnvironment.systemDeviceModel ?? ""))
         return {}
     }
-    accountAction("ui.pickNumber") { context, args, call in
-        guard args.count == 5, let event = args[0].asString else { return }
-        LoomScreens.present("input.number", context: context, state: ["promptTitle": .record(["text": .string(args[2].text)]), "button": .record(["title": .string(args[4].text)]), "placeholder": .string(args[3].text), "base": args[1].asInt.map(Value.int) ?? .null]) {
-            call.send(event, [$0.asInt.map(Value.int) ?? .null])
-        }
-    }
-    accountAction("ui.pickValue") { context, args, call in
-        guard args.count == 4, let items = args[3].asList else { return }
-        let values: [(String, String)] = items.compactMap {
-            guard case let .record(row) = $0, let title = row["title"]?.asString, let id = row["id"]?.asString else { return nil }
-            return (title, id)
-        }
-        LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(args[1].text)]), "values": .list(values.map { .record(["title": .string($0.0)]) })], window: call.ownerScreen?.loomView?.window as? HandlerWindow ?? context.window) {
-            if let index = $0.asInt, values.indices.contains(index) { call.send(args[0].text, [.string(values[index].1)]) }
-        }
-    }
-    libraries.implementAction("ui.balanceHaptic") { _, _ in Platform.current.haptics.perform(.levelChange, performanceTime: .default) }
     accountAction("ui.confirmGiftSale") { context, args, call in
         guard args.count == 3, let amount = args[1].asInt, amount > 0, args[2] == "stars" || args[2] == "ton",
               let sale: GiftSaleRequest = call.ownerScreen?.hostObject("giftSale"), let confirmation = sale.confirmation else { return }
@@ -396,7 +258,7 @@ let telegramLoomLibraries: LoomLibraries = {
         LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
     }
     libraries.implementAction("app.presentModal") { args, call in
-        guard let (screen, id, state) = page(args, call), let context = account(call) else { return }
+        guard let (screen, id, state) = call.page(args), let context = account(call) else { return }
         let source: LoomModalSource = args.count > 2 && !args[2].text.isEmpty ? (call.origin as? LoomView).map { .element(args[2].text, in: $0) } ?? .automatic : .automatic
         var result = Value.null
         let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil
@@ -417,16 +279,6 @@ let telegramLoomLibraries: LoomLibraries = {
             call.reply(.bool(true))
         }, completed: { call.reply(.bool(false)) })
         call.onCancel { disposable.dispose() }
-    }
-    libraries.implementAction("ui.open") { args, call in
-        guard let (screen, id, state) = page(args, call) else { return }
-        let presentation = args.count > 2 ? LoomScreenPresentation(rawValue: args[2].text) ?? .automatic : .automatic
-        let onResult: ((Value) -> Void)? = args.count > 3 ? args[3].asString.map { event in { call.send(event, [$0]) } } : nil
-        if let context = account(call) {
-            LoomScreens.open(id, context: context, state: state, presentation: presentation, trust: screen.trust, navigation: screen.navigationController, onResult: onResult)
-        } else if let controller = LoomScreens.controller(id, environment: screen.environment, account: nil, state: state, trust: screen.trust, onResult: onResult) as? LoomScreenHost {
-            _ = LoomScreens.present(controller, presentation: presentation, push: { screen.navigationController?.push($0) }, show: { if let win = window(call) { LoomScreens.present($0, for: win) } })
-        }
     }
     libraries.implementAsync("ui.pickStorageExceptions") { args, call in
         let categories: [String: CacheStorageSettings.PeerStorageCategory] = ["privateChats": .privateChats, "groups": .groups, "channels": .channels, "stories": .stories]
@@ -449,99 +301,6 @@ let telegramLoomLibraries: LoomLibraries = {
         confirmLockdownDestructiveAction(for: window, title: args[0].text, information: args[1].text, action: args[2].text) { call.reply(.bool($0)) }
     }
     windowAction("ui.confetti") { window, args, _ in FeatureSceneEffectsHooks.playConfetti(for: window, stars: args.first == .bool(true)) }
-    windowAction("ui.info") { window, args, _ in LoomAppUI.info(args[0].text, for: window) }
-    windowAction("ui.success") { window, args, _ in LoomAppUI.success(for: window, seconds: args.first?.asDouble ?? 1.0) }
-    libraries.implementAction("ui.beep") { _, _ in Platform.current.sounds.beep() }
-    libraries.implementAction("ui.shake") { args, call in (call.origin as? LoomView)?.shake(id: args[0].text, silent: args.count > 1 && args[1].isTruthy) }
-    libraries.implementAction("ui.shakeWhole") { args, call in (call.origin as? LoomView)?.shakeWhole(id: args[0].text) }
-    libraries.implementAction("ui.structuralAnimation") { args, call in
-        guard let seconds = args.first?.asDouble, seconds.isFinite else { return }
-        (call.origin as? LoomView)?.structuralAnimation = min(max(seconds, 0), 2)
-    }
-    libraries.implementAction("ui.focus") { args, call in
-        guard let view = call.origin as? LoomView, view.focusField(id: args[0].text), args.count > 1, args[1].isTruthy else { return }
-        Platform.current.application.sendAction(named: "selectAll:", from: nil)
-    }
-    libraries.implementAction("ui.unfocus") { _, call in
-        guard let view = call.origin as? LoomView else { return }
-        DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
-    }
-    libraries.implementSource("ui.recordKeys") { args, call, update in
-        guard args.first?.isTruthy == true else { return {} }
-        let monitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak view = call.origin as? LoomView] event in
-            guard LoomModals.recordsKey(event, for: view) else { return event }
-            if !event.isARepeat {
-                LoomRecordedKeys.presses += 1
-                update(.record(["key": .string(KeyboardShortcut(event: event)?.text ?? ""), "press": .int(LoomRecordedKeys.presses)]))
-            }
-            return nil
-        }
-        return { monitor?.cancel() }
-    }
-    libraries.implementSource("ui.after") { args, _, update in
-        update(.bool(false))
-        let item = DispatchWorkItem { update(.bool(true)) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, args.first?.asDouble ?? 0), execute: item)
-        return { item.cancel() }
-    }
-    libraries.bindAction("ui.scrollTop") { (animated: Bool, call: LoomCall) in
-        guard let view = call.origin as? LoomView, let scroll = view.firstScroll(), scroll.scrollOffset.y != 0 else { return }
-        view.scroll(scroll, toOffset: 0, animated: animated)
-    }
-    libraries.bindAction("ui.reveal") { (id: String, flash: Bool?, animated: Bool?, call: LoomCall) in
-        guard let view = call.origin as? LoomView, !id.isEmpty else { return }
-        if animated == false { _ = view.reveal(id: id, animated: false, flash: flash ?? true) }
-        else { view.revealWhenReady(id: id, flash: flash ?? true) }
-    }
-    libraries.implementAction("ui.revealMinimal") { args, call in
-        guard let view = call.origin as? LoomView, let id = args.first?.text, !id.isEmpty, args.count > 1 else { return }
-        view.revealMinimalWhenReady(id: id, edge: args[1].text, previous: args.count > 2 ? args[2].text : nil)
-    }
-    windowAction("ui.toast") { window, args, call in _ = LoomToast.present(LoomToastCall.request(args, call), for: window) }
-    windowAction("ui.alert") { window, args, call in
-        let event = args.count > 2 ? args[2].text : ""
-        LoomAppUI.toast(args[0].text, button: args.count > 1 && !args[1].text.isEmpty ? args[1].text : nil, for: window, callback: { _ in if !event.isEmpty { call.send(event, []) } })
-    }
-    libraries.implementAction("ui.closeModals") { args, call in
-        if args.first?.isTruthy == true { if let win = window(call) { LoomModals.closeAll(in: win) } } else { LoomModals.closeAll() }
-    }
-    libraries.implementAction("ui.menu") { args, call in
-        guard args.count >= 2, let view = call.origin as? LoomView else { return }
-        let hoverEvent = args.count > 2 ? args[2].text : ""
-        let hover: ((Value) -> Void)? = hoverEvent.isEmpty ? nil : { call.send(hoverEvent, [$0]) }
-        let events = LoomMenuEvents(args.count > 3 ? args[3] : .null)
-        let context = account(call)
-        let media = LoomMediaControl.menuFactory(context)
-        loomShowMenu(view, LoomMenuItem.parse(args[1]), context: context?.loomUI.context ?? telegramLoomUI.context, media: media, placement: args.count > 3 ? args[3] : .null, hover: hover,
-                     slide: events.slide.map { name in { item, value, final in call.send(name, [item.reply, .double(value), .bool(final)]) } } ?? loomMenuSlider(call),
-                     open: events.open.map { name in { call.send(name, []) } },
-                     close: events.close.map { name in { call.send(name, []) } },
-                     more: events.more.map { name in { call.send(name, [$0]) } }) { call.send(args[0].text, [$0]) }
-    }
-    libraries.implementAction("ui.menuUpdate") { args, call in
-        guard let items = args.first, let view = call.origin as? LoomView else { return }
-        view.updateMenu(LoomMenuItem.parse(items), hasIcon: { LocalAnimatedSticker(rawValue: $0) != nil })
-    }
-    libraries.implementAsync("ui.menu") { args, call in
-        guard let items = args.first, let view = call.origin as? LoomView else { call.reply(.null); return }
-        let context = account(call)
-        let media = LoomMediaControl.menuFactory(context)
-        var replied = false
-        let reply: (Value) -> Void = { value in
-            guard !replied else { return }
-            replied = true
-            call.reply(value)
-        }
-        guard let presenter = loomShowMenu(view, LoomMenuItem.parse(items), context: context?.loomUI.context ?? telegramLoomUI.context, media: media, slide: loomMenuSlider(call), send: reply) else {
-            reply(.null)
-            return
-        }
-        let closed = presenter.onClose
-        presenter.onClose = {
-            closed?()
-            reply(.null)
-        }
-    }
     libraries.implementAction("ui.popover") { args, call in
         guard args.count == 3, args[1].text == "sticker", let view = call.origin as? LoomView, let context = account(call), let screen = LoomScreenController.owner(of: view), view.element(id: args[0].text) != nil else { return }
         let key = "ui.popover.sticker"
@@ -554,7 +313,6 @@ let telegramLoomLibraries: LoomLibraries = {
         }
         LoomPopovers.show(picker, in: view, element: args[0].text, edge: .maxY, isStatic: true)
     }
-    libraries.implementAction("ui.pass") { _, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.passKey() }
     libraries.implementAction("ui.pickDate") { args, call in
         guard args.count >= 4, let context = account(call), let window = window(call) else { return }
         let start = LoomDatePick.start(current: args[1], ahead: args.count > 4 ? args[4] : nil, now: Date())
@@ -789,7 +547,7 @@ let telegramLoomLibraries: LoomLibraries = {
         }
     }
     accountAction("navigate.aiChat") { context, _, _ in openAIAssistantChat(context) }
-    accountAction("navigate.openChat") { context, args, call in
+    accountAction("navigate.pushChat") { context, args, call in
         guard args.count == 2, let raw = Int64(args[0].text), (0..<(1 << 59)).contains(raw) else { return }
         let peer = PeerId(raw), switcher = call.ownerScreen?.screenId == "quick.switcher", animated = !switcher || context.layout == .single
         let link = AppActions.perform(.chatListInApp, context, (args[1].text, peer)) ?? nil
@@ -944,18 +702,7 @@ let telegramLoomLibraries: LoomLibraries = {
     return libraries
 }()
 
-private func loomMenuSlider(_ call: LoomCall) -> (LoomMenuItem, Double, Bool) -> Void {
-    { item, value, final in
-        guard let event = item.sliderEvent else { return }
-        call.send(event, [.double(value), .bool(final)])
-    }
-}
-
 private let loomOpenableLinkSchemes: Set<String> = ["http", "https", "mailto", "tg", "ton"]
-
-private enum LoomRecordedKeys {
-    static var presses = 0
-}
 
 private func communityDialogs(_ call: LoomCall) -> CommunityDialogs? {
     call.host()

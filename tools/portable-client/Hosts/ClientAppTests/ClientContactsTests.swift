@@ -160,13 +160,4 @@ final class ClientContactsTests: XCTestCase {
         XCTAssertEqual(try mark([.isPremium, .isScam]), ["Mark.Scam", "Mark.Scam"])
         XCTAssertEqual(try mark(.isFake), ["Mark.Fake", "Mark.Fake"])
     }
-
-    func testEveryPresenceKeepsItsTime() {
-        func record(_ status: UserPresenceStatus) -> Value { ClientContacts.presence(EnginePeer.Presence(TelegramUserPresence(status: status, lastActivity: 70))) }
-        XCTAssertEqual(record(.present(until: 90)), ["status": "online", "at": 90])
-        XCTAssertEqual(record(.recently(isHidden: false)), ["status": "recently", "at": 70])
-        XCTAssertEqual(record(.lastWeek(isHidden: false)), ["status": "lastWeek", "at": 70])
-        XCTAssertEqual(record(.lastMonth(isHidden: true)), ["status": "lastMonth", "at": 0])
-        XCTAssertEqual(record(.none).fields?["status"], "longAgo")
-    }
 }

@@ -9,6 +9,7 @@ import InAppSettings
 import TelegramThemeShare
 import TelegramUtilsShare
 import LoomCore
+import LottiePlayer
 import LoomUI
 import LoomTelegram
 
@@ -283,7 +284,7 @@ final class ShareExtensionImages: LoomImageSource {
 }
 
 private final class ShareExtensionTopicMediaControl: LoomNativeControl {
-    private let playerView = SE_LottiePlayerView(frame: NSMakeRect(0, 0, 24, 24))
+    private let playerView = ShareLottieView(frame: NSMakeRect(0, 0, 24, 24))
     private let resolveDisposable = MetaDisposable()
     private let dataDisposable = MetaDisposable()
 
@@ -305,18 +306,7 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
             self.dataDisposable.set(resourceSignal.start(next: { [weak self] data in
                 guard let self else { return }
                 if let data {
-                    let type: SE_LottieAnimationType = file.mimeType == "image/webp" ? .webp : .lottie
-                    let animation = SE_LottieAnimation(
-                        compressed: data,
-                        key: SE_LottieAnimationEntryKey(key: .media(file.id), size: size),
-                        type: type,
-                        playPolicy: .playCount(2),
-                        maximumFps: 30,
-                        colors: [],
-                        postbox: context.account.postbox,
-                        metalSupport: false
-                    )
-                    self.playerView.set(animation)
+                    self.playerView.play(LottieAnimation(compressed: data, key: .init(key: .media(file.id), size: size), type: file.mimeType == "image/webp" ? .webp : .lottie, cachePurpose: .none, playPolicy: .playCount(2), maximumFps: 30, postbox: context.account.postbox))
                 } else {
                     self.playerView.set(nil)
                 }

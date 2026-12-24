@@ -224,67 +224,15 @@ private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider
     }
 }
 
-extension LoomTheme {
-    static func telegram(_ colors: ColorPalette, nextIcon: CGImage?, images extra: @escaping (String) -> CGImage? = { _ in nil }) -> LoomTheme {
-        var cg = telegramColors(colors).mapValues(\.cgColor)
-        LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
-        let fonts: [String: (CGFloat, String)] = [
-            "largeTitle": (18, "semibold"), "title": (15, "medium"), "title2": (14, "medium"), "headline": (13, "medium"),
-            "body": (13, "regular"), "row": (14, "regular"), "callout": (12, "regular"), "subheadline": (12, "regular"),
-            "caption": (11.5, "regular"), "footnote": (11, "regular"),
-        ]
-        return LoomTheme(colors: cg, fontSizes: fonts, isDark: colors.isDark, images: { name in
-            name == "next" ? nextIcon : extra(name)
-        })
-    }
-
-    static func telegramColors(_ colors: ColorPalette) -> [String: PlatformColor] {
-        func system(_ color: PlatformSystemColor) -> PlatformColor { Platform.current.application.systemColor(color, appearance: colors.appearance) }
-        return [
-            "text": colors.text, "secondary": colors.grayText, "listGray": colors.listGrayText, "muted": colors.listGrayText, "darkGrayText": colors.darkGrayText, "accent": colors.accent,
-            "linkBubble_incoming": colors.linkBubble_incoming, "linkBubble_outgoing": colors.linkBubble_outgoing, "selectMessageBubble": colors.selectMessageBubble,
-            "accentText": colors.underSelectedColor, "premiumAccent": premiumGradient[1], "background": colors.listBackground, "groupedBackground": colors.listBackground, "card": colors.background,
-            "elevatedBackground": colors.elevatedBackground,
-            "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted, "badgeOnAccent": colors.accent.sRGB.lightness > 0.8 ? .black : .white,
-            "chatListBannerPress": colors.grayForeground.withAlphaComponent(0.1), "pickerSearch": colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000)),
-            "surface": colors.grayBackground, "separator": colors.border, "track": colors.grayForeground, "progressTrack": colors.grayUI,
-            "disabledTrack": colors.grayTransparent, "highlight": colors.grayHighlight, "red": colors.redUI, "green": colors.greenUI, "link": colors.link, "selection": colors.selectText, "focus": colors.focusAnimationColor,
-            "grayIcon": colors.grayIcon, "accentIcon": colors.accentIcon, "indicator": colors.indicatorColor, "accentSelect": colors.accentSelect,
-            "listSelection": colors.listSelectionBackground, "listSelectionText": colors.listSelectionText, "listSelectionGray": colors.listSelectionGrayText,
-            "chatBadgeSelected": colors.hasSubtleListSelection ? colors.badge : colors.underSelectedColor, "chatBadgeSelectedText": colors.hasSubtleListSelection ? colors.background : colors.accentSelect, "chatBadgeMutedIcon": colors.parent.isMonochrome ? colors.text : colors.background,
-            "chatHolderSelected": colors.hasSubtleListSelection ? colors.grayText.withAlphaComponent(0.15) : colors.underSelectedColor, "chatHolderSelectedText": colors.hasSubtleListSelection ? colors.grayText : colors.accentSelect,
-            "chatTagSelected": colors.hasSubtleListSelection ? colors.grayForeground : colors.underSelectedColor, "chatTagSelectedText": colors.hasSubtleListSelection ? colors.text : colors.accentSelect,
-            "chatPillSelected": colors.hasSubtleListSelection ? colors.accent : colors.underSelectedColor, "chatPillSelectedText": colors.hasSubtleListSelection ? colors.underSelectedColor : colors.accentSelect,
-            "listSelectionBadge": colors.hasSubtleListSelection ? colors.accent : colors.underSelectedColor, "listSelectionBadgeText": colors.hasSubtleListSelection ? colors.underSelectedColor : colors.accent,
-            "peerAvatarBlueTop": colors.peerAvatarBlueTop, "peerAvatarBlueBottom": colors.peerAvatarBlueBottom,
-            "peerAvatarRedTop": colors.peerAvatarRedTop, "peerAvatarRedBottom": colors.peerAvatarRedBottom, "peerAvatarOrangeTop": colors.peerAvatarOrangeTop, "peerAvatarOrangeBottom": colors.peerAvatarOrangeBottom,
-            "peerAvatarVioletTop": colors.peerAvatarVioletTop, "peerAvatarVioletBottom": colors.peerAvatarVioletBottom, "peerAvatarGreenTop": colors.peerAvatarGreenTop, "peerAvatarGreenBottom": colors.peerAvatarGreenBottom,
-            "peerAvatarCyanTop": colors.peerAvatarCyanTop, "peerAvatarCyanBottom": colors.peerAvatarCyanBottom, "peerAvatarPinkTop": colors.peerAvatarPinkTop, "peerAvatarPinkBottom": colors.peerAvatarPinkBottom,
-            "peerNameRed": colors.groupPeerNameRed, "peerNameOrange": colors.groupPeerNameOrange, "peerNameViolet": colors.groupPeerNameViolet, "peerNameGreen": colors.groupPeerNameGreen,
-            "peerNameCyan": colors.groupPeerNameCyan, "peerNameLightBlue": colors.groupPeerNameLightBlue, "peerNameBlue": colors.groupPeerNameBlue,
-            "premiumViolet": premiumGradient[1], "darkenedGreen": colors.greenUI.darker(), "surfaceDarker": colors.grayBackground.darker(), "cardLighter": colors.background.lighter(),
-            "accentHighlight": colors.accent.highlighted, "avatarOrange": colors.peerAvatarOrangeBottom, "avatarViolet": colors.peerAvatarVioletBottom,
-            "premiumGradientStart": premiumGradient[0], "premiumGradientEnd": premiumGradient[2],
-            "white": .white, "black": .black, "clear": .clear, "gray": colors.grayText, "blue": colors.accent,
-            "orange": PlatformColor(0xff9500), "purple": PlatformColor(0xaf52de), "pink": PlatformColor(0xff2d55),
-            "indigo": PlatformColor(0x5856d6), "teal": PlatformColor(0x30b0c7), "yellow": PlatformColor(0xffcc00),
-            "chartLightBlue": PlatformColor(0x5ac8fa), "chartBlue": PlatformColor(0x3478f6), "chartGreen": PlatformColor(0x34c759),
-            "systemBlue": system(.blue), "systemTeal": system(.teal), "systemOrange": system(.orange),
-            "systemYellow": system(.yellow),
-        ]
-    }
-
-}
-
 enum LoomAppDataInstall {
     private static var appBackend: LoomAppDataAppBackend?
 
     static func install(_ libraries: LoomLibraries) {
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
         LoomAppData.install(libraries, transferAddress: normalizedWalletAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) }, formatPhone: formatAccountPhone, linkRuns: { text in
-            let executor = LinkHooks.shared.globalLinkExecutor()
+            let executor = LinkHooks.executor
             return textLinkRuns(in: text).map { run in
-                let link = run.linked ? executor.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
+                let link = run.linked ? executor?.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
                 return ["text": .string(run.text), "link": link.map(Value.string) ?? .null]
             }
         }, fullDate: { stringForFullDate(timestamp: $0) }, listDate: { DateUtils.string(forMessageListDate: $0) }, formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime, formatDistance: { stringForDistance(distance: $0) }, linkAddress: { EditImageCanvasLink(address: $0, title: "")?.url ?? "" }, detectExternalURL: { candidate in detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text }, translationCatalog: { (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { c in (c, entry.language) } }, Set(Translate.supportedTranslationLanguages)) }, appendShortcut: LoomAppDataAIAssistant.appendShortcut, sidebarSymbol: AIAssistantLoomScreens.sidebarSymbol, newsPure: NewsLoomScreens.pure, backend: { call, scope in
@@ -514,8 +462,8 @@ extension AccountContext {
         }
         hooks.pickAutoremoveChats = { [weak self] timeout, apply in if let self { LoomScreens.present("share.modal", context: self, native: ["share": SettingsAutoremoveCallbackObject(self, currentValue: timeout, callback: apply)], window: self.window) } }
         hooks.displayEntities = LoomInputRichText.displayRecords
-        hooks.textEntities = { text, entities in LoomInputRichText.messageEntities(text, entities) }
-        hooks.entityRecords = { entities, media in LoomInputRichText.records(entities, associatedMedia: media) }
+        hooks.textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
+        hooks.entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
         hooks.confirmClearHistory = { [weak self] peerId, _, done in
             guard let self else { return done(false) }
             let window = self.window, clear = L.peerInfo.confirmClear
@@ -789,35 +737,24 @@ private extension LoomAppSpeechLanguage.State {
     }
 }
 
-func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: PlatformAppearance) -> LoomHostProvider {
-    StorySearchMap(coordinate: coordinate, appearance: appearance)
+func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: PlatformAppearance) -> LoomHostProvider? {
+    guard let map = Platform.current.makePreviewMap(showsPitchControl: false, showsBuildings: false), let host = map.host as? LoomHost else { return nil }
+    return StorySearchMap(map, host: host, coordinate: coordinate, appearance: appearance)
 }
 
-private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
-    private let map = MKMapView(frame: CGRect(x: 0, y: 0, width: 350, height: 200))
-    private let pin: MacMapPin
+private final class StorySearchMap: LoomHostedControl {
+    private let map: PlatformPreviewMap
 
-    var nativeHost: LoomHost { map }
-
-    init(coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
-        pin = MacMapPin(PlatformMapPin(.icon(PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]))), at: coordinate)
-        super.init()
-        map.appearance = appearance.nsAppearance
-        map.showsBuildings = false
-        map.showsUserLocation = true
-        map.showsZoomControls = true
-        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.setRegion(MKCoordinateRegion(center: pin.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)), animated: false)
-        map.delegate = self
-        map.addAnnotation(pin)
+    init(_ map: PlatformPreviewMap, host: LoomHost, coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
+        self.map = map
+        super.init(host)
+        map.host.frame = CGRect(x: 0, y: 0, width: 350, height: 200)
+        map.setAppearance(isDark: appearance == .dark)
+        map.focus(coordinate, span: 0.005, animated: false)
+        map.setPin(PlatformMapPin(.icon(PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]))), at: coordinate)
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         map.setAccessibilityLabel(element.style.accessibilityLabel)
-    }
-
-    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-        guard annotation === pin else { return nil }
-        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
     }
 }

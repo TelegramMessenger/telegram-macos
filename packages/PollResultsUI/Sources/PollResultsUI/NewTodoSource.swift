@@ -22,11 +22,11 @@ public extension NewTodoSourceType {
         case let .edit(message, _), let .addOption(message):
             guard let media = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return nil }
             let tasks: [Value] = media.items.map { item in
-                ["text": .string(item.text), "entities": LoomInputRichText.records(item.entities, associatedMedia: message.associatedMedia), "taskId": .int(Int(item.id))]
+                ["text": .string(item.text), "entities": ChatTextRecords.records(item.entities, associatedMedia: message.associatedMedia), "taskId": .int(Int(item.id))]
             }
             var draft: LoomRecord = [
                 "peerId": .string(String(message.id.peerId.toInt64())), "id": .int(Int(message.id.id)),
-                "title": .string(media.text), "titleEntities": LoomInputRichText.records(media.textEntities, associatedMedia: message.associatedMedia),
+                "title": .string(media.text), "titleEntities": ChatTextRecords.records(media.textEntities, associatedMedia: message.associatedMedia),
                 "tasks": .list(tasks), "othersCanComplete": .bool(media.flags.contains(.othersCanComplete)),
                 "othersCanAdd": .bool(media.flags.contains(.othersCanAppend))
             ]
@@ -48,12 +48,12 @@ public extension NewTodoSourceType {
             guard case let .record(fields) = value, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
             let items = tasks.enumerated().compactMap { index, task -> TelegramMediaTodo.Item? in
                 guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
-                return .init(text: text, entities: LoomInputRichText.messageEntities(text, item["entities"]), id: Int32(index + 1))
+                return .init(text: text, entities: ChatTextRecords.messageEntities(text, item["entities"]), id: Int32(index + 1))
             }
             var flags: TelegramMediaTodo.Flags = []
             if fields["othersCanComplete"]?.isTruthy == true { flags.insert(.othersCanComplete) }
             if fields["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
-            let media = TelegramMediaTodo(flags: flags, text: title, textEntities: LoomInputRichText.messageEntities(title, fields["titleEntities"]), items: items, completions: [])
+            let media = TelegramMediaTodo(flags: flags, text: title, textEntities: ChatTextRecords.messageEntities(title, fields["titleEntities"]), items: items, completions: [])
             interaction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
         })
     }
@@ -86,10 +86,10 @@ private final class ChecklistRewrite: LoomScreenLibrary {
             DispatchQueue.main.async { [weak screen] in _ = screen?.handle("rewriteFinished", [result]) }
         }
         guard let title = data["title"]?.asString, let tasks = data["tasks"]?.asList,
-              LoomInputRichText.messageEntities(title, data["titleEntities"]).isEmpty else { return reply(.null) }
+              ChatTextRecords.messageEntities(title, data["titleEntities"]).isEmpty else { return reply(.null) }
         let options = tasks.compactMap { task -> String? in
             guard case let .record(fields) = task, let text = fields["text"]?.asString,
-                  LoomInputRichText.messageEntities(text, fields["entities"]).isEmpty else { return nil }
+                  ChatTextRecords.messageEntities(text, fields["entities"]).isEmpty else { return nil }
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)

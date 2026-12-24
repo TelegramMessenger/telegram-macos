@@ -78,14 +78,14 @@ test "the file caption uses the local day after subtracting the clock offset" {
     set(data: ["timeDifference": 1.5, "decimalSeparator": ",", "rows": [
         ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 1704067201 - dateParts(1704067200).tzOffset, "bytes": 1536, "thumb": "", "status": ""]
     ]])
-    expect(formattedRow(data.rows[0]).subtitle == "1,5 KB • " + formatDate(1704067199, ["pattern": "MMM d, yyyy"], nil, "UTC"))
+    expect(formattedRow(data.rows[0]).subtitle == "1,5 KB • " + formatDate(1704067199, "medium", nil, "UTC"))
     expect(element("doc").text == "Plan " + formattedRow(data.rows[0]).subtitle)
     set(data: [...data, "timeDifference": 0, "decimalSeparator": "."])
-    expect(element("doc").text == "Plan 1.5 KB • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"], nil, "UTC"))
+    expect(element("doc").text == "Plan 1.5 KB • " + formatDate(1704067200, "medium", nil, "UTC"))
     set(data: [...data, "rows": [[...data.rows[0], "status": "local", "complete": true, "fileProtected": false]]])
     expect(element("finder_doc").exists)
-    expect(formattedRow(data.rows[0]).subtitle == "1.5 KB • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"], nil, "UTC"))
-    expect(formattedRow(["kind": "file", "postedAt": 1704067200]).subtitle == "0 B • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"]))
+    expect(formattedRow(data.rows[0]).subtitle == "1.5 KB • " + formatDate(1704067200, "medium", nil, "UTC"))
+    expect(formattedRow(["kind": "file", "postedAt": 1704067200]).subtitle == "0 B • " + formatDate(1704067200, "medium"))
 }
 
 test "music uses a padded duration with the performer or a rounded size without one" {
@@ -136,8 +136,16 @@ test "a song with no performer or size keeps its file name and has no caption" {
 test "month titles and the dates of files and links follow the Telegram language" {
     set(appLocale: ["language": "de"])
     expect(sectionTitle(["timestamp": 1760529600]) == "Oktober 2025")
-    expect(contains(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]), formatDate(1760529600, ["pattern": "MMM d, yyyy"], "de")))
-    expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "Oktober 15")
+    expect(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]) == "1 KB • 15.10.2025")
+    expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "15. Oktober")
+    set(appLocale: ["language": "ja"])
+    expect(sectionTitle(["timestamp": 1760529600]) == "2025年10月")
+    expect(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]) == "1 KB • 2025/10/15")
+    expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "10月15日")
+    set(appLocale: ["language": "ru"])
+    expect(startsWith(sectionTitle(["timestamp": 1760529600]), "октябрь 2025"))
+    expect(startsWith(fileSubtitle(["postedAt": 1760529600, "bytes": 1024]), "1 KB • 15 окт. 2025"))
+    expect(sharedLink(["postedAt": 1760529600, "title": "Plan", "links": []], nil).day == "15 октября")
 }
 
 test "an unheard voice keeps its date heading, broadcast author and playback target" {
@@ -145,7 +153,7 @@ test "an unheard voice keeps its date heading, broadcast author and playback tar
         ["kind": "date", "id": "today", "timestamp": 1704067200],
         ["kind": "voice", "id": "clip", "postedAt": 1704067199 - dateParts(1704067200).tzOffset, "author": "Radio", "consumed": false, "status": "local", "thumb": ""]
     ]])
-    expect(upper(element("today").text) == upper(formatDate(1704067200, ["pattern": "MMMM yyyy"])))
+    expect(upper(element("today").text) == upper(formatDate(1704067200, "yMMMM")))
     expect(endsWith(element("clip").text, formatDate(1704067200, "medium", nil, "UTC") + " Radio"))
     expect(element("unheard_clip").exists)
     expect(element("thumb_clip").frame.width == 40)

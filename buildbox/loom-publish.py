@@ -40,6 +40,7 @@ ABI_ROOTS = (
     "packages/LoomAppKit/Sources",
     "packages/LoomTelegram/Sources/LoomTelegram",
     "Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift",
+    "packages/InputDataUI/Sources/InputDataUI/TelegramLoomImages.swift",
 )
 ABI_IGNORED = re.compile(r"""(?:
       \.md$

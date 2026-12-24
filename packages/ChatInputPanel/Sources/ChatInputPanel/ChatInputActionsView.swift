@@ -48,7 +48,7 @@ final class ChatInputActionsModel {
         let custom, hasSidebar, hasClosedKeyboard, canSetTimer, hasTimer, secretChat, emoji, keyboardClosed, muted: Bool, timerDuration: Int32?
     }
     private struct Popover: LoomEncodableRecord {
-        let above: CGFloat?, windowHeight: CGFloat, hover, hidden, custom, sidebar: Bool
+        let above: CGFloat?, windowHeight: CGFloat, hover, custom, sidebar: Bool
     }
 
     let chatInteraction: ChatInteraction
@@ -60,12 +60,6 @@ final class ChatInputActionsModel {
 
     var window: PlatformWindow? { screen.hostWindow }
     func showTooltip(_ text: String, button: String) { screen.tooltip(text, at: "tap." + button) }
-
-    var isHidden = false {
-        didSet {
-            if isHidden && !oldValue { hover.set(nil) }
-        }
-    }
 
     init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
@@ -196,7 +190,7 @@ final class ChatInputActionsModel {
         let anchor = region.view.convert(region.rect, to: nil)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
             above: window?.contentHost.map { $0.bounds.height - anchor.maxY },
-            windowHeight: chatInteraction.interactionContext.window.frame.height, hover: hovering, hidden: isHidden,
+            windowHeight: chatInteraction.interactionContext.window.frame.height, hover: hovering,
             custom: chatInteraction.mode.customChatContents != nil, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
         ).loomValue], document: document, cache: false)
         guard case let .record(popover)? = plan["popover"], let frame = ChatInputRootPlanner.rect(popover["frame"]),

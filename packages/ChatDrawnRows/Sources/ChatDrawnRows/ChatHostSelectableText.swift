@@ -97,9 +97,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
             let range = line.stringRange
             if range.length == 1 && host.string.character(at: range.location) == 10 { return nil }
             let width = CGFloat(line.width - line.trailingWhitespace)
-            let runs = line.runs
-            let isRightToLeft = runs.first.map { $0.isRightToLeft } ?? false
-            return (CGRect(x: 0, y: origin.y, width: ceil(width), height: host.lineHeight), isRightToLeft ? 1 : 0)
+            return (CGRect(x: 0, y: origin.y, width: ceil(width), height: host.lineHeight), line.isRightToLeft ? 1 : 0)
         }
         let rects = LoomSelectionShape.lineRects(lines, width: layoutSize.width, join: 10, padding: (5, 3, 2))
         return LoomSelectionShape.blockImage(rects, color: color.cgColor, scale: System.backingScale, space: deviceColorSpace, outerRadius: rects.count == 1 ? rects[0].height / 2 : 10, innerRadius: .cornerRadius, flipped: false)?.image

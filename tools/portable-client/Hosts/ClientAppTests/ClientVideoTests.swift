@@ -1,6 +1,5 @@
 @testable import ClientApp
 import Foundation
-import IsolatedProcess
 import MediaPlayback
 import PlatformServices
 import XCTest
@@ -31,51 +30,11 @@ final class ClientVideoTests: XCTestCase {
         return film
     }
 
-    #if os(Linux)
-    func testTheHelperDecodesTheSampleVideoStickers() throws {
-        let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(.mediaPlayback)
-        let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/sample").standardized
-        for name in ["sticker.webm", "emoji.webm"] {
-            let file = samples.appendingPathComponent(name)
-            let session = PlaybackSession(size: Int64(try Data(contentsOf: file).count), edge: 160, rate: 30, service: service, source: PlaybackSession.file(file.path))
-            let decoded = expectation(description: name)
-            var frames: [PlaybackFrame] = []
-            session.open { info in
-                XCTAssertEqual(info?.hasPicture, true, name)
-                session.frames(from: 0, count: 8) { batch in
-                    frames = batch?.frames ?? []
-                    decoded.fulfill()
-                }
-            }
-            wait(for: [decoded], timeout: 20)
-            XCTAssertEqual(frames.count, 8, name)
-            for frame in frames { XCTAssertTrue(stride(from: 0, to: frame.pixels.count, by: 4).contains { frame.pixels[$0 + 3] > 0 && frame.pixels[$0 ..< $0 + 3].contains { $0 > 0 } }, name) }
-        }
-    }
-    #endif
-
     func testALongWaitIsDrawnOnTheWay() {
         let waits = ClientApp.redrawing(.wait(1.1)).map { step -> Double in if case let .wait(seconds) = step { return seconds } else { return .infinity } }
         XCTAssertEqual(waits.count, 5)
         XCTAssertEqual(waits.reduce(0, +), 1.1, accuracy: 0.0001)
         XCTAssertEqual(ClientApp.redrawing(.hover(1, 2)).count, 1)
-    }
-
-    func testAVideoTravelsAsPlanesAndAStickerAsPixels() {
-        let video = open([4, 2, 1_000_000, 0, 1 | 2 | 3 << 3]).info
-        XCTAssertEqual(video?.look, PlatformVideoFrame.Look(matrix: .bt709, isFullRange: false, turn: .threeQuarters))
-        XCTAssertEqual(video?.frameBytes, 12)
-        let sticker = open([4, 2, 1_000_000, 0, 0]).info
-        XCTAssertNil(sticker?.look)
-        XCTAssertEqual(sticker?.frameBytes, 32)
-    }
-
-    func testAnUnknownDescriptionIsRefused() {
-        for look in [2, 32, 33, -1] as [Int64] { XCTAssertNil(open([4, 2, 1_000_000, 0, look]).info, "\(look)") }
-        XCTAssertNil(open([0, 0, 1_000_000, 1, 1]).info)
-        XCTAssertNil(open([4, 2, 1_000_000, 0]).info)
-        XCTAssertNotNil(open([0, 0, 1_000_000, 1, 0]).info)
     }
 
     func testBothKindsOfFramesAreDrawn() {

@@ -500,12 +500,10 @@ func buildChatMenuItems(
                 selectedMessages.allSatisfy { canForwardMessage($0, chatInteraction: chatInteraction) }
         }
         let ordered = selectedMessages.sorted { $0.index < $1.index }
-        let selectedText = canCopySelection() ? ordered
-            .map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n") : ""
         let photos = ChatPhotoSaveAction.items(from: selectedMessages, cachedData: data.cachedData)
         facts["selection"] = .record([
             "disabled": .bool(data.disableSelectAbility),
-            "copyText": .bool(!selectedText.isEmpty),
+            "copyText": .bool(canCopySelection() && ordered.contains { !$0.text.isEmpty && !$0.hidesCaption }),
             "forward": .bool(canForwardSelection()), "delete": .bool(canDeleteSelection()),
             "count": .int(selectedIds.count), "sendNow": .bool(loadedSelection && chatInteraction.presentation.canSendSelectionNow),
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),
@@ -517,8 +515,9 @@ func buildChatMenuItems(
             data.chatInteraction.setupReplyMessage(data.message, .init(messageId: data.message.id, quote: nil, innerSubject: innerSubject))
         }
         actions["selectionCopy"] = {
-            guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection() else { return }
-            Platform.current.pasteboard.copy(selectedText)
+            guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection(),
+                  let text = ChatSelectionCopyLoom.transcript(ordered, for: chatInteraction) else { return }
+            Platform.current.pasteboard.copy(text)
             LoomAppUI.toast(L.context.alertCopied, for: context.window)
         }
         actions["selectionForward"] = { if canForwardSelection() { chatInteraction.forwardSelectedMessages() } }
@@ -1141,6 +1140,7 @@ private func buildChatMenuTranslationFacts(
                     facts["selectionInRange"] = .bool(true)
                     candidate("selected", text: state.inputText, entities: state.messageTextEntities(), source: .selectedText)
                     actions["copySelected"] = { [weak textLayout] in
+                        if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                            let selectedText = textLayout.value.substring(range) {
                             let pb = Platform.current.pasteboard

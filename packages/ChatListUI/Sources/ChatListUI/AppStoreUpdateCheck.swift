@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import LoomAssetClient
 
 private let appStoreLookupQueue = DispatchQueue(label: "ChatListUI.appStoreLookup", qos: .utility)

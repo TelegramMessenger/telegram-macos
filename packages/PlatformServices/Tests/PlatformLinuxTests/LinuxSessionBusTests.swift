@@ -42,8 +42,10 @@ final class LinuxSessionBusTests: XCTestCase {
         host.answersLater = true
         start()
         XCTAssertEqual(events?.isSessionAvailable, true)
+        XCTAssertNil(events?.isScreenLocked)
         host.answer()
         XCTAssertEqual(events?.isSessionAvailable, false)
+        XCTAssertEqual(events?.isScreenLocked, true)
         XCTAssertEqual(deliver(), [.screenDidLock, .sessionDidResignActive, .screensDidSleep])
     }
 

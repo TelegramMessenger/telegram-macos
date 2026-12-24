@@ -53,6 +53,17 @@ class SilentReport(tgprecommit.Report):
         self.rows.append((name, status, list(details)))
 
 
+
+class AffectedTestsTests(unittest.TestCase):
+    def test_targets_that_this_system_does_not_build_are_left_out(self):
+        found = [("packages/A", "ATests", "A", "run A"), ("packages/A", "ALinuxTests", "A", "run A on Linux"), ("packages/B", "BTests", "B", "run B"), (None, "CTests", "C", "run C")]
+        with mock.patch.object(tgprecommit, "manifest_tests", {"packages/A": {"ATests"}, "packages/B": None}.get):
+            self.assertEqual(tgprecommit.without_foreign_tests(found), [("A", "run A"), ("B", "run B"), ("C", "run C")])
+
+    def test_a_package_without_a_manifest_hides_nothing(self):
+        self.assertIsNone(tgprecommit.manifest_tests("packages/NoSuchPackage"))
+
+
 class PrecommitTests(unittest.TestCase):
     def test_invalid_precommit_options_stop_before_change_selection(self):
         with mock.patch.object(tgprecommit, "Change") as change, contextlib.redirect_stdout(io.StringIO()):

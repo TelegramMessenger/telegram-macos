@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore; import LoomUI; import PlatformServices
-import SceneEffects
+import InteractiveDiamond
 
 final class WalletCardDiamond: LoomNativeSnapshotControl {
     #if arch(arm64)

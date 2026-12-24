@@ -41,13 +41,13 @@ public extension LoomView {
     }
 
     func popoverAnchor(frame: CGRect, slot: String) -> LoomPresentationHost {
-        let key = "popover:" + slot
-        if let anchor = subviews.first(where: { $0.identifier?.rawValue == key }) as? LoomPresentationHost {
+        let name = "popover:" + slot
+        if let anchor = subviews.lazy.compactMap({ $0 as? LoomPresentationHost }).first(where: { $0.slotName == name }) {
             anchor.frame = frame
             return anchor
         }
         let anchor = LoomPresentationHost(frame: frame)
-        anchor.identifier = .init(key)
+        anchor.slotName = name
         addSubview(anchor)
         return anchor
     }

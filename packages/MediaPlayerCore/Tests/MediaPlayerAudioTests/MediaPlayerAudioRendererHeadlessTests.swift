@@ -361,6 +361,27 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertTrue(running(renderer))
     }
 
+    func testResumeRetriesFailedOutputWithoutLosingBufferedSamples() throws {
+        for failsToOpen in [true, false] {
+            audio.opens = !failsToOpen
+            audio.starts = false
+            let renderer = makeRenderer()
+            play(renderer)
+            XCTAssertFalse(running(renderer))
+            if !failsToOpen { XCTAssertTrue(try output().isClosed) }
+            feed(renderer, Frames(chunks(from: 4410, count: 882), endsStream: false))
+            play(renderer, at: 0)
+            audio.opens = true
+            audio.starts = true
+            play(renderer)
+            XCTAssertTrue(running(renderer))
+            XCTAssertEqual(try render(441), samples(4410 ..< 4851))
+            XCTAssertEqual(renderer.clock.seconds, 0.11, accuracy: 0.0001)
+            renderer.stop()
+            settle(renderer)
+        }
+    }
+
     func testStopDuringRenderingClosesTheOutputAndSilencesIt() throws {
         let renderer = makeRenderer()
         play(renderer)

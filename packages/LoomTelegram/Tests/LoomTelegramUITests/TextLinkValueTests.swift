@@ -63,10 +63,10 @@ final class TextLinkValueTests: XCTestCase {
         rightClick(view, window, on: "site")
         let menu = try XCTUnwrap(box.menus.first)
         XCTAssertEqual(menu.link, "https://telegram.org")
-        XCTAssertEqual(menu.linkValue as? LoomMarkdownLink, LoomMarkdownLink(target: "https://telegram.org"))
+        XCTAssertEqual(menu.linkValue as? LoomUI.LoomMarkdownLink, LoomUI.LoomMarkdownLink(target: "https://telegram.org"))
         XCTAssertEqual(menu.linkText, "the site")
         let site = ((menu.attributedText?.string ?? "") as NSString).range(of: "site")
-        XCTAssertEqual(menu.attributedText?.attribute(.link, at: site.location, effectiveRange: nil) as? LoomMarkdownLink, LoomMarkdownLink(target: "https://telegram.org"))
+        XCTAssertEqual(menu.attributedText?.attribute(.link, at: site.location, effectiveRange: nil) as? LoomUI.LoomMarkdownLink, LoomUI.LoomMarkdownLink(target: "https://telegram.org"))
     }
 
     func testTheScreenResolverTurnsSpanTokensIntoNativeLinksInTheMenu() throws {

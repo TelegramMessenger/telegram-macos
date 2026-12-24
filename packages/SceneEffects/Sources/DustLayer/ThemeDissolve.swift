@@ -2,6 +2,7 @@ import LoomCore
 import LoomUI
 import SceneSimulation
 import Foundation
+import InputDataUI
 import PlatformServices
 
 final class ThemeDissolveRun {
@@ -14,7 +15,7 @@ final class ThemeDissolveRun {
     private let snapshot: LoomPixelImage
     private let windowID: ObjectIdentifier
     private var link: LoomFrameLink?
-    private var revealedAt: Double?
+    private var tickedAt: Double?, waited = 0.0
     private var started = false
     private var finished = false
     private var displayOptions: PlatformObservation?
@@ -73,11 +74,11 @@ final class ThemeDissolveRun {
 
     fileprivate func cover(_ window: PlatformWindow) -> Bool {
         guard let contentView = window.contentHost else { return false }
-        return Platform.current.compositor.attach(host.layer, to: contentView)
+        return Hosts.current.overlay(host.layer, on: contentView)
     }
 
     func attach(to contentView: PlatformHost, in window: PlatformWindow) {
-        if host.layer.superlayer == nil { _ = Platform.current.compositor.attach(host.layer, to: contentView) }
+        if host.layer.superlayer == nil { _ = Hosts.current.overlay(host.layer, on: contentView) }
         Self.active[windowID] = self
         displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
             DispatchQueue.main.async { self?.displayOptionsChanged(reduceMotion: Platform.current.accessibility.reduceMotion) }
@@ -91,7 +92,6 @@ final class ThemeDissolveRun {
     }
 
     func reveal() {
-        revealedAt = ProcessInfo.processInfo.systemUptime
         link = LoomScreenFrames.shared.link(maxFps: 0) { [weak self] _ in self?.tick() }
         tick()
     }
@@ -107,13 +107,16 @@ final class ThemeDissolveRun {
     }
 
     private func tick() {
-        guard !finished, !started, let revealedAt else { return }
-        if SceneOverlay.shown(host, "effect") {
+        guard !finished, !started else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        waited += min(now - (tickedAt ?? now), 0.05)
+        tickedAt = now
+        if host.shownShaderFrames(id: "effect") > 0 {
             started = true
             link = nil
-            _ = host.handle("start", [.double(ProcessInfo.processInfo.systemUptime)])
+            _ = host.handle("start", [.double(now)])
             host.updateNow()
-        } else if ProcessInfo.processInfo.systemUptime - revealedAt > Self.longestWait {
+        } else if waited > Self.longestWait {
             fade()
         }
     }
@@ -125,9 +128,7 @@ final class ThemeDissolveRun {
         host.onEmit = nil
         displayOptions?.cancel()
         displayOptions = nil
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
-        }
+        observers.forEach(NotificationCenter.default.removeObserver(_:))
         observers.removeAll()
         host.layer.removeFromSuperlayer()
         if ThemeDissolveRun.active[windowID] === self {
@@ -169,9 +170,7 @@ public final class ThemeDissolveCover {
     }
 
     deinit {
-        if !revealed {
-            run.host.layer.removeFromSuperlayer()
-        }
+        if !revealed { run.host.layer.removeFromSuperlayer() }
     }
 
     public func reveal() {

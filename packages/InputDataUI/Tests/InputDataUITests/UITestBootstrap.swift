@@ -1,5 +1,18 @@
-import AppKit
-import LoomAppKit; import FoundationUtils; import Colors
+#if os(macOS)
+@_exported import AppKit
+@_exported import LoomAppKit
+@_exported import PlatformLoom
+@_exported import PlatformMac
+#else
+@_exported import LoomSignalBridge
+typealias Window = PortableWindow
+extension PortableWindow { func setContentSize(_ size: CGSize) { setFrame(CGRect(origin: origin, size: size), display: true) } }
+func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }
+#endif
+@_exported import Colors
+@_exported import FoundationUtils
+@_exported import LoomCore
+@_exported import LoomUI
 import ColorPalette
 import ThemeSettings
 import InAppSettings
@@ -7,20 +20,23 @@ import TelegramTheme
 import XCTest
 
 enum UITestBootstrap {
-    private static var retained: [NSImage] = []
-
     private static let installed: Void = {
+        System.updateScaleFactor(2)
+        #if os(macOS)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        System.updateScaleFactor(2)
         System.liquidGlass = false
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode", "Icon_Pip_Close"] {
             let image = TestImages.named(name)
             _ = image.setName(name)
             retained.append(image)
         }
+        let image: (TelegramThemeImage) -> LoomImage = { LoomImage(TestImages.theme($0)) }
+        #else
+        let image: (TelegramThemeImage) -> LoomImage = { _ in LoomImage(pixels(16, 16), size: CGSize(width: 16, height: 16)) }
+        #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { LoomImage(TestImages.theme($0)) },
+            image: image,
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -30,7 +46,28 @@ enum UITestBootstrap {
     }()
 
     static func install() { _ = installed }
+
+    static func pixels(_ width: Int, _ height: Int) -> LoomPixelImage {
+        #if os(macOS)
+        return NSImage(size: NSSize(width: width, height: height), flipped: false) { PlatformColor.white.nsColor.setFill(); $0.fill(); return true }.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: NSAffineTransform()])!
+        #else
+        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 255, count: width * height * 4))!
+        #endif
+    }
+
+    static func window(_ width: CGFloat, _ height: CGFloat, x: CGFloat = 0, titled: Bool = false) -> Window {
+        #if os(macOS)
+        let window = Window(contentRect: NSRect(x: x, y: 0, width: width, height: height), styleMask: titled ? .titled : .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        #else
+        let window = Window(size: CGSize(width: width, height: height)); window.origin.x = x
+        #endif
+        return window
+    }
 }
+
+#if os(macOS)
+private var retained: [NSImage] = []
 
 enum TestImages {
     static let catalog = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("Telegram-Mac/Assets.xcassets")
@@ -68,6 +105,7 @@ enum TestImages {
         }
     }
 }
+#endif
 
 enum LoomTestFixtures {
     static var packages: URL {

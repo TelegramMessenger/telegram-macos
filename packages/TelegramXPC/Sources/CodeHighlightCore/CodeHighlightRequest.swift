@@ -35,7 +35,7 @@ public struct CodeHighlightRequest: Equatable {
 }
 
 public extension IsolatedHelper {
-    static let codeHighlight = IsolatedHelper(name: "CodeHighlightService", operations: [.codeHighlight])
+    static let codeHighlight = IsolatedHelper(name: "CodeHighlightService", operations: [.codeHighlight], files: ["grammars.dat"])
 }
 
 public extension IsolatedOperationID {
