@@ -549,7 +549,9 @@ public final class LoomStore {
             }
             return nextToken
         }
-        discarded.removeAll()
+        for batch in discarded.flatMap({ $0 }) {
+            batch.failed(.unavailable, nil)
+        }
         callbacks.forEach { $0() }
         for id in ids { notify(id, keys: nil, through: lastToken) }
         scheduleFlush(configuration.flushDelay)
