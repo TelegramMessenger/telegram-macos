@@ -15,7 +15,12 @@ public enum BoundedInflate {
         guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0, limit <= maximumOutputSize else {
             return nil
         }
-        return try? Decoder(bytes: Array(data), limit: limit).decode(format: format)
+        return decompress(Array(data), in: 0 ..< data.count, format: format, maximumOutputSize: limit).map { Data($0) }
+    }
+
+    public static func decompress(_ bytes: [UInt8], in range: Range<Int>, format: Format = .automatic, maximumOutputSize limit: Int, allowsTrailingBytes: Bool = false) -> [UInt8]? {
+        guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= bytes.count, limit >= 0 else { return nil }
+        return try? Decoder(bytes: bytes, range: range, limit: limit).decode(format: format, allowsTrailingBytes: allowsTrailingBytes)
     }
 
     private enum Failure: Error {
@@ -26,6 +31,9 @@ public enum BoundedInflate {
         let counts: [Int]
         let symbols: [Int]
         let maximumLength: Int
+        let table: [UInt16]
+
+        static let tableBits = 10
 
         init(_ lengths: [Int], complete: Bool = false) throws {
             var counts = [Int](repeating: 0, count: 16)
@@ -44,14 +52,30 @@ public enum BoundedInflate {
             for length in 1 ..< 15 {
                 offsets[length + 1] = offsets[length] + counts[length]
             }
+            var next = [Int](repeating: 0, count: 16)
+            for length in 1 ..< 15 {
+                next[length + 1] = (next[length] + counts[length]) << 1
+            }
             var symbols = [Int](repeating: 0, count: lengths.count - counts[0])
+            var table = [UInt16](repeating: 0, count: 1 << Self.tableBits)
             for (symbol, length) in lengths.enumerated() where length != 0 {
                 symbols[offsets[length]] = symbol
                 offsets[length] += 1
+                let code = next[length]
+                next[length] += 1
+                guard length <= Self.tableBits else { continue }
+                var reversed = 0
+                for bit in 0 ..< length where code >> bit & 1 == 1 {
+                    reversed |= 1 << (length - 1 - bit)
+                }
+                for index in stride(from: reversed, to: table.count, by: 1 << length) {
+                    table[index] = UInt16(symbol << 4 | length)
+                }
             }
             self.counts = counts
             self.symbols = symbols
             self.maximumLength = maximumLength
+            self.table = table
         }
     }
 
@@ -72,31 +96,42 @@ public enum BoundedInflate {
         }
 
         private let bytes: [UInt8]
+        private let start: Int
+        private let end: Int
         private let limit: Int
-        private var offset = 0
-        private var buffered: UInt32 = 0
+        private var offset: Int
+        private var buffered: UInt64 = 0
         private var available = 0
         private var window = 32768
         private var output: [UInt8] = []
 
-        init(bytes: [UInt8], limit: Int) {
+        init(bytes: [UInt8], range: Range<Int>, limit: Int) {
             self.bytes = bytes
+            start = range.lowerBound
+            end = range.upperBound
+            offset = range.lowerBound
             self.limit = limit
             output.reserveCapacity(min(limit, 65536))
         }
 
         private func byte() throws -> UInt8 {
-            guard offset < bytes.count else { throw Failure.invalid }
+            guard offset < end else { throw Failure.invalid }
             let value = bytes[offset]
             offset += 1
             return value
         }
 
-        private func bits(_ count: Int) throws -> Int {
-            while available < count {
-                buffered |= UInt32(try byte()) << available
+        private func fill() {
+            while available <= 56, offset < end {
+                buffered |= UInt64(bytes[offset]) << available
+                offset += 1
                 available += 8
             }
+        }
+
+        private func bits(_ count: Int) throws -> Int {
+            if available < count { fill() }
+            guard available >= count else { throw Failure.invalid }
             let value = Int(buffered & ((1 << count) - 1))
             buffered >>= count
             available -= count
@@ -113,11 +148,19 @@ public enum BoundedInflate {
         }
 
         private func align() {
+            offset -= available / 8
             buffered = 0
             available = 0
         }
 
         private func symbol(_ tree: Huffman) throws -> Int {
+            if available < tree.maximumLength { fill() }
+            let entry = Int(tree.table[Int(buffered & UInt64(1 << Huffman.tableBits - 1))])
+            if entry != 0, entry & 15 <= available {
+                buffered >>= entry & 15
+                available -= entry & 15
+                return entry >> 4
+            }
             guard tree.maximumLength > 0 else { throw Failure.invalid }
             var code = 0
             var first = 0
@@ -212,15 +255,19 @@ public enum BoundedInflate {
         private func adler() -> UInt32 {
             var a: UInt32 = 1
             var b: UInt32 = 0
-            for byte in output {
-                a = (a + UInt32(byte)) % 65521
-                b = (b + a) % 65521
+            for start in stride(from: 0, to: output.count, by: 5552) {
+                for index in start ..< min(start + 5552, output.count) {
+                    a += UInt32(output[index])
+                    b += a
+                }
+                a %= 65521
+                b %= 65521
             }
             return (b << 16) | a
         }
 
-        func decode(format: Format) throws -> Data {
-            let format = format == .automatic ? (bytes.starts(with: [0x1f, 0x8b]) ? Format.gzip : .zlib) : format
+        func decode(format: Format, allowsTrailingBytes: Bool) throws -> [UInt8] {
+            let format = format == .automatic ? (bytes[start ..< end].starts(with: [0x1f, 0x8b]) ? Format.gzip : .zlib) : format
             switch format {
             case .gzip:
                 guard try byte() == 0x1f, try byte() == 0x8b, try byte() == 8 else { throw Failure.invalid }
@@ -229,14 +276,14 @@ public enum BoundedInflate {
                 for _ in 0 ..< 6 { _ = try byte() }
                 if flags & 4 != 0 {
                     let size = Int(try word(2))
-                    guard size <= bytes.count - offset else { throw Failure.invalid }
+                    guard size <= end - offset else { throw Failure.invalid }
                     offset += size
                 }
                 for flag: UInt8 in [8, 16] where flags & flag != 0 {
                     while try byte() != 0 {}
                 }
                 if flags & 2 != 0 {
-                    let crc = Self.crc(bytes[..<offset]) & 65535
+                    let crc = Self.crc(bytes[start ..< offset]) & 65535
                     guard try word(2) == crc else { throw Failure.invalid }
                 }
             case .zlib:
@@ -249,17 +296,18 @@ public enum BoundedInflate {
             case .automatic:
                 throw Failure.invalid
             }
+            let maximumBlocks = max(65536, limit / 1024)
             var blocks = 0
             var final = false
             while !final {
                 blocks += 1
-                guard blocks <= 65536 else { throw Failure.invalid }
+                guard blocks <= maximumBlocks else { throw Failure.invalid }
                 final = try bits(1) == 1
                 switch try bits(2) {
                 case 0:
                     align()
                     let count = Int(try word(2))
-                    guard try word(2) == UInt32(count ^ 65535), count <= limit - output.count, count <= bytes.count - offset else { throw Failure.invalid }
+                    guard try word(2) == UInt32(count ^ 65535), count <= limit - output.count, count <= end - offset else { throw Failure.invalid }
                     output.append(contentsOf: bytes[offset ..< offset + count])
                     offset += count
                 case 1:
@@ -280,8 +328,8 @@ public enum BoundedInflate {
             case .raw, .automatic:
                 break
             }
-            guard offset == bytes.count else { throw Failure.invalid }
-            return Data(output)
+            guard allowsTrailingBytes || offset == end else { throw Failure.invalid }
+            return output
         }
     }
 }
