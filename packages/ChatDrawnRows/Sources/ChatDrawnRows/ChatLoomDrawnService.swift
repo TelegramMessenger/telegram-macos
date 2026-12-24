@@ -8,7 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramMediaPlayer
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils

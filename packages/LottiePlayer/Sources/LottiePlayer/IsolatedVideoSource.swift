@@ -1,7 +1,6 @@
 import Foundation
 import LottieFrameStorage
 import MediaDecodeXPC
-import TelegramMediaPlayer
 import ColorPalette
 
 extension WebmExportReader {

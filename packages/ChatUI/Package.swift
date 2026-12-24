@@ -101,7 +101,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InputView", package: "InputView"),
+                .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatUI",
             exclude: ["Loom"],

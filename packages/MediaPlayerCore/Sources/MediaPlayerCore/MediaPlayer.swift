@@ -1,9 +1,9 @@
 import Foundation
+import LottiePlayer
 import SwiftSignalKit
 import Postbox
 import CoreMedia
 import TelegramCore
-import TelegramMediaPlayer
 import ObjcUtils
 
 private let traceEvents = false
@@ -136,12 +136,10 @@ final class MediaPlayerContext {
     private let userLocation: MediaResourceUserLocation
     private let userContentType: MediaResourceUserContentType
     private let resourceReference: MediaResourceReference
-    private let isolateDecoder: Bool
     private let appliesContentFilter: Bool
     private let resourceSize: Int64?
     private let streamable: Bool
     private let video: Bool
-    private let isSeekable: Bool
     private let preferSoftwareDecoding: Bool
     private var enableSound: Bool
     private var baseRate: Double
@@ -176,7 +174,7 @@ final class MediaPlayerContext {
     private var stoppedAtEnd = false
     private var pausedForVisibility = false
     
-    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, isSeekable: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
+    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
         self.appliesContentFilter = appliesContentFilter
         assert(queue.isCurrent())
         
@@ -187,11 +185,9 @@ final class MediaPlayerContext {
         self.userLocation = userLocation
         self.userContentType = userContentType
         self.resourceReference = resourceReference
-        self.isolateDecoder = true
         self.resourceSize = resourceSize
         self.streamable = streamable
         self.video = video
-        self.isSeekable = isSeekable
         self.preferSoftwareDecoding = preferSoftwareDecoding
         self.enableSound = enableSound
         self.baseRate = baseRate
@@ -325,13 +321,7 @@ final class MediaPlayerContext {
         }
         self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
 
-        let frameSource: DecodedMediaFrameSource
-        if self.isolateDecoder {
-            frameSource = IsolatedMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, streamable: self.streamable, video: self.video, audio: self.enableSound, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically, resourceSize: self.resourceSize, appliesContentFilter: self.appliesContentFilter)
-        } else {
-            let source = FFMpegMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, tempFilePath: nil, limitedFileRange: nil, streamable: self.streamable, isSeekable: self.isSeekable, video: self.video, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically)
-            frameSource = LocalMediaFrameSource(queue: self.queue, source: source)
-        }
+        let frameSource = IsolatedMediaFrameSource(queue: self.queue, postbox: self.postbox, userLocation: self.userLocation, userContentType: self.userContentType, resourceReference: self.resourceReference, streamable: self.streamable, video: self.video, audio: self.enableSound, preferSoftwareDecoding: self.preferSoftwareDecoding, fetchAutomatically: self.fetchAutomatically, resourceSize: self.resourceSize, appliesContentFilter: self.appliesContentFilter)
         let disposable = MetaDisposable()
         self.state = .seeking(frameSource: frameSource, timestamp: timestamp, seekState: seekState, disposable: disposable, action: action, enableSound: self.enableSound)
 
@@ -353,7 +343,7 @@ final class MediaPlayerContext {
                 }
             }
             }, error: { [weak self, weak disposable] _ in
-                guard let self, self.isolateDecoder, let disposable,
+                guard let self, let disposable,
                       case let .seeking(_, failedTimestamp, failedState, currentDisposable, _, _) = self.state,
                       currentDisposable as AnyObject === disposable else { return }
                 self.state = .empty
@@ -903,7 +893,7 @@ public final class MediaPlayer {
         }
     }
     
-    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused _: Bool = true, initialTimebase _: CMTimebase? = nil, extractsAudioFeatures: Bool = false, isolateDecoder _: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
+    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable _: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused _: Bool = true, initialTimebase _: CMTimebase? = nil, extractsAudioFeatures: Bool = false, isolateDecoder _: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         
         self.statusValue.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: baseRate, volume: volume, seekId: 0, status: .paused))
         
@@ -913,7 +903,7 @@ public final class MediaPlayer {
         
         let queue = self.queue
         self.contextRef = QueueLocalObject(queue: queue, generate: {
-            return MediaPlayerContext(queue: queue, playerStatus: statusValue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, isSeekable: isSeekable, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, audioFeatureTap: audioFeatureTap, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
+            return MediaPlayerContext(queue: queue, playerStatus: statusValue, postbox: postbox, userLocation: userLocation, userContentType: userContentType, resourceReference: reference, streamable: streamable, video: video, preferSoftwareDecoding: preferSoftwareDecoding, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: fetchAutomatically, playAndRecord: playAndRecord, audioFeatureTap: audioFeatureTap, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
 
         })
         

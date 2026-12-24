@@ -30,7 +30,7 @@ let package = Package(
                 "MediaPlayerCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
+                .product(name: "LottiePlayer", package: "LottiePlayer"),
             ]),
     ]
 )

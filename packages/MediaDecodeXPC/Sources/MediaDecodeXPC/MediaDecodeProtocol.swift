@@ -65,6 +65,9 @@ extension MediaDecodeStream {
     }
 }
 
+public typealias MediaDecodePixelBuffer = CVPixelBuffer
+public typealias MediaDecodeSampleBuffer = CMSampleBuffer
+
 public struct MediaDecodeVideoSampleTiming {
     public let position: MediaDecodeTimestamp?
     public let duration: MediaDecodeTimestamp?
@@ -83,11 +86,11 @@ public enum MediaDecodeStreamState {
 }
 
 public struct MediaDecodeVideoFrame {
-    public let pixelBuffer: CVPixelBuffer
+    public let pixelBuffer: MediaDecodePixelBuffer
     public let pts: CMTime
     public let duration: CMTime
 
-    public init(pixelBuffer: CVPixelBuffer, pts: CMTime, duration: CMTime) {
+    public init(pixelBuffer: MediaDecodePixelBuffer, pts: CMTime, duration: CMTime) {
         self.pixelBuffer = pixelBuffer
         self.pts = pts
         self.duration = duration

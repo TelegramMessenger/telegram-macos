@@ -15,7 +15,6 @@ import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
-import TelegramMediaPlayer
 import TelegramTheme
 
 public struct ChatLoomDrawnPreview: Equatable {

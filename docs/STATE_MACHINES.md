@@ -3675,7 +3675,7 @@ Regression coverage: `test_phase1_scope.py`, `run-preview-contract.py` (2 cases)
 
 | State | Event | Transition and effects |
 |---|---|---|
-| Local recording preview | Seek/open | `MediaPlayerContext.seek` selects the beta FFmpeg source for `LocalFileReferenceMediaResource`. `LocalMediaFrameSource` preserves the original buffer objects, clock timestamp and seek options. Received resources retain the isolated path. |
+| Local recording preview | Seek/open | `MediaPlayerContext.seek` opens every resource, local recordings included, through `IsolatedMediaFrameSource`. The FFmpeg source inside the app and `LocalMediaFrameSource` are gone. |
 | Native playback opening | Descriptor or range input | The service uses option-bearing unscoped constructors inside its existing watchdog/crash guard. Scoped native APIs still require paired callbacks; the helper no longer passes nil callbacks to them. |
 | Received playback active | Read failure, invalid frame or terminal stream state | `IsolatedMediaFrameSource.fail` advances generation, closes both streams, cancels input/fetch and emits `decodedFailure`. Buffers discard queued output; late replies are ignored. Failure never emits EOF. |
 | Received player loaded | Failed buffer notification | `MediaPlayerContext.failPlayback` stops audio requests and clocks, clears renderers and extra video frames, releases the loaded state and publishes paused placeholder state. It does not invoke completion or loop actions. |

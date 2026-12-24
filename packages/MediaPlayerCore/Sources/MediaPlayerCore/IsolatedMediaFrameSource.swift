@@ -5,7 +5,6 @@ import AudioToolbox
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import TelegramMediaPlayer
 import MediaDecodeXPC
 
 final class IsolatedMediaFrameSource: DecodedMediaFrameSource {

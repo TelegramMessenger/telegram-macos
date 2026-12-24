@@ -2,7 +2,7 @@ import Foundation
 import LoomAppKit; import PlatformServices; import FoundationUtils; import Colors
 import SwiftSignalKit
 import AVFoundation
-import TelegramMediaPlayer
+import LottiePlayer
 
 public final class MediaPlayerSurface: VideoPlayerSurface {
     private enum PollStatus {

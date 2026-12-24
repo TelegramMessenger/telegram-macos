@@ -1,8 +1,8 @@
 import CoreMedia
+import LottiePlayer
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
 
@@ -71,7 +71,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let postbox = try XCTUnwrap(storage)
         var player: MediaPlayerContext!
         queue.sync {
-            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, isSeekable: true, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
+            player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)
         }
         return player
     }

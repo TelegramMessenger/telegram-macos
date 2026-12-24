@@ -1,7 +1,7 @@
 import AVFoundation
+import LottiePlayer
 import MediaDecodeXPC
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
 

@@ -1,6 +1,6 @@
 import CoreMedia
+import LottiePlayer
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaPlayerCore
 

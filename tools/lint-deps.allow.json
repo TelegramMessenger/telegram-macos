@@ -105,7 +105,6 @@
   "LottiePlayer -> ApiCredentials": "Lottie disk caching uses the configured application container.",
   "LottiePlayer -> ContentDigest": "Names media decode inputs by the SHA-256 of their content without CommonCrypto",
   "LottiePlayer -> MediaDecodeXPC": "Decodes animated WebM stickers through the isolated media decode service.",
-  "LottiePlayer -> TelegramMediaPlayer": "Uses MediaTrackFrame for animated WebM sticker frame delivery.",
   "SceneEffects -> LottiePlayer": "Plays confetti and emoji effect animations without depending on video or HLS playback.",
   "TelegramTheme -> ApiCredentials": "Wallpaper image and metadata paths use the configured application container.",
   "InstantPageRendering -> CodeHighlightXPC": "Requests validated syntax spans for rich messages and Instant View.",

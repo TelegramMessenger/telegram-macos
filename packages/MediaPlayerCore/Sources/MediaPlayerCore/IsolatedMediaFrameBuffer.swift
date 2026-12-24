@@ -1,6 +1,29 @@
 import CoreMedia
+import LottiePlayer
 import SwiftSignalKit
-import TelegramMediaPlayer
+
+enum MediaTrackFrameBufferStatus {
+    case buffering(progress: Double)
+    case full(until: Double)
+    case finished(at: Double)
+}
+
+enum MediaTrackFrameResult {
+    case noFrames
+    case skipFrame
+    case restoreState(frames: [MediaTrackFrame], atTimestamp: CMTime, soft: Bool)
+    case frame(MediaTrackFrame)
+    case finished
+}
+
+enum MediaFrameSourceSeekError {
+    case generic
+}
+
+extension MediaTrackFrame {
+    var position: CMTime { CMSampleBufferGetPresentationTimeStamp(sampleBuffer) }
+    var duration: CMTime { CMSampleBufferGetDuration(sampleBuffer) }
+}
 
 enum DecodedMediaTrackEvent {
     case decodedFrame(MediaTrackFrame, endTime: Double)
@@ -41,10 +64,6 @@ protocol MediaPlayerTrackFrameBuffer: AnyObject {
     var hasFailed: Bool { get }
     func takeFrame() -> MediaTrackFrameResult
     func status(at timestamp: Double) -> MediaTrackFrameBufferStatus
-}
-
-extension MediaTrackFrameBuffer: MediaPlayerTrackFrameBuffer {
-    var hasFailed: Bool { false }
 }
 
 final class DecodedMediaPlaybackBuffers {
