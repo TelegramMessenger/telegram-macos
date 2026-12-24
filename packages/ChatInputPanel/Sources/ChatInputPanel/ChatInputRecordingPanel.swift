@@ -756,7 +756,7 @@ final class ChatInputRecordingPanel: ChatInputMorphPanel {
         updateTimeline("load", ["duration": .double(preview.duration), "start": recorder.trimRange.map { .double($0.lowerBound) } ?? .null, "end": recorder.trimRange.map { .double($0.upperBound) } ?? .null])
         recorder.updateTrimRange(trimRange, duration: preview.duration)
         if isVideoRecorder {
-            setVideo(path: preview.path, placeholder: preview.thumb)
+            setVideo(path: preview.path, placeholder: preview.thumb.flatMap { Platform.current.nativeImage($0) })
         } else {
             let player = RecordingPreviewPlayer(postbox: chatInteraction.context.account.postbox, preview: preview, trimRange: trimRange)
             player.onUpdate = { [weak self, weak player] in

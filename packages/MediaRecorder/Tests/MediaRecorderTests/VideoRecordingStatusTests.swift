@@ -2,7 +2,9 @@ import XCTest
 @testable import MediaRecorder
 
 final class VideoRecordingStatusTests: XCTestCase {
-    private final class Picture {}
+    private final class Picture: Equatable {
+        static func == (lhs: Picture, rhs: Picture) -> Bool { lhs === rhs }
+    }
 
     func testStatusesWithTheSamePictureAreEqual() {
         let first = Picture(), second = Picture()

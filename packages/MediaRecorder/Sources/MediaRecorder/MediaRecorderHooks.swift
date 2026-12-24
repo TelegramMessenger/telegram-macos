@@ -8,9 +8,6 @@ public struct MediaRecorderHooks {
     public var makeVideoComposition: (([any VideoRecorderAsset]) -> (any VideoRecorderAsset)?)?
     public var makeVideoExporter: ((any VideoRecorderAsset) -> (any VideoRecorderExporter)?)?
     public var makeVideoCameraGLRenderer: (() -> any VideoCameraGLRenderer)?
-    public var makeVideoCameraMovieRecorder: ((URL, any VideoCameraMovieRecorderDelegate, DispatchQueue) -> (any VideoCameraMovieRecorder)?)?
-    public var videoMessageAudioSettings: ((Int32) -> [AnyHashable: Any]?)?
-    public var videoMessageVideoSettings: ((Int32) -> [AnyHashable: Any]?)?
     public let setPendingRecording: (Any, Signal<[MediaSenderContainer], NoError>, AnalyticsContext, AnalyticsRecordingRequest?) -> Void
     public let clearRecordingState: (Any) -> Void
 

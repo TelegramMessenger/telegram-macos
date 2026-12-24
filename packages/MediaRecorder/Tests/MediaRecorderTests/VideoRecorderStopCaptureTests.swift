@@ -1,47 +1,38 @@
-import AVFoundation
+import Foundation
+import PlatformServices
 import XCTest
 @testable import MediaRecorder
 
-private final class TrackedPreviewLayer: AVCaptureVideoPreviewLayer {
-    var onDeinit: ((Bool) -> Void)?
+private final class MockVideoMessageCapture: PlatformVideoMessageCapture {
+    let nativeSession: AnyObject = NSObject()
+    private(set) var startCount = 0
+    private(set) var stopSamplesCount = 0
+    private(set) var stoppedPreviews: [AnyObject?] = []
 
-    deinit {
-        onDeinit?(Thread.isMainThread)
+    func start() {
+        startCount += 1
+    }
+
+    func stopSamples() {
+        stopSamplesCount += 1
+    }
+
+    func stopCapture(keepingAlive preview: AnyObject?) {
+        stoppedPreviews.append(preview)
     }
 }
 
 final class VideoRecorderStopCaptureTests: XCTestCase {
-    func testPreviewLayerStaysAliveWhileStopIsQueuedAndIsReleasedOnMain() {
-        let queueBlocked = DispatchSemaphore(value: 0)
-        let releaseQueue = DispatchSemaphore(value: 0)
-        VideoRecorderPipeline.queue.async {
-            queueBlocked.signal()
-            releaseQueue.wait()
-        }
-        XCTAssertEqual(queueBlocked.wait(timeout: .now() + 5), .success)
+    func testStopCaptureForwardsPreviewToCapture() {
+        MediaRecorderHooks.install(MediaRecorderHooks(setPendingRecording: { _, _, _, _ in }, clearRecordingState: { _ in }))
+        let capture = MockVideoMessageCapture()
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4").path
+        let preview = NSObject()
+        let pipeline = VideoRecorderPipeline(path: path, config: .defaultValue, liveUploading: nil, movies: nil, capture: capture)
+        XCTAssertTrue(pipeline.session === capture.nativeSession)
 
-        let session = AVCaptureSession()
-        var deinitOnMain: Bool?
-        weak var weakLayer: AVCaptureVideoPreviewLayer?
-        autoreleasepool {
-            let layer = TrackedPreviewLayer()
-            layer.onDeinit = { deinitOnMain = $0 }
-            layer.session = session
-            weakLayer = layer
-            VideoRecorderPipeline.stopRunning(session, keepingAlive: layer)
-        }
-
-        XCTAssertNotNil(weakLayer)
-        releaseQueue.signal()
-
-        let drained = expectation(description: "stop drained")
-        VideoRecorderPipeline.queue.async {
-            DispatchQueue.main.async {
-                drained.fulfill()
-            }
-        }
-        wait(for: [drained], timeout: 5)
-        XCTAssertNil(weakLayer)
-        XCTAssertEqual(deinitOnMain, true)
+        pipeline.stopCapture(keepingAlive: preview)
+        XCTAssertEqual(capture.stoppedPreviews.count, 1)
+        XCTAssertTrue(capture.stoppedPreviews.first as AnyObject? === preview)
     }
 }

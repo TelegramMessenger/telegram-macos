@@ -3,6 +3,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import MediaRecorder
+import PlatformServices
 import TelegramMedia
 import XCTest
 @testable import FeatureScreensUI
@@ -30,7 +31,7 @@ final class MediaRecorderUITests: XCTestCase {
     }
 
     func testStatusCaseTrimParsingAndSeekClamping() throws {
-        let img = try XCTUnwrap(NSImage(size: NSSize(width: 2, height: 2), flipped: false) { _ in true }.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let img = PlatformImage.empty
         let paused = ChatRecordingPreviewData(path: "/tmp/p.mp4", duration: 2, waveform: nil, thumb: nil)
         for (status, exp) in [(.idle, "idle"), (.startingRecording, "startingRecording"), (.recording, "recording"), (.paused(info: paused), "paused"), (.madeThumbnail(img), "madeThumbnail"), (.stoppingRecording, "stoppingRecording"), (.finishRecording(path: "/tmp/f.mp4", duration: 3, id: nil, thumb: nil), "finishRecording"), (.stopped(thumb: nil), "stopped"), (.failed, "failed")] as [(VideoCameraRecordingStatus, String)] {
             XCTAssertEqual(VideoRecorderSession.statusCase(of: status), exp)

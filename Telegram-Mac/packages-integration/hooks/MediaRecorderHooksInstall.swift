@@ -8,63 +8,23 @@ import ChatUI
 extension TGVideoCameraGLRenderer: @retroactive VideoCameraGLRenderer {}
 
 public extension VideoCameraGLRenderer where Self: TGVideoCameraGLRenderer {
-    var outputFormatDescription: CMFormatDescription? { (self as TGVideoCameraGLRenderer).outputFormatDescription }
+    var outputFormatDescription: AnyObject? { (self as TGVideoCameraGLRenderer).outputFormatDescription }
 
-    func setDecorationWatermark(_ watermark: CGImage, planeFrames: CGImage, planeFrameCount: Int) {
-        setDecorationWatermark(Optional(watermark), planeFrames: planeFrames, planeFrameCount: planeFrameCount)
+    func setDecorationWatermark(_ watermark: PlatformImage, planeFrames: PlatformImage, planeFrameCount: Int) {
+        guard let watermarkImage: CGImage = Platform.current.nativeImage(watermark),
+              let planeImage: CGImage = Platform.current.nativeImage(planeFrames) else { return }
+        setDecorationWatermark(Optional(watermarkImage), planeFrames: planeImage, planeFrameCount: planeFrameCount)
     }
 
-    func prepareForInput(with inputFormatDescription: CMFormatDescription, outputRetainedBufferCountHint: Int) -> Bool {
-        prepareForInput(with: Optional(inputFormatDescription), outputRetainedBufferCountHint: outputRetainedBufferCountHint)
+    func prepareForInput(with inputFormatDescription: AnyObject, outputRetainedBufferCountHint: Int) -> Bool {
+        guard CFGetTypeID(inputFormatDescription) == CMFormatDescriptionGetTypeID() else { return false }
+        return prepareForInput(with: Optional(inputFormatDescription as! CMFormatDescription), outputRetainedBufferCountHint: outputRetainedBufferCountHint)
     }
 
-    func renderPixelBuffer(_ pixelBuffer: CVPixelBuffer) -> CVPixelBuffer? {
-        return copyRenderedPixelBuffer(pixelBuffer)?.takeRetainedValue()
+    func renderPixelBuffer(_ pixelBuffer: AnyObject) -> AnyObject? {
+        guard CFGetTypeID(pixelBuffer) == CVPixelBufferGetTypeID() else { return nil }
+        return copyRenderedPixelBuffer(pixelBuffer as! CVPixelBuffer)?.takeRetainedValue()
     }
-}
-
-private final class VideoMessageRecorder: VideoCameraMovieRecorder {
-    private var writer: PlatformVideoMessageWriter!
-    private var audioFormat: CMFormatDescription?
-    private var audioSettings: [String: Any]?
-    private var videoFormat: CMFormatDescription?
-    private var transform = CGAffineTransform.identity
-    private var videoSettings: [String: Any]?
-
-    init?(url: URL, delegate: any VideoCameraMovieRecorderDelegate, callbackQueue: DispatchQueue) {
-        guard let movies = Platform.current.videoMessageMovies else { return nil }
-        writer = movies.writer(url: url, callbackQueue: callbackQueue) { [weak self, weak delegate] event in
-            guard let self, let delegate else { return }
-            switch event {
-            case .prepared: delegate.movieRecorderDidFinishPreparing(self)
-            case .finished: delegate.movieRecorderDidFinishRecording(self)
-            case let .failed(error): delegate.movieRecorder(self, didFailWithError: error)
-            }
-        }
-    }
-
-    func addAudioTrack(withSourceFormatDescription formatDescription: CMFormatDescription?, settings: [AnyHashable: Any]?) {
-        audioFormat = formatDescription
-        audioSettings = settings as? [String: Any]
-    }
-
-    func addVideoTrack(withSourceFormatDescription formatDescription: CMFormatDescription?, transform: CGAffineTransform, settings: [AnyHashable: Any]?) {
-        videoFormat = formatDescription
-        self.transform = transform
-        videoSettings = settings as? [String: Any]
-    }
-
-    func prepareToRecord() {
-        writer.prepare(videoFormat: videoFormat, transform: transform, videoSettings: videoSettings, audioFormat: audioFormat, audioSettings: audioSettings)
-    }
-
-    func appendVideoPixelBuffer(_ pixelBuffer: CVPixelBuffer, withPresentationTime presentationTime: CMTime) {
-        writer.append(pixelBuffer: pixelBuffer, presentationTime: presentationTime)
-    }
-
-    func appendAudioSampleBuffer(_ sampleBuffer: CMSampleBuffer) { writer.append(audio: sampleBuffer) }
-    func finishRecording() { writer.finish() }
-    func videoDuration() -> TimeInterval { writer.duration }
 }
 
 private final class TGVideoRecorderExporter: VideoRecorderExporter {
@@ -149,8 +109,5 @@ func installMediaRecorderUIHooks() {
         renderer.mirror = true
         return renderer
     }
-    hooks.makeVideoCameraMovieRecorder = VideoMessageRecorder.init
-    hooks.videoMessageAudioSettings = { Platform.current.videoMessageMovies?.audioSettings(bitrate: $0) }
-    hooks.videoMessageVideoSettings = { Platform.current.videoMessageMovies?.videoSettings(bitrate: $0) }
     MediaRecorderHooks.install(hooks)
 }

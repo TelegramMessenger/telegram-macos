@@ -1,5 +1,5 @@
 import AppAnalytics; import AVFoundation; import ChatModeTypes; import Foundation
-import InputDataUI; import LoomCore; import FoundationUtils
+import InputDataUI; import LoomCore; import FoundationUtils; import PlatformServices
 import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
 import TelegramMediaImages
 
@@ -61,7 +61,9 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
         case .videoRecorderShapeHexagon: state.shape = .hexagon
         case .videoRecorderShapeSquircle: state.shape = .squircle
         case .videoRecorderStart:
-            preview.attach(state.pipeline.session)
+            if let session = state.pipeline.session as? AVCaptureSession {
+                preview.attach(session)
+            }
             guard !isCapturing else { return }
             isCapturing = true
             state.start()
@@ -78,7 +80,9 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
             preview.showFinished(path, thumbnail: thumb)
         case .videoRecorderSaveThumbnail:
             guard case let .madeThumbnail(thumbnail) = status else { return }
-            _ = thumbnail.blurred.saveToFile(NSTemporaryDirectory() + "video_last_thumbnail.jpg")
+            if let cg: LoomPixelImage = Platform.current.nativeImage(thumbnail) {
+                _ = cg.blurred.saveToFile(NSTemporaryDirectory() + "video_last_thumbnail.jpg")
+            }
         case .videoRecorderStopCapture: stopCapture()
         case .videoRecorderFail: if !state.claimedDurationLimitData { state.analyticsRecordingJourney?.fail(.preparation) }
         case .videoRecorderCancel: state.cancel()
@@ -194,12 +198,12 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         paused = PausedPreview(path: path, layer: playerLayer, itemRange: itemRange, trimRange: nil, endObserver: observer)
         player.play()
     }
-    func showFinished(_ path: String, thumbnail: CGImage?) {
+    func showFinished(_ path: String, thumbnail: PlatformImage?) {
         removePausedPlayer()?.removeFromSuperlayer()
         capture.removeFromSuperlayer()
         finishedPlayer.set(data: AVGifData.dataFrom(path))
         finishedPlayer.sampleBufferLayer.isHidden = false
-        placeholder.contents = thumbnail
+        placeholder.contents = thumbnail.flatMap { Platform.current.nativeImage($0) }
         ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateAlpha(layer: placeholder, alpha: 0)
     }
     func seekPreview(range: Range<Double>?, to seconds: Double, play: Bool) {

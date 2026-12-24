@@ -94,6 +94,7 @@ public extension PlatformServicing {
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
+    func nativeImage<Native: AnyObject>(_ image: PlatformImage) -> Native? { nativeImage(image) as? Native }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }

@@ -13,7 +13,7 @@ public struct VideoRecorderPreviewCommand {
     }
 }
 
-public enum VideoRecordingStatus<Thumbnail: AnyObject>: ValueEquatable {
+public enum VideoRecordingStatus<Thumbnail: Equatable>: ValueEquatable {
     case idle
     case startingRecording
     case recording
@@ -30,13 +30,13 @@ public enum VideoRecordingStatus<Thumbnail: AnyObject>: ValueEquatable {
         case (.idle, .idle), (.startingRecording, .startingRecording), (.recording, .recording), (.stoppingRecording, .stoppingRecording), (.failed, .failed):
             return true
         case let (.madeThumbnail(lhs), .madeThumbnail(rhs)):
-            return lhs === rhs
+            return lhs == rhs
         case let (.paused(lhs), .paused(rhs)):
             return lhs == rhs
         case let (.stopped(lhs), .stopped(rhs)):
-            return lhs === rhs
+            return lhs == rhs
         case let (.finishRecording(lhsPath, lhsDuration, lhsId, lhsThumb), .finishRecording(rhsPath, rhsDuration, rhsId, rhsThumb)):
-            return lhsPath == rhsPath && lhsDuration == rhsDuration && lhsId == rhsId && lhsThumb === rhsThumb
+            return lhsPath == rhsPath && lhsDuration == rhsDuration && lhsId == rhsId && lhsThumb == rhsThumb
         default:
             return false
         }

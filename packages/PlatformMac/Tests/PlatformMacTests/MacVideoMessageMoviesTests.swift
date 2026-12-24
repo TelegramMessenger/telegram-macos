@@ -2,7 +2,50 @@ import AVFoundation
 @testable import PlatformMac
 import XCTest
 
+private final class TrackedPreviewLayer: AVCaptureVideoPreviewLayer {
+    var onDeinit: ((Bool) -> Void)?
+
+    deinit {
+        onDeinit?(Thread.isMainThread)
+    }
+}
+
 final class MacVideoMessageMoviesTests: XCTestCase {
+    func testPreviewLayerStaysAliveWhileStopIsQueuedAndIsReleasedOnMain() {
+        let queue = DispatchQueue(label: "org.telegram.MacVideoMessageCaptureStopTest")
+        let capture = MacVideoMessageCapture(queue: queue) { _ in }
+        let queueBlocked = DispatchSemaphore(value: 0)
+        let releaseQueue = DispatchSemaphore(value: 0)
+        queue.async {
+            queueBlocked.signal()
+            releaseQueue.wait()
+        }
+        XCTAssertEqual(queueBlocked.wait(timeout: .now() + 5), .success)
+
+        var deinitOnMain: Bool?
+        weak var weakLayer: AVCaptureVideoPreviewLayer?
+        autoreleasepool {
+            let layer = TrackedPreviewLayer()
+            layer.onDeinit = { deinitOnMain = $0 }
+            layer.session = capture.nativeSession as? AVCaptureSession
+            weakLayer = layer
+            capture.stopCapture(keepingAlive: layer)
+        }
+
+        XCTAssertNotNil(weakLayer)
+        releaseQueue.signal()
+
+        let drained = expectation(description: "stop drained")
+        queue.async {
+            DispatchQueue.main.async {
+                drained.fulfill()
+            }
+        }
+        wait(for: [drained], timeout: 5)
+        XCTAssertNil(weakLayer)
+        XCTAssertEqual(deinitOnMain, true)
+    }
+
     func testMessageTracksAndEmptySegment() throws {
         let movies = try XCTUnwrap(MacPlatform().videoMessageMovies)
         let audioSettings = movies.audioSettings(bitrate: 32)

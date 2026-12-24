@@ -29,8 +29,145 @@ final class MacVideoMessageMovies: PlatformVideoMessageMovies {
         ]
     }
 
+    func videoSide(for settings: [String: Any]?) -> Int {
+        settings?[AVVideoWidthKey] as? Int ?? 0
+    }
+
+    func thumbnail(from pixelBuffer: AnyObject) -> PlatformImage? {
+        guard CFGetTypeID(pixelBuffer) == CVPixelBufferGetTypeID() else { return nil }
+        return PlatformImage(videoFrame: pixelBuffer as! CVPixelBuffer)
+    }
+
+    func capture(queue: DispatchQueue, receive: @escaping (PlatformVideoMessageCaptureSample) -> Void) -> PlatformVideoMessageCapture {
+        MacVideoMessageCapture(queue: queue, receive: receive)
+    }
+
     func writer(url: URL, callbackQueue: DispatchQueue, notify: @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageWriter {
         MacVideoMessageWriter(url: url) { event in callbackQueue.async { notify(event) } }
+    }
+}
+
+private final class MainReleaseBox {
+    private let lock = NSLock()
+    private var object: AnyObject?
+
+    init(_ object: AnyObject?) {
+        self.object = object
+    }
+
+    func releaseOnMain() {
+        let released = lock.withLock {
+            defer { object = nil }
+            return object
+        }
+        withExtendedLifetime(released) {}
+    }
+}
+
+final class MacVideoMessageCapture: NSObject, PlatformVideoMessageCapture, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    private let session = AVCaptureSession()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private var videoConnection: AVCaptureConnection?
+    private let audioOutput = AVCaptureAudioDataOutput()
+    private var audioConnection: AVCaptureConnection?
+    private let queue: DispatchQueue
+    private let receive: (PlatformVideoMessageCaptureSample) -> Void
+
+    var nativeSession: AnyObject { session }
+
+    init(queue: DispatchQueue, receive: @escaping (PlatformVideoMessageCaptureSample) -> Void) {
+        self.queue = queue
+        self.receive = receive
+        super.init()
+
+        if session.canSetSessionPreset(.hd1280x720) {
+            session.sessionPreset = .hd1280x720
+        } else {
+            session.sessionPreset = .medium
+        }
+
+        let defAudioDevice = Platform.current.captureDevices.defaultMicrophone as? AVCaptureDevice
+        let defVideoDevice = AVCaptureDevice.default(for: .video)
+
+        var videoDevices = AVCaptureDevice.devices(for: .video).filter { $0.isConnected && !$0.isSuspended }
+        var audioDevices = AVCaptureDevice.devices(for: .audio)
+
+        if !videoDevices.isEmpty, let device = defVideoDevice {
+            videoDevices.insert(device, at: 0)
+        }
+        if !audioDevices.isEmpty, let device = defAudioDevice {
+            audioDevices.insert(device, at: 0)
+        }
+
+        let videoDevice = videoDevices.filter { $0.isConnected && !$0.isSuspended }.first { $0.position == .front || $0.position == .unspecified }
+        let audioDevice = audioDevices.first { $0.isConnected && !$0.isSuspended }
+
+        if let device = videoDevice ?? AVCaptureDevice.default(for: .muxed) {
+            addInput(device)
+        }
+        if let audioDevice {
+            addInput(audioDevice)
+        }
+
+        videoOutput.alwaysDiscardsLateVideoFrames = false
+        videoOutput.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:],
+            kCVPixelBufferWidthKey as String: 500,
+            kCVPixelBufferHeightKey as String: 500
+        ]
+        videoOutput.setSampleBufferDelegate(self, queue: queue)
+        session.addOutput(videoOutput)
+
+        audioOutput.setSampleBufferDelegate(self, queue: queue)
+        session.addOutput(audioOutput)
+
+        videoConnection = videoOutput.connection(with: .video)
+        audioConnection = audioOutput.connection(with: .audio)
+    }
+
+    private func addInput(_ device: AVCaptureDevice) {
+        session.beginConfiguration()
+        if let input = try? AVCaptureDeviceInput(device: device) {
+            if !device.supportsSessionPreset(session.sessionPreset) {
+                session.sessionPreset = .high
+            }
+            session.addInput(input)
+        }
+        session.commitConfiguration()
+    }
+
+    func start() {
+        session.startRunning()
+    }
+
+    func stopSamples() {
+        videoOutput.setSampleBufferDelegate(nil, queue: nil)
+        audioOutput.setSampleBufferDelegate(nil, queue: nil)
+    }
+
+    func stopCapture(keepingAlive preview: AnyObject?) {
+        let session = self.session
+        let retained = MainReleaseBox(preview)
+        queue.async {
+            session.stopRunning()
+            DispatchQueue.main.async {
+                retained.releaseOnMain()
+            }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if connection == videoConnection {
+            guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+                  let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+            let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            receive(.video(formatDescription: formatDescription, pixelBuffer: pixelBuffer, presentationTime: presentationTime, presentationSeconds: CMTimeGetSeconds(presentationTime)))
+        } else if connection == audioConnection {
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer)
+            let audioLevels = connection.audioChannels.map { $0.averagePowerLevel }
+            receive(.audio(formatDescription: formatDescription, sampleBuffer: sampleBuffer, audioLevels: audioLevels))
+        }
     }
 }
 
@@ -63,7 +200,7 @@ final class MacVideoMessageWriter: PlatformVideoMessageWriter {
                     guard writer.canApply(outputSettings: settings, forMediaType: type) else { return nil }
                     let input = AVAssetWriterInput(mediaType: type, outputSettings: settings, sourceFormatHint: (format as! CMFormatDescription))
                     input.expectsMediaDataInRealTime = true
-                    if type == .video { input.transform = transform as! CGAffineTransform }
+                    if type == .video { input.transform = (transform as? CGAffineTransform) ?? .identity }
                     guard writer.canAdd(input) else { return nil }
                     writer.add(input)
                     return input

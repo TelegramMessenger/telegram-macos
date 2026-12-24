@@ -7,6 +7,7 @@ import TelegramUtils
 import OnDeviceSpeech
 import ChatModeTypes
 import InputDataUI
+import PlatformServices
 public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)
     case recording(duration: Double)
@@ -36,13 +37,13 @@ public struct ChatRecordingPreviewData : ValueEquatable {
     public let path: String
     public let duration: Double
     public let waveform: AudioWaveform?
-    public let thumb: CGImage?
+    public let thumb: PlatformImage?
     
     public func isValueEqual(to rhs: ChatRecordingPreviewData) -> Bool {
         let lhs = self
-        return lhs.path == rhs.path && lhs.duration == rhs.duration && lhs.waveform == rhs.waveform && lhs.thumb === rhs.thumb
+        return lhs.path == rhs.path && lhs.duration == rhs.duration && lhs.waveform == rhs.waveform && lhs.thumb == rhs.thumb
     }
-    public init(path: String, duration: Double, waveform: AudioWaveform?, thumb: CGImage?) {
+    public init(path: String, duration: Double, waveform: AudioWaveform?, thumb: PlatformImage?) {
         self.path = path
         self.duration = duration
         self.waveform = waveform
