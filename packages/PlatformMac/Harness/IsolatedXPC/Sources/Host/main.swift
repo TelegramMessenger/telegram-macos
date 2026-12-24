@@ -520,7 +520,7 @@ func media() {
         for hardware in [true, false] {
             let stream = open(MediaBytes(bytes(file)), file, hardware: hardware, using: client), starts = stream.map(rest) ?? []
             check(starts.count >= 30 && continues(starts), "\(name): \(file) plays \(starts.count) frames, hardware \(hardware)")
-            check(value { stream?.seek(to: CMTime(value: 1, timescale: 1), completion: $0) } == true && stream.flatMap(next)?.end ?? 0 > 1, "\(name): \(file) seeks")
+            check(value { stream?.seek(to: MediaTime(value: 1, timescale: 1), completion: $0) } == true && stream.flatMap(next)?.end ?? 0 > 1, "\(name): \(file) seeks")
             stream?.close()
         }
         let picture: Result<CVPixelBuffer, MediaDecodeError>? = value { client.firstFrame(input: MediaBytes(bytes(file)), size: Int64(bytes(file).count), identity: file, maximumSize: CGSize(width: 320, height: 320), completion: $0) }

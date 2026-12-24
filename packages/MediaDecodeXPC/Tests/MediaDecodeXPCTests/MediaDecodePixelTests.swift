@@ -2,6 +2,7 @@ import XCTest
 import IOSurface
 import CoreVideo
 import MediaDecodeTransport
+import PlatformMediaMac
 @testable import MediaDecodeXPC
 
 final class MediaDecodePixelTests: XCTestCase {
@@ -21,11 +22,11 @@ final class MediaDecodePixelTests: XCTestCase {
     func testPlaneOffsets() throws {
         let planar64 = try makePixelBuffer(width: 64, height: 48, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         let planarSurface = try XCTUnwrap(CVPixelBufferGetIOSurface(planar64)?.takeUnretainedValue())
-        let luma = MDSurfacePlaneOffset(planarSurface, 0), chroma = MDSurfacePlaneOffset(planarSurface, 1)
+        let luma = MacMediaFrames.planeOffset(of: planarSurface, plane: 0), chroma = MacMediaFrames.planeOffset(of: planarSurface, plane: 1)
         XCTAssertGreaterThanOrEqual(luma, 0)
         XCTAssertGreaterThan(chroma, luma)
         XCTAssertLessThan(chroma, Int64(IOSurfaceGetAllocSize(planarSurface)))
-        XCTAssertEqual(MDSurfacePlaneOffset(planarSurface, 7), -1)
+        XCTAssertEqual(MacMediaFrames.planeOffset(of: planarSurface, plane: 7), -1)
         XCTAssertNotNil(MediaDecodeLimits.pixelBuffer(planarSurface))
     }
 
@@ -43,19 +44,14 @@ final class MediaDecodePixelTests: XCTestCase {
         let packed = try makePixelBuffer(width: 16, height: 8)
         let planar = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         let output = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_4444AYpCbCr8, surfaceBacked: false)
-        let row = CVPixelBufferGetBytesPerRow(packed)
-        XCTAssertNotNil(MDPixelBufferCreateDataProvider(packed, row * 8))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(packed, 0))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(packed, CVPixelBufferGetDataSize(packed) + 1))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(planar, 16))
-        XCTAssertNotNil(MDPixelBufferCreateWebM(packed, 16, 8, 64, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, 0, 8, 64, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, 16, 8, 63, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, Int.max / 2, 8, Int.max, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(output, 16, 8, 64, false, false))
-        XCTAssertTrue(MDPixelBufferResampleYUV(planar, output, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(packed, output, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(planar, planar, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(planar, output, 0, false, 64))
+        XCTAssertNotNil(MediaDecodeImages.thumbnailImage(packed))
+        XCTAssertNil(MediaDecodeImages.thumbnailImage(planar))
+        XCTAssertNotNil(MediaDecodePixels.webm(packed, width: 16, height: 8, bytesPerRow: 64, unpremultiply: false))
+        XCTAssertNil(MediaDecodePixels.webm(packed, width: 0, height: 8, bytesPerRow: 64, unpremultiply: false))
+        XCTAssertNil(MediaDecodePixels.webm(packed, width: 16, height: 8, bytesPerRow: 63, unpremultiply: false))
+        XCTAssertNil(MediaDecodePixels.webm(packed, width: Int.max / 2, height: 8, bytesPerRow: Int.max, unpremultiply: false))
+        XCTAssertNil(MediaDecodePixels.webm(output, width: 16, height: 8, bytesPerRow: 64, unpremultiply: false))
+        XCTAssertNotNil(MacMediaImages.resampledYUV(planar, width: 16, height: 8, rotated: false))
+        XCTAssertNil(MacMediaImages.resampledYUV(packed, width: 16, height: 8, rotated: false))
     }
 }

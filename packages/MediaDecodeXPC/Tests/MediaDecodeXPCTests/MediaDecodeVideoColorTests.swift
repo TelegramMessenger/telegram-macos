@@ -134,7 +134,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
             let played = renderPixels(CIImage(cvPixelBuffer: buffer))
             assertGrays(played, label + " playback")
             if primariesWire == 1 { assertColors(played, tolerance: 3, label + " playback") }
-            let scrub = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: buffer, pts: .zero, duration: CMTime(value: 1, timescale: 30)), info: info, maximumSize: CGSize(width: width, height: height))?.cgImage)
+            let scrub = try XCTUnwrap(MediaDecodeImages.image(MediaDecodeVideoFrame(pixelBuffer: buffer, pts: .zero, duration: MediaTime(value: 1, timescale: 30)), info: info, maximumSize: CGSize(width: width, height: height))?.cgImage)
             let scrubbed = renderPixels(CIImage(cgImage: scrub))
             assertGrays(scrubbed, label + " scrub")
             if primariesWire == 1 { assertColors(scrubbed, tolerance: 3, label + " scrub") }

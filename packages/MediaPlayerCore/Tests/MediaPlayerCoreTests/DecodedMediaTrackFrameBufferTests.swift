@@ -1,5 +1,6 @@
 import CoreMedia
 import LottiePlayer
+import MediaDecodeValidation
 import SwiftSignalKit
 import XCTest
 
@@ -72,8 +73,8 @@ final class DecodedMediaTrackFrameBufferTests: XCTestCase {
 
     func testDecodedAudioSharesOnlyTheFormatAcrossPackets() throws {
         func packet(_ count: Int, start: Int64, rate: Int = 44100, channels: Int = 2) -> MediaTrackFrame? {
-            let time = CMTime(value: start, timescale: Int32(rate))
-            let duration = CMTime(value: Int64(count), timescale: Int32(rate))
+            let time = MediaTime(value: start, timescale: Int32(rate))
+            let duration = MediaTime(value: Int64(count), timescale: Int32(rate))
             let data = Data(repeating: start == 0 ? 0 : 1, count: count * channels * 2)
             return isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: count, sampleRate: rate, channels: channels, pts: time, duration: duration), reset: start == 0)
         }

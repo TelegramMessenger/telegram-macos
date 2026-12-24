@@ -2,6 +2,7 @@ import Foundation
 import IsolatedXPC
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
+import PlatformMediaMac
 import PlatformServices
 
 public enum MediaDecodeService {
@@ -13,7 +14,7 @@ public enum MediaDecodeService {
 final class MediaDecodeHelperCore {
     private static let maximumPictures = 8
     private static let isWarm: Bool = {
-        guard let frame = MDDecoderPrewarm()?.takeRetainedValue(), let surface = CVPixelBufferGetIOSurface(frame)?.takeUnretainedValue() else { return false }
+        guard let frame = MDDecoderPrewarm()?.takeRetainedValue(), let surface = MacMediaFrames.surfaceInfo(of: frame)?.surface else { return false }
         return MediaDecodeLimits.pixelBuffer(surface) != nil
     }()
 

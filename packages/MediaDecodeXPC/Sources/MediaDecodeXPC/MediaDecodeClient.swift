@@ -1,27 +1,10 @@
 import Foundation
 import PlatformServices
-#if canImport(CoreVideo)
-import CoreMedia
-import IOSurface
-#endif
 
-public extension MediaDecodeAudioFrame {
-    var presentationTimeSeconds: Double { pts.seconds }
-}
-
-#if canImport(CoreVideo)
-public extension MediaDecodeAudioFrame {
-    var endTimeSeconds: Double { CMTimeAdd(pts, CMTime(value: CMTimeValue(sampleCount), timescale: CMTimeScale(sampleRate))).seconds }
-
-    func presentationSampleIndex(rate: Int32) -> Int64? {
-        pts.value == Int64.min ? nil : CMTimeConvertScale(pts, timescale: rate, method: .roundAwayFromZero).value
+extension MediaDecodeStream {
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
+        seek(to: time?.mediaTime ?? .invalid, completion: completion)
     }
-}
-
-#endif
-
-public extension MediaDecodeInfo {
-    var durationSeconds: Double { duration.seconds }
 }
 
 public final class MediaDecodeStream {
@@ -933,9 +916,3 @@ private final class MediaDecodeFrameLease {
 
     deinit { client.releaseFrame(token, id: id, frame: frame) }
 }
-
-#if !canImport(CoreVideo)
-extension MediaDecodeStream {
-    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) { seek(to: time?.mediaTime ?? .invalid, completion: completion) }
-}
-#endif

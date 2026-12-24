@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
         .library(name: "PlatformModelMac", targets: ["PlatformModelMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
+        .library(name: "PlatformMediaMac", targets: ["PlatformMediaMac"]),
         .library(name: "PlatformRasterMac", targets: ["PlatformRasterMac"]),
     ],
     dependencies: [
@@ -35,6 +36,25 @@ let package = Package(
         .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
+        .target(
+            name: "PlatformMediaNative",
+            linkerSettings: [
+                .linkedFramework("Accelerate"),
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("CoreVideo"),
+                .linkedFramework("Foundation"),
+                .linkedFramework("IOSurface"),
+            ]),
+        .target(
+            name: "PlatformMediaMac",
+            dependencies: [
+                "AssetBytes",
+                "PlatformMediaNative",
+                "PlatformRasterMac",
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
         .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(

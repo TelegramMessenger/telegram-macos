@@ -1,45 +1,29 @@
 import AssetBytes
 import Foundation
-import PlatformServices
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
-import BoundedMemory
+import PlatformMediaMac
+import PlatformServices
 
 enum MediaDecodeThumbnail {
-    static func outputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
-        if let source, MediaDecodeImages.thumbnailColorSpaceID(source) != nil { return source }
-        return CGColorSpace(name: CGColorSpace.sRGB)!
+    static func outputColorSpace(_ source: MacMediaColorSpace?) -> MacMediaColorSpace {
+        MacMediaThumbnail.outputColorSpace(source)
     }
 
-    static func surface(_ image: CGImage, colorSpace: CGColorSpace) -> IOSurface? {
-        var buffer: CVPixelBuffer?
-        let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-        guard image.width > 0, image.height > 0, image.width <= 2048, image.height <= 2048,
-              CVPixelBufferCreate(nil, image.width, image.height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer) == kCVReturnSuccess,
-              let buffer else { return nil }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        guard let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              let context = SurfaceBytes.context(surface, width: image.width, height: image.height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        context.interpolationQuality = .none
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return surface
+    static func surface(_ image: MacMediaImage, colorSpace: MacMediaColorSpace) -> MacMediaSurface? {
+        MacMediaThumbnail.surface(image, colorSpace: colorSpace)
     }
 
-    static func renderFirstFrame(decoder: OpaquePointer, maximumSize: CGSize, colorSpace: (CGColorSpace, CGSize) -> Void) -> IOSurface? {
+    static func renderFirstFrame(decoder: OpaquePointer, maximumSize: CGSize, colorSpace: (MacMediaColorSpace, CGSize) -> Void) -> MacMediaSurface? {
         var frame = MDDecodedFrame()
         defer { MDDecodedFrameRelease(&frame) }
         let status = MDDecoderRead(decoder, &frame)
         let info = MDDecoderGetInfo(decoder)
         MDDecoderClose(decoder)
-        guard status == MDDecodeFrame, let buffer = frame.pixelBuffer?.takeUnretainedValue() else { return nil }
-        guard let image = MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY), aspect: info.sampleAspectRatio, maximumSize: maximumSize, makeTransfer: { MacVideoTransfer()?.transfer }) else { return nil }
-        let outputSpace = outputColorSpace(image.colorSpace)
-        let transform = CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY)
-        let bounds = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)).applying(CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1).concatenating(transform))
-        guard let sourceSize = MediaDecodeImages.validatedSourceSize(bounds.size) else { return nil }
-        colorSpace(outputSpace, sourceSize)
-        return surface(image, colorSpace: outputSpace)
+        guard status == MDDecodeFrame, let buffer = frame.pixelBuffer?.takeUnretainedValue(),
+              let rendered = MacMediaThumbnail.renderFirstFrame(buffer: buffer, transformA: info.transformA, transformB: info.transformB, transformC: info.transformC, transformD: info.transformD, transformTX: info.transformTX, transformTY: info.transformTY, aspect: info.sampleAspectRatio, maximumSize: maximumSize) else { return nil }
+        colorSpace(rendered.colorSpace, rendered.sourceSize)
+        return rendered.surface
     }
 }
 

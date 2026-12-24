@@ -5,7 +5,7 @@ import PlatformServices
 extension MacPlatform: PlatformAudioSamples {
     public func makeAudioSample<Time, Sample: AnyObject>(pcm: Data, sampleCount: Int, position: Time, as type: Sample.Type) -> Sample? {
         guard type == CMSampleBuffer.self, !pcm.isEmpty, sampleCount > 0, pcm.count / 4 == sampleCount, pcm.count % 4 == 0,
-              let position = position as? CMTime,
+              let position = coreMediaTime(position),
               let format = isolatedAudioFormat ?? makeIsolatedAudioFormat() else { return nil }
         var block: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: pcm.count, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: pcm.count, flags: 0, blockBufferOut: &block) == noErr, let block else { return nil }

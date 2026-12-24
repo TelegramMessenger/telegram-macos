@@ -1,4 +1,4 @@
-#if !canImport(CoreVideo)
+#if LOOM_PORTABLE || !os(macOS)
 import Foundation
 import LoomCore
 import PlatformServices
@@ -17,17 +17,6 @@ public final class MediaDecodeSampleBuffer {
     public let duration: MediaTime
 
     public init(_ content: Content, position: MediaTime, duration: MediaTime) { (self.content, self.position, self.duration) = (content, position, duration) }
-}
-
-extension MediaDecodeTimestamp {
-    public init?(_ time: MediaTime) {
-        guard time.isNumeric else { return nil }
-        self.init(value: time.value, timescale: time.timescale)
-    }
-
-    var mediaTime: MediaTime { MediaTime(value: value, timescale: timescale) }
-
-    public func adding(_ time: Self) -> Self? { Self(mediaTime + time.mediaTime) }
 }
 
 public struct MediaDecodeVideoSampleTiming {
@@ -53,15 +42,6 @@ extension MediaDecodeVideoFrame {
 }
 
 extension MediaDecodeAudioFrame {
-    public var endTimeSeconds: Double { (pts + MediaTime(value: Int64(sampleCount), timescale: Int32(clamping: sampleRate))).seconds }
-
-    public func presentationSampleIndex(rate: Int32) -> Int64? {
-        guard pts.isNumeric, rate > 0 else { return nil }
-        let (scaled, overflow) = pts.value.multipliedReportingOverflow(by: Int64(rate)), scale = Int64(pts.timescale)
-        guard !overflow else { return Int64(exactly: (pts.seconds * Double(rate)).rounded(.awayFromZero)) }
-        return scaled / scale + (scaled % scale == 0 ? 0 : scaled.signum())
-    }
-
     public func playbackSample() -> MediaDecodeSampleBuffer? { MediaDecodeSampleBuffer(.audio(data, sampleCount: sampleCount), position: pts, duration: duration) }
 }
 
@@ -131,7 +111,11 @@ public enum MediaDecodeImages {
     public static func thumbnailSourceSize(_ buffer: MediaPlaneBuffer) -> CGSize? { buffer.sourceSize }
 
     public static func thumbnailImage(_ buffer: MediaPlaneBuffer) -> LoomPixelImage? {
+        #if os(macOS)
+        return nil
+        #else
         buffer.format == .bgra ? LoomPixelImage(width: buffer.width, height: buffer.height, bytesPerRow: buffer.width * 4, pixels: buffer.bytes) : nil
+        #endif
     }
 
     static func sourceImage(_ buffer: MediaPlaneBuffer) -> PlatformPicture? {

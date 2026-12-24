@@ -1,5 +1,6 @@
 import CoreMedia
 import LottiePlayer
+import MediaDecodeValidation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -176,7 +177,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     private func packet(at time: CMTime) throws -> PCMAudioChunk {
         let data = Data(repeating: 0, count: 441 * 4)
-        return try XCTUnwrap(isolatedMediaAudioChunk(.init(data: data, sampleCount: 441, sampleRate: 44100, channels: 2, pts: time, duration: CMTime(value: 1, timescale: 100))))
+        return try XCTUnwrap(isolatedMediaAudioChunk(.init(data: data, sampleCount: 441, sampleRate: 44100, channels: 2, pts: MediaTime(value: time.value, timescale: time.timescale), duration: MediaTime(value: 1, timescale: 100))))
     }
 
     private func prefill(_ renderer: MediaPlayerAudioRenderer) throws {

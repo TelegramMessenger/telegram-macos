@@ -2,12 +2,13 @@ import BoundedMemory
 import Foundation
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
+import PlatformMediaMac
 
 struct MediaDecodeAnswer {
     var reply: MediaDecodeReply
-    var surface: IOSurface?
+    var surface: MacMediaSurface?
 
-    init(_ reply: MediaDecodeReply, surface: IOSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
+    init(_ reply: MediaDecodeReply, surface: MacMediaSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
     init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
 }
 
@@ -30,7 +31,7 @@ final class MediaDecodeHelperStream {
     private let owner = UUID()
     private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let framesLock = NSLock()
-    private var frames: [Int64: CVPixelBuffer] = [:]
+    private var frames: [Int64: MacMediaPixelBuffer] = [:]
     private var lastFrame: Int64 = 0
     private var token: UInt = 0
     private var decoder: OpaquePointer?
@@ -80,8 +81,8 @@ final class MediaDecodeHelperStream {
 
     func release(_ released: [Int64]) {
         for frame in released {
-            guard let buffer = framesLock.withLock({ frames.removeValue(forKey: frame) }), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { continue }
-            budget.release(owner: owner, surface: IOSurfaceGetID(surface))
+            guard let buffer = framesLock.withLock({ frames.removeValue(forKey: frame) }), let id = MacMediaFrames.surfaceID(of: buffer) else { continue }
+            budget.release(owner: owner, surface: id)
         }
     }
 
@@ -182,9 +183,9 @@ final class MediaDecodeHelperStream {
         pendingVideo = nil
         defer { MDDecodedFrameRelease(&frame) }
         guard status == MDDecodeFrame else { return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected) }
-        guard let buffer = frame.pixelBuffer?.takeUnretainedValue(), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              MediaDecodeLimits.pixelBuffer(surface) != nil else { return MediaDecodeAnswer(.rejected) }
-        guard budget.reserve(owner: owner, surface: IOSurfaceGetID(surface), bytes: IOSurfaceGetAllocSize(surface)) else {
+        guard let buffer = frame.pixelBuffer?.takeUnretainedValue(), let info = MacMediaFrames.surfaceInfo(of: buffer),
+              MediaDecodeLimits.pixelBuffer(info.surface) != nil else { return MediaDecodeAnswer(.rejected) }
+        guard budget.reserve(owner: owner, surface: info.id, bytes: info.allocSize) else {
             pendingVideo = frame
             frame = MDDecodedFrame()
             return MediaDecodeAnswer(.busy)
@@ -194,7 +195,7 @@ final class MediaDecodeHelperStream {
         return MediaDecodeAnswer(MediaDecodeReply(.frame, values: [
             frame.pts, frame.duration, Int64(frame.timescale), lastFrame, Int64(frame.colorMatrix), Int64(frame.colorPrimaries), Int64(frame.transferFunction),
             frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0
-        ]), surface: surface)
+        ]), surface: info.surface)
     }
 
     private func nextAudio() -> MediaDecodeAnswer {
