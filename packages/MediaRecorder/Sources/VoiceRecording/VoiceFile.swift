@@ -8,6 +8,7 @@ import Musl
 public final class VoiceFile {
     public let path: String
     public private(set) var data: Data
+    public private(set) var isStored = true
 
     public init(path: String, data: Data = Data()) {
         self.path = path
@@ -15,13 +16,9 @@ public final class VoiceFile {
     }
 
     public func replace(with data: Data) -> Bool {
-        do {
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        } catch {
-            return false
-        }
-        self.data = data
-        return true
+        isStored = (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil
+        if isStored { self.data = data }
+        return isStored
     }
 
     public func append(_ chunk: Data) {
@@ -33,7 +30,8 @@ public final class VoiceFile {
         if !FileManager.default.fileExists(atPath: path) {
             _ = FileManager.default.createFile(atPath: path, contents: nil, attributes: nil)
         }
-        return writeMissing()
+        isStored = writeMissing()
+        return isStored
     }
 
     #if os(Windows)

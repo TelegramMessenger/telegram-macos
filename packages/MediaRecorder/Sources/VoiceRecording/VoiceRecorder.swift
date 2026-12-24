@@ -238,6 +238,8 @@ public final class VoiceRecorder {
         return voice
     }
 
+    public var unstoredDuration: Double? { self.file.isStored ? nil : self.duration }
+
     public func takePreviewData() -> RecordedVoice? {
         return self.duration > 0 ? self.recorded(displays: true) : nil
     }

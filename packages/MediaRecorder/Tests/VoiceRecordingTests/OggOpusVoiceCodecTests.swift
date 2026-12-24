@@ -178,4 +178,19 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         XCTAssertEqual(contents("resumed"), voice.compressedSnapshot())
         XCTAssertEqual(samples(contents("resumed")), Array(ramp(4800)[480 ..< 1440]) + ramp(60000) + [-5])
     }
+
+    func testATrimmedRecordingThatCannotBeFinishedIsNotStored() throws {
+        let voice = VoiceRecorder(path: path("full"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(), upload: nil,
+                                  reportLevel: { _ in }, reportState: { _ in })
+        voice.consumePCM(bytes(ramp(4800)))
+        XCTAssertTrue(voice.applyTrim(0.01 ..< 0.03))
+        try FileManager.default.removeItem(atPath: path("full"))
+        try FileManager.default.createDirectory(atPath: path("full"), withIntermediateDirectories: false)
+        XCTAssertNil(voice.takeData())
+        XCTAssertEqual(voice.unstoredDuration, 0.02)
+        try FileManager.default.removeItem(atPath: path("full"))
+        XCTAssertNotNil(voice.takeData())
+        XCTAssertEqual(samples(contents("full")), Array(ramp(4800)[480 ..< 1440]))
+        XCTAssertNil(voice.unstoredDuration)
+    }
 }

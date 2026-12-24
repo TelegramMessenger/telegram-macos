@@ -381,6 +381,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
 public final class ChatRecordingAudioState : ChatRecordingState {
     private let recorder:ManagedAudioRecorder
     private let path: String
+    private let context: any AccountContextProtocol
     public var startsDictation: Bool = false
 
     
@@ -416,10 +417,10 @@ public final class ChatRecordingAudioState : ChatRecordingState {
     public override var data: Signal<[MediaSenderContainer], NoError> {
         let isOneTime = self.isOneTime
         let recorder = self.recorder
-        let path = self.path
+        let path = self.path, context = self.context, shortest = 0.5
         let takeMedia: () -> Signal<[MediaSenderContainer], NoError> = {
-            return recorder.takenRecordedData() |> map { value in
-                guard let value, value.duration > 0.5 else {
+            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.shared.recordingNotStored(context) } }) |> map { value in
+                guard let value, value.duration > shortest else {
                     removeFile(at: path)
                     return []
                 }
@@ -439,6 +440,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         let id = arc4random64()
         let path = temporaryMediaPath("voice_message", "ogg")
         self.path = path
+        self.context = context
         let uploadManager:PreUploadManager? = liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil
         recorder = ManagedAudioRecorder(liveUploading: uploadManager, path: path)
         super.init(autohold: autohold)

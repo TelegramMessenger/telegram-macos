@@ -93,6 +93,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         voice.consumePCM(bytes(ramp(960)))
         XCTAssertNil(voice.takePreviewData())
         XCTAssertNil(voice.takeData())
+        XCTAssertNil(voice.unstoredDuration)
     }
 
     func testAFileKeepsEveryChunk() {
@@ -130,9 +131,11 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         try FileManager.default.removeItem(atPath: path("full"))
         try FileManager.default.createDirectory(atPath: path("full"), withIntermediateDirectories: false)
         XCTAssertNil(voice.takeData())
+        XCTAssertEqual(voice.unstoredDuration, 0.1)
         XCTAssertFalse(upload.events.contains("complete"))
         try FileManager.default.removeItem(atPath: path("full"))
         XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), ramp(4800))
+        XCTAssertNil(voice.unstoredDuration)
         XCTAssertEqual(upload.events.last, "complete")
     }
 }
