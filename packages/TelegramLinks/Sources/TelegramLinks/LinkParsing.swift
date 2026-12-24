@@ -381,7 +381,6 @@ private func parseWebAction(_ link: String, urlString: String, options: InAppLin
         if let priv = urlVars(with: string).0["c"] { return .boost(link: urlString, username: "\(privateTelegramPeerPrefix)\(priv)") }
     }
     return nil
-}
 
 private func parseWebSingleSegment(username: String, vars: [String: String], flags: Set<String>, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
     let parsed = parseQueryChatAction(vars: vars, emptyVars: flags, username: username, urlString: urlString, options: options, inviteBehavior: .automatic, isResolve: false)
