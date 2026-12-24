@@ -61,18 +61,28 @@ public enum WindowsMediaEvent: Equatable, Sendable {
 }
 
 public protocol WindowsMediaHost: AnyObject {
+    var supportsArtwork: Bool { get }
     func apply(_ state: WindowsMediaState, changes: WindowsMediaChanges) -> Bool
+    func apply(_ state: WindowsMediaState, artwork: Data?, changes: WindowsMediaChanges) -> Bool
     func clear()
     func observe(_ handler: @escaping (WindowsMediaEvent) -> Void) -> PlatformObservation
+}
+
+public extension WindowsMediaHost {
+    var supportsArtwork: Bool { false }
+
+    func apply(_ state: WindowsMediaState, artwork: Data?, changes: WindowsMediaChanges) -> Bool { apply(state, changes: changes) }
 }
 
 public final class WindowsMediaControls: PlatformMediaControls {
     public typealias Schedule = (_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation
 
     public static let timelineInterval: TimeInterval = 5
+    public static let artworkSide = 512
 
     private struct Shown {
         var state: WindowsMediaState
+        var artwork: PlatformImage?
         var position: Double
         var at: Double
         var advance: Double
@@ -152,7 +162,9 @@ public final class WindowsMediaControls: PlatformMediaControls {
             lock.unlock()
             let applied: Shown?
             switch step {
-            case let .apply(next, changes): applied = host.apply(next.state, changes: changes) ? next : nil
+            case let .apply(next, changes):
+                let artwork = changes.contains(.display) ? next.artwork.flatMap { PlatformPNG.encode($0, side: Self.artworkSide) } : nil
+                applied = host.apply(next.state, artwork: artwork, changes: changes) ? next : nil
             case .clear:
                 host.clear()
                 applied = nil
@@ -185,6 +197,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         var changes: WindowsMediaChanges = []
         if next.state.status != last.state.status || next.state.rate != last.state.rate { changes.formUnion([.playback, .timeline]) }
         if next.state.display != last.state.display { changes.formUnion([.display, .timeline]) }
+        if next.artwork != last.artwork { changes.insert(.display) }
         if next.state.isNextEnabled != last.state.isNextEnabled || next.state.isPreviousEnabled != last.state.isPreviousEnabled { changes.insert(.buttons) }
         let isSeekable = next.state.timeline.maximumSeek > next.state.timeline.minimumSeek
         let wasSeekable = last.state.timeline.maximumSeek > last.state.timeline.minimumSeek
@@ -194,7 +207,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         if next.advance > 0, next.position != last.position, time - last.at >= Self.timelineInterval { changes.insert(.timeline) }
         guard !changes.isEmpty else { return nil }
         guard !changes.contains(.timeline) else { return .apply(next, changes) }
-        return .apply(Shown(state: next.state, position: last.position, at: last.at, advance: last.advance), changes)
+        return .apply(Shown(state: next.state, artwork: next.artwork, position: last.position, at: last.at, advance: last.advance), changes)
     }
 
     private func refreshDelay() -> TimeInterval? {
@@ -216,7 +229,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         let display = WindowsMediaDisplay(type: item.kind == .video ? .video : .music, title: Self.text(item.title), artist: item.artist.map(Self.text) ?? "")
         let state = WindowsMediaState(status: status, rate: rate, display: display, isNextEnabled: available.contains(.nextTrack),
                                       isPreviousEnabled: available.contains(.previousTrack), timeline: timeline)
-        return Shown(state: state, position: position, at: time, advance: item.state == .playing ? item.rate : 0)
+        return Shown(state: state, artwork: host.supportsArtwork ? item.artwork : nil, position: position, at: time, advance: item.state == .playing ? item.rate : 0)
     }
 
     private func currentPosition(of item: PlatformNowPlaying, at time: Double) -> Double {
