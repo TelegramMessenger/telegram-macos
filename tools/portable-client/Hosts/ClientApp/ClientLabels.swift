@@ -1,3 +1,4 @@
+import ChatPollRules
 import ClientPlatform
 import Foundation
 import LoomCore
@@ -70,7 +71,14 @@ final class ClientLabels {
         return tenths % 10 == 0 || tenths >= 1000 ? "\(tenths / 10)\(unit)" : "\(tenths / 10).\(tenths % 10)\(unit)"
     }
 
-    func votes(_ poll: ClientPoll) -> String { poll.total > 0 ? counted(poll.totalKey, poll.total) : text(poll.totalKey) }
+    func votes(_ poll: ChatPollRules) -> String {
+        let key = "Chat.\(poll.isQuiz ? "Quiz" : "Poll").TotalVotes"
+        return poll.total > 0 ? counted(poll.isQuiz ? key : key + "1", poll.total) : text(key + (poll.poll.isClosed ? "ResultEmpty" : "Empty"))
+    }
+
+    func kind(_ poll: ChatPollRules) -> String {
+        text("Chat.Poll.Type." + (poll.poll.isClosed ? "Closed" : (poll.poll.publicity == .public ? "" : "Anonymous") + (poll.isQuiz ? "Quiz" : poll.poll.publicity == .public ? "Public" : "")))
+    }
 
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 

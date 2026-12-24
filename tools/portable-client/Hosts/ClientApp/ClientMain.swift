@@ -1,3 +1,4 @@
+import ChatPollRules
 import ClientDownloads
 import ClientSession
 import ClientUploads
@@ -781,13 +782,13 @@ extension ClientMain: ClientHistoryDelegate {
         let own = message.author?.id == account.peerId, cloud = message.id.namespace == Namespaces.Message.Cloud
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
         let guarded = media.isProtected(message), item = media.item(message)
-        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
+        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ChatPollRules($0) }
         let planned = message.id.namespace == Namespaces.Message.ScheduledCloud, mode = isScheduled ? "scheduled" : "history"
         let editable = !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty && (planned || cloud && (own || (post && channel?.hasPermission(.editAllMessages) == true))
             && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800))
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
-            "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
+            "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.poll.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.poll.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
             "canReply": .bool(cloud && !service && !header.isClosed && (place?.threadId != nil || !message.isInLockedTopic) && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": .string(mode), "chatMode": .string(mode), "pinned": .bool(message.tags.contains(.pinned)),
@@ -847,7 +848,7 @@ extension ClientMain: ClientHistoryDelegate {
         case "unvote":
             vote([], message) { [weak self] _ in self?.failed() }
         case "stopPoll":
-            let kind = message.media.contains { ($0 as? TelegramMediaPoll).map { ClientPoll($0).isQuiz } == true } ? "Quiz" : "Poll"
+            let kind = message.media.contains { ($0 as? TelegramMediaPoll).map { ChatPollRules($0).isQuiz } == true } ? "Quiz" : "Poll"
             app.ask(ClientDialog(title: labels.text("Chat.\(kind).Stop.Confirm.Header"), text: labels.text("Chat.\(kind).Stop.Confirm.Text"), ok: labels.text("Chat.\(kind).Stop"), destructive: true)) { [weak self] in
                 guard let self, $0 == "ok" else { return }
                 let _ = (self.app.sample ? ClientSample.close(self.account.postbox, id) : self.engine.messages.requestClosePoll(messageId: id)).start()

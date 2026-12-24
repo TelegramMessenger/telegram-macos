@@ -1,4 +1,5 @@
 import AlbumGeometry
+import ChatPollRules
 import CLoomHost
 import Foundation
 import LoomCore
@@ -89,7 +90,7 @@ final class ClientHistory {
     private var isAway = false
     private var unreadCount = 0
     private var typing: ClientTimer?
-    private var votes: [MessageId: ClientVote] = [:]
+    private var votes: [MessageId: ChatPollRules.Vote] = [:]
     private(set) var reactions: PeerReactionSettings?
     private var details: [String: Value] = [:]
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
@@ -340,7 +341,7 @@ final class ClientHistory {
             opened = true
             if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
         }
-        for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
+        for id in votes.keys where message(id).map({ poll($0)?.isVoted == true }) ?? true { votes[id] = nil }
         layout()
         advance()
         if !view.isLoading, !isScheduled { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
@@ -653,24 +654,24 @@ final class ClientHistory {
         case let .vote(id, answer):
             guard let message = message(id), let poll = poll(message) else { return }
             switch poll.tap(answer) {
-            case .none: break
-            case .wait: delegate?.history(self, wait: poll.source)
+            case .none, .results: break
+            case .wait: delegate?.history(self, wait: poll.poll)
             case let .pick(picked):
-                votes[id] = ClientVote(picked: picked)
+                votes[id] = ChatPollRules.Vote(picked: picked)
                 layout()
             case let .send(picked): vote(picked, in: message)
             }
-        case let .submit(id): if let message = message(id), let poll = poll(message), poll.canSend { vote(poll.vote.picked, in: message) }
+        case let .submit(id): if let message = message(id), let poll = poll(message), poll.isButtonEnabled, case let .send(picked) = poll.button { vote(picked, in: message) }
         }
     }
 
-    private func poll(_ message: Message) -> ClientPoll? {
+    private func poll(_ message: Message) -> ChatPollRules? {
         guard message.id.namespace == Namespaces.Message.Cloud else { return nil }
-        return message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0, vote: votes[message.id] ?? ClientVote()) }
+        return message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ChatPollRules($0, vote: votes[message.id] ?? ChatPollRules.Vote()) }
     }
 
     private func vote(_ answers: [Data], in message: Message) {
-        votes[message.id] = ClientVote(picked: answers, isSending: true)
+        votes[message.id] = ChatPollRules.Vote(picked: answers, isSending: true)
         layout()
         delegate?.history(self, vote: answers, in: message) { [weak self] in
             self?.votes[message.id] = nil

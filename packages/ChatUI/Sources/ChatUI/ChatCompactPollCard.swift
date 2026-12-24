@@ -1,3 +1,4 @@
+import ChatPollRules
 import Foundation; import PlatformServices
 import ChatCore
 import LoomCore
@@ -99,9 +100,8 @@ struct ChatCompactPollCard {
             [attached?.layout, explanation?.webpage as? WPMediaLayout].compactMap { $0 }
         }
 
-        var voteState: ChatPollActions.VoteState {
-            ChatPollActions.VoteState(poll: poll, message: message, identifiers: identifiers, hasSelected: options.contains(where: { $0.isSelected }),
-                                   isLoading: isLoading, isClosed: isClosed, isBotQuiz: isBotQuiz)
+        var rules: ChatPollRules {
+            ChatPollRules(poll, vote: .init(picked: identifiers, isSending: isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
         }
     }
 
@@ -158,72 +158,15 @@ struct ChatCompactPollCard {
         let grayColor = bubble.grayText
         let isClosed = poll.isClosed
         let state = entry.additionalData.pollStateData
-        let displayOptions = ChatPollActions.displayOptions(poll)
-        let pending = Set(state.identifiers)
-        var votersById: [Data: TelegramMediaPollOptionVoters] = [:]
-        var voted = false
-        if let resultVoters = poll.results.voters {
-            votersById.reserveCapacity(resultVoters.count)
-            for voter in resultVoters {
-                if votersById[voter.opaqueIdentifier] == nil {
-                    votersById[voter.opaqueIdentifier] = voter
-                }
-                if voter.selected {
-                    voted = true
-                }
-            }
+        let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
+        let options = rules.options.map { option in
+            OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, font: .normal(.text), entities: option.source.entities,
+                                                                   associatedMedia: message.associatedMedia, isPremium: context.isPremium),
+                         percent: option.share, realPercent: Float(option.percent ?? 0), voteCount: option.voteCount, isSelected: option.isSelected, isCorrect: option.isCorrect,
+                         isMultipleSelected: option.isPicked, isLoading: state.isLoading && option.isPicked,
+                         hideResults: rules.hidesResults && rules.isVoted, recentVoters: option.recentVoters, media: option.source.media)
         }
-        let votes = displayOptions.map { option in Int(votersById[option.opaqueIdentifier]?.count ?? 0) }
-        let percents = countNicePercent(votes: votes, total: Int(poll.results.totalVoters ?? 0))
-        let maximum = percents.max() ?? 0
-        let hideResults = poll.hideResultsUntilClose && !isClosed
-        var options: [OptionSource] = []
-        options.reserveCapacity(displayOptions.count)
-        var hasSelected = false
-        var hasMultipleSelected = false
-        for (i, option) in displayOptions.enumerated() {
-            let percent: Float?
-            let realPercent: Float
-            let isSelected: Bool
-            let isCorrect: Bool?
-            var voteCount: Int32 = 0
-            var recentVoters: [PeerId] = []
-            let voter = votersById[option.opaqueIdentifier]
-            if hideResults {
-                isSelected = voter?.selected ?? false
-                percent = nil
-                realPercent = 0
-                isCorrect = nil
-            } else if let vote = voter, let totalVoters = poll.results.totalVoters,
-                      voted || isClosed {
-                percent = maximum == 0 ? 0 : Float(percents[i]) / Float(maximum)
-                realPercent = totalVoters == 0 ? 0 : Float(percents[i])
-                isSelected = vote.selected
-                voteCount = vote.count ?? 0
-                recentVoters = vote.recentVoters
-                isCorrect = poll.isQuiz ? vote.isCorrect : nil
-            } else {
-                percent = isClosed || (voted && (poll.results.totalVoters ?? 0) != 0) ? 0 : nil
-                realPercent = 0
-                isSelected = false
-                isCorrect = nil
-            }
-            if isSelected {
-                hasSelected = true
-            }
-            let optionIsMultiple = pending.contains(option.opaqueIdentifier)
-            if optionIsMultiple {
-                hasMultipleSelected = true
-            }
-            let name = ChatCardText(option.text.isEmpty ? " " : option.text, color: textColor, font: .normal(.text), entities: option.entities,
-                                                       associatedMedia: message.associatedMedia, isPremium: context.isPremium)
-            options.append(OptionSource(option: option, name: name, percent: percent,
-                                        realPercent: realPercent, voteCount: voteCount, isSelected: isSelected, isCorrect: isCorrect,
-                                        isMultipleSelected: optionIsMultiple,
-                                        isLoading: state.isLoading && optionIsMultiple,
-                                        hideResults: hideResults && voted, recentVoters: recentVoters, media: option.media))
-        }
-        let actionText = ChatLoomDrawnPoll.actionLabel(closed: isClosed, multiple: poll.isMultiple, selected: hasSelected, botQuiz: isBotQuiz, isPublic: poll.publicity != .anonymous, count: poll.results.totalVoters ?? 0)
+        let actionText = ChatLoomDrawnPoll.actionLabel(closed: isClosed, multiple: poll.isMultiple, selected: rules.hasSelected, botQuiz: isBotQuiz, isPublic: poll.publicity != .anonymous, count: poll.results.totalVoters ?? 0)
         var total: ChatTextSpans?
         if actionText == nil, !isBotQuiz {
             let totalCount = poll.results.totalVoters ?? 0
@@ -238,13 +181,9 @@ struct ChatCompactPollCard {
             }
             total = .init(text, color: grayColor, font: .normal(12))
         }
-        let enabled = ChatPollActions.actionButtonIsEnabled(poll: poll, message: message,
-                                                         hasSelected: hasSelected || hasMultipleSelected)
-        let solution = poll.results.solution
-        let showsSolution = Self.showsSolution(poll, hasSelected: hasSelected, isClosed: isClosed)
         let revealed = entry.additionalData.solutionRevealed
         var explanation: ExplanationSource?
-        if revealed, let solution {
+        if revealed, let solution = poll.results.solution {
             explanation = explanationSource(solution, message: message, entry: entry, context: context, interaction: interaction, presentation: presentation,
                                             isIncoming: isIncoming, isBubbled: isBubbled)
         }
@@ -265,10 +204,10 @@ struct ChatCompactPollCard {
         return Source(poll: poll, message: message, isIncoming: isIncoming, isBubbled: isBubbled, grayColor: grayColor, identifiers: state.identifiers, isLoading: state.isLoading, isClosed: isClosed,
                       title: title, description: description, descriptionRich: descriptionRich, style: style,
                       type: .init(isBotQuiz ? L.chat.quizTextType : poll.title, color: grayColor, font: .normal(12)),
-                      total: total, actionText: actionText, actionEnabled: enabled, options: options,
-                      showsSolution: showsSolution, explanation: explanation,
-                      showResultsIn: showResultsIn(poll, isClosed: isClosed, hasVoted: hasSelected),
-                      deadlineEnd: deadlineEnd(poll, message: message),
+                      total: total, actionText: actionText, actionEnabled: rules.isButtonEnabled, options: options,
+                      showsSolution: rules.solution != nil, explanation: explanation,
+                      showResultsIn: rules.showsTimeLeft,
+                      deadlineEnd: rules.closes(sent: message.forwardInfo?.date ?? message.timestamp),
                       canAddOption: !message.isScheduledMessage && message.forwardInfo == nil && ChatPollActions.canAddOption(poll: poll, isClosed: isClosed, appConfiguration: context.appConfiguration),
                       isBotQuiz: isBotQuiz, isTranslateLoading: isTranslateLoading,
                       attached: attachedSource(poll, message: message, entry: entry, context: context, interaction: interaction, presentation: presentation,
@@ -304,24 +243,6 @@ struct ChatCompactPollCard {
         guard let layout = wpMediaLayout(media, websiteName: nil, text: nil, entities: nil, activity: activity, message: message, entry: entry, context: context,
                                          interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: isBubbled) else { return nil }
         return AttachedSource(media: media, layout: layout)
-    }
-
-    static func canAddOption(_ poll: TelegramMediaPoll, isClosed: Bool, limit: Int) -> Bool {
-        poll.openAnswers && !isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < limit
-    }
-
-    static func showResultsIn(_ poll: TelegramMediaPoll, isClosed: Bool, hasVoted: Bool) -> Bool {
-        guard poll.deadlineTimeout != nil, !isClosed else { return false }
-        return poll.hideResultsUntilClose || !hasVoted
-    }
-
-    static func deadlineEnd(_ poll: TelegramMediaPoll, message: Message) -> Int32? {
-        guard let timeout = poll.deadlineTimeout else { return nil }
-        return Int32(clamping: Int64(message.forwardInfo?.date ?? message.timestamp) + Int64(timeout))
-    }
-
-    static func showsSolution(_ poll: TelegramMediaPoll, hasSelected: Bool, isClosed: Bool) -> Bool {
-        poll.results.solution != nil && (hasSelected || isClosed)
     }
 
     private static func explanationSource(_ solution: TelegramMediaPollResults.Solution, message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol,
