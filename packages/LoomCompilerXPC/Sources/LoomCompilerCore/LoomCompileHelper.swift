@@ -2,11 +2,19 @@ import Foundation
 import LoomCompiler
 import LoomCompilerContract
 import LoomCore
+import LoomTelegram
+import LoomTelegramAddons
 import PlatformServices
 
 public enum LoomCompileHelper {
     public typealias ShaderCheck = (Document) -> (message: String, line: Int, column: Int)?
     static let stackSize = 64 << 20
+
+    public static func prepare() {
+        _ = LoomTelegramLibraries.declarations
+        _ = LoomAddonPrelude.source
+        LoomBuiltinModules.names.forEach { _ = LoomBuiltinModules.text($0) }
+    }
 
     public static func answer(_ request: IsolatedHelperRequest, shaderError: ShaderCheck? = nil) -> Result<Data, IsolatedFailureCode> {
         switch request.operation {

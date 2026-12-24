@@ -8,14 +8,17 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let standalone = portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]
+
 let package = Package(
     name: "TelegramMediaImages",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [
+    products: standalone ? [] : [
         .library(name: "TelegramMediaImages", targets: ["TelegramMediaImages"]),
     ],
-    dependencies: portableOnly ? [] : [
-        .package(name: "PlatformMac", path: "../PlatformMac"),
+    dependencies: standalone ? [] : macPackages + [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -27,7 +30,7 @@ let package = Package(
         .testTarget(name: "ImageBoxBlurTests", dependencies: ["ImageBoxBlur"]),
         .target(name: "VideoThumbnailTiming"),
         .testTarget(name: "VideoThumbnailTimingTests", dependencies: ["VideoThumbnailTiming"]),
-    ] + (portableOnly ? [] : [
+    ] + (standalone ? [] : [
         .target(
             name: "TelegramMediaImages",
             dependencies: [
@@ -43,10 +46,9 @@ let package = Package(
             name: "TelegramMediaImagesTests",
             dependencies: [
                 "TelegramMediaImages",
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
-            ]),
+            ] + macTests, exclude: portableOnly ? ["BlurredImageTests.swift"] : []),
     ])
 )

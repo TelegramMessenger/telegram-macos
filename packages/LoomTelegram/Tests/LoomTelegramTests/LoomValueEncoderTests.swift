@@ -1,4 +1,4 @@
-#if os(Windows)
+#if os(macOS) && LOOM_PORTABLE
 import Foundation
 #else
 import LoomAssetClient
@@ -39,7 +39,7 @@ final class LoomValueEncoderTests: XCTestCase {
         XCTAssertEqual(record.keys, ["double", "empty", "flag", "nested", "status"])
         guard case let .record(nested) = record["nested"] else { return XCTFail("Expected a nested record") }
         XCTAssertEqual(nested.keys, ["alpha", "β"])
-        #if os(Windows)
+        #if os(macOS) && LOOM_PORTABLE
         let data = try JSONSerialization.data(withJSONObject: XCTUnwrap(LoomJSON.boundedObject(value)))
         XCTAssertEqual(try JSONDecoder().decode(Model.self, from: data), model)
         #else

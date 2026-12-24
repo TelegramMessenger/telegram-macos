@@ -5,6 +5,9 @@ public struct PlatformMovieFormat: Equatable {
     public let height: Int
     public let look: PlatformVideoFrame.Look
     public let soundRate: Int?
+    public var soundChannels = 1
+    public var videoBitRate: Int?
+    public var soundBitRate: Int?
 
     public init(_ frame: PlatformVideoFrame, soundRate: Int? = nil) {
         (width, height, look, self.soundRate) = (frame.width, frame.height, frame.look, soundRate)

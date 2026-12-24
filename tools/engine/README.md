@@ -1,0 +1,70 @@
+# Engine for Linux and Windows
+
+`stage.py` makes a Swift package of the engine that builds on Linux and Windows: Postbox, TelegramCore, SwiftSignalKit, TelegramApi, the modules they need and the sources of the Rust library with the MTProto engine. It takes the sources of `submodules/telegram-ios` and never edits them. The packages in `packages/` take their engine modules from this package on Linux and Windows when `TELEGRAM_ENGINE` holds its absolute path, and `tools/lint-linux` checks against it.
+
+## Stage
+
+`stage.py` needs Git, Swift 6.2 and Python 3.10 or newer and runs the same way on Linux, Windows and macOS. The submodules need their history, so don't fetch them with `--depth`.
+
+```sh
+git submodule update --init -- submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+python3 -B tools/engine/stage.py <folder>
+export TELEGRAM_ENGINE=<folder>
+swift build --package-path packages/SharedCore
+swift build --package-path packages/Localization
+swift build --package-path packages/InAppSettings
+swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
+```
+
+In PowerShell set it with `$env:TELEGRAM_ENGINE = "<folder>"`.
+
+The pinned commit of `submodules/telegram-ios` is not public. A public checkout takes the branch `loom-macos-pin`, which holds the newest public sources, instead of the first line. It needs no SSH key:
+
+```sh
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+```
+
+- Without the variable the packages stop with a message that names it. `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, and so do `InstantPageCore`, without its `Article` folder, and `EmojiAnimations`, without the files its `Package.swift` excludes, so their parser tests need no engine. `LottiePlayer` offers only `LottieFrameStorage` and its tests then.
+- Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, and ALSA (`libasound2-dev`) on Linux. Run it inside the folder: its `.cargo/config.toml` lets the `aes` crate use the AES instructions of ARM64 processors. Your own flags in `RUSTFLAGS` override that file, so add `--cfg aes_armv8` to them. `CLIENT_NATIVE_LIBRARY` names another folder for the library.
+- The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
+- Run the command again after the submodule or `tools/engine` changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that holds another package.
+- On macOS the packages use the submodules and ignore the variable. `LOOM_PORTABLE=1 swift package describe` shows the Linux and Windows graph there.
+- The image `swift:6.4.4-noble` has no Python: run `apt-get update && apt-get install -y python3` in it first, and `git config --global --add safe.directory '*'` if the checkout belongs to another user.
+
+Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core and its bindings for TelegramCore and Postbox. `stage.py` copies them from `submodules/telegram-ios` when they were generated there, and otherwise makes them in `<folder>/cache` with flatc 24.12.23 and Lean 4.36.0. It uses the ones on `PATH` (for Lean also `LEAN_TOOLCHAIN` and elan's) or downloads the official releases and checks their SHA-256. Lean is a 0.9 GB download and 2.6 GB unpacked; `<folder>/cache/lean-4.36.0` can go once the engine is staged. There is no download for macOS, and none of flatc for Linux on ARM64: install them there or generate the sources in the submodule.
+
+## Windows x64 and ARM64
+
+Everything runs in PowerShell on the machine itself. The checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Install, all for the machine's own processor:
+
+- Visual Studio 2022 or newer, or its Build Tools, with the C++ build tools and a Windows SDK. On ARM64 add the C++ ARM64 build tools.
+- Swift 6.2 from [swift.org](https://www.swift.org/install/windows/).
+- Rust 1.96.1 or newer from [rustup.rs](https://rustup.rs) with its default `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc` toolchain.
+
+Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
+
+## Parts
+
+| Path | What it is |
+|---|---|
+| `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch |
+| `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
+| `generated.py` | Makes the sources that are not in Git with flatc and Lean |
+| `Package.swift` | The manifest of the staged package |
+| `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
+| `Shims/` | Portable replacements for Apple and Objective-C modules |
+| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
+
+## Change a patched file
+
+Edit it in `<folder>/Sources` or `<folder>/engine`, then record it and stage again:
+
+```sh
+python3 -B tools/engine/stage.py --save <folder>
+python3 -B tools/engine/stage.py <folder>
+```
+
+`--save` compares with the unpatched copy in `<folder>/cache/base`, so stage once before editing. It leaves the parts of the patch that still give the staged files as they are. Edit the shims, `native` and `Package.swift` here, not in the folder.
+
+Tests of the scripts: `python3 -B -m unittest discover -s tools/engine -p 'test_*.py'`.

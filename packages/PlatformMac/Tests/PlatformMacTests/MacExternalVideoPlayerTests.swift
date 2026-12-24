@@ -18,7 +18,7 @@ final class MacExternalVideoPlayerTests: XCTestCase {
             XCTAssertFalse(video.play())
             let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..")
             var buffering: Bool?
-            video.load(url: root.appendingPathComponent("tools/portable-client/playback/tests/media/tone.mp4")) {
+            video.load(url: root.appendingPathComponent("core-xprojects/playback/tests/media/tone.mp4")) {
                 if buffering == nil { buffering = $0 }
             }
             XCTAssertEqual(buffering, true)

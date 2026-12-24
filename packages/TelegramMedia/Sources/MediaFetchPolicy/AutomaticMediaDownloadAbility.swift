@@ -33,7 +33,8 @@ public extension AutomaticMediaDownloadSettings {
             
             let dangerExts = "action app bin command csh osx workflow terminal url caction mpkg pkg xhtm webarchive"
             
-            if dangerExts.components(separatedBy: " ").contains(savedFileExtension(media)) {
+            let savedExtension = savedFileExtension(media)
+            if dangerExts.components(separatedBy: " ").contains(savedExtension) || PlatformDownloadName.isRiskyForSystem(savedExtension) {
                 return false
             }
             
