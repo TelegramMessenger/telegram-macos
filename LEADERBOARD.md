@@ -89,7 +89,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 51 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
 | 52 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 53 | [@apolovenckov](https://github.com/apolovenckov) | 473 | Core | 26 | 1 | – |
+| 53 | [@apolovenckov](https://github.com/apolovenckov) | 498 | Core | 27 | 1 | – |
 | 54 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 55 | [@ded-achtung](https://github.com/ded-achtung) | 441 | Core | 18 | 5 | – |
 | 56 | [@le-sanzhar](https://github.com/le-sanzhar) | 434 | Core | 8 | 5 | 9 |
