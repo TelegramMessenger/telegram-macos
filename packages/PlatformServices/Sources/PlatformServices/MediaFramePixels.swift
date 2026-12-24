@@ -40,22 +40,30 @@ extension PlatformVideoFrame {
         guard abs(across) == 1, abs(down) == 1, isUpright || (transform.m11 == 0 && transform.m22 == 0) else { return nil }
         if isUpright, across > 0, down > 0 { return self }
         guard width.isMultiple(of: 2), height.isMultiple(of: 2) else { return nil }
-        var result: [UInt8] = []
-        result.reserveCapacity(planes.count)
+        var result = [UInt8](repeating: 0, count: planes.count)
         let luma = width * height
         for (start, row, rows) in [(0, width, height), (luma, width / 2, height / 2), (luma + luma / 4, width / 2, height / 2)] {
             let edges = isUpright ? (row, rows) : (rows, row), steps = isUpright ? (1, row) : (row, 1)
             let step = across > 0 ? steps.0 : -steps.0, line = down > 0 ? steps.1 : -steps.1
             let first = start + (across > 0 ? 0 : (edges.0 - 1) * steps.0) + (down > 0 ? 0 : (edges.1 - 1) * steps.1)
+            Self.copy(planes, from: first, step: step, line: line, to: &result, at: start, edges: edges)
+        }
+        return PlatformVideoFrame(width: isUpright ? width : height, height: isUpright ? height : width, look: look, planes: result)
+    }
+
+    private static func copy(_ source: [UInt8], from first: Int, step: Int, line: Int, to target: inout [UInt8], at start: Int, edges: (Int, Int)) {
+        let tile = abs(step) == 1 ? edges.0 : 32
+        for left in stride(from: 0, to: edges.0, by: tile) {
+            let count = min(tile, edges.0 - left)
             for y in 0 ..< edges.1 {
-                var index = first + y * line
-                for _ in 0 ..< edges.0 {
-                    result.append(planes[index])
-                    index += step
+                var index = first + y * line + left * step
+                let place = start + y * edges.0 + left
+                for output in place ..< place + count {
+                    target[output] = source[index]
+                    index &+= step
                 }
             }
         }
-        return PlatformVideoFrame(width: isUpright ? width : height, height: isUpright ? height : width, look: look, planes: result)
     }
 
     var image: PlatformImage? {
@@ -64,22 +72,35 @@ extension PlatformVideoFrame {
         let red = MediaColorWeights.fixed(2 * (1 - weights.red) / weights.chroma), blue = MediaColorWeights.fixed(2 * (1 - weights.blue) / weights.chroma)
         let greenRed = MediaColorWeights.fixed(2 * (1 - weights.red) * weights.red / weights.green / weights.chroma)
         let greenBlue = MediaColorWeights.fixed(2 * (1 - weights.blue) * weights.blue / weights.green / weights.chroma)
-        func byte(_ value: Int) -> UInt8 { UInt8(min(255, max(0, (value + 32768) >> 16))) }
+        let limits = (0 ..< 1024).map { UInt8(min(255, max(0, $0 - Self.limitsZero))) }
         let row = (width + 1) / 2, u = width * height, v = u + row * ((height + 1) / 2)
         var bytes = [UInt8](repeating: 255, count: width * height * 4)
-        var target = 0
         for y in 0 ..< height {
-            let chroma = y / 2 * row
-            for x in 0 ..< width {
-                let luma = (Int(planes[y * width + x]) - base) * gain
-                let cb = Int(planes[u + chroma + x / 2]) - 128, cr = Int(planes[v + chroma + x / 2]) - 128
-                bytes[target] = byte(luma + cr * red)
-                bytes[target + 1] = byte(luma - cr * greenRed - cb * greenBlue)
-                bytes[target + 2] = byte(luma + cb * blue)
-                target += 4
-            }
+            Self.paint(planes, luma: y * width, blue: u + y / 2 * row, red: v + y / 2 * row, width: width, to: &bytes, limits,
+                       light: (base, gain), tints: (red, greenRed, greenBlue, blue))
         }
         return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))
+    }
+
+    private static let limitsZero = 320
+
+    private static func paint(_ planes: [UInt8], luma: Int, blue: Int, red: Int, width: Int, to bytes: inout [UInt8], _ limits: [UInt8],
+                              light: (base: Int, gain: Int), tints: (red: Int, greenRed: Int, greenBlue: Int, blue: Int)) {
+        let half = 32768 + limitsZero << 16
+        precondition(limits.count == 1024 && luma >= 0 && blue >= luma + width && red >= blue && red + (width + 1) / 2 <= planes.count && luma + width <= bytes.count / 4)
+        for pair in 0 ..< (width + 1) / 2 {
+            let cb = Int(planes[blue &+ pair]) &- 128, cr = Int(planes[red &+ pair]) &- 128
+            let r = half &+ cr &* tints.red, g = half &- cr &* tints.greenRed &- cb &* tints.greenBlue, b = half &+ cb &* tints.blue
+            @inline(__always)
+            func put(_ x: Int) {
+                let value = (Int(planes[x]) &- light.base) &* light.gain, place = x &* 4
+                bytes[place] = limits[(value &+ r) >> 16 & 1023]
+                bytes[place &+ 1] = limits[(value &+ g) >> 16 & 1023]
+                bytes[place &+ 2] = limits[(value &+ b) >> 16 & 1023]
+            }
+            put(luma &+ pair &* 2)
+            put(luma &+ min(pair &* 2 &+ 1, width &- 1))
+        }
     }
 
     init?(_ image: PlatformImage, look: Look = Look()) {
@@ -87,37 +108,44 @@ extension PlatformVideoFrame {
         guard Self.bytes(width: width, height: height) > 0, let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
         let bytes = [UInt8](pixels.premultipliedRGBA)
         guard bytes.count == width * height * 4 else { return nil }
-        let weights = MediaColorWeights(look), half = 32768
+        let weights = MediaColorWeights(look)
         let luma = [weights.red, weights.green, weights.blue].map { MediaColorWeights.fixed($0 * weights.luma) }
+        let share = [weights.red, weights.green, weights.blue].map(MediaColorWeights.fixed)
         let across = MediaColorWeights.fixed(weights.chroma / 2 / (1 - weights.blue)), down = MediaColorWeights.fixed(weights.chroma / 2 / (1 - weights.red))
-        let tint = (weights.red, weights.green, weights.blue)
-        let share = (MediaColorWeights.fixed(tint.0), MediaColorWeights.fixed(tint.1), MediaColorWeights.fixed(tint.2))
-        var planes = [UInt8]()
-        planes.reserveCapacity(Self.bytes(width: width, height: height))
-        for i in stride(from: 0, to: bytes.count, by: 4) {
-            let sum = Int(bytes[i]) * luma[0] + Int(bytes[i + 1]) * luma[1] + Int(bytes[i + 2]) * luma[2]
-            planes.append(UInt8(min(255, weights.base + (sum + half) >> 16)))
-        }
-        var cb = [UInt8](), cr = [UInt8]()
+        let row = (width + 1) / 2, u = width * height, v = u + row * ((height + 1) / 2)
+        var planes = [UInt8](repeating: 0, count: Self.bytes(width: width, height: height))
         for y in stride(from: 0, to: height, by: 2) {
-            let next = min(y + 1, height - 1)
-            for x in stride(from: 0, to: width, by: 2) {
-                let side = min(x + 1, width - 1)
-                var r = 0, g = 0, b = 0
-                for i in [(y * width + x) * 4, (y * width + side) * 4, (next * width + x) * 4, (next * width + side) * 4] {
-                    r += Int(bytes[i])
-                    g += Int(bytes[i + 1])
-                    b += Int(bytes[i + 2])
-                }
-                let gray = r * share.0 + g * share.1 + b * share.2
-                func component(_ value: Int, _ scale: Int) -> UInt8 {
-                    let difference = Double((value << 16) - gray) / 65536 / 4 * Double(scale) / 65536
-                    return UInt8(min(255, max(0, 128 + Int(difference.rounded()))))
-                }
-                cb.append(component(b, across))
-                cr.append(component(r, down))
-            }
+            Self.split(bytes, y * width, min(y + 1, height - 1) * width, width: width, to: &planes, blue: u + y / 2 * row, red: v + y / 2 * row,
+                       luma: (luma[0], luma[1], luma[2], weights.base), share: (share[0], share[1], share[2]), scales: (across, down))
         }
-        self.init(width: width, height: height, look: look, planes: planes + cb + cr)
+        self.init(width: width, height: height, look: look, planes: planes)
+    }
+
+    @inline(__always)
+    private static func split(_ bytes: [UInt8], _ upper: Int, _ lower: Int, width: Int, to planes: inout [UInt8], blue: Int, red: Int,
+                              luma: (Int, Int, Int, Int), share: (Int, Int, Int), scales: (Int, Int)) {
+        func component(_ value: Int, _ gray: Int, _ scale: Int) -> UInt8 {
+            let product = (value << 16 &- gray) &* scale
+            return UInt8(truncatingIfNeeded: min(255, max(0, 128 &+ (product &+ 1 << 33 &+ product >> 63) >> 34)))
+        }
+        precondition(upper >= 0 && lower >= upper && lower + width <= bytes.count / 4 && blue >= lower + width && red >= blue && red + (width + 1) / 2 <= planes.count)
+        for pair in 0 ..< (width + 1) / 2 {
+            let x = pair &* 2, side = min(x &+ 1, width &- 1)
+            var r = 0, g = 0, b = 0
+            func add(_ place: Int) {
+                let start = place &* 4, i = Int(bytes[start]), j = Int(bytes[start &+ 1]), k = Int(bytes[start &+ 2])
+                planes[place] = UInt8(truncatingIfNeeded: min(255, luma.3 &+ (i &* luma.0 &+ j &* luma.1 &+ k &* luma.2 &+ 32768) >> 16))
+                r &+= i
+                g &+= j
+                b &+= k
+            }
+            add(upper &+ x)
+            add(upper &+ side)
+            add(lower &+ x)
+            add(lower &+ side)
+            let gray = r &* share.0 &+ g &* share.1 &+ b &* share.2
+            planes[blue &+ pair] = component(b, gray, scales.0)
+            planes[red &+ pair] = component(r, gray, scales.1)
+        }
     }
 }
