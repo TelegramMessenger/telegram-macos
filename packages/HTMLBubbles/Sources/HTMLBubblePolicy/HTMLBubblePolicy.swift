@@ -25,6 +25,8 @@ public enum HTMLBubbleLayoutPolicy {
     public static let documentMinimumHeight: Double = 60
     public static let webKitFallbackHeight: Double = 320
     public static let heightChangeEpsilon: Double = 0.5
+    public static let serviceBackoffStart: TimeInterval = 10
+    public static let serviceBackoffLimit: TimeInterval = 300
 
     public static func contentSafeArea(timestampWidth: Double, timestampHeight: Double, overlays: Bool, rightToLeft: Bool) -> HTMLContentSafeArea {
         guard overlays, timestampWidth > 0, timestampHeight > 0 else {
@@ -55,7 +57,7 @@ public enum HTMLBubbleLayoutPolicy {
         return current > 0 && abs(current - previous) > heightChangeEpsilon
     }
 
-    public static func nextServiceBackoff(current: TimeInterval, start: TimeInterval = 10, limit: TimeInterval = 300) -> TimeInterval {
+    public static func nextServiceBackoff(current: TimeInterval, start: TimeInterval = serviceBackoffStart, limit: TimeInterval = serviceBackoffLimit) -> TimeInterval {
         return current == 0 ? start : min(current * 2, limit)
     }
 }

@@ -1,46 +1,9 @@
-import Foundation
+import HTMLBubblePolicy
 import TelegramCore
 import WidgetSandbox
 
-enum HTMLWidgetStops {
-    static let engineProcessEnded = "the widget engine process ended"
-    static let engineRestartWindow: CFTimeInterval = 60
-    static let engineRestartLimit = 3
-
-    static func needsScript(_ html: String) -> Bool {
-        return html.range(of: #"<script\b|\son[a-z]+\s*="#, options: [.regularExpression, .caseInsensitive]) != nil
-    }
-
-    static let engineRestartBudgetExceeded = "the widget engine restart budget was exceeded"
-    static let engineContentQuarantined = "the widget content is quarantined"
-
-    static func isEngineLoss(_ reason: String?) -> Bool {
-        return reason == engineProcessEnded || reason == WidgetHost.backlogReason || reason == WidgetHost.mainTimeReason
-    }
-
-    static func isServiceStop(_ reason: String?) -> Bool {
-        return reason == engineProcessEnded || reason == engineRestartBudgetExceeded || reason == engineContentQuarantined
-    }
-
-    static func allowsEngineRestart(after restarts: [CFTimeInterval], now: CFTimeInterval) -> Bool {
-        return restarts.filter { now - $0 < engineRestartWindow }.count < engineRestartLimit
-    }
-
-    enum DeathOutcome {
-        case restart
-        case suspend
-        case crash
-    }
-
-    static func outcome(of reason: String?, restarts: [CFTimeInterval], now: CFTimeInterval) -> DeathOutcome {
-        if isEngineLoss(reason), allowsEngineRestart(after: restarts, now: now) {
-            return .restart
-        }
-        if isServiceStop(reason) {
-            return .suspend
-        }
-        return .crash
-    }
+extension HTMLWidgetStops {
+    static let hostStops = [WidgetHost.backlogReason, WidgetHost.mainTimeReason]
 
     static func describe(_ diagnostics: WidgetDiagnostics, widget: String) -> String {
         let diags = diagnostics.diags.map { kind, value in

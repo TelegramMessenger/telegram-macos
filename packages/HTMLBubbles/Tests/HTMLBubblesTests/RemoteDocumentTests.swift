@@ -5,6 +5,7 @@ import TwidgetRenderer
 import TelegramCore
 import PlatformServices
 import WidgetRenderContract
+import HTMLBubblePolicy
 @testable import WidgetRenderXPC
 @testable import WidgetRenderServer
 @testable import HTMLBubbles
@@ -107,18 +108,18 @@ final class RemoteDocumentTests: NovaTestCase {
         let now = CACurrentMediaTime()
         TwidgetRemoteRendering.resetServiceBackoffForTests()
         TwidgetRemoteRendering.serviceTripped(now: now - 5)
-        let first = TwidgetRemoteRendering.serviceBackoff
+        let first = TwidgetRemoteRendering.servicePause.length
         TwidgetRemoteRendering.serviceTripped(now: now)
-        XCTAssertEqual(TwidgetRemoteRendering.serviceBackoff, min(first * 2, TwidgetRemoteRendering.serviceBackoffLimit))
+        XCTAssertEqual(TwidgetRemoteRendering.servicePause.length, min(first * 2, HTMLBubbleLayoutPolicy.serviceBackoffLimit))
         XCTAssertTrue(TwidgetRemoteRendering.inServiceBackoff)
         XCTAssertFalse(TwidgetRemoteRendering.canMake, "a widget opened during the service backoff")
         XCTAssertNil(TwidgetRemoteRendering.make(theme: "light", width: 300))
         for _ in 0..<10 {
             TwidgetRemoteRendering.serviceTripped(now: now)
         }
-        XCTAssertEqual(TwidgetRemoteRendering.serviceBackoff, TwidgetRemoteRendering.serviceBackoffLimit)
+        XCTAssertEqual(TwidgetRemoteRendering.servicePause.length, HTMLBubbleLayoutPolicy.serviceBackoffLimit)
         TwidgetRemoteRendering.serviceTripped(now: now + 100_000)
-        XCTAssertEqual(TwidgetRemoteRendering.serviceBackoff, TwidgetRemoteRendering.serviceBackoffStart, "the backoff did not reset after a quiet period")
+        XCTAssertEqual(TwidgetRemoteRendering.servicePause.length, HTMLBubbleLayoutPolicy.serviceBackoffStart, "the backoff did not reset after a quiet period")
         TwidgetRemoteRendering.resetServiceBackoffForTests()
         XCTAssertFalse(TwidgetRemoteRendering.inServiceBackoff)
     }

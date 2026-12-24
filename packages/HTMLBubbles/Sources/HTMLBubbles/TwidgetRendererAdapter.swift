@@ -1,4 +1,5 @@
 import Foundation
+import HTMLBubblePolicy
 import PlatformServices
 import TelegramTheme
 import WidgetRenderXPC
@@ -26,15 +27,10 @@ enum TwidgetRemoteRendering {
     }
 
     static let serviceStateChanged = Notification.Name("TwidgetRemoteRendering.serviceStateChanged")
-    static let serviceBackoffStart: TimeInterval = 10
-    static let serviceBackoffLimit: TimeInterval = 300
-    static let serviceQuietReset: TimeInterval = 600
-    private(set) static var serviceBackoffUntil: TimeInterval = 0
-    private(set) static var serviceBackoff: TimeInterval = 0
-    private static var lastServiceTrip: TimeInterval = -.infinity
+    private(set) static var servicePause = HTMLServicePause()
 
     static var inServiceBackoff: Bool {
-        return PlatformClock.now < serviceBackoffUntil
+        return servicePause.isActive(at: PlatformClock.now)
     }
 
     static let breakerInstalled: Void = {
@@ -45,25 +41,18 @@ enum TwidgetRemoteRendering {
 
     #if DEBUG
     static func resetServiceBackoffForTests() {
-        serviceBackoffUntil = 0
-        serviceBackoff = 0
-        lastServiceTrip = -.infinity
+        servicePause = HTMLServicePause()
     }
     #endif
 
     static func serviceTripped(now: TimeInterval = PlatformClock.now) {
         assert(Thread.isMainThread)
-        if now - lastServiceTrip > serviceQuietReset {
-            serviceBackoff = 0
-        }
-        serviceBackoff = serviceBackoff == 0 ? serviceBackoffStart : min(serviceBackoff * 2, serviceBackoffLimit)
-        lastServiceTrip = now
-        serviceBackoffUntil = now + serviceBackoff
+        servicePause.trip(at: now)
         RemoteWidgetRenderer.dropWarmConnection()
         EnginePool.shared.drain()
         ValidatorPool.shared.drain()
         NotificationCenter.default.post(name: serviceStateChanged, object: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + serviceBackoff + 0.05) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + servicePause.length + 0.05) {
             guard !inServiceBackoff else {
                 return
             }
