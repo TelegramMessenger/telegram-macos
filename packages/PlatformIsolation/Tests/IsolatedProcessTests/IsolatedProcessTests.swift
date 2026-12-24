@@ -110,13 +110,33 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: packages).filter { $0.lowercased().hasPrefix(own) }, [])
     }
 
-    func testTheHelperReadsOnlyTheFileItNames() throws {
-        let files = (IsolatedFixture.readingHelper.files + ["other.dat"]).map(Self.directory.appendingPathComponent), checks = self.checks(), accessDenied: Int32 = 5
-        for file in files { try Data("data".utf8).write(to: file) }
-        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
-        XCTAssertEqual(files.map { checks.value(checks.makeService(), IsolatedFixture.file, $0.path) }, [accessDenied, accessDenied])
+    func testTheHelperReadsOnlyTheFilesAndFoldersItNames() throws {
+        let files = FileManager.default, checks = self.checks(), accessDenied: Int32 = 5
+        let shared = ["IsolatedFixture.dat", "IsolatedFixture.folder/data.dat", "IsolatedFixture.folder/inner/data.dat"]
+        let closed = ["other.dat", "other.folder/data.dat", "IsolatedFixture.folder/link/data.dat"]
+        let paths = (shared + closed).map(Self.directory.appendingPathComponent)
+        for path in paths.dropLast() {
+            try files.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("data".utf8).write(to: path)
+        }
+        let link = Self.directory.appendingPathComponent("IsolatedFixture.folder/link"), junction = Process()
+        junction.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        junction.arguments = ["/c", "mklink", "/J"] + [link, Self.directory.appendingPathComponent("other.folder")].map { $0.path.replacingOccurrences(of: "/", with: "\\") }
+        junction.standardOutput = FileHandle.nullDevice
+        try junction.run()
+        junction.waitUntilExit()
+        XCTAssertTrue(files.fileExists(atPath: paths[5].path))
+        defer { ([link] + ["IsolatedFixture.dat", "IsolatedFixture.folder", "other.dat", "other.folder"].map(Self.directory.appendingPathComponent)).forEach { try? files.removeItem(at: $0) } }
+        XCTAssertEqual(paths.map { checks.value(checks.makeService(), IsolatedFixture.file, $0.path) }, paths.map { _ in accessDenied })
         let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.directory)).isolatedService(IsolatedFixture.readingHelper)
-        XCTAssertEqual(files.map { checks.value(service, IsolatedFixture.file, $0.path) }, [0, accessDenied])
+        XCTAssertEqual(paths.map { checks.value(service, IsolatedFixture.file, $0.path) }, [0, 0, 0, accessDenied, accessDenied, accessDenied])
+        try Data("data".utf8).write(to: Self.directory.appendingPathComponent("IsolatedFixture.folder/late.dat"))
+        XCTAssertEqual(checks.value(service, IsolatedFixture.file, Self.directory.appendingPathComponent("IsolatedFixture.folder/late.dat").path), 0)
+    }
+
+    func testTheHelperFindsItsOwnBundle() {
+        let checks = self.checks()
+        XCTAssertEqual(checks.value(checks.makeService(), IsolatedFixture.bundle), 0)
     }
 
     func testSharedMemoryIsLimited() {
