@@ -47,7 +47,7 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
     let result = NSMutableAttributedString(string: stateText.string)
     let fullRange = NSRange(location: 0, length: result.length)
     
-    result.addAttribute(NSAttributedString.Key.font, value: LoomFont.normal(fontSize), range: fullRange)
+    result.addAttribute(NSAttributedString.Key.font, value: LoomFont.normal(fontSize).stored, range: fullRange)
     result.addAttribute(NSAttributedString.Key.foregroundColor, value: textColor.ink, range: fullRange)
     result.addAttribute(NSAttributedString.Key.paragraphStyle, value: PlatformParagraph().attribute, range: fullRange)
     
@@ -107,7 +107,7 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
             result.addAttribute(NSAttributedString.Key.foregroundColor, value: PlatformColor.clear.ink, range: range)
         }
         if !fontAttributes.isEmpty {
-            result.addAttribute(.font, value: composerFont(fontAttributes, size: fontSize), range: range)
+            result.addAttribute(.font, value: composerFont(fontAttributes, size: fontSize).stored, range: range)
         }
     })
     
@@ -349,7 +349,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
         textView.font = normalFont
         var typing = textView.typingAttributes
         for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typing.removeValue(forKey: key) }
-        typing[.font] = normalFont; textView.typingAttributes = typing; return
+        typing[.font] = normalFont.stored; textView.typingAttributes = typing; return
     }
 
     let text = textStorage.string as NSString
@@ -357,18 +357,18 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
 
     var normalFontSubstitutions = [NSString: LoomFont]()
     func matchesSubstitution(_ current: Any?, for expected: LoomFont, in range: NSRange) -> Bool {
-        guard let current = LoomFont.attribute(current), current.pointSize == expected.pointSize else { return false }
+        guard let current = LoomFont.stored(current), current.pointSize == expected.pointSize else { return false }
         let string = text.substring(with: range)
         let cacheable = expected == normalFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
             return current == cached
         }
-        let fragment = NSMutableAttributedString(string: string, attributes: [.font: expected])
+        let fragment = NSMutableAttributedString(string: string, attributes: [.font: expected.stored])
         guard fragment.length == range.length, fragment.length > 0 else { return false }
         let full = NSRange(location: 0, length: fragment.length)
         fixFonts(in: fragment)
         var effective = NSRange()
-        guard let resolved = LoomFont.attribute(fragment.attribute(.font, at: 0, effectiveRange: &effective)), effective == full else { return false }
+        guard let resolved = LoomFont.stored(fragment.attribute(.font, at: 0, effectiveRange: &effective)), effective == full else { return false }
         if cacheable && normalFontSubstitutions.count < 32 {
             normalFontSubstitutions[string as NSString] = resolved
         }
@@ -430,8 +430,8 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
         let hasEmoji = emoji is TextInputTextCustomEmojiAttribute
         let hidden = (spoiler != nil && !spoilersRevealed) || hasEmoji
         let expectedFont = font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)
-        if LoomFont.attribute(currentFont) != expectedFont, !matchesSubstitution(currentFont, for: expectedFont, in: range) {
-            textStorage.addAttribute(.font, value: expectedFont, range: range)
+        if LoomFont.stored(currentFont) != expectedFont, !matchesSubstitution(currentFont, for: expectedFont, in: range) {
+            textStorage.addAttribute(.font, value: expectedFont.stored, range: range)
         }
         update(.foregroundColor, foreground, hidden ? PlatformColor.clear.ink : (link ? accentTextColor : primaryTextColor).ink)
         update(.backgroundColor, background, spoiler != nil && spoilersRevealed ? primaryTextColor.withAlphaComponent(0.15).ink : nil)
@@ -455,7 +455,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
         let at = selectedRange.location > 0 && selectedRange.location <= textStorage.length ? textStorage.attributes(at: selectedRange.location - 1, effectiveRange: nil) : [:]
         for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typingAttributes[key] = at[key] }
         let active: ChatTextFontAttributes = [at[TextInputAttributes.bold] != nil ? .bold : [], at[TextInputAttributes.italic] != nil ? .italic : [], at[TextInputAttributes.code] != nil || at[TextInputAttributes.monospace] != nil ? .monospace : []]
-        typingAttributes[.font] = active.isEmpty ? normalFont : composerFont(active, size: baseFontSize)
+        typingAttributes[.font] = (active.isEmpty ? normalFont : composerFont(active, size: baseFontSize)).stored
         textView.typingAttributes = typingAttributes
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import PlatformServices
 
 func composerStyleRange(of editor: PlatformTextEditor, style: ComposerAttributeStyle, storage: NSAttributedString) -> NSRange {
@@ -36,4 +37,9 @@ final class TextViewBlockQuoteData {
         self.isCode = isCode
         self.collapsable = collapsable
     }
+}
+
+extension LoomFont {
+    var stored: Any { [self] as NSArray }
+    static func stored(_ value: Any?) -> LoomFont? { attribute((value as? NSArray)?.firstObject) }
 }

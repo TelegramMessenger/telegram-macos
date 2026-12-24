@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import LoomUI
 import PlatformServices
 
@@ -14,4 +15,9 @@ let writesRichText = true
 
 func richText(_ text: NSAttributedString) -> Data? {
     try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+}
+
+extension LoomFont {
+    var stored: Any { self }
+    static func stored(_ value: Any?) -> LoomFont? { attribute(value) }
 }
