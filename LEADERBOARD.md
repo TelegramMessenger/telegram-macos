@@ -110,7 +110,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@lickovan2](https://github.com/lickovan2) | 319 | Core | 9 | 5 | – |
 | 72 | [@vitalikgpt](https://github.com/vitalikgpt) | 316 | Core | 11 | 2 | – |
 | 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 315 | Core | 9 | 3 | – |
-| 74 | [@ixorium1337](https://github.com/ixorium1337) | 292 | Regular | 11 | 6 | – |
+| 74 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 75 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 76 | [@artembyblik337](https://github.com/artembyblik337) | 288 | Regular | 17 | 0 | – |
 | 77 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
