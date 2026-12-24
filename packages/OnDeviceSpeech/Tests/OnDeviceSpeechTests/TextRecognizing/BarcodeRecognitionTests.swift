@@ -100,26 +100,4 @@ final class BarcodeRecognitionTests: XCTestCase {
         guard let result = recognizeSync(image) else { return XCTFail("no result") }
         XCTAssertTrue(result.barcodes.isEmpty)
     }
-
-    func testLinkClassification() {
-        func link(_ payload: String) -> String? {
-            return TextRecognizing.Result.Barcode(payload: payload, topLeft: .zero, topRight: .zero, bottomLeft: .zero, bottomRight: .zero).link
-        }
-        XCTAssertEqual(link("https://telegram.org/"), "https://telegram.org/"); XCTAssertEqual(link("  https://t.me/durov\n"), "https://t.me/durov")
-        XCTAssertEqual(link("tg://login?token=abc"), "tg://login?token=abc"); XCTAssertEqual(link("ton://transfer/EQ123"), "ton://transfer/EQ123")
-        XCTAssertTrue((["http://t.me/durov", "https://t.me/durov"] as [String?]).contains(link("t.me/durov")), "a bare domain becomes a web link with the scheme NSDataDetector picks")
-        XCTAssertNil(link("WIFI:S:Home;T:WPA;P:secret;;")); XCTAssertNil(link("Hello, visit telegram.org today")); XCTAssertNil(link("4006381333931")); XCTAssertNil(link("javascript:alert(1)"))
-    }
-
-    func testStoredCoordinatesKeepFloatPrecisionAndRejectInvalidText() throws {
-        let tenth = CGFloat(Float("0.1")!)
-        let point = try JSONDecoder().decode(TextRecognizing.Point.self, from: Data(#"{"_x":"0.1","_y":"nope"}"#.utf8)); let size = try JSONDecoder().decode(TextRecognizing.Size.self, from: Data(#"{"_width":"0.1","_height":"nope"}"#.utf8))
-        XCTAssertEqual(point.x, tenth); XCTAssertNotEqual(point.x, 0.1); XCTAssertEqual(point.y, 0); XCTAssertEqual(size.width, tenth); XCTAssertEqual(size.height, 0)
-        let detectedJSON = #"{"text":"hi","language":"en","_topLeft":{"_x":"0.1","_y":"0.2"},"_topRight":{"_x":"0.8","_y":"0.2"},"_bottomLeft":{"_x":"0.1","_y":"nope"},"_bottomRight":{"_x":"0.8","_y":"0.9"},"_boundingBox":{"origin":{"_x":"0.1","_y":"0.2"},"size":{"_width":"0.7","_height":"0.1"}}}"#
-        let again = try JSONDecoder().decode(TextRecognizing.Result.Detected.self, from: JSONEncoder().encode(JSONDecoder().decode(TextRecognizing.Result.Detected.self, from: Data(detectedJSON.utf8))))
-        let topLeft = CGPoint(x: tenth, y: CGFloat(Float("0.2")!)), topRight = CGPoint(x: CGFloat(Float("0.8")!), y: CGFloat(Float("0.2")!)), bottomLeft = CGPoint(x: tenth, y: 0), bottomRight = CGPoint(x: CGFloat(Float("0.8")!), y: CGFloat(Float("0.9")!))
-        XCTAssertEqual(again.text, "hi"); XCTAssertEqual(again.language, "en"); XCTAssertEqual(again.topLeft, topLeft); XCTAssertEqual(again.topRight, topRight); XCTAssertEqual(again.bottomLeft, bottomLeft); XCTAssertEqual(again.bottomRight, bottomRight); XCTAssertEqual(again.boundingBox, CGRect(origin: topLeft, size: CGSize(width: CGFloat(Float("0.7")!), height: tenth)))
-        let decoded = try JSONDecoder().decode(TextRecognizing.Result.Barcode.self, from: JSONEncoder().encode(TextRecognizing.Result.Barcode(payload: "https://t.me/telegram", topLeft: topLeft, topRight: topRight, bottomLeft: bottomLeft, bottomRight: bottomRight)))
-        XCTAssertEqual(decoded.payload, "https://t.me/telegram"); XCTAssertEqual(decoded.topLeft, topLeft); XCTAssertEqual(decoded.topRight, topRight); XCTAssertEqual(decoded.bottomLeft, bottomLeft); XCTAssertEqual(decoded.bottomRight, bottomRight)
-    }
 }

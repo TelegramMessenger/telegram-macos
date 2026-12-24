@@ -331,6 +331,7 @@
   "ImageDecodeServer -> PlatformImageMac": "The vImage colour conversion and the CGPDF accessors of the sandboxed image helper live in the platform layer (#1542)",
   "TelegramHelpers -> PhoneNumbers": "Formats phone numbers on every platform",
   "OnDeviceSpeech -> PhoneNumbers": "Finds the region of the account's phone number to guess the spoken language",
+  "OnDeviceSpeech -> TextDetection": "Finds the link in a QR code on systems without NSDataDetector",
   "HLSStreaming -> HLSPlayback": "Selects HLS preload quality levels and parses playlists for prefix preloading.",
   "BubbleText -> PlatformServices": "The ink of a folded quote is a portable PlatformColor; builds on Linux and Windows",
   "RichMessageLayout -> PlatformServices": "Finds the link under the pointer in lines read through PlatformTextLine; builds on Linux and Windows"
