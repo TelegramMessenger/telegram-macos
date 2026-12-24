@@ -17,7 +17,6 @@
     "MediaDecodeXPC/MediaDecodeServer": "The media XPC service, built on IOSurface, CoreMedia and AVFoundation",
     "MediaDecodeXPC/MediaDecodeTransport": "IOSurface and CoreVideo memory of the media XPC service",
     "TelegramXPC/CodeHighlightBootstrap": "Mach memory limits of the highlight XPC service",
-    "TelegramXPC/CodeHighlightServer": "The highlight XPC service; the tokenizer is CodeHighlightTokenizerCore",
     "TelegramXPC/LottieRenderBootstrap": "Mach memory limits of the Lottie XPC service",
     "TelegramXPC/LottieRenderServer": "The Lottie XPC service; the portable part is LottieRenderHelper",
     "TelegramXPC/TLottie": "Renders Lottie into IOSurface for the Lottie XPC service",

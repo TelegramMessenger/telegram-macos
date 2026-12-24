@@ -199,6 +199,8 @@
   "AudioDecodeServer -> PlatformAudioMac": "The AudioToolbox calls of the macOS decoder live in PlatformMac",
   "AudioDecodeXPCTests -> AudioDecodeServiceRunner": "The Linux test starts the real helper program",
   "AudioDecodeXPCTests -> IsolatedProcess": "The Linux test starts the real helper program",
+  "CodeHighlightXPCTests -> CodeHighlightServiceRunner": "The Linux test starts the real helper program",
+  "CodeHighlightXPCTests -> IsolatedProcess": "The Linux test starts the real helper program",
   "LottieRenderCore -> PlatformServices": "The Lottie operations, their limits, the helper name and the portable client are declared over IsolatedService",
   "ImageDecodeIsolated -> PlatformServices": "The image decode operation, its bounded request and reply and the helper name are declared over IsolatedService for Windows and Linux",
   "ImageDecodePortable -> small package": "The portable image decode protocol and helper core build alone with SwiftPM on Linux and Windows; ImageDecodeXPC needs Apple frameworks and the Mac app does not link this package",
