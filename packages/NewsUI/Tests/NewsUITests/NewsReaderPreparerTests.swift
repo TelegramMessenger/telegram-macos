@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import XCTest
+import NewsRules
 @testable import NewsUI
 
 final class NewsReaderPreparerTests: XCTestCase {
