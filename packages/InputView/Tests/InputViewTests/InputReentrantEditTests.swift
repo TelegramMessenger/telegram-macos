@@ -5,6 +5,7 @@ import AppKit
 private final class StateEchoingInputHost: ChatInputTextViewDelegate {
     weak var input: ChatInputTextView?
     var textUpdates = 0
+    var processEnter: (NSEvent) -> Bool = { _ in false }
 
     func chatInputTextViewDidUpdateText() {
         textUpdates += 1
@@ -20,7 +21,7 @@ private final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputTextSimpleTransform() -> Bool { false }
     func inputApplyTransform(_ reason: InputViewTransformReason) {}
     func inputViewIsEnabled(_ event: NSEvent) -> Bool { true }
-    func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { false }
+    func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { processEnter(theEvent) }
     func inputViewMaybeClosed() -> Bool { false }
     func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool { false }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
@@ -42,6 +43,86 @@ final class InputReentrantEditTests: XCTestCase {
         host?.input = input
         input.delegate = host
         return (input, window)
+    }
+
+    private func withMarkedInput(_ marked: String, modifiers: NSEvent.ModifierFlags = [], test: (InputTextView, StateEchoingInputHost, NSEvent) -> Void) throws {
+        let (input, window) = makeInput("", host: nil)
+        let host = StateEchoingInputHost()
+        input.delegate = host
+        let view = input.textView
+        window.makeFirstResponder(view)
+        view.setMarkedText(marked, selectedRange: NSMakeRange(marked.utf16.count, 0), replacementRange: view.selectedRange())
+        XCTAssertTrue(view.hasMarkedText())
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1,
+            windowNumber: window.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 0x24
+        ))
+        test(view, host, event)
+    }
+
+    func testReturnForwardedAfterHangulCommitSendsOnce() throws {
+        try withMarkedInput("녀") { view, host, event in
+            var sent: [String] = []
+            host.processEnter = { key in
+                XCTAssertTrue(key === event)
+                XCTAssertFalse(view.hasMarkedText())
+                sent.append(view.string)
+                return true
+            }
+            view.handleKeyDown(event) {
+                view.insertText("녕", replacementRange: view.markedRange())
+                view.insertNewline(nil)
+                XCTAssertTrue(sent.isEmpty)
+            }
+            XCTAssertEqual(sent, ["녕"])
+            XCTAssertEqual(view.string, "녕")
+        }
+    }
+
+    func testReturnConsumedByCandidateConfirmationDoesNotSend() throws {
+        try withMarkedInput("かな") { view, host, event in
+            host.processEnter = { _ in
+                XCTFail("Confirmation must stay with the input method")
+                return true
+            }
+            view.handleKeyDown(event) {
+                view.insertText("仮名", replacementRange: view.markedRange())
+            }
+            XCTAssertEqual(view.string, "仮名")
+            view.insertNewline(nil)
+            XCTAssertEqual(view.string, "仮名\n")
+        }
+    }
+
+    func testForwardedReturnInsertsOneNewlineWhenDelegateDeclinesSend() throws {
+        try withMarkedInput("한") { view, host, event in
+            var calls = 0
+            host.processEnter = { _ in
+                calls += 1
+                return false
+            }
+            view.handleKeyDown(event) {
+                view.unmarkText()
+                view.insertNewline(nil)
+            }
+            XCTAssertEqual(calls, 1)
+            XCTAssertEqual(view.string, "한\n")
+        }
+    }
+
+    func testShiftReturnDuringCompositionStaysWithAppKit() throws {
+        try withMarkedInput("한", modifiers: .shift) { view, host, event in
+            host.processEnter = { _ in
+                XCTFail("Shift-Return should not send")
+                return true
+            }
+            view.handleKeyDown(event) {
+                view.unmarkText()
+                view.insertNewline(nil)
+            }
+            XCTAssertEqual(view.string, "한\n")
+        }
     }
 
     private func replaceWhileAPredictionIsAccepted(host: StateEchoingInputHost?) -> (ChatInputTextView, Int) {
