@@ -171,15 +171,15 @@ final class MediaDecodeVideoColorTests: XCTestCase {
 
         let producer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(producer)?.takeUnretainedValue())
-        let hostile = Data(repeating: 0x7f, count: 8192) as CFData
+        let system = CVBufferGetAttachments(producer, .shouldPropagate) as? [String: Any] ?? [:], hostile = Data(repeating: 0x7f, count: 8192) as CFData
         IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile); IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
         IOSurfaceSetValue(surface, "IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2)
         IOSurfaceSetValue(surface, "IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4)
         let clean = try XCTUnwrap(MediaDecodeLimits.pixelBuffer(surface))
         for key in [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceTransferFunction" as CFString, "IOSurfaceYCbCrMatrix" as CFString] { XCTAssertNil(IOSurfaceCopyValue(surface, key)) }
-        XCTAssertTrue((CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any] ?? [:]).isEmpty)
+        XCTAssertEqual((CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any] ?? [:]) as NSDictionary, system as NSDictionary)
         XCTAssertTrue(MediaDecodeVideoColor.attach(matrix: 2, primaries: 1, transfer: 1, to: clean))
-        XCTAssertEqual(Set((try XCTUnwrap(CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any])).keys), Set([kCVImageBufferYCbCrMatrixKey, kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferCGColorSpaceKey].map { $0 as String }))
+        XCTAssertEqual(Set((try XCTUnwrap(CVBufferGetAttachments(clean, .shouldPropagate) as? [String: Any])).keys), Set([kCVImageBufferYCbCrMatrixKey, kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey, kCVImageBufferCGColorSpaceKey].map { $0 as String }).union(system.keys))
     }
 
     func testPackedFirstFrameKeepsStraightAlphaAndTheDisplaySpace() throws {

@@ -3,11 +3,10 @@ import IsolatedXPC
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 import PlatformServices
-import XPC
 
 public enum MediaDecodeService {
     public static func run() -> Never {
-        XPCIsolatedHelper.run(.mediaDecode, willServe: { xpc_transaction_begin() }, messageWork: MediaDecodeHelperCore().answer)
+        XPCIsolatedHelper.run(.mediaDecode, holdsTransaction: true, messageWork: MediaDecodeHelperCore().answer)
     }
 }
 
