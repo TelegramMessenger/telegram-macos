@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import XCTest
 
-private final class Mark: NSObject {}
+private final class Mark {}
 
 private final class Emoji: Hashable {
     let id: Int
@@ -108,6 +108,33 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(result.formats.map(\.range), [NSRange(location: 9, length: 4)])
     }
 
+    func testLongQuoteFoldsAndOpens() {
+        let text = Array(repeating: "folded", count: 60).joined(separator: " ")
+        let data = TextViewBlockQuoteData(id: 1, colors: .init(main: blue), space: 4, collapsable: true)
+        let section = LoomCaptionSection(LoomCaptionContent(caption(text, [(text, .quote(data))])), font: font)
+        section.measure(width: 200)
+        let folded = section.size.height
+        XCTAssertTrue(section.canDisclose && section.collapsed)
+        XCTAssertEqual(folded, section.shape.lines[1].frame.maxY + 8)
+        section.toggle(width: 200)
+        XCTAssertFalse(section.collapsed)
+        XCTAssertEqual(section.size, section.shape.size)
+        XCTAssertGreaterThan(section.size.height, folded)
+        section.measure(width: 100_000)
+        XCTAssertFalse(section.canDisclose)
+    }
+
+    func testMenuSelectsTheLinkOrTheQuoteAndKeepsIt() {
+        let text = "link in quote"
+        let content = LoomCaptionContent(caption(text, [(text, .quote(quote(1))), ("link", .link("a"))]))
+        let onLink = LoomCaptionSection(content, font: font), onQuote = LoomCaptionSection(content, font: font), next = LoomCaptionSection(content, font: font)
+        XCTAssertEqual(onLink.selectForMenu(NSRange(location: 0, length: 4)), NSRange(location: 0, length: 4))
+        XCTAssertEqual(onQuote.selectForMenu(NSRange(location: 6, length: 2)), NSRange(location: 0, length: 13))
+        XCTAssertNil(next.selectForMenu(NSRange(location: 40, length: 2)))
+        next.inheritMenuSelection(from: onLink)
+        XCTAssertEqual(next.selectForMenu(nil), NSRange(location: 0, length: 4))
+    }
+
     #if !canImport(CoreGraphics)
     private func surface(_ content: LoomCaptionContent, width: CGFloat = 1000, limit: Int? = nil, links: Bool = true) -> LoomCaptionSurface {
         LoomCaptionSurface(content: content, shape: content.measure(width: width, lineLimit: limit), includesLinks: links, ruler: .clusters,
@@ -179,6 +206,38 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(asked, [0, 1])
         XCTAssertEqual(layout.emojis.map(\.id), ["emoji.1"])
         XCTAssertEqual(layout.emojis.map(\.range), [last])
+    }
+
+    func testSectionNamesItsLinksDatesAndEmoji() throws {
+        let mark = Mark(), date = TextViewFormattedDateData(text: "", date: 0)
+        let content = LoomCaptionContent(caption("link today 🤡 secret", [("link", .link("a")), ("today", .formattedDate(date)), ("🤡", .embedded(mark)), ("secret", .spoiler)]))
+        let section = LoomCaptionSection(content, font: font)
+        section.measure(width: 1000)
+        func layout(_ known: Bool) -> LoomCaptionSectionLayout {
+            LoomCaptionSectionLayout(section, surface: surface(content), serial: 7, tint: ink, spoilerColor: blue, ruler: .clusters,
+                                     snap: { $0 }, isEmoji: { _ in known }, onReveal: {})
+        }
+        let first = layout(true), text = try XCTUnwrap(first.text)
+        XCTAssertEqual(text.links.map(\.target), ["s7.0", "d7.0"])
+        XCTAssertEqual(first.links["s7.0"]?.value as? String, "a")
+        XCTAssertTrue(first.dates["d7.0"] === date)
+        XCTAssertEqual(first.emojis.map(\.id), ["galleryCaption.emoji.7.0"])
+        XCTAssertTrue(first.emojis.first?.value as AnyObject === mark)
+        XCTAssertEqual(text.spoilers.count, 1)
+        XCTAssertTrue(layout(false).emojis.isEmpty)
+        section.presentation.spoilersVisible = true
+        XCTAssertEqual(layout(true).text?.spoilers.isEmpty, true)
+    }
+
+    func testValueKeepsCodeSpoilersAndEmoji() throws {
+        let text = "code\n🤡 secret"
+        let content = LoomCaptionContent(caption(text, [("code", .quote(quote(1, isCode: true, header: true))), ("🤡", .embedded(Mark())), ("secret", .spoiler)]))
+        let shape = content.measure(width: 1000, lineLimit: nil)
+        let value = surface(content).value(content, shape: shape) { _ in "7" }, layout = try XCTUnwrap(value.layout)
+        XCTAssertEqual(value.codeHeaders.map(\.text), ["code\n"])
+        XCTAssertEqual(layout.emojis.map(\.id), ["7"])
+        XCTAssertEqual(layout.spoilers.map(\.range), [(text as NSString).range(of: "secret")])
+        XCTAssertEqual(layout.spoilerMaskBounds?.size, CGSize(width: layout.size.width + 4, height: layout.size.height + 6))
     }
 
     func testLinksCanBeLeftOut() {

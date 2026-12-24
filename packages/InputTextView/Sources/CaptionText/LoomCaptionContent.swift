@@ -115,7 +115,6 @@ private func isSameCaptionValue(_ a: AnyObject, _ b: AnyObject) -> Bool {
     return a.isEqual(b)
     #else
     if a === b { return true }
-    if let a = a as? NSObject, let b = b as? NSObject { return a.isEqual(b) }
     guard let a = a as? AnyHashable, let b = b as? AnyHashable else { return false }
     return a == b
     #endif
