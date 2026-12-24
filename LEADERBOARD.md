@@ -107,10 +107,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@Igor-bite](https://github.com/Igor-bite) | 226 | Regular | 4 | 2 | – |
 | 69 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 70 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 71 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
-| 72 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 73 | [@DemidPT](https://github.com/DemidPT) | 200 | Regular | 3 | 3 | – |
-| 74 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 200 | Regular | 10 | 0 | 6 |
+| 71 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 215 | Regular | 11 | 0 | 6 |
+| 72 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
+| 73 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 74 | [@DemidPT](https://github.com/DemidPT) | 200 | Regular | 3 | 3 | – |
 | 75 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 76 | [@tazhate](https://github.com/tazhate) | 193 | Regular | 57 | 0 | 12 |
 | 77 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 189 | Regular | 6 | 2 | – |
