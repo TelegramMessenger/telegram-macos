@@ -2,6 +2,7 @@ import Colors
 import TelegramMediaImages
 import Foundation
 import TelegramCore
+import LoomCore
 import LoomUI
 
 import TelegramTheme
@@ -13,10 +14,10 @@ public final class GifPlayerBuffer {
 
     let thumbnailLayer = LoomImageLoad()
     private var videoLayer: (SoftwareVideoLayerFrameManager, SampleBufferLayer)?
-    private var imageHolder: CGImage?
+    private var imageHolder: LoomPixelImage?
     private static let players = NSMapTable<AnyObject, GifPlayerBuffer>.weakToWeakObjects()
 
-    public static func snapshot(for layer: LoomHostLayer?) -> CGImage? {
+    public static func snapshot(for layer: LoomHostLayer?) -> LoomPixelImage? {
         guard let layer, let player = players.object(forKey: layer) else { return nil }
         return player.image ?? player.imageHolder
     }
@@ -34,7 +35,7 @@ public final class GifPlayerBuffer {
         slot.onResize = { [weak self] _ in self?.layout() }
     }
 
-    public var image: CGImage? {
+    public var image: LoomPixelImage? {
         get { thumbnailLayer.image }
         set { thumbnailLayer.image = newValue }
     }

@@ -1,4 +1,5 @@
 import FoundationUtils
+import LoomCore
 import TelegramCore
 import SwiftSignalKit
 import InAppVideoServices
@@ -71,7 +72,7 @@ public class ExternalVideoLoader {
         return (content.websiteName == youtubeName || content.websiteName == vimeoName) && content.image != nil
     }
     
-    public static func playIcon(_ content:TelegramMediaWebpageLoadedContent) -> CGImage? {
+    public static func playIcon(_ content:TelegramMediaWebpageLoadedContent) -> LoomPixelImage? {
         if let embedUrl = content.embedUrl {
             if embedUrl.contains("twitter.com/i/videos") && content.image != nil {
                 return twitterIcon

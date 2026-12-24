@@ -7,7 +7,7 @@ private final class StubGIFDisplayTarget: GIFDisplayTarget {
     var isReadyForMoreMediaData = true, controlTimebase: CMTimebase?, flushCount = 0, stopCount = 0
     private var _count = 0, requestBlock: (() -> Void)?
     var enqueuedCount: Int { lock.lock(); defer { lock.unlock() }; return _count }
-    func enqueue(_ sampleBuffer: CMSampleBuffer) { lock.lock(); _count += 1; lock.unlock() }
+    func enqueue(_ sampleBuffer: AnyObject) { lock.lock(); _count += 1; lock.unlock() }
     func flush() { flushCount += 1 }
     func flushAndRemoveImage() { flushCount += 1 }
     func stopRequestingMediaData() { stopCount += 1; requestBlock = nil }

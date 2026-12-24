@@ -39,7 +39,7 @@ public final class LoomMediaPlayerLayer: LoomLayerProvider {
         player.attachPlayerSurface(surface)
     }
     deinit { player.pause() }
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
     public func setPlayable(_ playable: Bool) { self.playable = playable; applyPlayback() }
     private func applyPlayback() { if playable && !locked { player.play() } else { player.pause() } }
 }
@@ -60,7 +60,7 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
     private var clock: LoomFrameLink?
     private var start: DispatchWorkItem?
     private var release: DispatchWorkItem?
-    private var thumbnailImage: CGImage?
+    private var thumbnailImage: LoomPixelImage?
     private var didRender = false
     private var isPlayable = false
     #if DEBUG
@@ -83,7 +83,7 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
         if view == nil { setPlayable(false) }
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         layer.cornerRadius = { if case let .record(c) = element.style.corners, let r = c["all"]?.asFiniteDouble { return CGFloat(r) }; return element.style.cornerRadius }()
         layer.masksToBounds = layer.cornerRadius > 0
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }

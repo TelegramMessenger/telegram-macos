@@ -5,6 +5,7 @@ import TelegramCore
 import ApiCredentials
 import Postbox
 import SwiftSignalKit
+import LoomCore
 import LoomUI
 import LottiePlayer
 
@@ -14,7 +15,7 @@ import TelegramUtils
 import TelegramTheme
 import PlatformServices
 
-internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: CGSize, scale: CGFloat) -> CGImage? {
+internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
         return nil
     }
@@ -34,7 +35,7 @@ internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32
     return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
 }
 
-public func writeCachedImage(_ image: CGImage, to url: URL, type: CFString = "public.jpeg" as CFString, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> Bool {
+public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: CFString = "public.jpeg" as CFString, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> Bool {
     guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type, 1, nil) else {
         return false
     }
@@ -49,7 +50,7 @@ public func writeCachedImage(_ image: CGImage, to url: URL, type: CFString = "pu
     return false
 }
 
-internal func writeCachedImageFile(_ image: CGImage, directory: String = NSTemporaryDirectory(), type: CFString, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> String? {
+internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = NSTemporaryDirectory(), type: CFString, quality: Float, properties: CFDictionary? = [:] as CFDictionary) -> String? {
     let path = directory + "\(arc4random64())"
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality, properties: properties) ? path : nil
 }
@@ -206,10 +207,10 @@ public func fetchCachedSharedResourceRepresentation(accountManager: AccountManag
 }
 
 
-func imageWithEightBitChannels(_ image: CGImage) -> CGImage? {
+func imageWithEightBitChannels(_ image: LoomPixelImage) -> LoomPixelImage? {
     guard let bitmap = Platform.current.image(image)?.storage.eightBitChannels()?.storage.identity,
-          CFGetTypeID(bitmap) == CGImage.typeID else { return nil }
-    return (bitmap as! CGImage)
+          CFGetTypeID(bitmap) == LoomPixelImage.typeID else { return nil }
+    return (bitmap as! LoomPixelImage)
 }
 
 private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaResourceData, representation: CachedPatternWallpaperMaskRepresentation, patternData: MediaResourceData?) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
@@ -218,7 +219,7 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        var patternPreview: (CGImage, CGSize)?
+        var patternPreview: (LoomPixelImage, CGSize)?
         if let patternData, let pattern = representation.pattern, let bytes = patternData.read(),
            let image = makeLottieImage(from: bytes, key: patternData.storagePath, size: pattern.dimensions?.size ?? CGSize(width: 512, height: 512)),
            let pixels = image.cgImage {
@@ -333,7 +334,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
         guard let data = resourceData.read() else {
             return .complete()
         }
-        var image: CGImage?
+        var image: LoomPixelImage?
         let compressed = data.starts(with: [0x1f, 0x8b])
         if !compressed {
             image = decodeNonCompressedAnimatedSticker(
@@ -385,7 +386,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                    let containerUrl = ApiEnvironment.containerURL {
                     let directory = "\(containerUrl.path)/\(accountRecordIdPathName(account.id))/cached/"
                     try? FileManager.default.createDirectory(at: URL(fileURLWithPath: directory), withIntermediateDirectories: true, attributes: nil)
-                    let colorImage: CGImage?
+                    let colorImage: LoomPixelImage?
                     if let s = representation.size {
                         if s.width > 0, s.height > 0 {
                             colorImage = LoomRaster.image(in: s.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: s.bounds) })
@@ -407,7 +408,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
     }
 }
 
-private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<CGImage?, NoError> {
+private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<LoomPixelImage?, NoError> {
     guard MediaRenderHooks.shared.requiresPDFService(data, isLocal) else {
         return .single(isolatedCGImage(data: data))
     }
@@ -421,10 +422,10 @@ private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliver
 
 internal func decodeNonCompressedAnimatedSticker(
     _ data: Data,
-    decodeWebPFrame: (Data) -> CGImage?,
-    decodeIsolatedWebP: (Data) -> CGImage?,
-    decodeFallback: (Data) -> CGImage?
-) -> CGImage? {
+    decodeWebPFrame: (Data) -> LoomPixelImage?,
+    decodeIsolatedWebP: (Data) -> LoomPixelImage?,
+    decodeFallback: (Data) -> LoomPixelImage?
+) -> LoomPixelImage? {
     decodeWebPFrame(data) ?? decodeIsolatedWebP(data) ?? decodeFallback(data)
 }
 
@@ -488,7 +489,7 @@ private func fetchCachedBlurredWallpaperRepresentation(resourceData: MediaResour
 
 private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation: CachedSlotMachineRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
-        var images: [CGImage] = []
+        var images: [LoomPixelImage] = []
         for (data, frame) in data {
             guard let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) else {
                 subscriber.putCompletion()
@@ -535,7 +536,7 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
 
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
-        let image: CGImage?
+        let image: LoomPixelImage?
         if let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: 2.0)
         } else {
@@ -550,7 +551,7 @@ public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512
     } |> deliverOnMainQueue
 }
 
-private func jpegReencodedImage(_ image: CGImage) -> CGImage? {
+private func jpegReencodedImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     let data = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
         return nil
@@ -559,5 +560,5 @@ private func jpegReencodedImage(_ image: CGImage) -> CGImage? {
     guard CGImageDestinationFinalize(destination), let provider = CGDataProvider(data: data) else {
         return nil
     }
-    return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    return LoomPixelImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }

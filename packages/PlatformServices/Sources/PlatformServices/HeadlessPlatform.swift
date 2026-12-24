@@ -1,6 +1,6 @@
 import Foundation
 
-final class HeadlessPlatform: PlatformServicing {
+final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let workspace: PlatformWorkspace
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard
@@ -54,6 +54,20 @@ final class HeadlessPlatform: PlatformServicing {
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
+
+    var sampleBuffers: (any PlatformSampleBuffers)? { Platform.linkedHost?.sampleBuffers }
+
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
+        Platform.linkedHost?.makeSampleSynchronizer(videoDisplay: videoDisplay)
+    }
+
+    func makeVideoSample<Time, Sample: AnyObject>(pixelBuffer: AnyObject, position: Time, duration: Time, offset: Time, as type: Sample.Type) -> Sample? {
+        (Platform.linkedHost as? PlatformVideoSamples)?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset, as: type)
+    }
+
+    func videoSampleTiming<Time>(of sample: AnyObject, as type: Time.Type) -> (position: Time, duration: Time)? {
+        (Platform.linkedHost as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: type)
+    }
 
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 

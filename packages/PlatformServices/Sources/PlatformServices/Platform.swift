@@ -55,6 +55,8 @@ public protocol PlatformServicing: AnyObject {
     func makeVideoTransfer() -> PlatformVideoTransfer?
     func makeVideoFramePool() -> PlatformVideoFramePool?
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>?
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)?
+    var sampleBuffers: (any PlatformSampleBuffers)? { get }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
     @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
@@ -98,6 +100,8 @@ public extension PlatformServicing {
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? { nil }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
+    var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
@@ -155,12 +159,23 @@ public enum Platform {
     }
     private static let lock = NSLock()
     private static var installed: PlatformServicing?
+    private static var cachedLinkedHost: PlatformServicing?
 
     public static var current: PlatformServicing {
         lock.withLock {
             if let installed { return installed }
-            let found = linkedProvider?.makePlatformServices() ?? HeadlessPlatform()
+            let found = cachedLinkedHost ?? linkedProvider?.makePlatformServices() ?? HeadlessPlatform()
+            if !(found is HeadlessPlatform) { cachedLinkedHost = found }
             installed = found
+            return found
+        }
+    }
+
+    static var linkedHost: PlatformServicing? {
+        lock.withLock {
+            if let cachedLinkedHost { return cachedLinkedHost }
+            let found = linkedProvider?.makePlatformServices()
+            cachedLinkedHost = found
             return found
         }
     }

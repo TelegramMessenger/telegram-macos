@@ -31,7 +31,7 @@ public func makeGeneralTopicIcon(_ resource: LocalBundleResource, scale: CGFloat
     }
 }
 
-private func topicIcon(scale: CGFloat, complete: Bool, _ make: @escaping (TransformImageArguments) -> (size: CGSize, frame: CGRect, image: CGImage?)) -> Signal<ImageDataTransformation, NoError> {
+private func topicIcon(scale: CGFloat, complete: Bool, _ make: @escaping (TransformImageArguments) -> (size: CGSize, frame: CGRect, image: LoomPixelImage?)) -> Signal<ImageDataTransformation, NoError> {
     .single(ImageDataTransformation(data: .init(nil, nil, complete), execute: { arguments, _ in
         let icon = make(arguments)
         var drawing = LoomPictureDrawing(size: icon.size, scale: scale.isZero ? System.backingScale : scale)
