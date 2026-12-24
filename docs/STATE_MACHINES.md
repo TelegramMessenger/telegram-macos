@@ -1349,7 +1349,9 @@ Chat open (`EntertainmentViewController.prepareForPresentation`) prepares only t
 | Rebuilding | Timer fires before the first transition | Hidden | Release again; work queued for after the rebuild is dropped |
 | Any | Deinit | — | Invalidate the lifecycle, dispose subscriptions |
 
-Tests: `python3 tools/tests/entertainment-panel-release/run.py --scratch <directory>` (the real `EmojiesDataLifecycle.swift` and `PanelDataRelease.swift`, and source guards on the three controllers: release after 5 minutes hidden, none while shown or while the host is on screen, scroll and pack restore, the unread dot across a release, GIF restore waiting for content and cancelled by a user scroll, no sticker activity offscreen or from transition scrolls). In the app: the emoji panel lab's `release` scenario, with `-PerfLabPanel stickers` or `gifs` for the other panels (`docs/perflab/README.md`).
+Code: `packages/EntertainmentUI/Sources/PickerLifecycle` needs only LoomCore and builds on Linux and Windows. It holds `EmojiesDataLifecycle`, the callbacks of the panel's tabs during a swipe (`EntertainmentSectionsLifecycle`), the loading plan of the emoji catalog (`PanelCatalogLoading`), and where a pack tab scrolls and when a scroll sends the activity (`StickerViewport`). The documents `entertainment.picker.data-lifecycle`, `entertainment.pager.lifecycle`, `entertainment.picker.loading` and `entertainment.stickers.viewport` decide; `PickerLifecycleHost.swift` hands them over on the Mac.
+
+Tests: `LOOM_PORTABLE=1 swift test --package-path packages/EntertainmentUI --filter PickerLifecycleTests` on a Mac, `tools/test-linux-parsers PickerLifecycleTests` on Linux and Windows. They run these four documents: release after 5 minutes hidden, none while the panel or its host is on screen, callbacks after the first transition of a rebuild, no activity offscreen or from transition scrolls, and the tab callbacks of finished, interrupted and hidden swipes.
 
 ### Story viewer image cache
 

@@ -8,6 +8,14 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let portable: [Target] = [
+    .target(name: "PickerHitTest"),
+    .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "PickerLifecycleTests", dependencies: ["PickerLifecycle", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+                linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+]
+
 let package: Package
 if !portableOnly {
 package = Package(
@@ -23,11 +31,9 @@ package = Package(
         .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "PickerHitTest"),
-        .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+    targets: portable + [
         .target(name: "EntertainmentUI", dependencies: [
-            "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
+            "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -38,8 +44,5 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "EntertainmentUI", targets: [
-    .target(name: "PickerHitTest"),
-    .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
-])
+package = Package(name: "EntertainmentUI", dependencies: [.package(path: "../Loom")], targets: portable)
 }

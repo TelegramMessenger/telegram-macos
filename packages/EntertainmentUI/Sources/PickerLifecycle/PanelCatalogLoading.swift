@@ -1,23 +1,24 @@
-import InputDataUI
 import LoomCore
-import TelegramCore
 
-final class PanelCatalogLoading {
-    private static let document = try? LoomScreenSource.bundled(id: "entertainment.picker.loading", bundle: .module).bundledDocument()
-    private let runtime = PanelCatalogLoading.document.map { LoomRuntime(document: $0, trust: .app) }
+package final class PanelCatalogLoading {
+    private let runtime: LoomRuntime?
 
-    struct Mode {
-        let builtin: Bool
-        let reactionsFirst: Bool
-        let groupPack: Bool
-        let templateOnly: Bool
-        let orderedLists: [String]
-        let topReactions: String
-        let recentReactions: String
-        let sendPayload: String
-        let extraSource: String?
-        let analytics: String?
-        let categories: EmojiSearchCategories.Kind?
+    package init(document: Document?) {
+        runtime = document.map { LoomRuntime(document: $0, trust: .app) }
+    }
+
+    package struct Mode {
+        package let builtin: Bool
+        package let reactionsFirst: Bool
+        package let groupPack: Bool
+        package let templateOnly: Bool
+        package let orderedLists: [String]
+        package let topReactions: String
+        package let recentReactions: String
+        package let sendPayload: String
+        package let extraSource: String?
+        package let analytics: String?
+        package let categoryFeed: String
 
         init(_ record: LoomRecord?) {
             func flag(_ key: String) -> Bool { record?[key] == .bool(true) }
@@ -32,13 +33,12 @@ final class PanelCatalogLoading {
             sendPayload = record?["sendPayload"]?.asString ?? ""
             extraSource = record?["extraSource"]?.asString
             analytics = record?["analytics"]?.asString
-            let kinds: [String: EmojiSearchCategories.Kind] = ["emoji": .emoji, "status": .status, "avatar": .avatar]
-            categories = kinds[record?["categories"]?.asString ?? ""]
+            categoryFeed = record?["categories"]?.asString ?? ""
         }
     }
 
-    struct Plan {
-        enum Stage: String {
+    package struct Plan {
+        package enum Stage: String {
             case idle
             case placeholder
             case fetch
@@ -50,14 +50,14 @@ final class PanelCatalogLoading {
             let linked: Bool
         }
 
-        let fullLimit: Int
-        let initialLimit: Int?
-        let reactionPreviewLimit: Int?
-        let reactionPreviewBudget: Int
-        let waitForReveal: Bool
-        let upgradeDelay: Double
-        let featuredDelay: Double
-        let previewLimit: Int?
+        package let fullLimit: Int
+        package let initialLimit: Int?
+        package let reactionPreviewLimit: Int?
+        package let reactionPreviewBudget: Int
+        package let waitForReveal: Bool
+        package let upgradeDelay: Double
+        package let featuredDelay: Double
+        package let previewLimit: Int?
         private let stages: [StageKey: (warm: Bool, action: Stage)]
 
         init(_ record: LoomRecord?) {
@@ -78,20 +78,20 @@ final class PanelCatalogLoading {
             self.stages = stages
         }
 
-        func featuredStage(active: Bool, warm: Bool, linked: Bool) -> (warm: Bool, action: Stage) {
+        package func featuredStage(active: Bool, warm: Bool, linked: Bool) -> (warm: Bool, action: Stage) {
             stages[StageKey(active: active, warm: warm, linked: linked)] ?? (warm, .idle)
         }
     }
 
-    func mode(_ mode: EmojiesControllerMode) -> Mode {
-        Mode(result("modeRules", after: "configure", [.string(mode.rawValue)]))
+    package func mode(_ mode: String) -> Mode {
+        Mode(result("modeRules", after: "configure", [.string(mode)]))
     }
 
-    func load(mode: EmojiesControllerMode, defersFullSet: Bool, hasLists: Bool) -> Plan {
-        Plan(result("catalogLoading", after: "planCatalogLoading", [.string(mode.rawValue), .bool(defersFullSet), .bool(hasLists)]))
+    package func load(mode: String, defersFullSet: Bool, hasLists: Bool) -> Plan {
+        Plan(result("catalogLoading", after: "planCatalogLoading", [.string(mode), .bool(defersFullSet), .bool(hasLists)]))
     }
 
-    func premium(status: Bool) -> Plan {
+    package func premium(status: Bool) -> Plan {
         Plan(result("catalogLoading", after: "planPremiumCatalogLoading", [.bool(status)]))
     }
 

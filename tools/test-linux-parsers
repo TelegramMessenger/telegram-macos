@@ -69,6 +69,7 @@ SUITES = [
     {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
     {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
     {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
+    {"package": "EntertainmentUI", "suite": "PickerLifecycleTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
     {"package": "SettingsUI", "suite": "SettingsStateTests", "submodules": []},
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
