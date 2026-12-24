@@ -1,5 +1,6 @@
 import AssetBytes
 import Foundation
+import MacVideoPixels
 import PlatformServices
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
@@ -7,7 +8,7 @@ import BoundedMemory
 
 enum MediaDecodeThumbnail {
     static func outputColorSpace(_ source: CGColorSpace?) -> CGColorSpace {
-        if let source, MediaDecodeImages.thumbnailColorSpaceID(source) != nil { return source }
+        if let source, MacVideoImages.thumbnailColorSpaceID(source) != nil { return source }
         return CGColorSpace(name: CGColorSpace.sRGB)!
     }
 
@@ -33,11 +34,11 @@ enum MediaDecodeThumbnail {
         let info = MDDecoderGetInfo(decoder)
         MDDecoderClose(decoder)
         guard status == MDDecodeFrame, let buffer = frame.pixelBuffer?.takeUnretainedValue() else { return nil }
-        guard let image = MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY), aspect: info.sampleAspectRatio, maximumSize: maximumSize, makeTransfer: { MacVideoTransfer()?.transfer }) else { return nil }
+        guard let image = MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY), aspect: info.sampleAspectRatio, maximumSize: maximumSize) else { return nil }
         let outputSpace = outputColorSpace(image.colorSpace)
         let transform = CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY)
         let bounds = CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)).applying(CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1).concatenating(transform))
-        guard let sourceSize = MediaDecodeImages.validatedSourceSize(bounds.size) else { return nil }
+        guard let sourceSize = MediaDecodeFirstFrame.validatedSourceSize(bounds.size) else { return nil }
         colorSpace(outputSpace, sourceSize)
         return surface(image, colorSpace: outputSpace)
     }

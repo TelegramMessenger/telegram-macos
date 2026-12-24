@@ -139,6 +139,10 @@ public struct PlatformMovieFrame {
 }
 
 public protocol PlatformMediaEditing: AnyObject {
+    func trimmedVideo(url: URL, start: Double, end: Double, includeAudio: Bool) -> PlatformVideoComposition?
+    func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader?
+    func passthrough(_ composition: PlatformVideoComposition, to url: URL, completion: @escaping (URL?) -> Void) -> PlatformCancellable
+    func transcode(_ composition: PlatformVideoComposition, to url: URL, videoBitRate: Int, audio: PlatformAACEncoderConfiguration, completion: @escaping (Bool) -> Void) -> PlatformCancellable
     func inspect(url: URL) -> PlatformMediaInfo?
     func frame(of source: PlatformMediaSource, at seconds: Double, maximumSize: CGSize, tolerance: Double) -> PlatformImage?
     func readMonoPCM16(url: URL, sampleRate: Int, handler: (_ bytes: [UInt8], _ timestampSeconds: Double) -> Void)

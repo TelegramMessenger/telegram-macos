@@ -1,4 +1,5 @@
 import ColorPalette
+import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -30,18 +31,18 @@ final class AvatarPatternLoomImages: LoomImageSource {
         name.hasPrefix(Self.prefix) ? false : fallback?.appliesTransforms(name) ?? false
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else {
             return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
         return loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }

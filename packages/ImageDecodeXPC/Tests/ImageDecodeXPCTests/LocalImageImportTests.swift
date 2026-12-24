@@ -115,7 +115,7 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         let tiff8 = try p3Image("public.tiff", width: 3500, height: 2625)
         guard case let .decoded(converted, type8)? = importFile(tiff8, compress: false) else { return XCTFail("TIFF must be converted") }
         XCTAssertEqual(type8, "public.tiff"); XCTAssertEqual(converted.width, 3500); XCTAssertEqual(converted.height, 2625)
-        XCTAssertEqual(converted.bitsPerComponent, 8); XCTAssertFalse(converted.bitmapInfo.contains(.floatComponents))
+        XCTAssertEqual(converted.cgImage?.bitsPerComponent, 8); XCTAssertEqual(converted.cgImage?.bitmapInfo.contains(.floatComponents), false)
 
         guard case let .original(fallbackType)? = importFile(Data("II*\u{0}broken".utf8), compress: false, fallback: "public.tiff") else { return XCTFail("fallback expected") }
         XCTAssertEqual(fallbackType, "public.tiff")

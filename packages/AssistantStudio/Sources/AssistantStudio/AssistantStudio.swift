@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+@_exported import StudioCore
 @_spi(AssistantStudio) import LoomPlugins
 @_spi(LoomTools) import LoomUI
 
@@ -39,6 +40,8 @@ public struct AssistantStudioEnvironment {
 }
 
 public final class AssistantStudio {
+    public static var toolNames: Set<String> { StudioToolSpec.names }
+
     public typealias Reply = [String: Any]
 
     public static let attribution = "Made by Dictator"
@@ -60,14 +63,14 @@ public final class AssistantStudio {
 
     public static func prepare(root: URL) throws -> Prepared {
         Prepared(ledger: try BuildLedger.read(root.appendingPathComponent("history", isDirectory: true)),
-                 edits: try StudioEditLedger.prepare(root: root.appendingPathComponent("edits", isDirectory: true)))
+                 edits: try StudioEditLedger.prepare(root: root.appendingPathComponent("edits", isDirectory: true), metadata: StudioPluginMetadata()))
     }
 
     public init(environment: AssistantStudioEnvironment, prepared: Prepared? = nil) {
         self.environment = environment
         drafts = DraftStore(root: environment.root.appendingPathComponent("drafts", isDirectory: true))
         ledger = BuildLedger(root: environment.root.appendingPathComponent("history", isDirectory: true), prepared: prepared?.ledger)
-        edits = StudioEditLedger(root: environment.root.appendingPathComponent("edits", isDirectory: true), prepared: prepared?.edits ?? [:])
+        edits = StudioEditLedger(root: environment.root.appendingPathComponent("edits", isDirectory: true), metadata: StudioPluginMetadata(), prepared: prepared?.edits ?? [:])
         try? FileManager.default.createDirectory(at: drafts.root, withIntermediateDirectories: true)
         if let registry = environment.registry() { try? ledger.reconcile(with: registry) }
     }
@@ -152,7 +155,7 @@ public final class AssistantStudio {
             case "addon_remove": try remove(params, finish)
             case "addon_request_permission": try requestPermission(params, finish)
             case "addon_edit_installed": try editInstalled(params, finish)
-            default: throw StudioError("unknown tool \(name); tools: \(Self.specs.map(\.name).joined(separator: ", "))")
+            default: throw StudioError("unknown tool \(name); tools: \(StudioToolSpec.all.map(\.name).joined(separator: ", "))")
             }
         } catch {
             finish(.failure(error))
@@ -682,14 +685,12 @@ public final class AssistantStudio {
         let presenter = try self.presenter()
         let target: String?
         if let version = params.string("version") {
-            guard item.versions.contains(where: { $0.version == version }) else {
+            guard item.version(named: version) != nil else {
                 throw StudioError("no version \(version); versions: \(item.versions.map(\.version).joined(separator: ", "))")
             }
             target = version
-        } else if item.removed {
-            target = item.current?.version
         } else {
-            target = item.versions.count >= 2 ? item.versions[item.versions.count - 2].version : nil
+            target = item.defaultRollbackVersion
         }
         guard let target else {
             confirmRemoval(id, record: record, using: presenter, title: "Remove \(item.name)?",

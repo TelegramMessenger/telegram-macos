@@ -57,7 +57,7 @@ test "the document places the header over its panels and slides it on the host's
 
 test "an open theme selector sets the space below the history" {
     handle("slots", args: [["history": [], "input": [], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])
-    handle("inputInset", args: [46, 0, 0])
+    handle("inputInset", args: [46, 0])
     expectEvent("screenResult", args: [["bottom": 238, "changed": true]])
 }
 
@@ -108,7 +108,7 @@ test "a preview hides the composer and keeps the short space below the history" 
     handle("initialScreen", args: [600, 700, 62, true, [:]])
     handle("composer", args: [false, false, false, false, nil])
     expect(composerOff)
-    handle("inputInset", args: [46, 0, 0])
+    handle("inputInset", args: [46, 0])
     expectEvent("screenResult", args: [["bottom": 12, "changed": true]])
 }
 
@@ -1446,11 +1446,11 @@ test "Composer appearance maps the platform timing names to the previous Loom ea
 }
 
 test "The field's glass turns into the panel's, hides the panel's own until it arrives, then leaves it alone" {
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
-    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
+    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
     expect(composerPlan.leaves && !composerPlan.entered && !composerPlan.fieldHidden)
     handle("settleComposer", args: [["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]])
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
     expect(composerMorph.out && isQuiet("k9") && stage.hidden != true && stage.opacity == 0 && stage.fade == ["duration": 0.08, "curve": "linear"])
     expect(glassRoot[0].frame == [12, 12, 40, 40] && glassRoot[1].frame == [100, 12, 180, 40] && glassRoot[2].frame == [328, 12, 40, 40] && glassRoot[1].d == 0.22)
     advance(210)
@@ -1458,7 +1458,7 @@ test "The field's glass turns into the panel's, hides the panel's own until it a
     advance(20)
     expectEvent("composerStaged", args: [true])
     expect(!composerMorph.out && !isQuiet("k9") && stage.hidden && stage.contentHidden && stage.opacity == 1 && stage.fade == nil && placements.glass.hidden)
-    handle("transitionComposer", args: [["kind": "normal", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": nil, "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
+    handle("transitionComposer", args: [["kind": "normal", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": nil, "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
     expect(composerPlan.entered && isQuiet("k9") && stage.hidden == false && glassRoot[1].frame == [100, 12, 180, 40] && glassRoot[1].d == 0)
     expect(stage.from == 0 && stage.fade == ["duration": 0.12, "curve": "easeOut"])
     handle("settleComposer", args: [nil])
@@ -1467,13 +1467,13 @@ test "The field's glass turns into the panel's, hides the panel's own until it a
 }
 
 test "Coming back halfway starts the field's glass where it is on the display and drops the way out" {
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
-    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
+    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
     expect(composerPlan.leaves && !composerPlan.entered && !composerPlan.fieldHidden)
     handle("settleComposer", args: [["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]])
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
     advance(100)
-    handle("transitionComposer", args: [["kind": "normal", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": [[12, 12, 40, 40], [80, 12, 210, 40], nil], "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
+    handle("transitionComposer", args: [["kind": "normal", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": [[12, 12, 40, 40], [80, 12, 210, 40], nil], "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
     expect(composerPlan.entered && !composerMorph.out && isQuiet("k9") && glassRoot[1].frame == [80, 12, 210, 40])
     handle("settleComposer", args: [nil])
     advance(400)
@@ -1482,12 +1482,12 @@ test "Coming back halfway starts the field's glass where it is on the display an
 }
 
 test "Another panel during the way out ends it at once, and a panel without glass hides the field" {
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
-    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0, "curve": "easeOut"]])
+    handle("transitionComposer", args: [["kind": "selecting", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": [[12, 12, 40, 40], [62, 12, 250, 40], [328, 12, 40, 40]], "panel": nil]])
     expect(composerPlan.leaves && !composerPlan.entered && !composerPlan.fieldHidden)
     handle("settleComposer", args: [["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]])
-    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "send": 40, "actions": 40, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
-    handle("transitionComposer", args: [["kind": "restricted", "animated": true, "glass": true, "transcribing": false, "starts": false, "sendW": 40, "now": [[12, 12, 40, 40], [80, 12, 210, 40], nil], "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
+    handle("compose", args: [["w": 380, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "accessoryShown": false, "bottomHeight": 0, "spring": false, "merges": true, "stage": [:]], ["duration": 0.22, "curve": "easeOut"]])
+    handle("transitionComposer", args: [["kind": "restricted", "animated": true, "glass": true, "transcribing": false, "starts": false, "now": [[12, 12, 40, 40], [80, 12, 210, 40], nil], "panel": ["role": "selection", "key": "k9", "st": ["held": false, "s": ["w": 380, "h": 52, "count": ["x": 100, "y": 0, "w": 180, "h": 40], "delete": ["x": 12, "y": 0, "w": 40, "h": 40, "enabled": true], "forward": ["x": 328, "y": 0, "w": 40, "h": 40, "enabled": true]]]]]])
     expect(!composerPlan.leaves && !composerMorph.out && stage.hidden && !isQuiet("k9"))
     handle("settleComposer", args: [["role": "state", "key": "k10", "st": ["s": ["chrome": ["pw": 380, "x": 12, "y": 0, "w": 356, "h": 40]]]]])
     advance(400)
@@ -1498,8 +1498,10 @@ test "Another panel during the way out ends it at once, and a panel without glas
 test "A panel gives the field's glass its own frames, upside down in the composer's space" {
     expect(panelGlass(["role": "state", "st": ["s": ["chrome": ["pw": 380, "x": 62, "y": 0, "w": 256, "h": 40, "additions": [["side": "left"]]]]]], 52) == [[12, 12, 40, 40], [62, 12, 256, 40], [62, 12, 256, 40]])
     expect(panelGlass(["role": "state", "st": ["s": ["mode": "bot", "chrome": ["pw": 380, "x": 62, "y": 0, "w": 256, "h": 40]]]], 52) == nil)
-    expect(panelGlass(["role": "recording", "frame": [12, 12, 356, 40], "st": ["geometry": ["morphAttach": [0, 0, 40, 40], "glass": [0, 0, 300, 40], "voice": [334, 18, 4, 4]]]], 52) == [[12, 12, 40, 40], [12, 12, 300, 40], [346, 30, 4, 4]])
-    expect(panelGlass(["role": "recording", "frame": nil, "st": ["geometry": ["morphAttach": [0, 0, 40, 40]]]], 52) == nil && panelGlass(nil, 52) == nil)
+    set(recordingAt: [12, 12, 356, 40])
+    expect(panelGlass(["role": "recording", "st": ["geometry": ["morphAttach": [0, 0, 40, 40], "glass": [0, 0, 300, 40], "voice": [334, 18, 4, 4]]]], 52) == [[12, 12, 40, 40], [12, 12, 300, 40], [346, 30, 4, 4]])
+    set(recordingAt: nil)
+    expect(panelGlass(["role": "recording", "st": ["geometry": ["morphAttach": [0, 0, 40, 40]]]], 52) == nil && panelGlass(nil, 52) == nil)
 }
 
 test "Composer coordinate conversion preserves flipped and signed native rectangles" {
@@ -1589,13 +1591,15 @@ test "Paid send amount counts only allowed typed input plus the actual forwarded
 }
 
 test "The send-as avatar enters immediately and animates when returning from selection" {
-    handle("attachments", args: [true, true, true, false, true, true])
-    expectEvent("composerResult", args: [["menu": true, "show": true, "change": true, "animate": false, "duration": 0, "photo": 34, "hidden": false]])
-    handle("attachments", args: [true, true, false, true, true, true])
+    handle("attachments", args: [true, true, true, true, true])
+    expectEvent("composerResult", args: [["updated": true, "show": true, "change": true, "animate": false, "duration": 0, "photo": 34, "hidden": false]])
+    set(sendAs: [...sendAs, "off": false])
+    handle("attachments", args: [true, true, false, true, true])
     expect(sendAsHiddenByState)
-    handle("attachments", args: [false, true, true, false, true, true])
+    set(sendAs: [...sendAs, "off": true])
+    handle("attachments", args: [true, true, true, true, true])
     expect(!sendAsHiddenByState)
-    expectEvent("composerResult", args: [["menu": false, "show": true, "change": true, "animate": true, "duration": 0.2, "photo": 34, "hidden": false]])
+    expectEvent("composerResult", args: [["updated": false, "show": true, "change": true, "animate": true, "duration": 0.2, "photo": 34, "hidden": false]])
 }
 
 test "Keyboard crossfades only for changed visible rows" {
@@ -1682,15 +1686,15 @@ test "Composer preserves editor state for a blocked chat and dictates over a rec
 }
 
 test "Composer reserves only the tallest overlay and pins recording to the field" {
-    expect(composerOverhang([300, 34], false, true, true, [0, 0, 400, 40]) == ["height": 40, "grouped": true])
-    expect(composerOverhang([500, 34], false, false, false, [0, 0, 400, 40]) == ["height": 40, "grouped": false])
-    expect(composerOverhang(nil, true, false, true, nil).height == 36)
-    expect(composerOverhang(nil, false, false, true, nil).height == 30)
-    expect(composerOverhang(nil, false, true, false, nil).height == 36)
+    expect(composerOverhang(34, false, true, true) == 40 && composerOverhang(0, true, false, true) == 36)
+    expect(composerOverhang(0, false, false, true) == 30 && composerOverhang(0, false, true, false) == 36 && composerOverhang(0, false, false, false) == 0)
     expect(composerRecording(0, 132, 480, 72, false, 40, 12).frame == [12, 132, 456, 40])
     expect(composerRecording(0, 132, 480, 72, true, 40, 12).centerY == 52)
     expect(composerRecording(0, 132, 480, 72, true, 40, 12).centerX == 436)
-    expect(composerOverlays(["w": 480, "h": 204, "recording": [12, 132, 456, 40]], [62, 0, 356, 72]).recording == ["frame": [12, 32, 456, 40]])
+    expect(composerOverlays(["w": 480, "h": 204, "recording": true], [62, 0, 356, 72]).recording == nil)
+    set(recordingAt: [12, 132, 456, 40])
+    expect(composerOverlays(["w": 480, "h": 204, "recording": true], [62, 0, 356, 72]).recording == ["frame": [12, 32, 456, 40]])
+    expect(composerOverlays(["w": 480, "h": 204, "recording": false], [62, 0, 356, 72]).recording == nil)
 }
 
 test "Composer slot frames with default" {
@@ -1839,11 +1843,12 @@ test "The composer expand button centers its icon and routes its tap" {
 
 test "The embedded bot menu opens and hides" {
     set(composerDoc: ["on": true, "w": 400, "h": 52])
-    set(composerParts: [["key": "bot-slot", "kind": "botmenu", "x": 12, "y": 0, "w": 120, "h": 40, "o": 1, "st": ["s": ["w": 120, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": false, "anim": false, "titleHeight": 17]]]])
+    set(composerParts: [["key": "bot-slot", "kind": "botmenu", "x": 12, "y": 0, "w": 120, "h": 40, "o": 1, "st": [:]]])
+    set(menuButton: [...menuButton, "on": true, "s": ["w": 120, "h": 40, "title": "Open", "titleHeight": 17, "lottie": true, "label": "Bot menu"]])
     expect(element("bot-slot.title").text == "Open")
     tap("bot-slot.botmenu")
     expectEvent("partTap", args: ["bot-slot"], count: 1)
-    set(composerParts: [["key": "bot-slot", "kind": "botmenu", "x": 12, "y": 0, "w": 120, "h": 40, "o": 1, "st": ["s": ["w": 120, "h": 40, "fill": "accent", "title": "Open", "fg": "white", "lottie": true, "label": "Bot menu", "off": true, "anim": false, "titleHeight": 17]]]])
+    set(menuButton: [...menuButton, "on": false])
     expect(!element("bot-slot.botmenu").exists)
 }
 
@@ -1913,6 +1918,16 @@ test "Selected message effect tracks composer resize and waits for flight" {
     expect(!effectVisible)
     handle("selectEffect", args: ["", true, false, false, true])
     expect(!element("chat.input.effect").exists)
+}
+
+test "The effect artwork plays over the composer's trailing corner until Swift takes it away" {
+    set(composerDoc: ["on": true, "w": 560, "h": 420])
+    expect(!element("chat.input.effect.playback").exists)
+    handle("playEffect", args: ["lottie:data:chat.input.effect.1"])
+    expect(element("chat.input.effect.playback").frame.x == 384 && element("chat.input.effect.playback").frame.y == 285)
+    expect(element("chat.input.effect.playback").frame.width == 200 && element("chat.input.effect.playback").frame.height == 200)
+    handle("playEffect", args: [""])
+    expect(!element("chat.input.effect.playback").exists)
 }
 
 test "edit loading blocks typing and editing an existing message bypasses the welcome limit" {
@@ -2011,7 +2026,8 @@ test "Composer actions keep hidden icon slots from reserving width" {
         "gift": ["height": 22, "shown": true],
         "secretTimer": ["height": 20, "shown": false]
     ])
-    handle("fieldButtonsLayout", args: [300, 52, [:], ["duration": 0], false, 1])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 52])
+    handle("fieldButtonsLayout", args: [[:], false, 1])
     expect(fieldButtons.width == 120 && !fieldButtons.anim && fieldButtons.buttons == [
         fieldButtonData("entertainments", [260, 12, 40, 40], true, [:]),
         fieldButtonData("shortcuts", [220, 12, 40, 40], false, [:]),
@@ -2023,10 +2039,12 @@ test "Composer actions keep hidden icon slots from reserving width" {
 
 test "Assistant composer removes entertainment and keeps the trailing inset" {
     set(fieldSlots: ["hideEntertainment": true, "keyboard": ["height": 40, "shown": true]])
-    handle("fieldButtonsLayout", args: [200, 40, ["assistant": true], ["duration": 0], false, 1])
+    set(fieldButtons: [...fieldButtons, "w": 200, "h": 40])
+    handle("fieldButtonsLayout", args: [["assistant": true], false, 1])
     expect(fieldButtons.width == 32 && fieldButtons.buttons == [fieldButtonData("keyboard", [168, 0, 40, 40], true, ["assistant": true, "hideEntertainment": true])])
     set(fieldSlots: ["hideEntertainment": true, "timerMenu": false])
-    handle("fieldButtonsLayout", args: [200, 40, ["assistant": true], ["duration": 0], false, 1])
+    set(fieldButtons: [...fieldButtons, "w": 200, "h": 40])
+    handle("fieldButtonsLayout", args: [["assistant": true], false, 1])
     expect(fieldButtons.width == 0 && fieldButtons.buttons == [])
 }
 
@@ -2286,13 +2304,34 @@ test "The composer returns the trailing message effect frame without a native ba
     expectEvent("composerResult", args: [["frame": [294, 5, 16, 20]]])
 }
 
-test "The composer returns bot menu geometry and the requested command reveal" {
-    handle("botMenuPresentation", args: [["webTitle": "Open", "hasInput": true, "transcribing": false, "revealed": false, "previous": nil, "animated": false]])
-    expectEvent("composerResult", args: [["title": nil, "label": "Open", "compact": true, "sticker": "bot_menu_web_app", "play": false]])
-    handle("botMenuGeometry", args: [["compact": false, "titleWidth": 70, "animated": true, "laidOut": false]])
-    expectEvent("composerResult", args: [["desiredWidth": 137, "pill": [17, 0, 120, 40], "seed": [97, 0, 40, 40]]])
+test "Four lines of text bring the AI button in and fewer lines send it away" {
+    set(composerDoc: ["on": true, "w": 600, "h": 100])
+    set(composerParts: [["key": "ai", "kind": "iconbutton", "x": 12, "y": 0, "w": 40, "h": 40, "o": 1, "st": ["s": ["role": "ai"]]]])
+    expect(!element("ai.button").exists)
+    set(field: ["w": 600, "h": 100, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 88, "accessoryShown": false, "bottomHeight": 0, "stage": [:]])
+    handle("compose", args: [[...field, "lines": 4], ["duration": 0.2, "curve": "easeOut"]])
+    expect(aiButton == ["on": true, "anim": true] && element("ai.button").exists)
+    tap("ai.button")
+    expectEvent("partTap", args: ["ai"], count: 1)
+    handle("compose", args: [[...field, "lines": 4, "secret": true], ["duration": 0, "curve": "easeOut"]])
+    expect(aiButton == ["on": false, "anim": false] && !element("ai.button").exists)
+}
+
+test "The composer shows the bot menu, sizes it to its title and folds it while something is written" {
+    handle("attachments", args: [true, false, true, true, true])
+    expect(menuButton.on && menuButton.anim)
+    set(field: ["w": 600, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryShown": false, "bottomHeight": 0, "stage": [:]])
+    handle("compose", args: [[...field, "menu": ["webTitle": "Open", "revealed": false, "hasInput": false]], ["duration": 0.2, "curve": "easeOut"]])
+    expect(menuButton.s.title == "Open" && menuButton.s.sticker == "bot_menu_web_app" && menuButton.s.label == "Open" && !menuButton.s.play)
+    expect(menuButton.s.w == 50 + botMenuTitle("Open").w && placements.botmenu.frame[2] == menuButton.s.w && menuButton.s.motion.duration == 0.2)
+    handle("compose", args: [[...field, "menu": ["webTitle": "Open", "revealed": false, "hasInput": true]], ["duration": 0, "curve": "easeOut"]])
+    expect(menuButton.s.title == "" && menuButton.s.titleHeight == nil && menuButton.s.w == 40 && placements.botmenu.frame[2] == 40)
+    handle("compose", args: [[...field, "menu": ["revealed": true, "hasInput": false]], ["duration": 0.2, "curve": "easeOut"]])
+    expect(menuButton.s.sticker == "bot_menu_close" && menuButton.s.play && menuButton.s.w == 40)
     handle("botMenuCommand", args: [["web": false, "revealed": true]])
     expectEvent("composerResult", args: [["action": "commands", "revealed": false]])
+    handle("attachments", args: [false, false, true, false, true])
+    expect(!menuButton.on && composerOwn([...field, "menu": ["revealed": true]]).bot == nil)
 }
 
 test "The composer plans both sides of a send transition" {
@@ -2418,7 +2457,8 @@ test "skin tokens size the desktop bar composer" {
     set(stripMetrics: [:])
     expect(barIconOpacity("icon") == 1)
     expect(composerRule(["composer": "bar", "tokens": ["composerRule": 2]]) == 2 && composerRule(["tokens": ["composerRule": 2]]) == 0)
-    handle("measureComposer", args: [["w": 600, "attach": 40, "send": 40, "actions": 52, "kind": "normal", "draft": 0]])
+    set(fieldButtons: [...fieldButtons, "width": 52])
+    handle("measureComposer", args: [["w": 600, "attach": 40, "kind": "normal", "draft": 0]])
     expectEvent("composerResult", args: [["text": 414, "inside": 0, "lines": true, "field": 476, "content": nil]])
 }
 
@@ -2620,23 +2660,42 @@ test "Send starts centered on the previous size and accessories fold to their lo
     expect(composerPartFolded(["cy": 21, "ch": 34, "o": 1]) == ["cy": 55, "ch": 0, "o": 1, "exit": nil])
 }
 
+test "The composer lays out its own buttons and makes room for them, the send button and the sender" {
+    set(fieldSlots: ["gift": ["shown": true]])
+    handle("compose", args: [["w": 600, "h": 52, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryShown": false, "bottomHeight": 0, "stage": [:], "buttons": ["emoji": true]], ["duration": 0.2, "curve": "easeOut"]])
+    expect(fieldButtons.width == 80 && fieldButtons.w == composition.field.actions[2] && fieldButtons.h == 40 && fieldButtons.move.duration == 0.2)
+    expect(count(fieldButtons.buttons) == 2 && !fieldButtons.anim)
+    set(field: ["wide": composerMeasured(composerOwn(["w": 600, "attach": 40])).text])
+    set(sendAs: [...sendAs, "off": false])
+    expect(composerMeasured(composerOwn(["w": 600, "attach": 40])).text == field.wide - composerSendAsInset(true))
+    set(fieldButtons: [...fieldButtons, "width": 120])
+    expect(composerMeasured(composerOwn(["w": 600, "attach": 40])).text == field.wide - composerSendAsInset(true) - 40)
+    handle("fieldButtonsLayout", args: [["emoji": false], false, 2])
+    expect(fieldButtons.width == 80 && fieldButtons.w == composition.field.actions[2] && fieldButtons.move.duration == 0)
+}
+
 test "A batched field change retains a disappearing control and cancels removal if it returns" {
     set(fieldSlots: ["scheduled": ["shown": true]])
-    handle("fieldButtonsLayout", args: [300, 40, [:], ["duration": 0], false, 1])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], false, 1])
     expect(fieldButtons.width == 80 && !fieldButtons.anim)
     set(fieldSlots: [:])
-    handle("fieldButtonsLayout", args: [300, 40, [:], ["duration": 0], true, 2])
-    handle("fieldButtonsLayout", args: [280, 40, [:], ["duration": 0.2], false, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], true, 2])
+    set(fieldButtons: [...fieldButtons, "w": 280, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], false, 3])
     expect(fieldButtons.anim && fieldButtons.w == 280 && fieldButtons.buttons[3].state == "gone")
     advance(100)
     set(fieldSlots: ["scheduled": ["shown": true]])
-    handle("fieldButtonsLayout", args: [280, 40, [:], ["duration": 0], true, 4])
+    set(fieldButtons: [...fieldButtons, "w": 280, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], true, 4])
     advance(200)
     expect(fieldButtons.anim && fieldButtons.buttons[1].state == "shown")
     advance(100)
     expect(!fieldButtons.anim && fieldButtons.buttons[1].state == "shown")
     set(fieldSlots: [:])
-    handle("fieldButtonsLayout", args: [280, 40, [:], ["duration": 0], true, 5])
+    set(fieldButtons: [...fieldButtons, "w": 280, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], true, 5])
     advance(250)
     expect(!fieldButtons.anim && count(fieldButtons.buttons) == 3)
 }
@@ -2773,21 +2832,17 @@ test "Bot glass enters from a circle and hidden slots reuse their last position"
     expect(composition.seed[2].frame == [544, 15, 40, 32] && composition.members[2].frame == [520, 20, 40, 40])
 }
 
-test "The recorder glass follows the bar and the delete button while the chips fade separately" {
-    set(composition: [
-        "recording": ["geometry": recordingBar(300, 50, 12, 12, true, false, 260), "x": 2, "y": 9, "motion": ["duration": 0.3, "curve": "easeOut"]],
-        "chips": ["prefix": "k1.", "x": 10, "y": 5, "fade": 0.2, "slots": [["id": "chip", "frame": [0, 4, 60, 24], "radius": 12]]]
-    ])
+test "The recorder glass follows the bar and the delete button" {
+    set(composition: ["recording": ["geometry": recordingBar(300, 50, 12, 12, true, false, 260), "x": 2, "y": 9, "motion": ["duration": 0.3, "curve": "easeOut"]]])
     set(quietGlass: [["key": "k1", "role": "recording"]])
     expect(!composerRecordingGlass(composition.recording)[0].on)
     set(quietGlass: [])
     expect(!composerRecordingGlass([...composition.recording, "transcribing": true])[1].on)
-    expect(count(composerGlassMembers(["bottom": 80, "root": [["frame": [2, 10, 20, 30], "on": true]], "extra": composition])) == 4)
+    expect(count(composerGlassMembers(["bottom": 80, "root": [["frame": [2, 10, 20, 30], "on": true]], "extra": composition])) == 3)
     set(composition: composerGlassMembers(["top": 2, "extra": composition]))
-    expect(count(composition) == 3)
+    expect(count(composition) == 2)
     expect(composition[0].x == 64 && composition[0].y == 21 && composition[0].r == 20 && composition[0].on)
     expect(composition[1].id == "glass.delete" && composition[1].tr == "grow@0.85|" && composition[1].d == 0.3)
-    expect(composition[2].id == "k1.chip" && composition[2].tr == "|fade/0.2" && composition[2].y == 11)
 }
 
 test "Editor fades restart only after a new target or an immediate placement" {
@@ -2827,7 +2882,8 @@ test "reporting requires a nonempty selection and active report mode" {
 test "Bar composer centers field actions on the same 44 point pitch as record" {
     set(stripMetrics: ["composer": "bar"])
     set(fieldSlots: ["gift": ["shown": true, "height": 24]])
-    handle("fieldButtonsLayout", args: [508, 40, [:], ["duration": 0], false, 1])
+    set(fieldButtons: [...fieldButtons, "w": 508, "h": 40])
+    handle("fieldButtonsLayout", args: [[:], false, 1])
     expect(fieldButtons.width == 88 && fieldButtons.buttons == [
         fieldButtonData("entertainments", [466, 0, 40, 40], true, ["bar": true]),
         fieldButtonData("gift", [422, 0, 40, 40], true, ["bar": true])
@@ -2885,13 +2941,16 @@ test "Desktop bar aligns bot pill, attach, text, emoji and mic on one center acr
 }
 
 test "One composition replays reply, edit, staged files and clear on a stable set of placements" {
-    set(field: ["w": 600, "h": 98, "bottomHeight": 0, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "lines": 1,
+    set(fieldButtons: [...fieldButtons, "width": 88])
+    set(field: ["w": 600, "h": 98, "bottomHeight": 0, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "lines": 1,
         "accessoryH": 36, "accessoryShown": true, "stage": ["hidden": false, "contentHidden": false, "fieldHidden": false, "attachHidden": false, "sendHidden": false, "preview": false]])
     handle("compose", args: [field, ["duration": 0, "curve": "easeOut"], nil])
     expect(placements.accessory.frame == [67, 5, 468, 36] && placements.accessory.opacity == 1 && placements.text.frame[1] == 46)
     expect(placements.staged == nil && placements.attach.frame[1] == 46 && placements.send.frame == [548, 46, 40, 40])
-    handle("compose", args: [[...field, "kind": "editing", "inField": true], ["duration": 0.2, "curve": "easeOut"], nil])
+    set(sendControl: [...sendControl, "inside": true])
+    handle("compose", args: [[...field, "kind": "editing"], ["duration": 0.2, "curve": "easeOut"], nil])
     expect(placements.accessory.start == nil && placements.send.frame == [544, 46, 40, 40] && placements.keyboard.start == nil)
+    set(sendControl: [...sendControl, "inside": false])
     handle("compose", args: [[...field, "h": 132, "accessoryShown": false, "staged": true], ["duration": 0.2, "curve": "easeOut"], nil])
     expect(placements.staged.frame == [64, 0, 472, 80] && placements.accessory.opacity == 0 && placements.text.frame[1] == 80)
     handle("compose", args: [[...field, "h": 52, "accessoryShown": false], ["duration": 0.2, "curve": "easeOut"], nil])
@@ -2902,7 +2961,7 @@ test "One composition replays reply, edit, staged files and clear on a stable se
 test "Stage changes place the last composition without composing it again" {
     handle("composerStage", args: [["hidden": true]])
     expect(placements == [:])
-    handle("compose", args: [["w": 420, "h": 90, "bottomHeight": 0, "attach": 40, "send": 40, "actions": 0, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "chips": true, "inField": true,
+    handle("compose", args: [["w": 420, "h": 90, "bottomHeight": 0, "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0, "chips": true,
         "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     expect(!placements.chips.hidden && !placements.fieldbuttons.hidden && placements.botmenu.frame == [12, 38, 40, 40])
     handle("chipControls", args: [true, true])
@@ -2932,14 +2991,14 @@ test "Composer placements align with the field, share fades and hide by scope" {
 }
 
 test "The document orders, seeds and retires the accessory stack while replacements are animating" {
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "h": 98], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "h": 98], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 600, "h": 300, "top": 200, "motion": ["duration": 0.2, "curve": "easeOut"],
         "exits": [:], "parts": [["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 2 && composerParts[0].key == "accessory" && composerParts[1].key == "send" && composerParts[0].o == 0)
 
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerStage", args: [["keyboardHeight": 40]])
     expect(placements.accessory.start == placements.accessory.frame)
     handle("composerSync", args: [["w": 600, "h": 300, "top": 200, "motion": ["duration": 0.2, "curve": "easeOut"],
@@ -2948,12 +3007,12 @@ test "The document orders, seeds and retires the accessory stack while replaceme
     handle("composerSettle")
     expect(settled == nil && entrance == nil && composerParts[0].o == 1 && composerParts[0].od == 0.2 && composerParts[0].st.acc.title == "Reply")
 
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "editing", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "editing", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": true, "h": 98], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 600, "h": 300, "top": 200, "motion": ["duration": 0.2, "curve": "easeOut"],
         "exits": [:], "parts": [["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": "Edit"]]]]]])
     expect(settled == nil && count(composerParts) == 2 && composerParts[0].key == "accessory" && composerParts[0].st.acc.title == "Edit" && composerParts[0].o == 1)
 
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "staged": true, "h": 132], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "staged": true, "h": 132], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 600, "h": 300, "top": 200, "motion": ["duration": 0.2, "curve": "easeOut"],
         "exits": [:], "parts": [["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "staged", "kind": "staged", "role": "staged", "appears": true, "st": ["s": ["files": [["id": "a", "name": "a", "thumb": ""]]]]]]]])
     expect(composerParts[1].key == "staged" && composerParts[1].o == 0)
@@ -2964,7 +3023,7 @@ test "The document orders, seeds and retires the accessory stack while replaceme
         "exits": ["staged": 0.2], "parts": [["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "staged", "kind": "staged", "role": "staged", "appears": true, "st": ["s": ["files": [["id": "b", "name": "b", "thumb": ""]]]]]]]])
     expect(settled == nil && count(composerParts) == 3 && composerParts[1].st.s.files[0].id == "b" && composerParts[1].o == 1 && composerParts[1].exit == nil)
 
-    handle("compose", args: [["w": 600, "attach": 40, "send": 40, "actions": 88, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "h": 52], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 600, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "h": 52], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 600, "h": 300, "top": 200, "motion": ["duration": 0.2, "curve": "easeOut"],
         "exits": ["staged": 0.2], "parts": [["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]]]]])
     expect(count(composerParts) == 3 && composerParts[1].key == "staged" && composerParts[1].exit == 0.2)
@@ -3208,18 +3267,20 @@ test "Switching the sender grows the new avatar in and retires the old one on ti
 
 test "Replaying reply, edit, staged files and clear keeps hit regions with the visible part" {
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(accessoryFold == "rested" && !element("accessory.dismiss").exists)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     expect(accessoryFold == "shown" && composerParts[1].key == "accessory" && composerParts[1].ch == 40)
     handle("composerSettle")
@@ -3230,10 +3291,11 @@ test "Replaying reply, edit, staged files and clear keeps hit regions with the v
     tap("accessory.panel")
     expectEvent("partTap", args: ["accessory"], count: 1)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": true, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 4])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 4])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0, "edit": true, "editing": true], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 4])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "editing", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "editing", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": false, "thumb": "", "content": ["title": "Edit Message", "text": "See you at eight", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Edit Message", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at eight", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && composerParts[1].key == "accessory" && composerParts[1].st.acc.content.title == "Edit Message")
@@ -3241,10 +3303,11 @@ test "Replaying reply, edit, staged files and clear keeps hit regions with the v
     key("return")
     expectEvent("partDismiss", args: ["accessory"], count: 2)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": true, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 5])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 5])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0, "draft": true], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 5])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 132, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": true, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 132, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": true, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 144, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": false, "thumb": "", "content": ["title": "Edit Message", "text": "See you at eight", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Edit Message", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at eight", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "staged", "kind": "staged", "role": "staged", "st": ["s": ["files": [["id": 1, "image": false, "thumb": "", "name": "Quarterly report.pdf", "sizeText": "150 KB"], ["id": 2, "image": false, "thumb": "", "name": "notes.txt", "sizeText": "8 KB"]], "previousCount": 2]]]]]])
     handle("composerSettle")
     expect(accessoryFold == "folding" && !element("accessory.dismiss").exists && !element("accessory.panel").exists)
@@ -3257,10 +3320,11 @@ test "Replaying reply, edit, staged files and clear keeps hit regions with the v
     tap("staged.remove.1")
     expectEvent("partRemove", args: ["staged", 1], count: 2)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 6])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 6])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 6])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": ["staged": 0.2], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": false, "thumb": "", "content": ["title": "Edit Message", "text": "See you at eight", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Edit Message", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at eight", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(!element("staged.remove.1").exists && count(where(composerParts, "key", "staged")) == 0 && placements.staged == nil)
@@ -3272,26 +3336,29 @@ test "Replaying reply, edit, staged files and clear keeps hit regions with the v
 
 test "A reply that returns while folding keeps its content and one fold timer" {
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(200)
     expect(accessoryFold == "folding" && !element("accessory.dismiss").exists)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 4])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 4])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 4])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(400)
@@ -3300,27 +3367,30 @@ test "A reply that returns while folding keeps its content and one fold timer" {
     key("return")
     expectEvent("partDismiss", count: 1)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 5])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 5])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 5])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(200)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 6])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 6])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 6])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 56, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 56, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 68, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(101)
     expect(accessoryFold == "rested" && composerParts[1].key == "accessory" && composerParts[1].st.acc.canDismiss)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 7])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 7])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 7])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     focus("accessory.dismiss")
@@ -3331,20 +3401,22 @@ test "A reply that returns while folding keeps its content and one fold timer" {
 test "Long chips stay capped and keep their own hit regions beside the in-field send button" {
     scenario("composer-chips")
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": true, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 560, "h": 92, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": true, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false, "attachHidden": true]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 560, "h": 92, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": true, "staged": false, "stage": ["hidden": false, "attachHidden": true]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 560, "h": 104, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "chips", "kind": "chips", "role": "chips", "st": ["c": ["chips": [["id": "c0", "title": "Claude Opus with extended reasoning and tools", "icon": "", "iconW": 0, "iconH": 0, "on": false, "toggle": false], ["id": "c1", "title": "Work in a long project folder name", "icon": "", "iconW": 0, "iconH": 0, "on": false, "toggle": false], ["id": "c2", "title": "Web", "icon": "", "iconW": 0, "iconH": 0, "on": true, "toggle": true]]]]]]]])
     handle("composerSettle")
     expect(element("chips.chip0").frame.width <= 212 && element("chips.chip0").frame.x + element("chips.chip0").frame.width <= element("chips.chip1").frame.x)
     tap("chips.chip0")
     expectEvent("partMenu", args: ["chips", 0], count: 1)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": true, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 560, "h": 92, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": true, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false, "attachHidden": true]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 560, "h": 92, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": true, "staged": false, "stage": ["hidden": false, "attachHidden": true]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 560, "h": 104, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "chips", "kind": "chips", "role": "chips", "st": ["c": ["chips": [["id": "c1", "title": "Work in a long project folder name", "icon": "", "iconW": 0, "iconH": 0, "on": false, "toggle": false], ["id": "c2", "title": "Web", "icon": "", "iconW": 0, "iconH": 0, "on": true, "toggle": true]]]]]]]])
     handle("composerSettle")
     expect(!element("chips.chip2").exists && element("chips.chip0").frame.width <= 212)
@@ -3357,27 +3429,30 @@ test "Long chips stay capped and keep their own hit regions beside the in-field 
 
 test "A paid send reports once per activation while its price and visibility animate" {
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0, "stars": 250], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 57, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     tap("send.paid.tap")
     expectEvent("partTap", args: ["send", "paid"], count: 1)
     expect(!element("send.send.tap").exists)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 4])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 4])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0, "stars": 500], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 4])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 57, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(500)
@@ -3386,10 +3461,11 @@ test "A paid send reports once per activation while its price and visibility ani
     key("return")
     expectEvent("partTap", args: ["send", "paid"], count: 2)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 5])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 5])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 5])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     advance(500)
@@ -3399,21 +3475,23 @@ test "A paid send reports once per activation while its price and visibility ani
 
 test "Switching the sender keeps one avatar button through its animation" {
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("sendAsPanel", args: [["off": false, "peers": [["id": "1", "title": "Maya"], ["id": "2", "title": "Team"]], "current": "1", "side": 30, "animated": false], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": true, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "sendas", "kind": "sendas", "role": "sendas", "st": [:]]]]])
     handle("composerSettle")
     tap("sendas.button")
     expectEvent("partTap", args: ["sendas"], count: 1)
     handle("fieldButtonsVisibility", args: [["empty": true, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": false, "typed": false, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("sendAsPanel", args: [["current": "2", "side": 30, "animated": true], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 80, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "inField": false, "sendAs": true, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 380, "h": 52, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": false, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 380, "h": 64, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["content": "", "title": ""]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]], ["key": "sendas", "kind": "sendas", "role": "sendas", "st": [:]]]]])
     handle("composerSettle")
     expect(count(sendAs.items) == 2 && sendAs.label == "Send As, Team")
@@ -3429,53 +3507,59 @@ test "Switching the sender keeps one avatar button through its animation" {
 
 test "Rapid resizing between narrow and wide keeps the field, glass and hit regions aligned" {
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 2])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 2])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 2])
     handle("composerSettle")
-    handle("compose", args: [["w": 560, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 560, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 560, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 3])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 3])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 3])
     handle("composerSettle")
-    handle("compose", args: [["w": 300, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 300, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 300, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && placements.text.frame[2] > 0 && placements.text.frame[0] + placements.text.frame[2] <= placements.send.frame[0] && placements.send.frame[0] + placements.send.frame[2] == 300 - 16)
     expect(field.x == placements.field.frame[0] && field.w == placements.field.frame[2] && field.x + field.w == 300 - 12 && glass.members[1].x == field.x && glass.members[1].w == field.w)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 4])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 4])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 4])
     handle("composerSettle")
-    handle("compose", args: [["w": 1100, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 1100, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 1100, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && placements.text.frame[2] > 0 && placements.text.frame[0] + placements.text.frame[2] <= placements.send.frame[0] && placements.send.frame[0] + placements.send.frame[2] == 1100 - 16)
     expect(field.x == placements.field.frame[0] && field.w == placements.field.frame[2] && field.x + field.w == 1100 - 12 && glass.members[1].x == field.x && glass.members[1].w == field.w)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 5])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 5])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 5])
     handle("composerSettle")
-    handle("compose", args: [["w": 240, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 240, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 240, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && placements.text.frame[2] > 0 && placements.text.frame[0] + placements.text.frame[2] <= placements.send.frame[0] && placements.send.frame[0] + placements.send.frame[2] == 240 - 16)
     expect(field.x == placements.field.frame[0] && field.w == placements.field.frame[2] && field.x + field.w == 240 - 12 && glass.members[1].x == field.x && glass.members[1].w == field.w)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0.2, "curve": "easeOut"], true, 6])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], true, 6])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": true, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 6])
     handle("composerSettle")
-    handle("compose", args: [["w": 900, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 900, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0.2, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 900, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": ["duration": 0.2, "curve": "easeOut"], "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && placements.text.frame[2] > 0 && placements.text.frame[0] + placements.text.frame[2] <= placements.send.frame[0] && placements.send.frame[0] + placements.send.frame[2] == 900 - 16)
     expect(field.x == placements.field.frame[0] && field.w == placements.field.frame[2] && field.x + field.w == 900 - 12 && glass.members[1].x == field.x && glass.members[1].w == field.w)
     handle("fieldButtonsVisibility", args: [["empty": false, "editing": false, "keyboard": false, "gift": true, "custom": false, "allowSuggestion": false, "suggestion": false, "scheduled": false, "hasPeer": true, "channel": false, "canSend": true, "timer": false, "effect": false, "secret": false, "assistant": false, "sidebar": false]])
-    handle("fieldButtonsLayout", args: [300, 40, ["canSetTimer": false, "emoji": true], ["duration": 0, "curve": "easeOut"], false, 7])
+    set(fieldButtons: [...fieldButtons, "w": 300, "h": 40])
+    handle("fieldButtonsLayout", args: [["canSetTimer": false, "emoji": true], false, 7])
     handle("sendUpdate", args: [["text": true, "typed": true, "forwardCount": 0, "boosts": 0], ["animated": false, "window": true, "normal": true, "scale": 2, "twinkle": false, "tint": [0.6, 0.4, 0.9, 1]], 7])
     handle("composerSettle")
-    handle("compose", args: [["w": 340, "h": 98, "bottomHeight": 12, "attach": 40, "send": 40, "actions": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "inField": true, "sendAs": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
+    handle("compose", args: [["w": 340, "h": 98, "bottomHeight": 12, "attach": 40, "kind": "normal", "minimum": 40, "maximum": 160, "measured": 40, "lines": 1, "draft": 0, "floor": 0, "accessoryH": 36, "accessoryShown": true, "chips": false, "staged": false, "stage": ["hidden": false]], ["duration": 0, "curve": "easeOut"], nil])
     handle("composerSync", args: [["w": 340, "h": 110, "top": 12, "tint": [0.5, 0.5, 0.5, 0.12], "motion": nil, "exits": [:], "parts": [["key": "attach", "kind": "iconbutton", "role": "attach", "st": ["s": ["role": "attach"]]], ["key": "fieldbuttons", "kind": "fieldbuttons", "role": "fieldbuttons", "st": [:]], ["key": "accessory", "kind": "accessory", "role": "accessory", "st": ["acc": ["width": 250, "height": 36, "canDismiss": true, "hasTap": true, "thumb": "", "content": ["title": "Reply to Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0, "header": [["text": "Reply to Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 160, "headerH": 16, "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16, "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "", "third": "", "secondaryAlpha": 1, "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0]]]], ["key": "send", "kind": "sendcluster", "role": "send", "st": [:]]]]])
     handle("composerSettle")
     expect(count(composerParts) == 4 && placements.text.frame[2] > 0 && placements.text.frame[0] + placements.text.frame[2] <= placements.send.frame[0] && placements.send.frame[0] + placements.send.frame[2] == 340 - 16)
@@ -3586,10 +3670,33 @@ test "Chips and the dictation pill sit above the field and follow its width" {
     expect(enhancePlacement([62, 0, 356, 72], 0, 2)[0] == 68 && enhancePlacement([62, 0, 356, 72], 0, 2)[1] == -36)
     expect(abs(enhancePlacement([62, 0, 356, 72], nil, 2)[0] + enhancePlacement([62, 0, 356, 72], nil, 2)[2] / 2 - 240) <= 0.5)
     set(placements: ["field": ["frame": [62, 0, 356, 72]]])
-    handle("composerOverlays", args: [["w": 480, "h": 84, "chips": [300, 34], "enhance": [nil, 2]]])
+    handle("actionChips", args: [[["id": "a", "title": "Summary", "icon": "", "style": "pinned", "media": "", "running": false]], false])
+    handle("composerOverlays", args: [["w": 480, "h": 84, "enhance": [nil, 2]]])
     expect(overlays.actionchips.frame == [62, -40, 356, 34])
-    handle("overhang", args: [[300, 34], false, false, false])
-    expectEvent("composerResult", args: [["height": 40, "grouped": true]])
+    handle("overhang")
+    expectEvent("composerResult", args: [["height": 40]])
+}
+
+test "Chips share the composer's glass while they fit, move with it and leave with a fade" {
+    set(placements: ["field": ["frame": [62, 0, 356, 40]]], glass: ["on": true, "w": 480, "h": 420, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []])
+    set(composerDoc: ["on": true, "w": 480, "h": 420, "top": 380])
+    set(composerParts: [["key": "k1", "kind": "actionchips", "st": [:], "x": 62, "y": 340, "w": 356, "h": 34, "o": 1, "d": 0.2, "c": "easeOut"]])
+    handle("actionChips", args: [[["id": "a", "title": "Summary", "icon": "", "style": "pinned", "media": "", "running": false], ["id": "add", "title": "", "icon": "", "style": "add", "media": "", "running": false]], false])
+    expect(stripGrouped() && count(stripGlass()) == 2 && element("k1.glass.chip.a").exists && !element("k1.chip.glass.a").exists)
+    expect(stripGlass()[0].x == 64 && stripGlass()[0].y == 343 && stripGlass()[0].h == 28 && stripGlass()[0].d == 0.2 && stripGlass()[0].tr == "|fade/0.2")
+    expect(stripHeight() == 34 && element("k1.chip.a").exists)
+    tap("k1.chip.a")
+    expectEvent("partTap", args: ["k1", true, strip.plan.rows[0].tx, strip.plan.rows[0].baseline, "a"])
+    handle("chipFlown", args: ["a"])
+    expect(chipStripDrawn(strip.plan, false, 356, 34, false, false, strip.flown).chips[0].flown && strip.flown == ["a"])
+    set(placements: ["field": ["frame": [62, 0, 60, 40]]])
+    expect(!stripGrouped() && !element("k1.glass.chip.a").exists && element("k1.chip.glass.a").exists)
+    handle("actionChips", args: [[], true])
+    expect(!strip.on && strip.held && stripHeight() == 0 && stripGlass() == [] && element("k1.chip.glass.a").exists)
+    advance(250)
+    expect(!strip.held)
+    handle("actionChips", args: [[["id": "a", "title": "Summary", "icon": "", "style": "pinned", "media": "", "running": false]], false])
+    expect(strip.on && strip.flown == [])
 }
 
 test "The empty chat makes room for the chips above the field" {

@@ -53,7 +53,7 @@ package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: assistantMotion + [
         .target(
@@ -64,7 +64,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomWireBytes", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomWireBytes", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/AIAssistantUI",
             exclude: ["Loom", "WidgetHTML"], resources: [.copy("Resources/DictatorLogo.png"), .copy("Resources/DictatorMark.png")], plugins: [
@@ -84,7 +84,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
             path: "Tests/AIAssistantUITests")
     ]

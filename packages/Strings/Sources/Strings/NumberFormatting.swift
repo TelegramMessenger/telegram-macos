@@ -91,3 +91,7 @@ public extension BinaryInteger {
         return Formatter.withSeparator.string(for: self) ?? ""
     }
 }
+
+public extension Double {
+    var wholeSeconds: Int { isNaN ? 0 : Int(Swift.min(Swift.max(self, Double(Int32.min)), Double(Int32.max))) }
+}

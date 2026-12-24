@@ -8,16 +8,18 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let charts: [Target.Dependency] = ["SharedCore", .product(name: "LoomCore", package: "Loom")]
+
 let package: Package
 if portableOnly {
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 package = Package(
     name: "StatisticsUI",
-    dependencies: [.package(path: "../Loom")],
+    dependencies: [.package(path: "../Loom")] + (hasEngine ? [.package(path: "../SharedCore")] : []),
     targets: [
-        .target(name: "StatisticsUI", dependencies: [.product(name: "LoomCore", package: "Loom")],
-                path: "Sources/StatisticsUI/Charts"),
-        .testTarget(name: "StatisticsUITests", dependencies: ["StatisticsUI", .product(name: "LoomCore", package: "Loom")],
-                    path: "Tests/StatisticsUITests/Charts"),
+        .target(name: "StatisticsCharts", dependencies: hasEngine ? charts : Array(charts.dropFirst()), exclude: hasEngine ? [] : ["StatisticsLoomCharts.swift"]),
+        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + (hasEngine ? charts : Array(charts.dropFirst())),
+                    exclude: hasEngine ? [] : ["StatisticsLoomChartsTests.swift"]),
     ]
 )
 } else {
@@ -41,9 +43,12 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "StatisticsCharts", dependencies: charts),
+        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + charts),
         .target(
             name: "StatisticsUI",
             dependencies: [
+                "StatisticsCharts",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

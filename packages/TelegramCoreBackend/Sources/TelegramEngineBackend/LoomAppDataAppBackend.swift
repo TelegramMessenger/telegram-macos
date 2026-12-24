@@ -127,7 +127,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     let settings: [String: LoomAppSetting]
     package init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
         (self.accountManager, self.hooks, self.hostObject) = (accountManager, hooks, hostObject)
-        callDevices = LoomAppDataCallDevices(accountManager, offersCameras: true)
+        callDevices = LoomAppDataCallDevices(accountManager)
         let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged)
         self.settings = Dictionary(catalog.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }

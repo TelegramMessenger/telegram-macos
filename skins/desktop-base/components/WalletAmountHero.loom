@@ -4,7 +4,7 @@ component WalletAmountHero(hero, width, intro = ["phase": "", "at": 0, "pace": 1
         if h.hero != "" {
             VStack(spacing: 0, alignment: .center) {
                 if h.hero == "diamond" {
-                    Media("walletAmount.diamond").playback(["width": 110 * 78 / 118]).frame(width: 110, height: 110).opacity(h.pending ? 0.5 : 1).accessibility(role: "none").onTap { emit("amountDiamond") }
+                    Media("walletAmount.diamond").playback(["mode": "reference", "width": 110 * 78 / 118]).frame(width: 110, height: 110).opacity(h.pending ? 0.5 : 1).accessibility(role: "none").onTap { emit("amountDiamond") }
                 } else {
                     Image("Wallet_TransactionUsdtLarge").renderingMode("original").frame(width: 110, height: 110).contentMode("fit").opacity(h.pending ? 0.5 : 1).accessibility(role: "none")
                 }

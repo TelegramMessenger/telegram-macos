@@ -291,7 +291,7 @@ private func layerMemorySnapshot() -> Value {
             let object = contents as AnyObject
             let bytes: Int
             let kind: String
-            if CFGetTypeID(object) == CGImage.typeID {
+            if CFGetTypeID(object) == LoomPixelImage.typeID {
                 let image = object as! LoomPixelImage
                 bytes = image.bytesPerRow * image.height
                 if let space, image.width * image.height >= 4096, image.colorSpace != space {

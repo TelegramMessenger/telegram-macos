@@ -91,9 +91,9 @@ private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeConten
     }
 }
 
-private final class GroupCallVideoControl: LoomNativeControl {
+private final class GroupCallVideoControl: LoomHostProvider {
     private let renderer: GroupCallVideoRenderer
-    var view: NSView { renderer.videoView.view }
+    var nativeHost: LoomHost { renderer.videoView.view }
     var hitPolicy: LoomNativeHitPolicy { .none }
 
     init(renderer: GroupCallVideoRenderer) { self.renderer = renderer }
@@ -126,19 +126,13 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private var messageTexts: [Int: (text: String, entities: [MessageTextEntity])] = [:]
     private weak var sharing: (any GroupCallDesktopCapturerPicker)?
 
-    private var requestedVideoSources = Set<String>()
-    private var videoViews: [(endpointId: String, mode: GroupCallActiveVideo.Mode, renderer: GroupCallVideoRenderer)] = []
     private static let reactionStripId = "chat.reactions.bar"
     private var reactionStripReady = false
     private var reactionRevealSource: StickerFrameSource?
-    private var reactions: AvailableReactions?
     private var isComposerOpen = false
     private let reactionsDisposable = MetaDisposable()
 
     private let factsPromise = Promise<GroupCallFacts>()
-    private let videoRequests = ValuePromise<[GroupCallVideoRequest]>([], ignoreRepeated: true)
-    private var videos: [GroupCallActiveVideo] = [] { didSet { shownVideos.set(videos) } }
-    private var nextVideoOrder = 0
 
     private var windowPinned = false
     private var windowShown = true
@@ -169,7 +163,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         screen.layers = { [weak self] element in
             let source = element.style.image
             if source.hasPrefix(GroupCallLottieLayer.prefix) { return GroupCallLottieLayer() }
-            return source.hasPrefix("gcVideo:") ? self?.videoRenderer(source: source)?.layer : nil
+            return (self?.picture(source) as? GroupCallVideoRenderer)?.layer
         }
         screen.images = imageSource
     }
@@ -189,26 +183,16 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         _ = data.peerMemberContextsManager.updateMemberBannedRights(peerId: peer, memberId: member, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).start()
     }
 
-    override func perform(_ name: String, _ args: [Value]) {
-        if name == "sendStripReaction" { sendStripReaction(args) } else { super.perform(name, args) }
-    }
-
-    func publish(_ value: Value) {
-        guard case let .list(command) = value, let name = command.first?.asString else { return }
-        let args = Array(command.dropFirst())
+    override func run(_ name: String, _ args: [Value]) {
         switch name {
         case "openSettings": openSettings(anchorID: args.first?.asString)
         case "toggleWindowFullScreen": toggleWindowFullScreen()
         case "zoomWindow": zoomWindow()
         case "setWindowPinned": setWindowPinned(args.first?.isTruthy ?? false)
         case "shareVideo": shareSource(.video, takeFirst: args.first?.isTruthy ?? false)
-        case "cancelShareVideo": cancelShareVideo()
         case "hideSharePicker": hideSharePicker()
         case "shareScreencast": shareSource(.screencast, takeFirst: args.first?.isTruthy ?? false)
-        case "cancelShareScreencast": cancelShareScreencast()
-        case "inviteMembers": inviteMembers()
         case "shareInviteLinks": shareInviteLinks()
-        case "requestVideo": videoRequests.set((args.first?.asList ?? []).compactMap(GroupCallVideoRequest.init))
         case "updateSharing": updateSharing(args)
         case "playSound":
             if let sound = args.first?.asString { SoundEffectPlay.play(postbox: data.call.accountContext.account.postbox, name: sound) }
@@ -227,7 +211,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         case "openMessageLink":
             guard args.count == 2, let id = args[0].asString.flatMap(Int.init), let token = args[1].asString else { return }
             self.openMessageLink(messageID: id, token: token)
-        default: break
+        default: super.run(name, args)
         }
     }
 
@@ -242,14 +226,14 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     override var isVisible: Signal<Bool, NoError> { resolvedWindow().map { $0.unoccluded |> distinctUntilChanged } ?? super.isVisible }
     override var isFullScreen: Signal<Bool, NoError> { resolvedWindow()?.fullScreen ?? super.isFullScreen }
 
-    func videoRenderer(source: String) -> GroupCallVideoRenderer? {
-        let parts = source.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
-        guard parts.count == 3, let mode = GroupCallActiveVideo.Mode(rawValue: String(parts[1])) else { return nil }
-        return videoViews.first(where: { $0.endpointId == parts[2] && $0.mode == mode })?.renderer
+    override func makePicture(_ request: GroupCallVideoRequest, _ mode: GroupCallActiveVideo.Mode, beside other: GroupCallPicture?) -> GroupCallPicture? {
+        guard let view = data.call.makeVideoView(endpointId: request.endpointId, videoMode: request.isLocal && request.isScreencast ? .screencast : .video) else { return nil }
+        view.setVideoContentMode(mode == .main ? .resizeAspect : .resizeAspectFill)
+        return GroupCallVideoRenderer(videoView: view)
     }
 
     func makeVideoControl(source: String) -> LoomNativeControl? {
-        guard let renderer = videoRenderer(source: source), renderer.layer == nil else { return nil }
+        guard let renderer = picture(source) as? GroupCallVideoRenderer, renderer.isNative else { return nil }
         renderer.observeOcclusion(of: resolvedWindow())
         let container = LoomNativeContainer.wrapping(GroupCallVideoControl(renderer: renderer))
         container.view.layer?.zPosition = -1
@@ -259,44 +243,21 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private func loadReactions() {
         guard let window = resolvedWindow() else { return }
         let context = data.call.accountContext
-        let builtin = context.reactions.stateValue
-        let topReactions: Signal<[RecentReactionItem], NoError> = GroupCallScreenUIHooks.shared.emojiesReactions(context, 100) |> map { view in
-            view.orderedItemListsViews
-                .filter { $0.collectionId == Namespaces.OrderedItemList.CloudTopReactions }
-                .flatMap { $0.items.compactMap { $0.contents.get(RecentReactionItem.self) } }
-        }
-        reactionsDisposable.set((combineLatest(queue: .mainQueue(), builtin, topReactions) |> take(1)).start(next: { [weak self, weak window] builtin, reactions in
+        let cell = (try? LoomScreenRegistry.entry(Self.reactionStripId)?.source.bundledDocument())?.meta["cellStride"]?.asDouble ?? 0
+        reactionsDisposable.set(offerReactions(cell: cell) { [weak self, weak window] in
             guard let self, window != nil, self.isComposerOpen, let view = self.originView else { return }
-            let enabled = builtin?.enabled ?? []
-            let rows: [Value] = reactions.map { value in
-                switch value.content {
-                case let .builtin(emoji): .record(["kind": .string("builtin"), "emoji": .string(emoji)])
-                case .custom: .record(["kind": .string("custom")])
-                case .stars: .record(["kind": .string("stars")])
-                }
-            }
-            let enabledRows: [Value] = enabled.map { item in
-                if case let .builtin(emoji) = item.value { return .record(["builtin": .bool(true), "emoji": .string(emoji)]) }
-                return .record(["builtin": .bool(false)])
-            }
-            let cellWidth = (try? LoomScreenRegistry.entry(Self.reactionStripId)?.source.bundledDocument())?.meta["cellStride"]?.asDouble ?? 0
-            view.runtime.handle("reactionsOffered", [.list(rows), .list(enabledRows), .bool(context.isPremium), .double(cellWidth)])
-            guard case let .record(strip)? = view.runtime.value(of: "reactionStrip"),
-                  let picks = strip["picks"]?.asList else { return }
-            let available: [ContextReaction] = picks.compactMap { value in
-                guard case let .record(pick) = value, let row = pick["row"]?.asInt, reactions.indices.contains(row) else { return nil }
-                switch reactions[row].content {
-                case .builtin:
-                    guard let index = pick["enabled"]?.asInt, enabled.indices.contains(index) else { return nil }
-                    let generic = enabled[index]
-                    return .builtin(value: generic.value, staticFile: generic.staticIcon._parse(), selectFile: generic.selectAnimation._parse(), appearFile: generic.appearAnimation._parse(), isSelected: false)
+            let enabled = self.enabledReactions
+            let available: [ContextReaction] = self.pickedReactions(view.runtime.value(of: "reactionStrip")).compactMap { item in
+                switch item {
+                case let .builtin(emoji):
+                    return enabled.first { $0.value == .builtin(emoji) }.map { .builtin(value: $0.value, staticFile: $0.staticIcon._parse(), selectFile: $0.selectAnimation._parse(), appearFile: $0.appearAnimation._parse(), isSelected: false) }
                 case let .custom(file):
                     let parsed = file._parse()
                     return .custom(value: .custom(parsed.fileId.id), fileId: parsed.fileId.id, parsed, isSelected: false)
-                case .stars:
-                    return nil
+                case .stars: return nil
                 }
             }
+            guard !available.isEmpty else { return }
             let report: (String, [Value]) -> Void = { [weak self] name, arguments in
                 switch name {
                 case "add": self?.handle("reactionStripAdd", arguments)
@@ -309,7 +270,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             view.childDocuments[Self.reactionStripId] = child
             self.reactionStripReady = true
             self.publish()
-        }))
+        })
     }
 
     func composerOpened() {
@@ -345,9 +306,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     override func willStart() {
         setupCaptions()
-        setupVideoPipeline()
         actions.add((data.call.accountContext.reactions.stateValue |> deliverOnMainQueue).start(next: { [weak self] in
-            self?.reactions = $0
+            self?.use($0)
             self?.imageSource.updateReactions($0)
         }))
         if let window = resolvedWindow() {
@@ -403,56 +363,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func shareLink(_ link: String, peerIds: Set<PeerId>) {
         guard !isStopped, let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
         LoomScreens.present("share.modal", context: data.call.accountContext, state: ["link": .string(link)], native: ["presentation": TelegramThemeHooks.shared.darkAppearance(), "defaultSelectedIds": peerIds], window: window)
-    }
-
-    private func setupVideoPipeline() {
-        let call = data.call
-        func stopFailed(_ cancel: @escaping () -> Void, notice: String) -> () -> Void {
-            { [weak self] in
-                guard let self else { return }
-                self.data.call.toggleVideoFailed(failed: true)
-                cancel()
-                self.handle("notice", [.string(notice)])
-                delay(0.2) { [weak self] in self?.data.call.toggleVideoFailed(failed: false) }
-            }
-        }
-        call.mustStopVideo = stopFailed({ [weak self] in self?.cancelShareVideo() }, notice: "videoFailed")
-        call.mustStopSharing = stopFailed({ [weak self] in self?.cancelShareScreencast() }, notice: "screencastFailed")
-
-        let tick: Signal<Bool, NoError> = (.single(true) |> then(.single(true) |> delay(1.0, queue: .mainQueue()))) |> restart
-        let videoData = combineLatest(queue: .mainQueue(), call.members, videoRequests.get(), call.stateVersion |> filter { $0 > 0 } |> take(1), tick)
-
-        actions.add(videoData.start(next: { [weak self] members, requests, _, _ in
-            guard let self else { return }
-            for request in requests where self.requestedVideoSources.insert(request.endpointId).inserted {
-                let endpointId = request.endpointId
-                for mode in request.modes {
-                    self.data.call.makeVideoView(endpointId: endpointId, videoMode: request.isLocal && request.isScreencast ? .screencast : .video) { [weak self] videoView in
-                        guard let self, let videoView else { return }
-                        videoView.setVideoContentMode(mode == .main ? .resizeAspect : .resizeAspectFill)
-                        let renderer = GroupCallVideoRenderer(videoView: videoView)
-                        self.videoViews.append((endpointId, mode, renderer))
-                        DispatchQueue.main.async { [weak self] in
-                            guard let self else { return }
-                            self.videos.append(.init(endpointId: endpointId, mode: mode, order: self.nextVideoOrder, isMirrored: renderer.isMirrored, isNative: renderer.layer == nil))
-                            renderer.onMirrored = { [weak self] mirrored in
-                                guard let self, let index = self.videos.firstIndex(where: { $0.endpointId == endpointId && $0.mode == mode }) else { return }
-                                self.videos[index].isMirrored = mirrored
-                            }
-                            self.nextVideoOrder += 1
-                        }
-                    }
-                }
-            }
-
-            for endpointId in Set(self.videoViews.map(\.endpointId)).subtracting(requests.map(\.endpointId)) {
-                self.videoViews.removeAll { $0.endpointId == endpointId }
-                self.requestedVideoSources.remove(endpointId)
-                DispatchQueue.main.async { [weak self] in self?.videos.removeAll { $0.endpointId == endpointId } }
-            }
-
-            self.data.call.setRequestedVideoList(items: requests.compactMap { $0.channel(in: members?.participants ?? []) })
-        }))
     }
 
     override func present(_ facts: GroupCallFacts) {
@@ -679,31 +589,21 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         if picker == nil && mode == .video { handle("notice", [.string("noCamera")]) }
     }
 
-    func cancelShareVideo() { data.call.disableVideo() }
-    func cancelShareScreencast() { data.call.disableScreencast() }
-
-    func inviteMembers() {
+    override func inviteMembers() {
         guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
         actions.add(GroupCallAddmembers(data, window: window).start(next: { [weak self, weak window] peerIds, isVideo in
-            guard let self, window != nil else { return }
-            let ids = conferenceInvitationPeerIds(peerIds)
-            let invited = ids.reduce(false) { self.data.call.invitePeer($1, isVideo: isVideo) || $0 }
-            if invited {
-                self.handle("membersInvited", [.bool(self.data.call.isConference)])
-            } else if !ids.isEmpty {
-                self.handle("notice", [.string("inviteFailed")])
-            }
+            if window != nil { self?.invite(peerIds, isVideo: isVideo) }
         }))
     }
 
     func shareInviteLinks() {
         guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
         let context = data.call.accountContext
-        _ = (combineLatest(data.call.state, data.call.callInfo, data.call.inviteLinks) |> take(1) |> deliverOnMainQueue).startStandalone(next: { [weak window] _, info, inviteLinks in
-            guard let window, let info, let inviteLinks, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+        _ = data.call.sharedLink.startStandalone(next: { [weak window] _, state in
+            guard let window, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
             let presentation = TelegramThemeHooks.shared.darkAppearance()
             guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
-                  let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(inviteLinks.listenerLink), "shareMode": .bool(true)], native: ["conference": "\(info.id):\(info.accessHash)", "canRevoke": info.isCreator, "presentation": presentation]) as? LoomScreenModal else { return }
+                  let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: state, native: ["presentation": presentation]) as? LoomScreenModal else { return }
             controller.screen.onPublish = { [weak controller] value in
                 let window = controller?.window ?? context.window
                 guard value.asString != nil, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
@@ -762,23 +662,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         LinkHooks.shared.globalLinkExecutor().processURL(link)
     }
 
-    func sendStripReaction(_ arguments: [Value]) {
-        guard case let .record(reaction)? = arguments.first else { return }
-        let item: UpdateMessageReaction
-        if let emoji = reaction["emoji"]?.asString {
-            item = .builtin(emoji)
-        } else if let fileId = reaction["fileId"]?.asString.flatMap(Int64.init) {
-            item = .custom(fileId: fileId, file: nil)
-        } else {
-            return
-        }
-        let rect = arguments.count > 1 ? arguments[1].asList?.compactMap(\.asDouble) : nil
-        let fromRect = rect.flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
-        DispatchQueue.main.async { [weak self] in
-            self?.sendReaction(GroupCallReactionAction(item: item, fromRect: fromRect))
-        }
-    }
-
     func openReactionPicker() {
         guard isComposerOpen, let source = reactionRevealSource, let window = resolvedWindow() else { return }
         let context = data.call.accountContext
@@ -787,29 +670,11 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             let parsed = sticker.file._parse()
             let item: UpdateMessageReaction = parsed.stickerText.map { .builtin($0) } ?? .custom(fileId: parsed.fileId.id, file: parsed)
             self?.handle("reactionPickedFromStrip")
-            self?.sendReaction(GroupCallReactionAction(item: item, fromRect: fromRect))
+            self?.send(item, from: fromRect)
         }, close, TelegramThemeHooks.shared.darkAppearance(), "", window, source))
     }
 
-    func sendReaction(_ action: GroupCallReactionAction) {
-        let resolved: (fileId: Int64?, effectFileId: Int64?, custom: Bool, text: String?)
-        if let native = reactions?.reactions.first(where: { $0.value == action.item.reaction }) {
-            let file = native.centerAnimation?._parse() ?? native.selectAnimation._parse()
-            resolved = (file.fileId.id, native.aroundAnimation?._parse().fileId.id, false, native.title)
-        } else if case let .custom(fileId, file) = action.item {
-            resolved = (fileId, nil, true, file?.customEmojiText)
-        } else {
-            return
-        }
-        guard let reactionFileId = resolved.fileId, let emojiText = resolved.text else { return }
-        let from: Value = if let fromRect = action.fromRect, let view = originView {
-            .list([view.convert(fromRect, from: nil)].flatMap { [$0.minX, $0.minY, $0.width, $0.height] }.map { .double(Double($0)) })
-        } else {
-            .null
-        }
-        handle("reactionSent", [.string(String(reactionFileId)), from, resolved.effectFileId.map { .string(String($0)) } ?? .null, .bool(resolved.custom)])
-        data.call.sendMessage(text: emojiText, entities: [MessageTextEntity(range: 0 ..< emojiText.length, type: .CustomEmoji(stickerPack: nil, fileId: reactionFileId))], paidStars: nil)
-    }
+    override func place(_ rect: CGRect) -> CGRect { originView?.convert(rect, from: nil) ?? rect }
 
     private func makeOverlayEffect(_ name: String, size: CGSize) -> LoomOverlayEffect? {
         let parts = name.split(separator: ":", maxSplits: 1)
@@ -831,7 +696,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             return nil
         }
     }
-
 }
 
 enum CallAsk {

@@ -178,7 +178,9 @@ struct APPlayback {
             switch state.orderState {
             case .normal: end = current == 0
             case .reversed: end = current == tracks.count - 1
-            case .random: end = played.count >= tracks.count - 1
+            case .random:
+                let history = Set(played)
+                end = tracks.indices.allSatisfy { $0 == current || history.contains(tracks[$0].id) }
             }
             if kind == .profile, state.repeatState == .none, end || !nextEnabled {
                 phase = .paused

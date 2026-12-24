@@ -343,7 +343,12 @@ class Checker:
         if os.path.isfile(stored):
             os.utime(output)
             with open(stored, encoding="utf-8") as handle:
-                return json.load(handle)
+                result = json.load(handle)
+            if not swift and result["state"] == "passed" and not all(os.path.isdir(flag[2:]) for flag in result["flags"] if flag.startswith("-I")):
+                result["flags"] = self.clang_module(module, output)
+                with open(stored, "w", encoding="utf-8") as handle:
+                    json.dump(result, handle)
+            return result
         shutil.rmtree(output, ignore_errors=True)
         os.makedirs(output)
         includes = [flag for need in needs for flag in self.results[need].get("flags", [])]
@@ -400,7 +405,7 @@ class Checker:
         done = subprocess.run([sys.executable, "-X", "utf8", "-B", os.path.join(self.graph.root, "tools/loom-bindings"), "--app-data", catalog, target], capture_output=True, text=True)
         return [target] if not done.returncode else "loom-bindings: " + done.stderr.strip()[-300:]
 
-    def compile_clang(self, module, files, includes, output):
+    def clang_module(self, module, output):
         folder = module.path if module.kind == "system" else os.path.join(module.path, module.record.get("publicHeadersPath") or "include")
         modulemap = os.path.join(folder, "module.modulemap")
         if not os.path.isfile(modulemap):
@@ -409,6 +414,10 @@ class Checker:
             modulemap = os.path.join(output, "module.modulemap")
             with open(modulemap, "w", encoding="utf-8") as handle:
                 handle.write(f"module {module.identifier} {{\n    {umbrella}\n    export *\n}}\n")
+        return ["-Xcc", "-fmodule-map-file=" + modulemap, "-I" + folder]
+
+    def compile_clang(self, module, files, includes, output):
+        flags = self.clang_module(module, output)
         search = [flag for flag in includes if flag.startswith("-I")]
         failures = []
         for path in files:
@@ -416,13 +425,13 @@ class Checker:
                 continue
             language = "cxx" if path.endswith((".cpp", ".cc", ".cxx", ".mm")) else "c"
             own = module.settings(language) + (["-std=" + module.standards[language]] if module.standards[language] else [])
-            done = subprocess.run([self.toolchain.clang, *self.toolchain.clang_flags, "-fsyntax-only", "-w", "-fblocks", "-DSWIFT_PACKAGE=1", "-I" + folder, *own, *search, path],
+            done = subprocess.run([self.toolchain.clang, *self.toolchain.clang_flags, "-fsyntax-only", "-w", "-fblocks", "-DSWIFT_PACKAGE=1", flags[-1], *own, *search, path],
                                   capture_output=True, text=True, errors="replace")
             if done.returncode:
                 failures += self.errors(done.stderr, module)
         if failures:
             return {"state": "failed", "errors": failures}
-        return {"state": "passed", "flags": ["-Xcc", "-fmodule-map-file=" + modulemap, "-I" + folder]}
+        return {"state": "passed", "flags": flags}
 
     def errors(self, text, module):
         found = []

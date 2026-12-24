@@ -35,14 +35,16 @@ final class ChatInputComposerMotionTests: XCTestCase {
                 let plan = document.drive("sendUpdate", [["text": .bool(inField)], ["animated": .bool(animated), "window": true, "normal": true], .double(CACurrentMediaTime())])
                 XCTAssertEqual(plan["active"], inField ? "send" : "voice"); XCTAssertEqual(plan["spring"], .bool(inField && animated))
                 document.planningRuntime.set("fieldSlots", ["gift": ["shown": .bool(!inField)]])
-                for (motion, animates) in [(ContainedViewLayoutTransition.immediate, animated), (layout, false)] {
-                    document.drive("fieldButtonsLayout", [476, 40, [:], ChatInputButtonsLoomMotion.record(motion), .bool(animates), .double(CACurrentMediaTime())])
+                document.drive("fieldButtonsLayout", [[:], .bool(animated), .double(CACurrentMediaTime())])
+                if case let .record(buttons)? = document.planningRuntime.value(of: "fieldButtons") {
+                    document.planningRuntime.set("fieldButtons", .record(buttons.merging(["w": 476, "h": 40, "move": ChatInputButtonsLoomMotion.record(layout)])))
                 }
                 document.place(["fieldbuttons": .slot(actions, ["clip": [62, 0, inField ? 526 : 476, 40], "radius": 20]),
                                 "send": .slot(frame, inField ? ["start": ChatInputRootPlanner.rectValue(frame.offsetBy(dx: -8, dy: 0)), "motion": merge.record] : [:])], transition: layout)
             }
         }
 
+        document.planningRuntime.set("fieldButtons", ["w": 476, "h": 40, "anim": false, "move": ["duration": 0], "buttons": [], "width": 0])
         update(inField: false, animated: false); XCTAssertNil(layer(sendPrefix + "field"))
         let box = try XCTUnwrap(layer(sendPrefix + "box")), emoji = try XCTUnwrap(layer(btnPrefix + "fade.entertainments")), gift = try XCTUnwrap(layer(btnPrefix + "fade.gift"))
         let emojiPos = emoji.position, giftPos = gift.position

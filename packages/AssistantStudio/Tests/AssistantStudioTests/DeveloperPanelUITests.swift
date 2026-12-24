@@ -166,13 +166,6 @@ final class DeveloperStageTests: StudioTestCase {
 final class DeveloperUnitTests: XCTestCase {
     override func setUp() { StudioLabEnvironment.installFixtureMetadata() }
 
-    func testLineDiffProducesMinimalHunks() {
-        XCTAssertEqual(StudioDiff.hunks("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n"),
-                       [StudioHunk(oldStart: 1, oldCount: 1, newLines: ["B\n"]), StudioHunk(oldStart: 4, oldCount: 0, newLines: ["e\n"])])
-        XCTAssertEqual(StudioDiff.hunks("", "x"), [StudioHunk(oldStart: 0, oldCount: 0, newLines: ["x"])])
-        XCTAssertTrue(StudioDiff.hunks("same", "same").isEmpty)
-    }
-
     func testManifestFormValidatesLikeTheInstaller() throws {
         var form = try StudioManifestForm(json: #"{"id": "assistant.x", "name": "X", "version": "1.0.0", "documents": {"main": "documents/main.loom"}, "permissions": [], "extensions": [{"id": "panel", "point": "floatingPanel", "document": "main", "title": "X"}]}"#)
         XCTAssertEqual(form.problems, [])

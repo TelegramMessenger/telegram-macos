@@ -1620,7 +1620,7 @@ final class WebmRenderer : RenderContainer {
             return fail()
         }
         let bytesPerRow = LoomBitmap.rowBytes(s.w)
-        guard let data = MediaDecodePixels.webm(decoded.pixelBuffer, width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: webmUnpremultiplyAlpha) else { return fail() }
+        guard let data = decoded.pixels.bgra(width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: webmUnpremultiplyAlpha) else { return fail() }
         self.index += 1
         return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: [UInt8](data), backingScale: animation.backingScale))
     }

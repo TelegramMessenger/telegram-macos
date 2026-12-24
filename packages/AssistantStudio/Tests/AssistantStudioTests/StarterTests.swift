@@ -41,7 +41,7 @@ final class StarterTests: StudioTestCase {
     func testCatalogMatchesTheToolSpecs() throws {
         let catalog = try Catalog.load()
         XCTAssertTrue(catalog.groups.contains { $0["id"] as? String == "addons" })
-        for spec in AssistantStudio.specs {
+        for spec in StudioToolSpec.all {
             let entry = try XCTUnwrap(catalog.tools[spec.name], spec.name)
             XCTAssertEqual(entry["rule"] as? String, spec.rule, spec.name)
             XCTAssertEqual(entry["group"] as? String, "addons", spec.name)

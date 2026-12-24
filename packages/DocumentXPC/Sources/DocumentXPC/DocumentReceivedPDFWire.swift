@@ -1,59 +1,37 @@
-#if canImport(CoreGraphics)
+import Foundation
+#if canImport(IOSurface)
 import BoundedMemory
-import ContentDigest
+import MacPixels
+#endif
 import DocumentMessages
 import DocumentRecords
+import PlatformServices
 
 public enum DocumentReceivedPDFWire {
-    #if DEBUG
-    static var testDidClearPixels: ((Int) -> Void)?
-    static var testDisplayColorSpace: (() -> CGColorSpace)? {
-        didSet {
-            profileLock.lock()
-            cachedDisplayProfile = nil
-            profileLock.unlock()
-        }
-    }
-    #endif
-    private static let profileLock = NSLock()
-    private static var cachedDisplayProfile: (CGColorSpace, Data)?
-    private static let colorSpaces: [CGColorSpace] = {
-        var names: [CFString] = [CGColorSpace.sRGB, CGColorSpace.linearSRGB, CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.displayP3]
-        if #available(macOS 10.14.3, *) {
-            names.append(CGColorSpace.extendedLinearDisplayP3)
-        }
-        return [CGColorSpaceCreateDeviceRGB()] + names.compactMap { CGColorSpace(name: $0) }
+    public static let colorSpaces: [PlatformColorSpace] = {
+        var names = ["kCGColorSpaceLinearSRGB", "kCGColorSpaceExtendedSRGB", "kCGColorSpaceExtendedLinearSRGB", "kCGColorSpaceDisplayP3"]
+        if #available(macOS 10.14.3, *) { names.append("kCGColorSpaceExtendedLinearDisplayP3") }
+        return [.deviceRGB, .sRGB] + names.map(PlatformColorSpace.named)
     }()
 
+    public static var colorSpaceCount: Int { colorSpaces.count }
+
+    private static func page(_ frame: DocumentRasterFrame, raster: PlatformImage?) -> DocumentPDFPage? {
+        DocumentPDFPage(imageSize: frame.metadata.imageSize, raster: raster, pageCount: frame.metadata.pageCount)
+    }
+}
+
+#if canImport(IOSurface)
+extension DocumentReceivedPDFWire {
+    #if DEBUG
+    static var testDidClearPixels: ((Int) -> Void)?
+    #endif
+
     static func prewarmDisplayProfile() {
-        _ = colorSpaces
-        _ = displayColorSpace(useCached: true)
+        _ = MacDisplayProfile.current(useCached: true)
     }
 
-    private static func displayColorSpace(space expectedSpace: CGColorSpace? = nil, fingerprint: Data? = nil, useCached: Bool = false) -> (CGColorSpace, Data)? {
-        profileLock.lock()
-        defer { profileLock.unlock() }
-        if useCached, let cachedDisplayProfile { return cachedDisplayProfile }
-        if let cachedDisplayProfile, cachedDisplayProfile.0 == expectedSpace || cachedDisplayProfile.1 == fingerprint { return cachedDisplayProfile }
-        #if DEBUG
-        let space = testDisplayColorSpace?() ?? CGDisplayCopyColorSpace(CGMainDisplayID())
-        #else
-        let space = CGDisplayCopyColorSpace(CGMainDisplayID())
-        #endif
-        if let cachedDisplayProfile, cachedDisplayProfile.0 == space { return cachedDisplayProfile }
-        guard let profile = space.copyICCData() else { return nil }
-        let result = (space, Data(SHA256Digest.hash(profile as Data)))
-        cachedDisplayProfile = result
-        return result
-    }
-
-    public static func encodeSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
-        guard let header = encodeMetadata(metadata: metadata, image: image),
-              let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { rejected(); return nil }
-        return encodeSurface(metadata: header, width: image.width, height: image.height, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, sourceRow: image.bytesPerRow, pixels: source as NSData)
-    }
-
-    private static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: IOSurface)? {
+    public static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: IOSurface)? {
         let pixelBytes = pixelBits / 8
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * pixelBytes)
         let format = DocumentSurfaceLayout.format(pixelBits: pixelBits, info: info)
@@ -104,26 +82,14 @@ public enum DocumentReceivedPDFWire {
         return true
     }
 
-    public static var colorSpaceCount: Int { colorSpaces.count }
-
-    private static func page(_ frame: DocumentRasterFrame, row: Int? = nil, provider: (Int) -> CGDataProvider?) -> DocumentPDFPage? {
-        let space: CGColorSpace
-        if frame.color < colorSpaces.count {
-            space = colorSpaces[frame.color]
-        } else if let display = displayColorSpace(fingerprint: frame.profile), frame.profile == display.1 {
-            space = display.0
-        } else {
-            return nil
-        }
-        let row = row ?? frame.row
-        guard let provider = provider(row * frame.height),
-              let image = CGImage(width: frame.width, height: frame.height, bitsPerComponent: frame.bits, bitsPerPixel: frame.pixelBits, bytesPerRow: row, space: space, bitmapInfo: CGBitmapInfo(rawValue: frame.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return DocumentPDFPage(imageSize: frame.metadata.imageSize, image: image, pageCount: frame.metadata.pageCount)
+    private static func layout(_ frame: DocumentRasterFrame, row: Int) -> PlatformPixelLayout? {
+        let space = frame.color < colorSpaces.count ? colorSpaces[frame.color] : MacDisplayProfile.current(fingerprint: frame.profile).flatMap { $0.fingerprint == frame.profile ? $0.colorSpace : nil }
+        return space.map { PlatformPixelLayout(width: frame.width, height: frame.height, bytesPerRow: row, format: frame.bits == 16 ? .rgba16Float : frame.info == 0x2002 ? .bgra8 : .rgba8, colorSpace: $0) }
     }
 
     public static func decode(metadata data: Data, surface: IOSurface) -> DocumentPDFPage? {
         guard let (frame, row) = surfaceFrame(data, surface: surface) else { return nil }
-        return page(frame, row: row) { SurfaceBytes.dataProvider(surface, count: $0, useCount: true) }
+        return page(frame, raster: layout(frame, row: row).flatMap { PlatformImage(surface: surface, layout: $0) })
     }
 
     static func accepts(metadata: Data, surface: IOSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
@@ -132,24 +98,20 @@ public enum DocumentReceivedPDFWire {
         guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(data, colorSpaces: colorSpaceCount) else { return nil }
         return (frame, surface.bytesPerRow)
     }
+}
+#else
+extension DocumentReceivedPDFWire {
+    static func prewarmDisplayProfile() {}
 
-    private static func encodeMetadata(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
-        guard metadata.renderedSize == CGSize(width: image.width, height: image.height), image.decode == nil, !image.isMask,
-              image.bytesPerRow >= image.width * image.bitsPerPixel / 8,
-              DocumentRasterFrame.validFormat(bits: image.bitsPerComponent, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue),
-              let space = image.colorSpace else { return nil }
-        let color: Int
-        let fingerprint: Data
-        if let index = colorSpaces.firstIndex(of: space) {
-            color = index
-            fingerprint = Data()
-        } else if let display = displayColorSpace(space: space), display.0 == space {
-            color = DocumentRasterFrame.displayColor
-            fingerprint = display.1
-        } else {
-            return nil
-        }
-        return DocumentRasterFrame.encode(metadata: metadata, bits: image.bitsPerComponent, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, color: color, profile: fingerprint)
+    private static func frame(_ metadata: Data, _ surface: DocumentSurface) -> DocumentRasterFrame? {
+        guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(metadata, colorSpaces: colorSpaceCount), frame.pixelBits == 32, frame.color < colorSpaceCount else { return nil }
+        return frame
+    }
+
+    static func accepts(metadata: Data, surface: DocumentSurface) -> Bool { frame(metadata, surface) != nil }
+
+    public static func decode(metadata: Data, surface: DocumentSurface) -> DocumentPDFPage? {
+        frame(metadata, surface).flatMap { page($0, raster: surface.image(colorSpace: colorSpaces[$0.color])) }
     }
 }
 #endif

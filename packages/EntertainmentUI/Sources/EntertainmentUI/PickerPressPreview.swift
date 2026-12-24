@@ -11,16 +11,7 @@ final class PickerPressPreview: QuickPreviewSource {
         case emoji, gif, pack, grid
     }
 
-    private enum Reference: String {
-        case savedGif, stickerPack, emojiOrStickerPack
-    }
-
-    private struct Plan {
-        let reference: Reference
-        let requiresPack: Bool
-        let cellAnchor: Bool
-        let players: [QuickPreviewMedia.Kind?]
-    }
+    private typealias Plan = PickerPreviewPlan<QuickPreviewMedia.Kind>
 
     private static let plans: [Picker: Plan] = {
         let document = try? LoomScreenSource.bundled(id: "entertainment.picker.press-preview", bundle: .module).bundledDocument()
@@ -28,11 +19,11 @@ final class PickerPressPreview: QuickPreviewSource {
         return Dictionary(uniqueKeysWithValues: records.compactMap { record in
             guard case let .record(fields) = record, let name = fields["picker"]?.asString,
                   let picker = Picker(rawValue: name), let referenceName = fields["reference"]?.asString,
-                  let reference = Reference(rawValue: referenceName),
-                  let players = fields["players"]?.asList, players.count == 32 else { return nil }
-            let plan = Plan(reference: reference, requiresPack: fields["requiresPack"]?.isTruthy == true,
-                            cellAnchor: fields["cellAnchor"]?.isTruthy == true,
-                            players: players.map { $0.asString.flatMap(QuickPreviewMedia.Kind.init(rawValue:)) })
+                  let reference = Plan.Reference(rawValue: referenceName),
+                  let players = fields["players"]?.asList,
+                  let plan = Plan(reference: reference, requiresPack: fields["requiresPack"]?.isTruthy == true,
+                                  cellAnchor: fields["cellAnchor"]?.isTruthy == true,
+                                  players: players.map { $0.asString.flatMap(QuickPreviewMedia.Kind.init(rawValue:)) }) else { return nil }
             return (picker, plan)
         })
     }()
@@ -55,7 +46,7 @@ final class PickerPressPreview: QuickPreviewSource {
         guard let view, let plan else { return nil }
         return pickerHit(
             at: view.convert(point, from: nil), visible: view.visibleRect, root: view.runtime.root,
-            cellPrefix: plan.cellAnchor ? StickerGridMedia.mediaPrefix + "c:" : nil,
+            cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
             mediaKey: { $0.kind == .media ? $0.style.image : nil }, frame: view.rect(of:),
             children: \.children, resolve: resolve
         )
@@ -74,19 +65,11 @@ final class PickerPressPreview: QuickPreviewSource {
             file = resolved
             anchor = nil
         }
-        let flags = (file.isVideoSticker ? 1 : 0) | (file.isWebm ? 2 : 0) | (file.isAnimatedSticker ? 4 : 0)
-            | (file.isCustomEmoji ? 8 : 0) | (file.isStaticSticker ? 16 : 0)
-        guard let player = plan.players[flags] else { return nil }
-
-        let reference: FileMediaReference
-        if plan.reference == .savedGif {
-            reference = .savedGif(media: file)
-        } else {
-            let emojiPack = plan.reference == .emojiOrStickerPack ? file.emojiReference : nil
-            let pack = emojiPack ?? file.stickerReference
-            guard !plan.requiresPack || pack != nil else { return nil }
-            reference = pack.map { .stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file)
-        }
-        return (.file(reference, player), anchor.map { QuickPreviewAnchor(view: $0) })
+        guard let target = plan.target(videoSticker: file.isVideoSticker, webm: file.isWebm, animated: file.isAnimatedSticker,
+                                       customEmoji: file.isCustomEmoji, staticSticker: file.isStaticSticker,
+                                       emojiPack: file.emojiReference, stickerPack: file.stickerReference) else { return nil }
+        let reference: FileMediaReference = plan.reference == .savedGif ? .savedGif(media: file)
+            : target.pack.map { .stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file)
+        return (.file(reference, target.player), anchor.map { QuickPreviewAnchor(view: $0) })
     }
 }

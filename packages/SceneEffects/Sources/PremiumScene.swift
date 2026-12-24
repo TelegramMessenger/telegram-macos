@@ -4,16 +4,20 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 
-public final class PremiumScene: LoomHostProvider {
+public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
     private static let documents = ["goldenStar": "star", "premiumStar": "star", "businessCoin": "star", "affiliateCoin": "star",
                                     "diamond": "diamond", "swirlStars": "particles", "fasterStars": "particles", "badgeStars": "particles"]
     private let screen: LoomEmbeddedScreen
     private let interactive: Bool
     private var applied: [Value] = []
+    private var playback: [String: Value] = [:]
+    public var onEvent: ((String) -> Void)?
 
     public var nativeHost: LoomHost { screen.view }
     public var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
     public var drawsOutsideFrame: Bool { true }
+    public var followsAncestorOpacity: Bool { playback["mode"] != nil }
+    public var followsAncestorMotion: Bool { playback["mode"] != nil }
 
     static func look(_ image: String) -> (name: String, document: String)? {
         let name = image.split(separator: ":", maxSplits: 1).map(String.init)
@@ -21,14 +25,19 @@ public final class PremiumScene: LoomHostProvider {
         return (name[1], document)
     }
 
-    public init?(_ element: Element, environment: LoomUIEnvironment, account: AnyObject) {
+    public convenience init?(_ element: Element, environment: LoomUIEnvironment, account: AnyObject) {
         guard let look = Self.look(element.style.image) else { return nil }
+        self.init(look.name, document: look.document, element: element, environment: environment, account: account)
+    }
+
+    public init?(_ name: String, document: String, element: Element, environment: LoomUIEnvironment, account: AnyObject) {
         let options = Self.options(element)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "scene.premium." + look.document, bundle: .module), environment: environment, account: account,
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "scene.premium." + document, bundle: .module), environment: environment, account: account,
                                               frame: CGRect(origin: .zero, size: element.frame.size),
-                                              state: ["look": .string(look.name), "replay": options["replay"] ?? .int(0), "canvas": options["canvasScale"] ?? .int(1),
+                                              state: ["look": .string(name), "playback": .record(LoomRecord(options)), "replay": options["replay"] ?? .int(0), "canvas": options["canvasScale"] ?? .int(1),
                                                       "opened": .double(ProcessInfo.processInfo.systemUptime)], prefetchImages: false) else { return nil }
         self.screen = screen
+        playback = options
         interactive = options["interactive"]?.isTruthy == true
         screen.view.layer?.zPosition = CGFloat(options["depth"]?.asDouble ?? 0)
         screen.view.setAccessibilityElement(false)
@@ -37,10 +46,24 @@ public final class PremiumScene: LoomHostProvider {
     public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         screen.view.isHidden = element.style.opacity == 0
         let backdrop = theme.colorOrNil(element.style.tint).flatMap(LoomColorHex.clampedSRGB)
-        let next: [Value] = [.bool(element.style.value > 0), .string(backdrop ?? "#00000000"), Self.options(element)["effect"] ?? .null]
+        let options = Self.options(element)
+        if options != playback {
+            playback = options
+            screen.handle("playback", [.record(LoomRecord(options))])
+        }
+        let next: [Value] = [.bool(element.style.value > 0), .string(backdrop ?? "#00000000"), options["effect"] ?? .null]
         guard next != applied else { return }
         applied = next
         screen.handle("show", next)
+    }
+
+    public func apply(_ values: [String: Double]) {
+        screen.handle("values", [.record(LoomRecord(values.mapValues(Value.double)))])
+    }
+
+    public func handle(event name: String, arguments: [Value]) {
+        screen.handle("keyEvent", [.string(name)] + arguments)
+        onEvent?(name)
     }
 
     private static func options(_ element: Element) -> [String: Value] {

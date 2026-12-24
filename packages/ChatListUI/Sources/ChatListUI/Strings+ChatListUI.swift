@@ -27,7 +27,6 @@ enum L {
     }
 
     enum chatList {
-        static var agentsFolderAgents: String { Localization.translate(key: "ChatList.AgentsFolder.Agents", hash: 0x30d3af2f355c2d4f) }
         static var contextMaskAsRead: String { Localization.translate(key: "ChatList.Context.MaskAsRead", hash: 0xfdfeeb2037aa0391) }
         static var contextPin: String { Localization.translate(key: "ChatList.Context.Pin", hash: 0xa6c9afe024ff50e6) }
         static var contextPinErrorNew2: String { Localization.translate(key: "ChatList.Context.PinErrorNew2", hash: 0xb92ed717aaea9d69) }

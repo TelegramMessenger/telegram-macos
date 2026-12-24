@@ -202,7 +202,7 @@ extension ChatHistoryMediaModeTests {
         header.glassStack = bar
         let document = bar.headerDocument, layout = try XCTUnwrap(ChatScreenLoomLayout(view: root))
         func place() {
-            let facts = ChatScreenFacts(w: bounds.width, h: bounds.height, windowHeight: bounds.height, shadowX: 0, shadowWidth: bounds.width, overflow: 0, barHeight: bar.frame.height, inset: 0, border: 1, panels: header.facts.panels, animated: header.facts.animated, inputHeight: 50, chipsHeight: 0, hasHistory: true, selecting: false, assistant: false, recording: false, blur: false, serviceBlur: false)
+            let facts = ChatScreenFacts(w: bounds.width, h: bounds.height, windowHeight: bounds.height, shadowX: 0, shadowWidth: bounds.width, overflow: 0, barHeight: bar.frame.height, inset: 0, border: 1, panels: header.facts.panels, animated: header.facts.animated, inputHeight: 50, hasHistory: true, selecting: false, assistant: false, recording: false, blur: false, serviceBlur: false)
             guard let plan = layout.request("place", [facts.loomValue, .record(bar.barFacts(for: bounds.width)), 0, "easeOut"]) else { return XCTFail("the header has no place") }
             bar.updateLayout(frame: bar.frame, plan: plan.record("head"))
             header.updateLayout(plan["widths"]?.asList ?? [], transition: .immediate)

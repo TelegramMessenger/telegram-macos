@@ -1,5 +1,6 @@
 import ImageDecodeXPC
 import Foundation
+import LoomCore
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit
@@ -12,7 +13,7 @@ import TelegramMediaImages
 import TelegramMedia
 import TelegramContext
 
-private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<CGImage, NoError> {
+private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<LoomPixelImage, NoError> {
     signal |> filter { $0.data.fullSizeComplete } |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { value in
         guard value.data.fullSizeData != nil, let image = value.execute(arguments, value.data)?.makeImage() else { return .complete() }
         return .single(image)
@@ -45,10 +46,10 @@ private final class StickerToMp4Context {
     private let dataDisposable = MetaDisposable()
     private let fileReference: FileMediaReference
     private let context: any AccountContextProtocol
-    private let background: Signal<CGImage, NoError>
+    private let background: Signal<LoomPixelImage, NoError>
     private let zoom: CGFloat
     private let offset: CGPoint
-    init(context: any AccountContextProtocol, background: Signal<CGImage, NoError>, zoom: CGFloat, offset: CGPoint, fileReference: FileMediaReference, codec: String, cancelled: Atomic<Bool>) {
+    init(context: any AccountContextProtocol, background: Signal<LoomPixelImage, NoError>, zoom: CGFloat, offset: CGPoint, fileReference: FileMediaReference, codec: String, cancelled: Atomic<Bool>) {
         self.export = try? AvatarVideoExport(codec: codec)
         self.cancelled = cancelled
         self.context = context
@@ -106,7 +107,7 @@ private final class StickerToMp4Context {
         }))
     }
 
-    private func process(_ lottie: LottieAnimation, background: CGImage) {
+    private func process(_ lottie: LottieAnimation, background: LoomPixelImage) {
         guard !self.completed, !self.cancelled.with({ $0 }), let export = self.export, let renderer = lottie.initialize() else {
             self.finish(path: nil)
             return
@@ -181,8 +182,6 @@ private final class StickerToMp4Context {
 
 }
 
-
-
 private final class StickerToMp4 {
     
     enum Status : Equatable {
@@ -194,7 +193,7 @@ private final class StickerToMp4 {
     
     private let cancelled = Atomic(value: false)
     private let context:QueueLocalObject<StickerToMp4Context>
-    init(context _context: any AccountContextProtocol, background: Signal<CGImage, NoError>, zoom: CGFloat, offset: CGPoint, fileReference: FileMediaReference, codec: String) {
+    init(context _context: any AccountContextProtocol, background: Signal<LoomPixelImage, NoError>, zoom: CGFloat, offset: CGPoint, fileReference: FileMediaReference, codec: String) {
         let cancelled = self.cancelled
         self.context = .init(queue: StickerToMp4Context.queue, generate: {
             return StickerToMp4Context(context: _context, background: background, zoom: zoom, offset: offset, fileReference: fileReference, codec: codec, cancelled: cancelled)
@@ -226,20 +225,20 @@ private final class StickerToMp4 {
 
 
 private final class FetchStickerToImage {
-    private let statusValue = ValuePromise<Result<CGImage, AvatarMediaPreparationError>>()
-    var status: Signal<Result<CGImage, AvatarMediaPreparationError>, NoError> {
+    private let statusValue = ValuePromise<Result<LoomPixelImage, AvatarMediaPreparationError>>()
+    var status: Signal<Result<LoomPixelImage, AvatarMediaPreparationError>, NoError> {
         self.statusValue.get() |> take(1)
     }
     private let context: any AccountContextProtocol
     private let file: TelegramMediaFile
     private let disposable = MetaDisposable()
-    private let background: Signal<CGImage, NoError>
+    private let background: Signal<LoomPixelImage, NoError>
     private let zoom: CGFloat
     private let offset: CGPoint
     private var started = false
     private var completed = false
 
-    init(context: any AccountContextProtocol, background: Signal<CGImage, NoError>, zoom: CGFloat, offset: CGPoint, file: TelegramMediaFile) {
+    init(context: any AccountContextProtocol, background: Signal<LoomPixelImage, NoError>, zoom: CGFloat, offset: CGPoint, file: TelegramMediaFile) {
         self.context = context
         self.file = file
         self.background = background
@@ -273,7 +272,7 @@ private final class FetchStickerToImage {
         }))
     }
 
-    private func finish(_ result: Result<CGImage, AvatarMediaPreparationError>) {
+    private func finish(_ result: Result<LoomPixelImage, AvatarMediaPreparationError>) {
         guard !self.completed else { return }
         self.completed = true
         self.statusValue.set(result)
@@ -318,7 +317,7 @@ public final class MediaObjectToAvatar {
             case failed
         }
         public enum Result {
-            case image(CGImage)
+            case image(LoomPixelImage)
             case video(String, String)
         }
         public var status: Status?
@@ -370,7 +369,7 @@ public final class MediaObjectToAvatar {
         guard foreground.zoom.isFinite, foreground.zoom > 0, foreground.offset.x.isFinite, foreground.offset.y.isFinite else {
             return .single(.init(status: .failed, result: nil))
         }
-        let background: Signal<CGImage, NoError>
+        let background: Signal<LoomPixelImage, NoError>
 
         switch object.background {
         case let .colors(colors):

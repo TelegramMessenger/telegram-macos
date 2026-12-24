@@ -14,8 +14,6 @@ public final class ChatInputSendProvider {
     private var chatTheme: TelegramPresentationTheme?
     private var facts: LoomRecord = ["active": "voice", "width": 40, "enabled": true]
     var active: Part { facts["active"]?.asString.flatMap(Part.init(rawValue:)) ?? .voice }
-    var isInField: Bool { facts["inside"] == .bool(true) }
-    var width: CGFloat { facts.length("width") }
     private(set) var isDictating = false
     private var bubble: Value = .null
     private var bubbleTicker: LoomFrameLink?

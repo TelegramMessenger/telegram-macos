@@ -1,42 +1,46 @@
 enum DocumentHTMLReference {
     private static let longestName = 8, longestStandardName = 31
 
-    static func decode(_ scalars: [Unicode.Scalar], at position: Int, inAttribute: Bool) -> (value: Unicode.Scalar, end: Int)? {
-        guard position + 1 < scalars.count else { return nil }
-        if scalars[position + 1] == "#" { return numeric(scalars, from: position + 2) }
-        var name = String.UnicodeScalarView()
+    static func decode(_ bytes: [UInt8], at position: Int, inAttribute: Bool) -> (value: Unicode.Scalar, end: Int)? {
+        guard position + 1 < bytes.count else { return nil }
+        if bytes[position + 1] == UInt8(ascii: "#") { return numeric(bytes, from: position + 2) }
+        var name: UInt64 = 0
         var cursor = position + 1
         var unterminated: (value: Unicode.Scalar, end: Int)?
-        while cursor < scalars.count, name.count < longestName, isAlphanumeric(scalars[cursor]) {
-            name.append(scalars[cursor])
+        while cursor < bytes.count, cursor <= position + longestName, isAlphanumeric(bytes[cursor]) {
+            name = name << 8 | UInt64(bytes[cursor])
             cursor += 1
-            guard let value = named[String(name)] else { continue }
-            if cursor < scalars.count, scalars[cursor] == ";" { return (value, cursor + 1) }
+            guard let value = named[name] else { continue }
+            if cursor < bytes.count, bytes[cursor] == UInt8(ascii: ";") { return (value, cursor + 1) }
             if value.value < 0x100, value != "'" { unterminated = (value, cursor) }
         }
-        guard let end = unterminated?.end, end < scalars.count else { return unterminated }
-        let isUnknownName = scalars[end...].prefix(longestStandardName).first { !isAlphanumeric($0) } == ";"
-        let isQueryItem = inAttribute && (scalars[end] == "=" || isAlphanumeric(scalars[end]))
+        guard let end = unterminated?.end, end < bytes.count else { return unterminated }
+        let isUnknownName = bytes[end...].prefix(longestStandardName).first { !isAlphanumeric($0) } == UInt8(ascii: ";")
+        let isQueryItem = inAttribute && (bytes[end] == UInt8(ascii: "=") || isAlphanumeric(bytes[end]))
         return isUnknownName || isQueryItem ? nil : unterminated
     }
 
-    private static func numeric(_ scalars: [Unicode.Scalar], from start: Int) -> (value: Unicode.Scalar, end: Int)? {
-        let isHex = start < scalars.count && (scalars[start] == "x" || scalars[start] == "X")
+    private static func numeric(_ bytes: [UInt8], from start: Int) -> (value: Unicode.Scalar, end: Int)? {
+        let isHex = start < bytes.count && (bytes[start] == UInt8(ascii: "x") || bytes[start] == UInt8(ascii: "X"))
         let digits = start + (isHex ? 1 : 0)
         var cursor = digits
         var code: UInt32 = 0
-        while cursor < scalars.count, let digit = Character(scalars[cursor]).hexDigitValue, scalars[cursor].isASCII, isHex || digit < 10 {
+        while cursor < bytes.count, let digit = digit(bytes[cursor]), isHex || digit < 10 {
             code = min(code * (isHex ? 16 : 10) + UInt32(digit), 0x110000)
             cursor += 1
         }
         guard cursor > digits else { return nil }
-        if cursor < scalars.count, scalars[cursor] == ";" { cursor += 1 }
+        if cursor < bytes.count, bytes[cursor] == UInt8(ascii: ";") { cursor += 1 }
         if (0x80 ... 0x9f).contains(code) { code = windows1252[Int(code) - 0x80] }
         return (code == 0 ? "\u{fffd}" : Unicode.Scalar(code) ?? "\u{fffd}", cursor)
     }
 
-    private static func isAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
-        ("a" ... "z").contains(scalar) || ("A" ... "Z").contains(scalar) || ("0" ... "9").contains(scalar)
+    private static func digit(_ byte: UInt8) -> Int? {
+        byte < 0x80 ? Character(Unicode.Scalar(byte)).hexDigitValue : nil
+    }
+
+    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
+        (byte | 0x20) &- 0x61 < 26 || byte &- 0x30 < 10
     }
 
     private static let windows1252: [UInt32] = [
@@ -44,14 +48,18 @@ enum DocumentHTMLReference {
         0x0090, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x009d, 0x017e, 0x0178,
     ]
 
-    private static let named: [String: Unicode.Scalar] = {
-        var result: [String: Unicode.Scalar] = ["AMP": "&", "LT": "<", "GT": ">", "QUOT": "\"", "COPY": "\u{a9}", "REG": "\u{ae}"]
+    private static func key<Name: StringProtocol>(_ name: Name) -> UInt64 {
+        name.utf8.reduce(0) { $0 << 8 | UInt64($1) }
+    }
+
+    private static let named: [UInt64: Unicode.Scalar] = {
+        var result: [UInt64: Unicode.Scalar] = [key("AMP"): "&", key("LT"): "<", key("GT"): ">", key("QUOT"): "\"", key("COPY"): "\u{a9}", key("REG"): "\u{ae}"]
         for (offset, name) in latin1.split(whereSeparator: \.isWhitespace).enumerated() {
-            result[String(name)] = Unicode.Scalar(UInt8(0xa0 + offset))
+            result[key(name)] = Unicode.Scalar(UInt8(0xa0 + offset))
         }
         for entry in symbols.split(whereSeparator: \.isWhitespace) {
             let parts = entry.split(separator: ":")
-            result[String(parts[0])] = UInt32(parts[1], radix: 16).flatMap(Unicode.Scalar.init)
+            result[key(parts[0])] = UInt32(parts[1], radix: 16).flatMap(Unicode.Scalar.init)
         }
         return result
     }()

@@ -372,7 +372,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
                 ?? image.pixels(width: image.width, height: image.height)
                 ?? image.pixels else { return [] }
         var entries: [WindowsClipboardEntry] = []
-        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels),
+        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels, compressed: false),
            png.count <= WindowsClipboardCodec.maxPayloadBytes {
             entries.append(WindowsClipboardEntry(format: .png, data: png))
         }

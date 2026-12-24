@@ -125,9 +125,9 @@ final class ClientMain {
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager, appearance: app.appearance), labels: labels, avatars: avatars)
         calls = ClientCalls(app, account: account, labels: labels, avatars: avatars)
-        calls.openProfile = { [weak self] in self?.calls.hide(); self?.pages.profile($0) }
-        calls.unavailable = { [weak self] in self?.pages.unavailable() }
-        calls.began = { [unowned app, media] in app.sheet.close(); media.stop() }
+        calls.pages = pages
+        calls.share = { [weak self] in self?.calls.hide(); self?.share($0) }
+        calls.began = { [unowned app, media, pages] in app.sheet.close(); media.stop(); pages.closeModals() }
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.call = { [weak self] in self?.calls.place($0) }
@@ -890,7 +890,7 @@ extension ClientMain: ClientHistoryDelegate {
     }
 
     func historyCalls(_ history: ClientHistory, _ message: Message?) {
-        if case .conferenceCall? = (message?.media.first as? TelegramMediaAction)?.action, let message { calls.join(message.id) } else { calls.place(history.place.peerId) }
+        if case .conferenceCall? = (message?.media.first as? TelegramMediaAction)?.action, let message { calls.join(.message(id: message.id)) } else { calls.place(history.place.peerId) }
     }
 
     func history(_ history: ClientHistory, press file: ClientItem) {
@@ -907,11 +907,11 @@ extension ClientMain: ClientHistoryDelegate {
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
         let supported = Set(["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "copyMedia", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll", "sendNow", "reschedule"] + (isScheduled ? [] : ["select"]))
         app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
-            ["key": .string(ClientReactions.id(reaction)), "emoji": .string(ClientReactions.glyph(reaction)), "alt": "", "stars": false, "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
+            ReactionRules.item(reaction, isSelected: message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)
         }) { [weak self, weak history] in
             guard let self else { return }
             if ClientMenus.name($0) == "react" {
-                if let history, let reaction = $0.asList?.last?.asString.flatMap(ClientReactions.reaction) { self.history(history, react: reaction, to: message) }
+                if let history, let reaction = $0.asList?.last?.asString.flatMap(ReactionRules.reaction) { self.history(history, react: reaction, to: message) }
                 return
             }
             let action = ClientMenus.name($0)
@@ -934,10 +934,10 @@ extension ClientMain: ClientHistoryDelegate {
         }
     }
 
-    private func offered(_ message: Message) -> [ClientReactions.Reaction] {
+    private func offered(_ message: Message) -> [ReactionRules.Reaction] {
         guard message.id.namespace == Namespaces.Message.Cloud, labels.service(message) == nil, message.id.peerId.namespace != Namespaces.Peer.SecretChat,
               !message.areReactionsTags(accountPeerId: account.peerId) else { return [] }
-        return ClientReactions.offered(available, settings: history?.reactions, present: message.effectiveReactions(isTags: false) ?? [], isPremium: isPremium)
+        return ReactionRules.offered(available, settings: history?.reactions, present: message.effectiveReactions(isTags: false) ?? [], isPremium: isPremium)
     }
 
     var reactionLimit: Int { Int(limits.maxReactionsPerMessage) }

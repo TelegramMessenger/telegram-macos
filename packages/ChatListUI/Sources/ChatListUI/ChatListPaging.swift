@@ -156,17 +156,6 @@ func filterAIChatsForWindow(_ aiChats: [ChatListAIChatItem], list: EngineChatLis
     }
 }
 
-func nextChatListPageRequest(direction: ScrollDirection, view: EngineChatList) -> (index: EngineChatList.Item.Index?, isTop: Bool) {
-    switch direction {
-    case .bottom:
-        return view.hasEarlier ? (view.items.first?.index, false) : (nil, true)
-    case .top:
-        return view.hasLater ? (view.items.last?.index, false) : (nil, true)
-    case .none:
-        return (nil, true)
-    }
-}
-
 func resolveChatListScrollTransition(ignoreFlags: Bool, layoutUpdated: Bool, requestTimestamp: TimeInterval, now: TimeInterval, initialAnimated: Bool, updateScroll: TableScrollState?, hasLater: Bool, isLoading: Bool, filterRequest: ChatListIndexRequest, currentScroll: inout TableScrollState?, appliedTopRequest: inout ChatListIndexRequest?) -> (animated: Bool, scrollToTop: Bool?) {
     if !ignoreFlags { currentScroll = nil }
     var animated = initialAnimated

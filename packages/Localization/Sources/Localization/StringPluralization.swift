@@ -1,37 +1,11 @@
 import NumberPluralization
-enum PluralizationForm: String {
-    case zero
-    case one
-    case two
-    case few
-    case many
-    case other
-    
+
+typealias PluralizationForm = NumberPluralizationForm
+
+extension NumberPluralizationForm {
     var name: String { rawValue }
 }
 
-func languagePluralizationForm(_ lc: UInt32, _ value: Int32) -> PluralizationForm {
-    switch numberPluralizationForm(lc, value) {
-        case .zero:
-            return .zero
-        case .one:
-            return .one
-        case .two:
-            return .two
-        case .few:
-            return .few
-        case .many:
-            return .many
-        case .other:
-            return .other
-        @unknown default:
-            return .one
-    }
-}
-
 func presentationStringsPluralizationForm(_ lc: UInt32, _ value: Int32) -> PluralizationForm {
-    if value == 0 {
-        return .zero
-    }
-    return languagePluralizationForm(lc, value)
+    value == 0 ? .zero : numberPluralizationForm(lc, value)
 }

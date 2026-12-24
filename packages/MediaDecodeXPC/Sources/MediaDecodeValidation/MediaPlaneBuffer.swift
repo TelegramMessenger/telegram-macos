@@ -20,7 +20,6 @@ public final class MediaPlaneBuffer {
     public let height: Int
     public let bytes: [UInt8]
     public var color = Color()
-    public var sourceSize: CGSize?
     public var lease: AnyObject?
 
     private static func layout(_ format: Format, _ width: Int, _ height: Int) -> (chroma: Int, chromaRow: Int, alpha: Int, count: Int) {

@@ -1,0 +1,139 @@
+import Foundation
+import Postbox
+import TelegramCore
+
+extension SearchMessagesLocation {
+    public func withUpdatedSouce(_ source: SearchControllerMessaagesSourceValue) -> SearchMessagesLocation {
+        switch self {
+        case let .general(_, groupId, tags, minDate, maxDate, folderId, communityId):
+            return .general(scope: source.scope, groupId: groupId, tags: tags, minDate: minDate, maxDate: maxDate, folderId: folderId, communityId: communityId)
+        default:
+            return self
+        }
+    }
+}
+
+package func searchMessagePeer(_ message: Message, target: SearchControllerTarget, accountPeerId: PeerId) -> (RenderedPeer, PeerId?) {
+    var peer = RenderedPeer(message: message)
+    if let group = message.peers[message.id.peerId] as? TelegramGroup, let migrationReference = group.migrationReference {
+        if let channelPeer = message.peers[migrationReference.peerId] {
+            peer = RenderedPeer(peer: channelPeer)
+        }
+    }
+    guard case .savedMessages = target else { return (peer, nil) }
+    let sourcePeerId = message.threadId.map(PeerId.init) ?? message.sourceReference?.messageId.peerId ?? message.forwardInfo?.source?.id ?? message.forwardInfo?.author?.id ?? (message.forwardInfo == nil ? accountPeerId : PeerId(anonymousSavedMessagesId))
+    if let sourcePeer = message.peers[sourcePeerId] {
+        peer = RenderedPeer(peer: sourcePeer)
+    } else if sourcePeerId.isAnonymousSavedMessages {
+        peer = RenderedPeer(peer: TelegramUser(id: sourcePeerId, accessHash: nil, firstName: nil, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+    }
+    return (peer, sourcePeerId)
+}
+
+public struct AppSearchOptions: OptionSet {
+    public var rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let messages = AppSearchOptions(rawValue: 1)
+    public static let chats = AppSearchOptions(rawValue: 2)
+}
+
+public struct SearchTags: Hashable {
+    public enum ListType: String {
+        case channels
+        case bots
+        case globalPosts
+    }
+    public let messageTags: MessageTags?
+    public let peerTag: PeerId?
+    public let listType: ListType?
+    public let text: String?
+    public let publicPosts: Bool
+    public let myMessages: Bool
+    public init(messageTags: MessageTags?, peerTag: PeerId?, listType: ListType? = nil, text: String? = nil, publicPosts: Bool = false, myMessages: Bool = false) {
+        self.messageTags = messageTags
+        self.peerTag = peerTag
+        self.listType = listType
+        self.text = text
+        self.publicPosts = publicPosts
+        self.myMessages = myMessages
+    }
+    public var isEmpty: Bool {
+        messageTags == nil && peerTag == nil && text == nil
+    }
+    public func scope(_ value: SearchControllerMessaagesSourceValue, allowPaidStars: Int64? = nil) -> TelegramSearchPeersScope {
+        switch listType {
+        case .channels: return .channels
+        case .bots: return .everywhere
+        case .globalPosts: return .globalPosts(allowPaidStars: allowPaidStars.flatMap(Int.init))
+        case nil: return value.scope
+        }
+    }
+    public func location(_ value: SearchControllerMessaagesSourceValue, allowPaidStars: Int64? = nil, communityId: PeerId? = nil) -> SearchMessagesLocation {
+        if let peerTag {
+            return .peer(peerId: peerTag, fromId: nil, tags: messageTags, reactions: nil, threadId: nil, minDate: nil, maxDate: nil)
+        }
+        return .general(scope: scope(value, allowPaidStars: allowPaidStars), groupId: nil, tags: messageTags, minDate: nil, maxDate: nil, folderId: nil, communityId: communityId)
+    }
+}
+
+package struct SearchScope: Equatable {
+    package let query: String
+    package let tags: SearchTags?
+    package let approvedGlobalPostQuery: ApprovedGlobalPostQueryState?
+    package let messagesSource: SearchControllerMessaagesSourceValue
+
+    package init(query: String, tags: SearchTags?, approvedGlobalPostQuery: ApprovedGlobalPostQueryState?, messagesSource: SearchControllerMessaagesSourceValue) {
+        self.query = query
+        self.tags = tags
+        self.approvedGlobalPostQuery = approvedGlobalPostQuery
+        self.messagesSource = messagesSource
+    }
+}
+
+package struct ApprovedGlobalPostQueryState: Equatable {
+    package var query: String
+    package var price: StarsAmount?
+    package init(query: String, price: StarsAmount?) {
+        self.query = query
+        self.price = price
+    }
+}
+
+public enum SearchControllerMessaagesSourceValue: String {
+    case allChats
+    case privateChats
+    case groupChats
+    case channels
+
+    public var id: String { rawValue }
+
+    public init?(id: String) {
+        self.init(rawValue: id)
+    }
+
+    public var scope: TelegramSearchPeersScope {
+        switch self {
+        case .allChats: return .everywhere
+        case .privateChats: return .privateChats
+        case .groupChats: return .groups
+        case .channels: return .channels
+        }
+    }
+}
+
+package enum SearchControllerTarget {
+    case common(PeerGroupId)
+    case forum(PeerId)
+    case savedMessages(PeerId)
+    case community(PeerId)
+    var isCommon: Bool {
+        if case .common = self { return true }
+        return false
+    }
+    package var isForum: Bool {
+        switch self {
+        case .forum, .savedMessages: return true
+        case .common, .community: return false
+        }
+    }
+}

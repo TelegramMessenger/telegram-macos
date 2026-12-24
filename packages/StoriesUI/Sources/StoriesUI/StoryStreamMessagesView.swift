@@ -76,130 +76,26 @@ struct StoryStreamStarsText {
 }
 
 struct StoryStreamBodyText {
-    static let rasterOutset = CGSize(width: 2, height: 3)
+    static let rasterOutset = LoomCaptionBody.rasterOutset
 
     let layout: LoomHostTextLayout
 
     init?(content: LoomCaptionContent, width: CGFloat, cutout: CGSize?, emojiIdentifier: ((Int, InlineStickerItem, PlatformColor) -> String?)? = nil) {
-        let defaultFont = LoomFont.normal(.text)
-        let blockInputs = zip(content.quotes, content.blockData).map { range, data in
-            let headerSize = data.header.map { header in
-                CGSize(width: header.label.layout(width: .greatestFiniteMagnitude, lineLimit: 1)?.size.width ?? header.size.width, height: 20)
-            } ?? .zero
-            return TextSystem.AttributedParagraphBlock(range: range, padding: data.space, trailingInset: 20, headerSize: headerSize)
-        }
-        let shape = TextSystem.shapeAttributedParagraph(content.shaped, width: width, blocks: blockInputs, defaultFont: defaultFont, topLeadingCutout: cutout)
-        let blocks = shape.blocks.map { (frame: $0.frame, data: content.blockData[$0.index]) }
-        let placements = shape.lines.map { line in
-            let penOffset = line.line.penOffset(flush: line.flush, width: shape.size.width)
-            let rtlInset: CGFloat = line.flush == 1 && blocks.contains(where: { $0.frame.contains(line.frame.origin) }) ? 28 : 0
-            let origin = CGPoint(x: line.frame.minX + penOffset - rtlInset, y: line.frame.minY)
-            return (origin: origin, attachmentOffset: rtlInset)
-        }
-        let origins = placements.map(\.origin)
-        let lineFills = content.runs.contains { $0.strikethrough || $0.underline } ? Self.ruleFills(content, shape: shape, origins: origins, defaultFont: defaultFont) : []
-        let spoilerRects = content.spoilers.isEmpty ? [] : Self.spoilerRects(content.spoilers, shape: shape)
-        let spoilerColor = spoilerRects.isEmpty ? nil : presentation.colors.text.withAlphaComponent(1).cgColor
-        let rasterBounds = CGRect(origin: .zero, size: shape.size).insetBy(dx: -Self.rasterOutset.width, dy: -Self.rasterOutset.height)
-        let spoilerMask = spoilerRects.isEmpty ? nil : CGRect(origin: .zero, size: rasterBounds.size)
-        let decoration = Self.decoration(for: blocks, size: shape.size, clip: spoilerMask == nil ? nil : rasterBounds)
-        let shapedLines = shape.lines.map(\.line)
-        func makeLayout(emojis: [(range: NSRange, id: String, rect: CGRect)]) -> LoomHostTextLayout? {
-            LoomHostTextLayout(lines: shapedLines, origins: origins, size: shape.size,
-                               lineHeight: shape.lineHeight, string: content.shaped.string, paletteIdentity: 0, supported: true,
-                               spoilers: spoilerRects, spoilerColor: spoilerColor,
-                               emojis: emojis,
-                               decoration: decoration, lineFills: lineFills, spoilerMaskBounds: spoilerMask)
-        }
-        guard var layout = makeLayout(emojis: []) else {
-            let source = content.text as NSString
-            let plain = LoomCoreTextBackend.Label(spans: content.runs.map { run in
-                LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font ?? defaultFont, color: (run.color ?? presentation.colors.text).cgColor)
-            })
-            guard let fallback = plain.layout(width: max(1, width), alignment: .natural) else { return nil }
-            self.layout = fallback
-            return
-        }
-        let embedded = content.marks.compactMap { mark in (mark.value as? InlineStickerItem).map { (range: mark.range, item: $0) } }
-        if let emojiIdentifier, !embedded.isEmpty {
-            let fallbackColor = content.runs.last?.color
-            var emojis: [(range: NSRange, id: String, rect: CGRect)] = []
-            var index = 0
-            for (range, item) in embedded {
-                guard let rect = layout.embeddedRect(for: range), rect.width > 10,
-                      let line = shape.lines.firstIndex(where: { NSIntersectionRange($0.range, range) == range }),
-                      case let .attribute(emoji) = item.source else { continue }
-                let color = emoji.color ?? fallbackColor ?? theme.colors.text
-                if let id = emojiIdentifier(index, item, color) {
-                    emojis.append((range, id, rect.offsetBy(dx: placements[line].attachmentOffset, dy: 0)))
-                }
-                index += 1
+        let emojis = emojiIdentifier.map { identify in
+            content.marks.compactMap { mark -> LoomCaptionBody.Emoji? in
+                guard let item = mark.value as? InlineStickerItem, case let .attribute(emoji) = item.source else { return nil }
+                return .init(range: mark.range) { index, color in identify(index, item, emoji.color ?? color.map { PlatformColor($0) } ?? theme.colors.text) }
             }
-            if !emojis.isEmpty, let resolved = makeLayout(emojis: emojis) {
-                layout = resolved
-            }
-        }
-        self.layout = layout
-    }
-
-    private static func decoration(for blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], size: CGSize, clip: CGRect?) -> LoomHostTextDecoration? {
-        guard !blocks.isEmpty || clip != nil else { return nil }
-        let bounds = blocks.reduce(CGRect.null) { $0.union($1.frame) }
-        let chrome = CaptionBlocksInk(blocks: blocks, size: size)
-        return LoomHostTextDecoration(bounds: bounds.isNull ? .zero : bounds, drawsLiveWithConcealedSpoilers: !blocks.isEmpty) { context, pass, draw in
-            context.saveGState()
-            if pass == .full, let chrome {
-                chrome.ink.draw(in: context, dirtyRect: context.boundingBoxOfClipPath, flipped: true)
-            }
-            if let clip {
-                context.clip(to: clip)
-            }
-            draw()
-            context.restoreGState()
-        }
-    }
-
-    private static func spoilerRects(_ ranges: [NSRange], shape: TextSystem.AttributedParagraphShape) -> [(range: NSRange, rect: CGRect)] {
-        shape.lines.flatMap { line in
-            let x = line.frame.minX + (line.flush == 1 ? shape.size.width - line.frame.width : 0)
-            let y = line.frame.minY - line.frame.height + 2
-            let metrics = line.line.metrics
-            let height = line.frame.height + ceil(metrics.descent - metrics.leading)
-            return ranges.compactMap { span -> (range: NSRange, rect: CGRect)? in
-                let range = NSIntersectionRange(span, line.range)
-                guard range.length > 0 else { return nil }
-                let start = line.line.offset(at: range.location)
-                let end = line.line.offset(at: NSMaxRange(range))
-                return (range, CGRect(x: x + min(start, end), y: y, width: abs(end - start), height: height))
-            }
-        }
-    }
-
-    private static func ruleFills(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
-                                  origins: [CGPoint], defaultFont: LoomFont) -> [[(rect: CGRect, color: LoomColor)]] {
-        let paragraphFont = content.runs.first?.font ?? defaultFont
-        return zip(shape.lines, origins).map { line, origin -> [(rect: CGRect, color: LoomColor)] in
-            var strikes: [(rect: CGRect, color: LoomColor)] = []
-            var underlines: [(rect: CGRect, color: LoomColor)] = []
-            for run in content.runs where (run.strikethrough || run.underline) && !run.customEmoji {
-                let range = NSIntersectionRange(run.range, line.range)
-                guard range.length > 0 else { continue }
-                let start = floor(line.line.offset(at: range.location))
-                let end = ceil(line.line.offset(at: NSMaxRange(range)))
-                let x = origin.x + min(start, end)
-                let width = abs(end - start)
-                let color = (run.color ?? presentation.colors.text).cgColor
-                if run.strikethrough {
-                    let font = run.font ?? paragraphFont
-                    let y = origin.y - font.capHeight / 2
-                    strikes.append((CGRect(x: x, y: y, width: width, height: .borderSize), color))
-                }
-                if run.underline {
-                    underlines.append((CGRect(x: x, y: origin.y + 1, width: width, height: .borderSize), color))
-                }
-            }
-            return strikes + underlines
-        }
+        } ?? []
+        let text = presentation.colors.text
+        guard let body = LoomCaptionBody(content: content, width: width, cutout: cutout,
+                                         style: .init(font: .normal(.text), color: text.cgColor, spoilerColor: text.withAlphaComponent(1).cgColor),
+                                         ruler: .native, emojis: emojis, chrome: { blocks, size in
+                                             CaptionBlocksInk(blocks: blocks, size: size).map { chrome in
+                                                 { chrome.ink.draw(in: $0, dirtyRect: $0.boundingBoxOfClipPath, flipped: true) }
+                                             }
+                                         }) else { return nil }
+        layout = body.layout
     }
 }
 

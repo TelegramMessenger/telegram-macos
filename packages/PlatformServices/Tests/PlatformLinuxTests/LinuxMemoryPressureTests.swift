@@ -97,6 +97,32 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(path, "oom_kill 2\n"), [.warning, .critical, .warning, .critical])
     }
 
+    func testSharedLimitsAboveTheAppWithoutStallFiles() {
+        observe(withPortal: false)
+        files[Self.system] = nil
+        files["/proc/self/cgroup"] = "0::/user.slice/session/chat\n"
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
+        let parent = "/sys/fs/cgroup/user.slice/session/memory.events.local"
+        let slice = "/sys/fs/cgroup/user.slice/memory.events.local"
+        files[slice] = "high 99\noom 1\n"
+        XCTAssertEqual(read(parent, "high 2\noom 5\n"), [])
+        XCTAssertEqual(read(parent, "high 3\noom 5\n"), [.warning])
+        XCTAssertEqual(read(slice, "high 99\noom 2\n"), [.warning, .critical])
+        for _ in 0 ..< 8 { XCTAssertEqual(read(parent, "high 3\noom 5\n"), [.warning, .critical]) }
+    }
+
+    func testOnlyLocalEventsThroughTheVisibleMountRootCount() {
+        files["/proc/self/mountinfo"] = "35 31 0:34 /user.slice /run/groups rw - cgroup2 cgroup2 rw\n"
+        let root = "/run/groups/memory.events.local"
+        let unrelated = ["/run/memory.events.local", "/run/groups/memory.events", "/run/groups/other/memory.events.local"]
+        for path in unrelated { files[path] = "oom 0\n" }
+        XCTAssertEqual(read(root, "max 4\n"), [])
+        for path in unrelated { files[path] = "oom 1\n" }
+        XCTAssertEqual(read(root, "max 5\n"), [.warning])
+        XCTAssertEqual(read("/run/groups/app-telegram.scope/memory.events.local", "oom 9\n"), [.warning])
+        XCTAssertEqual(read("/run/groups/app-telegram.scope/memory.events.local", "oom 10\n"), [.warning, .critical])
+    }
+
     func testLegacyMemoryControllerWithoutStalls() {
         observe(withPortal: false)
         files[Self.system] = nil

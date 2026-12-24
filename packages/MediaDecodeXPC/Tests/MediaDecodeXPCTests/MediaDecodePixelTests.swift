@@ -14,7 +14,7 @@ final class MediaDecodePixelTests: XCTestCase {
         XCTAssertFalse(MediaDecodeLimits.validPlane(width: 1920, height: 1080, bytesPerRow: 7680, bytesPerElement: 4, offset: -1, allocationSize: 8294400))
 
         if let surface = IOSurface(properties: [.width: 1920, .height: 1080, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: kCVPixelFormatType_32BGRA]) {
-            XCTAssertNil(MediaDecodeLimits.pixelBuffer(surface))
+            XCTAssertNil(MediaDecodeLimits.pixels(surface)?.buffer)
         }
     }
 
@@ -26,10 +26,10 @@ final class MediaDecodePixelTests: XCTestCase {
         XCTAssertGreaterThan(chroma, luma)
         XCTAssertLessThan(chroma, Int64(IOSurfaceGetAllocSize(planarSurface)))
         XCTAssertEqual(MDSurfacePlaneOffset(planarSurface, 7), -1)
-        XCTAssertNotNil(MediaDecodeLimits.pixelBuffer(planarSurface))
+        XCTAssertNotNil(MediaDecodeLimits.pixels(planarSurface)?.buffer)
     }
 
-    func testFileCopyAndPixelHelperBounds() throws {
+    func testFileCopyBounds() throws {
         try withTempFile(data: Data([1, 2, 3, 4])) { url in
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
@@ -39,23 +39,5 @@ final class MediaDecodePixelTests: XCTestCase {
             XCTAssertNil(MDFileCopyBytes(file.fileDescriptor, 0))
             XCTAssertNil(MDFileCopyBytes(-1, 4))
         }
-
-        let packed = try makePixelBuffer(width: 16, height: 8)
-        let planar = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        let output = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_4444AYpCbCr8, surfaceBacked: false)
-        let row = CVPixelBufferGetBytesPerRow(packed)
-        XCTAssertNotNil(MDPixelBufferCreateDataProvider(packed, row * 8))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(packed, 0))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(packed, CVPixelBufferGetDataSize(packed) + 1))
-        XCTAssertNil(MDPixelBufferCreateDataProvider(planar, 16))
-        XCTAssertNotNil(MDPixelBufferCreateWebM(packed, 16, 8, 64, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, 0, 8, 64, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, 16, 8, 63, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(packed, Int.max / 2, 8, Int.max, false, false))
-        XCTAssertNil(MDPixelBufferCreateWebM(output, 16, 8, 64, false, false))
-        XCTAssertTrue(MDPixelBufferResampleYUV(planar, output, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(packed, output, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(planar, planar, 0, false, MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertFalse(MDPixelBufferResampleYUV(planar, output, 0, false, 64))
     }
 }

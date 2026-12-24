@@ -1207,7 +1207,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
             if let action = messageMenuPresentation([
                 "kind": .string("ringtone"), "saved": .bool(contains),
                 "size": .int(Int(file.size ?? 0)), "maxSize": .int(settings.maxSize),
-                "duration": .int(Int(file.duration ?? 0)), "maxDuration": .int(settings.maxDuration),
+                "duration": .int((file.duration ?? 0).wholeSeconds), "maxDuration": .int(settings.maxDuration),
                 "count": .int(list.sounds.count), "maxCount": .int(settings.maxSavedCount)
             ])?.asString {
                 media["ringtone"] = .string(action)

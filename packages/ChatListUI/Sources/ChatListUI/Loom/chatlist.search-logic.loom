@@ -31,14 +31,9 @@ func concatLists(a, b) = count(a) == 0 ? b : (count(b) == 0 ? a : a + b)
 func dedupPeers(peers) {
     let list = peers ?? []
     let n = count(list)
-    let ids = n > 1 ? unique(map(list, p => p.id)) : []
-    return n > 1 ? (count(ids) < n ? map(ids, id => find(list, p => p.id == id)) : list) : list
-}
-
-func dedupRowsById(rows) {
-    let n = count(rows)
-    let ids = n > 1 ? unique(map(rows, r => r.id)) : []
-    return n > 1 ? (count(ids) < n ? map(ids, id => find(rows, r => r.id == id)) : rows) : rows
+    let ids = n > 1 ? unique(map(list, p => p.id)) : list
+    let byId = count(ids) < n ? groupBy(list, p => p.id ?? "nil") : nil
+    return byId == nil ? list : map(ids, id => byId[id ?? "nil"][0])
 }
 
 func peerVerification(p) =
@@ -440,7 +435,7 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
         count(activeAds) == 0 ? [] : map(activeAds, a => makeGlobalPeerRow(a, accountPeerId, true)),
         count(filteredGlobalPeers) == 0 ? [] : map(filteredGlobalPeers, p => makeGlobalPeerRow(p, accountPeerId, false))
     )
-    let baseGlobalRows = count(activeAds) > 0 ? (count(filteredGlobalPeers) > 0 ? dedupRowsById(rawGlobalRows) : rawGlobalRows) : rawGlobalRows
+    let baseGlobalRows = count(activeAds) > 0 ? (count(filteredGlobalPeers) > 0 ? dedupPeers(rawGlobalRows) : rawGlobalRows) : rawGlobalRows
 
     let moved = shouldMoveHidden ? moveHiddenPeers(rawLocalRows, rawRemoteLocalRows, baseGlobalRows, hiddenIds, query, accountPeerId) : nil
     let localRows = moved != nil ? moved.local : rawLocalRows

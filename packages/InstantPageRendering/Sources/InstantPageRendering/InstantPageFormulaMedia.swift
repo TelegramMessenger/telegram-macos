@@ -2,6 +2,9 @@ import LoomUI; import LoomCore; import Foundation; import Colors
 import Postbox
 import TelegramCore
 import DocumentXPC
+#if canImport(MacPixels)
+import MacPixels
+#endif
 
 public func instantPageFormulaLatex(in media: Media?) -> String? {
     (media as? InstantPageFormulaMedia)?.latex
@@ -57,7 +60,7 @@ final class InstantPageFormulaMedia: EngineCustomMedia {
 
     func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment? {
         guard let color = DocumentFormulaColor(textColor) else { return nil }
-        guard let value = raster?.presentation(fontSize: Double(fontSize), color: color), let pixels = value.image.makeImage() else { return nil }
+        guard let value = raster?.presentation(fontSize: Double(fontSize), color: color), let pixels = value.image.makeImage()?.cgImage else { return nil }
         let size = CGSize(width: value.width, height: value.height)
         let image = LoomImage(pixels, size: size)
         let rendered = InstantPageMathRenderResult(image: image, size: size, width: size.width, ascent: CGFloat(value.ascent), descent: CGFloat(value.descent))

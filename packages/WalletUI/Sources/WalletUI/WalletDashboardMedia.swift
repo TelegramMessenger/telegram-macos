@@ -3,6 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
+import SceneEffects
 import TelegramTheme
 import FeatureNavigation
 import InputDataUI
@@ -57,11 +58,16 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         let images = LoomImagePipeline()
         self.avatars = FeaturePeerAvatars.make(account: context.account, fallback: images)
         self.state = WalletHomeState()
-        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.loomView }, transferControl: { [flights] in flights.rowControl($0) }, receive: { [weak self] source in
+        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.loomView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
             self?.openReceive(source)
         }, openCollectible: { [weak self] collectible, action in
             self?.openCollectible(collectible, action: action)
         })
+        let loomUI = (context as? LoomUIContextProviding)?.loomUI
+        flights.scene = { [weak context] (element: Element) -> PremiumScene? in
+            guard let context, let loomUI else { return nil }
+            return PremiumScene("diamond", document: "diamond", element: element, environment: loomUI, account: context)
+        }
         images.register("theme:GiftRibbon") { _, _, _, deliver in
             deliver(TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), true)
             return nil

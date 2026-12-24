@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/WebAppUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "WebAppStateTests"
+               BuildableName = "WebAppStateTests"
+               BlueprintName = "WebAppStateTests"
+               ReferencedContainer = "container:packages/WebAppUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

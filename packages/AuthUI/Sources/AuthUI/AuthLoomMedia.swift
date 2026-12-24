@@ -46,7 +46,7 @@ final class AuthQrImages: LoomImageSource {
         name.hasPrefix(Self.prefix)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard handles(name), size.width > 0, size.height > 0, scale > 0 else { return nil }
         let url = String(name.dropFirst(Self.prefix.count))
         guard !url.isEmpty else { return nil }

@@ -1,5 +1,4 @@
 import XCTest
-import simd
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
 
@@ -52,7 +51,8 @@ final class ModelPreviewCoreTests: XCTestCase {
         var lines = ["solid cube"]
         for triangle in cubeTriangles {
             let a = cubeVertices[triangle.0], b = cubeVertices[triangle.1], c = cubeVertices[triangle.2]
-            let normal = simd_normalize(simd_cross(b - a, c - a))
+            let u = b - a, v = c - a, cross = SIMD3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
+            let normal = cross / (cross * cross).sum().squareRoot()
             lines.append("facet normal \(normal.x) \(normal.y) \(normal.z)")
             lines.append("outer loop")
             for vertex in [a, b, c] {
@@ -104,7 +104,7 @@ final class ModelPreviewCoreTests: XCTestCase {
         XCTAssertEqual(stats.center.x, 1, accuracy: 0.001, file: file, line: line)
         XCTAssertEqual(stats.center.y, 2, accuracy: 0.001, file: file, line: line)
         XCTAssertEqual(stats.center.z, 3, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(model.radius, simd_length(SIMD3<Float>(2, 4, 6)) / 2, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(model.radius, Float(56).squareRoot() / 2, accuracy: 0.001, file: file, line: line)
     }
 
     func testLoadsObjCube() throws {

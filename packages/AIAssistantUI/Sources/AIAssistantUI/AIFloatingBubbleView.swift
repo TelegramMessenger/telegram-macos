@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramContext
 import TelegramTheme
 import SwiftSignalKit
@@ -147,7 +147,7 @@ final class AIFloatingBubbleView {
             view.clipsToBounds = false
         }
         view.identifier = .init("floatingAboveModals")
-        view.firstMouse = { event in (event?.window as? Window)?.acceptFirstMouse ?? true }
+        view.firstMouse = { event in (event?.window as? FirstMouseWindow)?.acceptFirstMouse ?? true }
         view.hostHitTest = { [weak self, weak view] point, _ in
             self?.takesPointer(at: point) == true ? view : nil
         }

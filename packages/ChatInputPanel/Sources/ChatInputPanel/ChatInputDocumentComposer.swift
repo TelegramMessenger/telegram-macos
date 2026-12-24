@@ -20,7 +20,7 @@ final class ChatInputDocumentComposer {
     let sendControl: ChatInputSendProvider
     let textView: InputEditingSession
     let attach: ChatInputAttachModel
-    private var botMenu: ChatInputBotMenuModel?
+    private let botMenu: ChatInputBotMenuModel
     private(set) var sendAs: ChatInputSendAsModel?
     let rootGlass: ChatInputRootGlassLoomHost
 
@@ -41,7 +41,7 @@ final class ChatInputDocumentComposer {
     var richDraftContentChanged: (() -> Void)?
     var stagedFilesChanged: (() -> Void)?
     var overlay: (() -> Value)?
-    var updateRecordingLayout: ((NSRect, ContainedViewLayoutTransition) -> Void)?
+    var placeRecording: ((LoomRecord, ContainedViewLayoutTransition) -> Void)?
     var keyboardHeight: CGFloat? { didSet { if keyboardHeight != oldValue { publish() } } }
 
     private(set) var richDraftPreview: (any ChatInputRichDraftPreview)?
@@ -51,7 +51,7 @@ final class ChatInputDocumentComposer {
     private let chipsDisposable = MetaDisposable()
     private var stagedFilesProvider: ChatInputStagedFilesProvider?
     private let stagedFilesDisposable = MetaDisposable()
-    private var expand: ChatInputPartScreen?
+    private let expand = ChatInputPartScreen(kind: "iconbutton", state: ["s": ["role": "expand"]], images: nil)
     private var size: NSSize
     private weak var document: ChatInputDocumentHost?
 
@@ -75,6 +75,7 @@ final class ChatInputDocumentComposer {
         self.textView = InputEditingSession(size: editorSize, interactions: textInteractions, view: ChatComposerTextViewPool.take(size: editorSize))
         self.textView.animatesTextPlacement = true
         self.rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
+        self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction, press: { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) })
         sendControl.rootGlassPress = { [weak rootGlass] in rootGlass?.press(.voice, transform: $0, motion: $1) }
         attach.setGlassPress { [weak rootGlass] in rootGlass?.press(.attach, transform: $0, motion: $1) }
         attach.onMorphHoldChange = { [weak self] held in
@@ -100,25 +101,15 @@ final class ChatInputDocumentComposer {
         rootGlass.attach(to: document)
         attach.attach(to: document)
         actions.attach(to: document)
-        botMenu?.attach(to: document)
+        botMenu.screen.attach(to: document, role: "botmenu")
         sendAs?.attach(to: document)
         actions.onPlaceholderUpdate = updatePlaceholder
+        expand.onEvent = { [weak self] name, _ in if name == "partTap" { self?.openRichEditor?() } }
+        expand.attach(to: document, role: "expand")
         accessory.attach(to: document)
         sendControl.attach(to: document)
         chipsProvider?.attach(to: document, role: "chips")
         stagedFilesProvider?.screen.attach(to: document, role: "staged")
-    }
-
-    func setBotMenuVisible(_ visible: Bool, animated: Bool) -> Bool {
-        guard (botMenu?.isVisible ?? false) != visible else { return false }
-        if botMenu == nil, let model = ChatInputBotMenuModel(chatInteraction: chatInteraction) {
-            model.setGlassPress { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) }
-            if let document { model.attach(to: document) }
-            botMenu = model
-        }
-        guard let botMenu else { return false }
-        botMenu.setVisible(visible, animated: animated)
-        return true
     }
 
     func prepareSendAs() -> ChatInputSendAsModel? {
@@ -175,7 +166,6 @@ final class ChatInputDocumentComposer {
     func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
         accessory.updateLocalizationAndTheme()
         actions.updateLocalizationAndTheme()
-        botMenu?.updateLocalizationAndTheme()
         sendControl.updateLocalizationAndTheme(theme: theme)
     }
 
@@ -184,8 +174,7 @@ final class ChatInputDocumentComposer {
         return [
             "w": loomD(width), "h": loomD(size.height), "bottomHeight": loomD(bottomHeight),
             "keyboardShown": .bool(ChatInputReplyKeyboardAppearance(presentation, document: document).shown),
-            "bot": botMenu?.layout ?? .null, "attach": loomD(attach.width), "chips": .bool(hasChips), "inField": .bool(sendControl.isInField),
-            "send": loomD(sendControl.width), "sendAs": .bool(sendAs?.isVisible == true), "actions": loomD(actions.visibleWidth),
+            "menu": botMenu.facts(hasInput: !textView.string().isEmpty), "attach": loomD(attach.width), "chips": .bool(hasChips),
             "kind": .string(ChatInputView.stateKind(presentation.state, reporting: presentation.reportMode != nil)),
             "loading": .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             "transcribing": .bool((chatInteraction.voiceTranscriptionStorage as? ChatVoiceTranscription)?.isActive == true), "dictating": .bool(isTranscribing),
@@ -204,7 +193,7 @@ final class ChatInputDocumentComposer {
     }
 
     private func measure(_ facts: inout LoomRecord, lines: Bool = false) -> LoomRecord {
-        let plan = ChatInputRootPlanner.shared.resolve("measureComposer", [.record(facts)], document: document)
+        let plan = ChatInputRootPlanner.shared.resolve("measureComposer", [.record(facts)], document: document, cache: false)
         if lines || plan["content"]?.asDouble == nil {
             let (height, count) = textView.view.loomLayoutMeasurement(forWidth: plan.length("text"), countLines: lines && plan["lines"]?.isTruthy == true)
             facts["measured"] = loomD(height)
@@ -221,7 +210,7 @@ final class ChatInputDocumentComposer {
     }
 
     private var draftWidth: CGFloat {
-        max(40, ChatInputRootPlanner.shared.resolve("measureComposer", [.record(facts(width: size.width))], document: document).length("text"))
+        max(40, ChatInputRootPlanner.shared.resolve("measureComposer", [.record(facts(width: size.width))], document: document, cache: false).length("text"))
     }
 
     @discardableResult
@@ -260,7 +249,7 @@ final class ChatInputDocumentComposer {
             current.maxContentHeight = max(CGFloat(textView.max_height), CGFloat(textView.min_height))
             richDraftPreviewHeight = current.update(instantPage: instantPage, width: width, chatInteraction: chatInteraction, theme: presentationTheme)
             if isNew {
-                let draft = ChatInputRootPlanner.shared.resolve("initialDraft", [.record(facts(width: size.width)), loomD(width)], document: document)
+                let draft = ChatInputRootPlanner.shared.resolve("initialDraft", [.record(facts(width: size.width)), loomD(width)], document: document, cache: false)
                 current.screen.view.frame = ChatInputRootPlanner.rect(draft["frame"]) ?? .zero
             }
         } else if let view = richDraftPreview {
@@ -273,10 +262,6 @@ final class ChatInputDocumentComposer {
 
     func updateLayout(transition: ContainedViewLayoutTransition) {
         guard let document else { return }
-        if let botMenu, botMenu.isVisible, let menu = chatInteraction.presentation.botMenu {
-            botMenu.update(menu, hasInput: !textView.string().isEmpty, transcribing: isTranscribing, animated: transition.isAnimated)
-            botMenu.updateLayout(transition: transition)
-        }
         var measured = facts(width: size.width)
         let text = measure(&measured, lines: true)
         accessory.measureSize(text.length("field") - 20)
@@ -289,12 +274,11 @@ final class ChatInputDocumentComposer {
         }
         let input = facts(width: size.width).merging([
             "measured": measured["measured"] ?? .null, "lines": measured["lines"] ?? .null,
-            "spring": .bool(springsFieldMerge), "merges": .bool(rootGlass.mergesGlass)
+            "spring": .bool(springsFieldMerge), "merges": .bool(rootGlass.mergesGlass), "buttons": actions.settings
         ])
         let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), ChatInputDocumentMotion(transition).record], document: document, cache: false)
         guard case let .record(field)? = plan["field"] else { return }
 
-        attach.setAI(visible: plan["ai"]?.isTruthy == true, transition: transition)
         accessory.updateLayout(field.inputFrame("accessory").size)
         if let pluginAccessory { transition.updateFrame(view: pluginAccessory.slot.view, frame: field.inputFrame("plugin")) }
 
@@ -312,28 +296,9 @@ final class ChatInputDocumentComposer {
             document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), transition: transition)
         }
 
-        updateExpand(frame: ChatInputRootPlanner.rect(field["expand"]))
-        actions.updateLayout(size: field.inputFrame("actions").size, transition: transition)
         actions.isHidden = richDraftPreview != nil || chipControlsHidden
-        updateRecordingLayout?(plan.inputFrame("content"), transition)
+        if case let .record(bar)? = plan["recording"] { placeRecording?(bar, transition) }
         place(transition: transition)
-    }
-
-    private func updateExpand(frame: NSRect?) {
-        if let frame {
-            guard expand == nil, let document else { return }
-            if let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI,
-               let button = ChatInputPartScreen.iconButton(environment: environment, role: "expand", frame: NSRect(origin: .zero, size: frame.size)) {
-                button.onEvent = { [weak self] name, _ in
-                    if name == "partTap" { self?.openRichEditor?() }
-                }
-                button.attach(to: document, role: "expand")
-                expand = button
-            }
-        } else if let button = expand {
-            button.detach()
-            expand = nil
-        }
     }
 
     func publish() { stage("composerStage", [.record(stageFacts)]) }

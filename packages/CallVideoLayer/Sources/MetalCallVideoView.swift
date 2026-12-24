@@ -126,7 +126,6 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerPr
         }
         guard videoLayer.video === output else { return }
         updateBlurVisibility()
-        notifyFirstFrameIfReady()
         renderIfVisible()
         if !wantsFrames { subscription.stop() }
     }

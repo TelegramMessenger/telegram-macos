@@ -62,7 +62,7 @@ let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
         .target(
@@ -87,7 +87,7 @@ let package = portableOnly ? Package(name: "NewsUI", targets: rules) : Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
             ],
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),

@@ -56,6 +56,15 @@ test "the document orders members by join date, keeps contacts out of the other 
     expect(memberStatus(["isBot": true]) == "bot")
 }
 
+test "contacts are left out of the other members, also with thousands of both" {
+    set(data: [...data, "contacts": [["id": "1"], ["id": ""]], "recent": [["id": "3", "title": "Cat"], ["id": "1"], ["title": "No id"], ["id": ""], ["id": "3", "title": "Cat again"], ["id": "2"]]])
+    expect(otherRows() == [["id": "3", "title": "Cat"], ["title": "No id"], ["id": "3", "title": "Cat again"], ["id": "2"]])
+    set(data: [...data, "contacts": [["title": "No id"]]])
+    expect(count(otherRows()) == 5)
+    set(data: [...data, "contacts": jsonParse("[{\"id\":\"" + join(range(3000), "\"},{\"id\":\"") + "\"}]"), "recent": jsonParse("[{\"id\":\"" + join(range(1000, 4000), "\"},{\"id\":\"") + "\"}]")])
+    expect(count(otherRows()) == 1000 && otherRows()[999].id == "3999")
+}
+
 test "Directory search merges contacts and recent peers without duplicates" {
     expect(count(directoryRows("")) == 5)
     expect(count(directoryRows("  ADMINby ")) == 2)

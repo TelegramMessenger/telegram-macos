@@ -41,6 +41,23 @@ final class DesktopPasteboardTests: XCTestCase {
         }
     }
 
+    func testX11StringReturnsLatin1TextAndItsUTF8Bytes() {
+        let cases: [([String: Data], String)] = [
+            (["STRING": Data([0xFF, 0xFE, 9, 0xE9, 10, 0, 0])], "ÿþ\té\n"),
+            (["STRING": Data([0xFE, 0xFF, 65, 66])], "þÿAB"),
+            (["STRING": Data([99, 97, 102, 0xE9])], "café"),
+            (["sTrInG": Data([0xE9])], "é"),
+            (["STRING": Data([65, 0, 66, 0])], "A\0B"),
+            (["STRING": Data()], ""),
+            (["STRING": Data([0xE9]), "UTF8_STRING": Data("Привет".utf8)], "Привет"),
+        ]
+        for (contents, expected) in cases {
+            clipboard.copyElsewhere(contents)
+            XCTAssertEqual(pasteboard.string(forType: .string), expected)
+            XCTAssertEqual(pasteboard.data(forType: .string), Data(expected.utf8))
+        }
+    }
+
     func testClipboardCharsetsProvideUTF8TextAndHTML() throws {
         let value = "Я👋A"
         for (charset, encoding) in [("utf-16", String.Encoding.utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian)] {
@@ -81,6 +98,58 @@ final class DesktopPasteboardTests: XCTestCase {
         clipboard.copyElsewhere(["text/plain;charset=utf-8": Data("text".utf8)])
         paste()
         XCTAssertEqual(pictures.last, .some(nil))
+    }
+
+    func testPictureLoaderStaysWithTheOriginalCopy() throws {
+        let reader: PlatformPasteboardReading = pasteboard
+        let old = Data([1]), next = Data([2])
+        XCTAssertNil(reader.pictureWithoutText)
+        clipboard.copyElsewhere(["image/png": old, "image/jpeg": next])
+        let load = try XCTUnwrap(reader.pictureWithoutText)
+        let pending = try XCTUnwrap(reader.pictureWithoutText)
+        XCTAssertTrue(clipboard.reads.isEmpty)
+        XCTAssertEqual(load(), old)
+        clipboard.copyElsewhere(["image/png": next])
+        XCTAssertNil(pending())
+        XCTAssertNil(load())
+        XCTAssertEqual(clipboard.reads, ["image/png"])
+        XCTAssertEqual(reader.pictureWithoutText?(), next)
+    }
+
+    func testTwoCopiesOfOnePictureInARowPasteTwice() throws {
+        let picture = Data([1, 2, 3])
+        clipboard.copyElsewhere(["image/png": picture])
+        let first = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual(first(), picture)
+        clipboard.copyElsewhere(["image/png": picture])
+        XCTAssertNil(first())
+        let second = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual([second(), second()], [picture, picture])
+    }
+
+    func testPictureSelectionStopsWhenTheTextOwnerChanges() {
+        let reader: PlatformPasteboardReading = pasteboard
+        clipboard.copyElsewhere(["text/plain": Data([32]), "image/png": Data([1])])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(["image/png": Data([2])]) }
+        XCTAssertNil(reader.pictureWithoutText)
+        XCTAssertEqual(clipboard.reads, ["text/plain"])
+    }
+
+    func testPictureFallsBackOnlyWithinOneCopy() throws {
+        let png = "image/png", jpeg = "image/jpeg", webp = "image/webp"
+        let images = [png: Data(), jpeg: Data([2]), webp: Data([3])]
+        clipboard.copyElsewhere(images)
+        let load = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertEqual(load(), images[jpeg])
+        clipboard.unavailable = jpeg
+        XCTAssertEqual(load(), images[webp])
+        XCTAssertEqual(clipboard.reads, [png, jpeg, png, jpeg, webp])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(images) }
+        XCTAssertNil(load())
+        XCTAssertEqual(clipboard.reads, [png, jpeg, png, jpeg, webp, png])
+        clipboard.copyElsewhere([png: Data(), jpeg: Data([2])])
+        let failed = try XCTUnwrap(pasteboard.pictureWithoutText)
+        XCTAssertNil(failed())
     }
 
     func testFilesFromAFileManager() {
@@ -325,6 +394,7 @@ private final class FakeClipboard: DesktopClipboardBus {
     private(set) var releases = 0
     private(set) var reads: [String] = []
     var refuses = false
+    var unavailable: String?
     var duringRead: (() -> Void)?
     private var handlers: [UUID: ([String]) -> Void] = [:]
 
@@ -338,6 +408,7 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
+        if format == unavailable { return nil }
         let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil

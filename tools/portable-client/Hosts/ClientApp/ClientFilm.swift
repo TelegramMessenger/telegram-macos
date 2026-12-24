@@ -1,5 +1,6 @@
 import CLoomHost
 import Foundation
+import LoomCore
 import MediaPlayback
 import PlatformServices
 
@@ -49,6 +50,7 @@ final class ClientFilm {
             time %= max(1, length)
         } else {
             frames.removeFirst(max(0, (frames.lastIndex { $0.start <= time } ?? 0)))
+            if !loops, time > next + 1_000_000 { next = time }
         }
         fill(info)
         if let index = frames.lastIndex(where: { $0.start <= time }) ?? (shown == nil ? frames.indices.first : nil) {
@@ -87,10 +89,7 @@ final class ClientFilm {
         }
         frames += batch.map { PlaybackFrame(start: base + $0.start, pixels: $0.pixels) }
         if let last = batch.last { next = last.start + 1 }
-        guard loops else {
-            isEnded = ended
-            return
-        }
+        guard loops else { return isEnded = ended }
         if let collected = kept {
             let all = collected + batch
             kept = all.count * info.frameBytes > Self.loopBytes ? nil : all
@@ -138,14 +137,14 @@ final class ClientVideoSurface: PlatformVideoSurface {
         if let frame = PlatformVideoFrame(width: info.width, height: info.height, look: look, planes: pixels) { show(frame) }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, tint: Ink? = nil) -> Bool {
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, _ placement: LoomImagePlacement = .stretch, tint: Ink? = nil) -> Bool {
         let (frame, isCleared) = lock.withLock {
             defer { waiting = nil }
             return (waiting, self.isCleared)
         }
         if let frame { image.show(frame) }
         guard !isCleared, image.bytes > 0 else { return false }
-        image.draw(canvas, rect, radii, tint: tint)
+        image.draw(canvas, rect, radii, picture: placement.rect(of: image.size, in: rect), tint: tint)
         return true
     }
 }

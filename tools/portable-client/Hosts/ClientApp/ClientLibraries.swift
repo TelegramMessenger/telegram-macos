@@ -70,6 +70,7 @@ final class ClientLibraries: ScreenLibraries {
         result.implementAction("ui.info") { [weak self] arguments, _ in
             self?.app?.ask(ClientDialog(text: text(arguments, 0), single: true)) { _ in }
         }
+        result.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments, 0)) }
         result.implementAction("ui.alert") { [weak self] arguments, call in
             let event = text(arguments, 2)
             self?.app?.ask(ClientDialog(text: text(arguments, 0), ok: text(arguments, 1), single: event.isEmpty)) { answer in

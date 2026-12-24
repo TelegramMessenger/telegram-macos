@@ -3,7 +3,8 @@
 #include "GroupScenarios.h"
 #include "call_session.h"
 
-#import <AVFoundation/AVFoundation.h>
+#include "call_parts.h"
+#include "part_samples.h"
 
 #include "VideoCaptureInterfaceImpl.h"
 #include "api/video/i420_buffer.h"
@@ -50,31 +51,35 @@ static int lumaOf(CallEngineID video, const CallEngineFrameInfo &info) {
     return static_cast<int>(isFullRange ? 16 + luma * 219 / 255 : luma);
 }
 
-static std::string makeFilm(uint8_t luma) {
-    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"mp4"]]];
-    AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeMPEG4 error:nil];
-    AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:@{AVVideoCodecKey: AVVideoCodecTypeH264, AVVideoWidthKey: @320, AVVideoHeightKey: @240}];
-    AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:nil];
-    [writer addInput:input];
-    [writer startWriting];
-    [writer startSessionAtSourceTime:kCMTimeZero];
-    for (int index = 0; index < 10; index++) {
-        while (!input.readyForMoreMediaData) {
-            [NSThread sleepForTimeInterval:0.01];
-        }
-        CVPixelBufferRef pixels = makePixels(320, 240, luma);
-        [adaptor appendPixelBuffer:pixels withPresentationTime:CMTimeMake(index, 10)];
-        CVPixelBufferRelease(pixels);
-    }
-    [input markAsFinished];
-    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-    [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(finished); }];
-    dispatch_semaphore_wait(finished, DISPATCH_TIME_FOREVER);
-    NSData *film = [NSData dataWithContentsOfURL:url];
-    [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-    return {static_cast<const char *>(film.bytes), film.length};
+static std::vector<uint8_t> readFilm(uint8_t luma) {
+    std::vector<uint8_t> part(part_samples_film(luma, "one", 0));
+    part_samples_copy(part.data(), part.size());
+    const size_t header = 32;
+    std::vector<uint8_t> film(call_parts_read_film("mp4", part.data() + header, part.size() - header));
+    call_parts_copy_answer(film.data(), film.size());
+    return film;
 }
 
+static void addFilm(CallEngineID group, const std::vector<uint8_t> &film, int64_t timestamp, int32_t rotation) {
+    size_t position = 0;
+    const auto number = [&](int size) {
+        uint64_t value = 0;
+        while (size-- > 0) {
+            value = value << 8 | film[position++];
+        }
+        return value;
+    };
+    const auto codec = static_cast<CallEngineCodec>(number(1));
+    const auto width = static_cast<int32_t>(number(2)), height = static_cast<int32_t>(number(2));
+    for (auto count = number(4); count > 0; count--) {
+        const auto time = static_cast<int64_t>(number(4));
+        const bool isKey = number(1) == 1;
+        const size_t size = number(4);
+        call_engine_broadcast_add_frame(group, time, isKey, film.data() + position, size);
+        position += size;
+    }
+    call_engine_broadcast_add_film(group, "one", timestamp, {codec, width, height, rotation});
+}
 
 using namespace group_scenarios;
 
@@ -190,8 +195,8 @@ using namespace group_scenarios;
     [self expect:listener(true)];
 }
 
-- (void)testBrokenBroadcastPartsAreRefused {
-    [self expect:badParts()];
+- (void)testBrokenBroadcastsAreRefused {
+    [self expect:badBroadcasts()];
 }
 
 - (void)testBroadcastVideoFollowsThePlayheadAndTakesBetterParts {
@@ -199,10 +204,7 @@ using namespace group_scenarios;
     room.members[0].joinsServer = false;
     const CallEngineID group = room.members[0].group;
     const CallEngineID video = call_engine_video(group, "one");
-    const auto dark = broadcast_parts::video(makeFilm(60), "one"), light = broadcast_parts::video(makeFilm(180), "one", 90), better = broadcast_parts::video(makeFilm(120), "one", 180);
-    const auto add = [&](int64_t timestamp, const std::string &part) {
-        call_engine_broadcast_add_video(group, "one", timestamp, data(part), part.size());
-    };
+    const auto dark = readFilm(60), light = readFilm(180), better = readFilm(120);
     std::vector<int> lumas;
     CallEngineFrameInfo info;
     const auto see = [&] {
@@ -210,18 +212,18 @@ using namespace group_scenarios;
             lumas.push_back(lumaOf(video, info));
         }
     };
-    add(0, dark);
+    addFilm(group, dark, 0, 0);
     XCTAssertFalse(room.run(0.3, [&] { see(); return !lumas.empty(); }));
     call_engine_broadcast_set_playing(group, true);
-    add(0, dark);
-    add(1000, light);
+    addFilm(group, dark, 0, 0);
+    addFilm(group, light, 1000, 90);
     const double start = call_engine_broadcast_now() + 0.2;
     call_engine_broadcast_play(group, 0, start, 0);
     call_engine_broadcast_play(group, 1000, start + 1, 0);
     XCTAssertTrue(room.run(3, [&] { see(); return lumas.size() >= 3; }));
     XCTAssertEqualWithAccuracy(lumas.back(), 60, 6);
     XCTAssertEqual(info.turns, 0);
-    add(0, better);
+    addFilm(group, better, 0, 180);
     XCTAssertTrue(room.run(1, [&] { see(); return info.turns == 2; }));
     XCTAssertEqualWithAccuracy(lumas.back(), 120, 6);
     XCTAssertTrue(room.run(3, [&] { see(); return info.turns == 1; }));

@@ -55,6 +55,72 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testCommonSymbolsAreDrawn() throws {
+        try check("1\\impliedby 2", drawnAs: "1\\Longleftarrow 2")
+        XCTAssertEqual(try line("1\\bmod 2"), "1mod2")
+        try check("\\dbinom{1}{2}+\\tbinom{3}{4}", drawnAs: "\\binom{1}{2}+\\binom{3}{4}")
+        try check("1\\thinspace 2", drawnAs: "1\\,2")
+        for (name, character) in [("lesssim", "\u{2272}"), ("rightleftharpoons", "\u{21CC}"), ("rightharpoonup", "\u{21C0}"), ("vDash", "\u{22A8}"), ("triangleq", "\u{225C}"),
+                                  ("coloneqq", "\u{2254}"), ("nrightarrow", "\u{219B}"), ("bigcirc", "\u{25EF}"), ("blacksquare", "\u{25A0}"), ("S", "\u{00A7}")] {
+            XCTAssertEqual(try line("1\\\(name) 2"), "1\(character)2", name)
+        }
+    }
+
+    func testAnArrayAlignsEveryColumnByItsLetter() throws {
+        try check("\\begin{array}{cc}1&2\\\\3&4\\end{array}", drawnAs: "\\begin{matrix}1&2\\\\3&4\\end{matrix}")
+        try check("\\left(\\begin{array}{ll}1&2\\\\33&4\\end{array}\\right)", drawnAs: "\\left(\\begin{matrix*}[l]1&2\\\\33&4\\end{matrix*}\\right)")
+        let cells = try texts("\\begin{array}{lr}1&1\\\\22&22\\end{array}")
+        XCTAssertEqual(cells.map(\.text), ["1", "1", "22", "22"])
+        XCTAssertEqual(cells[0].x, cells[2].x, accuracy: 0.001)
+        XCTAssertEqual(cells[1].x + 10, cells[3].x + 20, accuracy: 0.001)
+        try check("\\begin{equation}1=2\\end{equation}", drawnAs: "\\begin{gather}1=2\\end{gather}")
+        XCTAssertNil(MTMathRenderer.render(latex: "\\begin{array}1\\end{array}", fontSize: 20, fonts: FakeFormulaFonts()))
+        XCTAssertNil(MTMathRenderer.render(latex: "\\begin{array}{p{1cm}}1\\end{array}", fontSize: 20, fonts: FakeFormulaFonts()))
+    }
+
+    func testTextIsPlacedAboveAndBelowASymbolAndAnArrow() throws {
+        for (latex, count, isAbove) in [("\\overset{1}{2}", 2, true), ("\\stackrel{1}{2}", 2, true), ("\\underset{1}{2}", 2, false)] {
+            let parts = try texts(latex)
+            XCTAssertEqual(parts.count, count, latex)
+            let small = try XCTUnwrap(parts.first { $0.text == "1" }), base = try XCTUnwrap(parts.first { $0.text == "2" })
+            XCTAssertEqual(small.y > base.y, isAbove, latex)
+            XCTAssertNotEqual(small.y, base.y, latex)
+        }
+        XCTAssertEqual(Set(try texts("\\xrightarrow{1}").map(\.text)), ["1", "\u{27F6}"])
+        XCTAssertEqual(Set(try texts("\\xleftarrow[2]{1}").map(\.text)), ["1", "2", "\u{27F5}"])
+        XCTAssertEqual(try texts("3^{\\overset{1}{2}}").count, 3)
+    }
+
+    private func gaps(_ latex: String, around symbol: String) throws -> [CGFloat] {
+        let parts = try texts(latex), middle = try XCTUnwrap(parts.first { $0.text == symbol }), last = try XCTUnwrap(parts.last { $0.text == "3" })
+        return [middle.x - 10, last.x - middle.x - CGFloat(symbol.count) * 10].map { ($0 * 100).rounded() / 100 }
+    }
+
+    func testTextAroundARelationKeepsItsSpaces() throws {
+        let relation = try gaps("2=3", around: "="), binary = try gaps("2+3", around: "+")
+        XCTAssertEqual(try gaps("2\\overset{1}{=}3", around: "="), relation)
+        XCTAssertEqual(try gaps("2\\underset{1}{=}3", around: "="), relation)
+        XCTAssertEqual(try gaps("2\\xrightarrow{1}3", around: "\u{27F6}"), relation)
+        XCTAssertEqual(try gaps("2\\overset{1}{+}3", around: "+"), binary)
+        XCTAssertEqual(try gaps("2\\bmod 3", around: "mod"), binary)
+    }
+
+    func testEverySpaceHasItsOwnWidth() throws {
+        let start = try XCTUnwrap(texts("1x2").first).x + 10
+        let widths = try ["!", "negthinspace ", ",", "thinspace ", ">", "medspace ", ";", "thickspace ", "enspace ", "quad ", "qquad "].map { space in
+            let digit = try XCTUnwrap(texts("1\\\(space)2").last { $0.text == "2" })
+            return ((digit.x - start) * 18 / 20).rounded()
+        }
+        XCTAssertEqual(widths, [-3, -3, 3, 3, 4, 4, 5, 5, 9, 18, 36])
+    }
+
+    func testABoxedAnswerIsDrawnInsideFourLines() throws {
+        let boxed = try marks("\\boxed{12}"), plain = try marks("12")
+        XCTAssertEqual(boxed.count, plain.count + 4)
+        XCTAssertEqual(try line("\\boxed{12}"), "12")
+        XCTAssertEqual(boxed.filter { if case .line = $0 { true } else { false } }.count, 4)
+    }
+
     func testRowSpacingIsNotDrawn() throws {
         try check("\\begin{cases}1&2\\\\[4pt]3&4\\end{cases}", drawnAs: "\\begin{cases}1&2\\\\3&4\\end{cases}")
         try check("\\begin{aligned}1&=2\\\\[-0.5 ex]3&=4\\end{aligned}", drawnAs: "\\begin{aligned}1&=2\\\\3&=4\\end{aligned}")

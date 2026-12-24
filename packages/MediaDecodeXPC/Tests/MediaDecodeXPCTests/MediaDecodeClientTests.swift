@@ -1,3 +1,4 @@
+@testable import MacVideoPixels
 import CoreMedia
 import CoreVideo
 import IOSurface
@@ -25,7 +26,7 @@ final class MediaDecodeClientTests: XCTestCase {
         }
     }
 
-    private func firstFrame(_ client: MediaDecodeClient, _ input: MediaDecodeInputSource = MediaInput(), size: Int64 = 1, identity: String = "picture", resource: String? = nil) throws -> Result<CVPixelBuffer, MediaDecodeError> {
+    private func firstFrame(_ client: MediaDecodeClient, _ input: MediaDecodeInputSource = MediaInput(), size: Int64 = 1, identity: String = "picture", resource: String? = nil) throws -> Result<MediaDecodeFirstFrame, MediaDecodeError> {
         try awaitValue { client.firstFrame(input: input, size: size, identity: identity, resourceIdentity: resource, maximumSize: CGSize(width: 800, height: 800), completion: $0) }
     }
 
@@ -57,7 +58,7 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertEqual(later.adding(.zero)?.epoch, 7)
         let original = try makePixelBuffer(width: 4, height: 4, format: kCVPixelFormatType_32BGRA)
         let filtered = try makePixelBuffer(width: 8, height: 6, format: kCVPixelFormatType_32BGRA)
-        let frame = MediaDecodeVideoFrame(pixelBuffer: original, pts: CMTime(value: 1_001, timescale: 30_000), duration: CMTime(value: 1, timescale: 30_000))
+        let frame = MediaDecodeVideoFrame(pixels: MacVideoPixels(original), pts: CMTime(value: 1_001, timescale: 30_000), duration: CMTime(value: 1, timescale: 30_000))
         let offset = try XCTUnwrap(MediaDecodeTimestamp(value: 48_001, timescale: 48_000))
         let sample: CMSampleBuffer = try XCTUnwrap(frame.displaySample(pixelBuffer: filtered, offset: offset))
         let timing = MediaDecodeVideoSampleTiming(sample)
@@ -111,14 +112,14 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertFalse((IOSurfaceCopyValue(surface, kIOSurfaceColorSpace) as? Data) == (hostile as Data))
         XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceYCbCrMatrix" as CFString) as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
         XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceColorPrimaries" as CFString) as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
-        let attachments = try XCTUnwrap(CVBufferGetAttachments(frame.pixelBuffer, .shouldPropagate) as? [String: Any])
+        let attachments = try XCTUnwrap(CVBufferGetAttachments(frame.nativeBuffer, .shouldPropagate) as? [String: Any])
         XCTAssertNil(attachments[kCVImageBufferICCProfileKey as String])
         XCTAssertNil(attachments[kCVImageBufferGammaLevelKey as String])
         XCTAssertEqual(attachments[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_sRGB as String)
         XCTAssertEqual(attachments[kCVImageBufferYCbCrMatrixKey as String] as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
         XCTAssertEqual(attachments[kCVImageBufferColorPrimariesKey as String] as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
         XCTAssertEqual(attachments[kCVImageBufferChromaLocationTopFieldKey as String] as? String, kCVImageBufferChromaLocation_Left as String)
-        XCTAssertEqual(MediaDecodeImages.videoColorSpaceIndex(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace)?.transfer, 1)
+        XCTAssertEqual(MacVideoImages.videoColorSpaceIndex(attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace)?.transfer, 1)
         if #available(macOS 10.15, *) {
             XCTAssertEqual(attachments[kCVImageBufferAlphaChannelModeKey as String] as? String, kCVImageBufferAlphaChannelMode_StraightAlpha as String)
         }
@@ -231,7 +232,7 @@ final class MediaDecodeClientTests: XCTestCase {
         }
         let client = helper.client()
         guard case .failure(.interrupted) = try firstFrame(client) else { return XCTFail("the lost request must fail") }
-        XCTAssertEqual(CVPixelBufferGetWidth(try firstFrame(client).get()), 2)
+        XCTAssertEqual(try firstFrame(client).get().image.width, 2)
         XCTAssertEqual(helper.launches, 2)
     }
 
@@ -354,7 +355,7 @@ final class MediaDecodeClientTests: XCTestCase {
             defer { stream.close() }
             for (index, size) in sizes.enumerated() {
                 let frame = try XCTUnwrap(readVideo(stream))
-                XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), size.0); XCTAssertEqual(CVPixelBufferGetHeight(frame.pixelBuffer), size.1)
+                XCTAssertEqual(CVPixelBufferGetWidth(frame.nativeBuffer), size.0); XCTAssertEqual(CVPixelBufferGetHeight(frame.nativeBuffer), size.1)
                 XCTAssertEqual(frame.pts, CMTime(value: Int64(index), timescale: 30)); XCTAssertEqual(frame.duration, CMTime(value: 1, timescale: 30))
             }
             XCTAssertNil(try readVideo(stream))

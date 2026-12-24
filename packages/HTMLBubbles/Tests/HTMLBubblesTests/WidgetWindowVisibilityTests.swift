@@ -1,6 +1,6 @@
 import Cocoa
 import ColorPalette
-import LoomAppKit
+import PlatformServices; import LoomUI
 import TelegramTheme
 import WidgetSandbox
 import XCTest

@@ -21,6 +21,12 @@ final class ChatInputMessageEffectTests: XCTestCase {
         var event: [Value]?; view.onEmit = { if $0 == "effectMenu" { event = $1 } }; view.updateNow()
         let button = try XCTUnwrap(view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button })
         XCTAssertTrue(button.accessibilityPerformPress() && event == ["effect:sample", true])
+        let badge = view.rect(of: try XCTUnwrap(view.element(id: "chat.input.effect"))), over = CGPoint(x: badge.midX, y: badge.midY)
+        let target = try XCTUnwrap(view.interactiveElement(at: over)).style.id
+        let media = LoomMediaData.register(Data(), id: "test-message-effect"); defer { LoomMediaData.remove(id: "test-message-effect") }
+        _ = view.handle("playEffect", [.string(media)]); view.updateNow()
+        let artwork = try XCTUnwrap(view.element(id: "chat.input.effect.playback"))
+        XCTAssertTrue(view.rect(of: artwork).contains(over) && view.interactiveElement(at: over)?.style.id == target)
 
         let wide = ChatInputView.messageEffectBadgeFrame(composerWidth: 560), narrow = ChatInputView.messageEffectBadgeFrame(composerWidth: 320)
         XCTAssertTrue(wide == CGRect(x: 534, y: 5, width: 16, height: 20) && narrow == CGRect(x: 294, y: 5, width: 16, height: 20) && !wide.contains(CGPoint(x: narrow.midX, y: narrow.midY)) && !narrow.contains(CGPoint(x: wide.midX, y: wide.midY)))
@@ -40,15 +46,5 @@ final class ChatInputMessageEffectTests: XCTestCase {
             (gen, key, otherWin, loc, false), (gen, key, flyWin, otherChat, false), (gen, key, flyWin, otherThread, false), (UUID(), key, flyWin, loc, false),
         ]
         for (g, k, w, c, expected) in cases { XCTAssertEqual(req.matches(generation: g, badgeKey: k, window: w, chatLocation: c), expected) }
-    }
-
-    func testEffectArtworkPassesHitsThrough() throws {
-        _ = NSApplication.shared
-        let frame = CGRect(x: 0, y: 0, width: 50, height: 50), content = NSView(frame: frame), control = NSButton(frame: frame)
-        content.addSubview(control)
-        let media = LoomMediaData.register(Data(), id: "test-message-effect"); defer { LoomMediaData.remove(id: "test-message-effect") }
-        let artwork = try XCTUnwrap(ChatInputView.makeMessageEffectArtwork(frame: frame, media: media, context: LoomUIContext(theme: .light, localize: { $0 })))
-        content.addSubview(artwork); artwork.updateNow()
-        XCTAssertTrue(content.hitTest(CGPoint(x: 25, y: 25)) === control && (artwork.accessibilityChildren()?.isEmpty ?? true) && artwork.subviews.isEmpty)
     }
 }

@@ -64,10 +64,6 @@ func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources:
     return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", resources: resources, swiftSettings: portable + settings)
 }
 
-func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], linker: [LinkerSetting] = []) -> Target {
-    return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", resources: resources, swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-suppress-warnings"])], linkerSettings: linker)
-}
-
 func service(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
     return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", swiftSettings: [.swiftLanguageMode(.v5)])
 }
@@ -78,6 +74,7 @@ let package = Package(
     products: [
         .library(name: "PortableClient", targets: ["Postbox", "SwiftSignalKit", "TelegramCore", "TelegramApi", "MTProtoRustEngine", "NetworkPrimitives"]),
     ],
+    dependencies: [.package(name: "Loom", path: "loom")],
     targets: [
         .target(name: "CLoomHost", path: "Sources/CLoomHost", publicHeadersPath: "include"),
         .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include"),
@@ -216,15 +213,6 @@ let package = Package(
         module("ClientTestSupport", ["TelegramCore", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientSessionTests", dependencies: ["ClientSession", "ClientTestSupport", "NetworkPrimitives", "PlatformServices", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientSessionTests", swiftSettings: tests),
         .executableTarget(name: "ClientProbe", dependencies: ["ClientSession", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientProbe", swiftSettings: portable),
-        loom("LoomPortableSIMD"),
-        loom("LoomSIMD", ["LoomPortableSIMD"]),
-        loom("LoomGeometry"),
-        loom("LoomCoreAnimation", ["LoomGeometry"]),
-        loom("LoomGame", ["LoomSIMD"]),
-        loom("LoomWireBytes"),
-        loom("LoomTiledImport", ["LoomSIMD", "LoomGame", "LoomWireBytes"], linker: [.linkedLibrary("z", .when(platforms: [.macOS]))]),
-        loom("LoomCore", ["LoomCoreAnimation", "LoomGeometry", "LoomSIMD", "LoomGame", "LoomWireBytes"]),
-        loom("LoomCompiler", ["LoomGeometry", "LoomCore", "LoomGame", "LoomTiledImport"], resources: [.copy("Docs")]),
         module("LoomTelegramAPI", ["LoomCore"]),
         service("PlatformServices"),
         service("PlatformLinux", ["PlatformServices"]),
@@ -267,6 +255,8 @@ let package = Package(
         ),
         module("AlbumGeometry"),
         module("ChatPollRules", ["FoundationUtils", "Postbox", "TelegramCore"]),
+        module("PollDraftRules"),
+        module("EmojiCatalog", ["LoomCore", "Postbox", "TelegramCore"]),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: tests),
         module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
@@ -274,8 +264,8 @@ let package = Package(
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
+                "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "EmojiCatalog", "HostInput", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "PollDraftRules", "SettingsRules", "TelegramLinks", "TextDetection", "CurrencyFormat", "ColorPalette", "Colors", "CallDeviceRouting", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", "ThemeSettings", linux, windows,
             ],
             path: "Sources/ClientApp",
             exclude: ["Calls/OngoingCallContext.swift", "Calls/Group"],
@@ -287,7 +277,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "EmojiCatalog", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: tests
         ),
@@ -305,15 +295,25 @@ if let callsLibrary {
         .target(name: "CCallEngine", path: "Sources/CCallEngine", publicHeadersPath: "include", linkerSettings: [
             .unsafeFlags(["-L\(callsLibrary)"]), .linkedLibrary("call_engine"),
         ] + (Context.environment["CLIENT_PACKAGE"] == nil ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", callsLibrary], .when(platforms: [.linux, .macOS]))] : [])),
-        module("CallEngine", ["CCallEngine", "PlatformServices"]),
+        service("CallParts", ["PlatformServices"]),
+        module("CallEngine", ["CCallEngine", "CallParts", "PlatformServices"]),
         module("HLSPlayback"), module("BroadcastPlayback", ["HLSPlayback"]), module("ContentDigest"),
         .testTarget(name: "CallEngineTests", dependencies: ["CallEngine", "PortableFoundation"], path: "Sources/CallEngineTests", swiftSettings: portable),
     ]
-    for target in package.targets where target.name == "ClientApp" {
-        target.dependencies += ["BroadcastPlayback", "CallEngine", "ContentDigest", "HLSPlayback"]
+    for target in package.targets where ["ClientApp", "ClientAppTests"].contains(target.name) {
+        target.dependencies += ["BroadcastPlayback", "CallEngine", "CallParts", "ContentDigest", "HLSPlayback"]
         target.exclude = []
         target.swiftSettings?.append(.define("CLIENT_CALLS"))
     }
+    #if os(Linux)
+    package.targets += [
+        .target(name: "CCallParts", path: "Sources/CCallParts", publicHeadersPath: "include", linkerSettings: [.unsafeFlags(["-L\(callsLibrary)"]), .linkedLibrary("call_parts")]),
+        service("CallPartsServer", ["CallParts", "CCallParts", "IsolatedProcess", "PlatformServices"]),
+        .executableTarget(name: "CallPartsService", dependencies: ["CallPartsServer"], path: "Sources/CallPartsService", swiftSettings: [.swiftLanguageMode(.v5)], linkerSettings: [
+            .unsafeFlags(["-Xlinker", "-rpath=$ORIGIN"] + (Context.environment["CLIENT_PACKAGE"] == nil ? ["-Xlinker", "-rpath=\(callsLibrary)"] : [])),
+        ]),
+    ]
+    #endif
 }
 
 #if os(Linux)
@@ -322,6 +322,18 @@ for target in package.targets where ["ClientApp", "ClientAppTests"].contains(tar
     target.dependencies.append("LinuxPortal")
 }
 #endif
+
+let engine = ["LoomCore", "LoomCompiler", "LoomGeometry", "LoomCoreAnimation", "LoomLayoutPlans", "LoomNavigation"]
+let portableViews = ["LoomUI", "LoomAudio", "LoomSpelling", "Loom2D", "Loom3D"]
+
+for target in package.targets {
+    target.dependencies = target.dependencies.map { dependency in
+        guard case let .byNameItem(name, condition) = dependency, engine.contains(name) else { return dependency }
+        return .product(name: name, package: "Loom", condition: condition)
+    }
+}
+package.targets.first { $0.name == "ClientApp" }?.dependencies += engine.dropFirst(2).map { .product(name: $0, package: "Loom") }
+    + portableViews.map { .product(name: $0, package: "Loom", condition: .when(platforms: [.linux, .windows])) }
 
 if !engineModules.isEmpty {
     package.dependencies = [.package(path: servicesPackage)]

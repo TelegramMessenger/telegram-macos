@@ -818,7 +818,7 @@ component TransferDiamond(tx, fx) {
     let poses = transferPoses(fx, finishing, times)
     let rest = transferCenter(fx, [1.035, -2], transferSlot(fx, nil))
     let centers = map(times, (t, i) => transferCenter(fx, poses[i], transferSlot(fx, finishing ? t : nil)))
-    Media("wallet.transfer:" + tx.tx).frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
+    Media("wallet.transfer:" + tx.tx).playback(["mode": "transfer"]).frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
         .margin(leading: rest[0] - transferCanvas / 2, top: rest[1] - transferCanvas / 2).opacity(finishing ? 0 : 1).accessibility(role: "none")
         .keyframes(x: map(centers, c => c[0] - rest[0]), y: map(centers, c => c[1] - rest[1]), opacity: finishing ? map(times, t => transferAlpha(t)) : nil,
             params: ["width": map(times, (t, i) => poses[i][0] * transferDiamondWidth(finishing ? t : nil, fx.landed ? t - transferFlightTime : 0)), "speed": [transferSpin, transferSpin], "done": finishing ? [1, 1] : [0, 0]],

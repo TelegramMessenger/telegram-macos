@@ -87,20 +87,6 @@ func showWalletSendMoney(chatInteraction: ChatInteraction, recipient: ChatWallet
     AppActions.perform(.chatInputPresentWalletSend, context, (walletContext, recipient, handlers, analyticsContext, morphRegion))
 }
 
-extension ChatActionChipsLoom: ChatInputActionChipsHost {
-    var actionChipsPartPrefix: String? {
-        screen.isAttached ? screen.prefix : nil
-    }
-
-    var actionChipsFadeDuration: Double {
-        Self.fadeDuration
-    }
-
-    var actionChipsSize: NSSize {
-        contentSize
-    }
-}
-
 extension ChatDocumentPasteCoordinator: ChatInputDocumentPasteCoordinator {}
 
 extension ChatInteraction: ChatVoiceTranscriptionInteraction {

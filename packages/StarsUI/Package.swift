@@ -21,6 +21,11 @@ let deps: [(String, String)] = [
     ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
 
+let starsRules: [Target] = [
+    .target(name: "StarsRules", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "StarsRulesTests", dependencies: ["StarsRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
+]
+
 let package = Package(
     name: "StarsUI",
     platforms: [.macOS(.v10_13)],
@@ -33,10 +38,11 @@ let package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: starsRules + [
         .target(
             name: "StarsUI",
             dependencies: [
+                "StarsRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -68,3 +74,16 @@ let package = Package(
             path: "Tests/StarsUITests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+package.platforms = nil
+package.products = []
+package.dependencies = [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")]
+package.targets = starsRules
+}

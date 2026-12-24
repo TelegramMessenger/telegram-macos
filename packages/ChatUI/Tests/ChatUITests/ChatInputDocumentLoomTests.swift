@@ -80,7 +80,10 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         host.place(["fieldbuttons": .slot(frame), "selection": .slot(frame)])
         func layout(_ slots: Value, width: CGFloat, animated: Bool = false) {
             host.planningRuntime.set("fieldSlots", slots)
-            host.drive("fieldButtonsLayout", [loomD(width), 64, [:], ["duration": 0], .bool(animated), .double(CACurrentMediaTime())])
+            if case let .record(buttons)? = host.planningRuntime.value(of: "fieldButtons") {
+                host.planningRuntime.set("fieldButtons", .record(buttons.merging(["w": loomD(width), "h": 64])))
+            }
+            host.drive("fieldButtonsLayout", [[:], .bool(animated), .double(CACurrentMediaTime())])
         }
         func btnState() throws -> LoomRecord { if case let .record(s)? = host.planningRuntime.value(of: "fieldButtons") { return s } else { return try XCTUnwrap(nil as LoomRecord?) } }
         layout(["scheduled": ["shown": true]], width: frame.width)
@@ -94,15 +97,6 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         guard case let .record(dep)? = records.last else { return XCTFail() }
         XCTAssertTrue(animated["anim"] == .bool(true) && animated["w"] == .double(280) && records.count == 3 && dep["id"] == .string("scheduled") && dep["state"] == .string("gone"))
         XCTAssertTrue(leaving.style.onTap == nil && host.view.element(id: buttons.prefix + "tap.keyboard")?.style.onTap != nil)
-
-        let chipId = "k1.glass.chip.example"
-        let chipRoot = Flipped(frame: frame), chipHost = try makeHost(frame: frame, in: chipRoot)
-        chipHost.planningRuntime.set("overlays", ["actionchips": ["frame": ChatInputRootPlanner.rectValue(frame)]])
-        chipHost.extraSlots = { ["chips": ["prefix": "k1.", "fade": .double(ChatActionChipsLoom.fadeDuration), "slots": [["id": "glass.chip.example", "frame": ChatInputRootPlanner.rectValue(NSRect(x: 12, y: 4, width: 60, height: 24)), "radius": 12]]]] }
-        chipHost.sync(motion: nil)
-        XCTAssertTrue(try XCTUnwrap(chipHost.view.element(id: chipId)).style.transition == "|fade/0.2" && chipHost.view.interactiveElement(at: NSPoint(x: 25, y: 12)) == nil)
-        chipHost.extraSlots = nil; chipHost.sync(motion: nil)
-        XCTAssertTrue(chipHost.view.element(id: chipId) == nil && chipHost.view.element(id: "glass.group") != nil)
 
         let selRoot = Flipped(frame: frame), selHost = try makeHost(frame: frame, in: selRoot)
         selHost.place(["selection": .slot(frame)])
@@ -252,11 +246,12 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         host.attach(acc, animated: false); host.attach(attach, animated: false)
         func place(shown: Bool, transition: ContainedViewLayoutTransition) {
             let h: CGFloat = shown ? 86 : 40; root.setFrameSize(NSSize(width: 600, height: h + 12)); host.composerFrame = root.bounds
-            host.planningRuntime.handle("compose", [["w": 600, "h": loomD(h + 12), "attach": 40, "send": 40, "actions": 80, "inField": true, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": .bool(shown)], ChatInputDocumentMotion(transition).record, .null])
+            host.planningRuntime.handle("compose", [["w": 600, "h": loomD(h + 12), "attach": 40, "kind": "normal", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 36, "accessoryShown": .bool(shown)], ChatInputDocumentMotion(transition).record, .null])
             host.place(transition: transition)
         }
         let spans: (String) -> Value = { .list([.record(LoomRecord(["text": .string($0), "size": .int(13)]))]) }
         let motion: ContainedViewLayoutTransition = .animated(duration: 0.2, curve: .easeOut)
+        host.drive("sendUpdate", [["text": true], ["animated": false, "window": true, "normal": true], 0])
         place(shown: false, transition: .immediate)
         for (title, preview, hasTap) in [("Edit Message", "Original text", false), ("Reply to Alice", "An earlier message", true), ("Forward Message", "Text to forward", false)] {
             var firstY: CGFloat?
@@ -352,7 +347,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
             let field = CGRect(x: 35, y: 13, width: 290, height: 44)
             for height in [CGFloat(70), 98] {
                 let f = CGRect(x: 0, y: 284 - height, width: 480, height: height), inside = CGPoint(x: 400, y: f.midY), history = CGPoint(x: 400, y: f.minY - 70)
-                direct.composerFrame = f; direct.overhang = 42; direct.place(["field": .slot(field, ["radius": 18])], transition: .immediate)
+                direct.composerFrame = f; direct.place(["field": .slot(field, ["radius": 18])], transition: .immediate)
                 XCTAssertTrue(direct.composerFrame == f && direct.view.superview === parent && direct.fieldView.frame == field.offsetBy(dx: 0, dy: f.minY))
                 XCTAssertTrue(direct.fieldContains(CGPoint(x: direct.fieldView.frame.midX, y: direct.fieldView.frame.midY)) && direct.claims(inside) && !direct.claims(history))
             }

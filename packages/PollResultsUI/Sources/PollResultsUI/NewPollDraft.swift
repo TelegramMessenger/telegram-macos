@@ -23,13 +23,7 @@ extension NewPollState {
         if case let .record(record) = draft { fields = record } else { fields = [:] }
         func text(_ name: String) -> Updated_ChatTextInputState { input(fields[name]?.asString ?? "", fields[name + "Entities"]).textInputState() }
         func flag(_ name: String) -> Bool { fields[name]?.isTruthy ?? false }
-        let anonymous = fields["isAnonymous"]?.isTruthy ?? true
-        let mode: NewPollMode
-        switch fields["mode"]?.asString {
-        case "quiz": mode = .quiz(anonymous: anonymous)
-        case "multiple": mode = .multiple(anonymous: anonymous)
-        default: mode = .normal(anonymous: anonymous)
-        }
+        let mode = NewPollMode(editorMode: fields["mode"]?.asString, anonymous: fields["isAnonymous"]?.isTruthy ?? true)
         let options = (fields["options"]?.asList ?? []).compactMap { item -> NewPollOption? in
             guard case let .record(option) = item else { return nil }
             let id = option["id"]?.asString ?? ""

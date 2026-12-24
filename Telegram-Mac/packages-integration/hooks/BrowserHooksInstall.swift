@@ -10,6 +10,7 @@ import LocalAnimations
 import LockdownMode
 import LoomCore
 import LoomUI
+import PlatformMac
 import TelegramCoreBackend
 import SwiftSignalKit
 import TelegramCore
@@ -286,7 +287,7 @@ func installBrowserUIHooks() {
     })
     hooks.importFavicon = { data, size, scale, allowSVG in
         Signal { subscriber in
-            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage() })
+            let importer = DocumentImageImport(faviconSize: size, scale: scale, allowSVG: allowSVG, client: .fast, preview: { $0.makeImage()?.cgImage })
             importer.load(data) { image in
                 subscriber.putNext(image)
                 subscriber.putCompletion()

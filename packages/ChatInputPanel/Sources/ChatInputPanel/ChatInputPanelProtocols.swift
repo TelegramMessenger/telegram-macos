@@ -28,15 +28,6 @@ public struct ChatInputSendAnchor {
     public let setIconHidden: (Bool) -> Void
 }
 
-public protocol ChatInputActionChipsHost: AnyObject {
-    var isShown: Bool { get }
-    var groupedGlass: Bool { get set }
-    var actionChipsPartPrefix: String? { get }
-    var actionChipsSize: NSSize { get }
-    var actionChipsFadeDuration: Double { get }
-    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)]
-}
-
 public protocol ChatInputRichDraftPreview: AnyObject {
     var screen: LoomEmbeddedScreen { get }
     var maxContentHeight: CGFloat { get set }

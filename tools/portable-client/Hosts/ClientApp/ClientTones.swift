@@ -19,11 +19,14 @@ final class ClientTones {
 
     func play(_ next: CallTone?) {
         guard next != tone else { return }
-        stop()
         tone = next
-        guard let sound = next?.sound else { return }
+        play(next?.sound ?? ("", "", 0))
+    }
+
+    func play(_ sound: (name: String, type: String, repeats: Int)) {
+        stop()
         let path = folder.appendingPathComponent("\(sound.name).\(sound.type)").path
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber else { return }
+        guard !sound.name.isEmpty, let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber else { return }
         left = sound.repeats < 0 ? .max : sound.repeats + 1
         let session = PlaybackSession(size: size.int64Value, edge: 1, rate: 1, source: PlaybackSession.file(path))
         self.session = session
