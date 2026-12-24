@@ -77,7 +77,7 @@ public struct ChatLoomPreparedText {
                                   decoration: ChatLoomDrawnTextPainter.decoration(quotes: quotes, fold: fold))
     }
 
-    private func decorationFills(origins: [CGPoint]) -> [(rect: CGRect, color: CGColor)] {
+    private func decorationFills(origins: [CGPoint]) -> [(rect: CGRect, color: LoomColor)] {
         layout.shape.decorations.map { decoration in
             let baseline = lines[decoration.line].frame.minY
             let y = decoration.kind == .strikethrough ? baseline - decoration.frame.height / 2 : baseline + 1
@@ -99,9 +99,9 @@ public struct ChatLoomPreparedText {
         return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
     }
 
-    private func linkStrokeFills() -> [(rect: CGRect, color: CGColor)] {
+    private func linkStrokeFills() -> [(rect: CGRect, color: LoomColor)] {
         guard strokeLinks else { return [] }
-        var result: [(rect: CGRect, color: CGColor)] = []
+        var result: [(rect: CGRect, color: LoomColor)] = []
         let text = value
         for (range, value) in text.linkRuns {
             guard interactions.isDomainLink(value, text.substring(range)) else { continue }

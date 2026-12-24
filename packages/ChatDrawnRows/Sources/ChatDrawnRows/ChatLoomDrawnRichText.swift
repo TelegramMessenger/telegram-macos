@@ -45,11 +45,11 @@ public final class ChatLoomDrawnRichTextHost {
         public let size: CGSize
         public let lineHeight: CGFloat
         public let label: LoomCoreTextBackend.Label
-        public let fills: [(rect: CGRect, color: CGColor)]
+        public let fills: [(rect: CGRect, color: LoomColor)]
         public let links: [(range: NSRange, value: InstantPageUrlItem)]
         public let emojis: [Emoji]
         public let spoilers: [Spoiler]
-        public let spoilerColor: CGColor?
+        public let spoilerColor: LoomColor?
         public let onSpoilerReveal: (() -> Void)?
         public let smooth: Bool
         public var isListMarker = false
@@ -57,8 +57,8 @@ public final class ChatLoomDrawnRichTextHost {
         public var excludedRects: [CGRect] = []
 
         public init(origins: [CGPoint], size: CGSize, lineHeight: CGFloat, label: LoomCoreTextBackend.Label,
-             fills: [(rect: CGRect, color: CGColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
-             emojis: [Emoji] = [], spoilers: [Spoiler] = [], spoilerColor: CGColor? = nil,
+             fills: [(rect: CGRect, color: LoomColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
+             emojis: [Emoji] = [], spoilers: [Spoiler] = [], spoilerColor: LoomColor? = nil,
              onSpoilerReveal: (() -> Void)? = nil, smooth: Bool = false, layout: ((Entry) -> LoomHostTextLayout?)? = nil) {
             self.smooth = smooth
             self.layout = layout ?? {
@@ -123,19 +123,19 @@ public final class ChatLoomDrawnRichTextHost {
 }
 
 enum ChatLoomDrawnRichTextImages {
-    private static let cache = ChatLoomDrawnCache<String, CGImage>(limit: 128)
+    private static let cache = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 128)
 
-    static func cached(_ key: String, _ make: () -> CGImage?) -> CGImage? {
+    static func cached(_ key: String, _ make: () -> LoomPixelImage?) -> LoomPixelImage? {
         cache.value(key, make)
     }
 
-    static func named(_ name: String, color: PlatformColor) -> CGImage? {
+    static func named(_ name: String, color: PlatformColor) -> LoomPixelImage? {
         cached("n|\(name)|\(color.argb)|\(System.backingScale)") {
             TelegramVectorIcons.named(name)?.precomposed(color)
         }
     }
 
-    static func tinted(_ icon: CGImage, size: CGSize, color: PlatformColor) -> CGImage? {
+    static func tinted(_ icon: LoomPixelImage, size: CGSize, color: PlatformColor) -> LoomPixelImage? {
         cached("t|\(ObjectIdentifier(icon).hashValue)|\(size.width)x\(size.height)|\(color.argb)|\(System.backingScale)") {
             size.width.isZero || size.height.isZero ? nil : generateMaskedFillImage(size, mask: icon, color: color)
         }
@@ -173,9 +173,9 @@ public final class ChatLoomDrawnRichTextRefresh {
 
 final class ChatLoomDrawnRichTextCache {
     private final class Box {
-        let image: CGImage
+        let image: LoomPixelImage
         let key: String
-        init(_ image: CGImage, key: String) {
+        init(_ image: LoomPixelImage, key: String) {
             self.image = image
             self.key = key
         }
@@ -184,7 +184,7 @@ final class ChatLoomDrawnRichTextCache {
     private static let table = NSMapTable<AnyObject, Box>(keyOptions: .weakMemory, valueOptions: .strongMemory)
     private static let lock = NSLock()
 
-    static func image(for owner: AnyObject, key: String, _ make: () -> CGImage?) -> CGImage? {
+    static func image(for owner: AnyObject, key: String, _ make: () -> LoomPixelImage?) -> LoomPixelImage? {
         lock.lock()
         let box = table.object(forKey: owner)
         lock.unlock()
@@ -287,7 +287,7 @@ public struct ChatLoomDrawnRichTextContent {
     }
 
     private mutating func appendText(origins: [CGPoint], size: CGSize, lineHeight: CGFloat, label: LoomCoreTextBackend.Label,
-                                     fills: [(rect: CGRect, color: CGColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
+                                     fills: [(rect: CGRect, color: LoomColor)] = [], links: [(range: NSRange, value: InstantPageUrlItem)] = [],
                                      emojis: [ChatLoomDrawnRichTextHost.Emoji] = [], spoilers: [ChatLoomDrawnRichTextHost.Spoiler] = [],
                                      excludedRects: [CGRect] = [], smooth: Bool = false, isListMarker: Bool = false,
                                      isSelectable: Bool = true, at point: CGPoint, layout: ((ChatLoomDrawnRichTextHost.Entry) -> LoomHostTextLayout?)? = nil) {
@@ -318,7 +318,7 @@ public struct ChatLoomDrawnRichTextContent {
         pieces.append(.element(element))
     }
 
-    private mutating func image(_ image: CGImage, frame: CGRect) {
+    private mutating func image(_ image: LoomPixelImage, frame: CGRect) {
         let id = nextId()
         pieces.append(.element(ChatLoomDrawnGeneratedImages.element(id, image, frame)))
     }
@@ -453,12 +453,12 @@ public struct ChatLoomDrawnRichTextContent {
         }
         let lines = item.lines.enumerated().map { colored?[$0.offset] ?? $0.element.line }
         var origins: [CGPoint] = []
-        var fills: [(rect: CGRect, color: CGColor)] = []
+        var fills: [(rect: CGRect, color: LoomColor)] = []
         var emojis: [ChatLoomDrawnRichTextHost.Emoji] = []
         var spoilers: [ChatLoomDrawnRichTextHost.Spoiler] = []
         var excludedRects: [CGRect] = []
         var inline: [(InstantPageInlineButtonAttachment, CGRect)] = []
-        var formulas: [(CGImage, CGRect)] = []
+        var formulas: [(LoomPixelImage, CGRect)] = []
         for line in item.lines {
             let lineFrame = item.alignedLineFrame(line)
             let concealed = spoilersRevealed ? [] : line.spoilerItems
@@ -515,7 +515,7 @@ public struct ChatLoomDrawnRichTextContent {
         return true
     }
 
-    public static func formulaImage(_ attachment: InstantPageMathAttachment) -> CGImage? {
+    public static func formulaImage(_ attachment: InstantPageMathAttachment) -> LoomPixelImage? {
         let image = attachment.rendered.image
         return ChatLoomDrawnRichTextCache.image(for: attachment, key: "\(image.size.width)x\(image.size.height)") {
             image.cgImage
@@ -797,7 +797,7 @@ public struct ChatLoomDrawnRichTextContent {
             let y = !ink.isNull && !ink.isInfinite && ink.height > 0
                 ? frame.midY + ink.midY
                 : labelOrigin.y + attachment.ascent - attachment.verticalPadding
-            var fills: [(rect: CGRect, color: CGColor)] = []
+            var fills: [(rect: CGRect, color: LoomColor)] = []
             let strikeY = floor(frame.midY)
             attachment.labelString.strikes { range in
                 let lower = line.offset(at: range.location)

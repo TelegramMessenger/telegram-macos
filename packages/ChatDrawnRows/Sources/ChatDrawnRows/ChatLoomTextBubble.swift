@@ -145,7 +145,7 @@ public struct ChatLoomImageResource {
 
 public final class ChatLoomBubbleImages {
     private final class Entry {
-        var image: CGImage?
+        var image: LoomPixelImage?
         var placeholder: (text: String, tint: PlatformColor?)?
         var waiting: NSHashTable<PendingSticker>?
         let identity: ObjectIdentifier?
@@ -156,7 +156,7 @@ public final class ChatLoomBubbleImages {
         lazy var load = MetaDisposable()
         lazy var fetching = MetaDisposable()
 
-        init(image: CGImage?, identity: ObjectIdentifier?) {
+        init(image: LoomPixelImage?, identity: ObjectIdentifier?) {
             self.image = image
             self.identity = identity
         }
@@ -195,7 +195,7 @@ public final class ChatLoomBubbleImages {
         }
     }
 
-    public func admit(_ batch: [CGImage]) -> [String]? {
+    public func admit(_ batch: [LoomPixelImage]) -> [String]? {
         var missing = Set<ObjectIdentifier>()
         for image in batch {
             let id = ObjectIdentifier(image)
@@ -280,7 +280,7 @@ public final class ChatLoomBubbleImages {
             }
         }
 
-        func show(_ image: CGImage) {
+        func show(_ image: LoomPixelImage) {
             if let tint {
                 let mask = layer.mask ?? SimpleLayer()
                 mask.frame = layer.bounds
@@ -355,14 +355,14 @@ public final class ChatLoomBubbleImages {
 
     private var cardImages: ChatLoomBubbleImages?
 
-    func artwork(_ image: CGImage) -> String? {
+    func artwork(_ image: LoomPixelImage) -> String? {
         if cardImages == nil { cardImages = ChatLoomBubbleImages(limit: .max, idleLimit: 64) }
         guard let name = cardImages?.admit([image])?.first else { return nil }
         if !scopes.isEmpty { scopes[scopes.count - 1].append(name) }
         return name
     }
 
-    public func image(_ name: String) -> CGImage? {
+    public func image(_ name: String) -> LoomPixelImage? {
         entries[name]?.image ?? cardImages?.entries[name]?.image
     }
 
@@ -497,7 +497,7 @@ public enum ChatLoomOutgoingFill {
 
 public struct ChatLoomBubbleBackdrop {
     public let frame: CGRect
-    public let images: (fill: CGImage, mask: CGImage)?
+    public let images: (fill: LoomPixelImage, mask: LoomPixelImage)?
     public let slice: String
     public let assetScale: CGFloat
     public var maskName: String? = nil
@@ -515,7 +515,7 @@ public struct ChatLoomBubbleBackdrop {
         assetScale = 1
     }
 
-    public static func make(mask: CGImage, insets: PlatformEdgeInsets, frame: CGRect, incoming: Bool, presentation: TelegramPresentationTheme) -> Self? {
+    public static func make(mask: LoomPixelImage, insets: PlatformEdgeInsets, frame: CGRect, incoming: Bool, presentation: TelegramPresentationTheme) -> Self? {
         let assetScale = System.backingScale
         guard let pixels = LoomRuntimeLimits.bitmap(width: insets.left + insets.right + 1, height: insets.top + insets.bottom + 1, scale: assetScale),
               mask.width == pixels.width, mask.height == pixels.height else { return nil }
@@ -529,8 +529,8 @@ public struct ChatLoomBubbleBackdrop {
 
     public init(
         frame: CGRect,
-        fill: CGImage,
-        mask: CGImage,
+        fill: LoomPixelImage,
+        mask: LoomPixelImage,
         slice: String,
         assetScale: CGFloat,
         maskName: String? = nil
@@ -645,7 +645,7 @@ public struct ChatLoomTextBubble {
     }
 
     public struct Check: Equatable {
-        public let image: CGImage
+        public let image: LoomPixelImage
         public let frame: CGRect
         public let flipY: Bool
 
@@ -653,7 +653,7 @@ public struct ChatLoomTextBubble {
             lhs.image === rhs.image && lhs.frame == rhs.frame && lhs.flipY == rhs.flipY
         }
 
-        public init(image: CGImage, frame: CGRect, flipY: Bool = false) {
+        public init(image: LoomPixelImage, frame: CGRect, flipY: Bool = false) {
             self.image = image
             self.frame = frame
             self.flipY = flipY
@@ -1016,7 +1016,7 @@ public struct ChatLoomTextBubble {
         }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
-            var pictures: [CGImage] = []
+            var pictures: [LoomPixelImage] = []
             if !isList {
                 guard let pair = backdrop.images else { return .unsupported }
                 pictures = [pair.fill, pair.mask]

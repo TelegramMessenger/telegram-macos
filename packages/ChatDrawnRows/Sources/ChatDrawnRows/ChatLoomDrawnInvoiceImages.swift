@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -43,7 +44,7 @@ public enum ChatLoomDrawnInvoiceImages {
         }))
     }
 
-    public static func load(_ name: String, account: Account, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public static func load(_ name: String, account: Account, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let entry = entries[name] else {
             update(nil, false)
             return nil

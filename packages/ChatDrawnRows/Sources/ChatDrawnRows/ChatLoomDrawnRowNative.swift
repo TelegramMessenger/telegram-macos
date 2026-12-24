@@ -191,7 +191,7 @@ public protocol ChatLoomDrawnRowHost: AnyObject {
     func drawnKey(for item: HostedRowItem) -> Int?
     func drawnRowItem(for key: Int) -> (any ChatHistoryMessageRow)?
     func drawnRowSize(for key: Int) -> CGSize?
-    func drawnImageName(_ image: CGImage) -> String?
+    func drawnImageName(_ image: LoomPixelImage) -> String?
     func drawnHasTextSelection(key: Int, item: any ChatHistoryMessageRow) -> Bool
     func drawnText(key: Int, layout: ChatDrawnSelectableText) -> ChatLoomDrawnRowInteraction.HoverText?
     func drawnReleaseImage(_ name: String)
@@ -1588,7 +1588,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func arrow(_ reveal: ChatLoomDrawnReveal, item: any ChatHistoryMessageRow, size: CGSize) -> Value? {
-        let fill: PlatformColor, icon: CGImage
+        let fill: PlatformColor, icon: LoomPixelImage
         if item.isBubbled, item.presentation.chatBackground != item.presentation.chatServiceItemColor {
             fill = item.presentation.chatServiceItemColor
             icon = item.presentation.chat.serviceIcon(.replySwipe, theme: item.presentation)
@@ -1681,9 +1681,9 @@ public final class ChatLoomDrawnRowNative {
         return .list(tiles)
     }
 
-    private static let rings = ChatLoomDrawnCache<String, CGImage>(limit: 8)
+    private static let rings = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 8)
 
-    private static func unselectedRing(_ presentation: TelegramPresentationTheme) -> CGImage {
+    private static func unselectedRing(_ presentation: TelegramPresentationTheme) -> LoomPixelImage {
         let color = presentation.colors.grayIcon.withAlphaComponent(0.6)
         return rings.value("\(color.argb)|\(System.backingScale)") {
             generateChatGroupToggleUnselected(foregroundColor: color, backgroundColor: PlatformColor.black.withAlphaComponent(0.05))
