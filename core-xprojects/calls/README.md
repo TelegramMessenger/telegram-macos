@@ -53,6 +53,12 @@ apt-get install -y --no-install-recommends qemu-user-static $(for name in libstd
 | `sources`, `include` | The headers the libraries were built with: `sources` has the submodules with `calls.patch` applied |
 | `build` | Work files and a log for every library. `include` links to the headers in it |
 
+`packages/TelegramCallsCore` links `call_engine` from here. With the engine of [`tools/engine`](../../tools/engine/README.md) and its Rust library this runs the tests that connect calls, without a sound device:
+
+```sh
+TELEGRAM_ENGINE=<engine folder> CLIENT_CALLS_LIBRARY=<folder>/<arch>/lib swift test --package-path packages/TelegramCallsCore
+```
+
 The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program needs: the definitions and include folders of `tg_owt` and the order of the libraries.
 
 The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, everything in `core-xprojects`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation/Sources/CCallParts` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
