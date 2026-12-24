@@ -156,7 +156,7 @@ impl Opened {
                 }
                 batch.finish(ended)
             }
-            Picture::Webm(webm) => webm.write_frames(from, Batch::new(count, bytes))?,
+            Picture::Webm(webm) => webm.write_frames(from, Batch::new(count.min(webm.remaining(from)).max(1), bytes))?,
             Picture::Video(video) => match video.write_frames(store, from, Batch::new(count, bytes)) {
                 video::Step::Frames(out) => out,
                 video::Step::Missing => return store.missing().map(Reply::Missing),
@@ -207,7 +207,9 @@ impl Batch {
     fn finish(mut self, ended: bool) -> Vec<u8> {
         self.out[8..16].copy_from_slice(&u64::from(ended).to_le_bytes());
         self.out[16..24].copy_from_slice(&(self.count as u64).to_le_bytes());
-        if self.count < self.limit {
+        if self.count == 0 {
+            self.out.truncate(24);
+        } else if self.count < self.limit {
             self.out.drain(24 + self.count * 8..24 + self.limit * 8);
         }
         self.out

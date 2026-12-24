@@ -155,7 +155,15 @@ struct posix_dirent *posix_readdir(struct posix_DIR *directory) {
     }
     listing->entry.d_ino = entry->d_ino;
     listing->entry.d_type = entry->d_type;
-    listing->entry.d_namlen = (uint16_t)snprintf(listing->entry.d_name, sizeof(listing->entry.d_name), "%s", entry->d_name);
+    int written = snprintf(listing->entry.d_name, sizeof(listing->entry.d_name), "%s", entry->d_name);
+    if (written < 0) {
+        listing->entry.d_name[0] = '\0';
+        listing->entry.d_namlen = 0;
+    } else if ((size_t)written >= sizeof(listing->entry.d_name)) {
+        listing->entry.d_namlen = (uint16_t)(sizeof(listing->entry.d_name) - 1);
+    } else {
+        listing->entry.d_namlen = (uint16_t)written;
+    }
     return &listing->entry;
 }
 

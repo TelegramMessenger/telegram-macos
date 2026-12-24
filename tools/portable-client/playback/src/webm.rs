@@ -294,6 +294,12 @@ impl Webm {
         })
     }
 
+    pub fn remaining(&self, from: u64) -> usize {
+        let rewinding = self.next > 0 && from <= self.packets[self.next - 1].start;
+        let start = if rewinding { 0 } else { self.next };
+        self.packets.len().saturating_sub(start)
+    }
+
     pub fn write_frames(&mut self, from: u64, mut batch: crate::Batch) -> Option<Vec<u8>> {
         if self.next > 0 && from <= self.packets[self.next - 1].start {
             (self.colour, self.alpha) = (Decoder::new()?, if self.alpha.is_some() { Some(Decoder::new()?) } else { None });
@@ -320,5 +326,26 @@ impl Webm {
         }
         let has_ended = self.next == self.packets.len();
         (self.shown.is_some() || !has_ended).then(|| batch.finish(has_ended))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remaining_matches_emitted_frames_across_partial_reads_and_rewind() {
+        let data = include_bytes!("../tests/media/sticker.webm");
+        let mut webm = Webm::open(data, 128, 30).unwrap();
+        let bytes = webm.size.0 as usize * webm.size.1 as usize * 4;
+        assert_eq!(webm.remaining(0), 30);
+
+        let first = webm.write_frames(0, crate::Batch::new(10, bytes)).unwrap();
+        assert_eq!(u64::from_le_bytes(first[16..24].try_into().unwrap()), 10);
+        assert_eq!(webm.remaining(333_000), 20);
+
+        let rest = webm.write_frames(333_000, crate::Batch::new(20, bytes)).unwrap();
+        assert_eq!(u64::from_le_bytes(rest[16..24].try_into().unwrap()), 20);
+        assert_eq!(webm.remaining(0), 30);
     }
 }
