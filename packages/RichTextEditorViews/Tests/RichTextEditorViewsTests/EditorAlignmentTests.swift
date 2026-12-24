@@ -33,6 +33,7 @@ struct EditorAlignmentTests {
         #expect(abs(canvas.caretRect(forGlobal: box.textStart).minX - expected) < 0.5)
     }
 
+    #if os(macOS)
     @Test func emptyCellFollowsColumnAlignmentAcrossEdits() throws {
         guard #available(macOS 12, *) else { return }
         let row = Row(id: BlockID("row"), cells: [cell("a", ""), cell("b", "abc")])
@@ -62,4 +63,5 @@ struct EditorAlignmentTests {
             #expect(box.currentParagraph().paragraph.alignment == .natural)
         }
     }
+    #endif
 }

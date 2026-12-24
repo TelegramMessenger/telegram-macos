@@ -2,7 +2,7 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func listOrdinals(before end: Int) -> [Int] {
         var levels: [(depth: Int, count: Int)] = []
         return boxes[..<end].map { box in

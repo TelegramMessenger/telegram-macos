@@ -1,3 +1,4 @@
+#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
@@ -43,34 +44,6 @@ final class HostedEmojiLayer {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    static func regionIsCode(_ ref: TextNodeRef) -> Bool {
-        switch ref {
-        case .code, .codeLanguage: return true
-        default: return false
-        }
-    }
-
-    func caretIsInCodeRegion() -> Bool {
-        guard let (region, _) = leafRegion(containingGlobal: head) else { return false }
-        return Self.regionIsCode(region.ref)
-    }
-
-    func insertEmoji(id: String, altText: String?) {
-        guard !boxes.isEmpty else { return }
-        if selectionIsEntirelyInCodeLanguageRegion() || caretIsInCodeRegion() { return }
-        let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
-        editing {
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
-            guard let (region, local) = prepareInlineInsertion() else { return }
-            if Self.regionIsCode(region.ref) { return }
-            var attrs = typingAttributeDict(region: region, atLocal: local)
-            let font = LoomFont.attribute(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
-            attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
-                                                     renderBoost: mapper.emojiRenderBoost(forFont: font)).attribute
-            replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)
-        }
-    }
-
     func syncEmojiViews() {
         if emojiLayers.isEmpty && !root.containsTextLayout(where: { $0.hasAttachments }) {
             return
@@ -112,3 +85,4 @@ extension DocumentCanvasSession {
         Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }
     }
 }
+#endif

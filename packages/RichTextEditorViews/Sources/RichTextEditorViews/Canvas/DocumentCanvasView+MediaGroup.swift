@@ -1,143 +1,21 @@
+#if os(macOS)
 import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func insertMediaGroup(kind: MediaGroupKind, mediaIDs: [String]) {
-        guard !boxes.isEmpty, !mediaIDs.isEmpty else { return }
-        insertCaptionedMedia {
-            let group = MediaGroupBlock(id: BlockID.generate(), kind: kind, mediaIDs: mediaIDs)
-            let box = MediaGroupBlockBox(group: group, mapper: mapper, width: effectiveWidth)
-            box.mosaicProvider = mediaGroupMosaic
-            return box
-        }
-    }
-
-    func selectCollageTile(group: BlockID, index: Int) {
-        view.window?.makeFirstResponder(view)
-        if let s = selectedCollageTile, s.group == group, s.index == index {
-            selectedCollageTile = nil
-        } else {
-            selectedCollageTile = (group, index)
-        }
-        if let g = boxes.first(where: { $0.id == group }) as? MediaGroupBlockBox { anchor = g.nodeStart; head = g.nodeStart }
-        needsDisplay = true
-        notifySelectionChanged()
-    }
-
-    func removeCollageTile(group: BlockID, index: Int) {
-        guard let i = boxes.firstIndex(where: { $0.id == group }),
-              let box = boxes[i] as? MediaGroupBlockBox, box.mediaIDs.indices.contains(index) else { return }
-        selectedCollageTile = nil
-        if box.mediaIDs.count <= 1 {
-            editing { deleteMediaBox(at: i) }
-        } else {
-            editing {
-                box.mediaIDs.remove(at: index)
-                box.spoilers.remove(at: index)
-            }
-        }
-    }
-
-    func removeMediaBlock(id: BlockID) {
-        guard let i = boxes.firstIndex(where: { $0.id == id }), boxes[i] is CaptionedMediaBlock else { return }
-        editing { deleteMediaBox(at: i) }
-    }
-
-    func addMediaToGroup(groupID: BlockID, mediaIDs: [String]) {
-        guard !mediaIDs.isEmpty, let box = boxes.first(where: { $0.id == groupID }) as? MediaGroupBlockBox else { return }
-        editing {
-            let newIDs = Array((box.mediaIDs + mediaIDs).prefix(10))
-            box.spoilers = (0 ..< newIDs.count).map { $0 < box.spoilers.count ? box.spoilers[$0] : false }
-            box.mediaIDs = newIDs
-        }
-    }
-
-    func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) {
-        guard let box = boxes.first(where: { $0.id == BlockID(groupID) }) as? MediaGroupBlockBox,
-              box.mediaIDs.indices.contains(index) else { return }
-        editing { box.mediaIDs[index] = newMediaID }
-        let key = "\(groupID)#\(index)"
-        invalidateGroupTile(key)
-        invalidateMediaControls(groupID)
-        needsLayout = true
-    }
-
-    func replaceMedia(blockID: String, newMediaID: String) {
-        guard let box = boxes.first(where: { $0.id == BlockID(blockID) }) else { return }
-        if let media = box as? MediaBlockBox {
-            editing { media.mediaID = newMediaID }
-            invalidateSingleMedia(blockID)
-        } else {
-            return
-        }
-        invalidateMediaControls(blockID)
-        needsLayout = true
-    }
-
-    private func invalidateGroupTile(_ key: String) {
+    func invalidateGroupTile(_ key: String) {
         detachHostedMedia(mediaGroupTileViews[key])
         mediaGroupTileViews[key] = nil
     }
 
-    private func invalidateSingleMedia(_ key: String) {
+    func invalidateSingleMedia(_ key: String) {
         detachHostedMedia(mediaBlockViews[key])
         mediaBlockViews[key] = nil
     }
 
-    private func invalidateMediaControls(_ key: String) {
+    func invalidateMediaControls(_ key: String) {
         mediaControlsViews.removeValue(forKey: key)?.view.removeFromSuperview()
-    }
-
-    func setMediaGroupKind(groupID: BlockID, kind: MediaGroupKind) {
-        guard let box = boxes.first(where: { $0.id == groupID }) as? MediaGroupBlockBox, box.kind != kind else { return }
-        editing { box.kind = kind }
-    }
-
-    func isMediaSpoiler(blockID: BlockID, tileIndex: Int?) -> Bool {
-        guard let box = boxes.first(where: { $0.id == blockID }) else { return false }
-        if let g = box as? MediaGroupBlockBox {
-            if let i = tileIndex, g.spoilers.indices.contains(i) { return g.spoilers[i] }
-            return false
-        }
-        if let m = box as? MediaBlockBox { return m.spoiler }
-        return false
-    }
-
-    func setMediaSpoiler(blockID: BlockID, tileIndex: Int?, spoiler: Bool) {
-        guard let box = boxes.first(where: { $0.id == blockID }) else { return }
-        if let g = box as? MediaGroupBlockBox {
-            guard let i = tileIndex, g.spoilers.indices.contains(i), g.spoilers[i] != spoiler else { return }
-            editing { g.spoilers[i] = spoiler }
-            invalidateGroupTile("\(blockID.rawValue)#\(i)")
-        } else if let m = box as? MediaBlockBox {
-            guard m.spoiler != spoiler else { return }
-            editing { m.spoiler = spoiler }
-            invalidateSingleMedia(blockID.rawValue)
-        } else {
-            return
-        }
-        syncMediaBlockViews()
-        syncMediaGroupViews()
-        needsLayout = true
-    }
-
-    func convertMediaToGroup(blockID: BlockID, kind: MediaGroupKind = .collage, addingMediaIDs: [String]) {
-        guard let idx = boxes.firstIndex(where: { $0.id == blockID }) else { return }
-        guard let source = boxes[idx] as? MediaBlockBox else { return }
-        let sourceMediaID = source.mediaID
-        let sourceSpoiler = source.spoiler
-        let sourceCaption = mapper.runs(from: source.caption.attributedString)
-        editing {
-            let group = MediaGroupBlock(id: BlockID.generate(), kind: kind,
-                                        mediaIDs: [sourceMediaID] + addingMediaIDs, caption: sourceCaption,
-                                        spoilers: [sourceSpoiler])
-            let box = MediaGroupBlockBox(group: group, mapper: mapper, width: effectiveWidth)
-            box.mosaicProvider = mediaGroupMosaic
-            var nb = boxes; nb[idx] = box; boxes = nb
-            recomputeSpans()
-            anchor = box.textStart; head = box.textStart
-        }
     }
 
     func mediaTileIndex(forBlock id: BlockID, controlIndex: Int) -> Int? {
@@ -153,12 +31,6 @@ extension DocumentCanvasSession {
             return group.mediaIDs.indices.contains(controlIndex) ? controlIndex : nil
         }
         return controlIndex == 0 && box is MediaBlockBox ? 0 : nil
-    }
-
-    func mediaID(forBlock id: BlockID, tileIndex: Int?) -> String? {
-        guard let box = boxes.first(where: { $0.id == id }) else { return nil }
-        if let g = box as? MediaGroupBlockBox, let i = tileIndex, g.mediaIDs.indices.contains(i) { return g.mediaIDs[i] }
-        return (box as? MediaBlockBox)?.mediaID
     }
 
     func syncMediaGroupViews() {
@@ -282,3 +154,4 @@ extension DocumentCanvasSession {
         for key in mediaControlsViews.keys where !present.contains(key) { invalidateMediaControls(key) }
     }
 }
+#endif

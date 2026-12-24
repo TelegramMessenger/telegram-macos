@@ -2,7 +2,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func editing(coalescing: UndoCoalescing = .none, original: EditSnapshot? = nil, _ body: () -> Void) {
         if !isUpdatingTextInput {
             unmark()
@@ -621,7 +621,7 @@ extension DocumentCanvasSession {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func moveCaretFromCodeLanguageToBody() -> Bool {
         guard selFrom == selTo, let (region, _) = leafRegion(containingGlobal: head),
               case .codeLanguage(let id) = region.ref,

@@ -66,16 +66,19 @@ final class HeadlessTextStyles: PlatformTextStyles {
         func hash(into hasher: inout Hasher) { hasher.combine(value) }
     }
 
-    func ink(_ color: PlatformColor) -> AnyObject { Style(color) }
-    func shadow(_ shadow: PlatformTextShadow) -> AnyObject { Style(shadow) }
-    func color(of ink: Any?) -> PlatformColor? { (ink as? Style<PlatformColor>)?.value }
-    func paragraph(_ style: PlatformParagraph) -> AnyObject { Style(style) }
+    private static func stored(_ value: AnyObject) -> AnyObject { [value] as NSArray }
+    private static func value(in stored: Any?) -> Any? { (stored as? NSArray)?.firstObject }
+
+    func ink(_ color: PlatformColor) -> AnyObject { Self.stored(Style(color)) }
+    func shadow(_ shadow: PlatformTextShadow) -> AnyObject { Self.stored(Style(shadow)) }
+    func color(of ink: Any?) -> PlatformColor? { (Self.value(in: ink) as? Style<PlatformColor>)?.value }
+    func paragraph(_ style: PlatformParagraph) -> AnyObject { Self.stored(Style(style)) }
     func font(_ font: AnyObject, bold _: Bool?, italic _: Bool?, weight _: CGFloat?) -> AnyObject { font }
     func isColorGlyphFont(_: AnyObject) -> Bool { false }
     func metrics(of _: NSAttributedString) -> TextLineMetrics { TextLineMetrics(width: 0, ascent: 0, descent: 0, leading: 0) }
     func spacer(width _: CGFloat, ascent _: CGFloat, descent _: CGFloat) -> AnyObject? { nil }
-    func attachment(_ content: PlatformTextAttachment) -> AnyObject { content }
-    func attachment(in value: Any?) -> PlatformTextAttachment? { value as? PlatformTextAttachment }
+    func attachment(_ content: PlatformTextAttachment) -> AnyObject { Self.stored(content) }
+    func attachment(in value: Any?) -> PlatformTextAttachment? { Self.value(in: value) as? PlatformTextAttachment }
 }
 
 public extension PlatformServicing {

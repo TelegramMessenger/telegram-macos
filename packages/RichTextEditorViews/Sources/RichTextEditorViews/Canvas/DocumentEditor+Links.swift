@@ -1,7 +1,7 @@
 import Foundation
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     private func editLinks(_ mutate: (CharacterFormatTarget) -> Void) {
         let covered = characterFormatTargets()
         guard !covered.isEmpty else { return }

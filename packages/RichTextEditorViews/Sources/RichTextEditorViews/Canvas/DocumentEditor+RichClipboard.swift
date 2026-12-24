@@ -2,7 +2,7 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
 
     func selectedFragment() -> [Block] {
         if let subTable = structuralTableFragment() { return [subTable] }

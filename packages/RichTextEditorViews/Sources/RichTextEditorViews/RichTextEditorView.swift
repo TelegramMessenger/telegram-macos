@@ -1,12 +1,7 @@
+#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
-
-@available(macOS 12, *)
-public struct EditorMediaContext {
-    public let blockID: String
-    public let kind: String
-}
 
 @available(macOS 12, *)
 public struct EditorEmojiLayer {
@@ -382,3 +377,4 @@ private final class ViewportControl: LoomHostProvider {
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
+#endif

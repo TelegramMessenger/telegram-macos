@@ -59,6 +59,4 @@ extension CaptionedMediaBlock {
         [LeafTextRegion(layout: caption, globalStart: textStart, length: caption.length,
                         ref: .caption(id), canvasOrigin: textOrigin)]
     }
-
-    func contextualPaint() -> [LoomContextPaint] { [caption.textPaint(at: textOrigin)] }
 }

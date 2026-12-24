@@ -1,9 +1,8 @@
 import Foundation
-import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func text(inGlobalRange lo0: Int, _ hi0: Int) -> String {
         let lo = clampGlobal(min(lo0, hi0)), hi = clampGlobal(max(lo0, hi0))
         var result = ""
@@ -129,7 +128,7 @@ extension DocumentCanvasSession {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasSession: LoomDocumentTextInput {
+extension DocumentEditor {
     func insert(_ text: String, replacing replacementRange: NSRange) {
         let range = textInputReplacementRange(replacementRange)
         guard !text.isEmpty || range.length > 0 else {
@@ -185,7 +184,7 @@ extension DocumentCanvasSession: LoomDocumentTextInput {
     func unmark() {
         guard markedTextState != nil else { return }
         markedTextState = nil
-        view.inputContext?.discardMarkedText()
+        discardMarkedText()
         needsDisplay = true
     }
 
@@ -195,7 +194,7 @@ extension DocumentCanvasSession: LoomDocumentTextInput {
         setModelBlocks(original.blocks, width: effectiveWidth)
         anchor = original.anchor
         head = original.head
-        view.inputContext?.discardMarkedText()
+        discardMarkedText()
         postAccessibilityValueChanged()
         notifySelectionChanged()
     }

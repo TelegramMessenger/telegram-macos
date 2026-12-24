@@ -1,3 +1,4 @@
+#if os(macOS)
 import Colors; import Foundation; import LoomCore; import LoomTelegram; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
@@ -56,11 +57,6 @@ extension DocumentCanvasSession {
             selection = fields["caret"]?.isTruthy == true ? .caret(lower...upper) : .range
             inset = CGFloat(fields["inset"]?.asDouble ?? 0)
         }
-    }
-
-    func recomputeDocumentHasSpoilers() {
-        spoilerSelection = nil
-        documentHasSpoilers = root.containsTextLayout(where: { $0.hasSpoilers })
     }
 
     enum SpoilerSelection {
@@ -145,3 +141,4 @@ extension DocumentCanvasSession {
         }
     }
 }
+#endif

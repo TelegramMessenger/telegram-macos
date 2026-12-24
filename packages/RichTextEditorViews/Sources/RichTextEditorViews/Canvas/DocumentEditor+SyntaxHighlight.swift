@@ -1,7 +1,7 @@
 import Foundation
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func forEachCodeBox(_ body: (CodeBlockBox) -> Void) {
         let _: Void? = root.firstResultInTree { _, _, box in
             if let code = box as? CodeBlockBox { body(code) }

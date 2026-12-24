@@ -1,7 +1,8 @@
-import Colors; import EditorTextGeometry; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import EditorTextGeometry
+import Foundation; import LoomUI
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     var accessibilityTextMap: AccessibilityTextMap {
         return AccessibilityTextMap(regions: allLeafRegions().map { ($0.globalStart, $0.layout.attributedString.string) })
     }
@@ -34,13 +35,5 @@ extension DocumentCanvasSession {
         let hi = map.globalIndex(forFlat: range.location + range.length)
         let rects = selectionRects(globalFrom: lo, globalTo: hi)
         return rects.isEmpty ? caretRect(forGlobal: lo) : rects.dropFirst().reduce(rects[0]) { $0.union($1) }
-    }
-
-    func postAccessibilitySelectionChanged() {
-        Platform.current.accessibility.textChanged(in: view, selection: true)
-    }
-
-    func postAccessibilityValueChanged() {
-        Platform.current.accessibility.textChanged(in: view, selection: false)
     }
 }

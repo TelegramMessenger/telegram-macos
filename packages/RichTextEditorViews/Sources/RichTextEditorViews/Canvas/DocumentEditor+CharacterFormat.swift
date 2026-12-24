@@ -13,7 +13,7 @@ public struct CharacterFormatState: Equatable {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     typealias CharacterFormatTarget = (storage: NSMutableAttributedString, range: NSRange, ref: TextNodeRef)
 
     func characterFormatTargets() -> [CharacterFormatTarget] {

@@ -1,7 +1,7 @@
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func activeTable(at position: Int? = nil) -> (box: TableBlockBox, index: Int, row: Int, col: Int)? {
         let position = position ?? head
         for (i, b) in boxes.enumerated() {

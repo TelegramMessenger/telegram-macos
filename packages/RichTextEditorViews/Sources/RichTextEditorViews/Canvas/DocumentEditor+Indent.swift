@@ -1,7 +1,7 @@
 import RichTextEditorCore
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     private var maxListLevel: Int { 8 }
     private var paragraphIndentStep: Double { 24 }
 

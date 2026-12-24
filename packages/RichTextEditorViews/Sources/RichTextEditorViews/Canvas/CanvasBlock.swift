@@ -1,9 +1,8 @@
 import Foundation
-import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
-protocol CanvasBlock: AnyObject {
+protocol CanvasBlock: PaintedBlock {
     var id: BlockID { get }
     var mapper: AttributedStringMapper { get }
     var nodeSize: Int { get }
@@ -19,7 +18,6 @@ protocol CanvasBlock: AnyObject {
     func currentModelBlock() -> CanvasModelBlock
     func closestPosition(toCanvasPoint point: CGPoint) -> Int
     func leafRegions() -> [LeafTextRegion]
-    func contextualPaint() -> [LoomContextPaint]
 }
 
 @available(macOS 12, *)

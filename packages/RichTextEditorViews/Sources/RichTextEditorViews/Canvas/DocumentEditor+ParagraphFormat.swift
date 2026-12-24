@@ -25,7 +25,7 @@ public struct ParagraphFormatState: Equatable {
 }
 
 @available(macOS 12, *)
-extension DocumentCanvasSession {
+extension DocumentEditor {
     func selectionTouchesRange(lo: Int, hi: Int) -> Bool {
         guard selFrom <= hi else { return false }
         return selFrom == selTo ? selFrom >= lo : selTo > lo
