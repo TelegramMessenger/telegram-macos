@@ -440,6 +440,10 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
             afterComplete(TelegramLoomPlugins.link(link, context: context))
             return
         }
+        if let page = InAppPage(path: path) {
+            resolver(context).openPage(page)
+            break
+        }
         _ = resolver(context).pending(context.engine.resolve.getDeepLinkInfo(path: path)).start(next: { info in
             if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp) }
         })
@@ -468,6 +472,17 @@ extension LinkResolver {
 }
 
 private extension LinkResolver {
+    func openPage(_ page: InAppPage) {
+        switch page {
+        case .chats: context.bindings.mainViewController?.showChatList()
+        case .search: context.bindings.mainViewController?.focusSearch(animated: true)
+        case .contacts: context.bindings.mainViewController?.showContacts()
+        case .addContact: LoomScreens.open("contacts.add", context: context, presentation: .modal)
+        case .newGroup: context.composeCreateGroup()
+        case .newChannel: context.composeCreateChannel()
+        }
+    }
+
     func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
