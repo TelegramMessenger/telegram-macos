@@ -105,7 +105,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 | `ColorPalette`, `TelegramIconsTheme` | Palette colors and `theme.icons` |
 | `InAppSettings` | App preferences stored in Postbox, `FastSettings` |
 | `TelegramUtils` | Telegram helpers shared by many features (formatting, peer status text, `bestWindow`) |
-| `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils` | Pure helpers with no Telegram UI |
+| `FoundationUtils`, `Strings` | Pure helpers with no Telegram UI |
 | `TelegramMedia`, `TelegramMediaResources` | Players, media fetching and saving, media resources |
 | `ImageDecodeXPC`, `MediaDecodeXPC`, `DocumentXPC`, `TelegramXPC`, `WidgetRenderXPC`, ... | Clients of the XPC helper services |
 | `AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer` | Alerts, avatars, peer rows, peer pickers, text input, inline custom emoji |
@@ -129,7 +129,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 - **No `*UI` package depends on another `*UI` package** (owner rule, 2026-12-06), so editing one screen or feature never rebuilds another. A `*UI` package may depend only on the hubs and the shared components listed in `SHARED_COMPONENTS` in `tools/lint_deps.py` (`AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer`). Open another feature with `LoomScreens.open`, `FeatureNavigationHooks` or a hooks struct; put code two features share in a package that isn't a `*UI` package. `lint-deps` enforces it (`ui_to_ui`); the remaining edges are recorded debt that only shrinks, and a new edge or a new shared component needs the owner's review
 - Hubs (`TelegramTheme`, `TelegramContext`, `Localization`, `TelegramUtils`, `InAppSettings`, `InputDataUI`, `SharedCore`) take no feature dependencies. A hub API change recompiles about 90 packages
 - A package that needs SharedCore members depends on `SharedCore` and imports its members (LoomAppKit, TelegramCore, Postbox, SwiftSignalKit, ...) through it, never declaring a member directly
-- Foundation packages (`FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils`) and `*XPC` packages pull in no UI, `*Share` products are for the share extension only, and packages form no cycles
+- Foundation packages (`FoundationUtils`, `Strings`) and `*XPC` packages pull in no UI, `*Share` products are for the share extension only, and packages form no cycles
 - `--update-baseline` only shrinks the debt. Recording new debt (`--accept-new`) needs the owner's review
 
 ### Moving code into packages

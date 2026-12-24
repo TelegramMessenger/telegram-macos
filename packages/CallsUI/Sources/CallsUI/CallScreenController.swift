@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import ObjcUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramVoip
 import PrivateCallScreen
@@ -34,8 +34,8 @@ func mapCallState(_ state: CallState, canBeRemoved: Bool, supportsConference: Bo
     case .ringing: .ringing
     case let .requesting(ringing): .requesting(ringing: ringing)
     case .connecting: .connecting
-    case let .active(startTime, reception, data): .active(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
-    case let .reconnecting(startTime, reception, data): .reconnecting(startTime: startTime, reception: reception, emoji: ObjcUtils.callEmojies(data))
+    case let .active(startTime, reception, data): .active(startTime: startTime, reception: reception, emoji: callEmojies(data))
+    case let .reconnecting(startTime, reception, data): .reconnecting(startTime: startTime, reception: reception, emoji: callEmojies(data))
     case let .terminating(reason): .terminating(mapTerminationReason(reason))
     case let .terminated(_, reason, _): .terminated(mapTerminationReason(reason))
     }

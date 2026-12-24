@@ -4,7 +4,7 @@ import Postbox
 import CoreMedia
 import TelegramCore
 import TelegramMediaPlayer
-import ObjcUtils
+import MacMedia
 
 private let traceEvents = false
 

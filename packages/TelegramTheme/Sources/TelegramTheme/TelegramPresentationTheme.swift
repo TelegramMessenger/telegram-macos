@@ -2,7 +2,7 @@ import Foundation
 import ImageDecodeXPC
 import Strings
 import Svg
-import ObjcUtils
+import BoundedInflateNative
 import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
@@ -236,7 +236,7 @@ private func builtinBackground(isDark: Bool) -> LoomImage? {
     builtinBackgroundLock.unlock()
     guard let url = Bundle.main.url(forResource: "builtin-wallpaper-svg", withExtension: nil),
           let data = try? Data(contentsOf: url),
-          let svg = TGGUnzipData(data, 8 * 1024 * 1024),
+          let svg = NativeBoundedInflate.decompress(data, format: .gzip, maximumOutputSize: 8 * 1024 * 1024),
           let pattern = createSvgImageNano(svg, NSMakeSize(400, 800), nil) else {
         return nil
     }

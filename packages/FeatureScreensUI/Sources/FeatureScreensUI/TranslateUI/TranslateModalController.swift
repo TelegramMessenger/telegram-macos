@@ -6,7 +6,7 @@ import InputView
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import ObjcUtils
+import FoundationUtils
 import OnDeviceSpeech
 import Postbox
 import RichTextEditorCore
@@ -50,7 +50,7 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
         let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
         (translateInputMode, translateIsRichMessage, translateText, translateRichPage, canCopy, translateEntities) = (onUse != nil || onUseRich != nil, arguments.state["rich"]?.isTruthy == true, text, page, messageId == nil, filtered)
         let input = inputState(text, filtered); var inset = 0
-        translateBlocks = cut_long_message(text, 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
+        translateBlocks = messageParts(text, limit: 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
         translateMessageId = messageId.map { ($0.peerId.toInt64(), $0.namespace, $0.id) }
         translateAlwaysUsePeerId = alwaysUsePeerId?.toInt64()
         let language = translateInputMode ? UserDefaults.standard.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang

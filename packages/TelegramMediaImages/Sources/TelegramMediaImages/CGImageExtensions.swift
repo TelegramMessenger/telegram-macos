@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 import PlatformServices
 import FoundationUtils
-import ObjcUtils
+import LoomUI
 
 public extension CGImage {
     func saveToFile(_ path:String) -> Bool {

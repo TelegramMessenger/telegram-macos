@@ -1,7 +1,7 @@
 import Foundation
 import FoundationUtils
 import TelegramCore
-import ObjcUtils
+import MacMedia
 import Postbox
 import SwiftSignalKit
 import AVFoundation
@@ -111,7 +111,7 @@ public enum Sender {
         
         
 
-        let mapped = cut_long_message( input.inputText, 4096).compactMap { message -> EnqueueMessage? in
+        let mapped = messageParts(input.inputText, limit: 4096).compactMap { message -> EnqueueMessage? in
             let subState = input.subInputState(from: NSMakeRange(inset, message.length))
             inset += message.length
             
@@ -553,7 +553,7 @@ public enum Sender {
             if input.attributes.isEmpty {
                 input = ChatTextInputState(inputText: input.inputText.trimmed)
             }
-            let mapped = cut_long_message( input.inputText, 4096).map { message -> EnqueueMessage in
+            let mapped = messageParts(input.inputText, limit: 4096).map { message -> EnqueueMessage in
                 let subState = input.subInputState(from: NSMakeRange(inset, message.length))
                 inset += message.length
 

@@ -8,7 +8,6 @@ import SwiftSignalKit
 import Postbox
 import HiddenChats
 import TelegramCore
-import ObjcUtils
 import LoomAppKit
 import AppAnalytics
 import Quartz
@@ -263,9 +262,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         uiLocalizationFunc = { key in
             return _NSLocalizedString(key)
         }
-        DateUtils.setDateLocalizationFunc ({ key -> String in
-            return _NSLocalizedString(key!)
-        })
+        DateUtils.localize = { _NSLocalizedString($0) }
         setInputLocalizationFunc { (key) -> String in
             return _NSLocalizedString(key)
         }

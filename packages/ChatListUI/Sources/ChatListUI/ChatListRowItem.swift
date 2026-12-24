@@ -1,9 +1,9 @@
+import Foundation
 import ChatModeTypes
 import LoomAppKit
 import FoundationUtils
 import Postbox
 import TelegramCore
-import ObjcUtils
 import SwiftSignalKit
 import InAppSettings
 import TelegramContext
@@ -627,7 +627,7 @@ public class ChatListRowItem: ChatListRow {
             let time = TimeInterval(message.timestamp) - context.timeDifference
             let date = DateUtils.string(forMessageListDate: Int32(clamping: Int64(time)))
             searchCaptions?.date = date
-            searchCaptions?.dateWidth = LoomTextMetrics.hostSize(date ?? "", font: .init(size: 12), lineLimit: 1).width
+            searchCaptions?.dateWidth = LoomTextMetrics.hostSize(date, font: .init(size: 12), lineLimit: 1).width
 
             if forumTopicItems.isEmpty {
                 let sender = ChatListMessageSender.resolve(message)

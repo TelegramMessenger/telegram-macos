@@ -101,7 +101,7 @@ let package = Package(
                 .product(name: "MurMurHash32", package: "MurMurHash32"),
                 .product(name: "NetworkLogging", package: "NetworkLogging"),
                 .product(name: "NumberPluralization", package: "NumberPluralization"),
-                .product(name: "ObjcUtils", package: "FoundationUtils", condition: mac),
+                .product(name: "FastBlur", package: "FoundationUtils"),
                 .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption", condition: mac),
                 .product(name: "PasscodeCore", package: "PasscodeCore", condition: mac),
                 .product(name: "Postbox", package: "Postbox"),

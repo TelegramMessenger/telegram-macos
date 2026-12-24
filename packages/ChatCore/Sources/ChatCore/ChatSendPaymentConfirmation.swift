@@ -3,7 +3,7 @@ import Dispatch
 import InAppSettings
 import InputDataUI
 import InputView
-import ObjcUtils
+import FoundationUtils
 import Foundation; import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramContext
 import TelegramCore
@@ -56,7 +56,7 @@ public func chatPaidMessagePriceIsCurrent(_ chatInteraction: ChatInteraction, _ 
 }
 
 public func chatPaidMessageTextCount(_ input: ChatTextInputState) -> Int {
-    cut_long_message(input.attributes.isEmpty ? input.inputText.trimmed : input.inputText, 4096).count
+    messageParts(input.attributes.isEmpty ? input.inputText.trimmed : input.inputText, limit: 4096).count
 }
 
 public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, alwaysAsk: Bool = false, analyticsContext: AnalyticsContext, invoke: @escaping () -> Void, cancelled: @escaping () -> Void = {}) {

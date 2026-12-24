@@ -85,6 +85,7 @@ package = Package(
                 "TGVideoCameraMovie",
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "AssetBytes", package: "PlatformMac"),
+                .product(name: "MacMedia", package: "PlatformMac"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "HLSPlayback", package: "HLSPlayback"),
                 .product(name: "LockdownMode", package: "LockdownMode"),

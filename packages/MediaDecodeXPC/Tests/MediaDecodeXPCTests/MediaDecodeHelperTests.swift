@@ -61,7 +61,7 @@ final class MediaDecodeHelperTests: XCTestCase {
     func testRealAudioDecodesTheWholeTrackThroughTheTransport() throws {
         let client = client()
         for name in ["artist-only", "artist-and-album-artist"] {
-            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a"), data = try Data(contentsOf: url)
+            let url = fixtureURL("packages/PlatformMac/Tests/MacMediaTests/Fixtures/\(name).m4a"), data = try Data(contentsOf: url)
             let stream = try openStream(client, MediaInput(data), size: Int64(data.count), identity: name, audio: true)
             defer { stream.close() }
             var samples = 0, end = CMTime.zero
@@ -107,7 +107,7 @@ final class MediaDecodeHelperTests: XCTestCase {
     func testRealAudioMetadataTagsThroughTheTransport() throws {
         let client = client()
         for name in ["artist-only", "artist-and-album-artist"] {
-            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a")
+            let url = fixtureURL("packages/PlatformMac/Tests/MacMediaTests/Fixtures/\(name).m4a")
             let reference = AVURLAsset(url: url)
             let metadata: MediaDecodeMetadata = try awaitValue { client.metadata(path: url.path, completion: $0) }.get()
             XCTAssertFalse(metadata.hasVideo)

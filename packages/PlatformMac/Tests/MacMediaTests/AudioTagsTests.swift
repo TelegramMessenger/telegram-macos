@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import ObjcUtils
+import MacMedia
 import XCTest
 
 private final class MetadataAsset: AVURLAsset {

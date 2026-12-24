@@ -13,6 +13,7 @@ let package = Package(
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
     ],
     targets: [
         .target(
@@ -22,6 +23,7 @@ let package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "MacMedia", package: "PlatformMac"),
             ],
             path: "Sources/MediaPlayerCore"),
         .testTarget(

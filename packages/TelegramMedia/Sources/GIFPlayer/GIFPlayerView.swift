@@ -7,7 +7,7 @@ import LoomUI
 import LoomCore
 import AVFoundation
 import SwiftSignalKit
-import ObjcUtils
+import MacMedia
 import MediaDecodeXPC
 
 let sampleBufferQueue = DispatchQueue(label: "sampleBufferQueue", qos: .default, attributes: [])

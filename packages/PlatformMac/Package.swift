@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
         .library(name: "AssetBytes", targets: ["AssetBytes"]),
+        .library(name: "MacMedia", targets: ["MacMedia"]),
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
@@ -27,6 +28,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
+        .target(name: "MacMedia", linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreMedia")]),
+        .testTarget(name: "MacMediaTests", dependencies: ["MacMedia"], resources: [.copy("Fixtures")]),
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),

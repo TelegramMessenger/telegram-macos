@@ -1,4 +1,4 @@
-import ObjcUtils
+import FastBlur
 import XCTest
 
 final class FastBlurTests: XCTestCase {
@@ -43,8 +43,9 @@ final class FastBlurTests: XCTestCase {
             for y in 0..<height {
                 for x in 0..<width {
                     for channel in 0..<3 {
-                        let sum = (-radius...radius).reduce(0) { sum, i in
-                            sum + (radius + 1 - abs(i)) * Int(input[clamp(y + dy * i, height) * stride + clamp(x + dx * i, width) * 4 + channel])
+                        let sum = (-radius...radius).reduce(0) { (sum: Int, i: Int) -> Int in
+                            let row = clamp(y + dy * i, height) * stride, column = clamp(x + dx * i, width) * 4
+                            return sum + (radius + 1 - abs(i)) * Int(input[row + column + channel])
                         }
                         result[y * stride + x * 4 + channel] = UInt8(sum / ((radius + 1) * (radius + 1)))
                     }

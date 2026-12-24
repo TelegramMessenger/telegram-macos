@@ -5,6 +5,7 @@ import PackageDescription
 let dependencies: [Target.Dependency] = [
     .product(name: "SharedCore", package: "SharedCore"),
 ]
+let inflate: Target.Dependency = .product(name: "BoundedInflateNative", package: "BoundedInflate")
 let loomNavigation: Target.Dependency = .product(name: "LoomNavigation", package: "Loom")
 
 let package = Package(
@@ -17,6 +18,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(path: "../ApiCredentials"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
@@ -29,13 +31,13 @@ let package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "TelegramTheme",
-            dependencies: dependencies + ["ThemeInk", loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "ApiCredentials", package: "ApiCredentials")],
+            dependencies: dependencies + ["ThemeInk", inflate, loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "ApiCredentials", package: "ApiCredentials")],
             path: "Sources/TelegramTheme",
             exclude: ["ResourcesQueue.swift", "Icons"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "TelegramThemeShare",
-            dependencies: dependencies + ["ThemeInk", loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom")],
+            dependencies: dependencies + ["ThemeInk", inflate, loomNavigation, .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUI", package: "Loom")],
             path: "Sources/TelegramThemeShare",
             exclude: ["ResourcesQueue.swift"],
             swiftSettings: [.define("SHARE")]),

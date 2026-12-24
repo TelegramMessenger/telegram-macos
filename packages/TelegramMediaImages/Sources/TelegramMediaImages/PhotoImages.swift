@@ -2,7 +2,7 @@ import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import ObjcUtils
+import FastBlur
 import Postbox
 import LoomCore; import LoomUI; import Colors
 import RangeSet

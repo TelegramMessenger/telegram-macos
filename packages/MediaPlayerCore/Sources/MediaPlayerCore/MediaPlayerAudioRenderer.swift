@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaPlayer
-import ObjcUtils
+import MacMedia
 
 public func perceptualAudioGain(for volume: Float) -> Float {
     guard volume.isFinite else { return 0 }

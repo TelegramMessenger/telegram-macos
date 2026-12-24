@@ -1,4 +1,5 @@
-import ObjcUtils
+import Foundation
+import FastBlur
 import FoundationUtils
 import ImageDecodeXPC
 import Postbox

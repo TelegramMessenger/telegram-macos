@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import ObjcUtils
 import Postbox
 import TelegramCore
 import LoomAppKit; import FoundationUtils; import Colors
@@ -317,7 +316,7 @@ final class ChatListLoomRowsTests: XCTestCase {
     func testDateLabelsMatchTheMessageListDateAcrossMidnightLanguagesAndInvalidTimes() throws {
         let strings = macEnglishStrings(); applyMacEnglishStrings(strings)
         defer { applyMacEnglishStrings() }
-        DateUtils.setDateLocalizationFunc { strings[$0 ?? ""] }
+        DateUtils.localize = { strings[$0] ?? $0 }
         func dates(_ now: Date) -> ChatListLoomRows.DateCache {
             let dates = ChatListLoomRows.DateCache()
             dates.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
@@ -330,7 +329,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         let samples: [Int32] = [1, 60, 24 * 3600, 72 * 3600, 6 * 24 * 3600, 30 * 24 * 3600, 365 * 24 * 3600].map { midnight - $0 }
             + [midnight, midnight + 59, midnight + 60, Int32(now.timeIntervalSince1970), 59, 1, 0, -1, -59, .min, .max]
         for timestamp in samples {
-            let expected = try XCTUnwrap(DateUtils.string(forMessageListDate: timestamp))
+            let expected = DateUtils.string(forMessageListDate: timestamp)
             for label in [dates(now).label(timestamp), cached.label(timestamp), cached.label(timestamp)] {
                 XCTAssertEqual(label, expected); XCTAssertEqual(width(label), width(expected))
             }

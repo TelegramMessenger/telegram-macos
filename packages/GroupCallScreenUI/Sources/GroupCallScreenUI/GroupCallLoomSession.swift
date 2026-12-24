@@ -10,7 +10,6 @@ import Strings
 import LoomCore
 import LoomTelegram
 import LoomUI
-import ObjcUtils
 import Postbox
 
 import SwiftSignalKit
@@ -621,7 +620,7 @@ public final class GroupCallLoomSession: LoomScreenLibrary {
             GroupCallFacts(
                 state: state, isMuted: isMuted, members: members, invited: invited.map { ($0.0, $0.1.state) }, summary: summary,
                 chatPeer: peerView.flatMap { peerViewMainPeer($0) }, account: account, activeVideos: window.1,
-                encryptionKeyEmoji: window.3.flatMap { $0.count >= 32 ? ObjcUtils.callEmojies($0.prefix(32)).emojis : nil } ?? [],
+                encryptionKeyEmoji: window.3.flatMap { $0.count >= 32 ? callEmojies($0.prefix(32)).emojis : nil } ?? [],
                 messages: window.2, windowIsFullscreen: window.0
             )
         }

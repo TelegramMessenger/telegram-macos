@@ -96,6 +96,7 @@ SUITES = [
     {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
+    {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": [], "platform": "linux"},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
     {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},

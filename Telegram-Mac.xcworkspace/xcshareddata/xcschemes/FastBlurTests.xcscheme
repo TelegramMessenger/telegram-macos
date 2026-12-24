@@ -16,9 +16,9 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "ObjcUtilsTests"
-               BuildableName = "ObjcUtilsTests"
-               BlueprintName = "ObjcUtilsTests"
+               BlueprintIdentifier = "FastBlurTests"
+               BuildableName = "FastBlurTests"
+               BlueprintName = "FastBlurTests"
                ReferencedContainer = "container:packages/FoundationUtils">
             </BuildableReference>
          </TestableReference>

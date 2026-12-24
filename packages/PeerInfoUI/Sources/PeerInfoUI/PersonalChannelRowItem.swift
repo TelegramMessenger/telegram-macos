@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import ObjcUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit

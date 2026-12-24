@@ -47,7 +47,7 @@ for name in CodeHighlightService AudioDecodeService LoomCompileService LoomAsset
     codesign "${options[@]}" ${entitlements[@]+"${entitlements[@]}"} "$service"
 done
 mkdir -p "$app/Contents/Resources"
-cp "$repo/Resources/tgs/menu_bookmark.tgs" "$repo/tools/tests/video-playback/fixtures/"{h264,hevc,av1}.mp4 "$repo/packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/artist-only.m4a" "$app/Contents/Resources/"
+cp "$repo/Resources/tgs/menu_bookmark.tgs" "$repo/tools/tests/video-playback/fixtures/"{h264,hevc,av1}.mp4 "$repo/packages/PlatformMac/Tests/MacMediaTests/Fixtures/artist-only.m4a" "$app/Contents/Resources/"
 for model in en-ru-uk.tzf silero_vad.onnx; do gunzip -c "$repo/submodules/tinyasr/models/$model.gz" > "$app/Contents/Resources/$model"; done
 find "$app/Contents/Frameworks" -mindepth 1 -maxdepth 1 -exec codesign "${options[@]}" {} \;
 codesign "${options[@]}" "$app"

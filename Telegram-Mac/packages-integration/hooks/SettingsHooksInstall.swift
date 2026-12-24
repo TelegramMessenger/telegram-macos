@@ -8,7 +8,6 @@ import SwiftSignalKit
 import LoomAppKit; import FoundationUtils
 import TelegramCore
 import ThemeSettings
-import ObjcUtils
 import FeatureScreensUI
 import InlineStickerLayer
 import InputDataUI
@@ -204,9 +203,8 @@ func loomAppUpdateAction(_ action: LoomAppDataAction) {
 #endif
 
 func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
-    guard let sun = EDSunriseSet(date: Date(), timezone: NSTimeZone.local, latitude: latitude, longitude: longitude),
-          let sunrise = sun.sunrise, let sunset = sun.sunset else { return .null }
-    return ["sunset": .int(Int(sunset.timeIntervalSince1970)), "sunrise": .int(Int(sunrise.timeIntervalSince1970))]
+    guard let sun = SolarTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
+    return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
 }
 
 func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {

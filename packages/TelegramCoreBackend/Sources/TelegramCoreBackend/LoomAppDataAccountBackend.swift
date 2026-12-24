@@ -1,4 +1,4 @@
-import ObjcUtils; import Foundation; import FoundationUtils
+import Foundation; import FoundationUtils
 import InAppSettings; import InputDataUI
 import LocalAgent
 import Localization; import PlatformServices
@@ -220,7 +220,7 @@ public struct LoomAppDataAccountHooks {
     func stickerName(_ file: TelegramMediaFile) -> String { LoomStickerFiles.name(file) }
     func presentStickers(_ files: [TelegramMediaFile], _ call: LoomCall) { if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
     func stickerFile(_ name: String, _ call: LoomCall) -> TelegramMediaFile? { call.ownerScreen?.stickerFiles.file(name) }
-    func listDate(_ timestamp: Int32) -> String { DateUtils.string(forMessageListDate: timestamp) ?? "" }
+    func listDate(_ timestamp: Int32) -> String { DateUtils.string(forMessageListDate: timestamp) }
     func localizationRevision() -> Int { ObjectIdentifier(appCurrentLanguage).hashValue }
     func hostObject(_ key: String, _ call: LoomCall) -> AnyObject? { call.ownerScreen?.hostObject(key) ?? call.ownerScreen?.host() }
     func screenHostObject(_ key: String, _ call: LoomCall, _ make: () -> AnyObject) -> AnyObject? { call.ownerScreen?.hostObject(key, make: make) }

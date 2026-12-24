@@ -6,7 +6,6 @@ import InAppSettings
 import InputDataUI
 import NetworkPrimitives
 import LoomUI
-import ObjcUtils
 import Postbox
 import SettingsUI
 import SwiftSignalKit
@@ -131,7 +130,7 @@ final class ApplicationServices {
                 case let .sunrise(latitude, longitude, _):
                     let now = Date()
                     let timeZone = TimeZone.current
-                    if let sun = EDSunriseSet(date: now, timezone: timeZone, latitude: latitude, longitude: longitude) {
+                    if let sun = SolarTimes(date: now, timeZone: timeZone, latitude: latitude, longitude: longitude) {
                         isDark = isSolarNight(at: now, sunrise: sun.sunrise, sunset: sun.sunset, timeZone: timeZone)
                     } else {
                         isDark = false

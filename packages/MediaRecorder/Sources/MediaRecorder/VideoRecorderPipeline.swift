@@ -4,7 +4,6 @@ import TelegramTheme
 import TelegramUtils
 import OnDeviceSpeech
 import FeatureNavigation
-import ObjcUtils
 import PlatformServices
 import AVFoundation
 
@@ -352,7 +351,7 @@ public class VideoRecorderPipeline: VideoCameraMovieRecorderDelegate {
             
             if renderingEnabled {
                 let duration = completedDuration + currentSegmentDuration
-                let power = connection.audioChannels.map { Float(mappingRange(Double($0.averagePowerLevel), -60, 0, 0, 1)) }.max() ?? 0
+                let power = connection.audioChannels.map { ($0.averagePowerLevel + 60) / 60 }.max() ?? 0
                 powerAndDuration.set(.single((power, duration)))
             }
         }

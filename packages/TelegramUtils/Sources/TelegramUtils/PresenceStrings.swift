@@ -1,4 +1,5 @@
-import ObjcUtils
+import Foundation
+import FoundationUtils
 import LocalizedDateFormatting
 import Strings
 import TelegramCore

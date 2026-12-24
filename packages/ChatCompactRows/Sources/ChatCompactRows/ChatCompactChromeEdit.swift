@@ -1,7 +1,8 @@
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import TelegramUtils
-import ObjcUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramContext

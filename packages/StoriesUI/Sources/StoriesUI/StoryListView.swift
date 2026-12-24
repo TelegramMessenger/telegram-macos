@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import FoundationUtils
-import ObjcUtils
 import LoomTelegram
 import ChatHistoryModel
 import InlineStickerLayer
