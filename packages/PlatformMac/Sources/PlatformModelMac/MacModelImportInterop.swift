@@ -1,7 +1,7 @@
 import Foundation
 import ModelIO
 
-enum ModelPreviewImportInterop {
+enum MacModelImportInterop {
     static func rowExtent(offset: Int, stride: Int, count: Int, rowBytes: Int, length: Int) -> Int? {
         guard offset >= 0, offset <= length, count > 0, rowBytes > 0,
               stride >= rowBytes, rowBytes <= length - offset,

@@ -187,15 +187,10 @@ final class ModelPreviewSceneView: SCNView, SCNSceneRendererDelegate, PlatformMo
 
     var onClick: (() -> Void)?
     var onInteraction: ((Bool) -> Void)?
-    var backgroundTint: AnyObject? {
+    var backgroundTint: PlatformColor? {
         didSet {
-            if let backgroundTint, let oldValue, CFEqual(backgroundTint, oldValue) { return }
-            guard let backgroundTint, CFGetTypeID(backgroundTint) == CGColor.typeID else {
-                backgroundColor = .clear
-                return
-            }
-            let color = backgroundTint as! CGColor
-            backgroundColor = NSColor(cgColor: color) ?? .clear
+            guard backgroundTint != oldValue else { return }
+            backgroundColor = backgroundTint?.nsColor ?? .clear
         }
     }
     private(set) var orbit: PlatformModelCameraState?

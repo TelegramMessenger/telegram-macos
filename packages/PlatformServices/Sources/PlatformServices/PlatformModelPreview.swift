@@ -23,7 +23,7 @@ public protocol PlatformModelPreviewView: AnyObject {
     var isDark: Bool { get }
     var isWireframe: Bool { get set }
     var isAutoRotating: Bool { get set }
-    var backgroundTint: AnyObject? { get set }
+    var backgroundTint: PlatformColor? { get set }
     var previewOpacity: Float { get set }
     var isViewer: Bool { get set }
     func currentImage() -> AnyObject?
