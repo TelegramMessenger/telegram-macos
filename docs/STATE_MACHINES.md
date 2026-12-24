@@ -3213,7 +3213,7 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 | Rich block lookup misses | Live owner, retries remain | Retry after 1/2/4/8 seconds with weak ownership and generation checks; duplicate owner callbacks replace previous ones |
 | Rich block retry pending | Success, owner disappears, newer lookup | Complete/remove callbacks or ignore obsolete retry; no row layout mutation |
 
-Invariants: every request completes once; unsent text never inherits another request's crash; only repeated culprits persist; all caches evict or expire; colors do not change text/font metrics; highlight completion never invokes row makeSize. Regression coverage: CodeHighlightClientTests, CodeHighlightFailurePolicyTests, CodeHighlightValidationTests, CodeHighlightServiceTests, CodeHighlightTokenizerTests, editor SyntaxHighlightTests, tools/tests/code-highlight-chat-cache.py, tools/tests/code-highlight-app.py, and the Release harness `packages/PlatformMac/Harness/IsolatedXPC/run.sh <scratch>`.
+Invariants: every request completes once; unsent text never inherits another request's crash; only repeated culprits persist; all caches evict or expire; colors do not change text/font metrics; highlight completion never invokes row makeSize. Regression coverage: CodeHighlightClientTests, CodeHighlightFailurePolicyTests, CodeHighlightServiceTests, CodeHighlightTokenizerTests, editor SyntaxHighlightTests, tools/tests/code-highlight-chat-cache.py, tools/tests/code-highlight-app.py, and the Release harness `packages/PlatformMac/Harness/IsolatedXPC/run.sh <scratch>`.
 
 ## Duck frames from Dictator
 

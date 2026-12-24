@@ -67,7 +67,7 @@ final class CodeHighlightFailurePolicyTests: XCTestCase {
             let kept = String(repeating: "07", count: 32), dropped = String(repeating: "09", count: 32)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try (Data(repeating: 9, count: 32) + Data(repeating: 7, count: limit)).write(to: file)
-            let tail = CodeHighlightFailurePolicy(poisonFile: file)
+            let tail = CodeHighlightFailurePolicy(poisonFile: file, build: "")
             XCTAssertTrue(tail.contains(key: kept, language: "swift", now: 0))
             XCTAssertFalse(tail.contains(key: dropped, language: "swift", now: 0))
             XCTAssertEqual(try Data(contentsOf: file).count, 32)
@@ -84,7 +84,7 @@ final class CodeHighlightFailurePolicyTests: XCTestCase {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data([5]).write(to: target)
             guard (try? FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)) != nil else { return }
-            var pf = CodeHighlightFailurePolicy(poisonFile: file); pf.record(key: CodeHighlightClient.key(code: "bad", language: "swift"), language: "swift", now: 0)
+            var pf = CodeHighlightFailurePolicy(poisonFile: file, build: ""); pf.record(key: CodeHighlightClient.key(code: "bad", language: "swift"), language: "swift", now: 0)
             XCTAssertEqual(try Data(contentsOf: target), Data([5]))
             XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
         }

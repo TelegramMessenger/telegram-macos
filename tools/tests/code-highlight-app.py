@@ -282,7 +282,7 @@ for index in rows.indices { _ = table.view(atColumn: 0, row: index, makeIfNecess
 var submissions: [Double] = []
 var workerDurations: [Double] = []
 for sample in 0 ..< 40 {
-    var states: [InstantPageCodeHighlight] = []
+    var states: [InstantPageCodeHighlight<CTLine>] = []
     for index in 0 ..< rows.count {
         let rowKey = InstantPageCodeHighlightKey(code: base.string + "\(sample)-\(index)", language: "swift")
         let state = InstantPageCodeHighlight<CTLine>(key: rowKey, complete: false) {

@@ -75,7 +75,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1473,
+  "apple_total": 1468,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -262,7 +262,6 @@
     "packages/InputView/Sources/InputView/EditableEmojiOverlay.swift": 1,
     "packages/InputView/Sources/InputView/EditableQuoteDecoration.swift": 1,
     "packages/InputView/Sources/InputView/EditableSpoilerPresentation.swift": 6,
-    "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageCodeHighlight.swift": 5,
     "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageInlineButton.swift": 1,
     "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": 4,
     "packages/InstantPageUI/Sources/InstantPageUI/InstantPageGifLayer.swift": 1,

@@ -67,4 +67,32 @@ final class InstantPageTableRulesTests: XCTestCase {
         let normalized = tableRowsWithClampedSpans(rows)
         XCTAssertEqual(normalized, rows)
     }
+
+    func testPlacedCellsSkipColumnsCoveredFromEarlierRows() {
+        var columns = InstantPageTableColumns()
+        func place(_ cells: [InstantPageTableCell], in row: Int) -> [Range<Int>] {
+            var next = 0
+            return cells.map { columns.place($0, in: row, nextColumn: &next) }
+        }
+        XCTAssertEqual(place([cell(colspan: 2, rowspan: 3), cell(colspan: 1, rowspan: 2), cell(colspan: 0, rowspan: 0)], in: 0), [0 ..< 2, 2 ..< 3, 3 ..< 4])
+        XCTAssertEqual(place([cell(colspan: 1, rowspan: 1)], in: 1), [3 ..< 4])
+        XCTAssertEqual(place([cell(colspan: 2, rowspan: 1), cell(colspan: 1, rowspan: 1)], in: 2), [2 ..< 4, 4 ..< 5])
+        XCTAssertEqual(place([cell(colspan: 1, rowspan: 1)], in: 3), [0 ..< 1])
+    }
+
+    func testRowWithOnlyASpanFromAboveCountsInARichMessage() {
+        let rows = [row(cell(colspan: 1, rowspan: 2), cell(colspan: 1, rowspan: 1)), row()]
+        func layout(_ mode: InstantPageTableRowMode) -> (height: CGFloat, cells: [Int: CGFloat]) {
+            var count = 0, cells: [Int: CGFloat] = [:]
+            let height = layoutInstantPageTableRows(rows, columnWidths: [30, 50], borderWidth: 2, mode: mode, makeCell: { _, _, _, _ in
+                count += 1
+                return (count, count == 1 ? 100 : 20)
+            }, finalize: { cells[$0] = $1 })
+            return (height, cells)
+        }
+        XCTAssertEqual(layout(.reader).height, 22)
+        XCTAssertEqual(layout(.richMessage).height, 102)
+        XCTAssertEqual(layout(.reader).cells, [1: 100, 2: 20])
+        XCTAssertEqual(layout(.richMessage).cells, [1: 100, 2: 20])
+    }
 }

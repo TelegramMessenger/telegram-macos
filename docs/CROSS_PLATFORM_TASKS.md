@@ -346,7 +346,7 @@ ChatTextSpans combines LoomParsedSpans, links and emoji with NSFont and NSColor.
 
 The Instant Page style stack combines nested bold, italic, fixed-width and serif choices with NSFont lookup. A second renderer needs the same trait precedence.
 
-**Files** [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift), [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTheme.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTheme.swift)
+**Files** [`packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift`](../packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextStyleStack.swift), [`packages/InstantPageRendering/Sources/InstantPageCore/Article/InstantPageTheme.swift`](../packages/InstantPageRendering/Sources/InstantPageCore/Article/InstantPageTheme.swift)
 
 **Acceptance criteria**
 
