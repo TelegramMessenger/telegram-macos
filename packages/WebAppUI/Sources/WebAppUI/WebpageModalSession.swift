@@ -19,6 +19,7 @@ import TelegramUtils
 import LoomAppKit; import Colors; import FoundationUtils
 import Strings
 import BrowserFind
+import MiniAppSecurity
 
 func webAppMediaRequestUrl(_ url: String) -> String {
     if URL(string: url) != nil { return url }

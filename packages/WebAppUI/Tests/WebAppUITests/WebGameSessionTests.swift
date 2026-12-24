@@ -1,5 +1,6 @@
 @testable import LoomAppKit
 import LoomCore
+import MiniAppSecurity
 import Postbox
 import SwiftSignalKit
 import TelegramCore
