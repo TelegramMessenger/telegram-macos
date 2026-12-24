@@ -85,8 +85,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 47 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 48 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 49 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 50 | [@bozzhik](https://github.com/bozzhik) | 478 | Core | 11 | 5 | 3 |
+| 49 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
+| 50 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 51 | [@Pilot767](https://github.com/Pilot767) | 471 | Core | 10 | 5 | – |
 | 52 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 53 | [@apolovenckov](https://github.com/apolovenckov) | 435 | Core | 25 | 1 | – |
