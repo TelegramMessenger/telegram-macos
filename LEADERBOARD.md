@@ -68,11 +68,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
 | 30 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 31 | [@CBEPX](https://github.com/CBEPX) | 622 | Legend | 8 | 5 | 9 |
-| 32 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
-| 33 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 34 | [@linkoln-1](https://github.com/linkoln-1) | 599 | Core | 13 | 6 | – |
-| 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 36 | [@Jevga22](https://github.com/Jevga22) | 582 | Core | 19 | 6 | 57 |
+| 32 | [@Jevga22](https://github.com/Jevga22) | 620 | Legend | 20 | 6 | 57 |
+| 33 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
+| 34 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 35 | [@linkoln-1](https://github.com/linkoln-1) | 599 | Core | 13 | 6 | – |
+| 36 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 37 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
 | 38 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 39 | [@fizicore](https://github.com/fizicore) | 535 | Core | 10 | 7 | 51 |
