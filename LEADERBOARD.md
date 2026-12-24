@@ -61,10 +61,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 25 | [@linkoln-1](https://github.com/linkoln-1) | 874 | Legend | 18 | 9 | – |
-| 26 | [@Breakdownx](https://github.com/Breakdownx) | 851 | Legend | 21 | 10 | 12 |
-| 27 | [@roxyash](https://github.com/roxyash) | 838 | Legend | 16 | 8 | 6 |
-| 28 | [@Jevga22](https://github.com/Jevga22) | 812 | Legend | 26 | 8 | 57 |
+| 25 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
+| 26 | [@linkoln-1](https://github.com/linkoln-1) | 874 | Legend | 18 | 9 | – |
+| 27 | [@Breakdownx](https://github.com/Breakdownx) | 851 | Legend | 21 | 10 | 12 |
+| 28 | [@roxyash](https://github.com/roxyash) | 838 | Legend | 16 | 8 | 6 |
 | 29 | [@fizicore](https://github.com/fizicore) | 810 | Legend | 14 | 11 | 51 |
 | 30 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 31 | [@egoritak](https://github.com/egoritak) | 786 | Legend | 16 | 9 | – |
