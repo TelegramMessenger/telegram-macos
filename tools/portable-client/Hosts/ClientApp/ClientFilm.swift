@@ -49,6 +49,7 @@ final class ClientFilm {
             time %= max(1, length)
         } else {
             frames.removeFirst(max(0, (frames.lastIndex { $0.start <= time } ?? 0)))
+            if !loops, time > next + 1_000_000 { next = time }
         }
         fill(info)
         if let index = frames.lastIndex(where: { $0.start <= time }) ?? (shown == nil ? frames.indices.first : nil) {

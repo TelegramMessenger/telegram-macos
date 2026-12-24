@@ -5,12 +5,14 @@ import PlatformServices
 import XCTest
 
 final class ClientVideoTests: XCTestCase {
-    private func open(_ info: [Int64], frame: [UInt8] = []) -> PlaybackSession {
+    private func open(_ info: [Int64], frame: [UInt8] = [], starts: ((Int64) -> [Int64])? = nil) -> PlaybackSession {
         func words(_ values: [Int64]) -> [UInt8] { values.flatMap { value in (0 ..< 8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } } }
         let service = HeadlessIsolatedHelpers.service(.mediaPlayback) { request, _ in
             switch request.payload.first {
             case 1: return .success(Data(words([0] + info)))
-            case 4: return .success(Data(words([0, 1, 2, 0, 40_000]) + frame + frame))
+            case 4:
+                let from = request.payload.dropFirst(16).prefix(8).reversed().reduce(Int64(0)) { $0 << 8 | Int64($1) }
+                return .success(Data(words([0, starts == nil ? 1 : 0, 2] + (starts?(from) ?? [0, 40_000])) + frame + frame))
             default: return .success(Data(words([0])))
             }
         }
@@ -48,6 +50,23 @@ final class ClientVideoTests: XCTestCase {
         XCTAssertFalse(film([4, 2, 1_000_000, 0, 1], frame: [UInt8](repeating: 128, count: 12)).hasFailed)
         XCTAssertFalse(film([4, 2, 1_000_000, 0, 0], frame: [UInt8](repeating: 255, count: 32)).hasFailed)
         XCTAssertTrue(film([4, 2, 1_000_000, 0, 1], frame: [UInt8](repeating: 128, count: 32)).hasFailed)
+    }
+
+    func testAVideoThatWasOutOfSightGoesOnAtThePresent() {
+        let lock = NSLock(), place = CGRect(x: 0, y: 0, width: 8, height: 8)
+        var asked: [Int64] = []
+        let film = ClientFilm(open([4, 2, 600_000_000, 0, 0], frame: [UInt8](repeating: 255, count: 32)) { from in
+            lock.withLock { asked.append(from) }
+            return [from, from + 40_000]
+        }, loops: false)
+        for position in [0, 100_000_000] as [Int64] {
+            let end = Date().addingTimeInterval(5)
+            while lock.withLock({ asked.allSatisfy { $0 < position } }), Date() < end {
+                _ = film.draw(Canvas(), place, Radii(), at: position)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+        }
+        XCTAssertEqual(lock.withLock { asked.first { $0 > 1_000_000 } }, 100_000_000)
     }
 
     func testAFrameTurnsItsPicture() throws {
