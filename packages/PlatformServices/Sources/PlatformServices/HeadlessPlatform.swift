@@ -57,15 +57,12 @@ final class HeadlessPlatform: PlatformServicing {
 
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 
-    private func sRGB(_ image: PlatformImage) -> PlatformPixels? {
-        guard let pixels = image.pixels else { return nil }
-        if pixels.colorSpace == .sRGB { return pixels }
-        let picture = pictures.picture(image)
-        return pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.pixels
+    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? {
+        image(nativeImage)?.pixels?.averageColor(in: space)
     }
 
     func pngData(_ nativeImage: AnyObject) -> Data? {
-        guard let image = image(nativeImage), let pixels = sRGB(image) else { return nil }
+        guard let image = image(nativeImage), let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
         return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels)
     }
 
@@ -75,7 +72,7 @@ final class HeadlessPlatform: PlatformServicing {
 
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
         guard (0...1).contains(quality), let image = image(nativeImage),
-              let pixels = preservingColorProfile ? image.pixels : sRGB(image) else { return nil }
+              let pixels = preservingColorProfile ? image.pixels : image.pixels?.converted(to: .sRGB) else { return nil }
         return PlatformJPEG.encode(width: image.width, height: image.height, pixels: pixels, quality: Double(quality), tagged: preservingColorProfile)
     }
 
