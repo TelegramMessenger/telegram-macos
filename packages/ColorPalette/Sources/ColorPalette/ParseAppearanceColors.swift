@@ -1,16 +1,19 @@
 import Foundation
-import FoundationUtils; import Colors
-import ColorPalette
+import Colors
+import Strings
+
+private let paletteSizeLimit = 1024 * 1024
+private let paletteLineLimit = 1024
 
 public func importPalette(_ path: String) -> ColorPalette? {
     let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-    guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 30 * 1014 * 1024,
+    guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= paletteSizeLimit,
           let data = try? String(contentsOf: file) else { return nil }
     return importPalette(contents: data)
 }
 
 public func importPalette(contents data: String) -> ColorPalette? {
-    guard data.utf8.count <= 30 * 1014 * 1024 else { return nil }
+    guard data.utf8.count <= paletteSizeLimit else { return nil }
 
     var isDark = false
     var tinted = false
@@ -21,7 +24,7 @@ public func importPalette(contents data: String) -> ColorPalette? {
     var colors: [String: PlatformColor] = [:]
     var outgoing: [PlatformColor] = []
 
-    for line in data.components(separatedBy: "\n") where !line.isEmpty && !line.trimmed.hasPrefix("//") {
+    for line in data.utf8.split(separator: UInt8(ascii: "\n")).map({ String(Substring($0)) }) where line.utf8.count <= paletteLineLimit && !line.trimmed.hasPrefix("//") {
         let fields = line.components(separatedBy: "=")
         guard fields.count >= 2 else { continue }
         let name = fields[0].trimmed
