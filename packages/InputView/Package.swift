@@ -21,7 +21,7 @@ package = Package(
         .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore")]),
         .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
-                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "JoinedTextTests.swift"]),
+                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "DatesInMessagesTests.swift", "JoinedTextTests.swift"]),
     ])
 } else if portableOnly {
 package = Package(name: "InputView", targets: [
