@@ -1,4 +1,4 @@
-use crate::{pictures::fit, video::convert};
+use crate::pictures::fit;
 use client_vp9::{Decoder, Picture};
 use std::ops::Range;
 
@@ -217,6 +217,7 @@ pub struct Webm {
     colour: Decoder,
     alpha: Option<Decoder>,
     arena: Arena,
+    scratch: crate::video::ConvertScratch,
     next: usize,
     shown: Option<u64>,
 }
@@ -277,6 +278,7 @@ impl Webm {
             alpha: if packets[0].alpha.is_empty() { None } else { Some(Decoder::new()?) },
             packets,
             arena,
+            scratch: crate::video::ConvertScratch::default(),
             next: 0,
             shown: None,
         })
@@ -301,7 +303,7 @@ impl Webm {
                 && let Some(colour) = colour
                 && (alpha.is_some() || packet.alpha.is_empty())
             {
-                convert(&colour, alpha.as_ref(), self.size, batch.push(packet.start))?;
+                crate::video::convert_with_scratch(&colour, alpha.as_ref(), self.size, batch.push(packet.start), &mut self.scratch)?;
                 self.shown = Some(packet.start);
             }
         }

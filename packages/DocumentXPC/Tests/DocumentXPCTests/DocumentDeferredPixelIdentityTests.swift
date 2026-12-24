@@ -5,7 +5,6 @@ import IOSurface
 import BoundedMemory
 import PlatformRasterMac
 @testable import DocumentXPC
-import DocumentNative
 
 final class DocumentDeferredPixelIdentityTests: XCTestCase {
     func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
@@ -112,13 +111,10 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
             let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
         }
-        var sha = CC_SHA256_CTX()
-        CC_SHA256_Init(&sha)
-        XCTAssertTrue(document_digest_data(&sha, Data() as CFData))
-        XCTAssertTrue(document_digest_data(&sha, Data([1, 2, 3]) as CFData))
-        var out = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&out, &sha)
-        XCTAssertEqual(out.map { String(format: "%02x", $0) }.joined(), "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81")
+        let large = Data((0 ..< 200_001).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        XCTAssertEqual(DocumentDigest.bytes(Data(), prefix: "pdf").base64EncodedString(), "AK4pWmqGtR2dtE8raJPcCHB38P6mxvSjkFbEs1L1ehg=")
+        XCTAssertEqual(DocumentDigest.bytes(large, prefix: "pdf").base64EncodedString(), "n5GKmJJ9JQkWz+LVKoQa5uHr0c7axd1UB9FYHDMCpp8=")
+        XCTAssertEqual(DocumentDigest.bytes(large.dropFirst(7), prefix: "pdf").base64EncodedString(), "C5nmKPpNEfqLheqHgstogAwsI6bDQcFEXV5Cf5kMo3E=")
     }
 
     #if DEBUG

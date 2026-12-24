@@ -8,41 +8,59 @@ final class ClientProfile {
     private weak var screen: Screen?
     private weak var pages: ClientPages?
     private let id: PeerId
+    private let thread: Int64?
     private let engine: TelegramEngine
     private let account: Account
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     private let watching = DisposableSet()
     private var peer: Peer?
+    private var topic: MessageHistoryThreadData?
     private var members: ClientMembers?
     private var shared: ClientShared?
     private var picked: String?
 
-    init(_ screen: Screen, _ id: PeerId, engine: TelegramEngine, account: Account, labels: ClientLabels, avatars: ClientAvatars) {
-        (self.screen, self.id, self.engine, self.account, self.labels, self.avatars) = (screen, id, engine, account, labels, avatars)
+    init(_ screen: Screen, _ place: PeerAndThreadId, engine: TelegramEngine, account: Account, labels: ClientLabels, avatars: ClientAvatars) {
+        (self.screen, id, thread, self.engine, self.account, self.labels, self.avatars) = (screen, place.peerId, place.threadId, engine, account, labels, avatars)
     }
 
     deinit { watching.dispose() }
 
     private func start(on pages: ClientPages) {
         self.pages = pages
-        if id.namespace == Namespaces.Peer.CloudGroup || id.namespace == Namespaces.Peer.CloudChannel {
+        if thread == nil, id.namespace == Namespaces.Peer.CloudGroup || id.namespace == Namespaces.Peer.CloudChannel {
             members = ClientMembers(account.postbox, account: account.peerId, peers: pages.account.peers, labels: labels, avatars: avatars, changed: { [weak self] in self?.present() }, failed: { [weak self] in self?.show($0) })
         }
         if id != account.peerId {
-            shared = ClientShared(id, account: account, labels: labels, pictures: avatars.pictures) { [weak self] in self?.present() }
-            screen?.draw { [weak self, weak screen, avatars] name, canvas, rect in self?.shared?.draw(name, canvas, rect) == true || avatars.draw(name, canvas, rect, on: screen) }
+            shared = ClientShared(PeerAndThreadId(peerId: id, threadId: thread), account: account, labels: labels, pictures: avatars.pictures) { [weak self] in self?.present() }
+            screen?.draw { [weak self, weak screen, avatars] name, canvas, rect in self?.shared?.draw(name, canvas, rect) == true || self?.pages?.icon(name, canvas, rect, screen) == true || avatars.draw(name, canvas, rect, on: screen) }
         }
-        watching.add((account.viewTracker.peerView(id, updateData: true) |> deliverOnMainQueue).start(next: { [weak self] in self?.update($0) }))
+        let topic = thread.map { ClientThread.data(account.postbox, id, $0) } ?? .single(nil)
+        watching.add((combineLatest(account.viewTracker.peerView(id, updateData: true), topic) |> deliverOnMainQueue).start(next: { [weak self] in self?.update($0, $1) }))
     }
 
-    private func update(_ view: PeerView) {
+    private func update(_ view: PeerView, _ topic: MessageHistoryThreadData?) {
         guard let peer = peerViewMainPeer(view) else { return }
         self.peer = peer
+        if let thread {
+            let isGone = topic == nil && self.topic != nil
+            self.topic = topic
+            guard let topic else {
+                if isGone {
+                    screen?.show(["bar": .null])
+                    pages?.close(screen)
+                }
+                return
+            }
+            screen?.show(["person": Self.facts(thread, topic, view, peer, labels: labels), "bar": Self.bar(topic.isEditable(in: peer))])
+            return
+        }
         let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
-        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
+        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": Self.bar(isEditable)])
         members?.update(view)
     }
+
+    private static func bar(_ isEditable: Bool) -> Value { isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null }
 
     private var tabs: [String] { (members?.isShown == true ? ["members"] : []) + (shared?.kinds ?? []) }
 
@@ -61,7 +79,8 @@ final class ClientProfile {
             present()
         case ("message", _): if let message = ClientSharedRow.id(value) { pages.reveal(message) }
         case ("add", _): add()
-        case ("action", "edit"): if let peer { pages.edit(peer) }
+        case ("action", "edit"):
+            if let topic { pages.editTopic(PeerAndThreadId(peerId: id, threadId: thread), topic) } else if thread == nil, let peer { pages.edit(peer) }
         default:
             guard let action = ClientMemberAction(rawValue: name), let member = Int64(value) else { return false }
             members?.change(action, PeerId(member))
@@ -92,6 +111,15 @@ final class ClientProfile {
             guard let self else { return }
             self.pages?.ask(failure.dialog(self.labels, name: self.labels.person(peer), link: !link.isEmpty)) { if $0 == "ok", !link.isEmpty { _ = Screen.copy(link) } }
         }))
+    }
+
+    static func link(_ thread: Int64, in peer: Peer) -> String {
+        "https://t.me/" + (peer.addressName.map { $0 + "/" } ?? "c/\(peer.id.id._internalGetInt64Value())/") + String(thread)
+    }
+
+    private static func facts(_ thread: Int64, _ topic: MessageHistoryThreadData, _ view: PeerView, _ peer: Peer, labels: ClientLabels) -> Value {
+        ["title": .string(topic.info.title), "icon": .string(ClientTopicMark.icon + ClientTopicMark(thread, topic.info).spec), "status": .string(labels.text("PeerInfo.TopicStatus.In", labels.title(peer))), "kind": "topic",
+         "link": .string(link(thread, in: peer)), "online": false, "me": false, "bot": false, "blocked": false, "member": true, "muted": .bool(topic.isMuted(in: view.notificationSettings))]
     }
 
     private static func facts(_ view: PeerView, _ peer: Peer, account: PeerId, labels: ClientLabels, avatars: ClientAvatars) -> Value {

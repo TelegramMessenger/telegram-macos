@@ -17,7 +17,7 @@ final class DocumentPatternWallpaperTests: XCTestCase {
 
     private func favicon(_ data: Data, size: CGSize) throws -> CGImage {
         let input = DocumentFaviconInput(data: data, size: size, scale: 1, allowSVG: true)
-        return try XCTUnwrap(DocumentParser.renderFaviconSVG(input)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        return try XCTUnwrap(DocumentParser.renderFaviconSVG(input)?.raster()?.image)
     }
 
     private func alpha(_ image: CGImage) throws -> [UInt8] {

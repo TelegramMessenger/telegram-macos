@@ -18,6 +18,8 @@ struct ClientForum {
     var topics: [ClientTopic] = []
 }
 
+enum ClientTopicView { case none, list, tabs, chat }
+
 struct ClientTopicIcon: Equatable {
     private static let prefix = "chatlist-topic:"
 
@@ -27,14 +29,26 @@ struct ClientTopicIcon: Equatable {
     let isGeneral: Bool
     let title: String
 
+    private init(isActive: Bool, file: Int64 = 0, color: Int32 = 0, isGeneral: Bool = false, title: String = "") {
+        (self.isActive, self.file, self.color, self.isGeneral, self.title) = (isActive, file, color, isGeneral, title)
+    }
+
     init?(_ name: String) {
-        guard name.hasPrefix(Self.prefix) else { return nil }
-        let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
-        guard parts.count == 5, let file = Int64(parts[1]), let color = Int32(parts[2]) else { return nil }
-        (isActive, self.file, self.color, isGeneral, title) = (parts[0] == "1", file, color, parts[3] == "1", String(parts[4]))
+        switch ClientTopicMark(name: name) {
+        case let .emoji(id)?: self.init(isActive: false, file: id)
+        case let .letter(color, title)?: self.init(isActive: false, color: color, title: title)
+        case .general?: self.init(isActive: false, isGeneral: true)
+        case nil:
+            guard name.hasPrefix(Self.prefix) else { return nil }
+            let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
+            guard parts.count == 5, let file = Int64(parts[1]), let color = Int32(parts[2]) else { return nil }
+            self.init(isActive: parts[0] == "1", file: file, color: color, isGeneral: parts[3] == "1", title: String(parts[4]))
+        }
     }
 
     static func suffix(_ id: Int64, _ info: EngineMessageHistoryThread.Info) -> String { ":\(info.icon ?? 0):\(info.iconColor):\(id == 1 ? 1 : 0):\(info.title)" }
+
+    static func plain(_ id: Int64, _ info: EngineMessageHistoryThread.Info) -> String { prefix + "0" + suffix(id, info) }
 }
 
 final class ClientTopics {
@@ -53,9 +67,16 @@ final class ClientTopics {
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
     }
 
-    static func isListed(_ peer: Peer?, _ cached: CachedPeerData?) -> Bool {
-        guard let channel = peer as? TelegramChannel, channel.flags.contains(.isForum), !channel.flags.contains(.displayForumAsTabs) else { return false }
-        return (cached as? CachedChannelData)?.viewForumAsMessages.knownValue != true
+    static func view(_ peer: Peer?, _ cached: CachedPeerData?) -> ClientTopicView {
+        guard let channel = peer as? TelegramChannel, channel.flags.contains(.isForum) else { return .none }
+        if channel.flags.contains(.displayForumAsTabs) { return .tabs }
+        return (cached as? CachedChannelData)?.viewForumAsMessages.knownValue == true ? .chat : .list
+    }
+
+    static func isListed(_ peer: Peer?, _ cached: CachedPeerData?) -> Bool { view(peer, cached) == .list }
+
+    static func separates(_ message: Message, after other: Message) -> Bool {
+        message.threadId != other.threadId && message.threadId != nil && message.associatedThreadInfo != nil
     }
 
     func route(_ peerId: PeerId, _ message: Message?) -> Signal<Route, NoError> {

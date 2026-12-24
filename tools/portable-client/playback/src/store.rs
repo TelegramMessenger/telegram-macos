@@ -45,14 +45,28 @@ impl Store {
         if !offset.is_multiple_of(BLOCK) || bytes.is_empty() || bytes.len() > MAX_PROVIDED || end > blocks.size || (end < blocks.size && !end.is_multiple_of(BLOCK)) {
             return false;
         }
+        let base = offset / BLOCK;
         for (index, part) in bytes.chunks(BLOCK as usize).enumerate() {
             blocks.clock += 1;
             let clock = blocks.clock;
-            blocks.items.insert(offset / BLOCK + index as u64, (clock, part.to_vec()));
-        }
-        while blocks.items.len() > MAX_BLOCKS {
-            let Some(oldest) = blocks.items.iter().min_by_key(|(_, item)| item.0).map(|(key, _)| *key) else { break };
-            blocks.items.remove(&oldest);
+            let key = base + index as u64;
+            if let Some(existing) = blocks.items.get_mut(&key) {
+                existing.0 = clock;
+                existing.1.clear();
+                existing.1.extend_from_slice(part);
+                continue;
+            }
+            let mut buffer = if blocks.items.len() >= MAX_BLOCKS
+                && let Some(oldest) = blocks.items.iter().min_by_key(|(_, item)| item.0).map(|(k, _)| *k)
+                && let Some((_, mut recycled)) = blocks.items.remove(&oldest)
+            {
+                recycled.clear();
+                recycled
+            } else {
+                Vec::with_capacity(part.len())
+            };
+            buffer.extend_from_slice(part);
+            blocks.items.insert(key, (clock, buffer));
         }
         true
     }
@@ -101,18 +115,22 @@ impl Store {
         Some(data)
     }
 
-    pub fn read_exact_into(&self, offset: u64, length: usize, data: &mut Vec<u8>) -> Option<()> {
-        if data.len() < length {
-            data.resize(length, 0);
-        }
+    pub fn read_exact_slice(&self, offset: u64, dst: &mut [u8]) -> Option<()> {
         let mut done = 0;
-        while done < length {
-            match self.read(offset + done as u64, &mut data[done..length]) {
+        while done < dst.len() {
+            match self.read(offset + done as u64, &mut dst[done..]) {
                 Ok(count) if count > 0 => done += count,
                 _ => return None,
             }
         }
         Some(())
+    }
+
+    pub fn read_exact_into(&self, offset: u64, length: usize, data: &mut Vec<u8>) -> Option<()> {
+        if data.len() < length {
+            data.resize(length, 0);
+        }
+        self.read_exact_slice(offset, &mut data[..length])
     }
 
     pub fn whole(&self, limit: u64) -> Option<Vec<u8>> {
@@ -212,5 +230,37 @@ mod tests {
         assert_eq!(store.missing(), Some(Missing { offset: 0, length: BLOCK * 3 }));
         assert!(store.provide(0, &bytes[..BLOCK as usize * 3]));
         assert_eq!(store.whole(u64::MAX).as_deref(), Some(&bytes[..]));
+    }
+
+    #[test]
+    fn provide_reuses_evicted_and_existing_block_buffers_at_cap() {
+        let total_blocks = (MAX_BLOCKS + 4) as u64;
+        let store = Store::new(total_blocks * BLOCK);
+        let mut block = vec![0u8; BLOCK as usize];
+        for i in 0..MAX_BLOCKS as u64 {
+            block[0] = i as u8;
+            assert!(store.provide(i * BLOCK, &block));
+        }
+        let oldest_ptr = store.lock().items[&0].1.as_ptr() as usize;
+        let kept_ptr = store.lock().items[&1].1.as_ptr() as usize;
+
+        block[0] = 200;
+        assert!(store.provide(MAX_BLOCKS as u64 * BLOCK, &block));
+        {
+            let blocks = store.lock();
+            assert_eq!(blocks.items.len(), MAX_BLOCKS);
+            assert!(!blocks.items.contains_key(&0));
+            assert_eq!(blocks.items[&(MAX_BLOCKS as u64)].1.as_ptr() as usize, oldest_ptr);
+            assert_eq!(blocks.items[&(MAX_BLOCKS as u64)].1[0], 200);
+        }
+
+        block[0] = 201;
+        assert!(store.provide(BLOCK, &block));
+        {
+            let blocks = store.lock();
+            assert_eq!(blocks.items.len(), MAX_BLOCKS);
+            assert_eq!(blocks.items[&1].1.as_ptr() as usize, kept_ptr);
+            assert_eq!(blocks.items[&1].1[0], 201);
+        }
     }
 }

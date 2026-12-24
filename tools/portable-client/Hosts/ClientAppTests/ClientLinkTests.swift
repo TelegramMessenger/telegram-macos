@@ -129,6 +129,17 @@ final class ClientLinkTests: XCTestCase {
         XCTAssertEqual(sent(run, to: bot), ["/start"])
     }
 
+    func testLinksOpenAProfileAndAKnownUser() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        run.app.visit("https://t.me/mira?profile")
+        try run.settle("profile") { run.title == "Info" && run.shows("page") }
+        XCTAssertNil(title(run))
+        run.app.visit("https://t.me/@id2")
+        try run.settle("chat") { title(run) == "Mira Lindqvist" && !run.shows("page") }
+        run.app.visit("https://t.me/@id999999")
+        try shows(run, notice: "Alert.UserDoesntExists")
+    }
+
     func testATextLinkKeepsAnUnfinishedEdit() {
         var draft = ClientMain.Draft()
         draft.input = Updated_ChatTextInputState(string: "Unsent")
