@@ -71,10 +71,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 33 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 891 | Legend | 19 | 9 | 31 |
-| 35 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 36 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 37 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 38 | [@shttrkk](https://github.com/shttrkk) | 787 | Legend | 28 | 8 | 21 |
+| 35 | [@shttrkk](https://github.com/shttrkk) | 862 | Legend | 29 | 9 | 21 |
+| 36 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 37 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 38 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 39 | [@Pilot767](https://github.com/Pilot767) | 772 | Legend | 15 | 8 | – |
 | 40 | [@bozzhik](https://github.com/bozzhik) | 766 | Legend | 16 | 8 | 3 |
 | 41 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
