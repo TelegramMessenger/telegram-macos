@@ -1,6 +1,7 @@
 #if DEBUG
 import AIAssistantUI
 import AssistantStudio
+import AssistantStudioEditor
 import Cocoa
 import LoomAppKit; import FoundationUtils; import Colors
 import LocalAgent

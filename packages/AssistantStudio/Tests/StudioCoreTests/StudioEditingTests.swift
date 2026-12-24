@@ -17,6 +17,18 @@ final class StudioEditingTests: XCTestCase {
         func setEditable(_ editable: Bool) { self.editable = editable }
     }
 
+    private final class CompilingSurface: StudioEditorSurface {
+        var path: String?
+        var text = ""
+        var problems = ["documents/main.loom:2:5: Unknown view"]
+        var onUserEdit: ((String) -> Void)?
+        func show(path: String, text: String) {}
+        func replace(_ range: NSRange, with text: String) {}
+        func mark(inserted: NSRange?, removed: NSRange?, caret: Int?) {}
+        func clearMarks() {}
+        func setEditable(_ editable: Bool) {}
+    }
+
     private final class Sink: StudioModelSink {
         var plans: [[String]] = []
         var calls: [String] = []
@@ -169,6 +181,11 @@ final class StudioEditingTests: XCTestCase {
         XCTAssertEqual(sink.calls, ["addon_new"])
         turn.cancel()
         second.cancel()
+    }
+
+    func testAnEditorSurfaceReportsItsProblemsAndOthersHaveNone() {
+        let surfaces: [StudioEditorSurface] = [Surface(), CompilingSurface()]
+        XCTAssertEqual(surfaces.map { $0.problems }, [[], ["documents/main.loom:2:5: Unknown view"]])
     }
 
     func testPreviewEventsNameTheChatAndTheMessage() {
