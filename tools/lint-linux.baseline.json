@@ -1,5 +1,5 @@
 {
-  "total": 173,
+  "total": 174,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -52,7 +52,7 @@
     "CurrencyFormat": ["CurrencyFormat"],
     "DocumentXPC": ["DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore"],
     "EntertainmentUI": ["PickerHitTest"],
-    "FeatureScreensUI": ["AdminLogFacts", "CrashSignalMarker"],
+    "FeatureScreensUI": ["AdminLogFacts", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FoundationUtils"],
     "GalleryUI": ["FilePreviewRules", "GalleryRecognitionModel"],
     "HLSPlayback": ["HLSPlayback"],
