@@ -14,26 +14,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import WalletContext
-
-func walletCollectibleGiftSlug(name: String) -> String? {
-    guard let hash = name.lastIndex(of: "#") else {
-        return nil
-    }
-    let title = name[..<hash].filter { $0.isLetter || $0.isNumber }
-    let number = name[name.index(after: hash)...].trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !title.isEmpty, !number.isEmpty, number.allSatisfy(\.isNumber) else {
-        return nil
-    }
-    return String(title) + "-" + number
-}
-
-func walletTransactionComment(_ value: String?) -> String? {
-    guard var value = value else {
-        return nil
-    }
-    value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return value.isEmpty ? nil : value
-}
+import WalletRules
 
 @available(macOS 10.15, *)
 func walletPreviewTransactionPeer(recipient: String, recipientPeer: EnginePeer?) -> WalletContext.Transaction.Peer {

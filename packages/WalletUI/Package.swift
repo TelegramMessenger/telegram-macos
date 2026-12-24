@@ -38,9 +38,12 @@ package = Package(
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "WalletRules"),
+        .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
         .target(
             name: "WalletUI",
             dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
+                "WalletRules",
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
@@ -62,12 +65,14 @@ package = Package(
             ],
             path: "Sources/WalletUI",
             exclude: ["Loom"], resources: [.copy("Resources/ChatListNoResults.tgs"), .copy("Resources/GramDiamondLight.tgs"), .copy("Resources/WalletCommentLock.tgs"), .copy("Resources/WalletTransactionKey.pdf"), .copy("Resources/WalletTransactionKeyLarge.pdf"), .copy("Resources/WalletAddressInfo.pdf"), .copy("Resources/WalletStakingEarnings.pdf"), .copy("Resources/WalletStakingOk.tgs"), .copy("Resources/WalletStakingWithdrawal.pdf"), .copy("Resources/WalletCardBrush.png"), .copy("Resources/WalletCardGlyph.png")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "WalletUITests", dependencies: ["WalletUI", .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "LoomAppKit", package: "LoomAppKit")]),
+        .testTarget(name: "WalletUITests", dependencies: ["WalletUI", "WalletRules", .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "LoomAppKit", package: "LoomAppKit")]),
     ]
 )
 } else {
 package = Package(name: "WalletUI", targets: [
     .target(name: "WalletUI", path: "Sources/WalletUI/Portable"),
     .testTarget(name: "WalletUITests", dependencies: ["WalletUI"], path: "Tests/WalletUITests/Portable"),
+    .target(name: "WalletRules"),
+    .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
 ])
 }

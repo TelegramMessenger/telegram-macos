@@ -10,6 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import LoomUI; import PlatformServices
 import WalletContext
+import WalletRules
 
 private func saleErrorFields(_ error: StarGiftOnchainSaleError) -> [String: Value] {
     switch error {

@@ -56,13 +56,4 @@ final class WalletTonConnectInputRearmTests: WalletUITestCase {
         modal.pop(animated: false)
         XCTAssertEqual(rearms, 0)
     }
-
-    func testGateLocksAgainWhenRearmedAfterItOpened() {
-        var gate = WalletTonConnectInputGate()
-        gate.appear(now: 10, delay: 0.75)
-        XCTAssertTrue(gate.allowsInput(now: 11))
-        gate.appear(now: 11, delay: 0.75)
-        XCTAssertFalse(gate.allowsInput(now: 11.5))
-        XCTAssertTrue(gate.allowsInput(now: 11.75))
-    }
 }

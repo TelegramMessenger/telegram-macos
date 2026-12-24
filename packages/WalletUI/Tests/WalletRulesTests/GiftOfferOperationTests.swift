@@ -1,8 +1,8 @@
 import Foundation
 import XCTest
-@testable import WalletUI
+import WalletRules
 
-final class WalletGiftOfferOperationTests: XCTestCase {
+final class GiftOfferOperationTests: XCTestCase {
     func testSubmissionHoldBlocksOnlyItsAccountAndScopeUntilExpiry() throws {
         let suiteName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -30,5 +30,44 @@ final class WalletGiftOfferOperationTests: XCTestCase {
         let requestId = intent.randomId
         XCTAssertGreaterThan(requestId, 0)
         XCTAssertEqual(intent.randomId, requestId)
+    }
+
+    func testDifferentOffersGetDifferentRequestIds() {
+        let slug = UUID().uuidString
+        let first = GiftOfferIntent(account: 1, slug: slug, amount: 500, duration: 100)
+        let second = GiftOfferIntent(account: 1, slug: slug, amount: 501, duration: 100)
+        defer { first.forget(); second.forget() }
+        XCTAssertNotEqual(first.randomId, second.randomId)
+        let old = first.randomId
+        first.forget()
+        XCTAssertNotEqual(first.randomId, old)
+    }
+
+    func testOnlyOneOfManySimultaneousSubmissionsStarts() throws {
+        let suiteName = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let started = Started()
+        DispatchQueue.concurrentPerform(iterations: 32) { _ in
+            if let operation = GiftOfferOperation(account: 7, scope: suiteName, timestamp: 10, defaults: defaults) { started.add(operation) }
+        }
+        XCTAssertEqual(started.count, 1)
+    }
+}
+
+private final class Started: @unchecked Sendable {
+    private let lock = NSLock()
+    private var operations: [GiftOfferOperation] = []
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return operations.count
+    }
+
+    func add(_ operation: GiftOfferOperation) {
+        lock.lock()
+        defer { lock.unlock() }
+        operations.append(operation)
     }
 }

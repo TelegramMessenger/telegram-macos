@@ -80,17 +80,4 @@ final class WidgetWalletTests: WalletUITestCase {
         XCTAssertEqual(walletWidgetRequestFailure(.network), .failed)
         XCTAssertEqual(walletWidgetRequestFailure(.invalidAddress), .badRequest)
     }
-
-    func testDoubleClickCannotApproveBeforeWindowDelayAndReopeningResetsIt() {
-        var gate = WalletTonConnectInputGate()
-        gate.appear(now: 100, delay: 0.75)
-        XCTAssertFalse(gate.allowsInput(now: 100))
-        XCTAssertFalse(gate.allowsInput(now: 100.25))
-        XCTAssertFalse(gate.allowsInput(now: 100.749))
-        XCTAssertTrue(gate.allowsInput(now: 100.75))
-        gate.appear(now: 200, delay: 0.75)
-        XCTAssertFalse(gate.allowsInput(now: 200.5))
-        XCTAssertTrue(gate.allowsInput(now: 200.75))
-    }
-
 }

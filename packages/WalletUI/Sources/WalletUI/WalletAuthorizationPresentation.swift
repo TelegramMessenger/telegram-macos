@@ -3,6 +3,7 @@ import PlatformServices
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
+import WalletRules
 import InputDataUI
 import LoomCore
 import LoomTelegram
