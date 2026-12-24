@@ -1,13 +1,14 @@
 import Foundation
 import LoomAssetClient
-import LoomAssetServer
+import LoomAssetCore
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomUI
 import XCTest
-@_spi(LoomPluginTools) @testable import LoomPlugins
+@_spi(LoomPluginTools) @testable import LoomPluginsCore
+import LoomPluginsTestSupport
 
 final class PluginMetadataServiceTests: XCTestCase {
     private final class Counter {

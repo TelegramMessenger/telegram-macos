@@ -4,8 +4,9 @@ import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import XCTest
-import LoomAssetServer
-@_spi(LoomPluginTools) @testable import LoomPlugins
+import LoomAssetCore
+@_spi(LoomPluginTools) @testable import LoomPluginsCore
+import LoomPluginsTestSupport
 
 final class PluginArchiveTests: PluginArchiveTestCase {
     let files: [String: Data] = [

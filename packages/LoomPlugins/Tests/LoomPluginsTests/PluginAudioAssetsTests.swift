@@ -7,6 +7,7 @@ import LoomCore
 import LoomUI
 import XCTest
 @testable import LoomPlugins
+@testable import LoomPluginsCore
 
 final class PluginAudioAssetsTests: XCTestCase {
     private typealias JSON = [String: Any]

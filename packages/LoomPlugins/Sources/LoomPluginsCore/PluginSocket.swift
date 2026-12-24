@@ -1,11 +1,14 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import LoomAssetClient
 import LoomAssetWire
 import LoomCore
 import PlatformServices
 
-enum LoomPluginSocketLimits {
-    static let perPlugin = 2
+package enum LoomPluginSocketLimits {
+    package static let perPlugin = 2
     static let hosts = 4
     static let urlBytes = 2048
     static let nameBytes = 32
@@ -56,12 +59,12 @@ public protocol LoomPluginSocketTransport: AnyObject {
     func connect(_ url: URL, events: @escaping (LoomPluginSocketEvent) -> Void) -> LoomPluginSocketConnection
 }
 
-enum LoomPluginSocketURL {
-    static func url(_ text: String) -> URL? {
+package enum LoomPluginSocketURL {
+    package static func url(_ text: String) -> URL? {
         LoomPluginNetwork.validatedURL(text, scheme: "wss", maxBytes: LoomPluginSocketLimits.urlBytes)
     }
 
-    static func validName(_ name: String) -> Bool {
+    package static func validName(_ name: String) -> Bool {
         let bytes = Array(name.utf8)
         guard (1...LoomPluginSocketLimits.nameBytes).contains(bytes.count) else { return false }
         return bytes.allSatisfy { (97...122).contains($0) || (65...90).contains($0) || (48...57).contains($0) || $0 == 95 || $0 == 45 }
@@ -93,13 +96,13 @@ public final class LoomPluginSockets {
         for socket in Array(sockets.values) { if suspended { socket.pause() } else { socket.resume() } }
     }
 
-    func add(_ socket: LoomPluginSocket) { sockets[ObjectIdentifier(socket)] = socket }
+    package func add(_ socket: LoomPluginSocket) { sockets[ObjectIdentifier(socket)] = socket }
     func remove(_ socket: LoomPluginSocket) { sockets[ObjectIdentifier(socket)] = nil }
-    func socket(owner: AnyObject, name: String) -> LoomPluginSocket? { sockets.values.first { $0.owner === owner && $0.name == name && $0.holdsSlot } }
-    func named(owner: AnyObject, name: String) -> Bool { sockets.values.contains { $0.owner === owner && $0.name == name } }
+    package func socket(owner: AnyObject, name: String) -> LoomPluginSocket? { sockets.values.first { $0.owner === owner && $0.name == name && $0.holdsSlot } }
+    package func named(owner: AnyObject, name: String) -> Bool { sockets.values.contains { $0.owner === owner && $0.name == name } }
 }
 
-final class LoomPluginSocket {
+package final class LoomPluginSocket {
     enum State: String {
         case idle, connecting, open, closed
     }
@@ -131,7 +134,7 @@ final class LoomPluginSocket {
     private(set) var holdsSlot = false
     private var stopped = false
 
-    init(hub: LoomPluginSockets, owner: AnyObject, pluginID: String, name: String, url: URL?, json: Bool,
+    package init(hub: LoomPluginSockets, owner: AnyObject, pluginID: String, name: String, url: URL?, json: Bool,
          allowed: @escaping () -> Bool, emit: @escaping (Value) -> Void) {
         self.hub = hub; self.owner = owner; self.pluginID = pluginID; self.name = name
         self.url = url; self.json = json; self.allowed = allowed; self.emit = emit
@@ -148,19 +151,19 @@ final class LoomPluginSocket {
         ])
     }
 
-    func refuse(_ reason: String) { state = .closed; self.reason = reason; emit(value) }
+    package func refuse(_ reason: String) { state = .closed; self.reason = reason; emit(value) }
 
-    func start() {
+    package func start() {
         guard url != nil else { state = .idle; emit(value); return }
         holdsSlot = true; connect()
     }
 
-    func stop() {
+    package func stop() {
         guard !stopped else { return }
         stopped = true; tearDown(code: 1001); holdsSlot = false; hub?.remove(self)
     }
 
-    func closeByPlugin() {
+    package func closeByPlugin() {
         guard holdsSlot else { return }
         tearDown(code: 1000); holdsSlot = false; finish(reason: "plugin", code: 1000)
     }
@@ -285,7 +288,7 @@ final class LoomPluginSocket {
         emit(value)
     }
 
-    func send(_ value: Value, complete: @escaping (Bool) -> Void) {
+    package func send(_ value: Value, complete: @escaping (Bool) -> Void) {
         guard state == .open, let connection, let hub, allowed(), let frame = Self.frame(value) else {
             complete(false)
             return
@@ -324,66 +327,6 @@ final class LoomPluginSocket {
     }
 }
 
-extension LoomPluginSession {
-    func installSockets(_ libraries: LoomLibraries) {
-        libraries.implementSource("socket.connect") { [weak self] args, _, emit in
-            guard let self else { return {} }
-            return self.connectSocket(args, emit: emit)
-        }
-        libraries.implementAction("socket.send") { [weak self] args, _ in
-            guard let self, args.count > 1, let name = args[0].asString else { return }
-            self.socketHub?.socket(owner: self, name: name)?.send(args[1]) { _ in }
-        }
-        libraries.implementAsync("socket.send") { [weak self] args, call in
-            guard let self, args.count > 1, let name = args[0].asString,
-                  let socket = self.socketHub?.socket(owner: self, name: name) else { call.reply(.bool(false)); return }
-            socket.send(args[1]) { call.reply(.bool($0)) }
-        }
-        libraries.implementAction("socket.close") { [weak self] args, _ in
-            guard let self, let name = args.first?.asString else { return }
-            self.socketHub?.socket(owner: self, name: name)?.closeByPlugin()
-        }
-    }
-
-    private func connectSocket(_ args: [Value], emit: @escaping (Value) -> Void) -> () -> Void {
-        let name = args.first?.asString ?? ""
-        let raw = args.count > 1 ? args[1].asString ?? "" : ""
-        let format = args.count > 2 ? args[2].asString ?? "text" : "text"
-        let refuse: (String) -> () -> Void = { reason in
-            emit(.record(["state": .string("closed"), "reason": .string(reason), "code": .int(0), "attempt": .int(0), "retryIn": .int(0),
-                          "messages": .list([]), "last": .null, "received": .int(0)]))
-            return {}
-        }
-        guard let hub = socketHub, !context.point.background else { return refuse("unavailable") }
-        guard LoomPluginSocketURL.validName(name), format == "text" || format == "json" else { return refuse("invalid") }
-        guard !hub.named(owner: self, name: name) else { return refuse("duplicateName") }
-        let url: URL?
-        if raw.isEmpty {
-            url = nil
-        } else {
-            guard let parsed = LoomPluginSocketURL.url(raw), let host = parsed.host else { return refuse("invalidURL") }
-            guard manifest.socketAllowlist.contains(host) else { return refuse("undeclared") }
-            url = parsed
-        }
-        let grant = url?.host.map { LoomPluginManifest.socketPermission + ":" + $0 } ?? ""
-        let socket = LoomPluginSocket(hub: hub, owner: self, pluginID: id, name: name, url: url, json: format == "json",
-                                      allowed: { [weak self] in self?.allows(grant) == true }, emit: emit)
-        hub.add(socket)
-        if url != nil {
-            guard hub.count(plugin: id) < LoomPluginSocketLimits.perPlugin else {
-                socket.refuse("limit")
-                return { socket.stop() }
-            }
-            guard authorize(grant, "socket.connect") else {
-                socket.refuse("denied")
-                return { socket.stop() }
-            }
-        }
-        socket.start()
-        return { socket.stop() }
-    }
-}
-
 @available(macOS 10.15, *)
 final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
     func connect(_ url: URL, events: @escaping (LoomPluginSocketEvent) -> Void) -> LoomPluginSocketConnection {
@@ -412,7 +355,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
             handlers.close = { self.end(code: $0, reason: "server") }
             handlers.redirect = { _ in self.refusal = "redirect"; return nil }
             handlers.complete = { _ in self.end(code: 1006, reason: self.refusal ?? "network") }
-            guard let session = Platform.current.network.session(config, handlers: handlers) else {
+            guard let session = LoomPluginNetwork.session(config, handlers: handlers) else {
                 DispatchQueue.main.async { self.end(code: 1006, reason: "network") }
                 return
             }
@@ -449,7 +392,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
                     case let .success(.data(data)): self.events?(.received(.binary(data))); self.receive()
                     case .success: self.receive()
                     case let .failure(error):
-                        let posix = (error as NSError).domain == NSPOSIXErrorDomain && (error as NSError).code == 40
+                        let posix = (error as NSError).domain == NSPOSIXErrorDomain && (error as NSError).code == Int(EMSGSIZE)
                         let closed = self.task.map { $0.closeCode != .invalid } ?? false
                         let code = closed ? self.task?.closeCode.rawValue ?? 1006 : 1006
                         self.finish(code: code, reason: posix ? "tooLarge" : (self.refusal ?? (closed ? "server" : "network")))

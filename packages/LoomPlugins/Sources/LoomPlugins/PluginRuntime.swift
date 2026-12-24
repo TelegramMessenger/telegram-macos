@@ -7,10 +7,6 @@ import LoomTelegramAddons
 import LoomTelegramAPI
 import LoomUI
 
-func onMain(_ body: @escaping () -> Void) {
-    if Thread.isMainThread { body() } else { DispatchQueue.main.async(execute: body) }
-}
-
 func formatTemplate(_ template: String, args: [String]) -> String {
     var result = "", index = template.startIndex, nextArg = 0
     while index < template.endIndex {
@@ -776,44 +772,11 @@ public final class LoomPluginRuntime {
               }) else { call.reply(.bool(false)); return }
     }
 
-    static func linkGrant(for url: URL, grants: Set<String>) -> String? {
-        if url.scheme?.lowercased() == "tg" { return grants.contains("links:telegram") ? "links:telegram" : nil }
-        guard let host = url.host?.lowercased() else { return nil }
-        if telegramWebHost(host), grants.contains("links:telegram") { return "links:telegram" }
-        let exact = "links:" + host
-        if grants.contains(exact) { return exact }
-        return grants.contains("links:*") ? "links:*" : nil
-    }
+    static func linkGrant(for url: URL, grants: Set<String>) -> String? { LoomPluginLinks.grant(for: url, grants: grants) }
 
-    public static func isTelegramLink(_ url: URL) -> Bool {
-        if url.scheme?.lowercased() == "tg" { return true }
-        return url.host.map { telegramWebHost($0.lowercased()) } ?? false
-    }
+    public static func isTelegramLink(_ url: URL) -> Bool { LoomPluginLinks.isTelegram(url) }
 
-    static func telegramWebHost(_ host: String) -> Bool {
-        ["t.me", "telegram.me", "telegram.dog"].contains(host)
-    }
-
-    static func validatedExternalURL(_ raw: String) -> URL? {
-        guard raw.utf8.count <= 2048,
-              raw.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && $0.value != 92 }),
-              let parts = URLComponents(string: raw),
-              let scheme = parts.scheme?.lowercased(),
-              parts.user == nil, parts.password == nil,
-              let url = parts.url else { return nil }
-        switch scheme {
-        case "http", "https":
-            guard let host = parts.host?.lowercased(), LoomPluginManifest.domain(host) else { return nil }
-            return url
-        case "tg":
-            guard let command = parts.host?.lowercased(), (1...32).contains(command.utf8.count),
-                  command.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) || $0 == 95 || $0 == 45 }),
-                  command != "plugin", parts.fragment == nil, parts.port == nil else { return nil }
-            return url
-        default:
-            return nil
-        }
-    }
+    static func validatedExternalURL(_ raw: String) -> URL? { LoomPluginLinks.validatedExternalURL(raw) }
 
     fileprivate func signalOverlays(_ session: LoomPluginSession, name: String, payload: Value?) {
         guard available, session.active, LoomPluginManifest.identifier(name.lowercased()), name.utf8.count <= 48,
@@ -1142,98 +1105,11 @@ public final class LoomPluginRuntime {
     }
 
     public static func validate(_ doc: Document, manifest: LoomPluginManifest, documentID: String, trust: LoomTrust = .user) throws {
-        let uses = manifest.extensions.filter { $0.document == documentID }
-        let background = uses.contains { $0.point.background }
-        if uses.contains(where: { $0.point == .overlay }) {
-            try validate(doc, manifest: manifest, overlay: true, trust: trust)
-            guard background || uses.contains(where: { !$0.point.background && $0.point != .overlay }) else { return }
-        }
-        try validate(doc, manifest: manifest, background: background, trust: trust)
+        try LoomPluginDocumentRules.validate(doc, manifest: manifest, documentID: documentID, trust: trust)
     }
 
     public static func validate(_ doc: Document, manifest: LoomPluginManifest, background: Bool = false, overlay: Bool = false, trust: LoomTrust = .user) throws {
-        let profile: LoomSandboxViews.Profile = background ? .pluginBackground : (overlay ? .overlay : .plugin)
-        if let violation = LoomSandboxViews.violation(doc, profile: profile) {
-            throw LoomPluginError.denied(violation)
-        }
-        if overlay, !background { try LoomPluginOverlayProfile.validate(doc) }
-        let budget = LoomPluginBudget.engine(manifest.minimumEngineVersion)
-        if let overrun = budget.overrun(doc), LoomPluginBudget.doubled.overrun(doc) == nil {
-            throw budget.refusal("The document exceeds its complexity budget with \(overrun)", fitsDoubled: true)
-        }
-        guard budget.overrun(doc) == nil, doc.vectors.isEmpty,
-              doc.actions.allSatisfy({ Self.safe($0.ops, background: background) }), LoomRuntimeLimits.fitsValueBudget(doc.state.map(\.initial)) else {
-            throw LoomPluginError.budget("Document uses unsupported views, timers or exceeds its complexity budget")
-        }
-        if trust == .app {
-            guard LoomPluginRecord.allowsAppTrust else { throw LoomPluginError.denied("App access is available only in Debug builds") }
-            if let diagnostic = LoomPluginLibraries.appDeclarations().violation(doc, trust: .app) { throw LoomPluginError.denied(diagnostic) }
-        } else if let diagnostic = LoomPluginLibraries.declarations().violation(doc, trust: .user) {
-            throw LoomPluginError.denied(diagnostic)
-        }
-        let grant = manifest.requestedGrants
-        if LoomPluginReview.usesModelAssets(doc), !grant.contains(LoomPluginManifest.modelAssetsPermission) {
-            throw LoomPluginError.denied("Declare assets.3d to use Model")
-        }
-        if LoomPluginReview.usesAudio(doc), !grant.contains(LoomPluginManifest.audioPermission) {
-            throw LoomPluginError.denied("Declare audio to play sounds")
-        }
-        try LoomPluginReview.validateScopes(doc, grants: grant)
-        for name in doc.functions {
-            if name == "plugin.openURL" && manifest.linkAllowlist.isEmpty {
-                throw LoomPluginError.denied("Declare link destinations to call plugin.openURL")
-            }
-            if let required = LoomPluginReview.fixedPermissions[name], !grant.contains(required) {
-                throw LoomPluginError.denied("Declare \(required) to call \(name)")
-            }
-            if name.hasPrefix("telegram.") && !TelegramReadLibrary.isFunctionAuthorized(name, grants: grant) {
-                if let telegram = TelegramReadLibrary.requiredPermission(forFunction: name) {
-                    throw LoomPluginError.denied("Declare \(telegram) to call \(name)")
-                }
-                throw LoomPluginError.denied("Declare a write permission to call \(name)")
-            }
-            if name.hasPrefix("store.") && !grant.contains("store") { throw LoomPluginError.denied("Declare store to call \(name)") }
-            if name.hasPrefix("network.") && manifest.networkAllowlist.isEmpty { throw LoomPluginError.denied("Declare network domains to call \(name)") }
-            if name.hasPrefix("socket.") && manifest.socketAllowlist.isEmpty {
-                throw LoomPluginError.denied("Declare socket:<host> permissions to call \(name)")
-            }
-            if name.hasPrefix("socket.") && (background || overlay) {
-                throw LoomPluginError.denied("\(name) runs only in pages, tabs, panels, windows and other foreground views")
-            }
-            if name.hasPrefix("bot.") && (manifest.bot == nil || !grant.contains(LoomPluginManifest.botPermission)) {
-                throw LoomPluginError.denied("Declare a bot and the bot.call permission to call \(name)")
-            }
-            if name == "plugin.pay" && (manifest.bot == nil || !grant.contains(LoomPluginManifest.paymentsPermission)) {
-                throw LoomPluginError.denied("Declare a bot and the payments permission to call plugin.pay")
-            }
-            if (name == "plugin.currentChat" || name == "plugin.openChat"), !grant.contains("chats.read"), !grant.contains("messages.read") {
-                throw LoomPluginError.denied("Declare chats.read or messages.read to call \(name)")
-            }
-            if name == "plugin.openPage" || name == "plugin.openModal" {
-                let point: LoomPluginPoint = name == "plugin.openPage" ? .page : .modal
-                guard let required = point.surfacePermission, grant.contains(required),
-                      manifest.extensions.contains(where: { $0.point == point }) else {
-                    throw LoomPluginError.denied("Declare \(point.surfacePermission ?? "") and a \(point.rawValue) extension to call \(name)")
-                }
-            }
-            if name == "plugin.overlay" && !manifest.extensions.contains(where: { $0.point == .overlay }) {
-                throw LoomPluginError.denied("Declare an overlay extension to call plugin.overlay")
-            }
-            if name == "plugin.setBadge" && !manifest.extensions.contains(where: { $0.point == .chatListBadge }) {
-                throw LoomPluginError.denied("Declare a chatListBadge extension to call plugin.setBadge")
-            }
-        }
-    }
-
-    private static func safe(_ ops: [ActionOp], background: Bool) -> Bool {
-        ops.count <= 128 && ops.allSatisfy {
-            switch $0 {
-            case .timer: return !background
-            case let .animate(_, inner): return safe(inner, background: background)
-            case let .ifElse(_, yes, no): return safe(yes, background: background) && safe(no, background: background)
-            default: return true
-            }
-        }
+        try LoomPluginDocumentRules.validate(doc, manifest: manifest, background: background, overlay: overlay, trust: trust)
     }
 
     private struct WeakSession {

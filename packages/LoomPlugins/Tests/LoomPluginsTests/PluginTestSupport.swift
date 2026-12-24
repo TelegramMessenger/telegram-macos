@@ -1,29 +1,12 @@
 import AppKit
-import LoomAssetServer
+@_exported import LoomPluginsTestSupport
 import LoomStore
 import LoomUI
 import PlatformMac
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
-class PluginArchiveTestCase: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        LoomPluginArchive.installLocalParser(archive: LoomAssetArchiveParser.files, installed: LoomAssetArchiveParser.installedFiles)
-    }
-}
-
 extension XCTestCase {
-    func pluginTestDirectory(prefix: String = "") throws -> URL {
-        let temporary = FileManager.default.temporaryDirectory
-        let directory = prefix.isEmpty
-            ? temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            : temporary.appendingPathComponent(prefix + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
-    }
-
     func pluginTestRegistry(directoryPrefix: String) throws -> LoomPluginRegistry {
         _ = NSApplication.shared
         return try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: directoryPrefix))
@@ -84,30 +67,4 @@ func pluginSamplesDirectory() -> URL {
         return URL(fileURLWithPath: override, isDirectory: true)
     }
     return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tools/loom-plugins", isDirectory: true)
-}
-
-typealias PluginFixtureJSON = [String: Any]
-
-func pluginFixtureFiles(id: String, name: String, source: String, version: String = "1.0.0",
-                        engine: String = "1.0.0", author: String = "Tests", permissions: [PluginFixtureJSON] = [],
-                        entries: [PluginFixtureJSON]? = nil, bot: PluginFixtureJSON? = nil,
-                        change: (inout PluginFixtureJSON) -> Void = { _ in }) throws -> [String: Data] {
-    var manifest: PluginFixtureJSON = [
-        "format": 1, "id": id, "name": name, "version": version, "author": author,
-        "minimumEngineVersion": engine, "documents": ["main": "documents/main.loom"],
-        "permissions": permissions,
-        "extensions": entries ?? [["id": "settings", "point": "settings", "document": "main", "title": name]]
-    ]
-    manifest["bot"] = bot
-    change(&manifest)
-    return ["plugin.json": try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys),
-            "documents/main.loom": Data(source.utf8)]
-}
-
-func pluginFixturePermissions(_ ids: [String], required: Bool = false, reason: String = "Needed for the test") -> [PluginFixtureJSON] {
-    ids.map { ["id": $0, "required": required, "reason": reason] }
-}
-
-func pluginFixturePermissions(_ grants: [String: Bool]) -> [PluginFixtureJSON] {
-    grants.sorted { $0.key < $1.key }.map { ["id": $0.key, "required": $0.value, "reason": "Needed for the test"] }
 }

@@ -129,7 +129,7 @@ public enum LoomPluginArchive {
         try prepareFiles(archive, operation: .archive)
     }
 
-    static func installedFiles(_ data: Data) throws -> [String: Data] {
+    package static func installedFiles(_ data: Data) throws -> [String: Data] {
         if LoomAssetArchivePayload.recognizes(data) { return try LoomAssetArchivePayload.decode(data) }
         return try prepareFiles(data, operation: .installedPackage)
     }

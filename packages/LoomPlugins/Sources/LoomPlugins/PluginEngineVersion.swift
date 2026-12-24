@@ -8,19 +8,7 @@ struct LoomPluginEngineNeed: Equatable {
     let feature: String
 }
 
-package enum LoomPluginEngine {
-    static let pageExtras = try! LoomPluginVersion("1.1.0")
-    static let effects = try! LoomPluginVersion("1.2.0")
-    static let composerLine = try! LoomPluginVersion("1.3.0")
-    static let bot = try! LoomPluginVersion("1.4.0")
-    static let games = try! LoomPluginVersion("1.5.0")
-    static let haptics = try! LoomPluginVersion("1.6.0")
-    static let asciiScenes = try! LoomPluginVersion("1.7.0")
-    static let characters = try! LoomPluginVersion("1.8.0")
-    static let payments = try! LoomPluginVersion("1.9.0")
-    static let realtime = payments
-    static let renderLimits = payments
-
+extension LoomPluginEngine {
     static func needs(_ package: LoomPluginPackage) -> [LoomPluginEngineNeed] {
         let manifest = package.manifest
         let grants = manifest.requestedGrants

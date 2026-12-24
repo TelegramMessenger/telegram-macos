@@ -35,17 +35,17 @@ public struct LoomPluginVersion: Codable, Comparable, Hashable, CustomStringConv
     public static let current = try! Self("1.9.0")
 }
 
-struct LoomPluginEngineTooOld: LocalizedError, Equatable {
-    let required: LoomPluginVersion
-    let engine: LoomPluginVersion
-    let plugin: String?
+package struct LoomPluginEngineTooOld: LocalizedError, Equatable {
+    package let required: LoomPluginVersion
+    package let engine: LoomPluginVersion
+    package let plugin: String?
 
-    init(required: LoomPluginVersion, engine: LoomPluginVersion, plugin: String? = nil) {
+    package init(required: LoomPluginVersion, engine: LoomPluginVersion, plugin: String? = nil) {
         self.required = required; self.engine = engine; self.plugin = plugin
     }
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.required == rhs.required && lhs.engine == rhs.engine }
-    var errorDescription: String? { "Update Telegram to use this plugin: it needs plugin engine \(required), this app has \(engine)" }
+    package static func == (lhs: Self, rhs: Self) -> Bool { lhs.required == rhs.required && lhs.engine == rhs.engine }
+    package var errorDescription: String? { "Update Telegram to use this plugin: it needs plugin engine \(required), this app has \(engine)" }
 }
 
 public enum LoomPluginWidgetSize: String, Codable, CaseIterable { case compact, medium }
@@ -212,14 +212,14 @@ public struct LoomPluginManifest: Codable, Equatable {
     public var socketAllowlist: [String] { scopedAllowlist(Self.socketPermission + ":") }
     public var linkAllowlist: [String] { scopedAllowlist("links:") }
 
-    var withoutUpdateSource: LoomPluginManifest {
+    package var withoutUpdateSource: LoomPluginManifest {
         var manifest = self
         manifest.updates = nil
         return manifest
     }
 
-    static let modelAssetsPermission = "assets.3d"
-    static let audioPermission = "audio"
+    package static let modelAssetsPermission = "assets.3d"
+    package static let audioPermission = "audio"
     public static let pagePermission = "ui.page"
     public static let modalPermission = "ui.modal"
     public static let overlayPermission = "ui.overlay"
@@ -399,13 +399,13 @@ public struct LoomPluginManifest: Codable, Equatable {
         }
     }
 
-    static func identifier(_ string: String) -> Bool {
+    package static func identifier(_ string: String) -> Bool {
         let bytes = string.utf8
         guard (1...48).contains(bytes.count), let first = bytes.first, (97...122).contains(first) else { return false }
         return bytes.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }
     }
 
-    static func path(_ string: String) -> Bool {
+    package static func path(_ string: String) -> Bool {
         LoomAssetArchivePayload.validPath(string)
     }
 
@@ -427,14 +427,14 @@ public struct LoomPluginManifest: Codable, Equatable {
         }
     }
 
-    static func display(_ value: String, limit: Int, allowNewlines: Bool = false) -> Bool {
+    package static func display(_ value: String, limit: Int, allowNewlines: Bool = false) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.utf8.count <= limit &&
         value.unicodeScalars.allSatisfy { (allowNewlines && $0 == "\n") || !CharacterSet.controlCharacters.contains($0) }
     }
 
-    static func multilineDisplay(_ value: String, limit: Int) -> Bool { display(value, limit: limit, allowNewlines: true) }
+    package static func multilineDisplay(_ value: String, limit: Int) -> Bool { display(value, limit: limit, allowNewlines: true) }
 
-    static func sha256Hex(_ value: String) -> Bool {
+    package static func sha256Hex(_ value: String) -> Bool {
         value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 }

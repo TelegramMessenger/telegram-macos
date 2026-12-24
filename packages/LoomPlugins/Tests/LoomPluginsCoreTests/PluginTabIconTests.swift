@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
-@testable import LoomPlugins
+@testable import LoomPluginsCore
+import LoomPluginsTestSupport
 
 final class PluginTabIconTests: XCTestCase {
     private func manifest(_ entries: [[String: Any]]) throws -> LoomPluginManifest {

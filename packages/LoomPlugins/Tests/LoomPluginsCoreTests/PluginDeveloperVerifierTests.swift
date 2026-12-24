@@ -4,7 +4,8 @@ import LoomAssetHelper
 import LoomAssetWire
 import PlatformServices
 import XCTest
-@testable import LoomPlugins
+@testable import LoomPluginsCore
+import LoomPluginsTestSupport
 
 final class PluginDeveloperVerifierTests: XCTestCase {
     private final class Signing: PlatformCodeSigning {

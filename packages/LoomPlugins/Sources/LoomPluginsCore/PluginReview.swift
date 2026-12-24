@@ -3,39 +3,39 @@ import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAPI
 
-struct LoomPluginReview {
-    enum Severity: Int, Comparable {
+package struct LoomPluginReview {
+    package enum Severity: Int, Comparable {
         case low, moderate, high, critical
 
-        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
-        var key: String { ["Low", "Moderate", "High", "Critical"][rawValue] }
+        package static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+        package var key: String { ["Low", "Moderate", "High", "Critical"][rawValue] }
     }
 
-    struct Finding: Equatable {
-        let severity: Severity
-        let key: String
-        let arguments: [String]
+    package struct Finding: Equatable {
+        package let severity: Severity
+        package let key: String
+        package let arguments: [String]
 
-        init(_ severity: Severity, _ key: String, _ arguments: [String] = []) {
+        package init(_ severity: Severity, _ key: String, _ arguments: [String] = []) {
             self.severity = severity; self.key = key; self.arguments = arguments
         }
     }
 
-    let referenced: Set<String>
-    let observed: Set<String>
-    let targets: Set<String>
+    package let referenced: Set<String>
+    package let observed: Set<String>
+    package let targets: Set<String>
     let extensionPoints: Set<LoomPluginPoint>
-    let unused: Set<String>
+    package let unused: Set<String>
     private let unusual: Bool
     private let simulationLimited: Bool
     private let bot: String?
 
-    struct Assessment {
-        let findings: [Finding]
-        var severity: Severity { findings.first?.severity ?? .low }
+    package struct Assessment {
+        package let findings: [Finding]
+        package var severity: Severity { findings.first?.severity ?? .low }
     }
 
-    static func analyze(_ package: LoomPluginPackage, complete: @escaping (LoomPluginReview) -> Void) {
+    package static func analyze(_ package: LoomPluginPackage, complete: @escaping (LoomPluginReview) -> Void) {
         simulate(package) { trace in complete(Self(package, simulation: trace)) }
     }
 
@@ -84,7 +84,7 @@ struct LoomPluginReview {
         unused = requested.subtracting(used)
     }
 
-    func assessment(for selected: Set<String>) -> Assessment {
+    package func assessment(for selected: Set<String>) -> Assessment {
         var findings: [Finding] = []
         func flag(_ condition: Bool, _ severity: Severity, _ key: String, _ arguments: [String] = []) {
             if condition { findings.append(.init(severity, key, arguments)) }
@@ -204,7 +204,7 @@ struct LoomPluginReview {
     private static func destination(_ raw: String, operation: String) -> String? {
         if operation == "network.get" { return LoomPluginNetwork.url(raw)?.host }
         if operation == "socket.connect" { return LoomPluginSocketURL.url(raw)?.host }
-        guard let url = LoomPluginRuntime.validatedExternalURL(raw) else { return nil }
+        guard let url = LoomPluginLinks.validatedExternalURL(raw) else { return nil }
         return url.scheme?.lowercased() == "tg" ? "telegram" : url.host?.lowercased()
     }
 
@@ -236,7 +236,7 @@ struct LoomPluginReview {
             if call.dynamic { return requested.filter { $0.hasPrefix("links:") } }
             guard let scope = call.scope else { return [] }
             if requested.contains("links:" + scope) { return ["links:" + scope] }
-            if LoomPluginRuntime.telegramWebHost(scope), requested.contains("links:telegram") { return ["links:telegram"] }
+            if LoomPluginLinks.telegramWebHost(scope), requested.contains("links:telegram") { return ["links:telegram"] }
             return scope != "telegram" && requested.contains("links:*") ? ["links:*"] : []
         }
     }
@@ -414,25 +414,25 @@ struct LoomPluginReview {
     }
 }
 
-struct LoomPluginReviewConsent {
-    let offered: Set<String>
+package struct LoomPluginReviewConsent {
+    package let offered: Set<String>
     let required: Set<String>
-    private(set) var grants: Set<String>
+    package private(set) var grants: Set<String>
     private(set) var input = ""
 
-    init(offered: Set<String>, required: Set<String>) { self.offered = offered; self.required = required; grants = required }
+    package init(offered: Set<String>, required: Set<String>) { self.offered = offered; self.required = required; grants = required }
 
-    var missingRequired: Set<String> { required.subtracting(grants) }
+    package var missingRequired: Set<String> { required.subtracting(grants) }
 
-    func canInstall(phrase: String?) -> Bool {
+    package func canInstall(phrase: String?) -> Bool {
         guard missingRequired.isEmpty else { return false }
         guard let phrase else { return true }
         return !phrase.isEmpty && input.compare(phrase, options: .caseInsensitive) == .orderedSame
     }
 
-    mutating func type(_ value: String) { input = value }
+    package mutating func type(_ value: String) { input = value }
 
-    mutating func toggle(_ grant: String) {
+    package mutating func toggle(_ grant: String) {
         guard offered.contains(grant) else { return }
         if !grants.insert(grant).inserted { grants.remove(grant) }
         input = ""

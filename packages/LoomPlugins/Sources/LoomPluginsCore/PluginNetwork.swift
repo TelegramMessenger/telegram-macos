@@ -1,8 +1,11 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import LoomCore
 import PlatformServices
 
-enum LoomPluginNetwork {
+package enum LoomPluginNetwork {
     static func validatedURL(_ text: String, scheme: String, maxBytes: Int = 2048) -> URL? {
         guard text.utf8.count <= maxBytes, let parts = URLComponents(string: text),
               parts.scheme == scheme, let host = parts.host, LoomPluginManifest.domain(host),
@@ -11,7 +14,7 @@ enum LoomPluginNetwork {
         return parts.url
     }
 
-    static func url(_ text: String) -> URL? { validatedURL(text, scheme: "https") }
+    package static func url(_ text: String) -> URL? { validatedURL(text, scheme: "https") }
 
     static func ephemeralSessionConfiguration(requestTimeout: TimeInterval, resourceTimeout: TimeInterval) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
@@ -27,19 +30,30 @@ enum LoomPluginNetwork {
         return config
     }
 
-    static func fetch(_ url: URL, _ call: LoomCall) {
+    static func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
+        #if canImport(FoundationNetworking)
+        guard !hasEnvironmentProxy(ProcessInfo.processInfo.environment) else { return nil }
+        #endif
+        return Platform.current.network.session(configuration, handlers: handlers)
+    }
+
+    static func hasEnvironmentProxy(_ environment: [String: String]) -> Bool {
+        environment.contains { !$0.value.isEmpty && ["http_proxy", "https_proxy", "ws_proxy", "wss_proxy", "all_proxy"].contains($0.key.lowercased()) }
+    }
+
+    package static func fetch(_ url: URL, _ call: LoomCall) {
         let request = Transfer(call)
         request.start(url)
         call.onCancel { [weak request] in request?.cancel() }
     }
 
-    static func download(_ url: URL, limit: Int, complete: @escaping (Result<Data, Error>) -> Void) -> () -> Void {
+    package static func download(_ url: URL, limit: Int, complete: @escaping (Result<Data, Error>) -> Void) -> () -> Void {
         let transfer = Transfer(limit: limit, complete: complete)
         transfer.start(url)
         return { [weak transfer] in transfer?.cancel() }
     }
 
-    static func download(_ url: URL, limit: Int, timeout: TimeInterval, follows: @escaping (URL) -> Bool,
+    package static func download(_ url: URL, limit: Int, timeout: TimeInterval, follows: @escaping (URL) -> Bool,
                          complete: @escaping (Result<Data, Error>) -> Void) -> () -> Void {
         let transfer = Transfer(limit: limit, complete: complete)
         transfer.follows = follows
@@ -101,7 +115,7 @@ enum LoomPluginNetwork {
             handlers.respond = { self.accepts($0) }
             handlers.receive = { self.receive($0) }
             handlers.complete = { self.finish($0) }
-            guard let session = Platform.current.network.session(config, handlers: handlers) else {
+            guard let session = LoomPluginNetwork.session(config, handlers: handlers) else {
                 DispatchQueue.main.async { self.finish(LoomPluginError.unavailable("Networking is unavailable")) }
                 return
             }

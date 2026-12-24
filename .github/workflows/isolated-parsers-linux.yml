@@ -59,6 +59,7 @@ on:
       - 'packages/WebAppUI/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
+      - 'packages/LoomPlugins/**'
       - 'packages/LoomStore/**'
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
       - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'

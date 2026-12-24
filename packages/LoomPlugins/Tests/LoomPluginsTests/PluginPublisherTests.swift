@@ -5,6 +5,7 @@ import LoomCompilerXPC
 import LoomPluginPublishing
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
+@testable import LoomPluginsCore
 
 @available(macOS 10.15, *)
 final class PluginPublisherTests: XCTestCase {

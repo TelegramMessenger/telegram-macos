@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
-@testable import LoomPlugins
+@testable import LoomPluginsCore
+import LoomPluginsTestSupport
 
 final class PluginPackageBytesTests: XCTestCase {
     static let knownDigests: [(Int, String)] = [

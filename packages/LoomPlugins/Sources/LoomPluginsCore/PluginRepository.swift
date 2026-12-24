@@ -1,7 +1,7 @@
 import ContentDigest
 import Foundation
 
-enum LoomPluginInstallFailure: Error {
+package enum LoomPluginInstallFailure: Error {
     case repositoryUnavailable, repositoryLink, repositorySignature, repositoryPackage, localSignature
 }
 
@@ -21,12 +21,12 @@ public struct LoomPluginInstallTrust {
         }
     }
 
-    func local(_ data: Data, compile: @escaping LoomPluginPackage.Compile,
+    package func local(_ data: Data, compile: @escaping LoomPluginPackage.Compile,
                importModel: LoomPluginPackage.ImportModel? = nil) throws -> LoomPluginPackage {
         try local(files: LoomPluginArchive.files(data), compile: compile, importModel: importModel)
     }
 
-    func local(files: [String: Data], compile: @escaping LoomPluginPackage.Compile,
+    package func local(files: [String: Data], compile: @escaping LoomPluginPackage.Compile,
                importModel: LoomPluginPackage.ImportModel? = nil) throws -> LoomPluginPackage {
         let signature = try? Self.signature(in: files)
         guard let signature,
@@ -102,7 +102,7 @@ public struct LoomPluginRepository {
         self.fetch = fetch
     }
 
-    var displayName: String {
+    package var displayName: String {
         let path = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
         return (base.host ?? "") + path
     }
@@ -120,7 +120,7 @@ public struct LoomPluginRepository {
         }
     }
 
-    func query(_ query: String, in entries: [Entry]) throws -> [Entry] {
+    package func query(_ query: String, in entries: [Entry]) throws -> [Entry] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.utf8.count <= 2048 else { throw LoomPluginInstallFailure.repositoryLink }
         guard !text.isEmpty else { return entries }
@@ -203,7 +203,7 @@ public struct LoomPluginRepository {
         return index.entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func validID(_ id: String) -> Bool {
+    package static func validID(_ id: String) -> Bool {
         let labels = id.split(separator: ".", omittingEmptySubsequences: false)
         return id.utf8.count <= 100 && labels.count >= 2 && labels.allSatisfy { LoomPluginManifest.identifier(String($0)) }
     }

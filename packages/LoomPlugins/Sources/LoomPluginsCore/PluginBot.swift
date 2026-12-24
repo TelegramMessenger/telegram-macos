@@ -1,5 +1,8 @@
 import ContentDigest
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import LoomAssetClient
 import LoomAssetWire
 import LoomCore
@@ -169,11 +172,13 @@ public enum LoomPluginBot {
     }
 }
 
-struct LoomPluginBotLimiter {
+package struct LoomPluginBotLimiter {
     private var running: [String: Int] = [:]
     private var starts: [String: [TimeInterval]] = [:]
 
-    mutating func admit(_ plugin: String, now: TimeInterval) -> LoomPluginBotFailure? {
+    package init() {}
+
+    package mutating func admit(_ plugin: String, now: TimeInterval) -> LoomPluginBotFailure? {
         let recent = (starts[plugin] ?? []).filter { now - $0 < LoomPluginBot.window }
         starts[plugin] = recent
         guard running[plugin, default: 0] < LoomPluginBot.concurrentCalls else {
@@ -187,7 +192,7 @@ struct LoomPluginBotLimiter {
         return nil
     }
 
-    mutating func finish(_ plugin: String) {
+    package mutating func finish(_ plugin: String) {
         let left = running[plugin, default: 0] - 1
         running[plugin] = left > 0 ? left : nil
     }

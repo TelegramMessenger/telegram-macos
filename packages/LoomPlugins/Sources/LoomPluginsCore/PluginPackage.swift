@@ -29,7 +29,7 @@ public struct LoomPluginPackage {
     public let digest: String
     public let trust: LoomTrust
     public let signer: String?
-    let signature: LoomPluginSignature?
+    package let signature: LoomPluginSignature?
     public let files: [String: Data]
     public let importedModels: [String: Data]
     public private(set) var importedSounds: [String: Data]
@@ -38,7 +38,7 @@ public struct LoomPluginPackage {
 
     public var budget: LoomPluginBudget { .engine(manifest.minimumEngineVersion) }
 
-    func overruns(_ limits: LoomPluginBudget) -> [String] {
+    package func overruns(_ limits: LoomPluginBudget) -> [String] {
         var found: [String] = []
         func check(_ value: Int, _ limit: Int, _ label: String) { if value > limit { found.append("\(value) \(label) (\(limit))") } }
         let sourceFiles = files.filter { !$0.key.hasPrefix("assets/") && $0.key != "signature.json" }
@@ -123,7 +123,7 @@ public struct LoomPluginPackage {
     }
 
     public static func compileAppInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
-        guard LoomPluginRecord.allowsAppTrust else { throw LoomPluginError.denied("App access is available only in Debug builds") }
+        guard Self.allowsAppTrust else { throw LoomPluginError.denied("App access is available only in Debug builds") }
         return try compileInProcess(source, sourceID, modules, libraries: LoomPluginLibraries.appDeclarations(), trust: .app)
     }
 
@@ -166,8 +166,8 @@ public struct LoomPluginPackage {
                       importModel: nil, installed: false, trust: trust)
     }
 
-    init(files: [String: Data], development: Bool, verifier: VerifySignature?, compile: Compile?, importModel: ImportModel?, decodeAudio: DecodeAudio? = nil, installed: Bool, trust: LoomTrust = .user) throws {
-        guard trust == .user || (trust == .app && development && LoomPluginRecord.allowsAppTrust) else {
+    package init(files: [String: Data], development: Bool, verifier: VerifySignature?, compile: Compile?, importModel: ImportModel?, decodeAudio: DecodeAudio? = nil, installed: Bool, trust: LoomTrust = .user) throws {
+        guard trust == .user || (trust == .app && development && Self.allowsAppTrust) else {
             throw LoomPluginError.denied("App access is only for Loom Developer projects in Debug builds")
         }
         guard (1...Self.maxFiles).contains(files.count),
@@ -266,7 +266,7 @@ public struct LoomPluginPackage {
                 do { try LoomWidgetProfile.validate(doc) }
                 catch let error as LoomCompilation.Failure { throw LoomPluginError.denied("\(path): \(error.message)") }
             } else {
-                try LoomPluginRuntime.validate(doc, manifest: manifest, documentID: id, trust: trust)
+                try LoomPluginDocumentRules.validate(doc, manifest: manifest, documentID: id, trust: trust)
             }
             if backgroundDocs.contains(id), doc.handlers.contains(where: { $0.name == "invoke" && $0.parameters == 1 }) { invocable.insert(id) }
             compiled[id] = binary
@@ -277,7 +277,7 @@ public struct LoomPluginPackage {
         self.localizations = localizations; self.documentBinaries = compiled; self.trust = trust
     }
 
-    static func moduleResolver(files: [String: Data], fallbackImporter: String,
+    package static func moduleResolver(files: [String: Data], fallbackImporter: String,
                                invalidPath: @escaping () -> Error, missing: @escaping (String) -> Error,
                                decode: @escaping (Data?) -> String? = { $0.flatMap { String(data: $0, encoding: .utf8) } }) -> LoomModuleResolver {
         { path, importer in
@@ -310,15 +310,15 @@ public struct LoomPluginPackage {
         return inputs
     }
 
-    func localizedTable(locale: Locale) -> [String: String] {
+    package func localizedTable(locale: Locale) -> [String: String] {
         Self.localizedTable(localizations, locale: locale)
     }
 
-    static func localizedTable(files: [String: Data], locale: Locale) -> [String: String] {
+    package static func localizedTable(files: [String: Data], locale: Locale) -> [String: String] {
         localizedTable(files.filter { $0.key.hasPrefix("l10n/") }.compactMapValues(localization(from:)), locale: locale)
     }
 
-    static func localizedTable(_ tables: [String: [String: String]], locale: Locale) -> [String: String] {
+    package static func localizedTable(_ tables: [String: [String: String]], locale: Locale) -> [String: String] {
         let language = locale.identifier.replacingOccurrences(of: "_", with: "-")
         var strings: [String: String] = [:]
         for key in ["en", String(language.split(separator: "-").first ?? ""), language] {
@@ -329,7 +329,7 @@ public struct LoomPluginPackage {
         return strings
     }
 
-    func permissionReasons(locale: Locale) -> [String: String] {
+    package func permissionReasons(locale: Locale) -> [String: String] {
         let table = localizedTable(locale: locale)
         return Dictionary(uniqueKeysWithValues: manifest.permissions.map { ($0.id, table[$0.reasonKey] ?? $0.reason) })
     }
@@ -364,7 +364,7 @@ public struct LoomPluginPackage {
         }
     }
 
-    static func readRegularFile(at url: URL, size: ClosedRange<Int>, openingError: String, sizeError: String) throws -> Data {
+    package static func readRegularFile(at url: URL, size: ClosedRange<Int>, openingError: String, sizeError: String) throws -> Data {
         let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { throw LoomPluginError.invalid(openingError) }
         defer { close(descriptor) }

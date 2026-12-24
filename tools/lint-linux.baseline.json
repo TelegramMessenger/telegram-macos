@@ -1,5 +1,5 @@
 {
-  "total": 169,
+  "total": 170,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -14,6 +14,7 @@
     "InAppSettings",
     "Localization",
     "Loom",
+    "LoomPlugins",
     "LoomStore",
     "LoomTelegram",
     "LoomTelegramAPI",
@@ -71,6 +72,7 @@
     "Loom": ["Loom2D", "Loom2DAtomics", "Loom3D", "Loom3DPhysics", "LoomAssetClient", "LoomAssetCore", "LoomAssetWire", "LoomAudio", "LoomAudioPayload", "LoomBenchScenes", "LoomCompiler", "LoomCore", "LoomCoreAnimation", "LoomDeformables", "LoomGLTF", "LoomGame", "LoomGeometry", "LoomLayoutPlans", "LoomModelPayload", "LoomNavigation", "LoomPortableSIMD", "LoomSIMD", "LoomTiledImport", "LoomTools", "LoomUI", "LoomWireBytes", "LoomWorkers", "loom-plans", "loomc"],
     "LoomApps": ["LoomAppsBridge", "LoomAppsCore"],
     "LoomCompilerXPC": ["LoomAssetHelper", "LoomCompilerContract", "LoomCompilerCore", "LoomCompilerXPC", "LoomTelegramAddons"],
+    "LoomPlugins": ["LoomPluginsCore"],
     "LoomStore": ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient", "LoomStore", "LoomUpdates"],
     "LoomTelegram": ["LoomTelegram", "loom-screens"],
     "LoomTelegramAPI": ["LoomTelegramAPI", "TextDetection"],

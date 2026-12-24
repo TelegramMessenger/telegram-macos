@@ -6,6 +6,7 @@ import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
+@_spi(LoomPluginTools) @testable import LoomPluginsCore
 
 @available(macOS 10.15, *)
 final class PluginCatalogUpdateTests: PluginUpdateTestCase {

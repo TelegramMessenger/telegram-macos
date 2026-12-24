@@ -14,7 +14,7 @@ public enum LoomPluginSourceDiff {
     public static func unified(from old: [String: Data], to new: [String: Data]) -> String {
         var out: [String] = []
         var size = 0
-        for path in Set(old.keys).union(new.keys).sorted() where !LoomPluginRegistry.unsignedMembers.contains(path) {
+        for path in Set(old.keys).union(new.keys).sorted() where !LoomPluginPackage.unsignedMembers.contains(path) {
             let before = old[path]
             let after = new[path]
             guard before != after else { continue }

@@ -17,7 +17,7 @@ public struct LoomPluginMessage: Equatable {
 }
 
 extension String {
-    func truncatedUTF8(_ maxBytes: Int) -> String {
+    package func truncatedUTF8(_ maxBytes: Int) -> String {
         var bytes = utf8.prefix(maxBytes)
         while !bytes.isEmpty && String(bytes: bytes, encoding: .utf8) == nil { bytes = bytes.dropLast() }
         return String(decoding: bytes, as: UTF8.self)
@@ -122,7 +122,7 @@ public struct LoomPluginContribution: Hashable {
     public let widgetSize: LoomPluginWidgetSize?
     public let symbolName: String?
 
-    init(pluginID: String, entry: LoomPluginManifest.Entry) {
+    package init(pluginID: String, entry: LoomPluginManifest.Entry) {
         self.pluginID = pluginID; entryID = entry.id; point = entry.point
         title = entry.title; widgetSize = entry.size; symbolName = entry.tabSymbolName
     }

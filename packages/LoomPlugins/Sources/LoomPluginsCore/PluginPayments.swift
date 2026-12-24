@@ -18,6 +18,10 @@ public struct LoomPluginPaymentRequest: Equatable {
     public let pluginName: String
     public let slug: String
     public let bot: LoomPluginManifest.Bot
+
+    package init(pluginID: String, pluginName: String, slug: String, bot: LoomPluginManifest.Bot) {
+        self.pluginID = pluginID; self.pluginName = pluginName; self.slug = slug; self.bot = bot
+    }
 }
 
 public protocol LoomPluginPaymentBackend: AnyObject {
@@ -30,17 +34,17 @@ public enum LoomPluginPaymentRefusal: String, Equatable {
     case noInvoice, unknownBot, otherBot, notStars, recurring, timeout
 }
 
-enum LoomPluginPayments {
+package enum LoomPluginPayments {
     static let currency = "XTR"
-    static let actionWindow: TimeInterval = 5
-    static let cancelCooldown: TimeInterval = 10
+    package static let actionWindow: TimeInterval = 5
+    package static let cancelCooldown: TimeInterval = 10
     static let checkTimeout: TimeInterval = 15
     static let linkBytes = 256
     static let slugBytes = 128
 
     static let webHosts: Set<String> = ["t.me", "telegram.me", "telegram.dog"]
 
-    static func slug(_ link: String) -> String? {
+    package static func slug(_ link: String) -> String? {
         guard (1...linkBytes).contains(link.utf8.count) else { return nil }
         let lowered = link.lowercased()
         if lowered.hasPrefix("tg:") {
@@ -85,7 +89,7 @@ enum LoomPluginPayments {
         return nil
     }
 
-    static func check(slug: String, bot: LoomPluginManifest.Bot, backend: LoomPluginPaymentBackend,
+    package static func check(slug: String, bot: LoomPluginManifest.Bot, backend: LoomPluginPaymentBackend,
                       timeout: TimeInterval = checkTimeout, complete: @escaping (LoomPluginPaymentRefusal?) -> Void) -> () -> Void {
         let check = LoomPluginPaymentCheck(complete: complete)
         check.start(slug: slug, username: bot.username, backend: backend, timeout: timeout)

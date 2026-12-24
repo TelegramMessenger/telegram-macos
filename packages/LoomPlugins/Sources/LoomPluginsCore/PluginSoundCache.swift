@@ -1,10 +1,10 @@
 import Foundation
 import LoomAudioPayload
 
-final class LoomPluginSoundCache {
+package final class LoomPluginSoundCache {
     let directory: URL
 
-    init(directory: URL) {
+    package init(directory: URL) {
         self.directory = directory
     }
 
@@ -58,7 +58,7 @@ final class LoomPluginSoundCache {
         return mapped(url) ?? payload
     }
 
-    func decoder(id: String, fallback: LoomPluginPackage.DecodeAudio?) -> LoomPluginPackage.DecodeAudio? {
+    package func decoder(id: String, fallback: LoomPluginPackage.DecodeAudio?) -> LoomPluginPackage.DecodeAudio? {
         guard fallback != nil || LoomPluginPackage.isolatedAudioDecoder != nil else { return nil }
         return { [self] data, fileExtension, hash in
             if let url = file(id, hash: hash), let cached = mapped(url) { return cached }
@@ -71,7 +71,7 @@ final class LoomPluginSoundCache {
         }
     }
 
-    func adopt(_ package: LoomPluginPackage) -> LoomPluginPackage {
+    package func adopt(_ package: LoomPluginPackage) -> LoomPluginPackage {
         let id = package.manifest.id
         guard !package.importedSounds.isEmpty, folder(id) != nil else { return package }
         var sounds: [String: Data] = [:]
@@ -99,7 +99,7 @@ final class LoomPluginSoundCache {
         }
     }
 
-    func remove(_ id: String) {
+    package func remove(_ id: String) {
         guard let folder = folder(id), FileManager.default.fileExists(atPath: folder.path) else { return }
         try? FileManager.default.removeItem(at: folder)
     }

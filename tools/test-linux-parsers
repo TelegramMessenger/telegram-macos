@@ -36,6 +36,7 @@ SUITES = [
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
+    {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "submodules": ["packages/Loom"], "platform": "linux", "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
@@ -185,7 +186,12 @@ def closure(manifest, suite, platform):
     targets = {target["name"]: target for target in manifest["targets"]}
     if targets.get(suite, {}).get("type") != "test":
         raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
-    found, products, packages, pending = set(), set(), set(), [suite]
+    return reachable(manifest, [suite], platform)
+
+
+def reachable(manifest, roots, platform):
+    targets = {target["name"]: target for target in manifest["targets"]}
+    found, products, packages, pending = set(), set(), set(), list(roots)
     while pending:
         name = pending.pop()
         if name in found:
@@ -279,10 +285,39 @@ def generate_app_data(cleanup):
     return copy
 
 
+def redirected(manifest, copies):
+    for name, copy in copies.items():
+        manifest = manifest.replace(f'"../{name}"', f'"../{copy}"')
+    return manifest
+
+
+def portable_dependency(source, manifest, wanted, platform):
+    offered = {product["name"]: product["targets"] for product in manifest["products"] if product["name"] in wanted}
+    roots = [target for targets in offered.values() for target in targets]
+    kept = json.dumps(sorted(offered), ensure_ascii=False)
+    return (portable_manifest(source + f"\nlet offeredProducts = package.products.filter {{ Set<String>({kept}).contains($0.name) }}\n", *reachable(manifest, roots, platform))
+            + "package.products = offeredProducts\n")
+
+
+def staged_app_data(entry, wanted, scratch, prefix, cleanup):
+    copies = {APP_DATA.name: generate_app_data(cleanup).name}
+    for name in entry.get("through", []):
+        package = ROOT / "packages" / name
+        copy = sibling_keeping_relative_paths(package, cleanup)
+        shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Tests"))
+        source = redirected((package / "Package.swift").read_text(encoding="utf-8"), copies)
+        (copy / "Package.swift").write_text(portable_dependency(source, described(package, scratch, prefix), wanted, PLATFORM), encoding="utf-8")
+        copies[name] = copy.name
+    return copies
+
+
+def described(package, scratch, prefix):
+    return json.loads(subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+
+
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
-    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE)
-    targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
+    targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     report = scratch / (entry["suite"] + ".xml")
@@ -293,7 +328,7 @@ def run(entry, scratch, prefix):
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
+            manifest = redirected(manifest, staged_app_data(entry, products, scratch, prefix, cleanup))
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
         code = subprocess.run([*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     count = executed(report)
