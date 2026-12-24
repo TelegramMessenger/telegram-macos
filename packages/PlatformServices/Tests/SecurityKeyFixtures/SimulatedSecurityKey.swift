@@ -1,4 +1,4 @@
-#if os(Linux)
+#if os(Linux) && DEBUG
 @testable import ContentDigest
 import Foundation
 @testable import PlatformLinux
