@@ -134,10 +134,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 95 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 96 | [@VolokhMike](https://github.com/VolokhMike) | 160 | Regular | 3 | 2 | – |
 | 97 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 98 | [@expl9dE](https://github.com/expl9dE) | 156 | Regular | 13 | 0 | 3 |
-| 99 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
-| 100 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 101 | [@07MAXQ](https://github.com/07MAXQ) | 147 | Contributor | 8 | 0 | – |
+| 98 | [@07MAXQ](https://github.com/07MAXQ) | 157 | Regular | 9 | 0 | – |
+| 99 | [@expl9dE](https://github.com/expl9dE) | 156 | Regular | 13 | 0 | 3 |
+| 100 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
+| 101 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 102 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 103 | [@niikmynick](https://github.com/niikmynick) | 141 | Contributor | 8 | 1 | – |
 | 104 | [@melonqww](https://github.com/melonqww) | 140 | Contributor | 4 | 2 | – |
