@@ -135,7 +135,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 96 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 103 | Contributor | 3 | 1 | 3 |
 | 97 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 98 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 99 | [@lickovan2](https://github.com/lickovan2) | 91 | Contributor | 5 | 2 | – |
+| 99 | [@lickovan2](https://github.com/lickovan2) | 94 | Contributor | 6 | 2 | – |
 | 100 | [@toolittlecakes](https://github.com/toolittlecakes) | 88 | Contributor | 5 | 0 | – |
 | 101 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 102 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
