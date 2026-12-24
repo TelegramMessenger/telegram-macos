@@ -1,4 +1,5 @@
 {
+  "DocumentPortableServer -> PhoneNumbers": "Formats phone requests and vCard fields in the isolated document helper with the shared portable number parser",
   "FeatureScreensUI -> TelegramEngineBackend": "the community screen and the engine backend ask for the same member counts",
   "MediaPlayerAudio -> PlatformServices": "Plays PCM through the platform audio protocols so the target builds and is tested on Linux",
   "ChatListRules -> LoomCore": "Uses the scroll state and direction of the portable list engine; ChatListUI had this dependency for the same code",
