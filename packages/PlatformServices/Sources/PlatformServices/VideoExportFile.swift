@@ -80,7 +80,11 @@ public final class VideoExportFile {
         tracks = ([video] + (audio.map { [$0] } ?? [])).map(VideoExportTrack.init)
         waiting = tracks.map { _ in [] }
         lastDecodeTimes = tracks.map { _ in nil }
-        guard output.write(fileType, at: 0), output.write(mediaPrefix, at: reservedStart + reservedHeaderSize) else { return nil }
+        guard output.write(fileType, at: 0), output.write(mediaPrefix, at: reservedStart + reservedHeaderSize) else {
+            _ = output.close()
+            try? FileManager.default.removeItem(atPath: path)
+            return nil
+        }
     }
 
     public func write(_ packet: VideoExportPacket, to stream: Stream) -> Bool {
@@ -175,7 +179,8 @@ private final class VideoExportOutput {
     }
 
     func close() -> Bool {
-        (try? handle.synchronize()) != nil && (try? handle.close()) != nil
+        let isSaved = (try? handle.synchronize()) != nil
+        return (try? handle.close()) != nil && isSaved
     }
     #else
     private var descriptor: Int32
