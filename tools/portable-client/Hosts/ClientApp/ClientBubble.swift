@@ -1,4 +1,5 @@
 import AlbumGeometry
+import ChatPollRules
 import ClientDownloads
 import Foundation
 import LoomCore
@@ -79,7 +80,7 @@ struct ClientBubble {
     let media: ClientMedia
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
-    var votes: [MessageId: ClientVote] = [:]
+    var votes: [MessageId: ChatPollRules.Vote] = [:]
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -165,7 +166,7 @@ struct ClientBubble {
     func row(_ entry: MessageHistoryEntry, previous: Message?, next: Message?, album: ClientAlbum? = nil) -> ClientRow {
         let message = entry.message, incoming = message.effectivelyIncoming(account), side = incoming ? "incoming" : "outgoing"
         let grouped = incoming && labels.isGroup(message.peers[message.id.peerId]), joined = joins(album?.last.message ?? message, next)
-        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0, vote: votes[message.id] ?? ClientVote()) }
+        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ChatPollRules($0, vote: votes[message.id] ?? ChatPollRules.Vote()) }
         let left: CGFloat = grouped ? 48 : 10, limit = max(120, min(width - left - 90, poll == nil ? 480 : 290))
         var regions: [ClientRegion] = [], parts: [(run: ClientRun, y: CGFloat)] = [], top: CGFloat = 9, wide: CGFloat = 0, chipsTop: CGFloat = 0
 
@@ -291,9 +292,9 @@ struct ClientBubble {
             let footer = ballot.footer, width = ceil(size(footer).width)
             top += 7
             texts.append(["k": "total", "s": [footer.value(footer.text)], "x": number(x + ((content - width) / 2).rounded()), "y": number(top), "f": ["block": "total"]])
-            if poll.needsButton {
+            if poll.collectsAnswers {
                 regions.append(ClientRegion(frame: CGRect(x: x, y: top - 6, width: content, height: 28), action: .submit(message.id)))
-                if poll.canSend { actions.append((footer.text, .submit(message.id))) }
+                if poll.isButtonEnabled, !poll.vote.isSending { actions.append((footer.text, .submit(message.id))) }
             }
             top += 16
         }
@@ -413,35 +414,35 @@ struct ClientBubble {
 
     private static func percent(_ value: Int, side: String) -> ClientRun { ClientRun(text: "\(value)%", size: 12, weight: "medium", color: "palette.textBubble_" + side) }
 
-    private func heading(_ poll: ClientPoll, side: String) -> [ClientParagraph] {
-        let question = ClientParagraph.read(poll.source.text, poll.source.textEntities, side: side).map { paragraph in
+    private func heading(_ poll: ChatPollRules, side: String) -> [ClientParagraph] {
+        let question = ClientParagraph.read(poll.poll.text, poll.poll.textEntities, side: side).map { paragraph in
             ClientParagraph(kind: paragraph.kind, runs: paragraph.runs.map { run in
                 var run = run
                 if run.weight == "regular" { run.weight = "medium" }
                 return run
             })
         }
-        return question + [ClientParagraph(runs: [ClientRun(text: labels.text(poll.kindKey), size: 12, color: "palette.grayTextBubble_" + side)])]
+        return question + [ClientParagraph(runs: [ClientRun(text: labels.kind(poll), size: 12, color: "palette.grayTextBubble_" + side)])]
     }
 
-    private func explanation(_ poll: ClientPoll, side: String) -> [ClientParagraph] {
-        guard let solution = poll.solution else { return [] }
+    private func explanation(_ poll: ChatPollRules, side: String) -> [ClientParagraph] {
+        guard let solution = poll.solution, !solution.text.isEmpty else { return [] }
         let title = ClientRun(text: labels.text("ChatPoll.Explanation") + "\n", weight: "medium", color: "palette.linkBubble_" + side)
         return [ClientParagraph(kind: .quote, runs: [title] + ClientParagraph.read(solution.text, solution.entities, side: side).flatMap(\.runs))]
     }
 
-    private func ballot(_ poll: ClientPoll, side: String, limit: CGFloat, room: CGFloat) -> Ballot {
+    private func ballot(_ poll: ChatPollRules, side: String, limit: CGFloat, room: CGFloat) -> Ballot {
         let names = poll.options.map { option -> (ClientParagraph, TextBlock) in
-            let name = ClientParagraph(runs: ClientParagraph.read(option.text, option.entities, side: side).flatMap(\.runs))
+            let name = ClientParagraph(runs: ClientParagraph.read(option.text, option.source.entities, side: side).flatMap(\.runs))
             return (name, name.measure(screen, limit - Self.lead))
         }
-        let footer = poll.needsButton ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: poll.canSend ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
+        let footer = poll.collectsAnswers ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: (poll.isButtonEnabled && !poll.vote.isSending) ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
             : ClientRun(text: labels.votes(poll), size: 12, color: "palette.grayTextBubble_" + side)
         let width = ceil(size(footer).width), whole = max(names.map { ceil($0.1.size.width) + Self.lead }.max() ?? 0, 220, min(limit, width + room * 2))
         return Ballot(names: names, footer: footer, line: width + room * 2 <= limit ? width + room - 12 : limit, width: whole)
     }
 
-    private func bar(_ option: ClientPoll.Option, index: Int, poll: ClientPoll, in place: CGRect, side: String) -> Value {
+    private func bar(_ option: ChatPollRules.Option, index: Int, poll: ChatPollRules, in place: CGRect, side: String) -> Value {
         let accent = "palette.webPreviewActivityBubble_" + side, gray = "palette.grayTextBubble_" + side, showsResult = option.percent != nil, thick: CGFloat = 5
         let ink = option.mark == .incorrect ? "palette.redBubble_" + side : option.mark == .correct ? "palette.greenBubble_" + side : accent
         let wide = place.width - Self.lead, line = place.maxY - thick, isBusy = poll.vote.isSending && option.isPicked
@@ -450,7 +451,7 @@ struct ClientBubble {
             "k": "pollOption", "i": .string("option\(index)"), "s": showsResult ? 1 : 0,
             "bc": .string(gray + "@0.2"), "bw": number(wide), "bh": 1, "bx": number(place.minX + Self.lead), "by": number(place.maxY - 1),
             "tc": .string(ink + "@0.15"), "tw": number(wide), "th": number(thick), "tx": number(place.minX + Self.lead), "ty": number(line),
-            "fc": .string(ink), "fw": number(showsResult ? max(thick, wide * min(option.share, 1)) : 0),
+            "fc": .string(ink), "fw": number(showsResult ? max(thick, wide * CGFloat(option.share ?? 0)) : 0),
             "pn": .string("client.poll.\((option.mark ?? .chosen).rawValue).\(side)"), "sc": 1, "pa": showsResult && option.mark != nil ? 1 : 0, "px": number(place.minX + Self.lead - 18), "py": number(line + thick / 2 - 6),
             "qn": "", "qx": 0, "qy": 0, "nc": isBusy ? .string(accent) : .null, "nx": number(place.minX), "ny": number(place.midY - 9),
             "sn": .string(selection), "sw": 18, "sh": 18, "sa": showsResult || isBusy ? 0 : 1, "sx": number(place.minX), "sy": number(place.midY - 9),

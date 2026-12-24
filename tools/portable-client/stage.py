@@ -61,7 +61,9 @@ PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
-    "ClientApp/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
+    "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
+    "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "FoundationUtils/PercentCounter.swift": PACKAGES / "FoundationUtils/Sources/FoundationUtils/PercentCounter.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",

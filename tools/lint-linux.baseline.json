@@ -1,5 +1,5 @@
 {
-  "total": 166,
+  "total": 167,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -46,6 +46,7 @@
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],
     "ChatModeTypes": ["ChatPermissions", "PreviewRanges"],
+    "ChatUI": ["ChatPollRules"],
     "ColorPalette": ["ColorPalette"],
     "CurrencyFormat": ["CurrencyFormat"],
     "DocumentXPC": ["DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore"],
