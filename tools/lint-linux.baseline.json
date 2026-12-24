@@ -80,7 +80,7 @@
     "MediaRecorder": ["AppTooltips"],
     "ModelPreviewUI": ["ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion"],
-    "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
+    "NumberPluralization": ["NumberPluralization"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoLayout", "PeerInfoRules"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],

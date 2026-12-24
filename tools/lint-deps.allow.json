@@ -82,7 +82,7 @@
   "StoryRules -> PlatformServices": "The place of a story's photo or video is a portable coordinate; builds on Linux",
   "PremiumUI -> small package": "Premium screens opened through the registry; the SceneKit scenes moved to Loom documents in SceneEffects",
   "TelegramMediaImages -> small package": "Shared photo loading, import and encoding used by the chat, gallery, stories and share extension; moving image encoding to PlatformMac trimmed it just below the limit",
-  "NumberPluralization -> small package": "Localization and SharedCore already link this package. The rules are C; only the Swift interface that preserves their existing call sites counts toward the size limit.",
+  "NumberPluralization -> small package": "Localization and SharedCore already link this package. It holds the plural rules of every language as one Swift table.",
   "TelegramIconsTheme -> small package": "Core icon theme module referenced by SharedCore",
   "WalletUI -> LoomTelegramAPI": "Binds native media and signing sessions to the shared app data protocols.",
   "InputTextView -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
