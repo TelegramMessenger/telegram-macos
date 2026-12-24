@@ -96,15 +96,6 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool { false }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
-    func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
-    func image(_ nativeImage: AnyObject) -> PlatformImage? { nil }
-    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
-    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
-        preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
-    }
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? { nil }
-    func pngData(_ nativeImage: AnyObject) -> Data? { nil }
-    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
@@ -116,7 +107,6 @@ public extension PlatformServicing {
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
     var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
-    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles { UnavailableMediaFiles() }

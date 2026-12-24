@@ -51,6 +51,10 @@ public extension PlatformImageStorage {
     func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace?) -> PlatformPixels? { nil }
 }
 
+public protocol PlatformImageSource: AnyObject {
+    var platformImage: PlatformImage { get }
+}
+
 public struct PlatformImage: Equatable {
     public let width: Int
     public let height: Int
@@ -62,8 +66,13 @@ public struct PlatformImage: Equatable {
     }
 
     init?(memory source: AnyObject) {
-        guard let buffer = source as? PlatformPixelBuffer else { return nil }
-        self = buffer.image
+        if let buffer = source as? PlatformPixelBuffer {
+            self = buffer.image
+        } else if let source = source as? PlatformImageSource {
+            self = source.platformImage
+        } else {
+            return nil
+        }
     }
 
     public static let empty = PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data(count: 4)))!
