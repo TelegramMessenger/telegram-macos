@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1238 | Legend | 29 | 15 | 18 |
 | 25 | [@Ampermetorka](https://github.com/Ampermetorka) | 1225 | Legend | 21 | 14 | – |
-| 26 | [@fizicore](https://github.com/fizicore) | 1184 | Legend | 23 | 14 | 51 |
+| 26 | [@fizicore](https://github.com/fizicore) | 1194 | Legend | 24 | 14 | 51 |
 | 27 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 28 | [@adirov](https://github.com/adirov) | 1042 | Legend | 16 | 11 | 3 |
 | 29 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
