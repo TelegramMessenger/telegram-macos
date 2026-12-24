@@ -65,9 +65,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
 | 27 | [@roxyash](https://github.com/roxyash) | 688 | Legend | 14 | 6 | 6 |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 29 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 30 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
-| 31 | [@Breakdownx](https://github.com/Breakdownx) | 604 | Legend | 15 | 7 | 3 |
+| 29 | [@Breakdownx](https://github.com/Breakdownx) | 654 | Legend | 16 | 8 | 3 |
+| 30 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 31 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 32 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 33 | [@linkoln-1](https://github.com/linkoln-1) | 599 | Core | 13 | 6 | – |
 | 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
