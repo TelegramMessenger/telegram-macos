@@ -16,7 +16,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.requests.last?.mode, .open)
         XCTAssertEqual(driver.requests.last?.ownerWindowHandle, 42)
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), false)
-        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.heic;*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi")])
+        XCTAssertEqual(driver.requests.last?.filters, [WindowsFileFilter(name: "Images, Videos", pattern: "*.png;*.jpg;*.jpeg;*.jpe;*.gif;*.webp;*.bmp;*.tif;*.tiff;*.heic;*.mp4;*.mpg4;*.mov;*.m4v;*.3gp;*.3gpp;*.3g2;*.3gp2;*.mkv;*.webm;*.avi")])
         panel.cancel()
         driver.respond(.chosen(["C:\\late.jpg"]))
         XCTAssertEqual(counts, [0])
@@ -28,7 +28,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
-        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi"].map { folder.appendingPathComponent($0) }
+        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi", "e.3GP"].map { folder.appendingPathComponent($0) }
         let image = sources[0]
         var expected: [Data?] = []
         for (index, source) in sources.enumerated() {
@@ -52,10 +52,11 @@ final class WindowsFilePanelsTests: XCTestCase {
         #endif
         let window = FakeWindow(windowHandle: 42)
         var photos: [PlatformPhoto] = []
-        _ = panels.choosePhotos(limit: sources.count, in: window) { photos = $0 }
+        _ = panels.choosePhotos(limit: sources.count + 1, in: window) { photos = $0 }
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), true)
         driver.respond(.chosen(paths))
-        XCTAssertEqual(photos.count, sources.count)
+        XCTAssertEqual(photos.count, sources.count + 1)
+        XCTAssertNil(photos.removeFirst().copy(into: folder) { XCTAssertNil($0) })
         for (index, (photo, data)) in zip(photos, expected).enumerated() {
             let source = sources[index]
             let copied = expectation(description: source.lastPathComponent)
