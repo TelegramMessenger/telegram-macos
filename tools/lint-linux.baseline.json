@@ -1,5 +1,5 @@
 {
-  "total": 169,
+  "total": 170,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -24,6 +24,7 @@
     "RingBuffer",
     "SharedCore",
     "Strings",
+    "Svg",
     "SwiftMath",
     "TelegramContext",
     "TelegramIconsTheme",
@@ -91,7 +92,7 @@
     "SettingsUI": ["AccountResetSupport", "SettingsState"],
     "SharedCore": ["SharedCore", "SharedCoreExports", "TGUIKit"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "Strings"],
-    "Svg": ["SvgPlayback"],
+    "Svg": ["Svg", "SvgPlayback"],
     "SwiftMath": ["SwiftMath"],
     "TelegramCallsCore": ["CallDeviceRouting"],
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],

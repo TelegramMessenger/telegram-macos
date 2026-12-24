@@ -171,6 +171,7 @@
  "packages/NumberPluralization:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/NumberPluralization:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/Svg:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/Svg:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/SwiftMath:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/CallVideoLayer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LockdownMode:sources": "Community fix #1266 (issue #638): confirmation particle sprites are computed on the CPU outside Metal encoding, with a day and night rendering comparison against the original shader",
