@@ -1,8 +1,12 @@
 import Foundation
-import MediaPlayerCore
 import PlatformServices
 import XCTest
+#if LOOM_PORTABLE
+@testable import MediaPlaybackControls
+#else
+import MediaPlayerCore
 @testable import TelegramMedia
+#endif
 
 final class MediaPlaybackControlCenterTests: XCTestCase {
     private var owners: [MediaPlaybackControlCenter] = []
@@ -29,11 +33,20 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
     }
 
     private func owner() -> MediaPlaybackControlCenter { let o = MediaPlaybackControlCenter(); owners.append(o); return o }
+    #if !LOOM_PORTABLE
     private func status(_ playback: MediaPlayerPlaybackStatus = .playing, ts: Double = 12, dur: Double = 60, rate: Double = 1.5, vol: Float = 1) -> MediaPlayerStatus {
         MediaPlayerStatus(generationTimestamp: 0, duration: dur, dimensions: CGSize(width: 96, height: 64), timestamp: ts, baseRate: rate, volume: vol, seekId: 0, status: playback)
     }
+    #endif
+    private func update(_ owner: MediaPlaybackControlCenter, _ title: String, _ state: PlatformNowPlaying.State = .playing, ts: Double = 12, dur: Double = 60, rate: Double = 1.5) {
+        #if LOOM_PORTABLE
+        owner.setupNowPlaying(PlatformNowPlaying(title: title, kind: .video, state: state, duration: dur, elapsed: ts, rate: state == .playing ? rate : 0))
+        #else
+        owner.setupNowPlaying(videoTitle: title, status: status(state == .playing ? .playing : .paused, ts: ts, dur: dur, rate: rate))
+        #endif
+    }
     private func activate(_ o: MediaPlaybackControlCenter, title: String = "Video") {
-        o.activate(); o.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false); o.setupNowPlaying(videoTitle: title, status: status())
+        o.activate(); o.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false); update(o, title)
     }
     private func toggle(_ o: MediaPlaybackControlCenter, gen: UUID? = nil) -> Bool {
         o.performCommand(generation: gen ?? o.commandGeneration) { $0.togglePlayPause() }
@@ -46,7 +59,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         XCTAssertEqual(center.available, [])
         let preloaded = owner(); var invoked = false
         preloaded.togglePlayPause = { invoked = true; return true }
-        preloaded.setupNowPlaying(videoTitle: "Preloaded", status: status())
+        update(preloaded, "Preloaded")
         XCTAssertFalse(toggle(preloaded)); XCTAssertFalse(invoked); XCTAssertEqual(title, "Selected")
     }
 
@@ -58,7 +71,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         video.togglePlayPause = { calls.append("oldToggle"); return true }
         let oldGen = video.commandGeneration
         XCTAssertTrue(video.performCommand(generation: oldGen) { $0.pause() })
-        video.setupNowPlaying(videoTitle: "Previous", status: status(.paused))
+        update(video, "Previous", .paused)
         XCTAssertEqual(center.item?.state, .paused); XCTAssertEqual(rate, 0)
         XCTAssertTrue(video.performCommand(generation: oldGen) { $0.play() })
         XCTAssertEqual(calls, ["pause", "play"])
@@ -66,7 +79,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         let current = owner(); var currentCalls = 0
         current.togglePlayPause = { currentCalls += 1; return true }
         activate(current, title: "Current")
-        video.setupNowPlaying(videoTitle: "Late status", status: status(.paused))
+        update(video, "Late status", .paused)
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true)
         video.clearNowPlaying()
         XCTAssertFalse(toggle(video, gen: oldGen)); XCTAssertTrue(toggle(current))
@@ -80,13 +93,13 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         audio.restoreNowPlaying = { [weak audio] in
             guard let audio else { return false }
             restored += 1
-            audio.setupNowPlaying(videoTitle: "Paused audio", status: self.status(.paused))
+            self.update(audio, "Paused audio", .paused)
             audio.updateControlsAvaiability(nextEnabled: true, prevEnabled: false)
             return true
         }
         activate(audio, title: "Paused audio")
         audio.updateControlsAvaiability(nextEnabled: true, prevEnabled: true)
-        audio.setupNowPlaying(videoTitle: "Paused audio", status: status(.paused))
+        update(audio, "Paused audio", .paused)
 
         let first = owner(), second = owner()
         activate(first); activate(second)
@@ -103,7 +116,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
 
         let manual = owner(); activate(manual); manual.clearNowPlaying()
         audio.activate(); audio.updateControlsAvaiability(nextEnabled: true, prevEnabled: false)
-        audio.setupNowPlaying(videoTitle: "Restored owner", status: status())
+        update(audio, "Restored owner")
         XCTAssertEqual(center.available, [.nextTrack, .seek])
         XCTAssertEqual(title, "Restored owner")
     }
@@ -133,7 +146,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         XCTAssertTrue(toggle(first)); XCTAssertEqual(calls, 2)
 
         let gen2 = first.commandGeneration
-        first.clearNowPlaying(); first.setupNowPlaying(videoTitle: "Late update", status: status())
+        first.clearNowPlaying(); update(first, "Late update")
         XCTAssertFalse(toggle(first, gen: gen2)); XCTAssertEqual(calls, 2)
         XCTAssertNil(center.item)
 
@@ -150,44 +163,48 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
     func testBufferingMutedClampingBackgroundDispatchAndSeekHelpers() {
         let video = owner(); activate(video)
         XCTAssertFalse(toggle(video))
+        #if !LOOM_PORTABLE
         video.setupNowPlaying(videoTitle: "Video", status: status(.buffering(initial: true, whilePlaying: true)))
         XCTAssertEqual(center.item?.state, .playing); XCTAssertEqual(rate, 0)
         video.setupNowPlaying(videoTitle: "Video", status: status(.buffering(initial: false, whilePlaying: false)))
         XCTAssertEqual(center.item?.state, .paused)
 
         video.setupNowPlaying(videoTitle: "Muted", status: status(vol: 0))
+        #endif
         video.togglePlayPause = { XCTAssertTrue(Thread.isMainThread); return true }
         XCTAssertTrue(toggle(video)); XCTAssertEqual(center.item?.state, .playing)
 
         for (ts, dur, r) in [(Double.nan, Double.infinity, Double.nan), (-5, -10, -2)] {
-            video.setupNowPlaying(videoTitle: "Video", status: status(ts: ts, dur: dur, rate: r))
+            update(video, "Video", ts: ts, dur: dur, rate: r)
             XCTAssertEqual([duration, elapsed, rate], [0, 0, 0])
         }
-        video.setupNowPlaying(videoTitle: "Video", status: status(ts: 100, dur: 60)); XCTAssertEqual(elapsed, 60)
+        update(video, "Video", ts: 100, dur: 60); XCTAssertEqual(elapsed, 60)
 
         let gen = video.commandGeneration; let done = expectation(description: "command")
         DispatchQueue.global().async { XCTAssertTrue(self.toggle(video, gen: gen)); done.fulfill() }
         wait(for: [done], timeout: 5)
 
+        #if !LOOM_PORTABLE
         let sought = apItemStatusAfterSeek(MediaPlayerStatus(generationTimestamp: 100, duration: 100, dimensions: .zero, timestamp: 10, baseRate: 1, volume: 1, seekId: 2, status: .playing), progress: 0.5)
         XCTAssertEqual(sought.timestamp, 50, accuracy: 0.001); XCTAssertEqual(sought.generationTimestamp, 0)
         XCTAssertEqual([apItemProgress(timestamp: 5, duration: 0), apItemProgress(timestamp: 0, duration: 0), apItemProgress(timestamp: 30, duration: 60)], [0, 0, 0.5])
+        #endif
     }
 
     func testSteadyPlaybackTicksSkipRedundantNowPlayingAndControlsWrites() {
         var clock = 100.0; let video = owner(); video.now = { clock }; video.activate()
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: false, seekEnabled: true)
-        video.setupNowPlaying(videoTitle: "Clip", status: status(.playing, ts: 10, dur: 120, rate: 1))
+        update(video, "Clip", .playing, ts: 10, dur: 120, rate: 1)
         XCTAssertEqual([video.nowPlayingPublishCount, video.controlsUpdateCount], [1, 1])
         for step in 1 ... 20 {
             clock = 100.0 + Double(step) * 0.1
-            video.setupNowPlaying(videoTitle: "Clip", status: status(.playing, ts: 10 + Double(step) * 0.1, dur: 120, rate: 1))
+            update(video, "Clip", .playing, ts: 10 + Double(step) * 0.1, dur: 120, rate: 1)
             video.updateControlsAvaiability(nextEnabled: true, prevEnabled: false, seekEnabled: true)
         }
         XCTAssertEqual([video.nowPlayingPublishCount, video.controlsUpdateCount], [1, 1])
-        video.setupNowPlaying(videoTitle: "Clip", status: status(.playing, ts: 45, dur: 120, rate: 1))
+        update(video, "Clip", .playing, ts: 45, dur: 120, rate: 1)
         XCTAssertEqual(video.nowPlayingPublishCount, 2); XCTAssertEqual(elapsed, 45)
-        video.setupNowPlaying(videoTitle: "Clip", status: status(.paused, ts: 45, dur: 120, rate: 1))
+        update(video, "Clip", .paused, ts: 45, dur: 120, rate: 1)
         XCTAssertEqual(video.nowPlayingPublishCount, 3); XCTAssertEqual(center.item?.state, .paused)
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true, seekEnabled: true)
         XCTAssertEqual(video.controlsUpdateCount, 2); XCTAssertTrue(center.available.contains(.previousTrack))
