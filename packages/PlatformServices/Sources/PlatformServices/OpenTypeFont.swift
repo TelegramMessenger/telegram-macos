@@ -24,6 +24,13 @@ public struct OpenTypeFace {
         (self.read, self.tables) = (read, tables)
     }
 
+    func has(_ tag: String) -> Bool { tables[tag] != nil }
+
+    func bytes(of tag: String, at start: Int, count: Int) -> [UInt8]? {
+        guard let (offset, length) = tables[tag], start >= 0, count > 0, start <= length - count else { return nil }
+        return read(offset + start, count)
+    }
+
     func table(_ tag: String) -> FontBytes? {
         guard let (offset, count) = tables[tag], (1...Self.maximumTableBytes).contains(count) else { return nil }
         return read(offset, count).map(FontBytes.init)
@@ -116,6 +123,13 @@ public struct OpenTypeFont {
             return "u" + String(repeating: "0", count: max(4 - digits.count, 0)) + digits
         }
         return names.joined(separator: "_") + (parts.count > 1 && last.tone > 0 ? ".\(first.tone)\(last.tone)" : first.tone > 0 ? ".\(first.tone)" : "")
+    }
+
+    func glyph(of scalar: Unicode.Scalar) -> UInt16? { characters[scalar.value] }
+
+    static func coverage(of face: OpenTypeFace) -> [UInt32: UInt16] {
+        guard let count = face.table("maxp")?.uint(4, 2), count > 0, let cmap = face.table("cmap") else { return [:] }
+        return OpenTypeFormulaFont.characters(cmap, at: 0, glyphs: count) ?? characters(cmap, glyphs: count) ?? [:]
     }
 
     public func advance(of glyph: UInt16) -> CGFloat { CGFloat(advances.uint(min(Int(glyph), metrics - 1) * 4, 2) ?? 0) / CGFloat(unitsPerEm) }

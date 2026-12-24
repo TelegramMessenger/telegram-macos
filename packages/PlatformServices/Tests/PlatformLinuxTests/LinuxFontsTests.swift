@@ -132,6 +132,33 @@ final class LinuxFontsTests: XCTestCase {
     }
 }
 
+extension LinuxFontsTests {
+    private func outlined(_ family: String, _ style: String, _ characters: String = "a") -> [UInt8] {
+        var font = TestFont(family: family, style: style, postScript: family.filter { $0 != " " } + "-" + style.filter { $0 != " " }, advance: 500)
+        font.hasOutlines = true
+        for scalar in characters.unicodeScalars { font.add(scalar) }
+        return font.bytes()
+    }
+
+    func testAPageGetsTheFileOfTheFamilyAndStyle() throws {
+        var files = ["system/fonts/plain.ttf": outlined("DejaVu Sans", "Book"), "system/fonts/heavy.ttf": outlined("DejaVu Sans", "Bold")]
+        files["system/fonts/leaning.ttf"] = outlined("DejaVu Sans", "Oblique")
+        files["system/fonts/mono.ttf"] = outlined("DejaVu Sans Mono", "Book")
+        files["system/fonts/other.ttf"] = outlined("Zed", "Regular", "a漢")
+        files["system/fonts/hollow.ttf"] = text("Liberation Sans")
+        let fonts = try fonts(files)
+        func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
+        XCTAssertEqual(name(PlatformPDFFont(size: 12)), "plain.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Helvetica", size: 12, isBold: true)), "heavy.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(size: 12, isItalic: true)), "leaning.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(size: 12, isMonospaced: true)), "mono.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Zed", size: 12)), "other.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Liberation Sans", size: 12)), "plain.ttf")
+        XCTAssertEqual(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)).map { ($0.path as NSString).lastPathComponent }, "other.ttf")
+        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
+    }
+}
+
 private struct TestFont {
     let family: String
     var style = "Regular"
@@ -139,6 +166,7 @@ private struct TestFont {
     let advance: Int
     var format = 12
     var isExtended = false
+    var hasOutlines = false
     private var glyphs: [Unicode.Scalar: Int] = [:]
     private var ligatures: [(parts: [Int], glyph: Int)] = []
     private var joined: [String: Int] = [:]
@@ -175,11 +203,12 @@ private struct TestFont {
     }
 
     func bytes() -> [UInt8] {
-        let tables: [(String, [UInt8])] = [
+        var tables: [(String, [UInt8])] = [
             ("GSUB", substitutions()), ("cmap", characterMap()), ("head", [UInt8](repeating: 0, count: 18) + Self.number(1000, 2) + [UInt8](repeating: 0, count: 34)),
             ("hhea", [UInt8](repeating: 0, count: 34) + Self.number(1, 2)), ("hmtx", Self.words([advance] + [Int](repeating: 0, count: count))),
             ("maxp", Self.number(0x5000, 4) + Self.number(count, 2)), ("name", nameTable()),
         ]
+        if hasOutlines { tables += [("glyf", []), ("loca", [])] }
         var header = Self.number(0x10000, 4) + Self.words([tables.count, 0, 0, 0]), body: [UInt8] = []
         for (tag, table) in tables {
             header += Array(tag.utf8) + Self.number(0, 4) + Self.number(12 + tables.count * 16 + body.count, 4) + Self.number(table.count, 4)
