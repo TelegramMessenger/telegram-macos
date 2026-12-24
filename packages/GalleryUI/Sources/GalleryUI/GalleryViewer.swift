@@ -48,6 +48,12 @@ public private(set) var viewer: GalleryViewer?
 
 func getGalleryViewer() -> GalleryViewer? { viewer }
 
+private extension TelegramMediaFile {
+    var galleryFacts: GalleryFileFacts {
+        GalleryFileFacts(isVideo: isVideo, isAnimated: isAnimated, isGraphicFile: isGraphicFile, isVideoFile: isVideoFile)
+    }
+}
+
 private func tagsForMessage(_ message: Message) -> MessageTags? {
     for media in message.media {
         switch media {
@@ -68,32 +74,35 @@ public enum GalleryAppearType: Equatable {
     case alone, history, directory(MessageTags), profile(PeerId), secret, recentDownloaded, messages([Message])
 }
 
-private func mediaForMessage(message: Message, postbox: Postbox) -> Media? {
-    for media in message.effectiveMedia {
-        if let media = media as? TelegramMediaInvoice, let extended = media.extendedMedia {
-            if case let .full(fullMedia) = extended { return fullMedia }
-            return nil
+private func gallerySource(_ media: Media) -> GallerySource<Media> {
+    switch media {
+    case let invoice as TelegramMediaInvoice:
+        guard let extended = invoice.extendedMedia else { return .other }
+        if case let .full(media) = extended { return .paid(media) }
+        return .paid(nil)
+    case let action as TelegramMediaAction:
+        switch action.action {
+        case let .suggestedProfilePhoto(image), let .photoUpdated(image): return .service(photo: image)
+        default: return .service(photo: nil)
         }
-        if let media = media as? TelegramMediaAction {
-            switch media.action {
-            case let .suggestedProfilePhoto(image), let .photoUpdated(image): return image
-            default: return nil
-            }
-        }
-        if media is TelegramMediaImage { return media }
-        if let file = media as? TelegramMediaFile {
-            guard lockdownFileRule(file, scope: .extended) == .allow else { continue }
-            if file.isGraphicFile || file.isVideo || file.isAnimated ||
-                (file.isVideoFile && FileManager.default.fileExists(atPath: postbox.mediaBox.resourceStoragePath(file.resource))) {
-                return file
-            }
-        } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-            guard !ExternalVideoLoader.isPlayable(content) else { return nil }
-            if let file = content.file, lockdownFileRule(file, scope: .extended) != .allow { return content.image }
-            return content.file ?? content.image
-        }
+    case is TelegramMediaImage:
+        return .photo(media)
+    case let file as TelegramMediaFile:
+        return .file(file, file.galleryFacts, isAllowed: lockdownFileRule(file, scope: .extended) == .allow)
+    case let webpage as TelegramMediaWebpage:
+        guard case let .Loaded(content) = webpage.content else { return .other }
+        return .webpage(isPlayable: ExternalVideoLoader.isPlayable(content), file: content.file,
+                        isFileAllowed: content.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true, image: content.image)
+    default:
+        return .other
     }
-    return nil
+}
+
+private func mediaForMessage(message: Message, postbox: Postbox) -> Media? {
+    galleryMedia(in: message.effectiveMedia, source: gallerySource) { media in
+        guard let file = media as? TelegramMediaFile else { return false }
+        return FileManager.default.fileExists(atPath: postbox.mediaBox.resourceStoragePath(file.resource))
+    }
 }
 
 private func galleryAcceptsMessage(_ message: Message, postbox: Postbox) -> Bool {
@@ -117,8 +126,7 @@ private func gallerySingleEntry(_ message: Message) -> ChatHistoryEntry {
 
 private func galleryMediaIsEligible(_ media: Media) -> Bool {
     if media is TelegramMediaImage { return true }
-    guard let file = media as? TelegramMediaFile else { return false }
-    return file.isGraphicFile || file.isVideo || file.isAnimated || file.isVideoFile
+    return (media as? TelegramMediaFile)?.galleryFacts.isEligible == true
 }
 
 private func expandRichMediaEntries(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
@@ -190,15 +198,13 @@ fileprivate struct GalleryHistoryUpdate {
 }
 
 private final class GalleryHistoryState {
-    let previous = Atomic<[ChatHistoryEntry]>(value: [])
+    let history = Atomic(value: GalleryHistory<ChatHistoryEntry, MessageIndex> { $0.index })
     let current = Atomic<[ChatHistoryEntry]>(value: [])
     let currentIndex = Atomic<Int?>(value: nil)
     let selectedMessageIndex = Atomic<MessageIndex?>(value: nil)
     let selectedStableId = Atomic<UInt32?>(value: nil)
     let restoringSelection = Atomic<Bool>(value: false)
     let pendingLoad = Atomic<(anchor: MessageIndex, older: Bool)?>(value: nil)
-    let loadedRange = Atomic<(lower: MessageIndex, upper: MessageIndex)?>(value: nil)
-    let indexes = Atomic<(earlierId: MessageIndex?, laterId: MessageIndex?)>(value: (nil, nil))
 }
 
 fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountContextProtocol, pagerSize: NSSize) -> ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem> {
@@ -461,8 +467,7 @@ public class GalleryViewer {
 
         let translate: Signal<ChatLiveTranslateContext.State?, NoError> = liveTranslate.map { $0.state |> map(Optional.init) } ?? .single(nil)
         let loadMore: (Bool) -> Void = { atStart in
-            let bounds = state.indexes.with { $0 }
-            guard let edge = atStart ? (reversed ? bounds.laterId : bounds.earlierId) : (reversed ? bounds.earlierId : bounds.laterId) else { return }
+            guard let edge = state.history.with({ $0.edge(atStart: atStart, reversed: reversed) }) else { return }
             _ = state.pendingLoad.swap((edge, atStart != reversed))
             request.set(.single(edge))
         }
@@ -492,11 +497,7 @@ public class GalleryViewer {
                 _ = (context.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id) |> delay(0.5, queue: Queue.concurrentDefaultQueue())).start()
             }
             if !isRestoring, let pagerIndex = state.currentIndex.with({ $0 }) {
-                if selectedIndex < pagerIndex && selectedIndex < 10 {
-                    loadMore(true)
-                } else if selectedIndex > pagerIndex && selectedIndex >= entries.count - 10 {
-                    loadMore(false)
-                }
+                if let atStart = galleryLoadsAtStart(from: pagerIndex, to: selectedIndex, count: entries.count) { loadMore(atStart) }
             }
             _ = state.currentIndex.swap(selectedIndex)
         }))
@@ -617,28 +618,17 @@ public class GalleryViewer {
         _ update: GalleryHistoryUpdate, message: Message, context: any AccountContextProtocol,
         pagerSize: NSSize, reversed: Bool, state: GalleryHistoryState, loadMore: @escaping (Bool) -> Void
     ) {
-        var entries = update.entries
-        let transition: EntryChanges<MGalleryItem>
-        if let bounds = update.bounds {
-            let known = state.loadedRange.with { $0 }
-            if let window = update.window {
-                if let known {
-                    let preserved = state.previous.with { $0 }.filter { $0.index < window.lower || $0.index > window.upper }
-                    entries = (preserved + update.entries).sorted(by: { $0.index < $1.index })
-                    let currentBounds = state.indexes.with { $0 }
-                    _ = state.indexes.swap((window.lower < known.lower ? bounds.earlierId : currentBounds.earlierId, window.upper > known.upper ? bounds.laterId : currentBounds.laterId))
-                    _ = state.loadedRange.swap((min(known.lower, window.lower), max(known.upper, window.upper)))
-                } else {
-                    _ = state.indexes.swap(bounds)
-                    _ = state.loadedRange.swap(window)
-                }
-            } else if known == nil {
-                _ = state.indexes.swap(bounds)
+        let previous = state.history.with(\.entries)
+        let entries = state.history.modify { history in
+            var history = history
+            if let bounds = update.bounds {
+                history.merge(update.entries, edges: (bounds.earlierId, bounds.laterId), window: update.window)
+            } else {
+                history.replace(with: update.entries)
             }
-            transition = galleryTransition(to: entries, context: context, pagerSize: pagerSize)(state.previous.swap(entries))
-        } else {
-            transition = update.transition(state.previous.swap(entries))
-        }
+            return history
+        }.entries
+        let transition = update.bounds == nil ? update.transition(previous) : galleryTransition(to: entries, context: context, pagerSize: pagerSize)(previous)
         let new = reversed ? entries.reversed() : entries
         _ = state.current.swap(new)
         let selectedMessage = state.selectedMessageIndex.with { $0 }
@@ -648,17 +638,11 @@ public class GalleryViewer {
                 DispatchQueue.main.async { loadMore(pending.older != reversed) }
             }
         }
-        var nextIndex = state.currentIndex.with { $0 }
         let selectedStable = state.selectedStableId.with { $0 }
-        var keep = true
-        let targetStableId = selectedStable ?? message.stableId
-        if let found = new.firstIndex(where: { $0.message?.stableId == targetStableId }) {
-            nextIndex = found
-        } else if !new.isEmpty {
-            keep = selectedStable != nil
-            let selected = selectedMessage ?? MessageIndex(message)
-            nextIndex = new.firstIndex(where: { reversed ? $0.index <= selected : $0.index >= selected }) ?? new.count - 1
-        }
+        let (nextIndex, keep) = gallerySelection(
+            in: new, shown: (selectedStable ?? message.stableId, selectedMessage ?? MessageIndex(message)), wasSelected: selectedStable != nil,
+            current: state.currentIndex.with { $0 }, reversed: reversed, id: { $0.message?.stableId }, index: { $0.index }
+        )
         if keep, let resolvedIndex = nextIndex, resolvedIndex < new.count {
             _ = state.selectedMessageIndex.swap(new[resolvedIndex].message.flatMap { MessageIndex($0) })
             _ = state.selectedStableId.swap(new[resolvedIndex].message?.stableId)
