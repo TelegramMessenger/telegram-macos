@@ -194,12 +194,16 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         try writer.begin()
         let url = directory.appendingPathComponent("messages.html")
         let written = try Data(contentsOf: url)
-        let output = try OpenOutput(url)
-        output.makeUnwritable()
+        let output = try OpenOutput(url, writer: writer)
+        try output.makeUnwritable()
         for attempt in [{ try writer.appendService(id: 1, html: "Ж🌍", timestamp: 0) }, { _ = try writer.finish() }] {
             XCTAssertThrowsError(try attempt()) { error in
+                #if os(Windows)
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
+                #else
                 XCTAssertEqual((error as NSError).domain, NSPOSIXErrorDomain)
                 XCTAssertEqual((error as NSError).code, Int(EBADF))
+                #endif
             }
         }
         XCTAssertEqual(try Data(contentsOf: url), written)
