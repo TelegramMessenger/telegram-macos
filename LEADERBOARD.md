@@ -63,7 +63,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@roxyash](https://github.com/roxyash) | 763 | Legend | 15 | 7 | 6 |
 | 25 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 26 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
-| 27 | [@CBEPX](https://github.com/CBEPX) | 698 | Legend | 10 | 5 | 9 |
+| 27 | [@CBEPX](https://github.com/CBEPX) | 713 | Legend | 11 | 5 | 9 |
 | 28 | [@ludislav](https://github.com/ludislav) | 689 | Legend | 24 | 4 | 30 |
 | 29 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 674 | Legend | 14 | 7 | – |
@@ -77,10 +77,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 39 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 40 | [@fizicore](https://github.com/fizicore) | 535 | Core | 10 | 7 | 51 |
-| 41 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 42 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 43 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
+| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 528 | Core | 14 | 7 | 9 |
+| 42 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 43 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 44 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 45 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 46 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 47 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
