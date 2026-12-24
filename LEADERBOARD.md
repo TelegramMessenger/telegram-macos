@@ -166,10 +166,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 127 | [@Jiniys05](https://github.com/Jiniys05) | 73 | Contributor | 19 | 1 | – |
 | 128 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
 | 129 | [@Nel1r](https://github.com/Nel1r) | 69 | Contributor | 17 | 1 | – |
-| 130 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
-| 131 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
-| 132 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 133 | [@SrlDnk](https://github.com/SrlDnk) | 58 | Contributor | 4 | 0 | – |
+| 130 | [@SrlDnk](https://github.com/SrlDnk) | 68 | Contributor | 5 | 0 | – |
+| 131 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
+| 132 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
+| 133 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
 | 134 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
 | 135 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 56 | Contributor | 3 | 0 | – |
 | 136 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
