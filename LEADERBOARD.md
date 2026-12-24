@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 25 | [@roxyash](https://github.com/roxyash) | 951 | Legend | 18 | 9 | 6 |
+| 25 | [@roxyash](https://github.com/roxyash) | 1026 | Legend | 19 | 10 | 6 |
 | 26 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
 | 27 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
 | 28 | [@Breakdownx](https://github.com/Breakdownx) | 892 | Legend | 22 | 10 | 15 |
