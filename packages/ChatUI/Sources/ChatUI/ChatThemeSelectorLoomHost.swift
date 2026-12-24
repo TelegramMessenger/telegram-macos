@@ -16,7 +16,7 @@ public final class ChatThemeAssets: LoomScreenLibrary {
     public typealias Choice = (ChatTheme?, TelegramPresentationTheme)
     public typealias Tile = (theme: ChatTheme, wallpaper: Int, image: String, palette: Value, emoji: String?, sticker: String)
     public typealias Catalog = (tiles: [Tile], wallpaper: Int, appearanceBubbled: Bool, kind: String, more: Bool)
-    private typealias Thumbnail = (item: ChatTheme, theme: TelegramPresentationTheme, image: CGImage?)
+    private typealias Thumbnail = (item: ChatTheme, theme: TelegramPresentationTheme, image: LoomPixelImage?)
     private let context: any AccountContextProtocol
     private let peer: Peer
     private let installed: ChatTheme?

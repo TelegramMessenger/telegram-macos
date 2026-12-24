@@ -608,9 +608,9 @@ private final class ChatPreviewRowContent {
 
 private final class ChatPreviewBackdrop {
     let view: LoomView
-    private var images: [String: CGImage] = [:]
+    private var images: [String: LoomPixelImage] = [:]
     private var revision = 0
-    private var source: (mask: CGImage?, insets: PlatformEdgeInsets, fill: CGImage)?
+    private var source: (mask: LoomPixelImage?, insets: PlatformEdgeInsets, fill: LoomPixelImage)?
     private var size = CGSize.zero
     private var gradient: [Value] = []
 
@@ -625,7 +625,7 @@ private final class ChatPreviewBackdrop {
         view.theme.images = { [weak self] name in self?.images[name] }
     }
 
-    func update(mask: (CGImage, PlatformEdgeInsets)?, fill: CGImage, base: PlatformColor) {
+    func update(mask: (LoomPixelImage, PlatformEdgeInsets)?, fill: LoomPixelImage, base: PlatformColor) {
         view.isHidden = false
         let changed = source?.mask !== mask?.0 || source?.fill !== fill || source?.insets ?? .zero != mask?.1 ?? .zero
         if changed {
@@ -771,16 +771,16 @@ private final class TextMenuRequest {
 final class ChatPreviewStamp {
     let date: TelegramTextLayout
     let dateFrame: CGRect?
-    let stateImage: CGImage?
+    let stateImage: LoomPixelImage?
     let stateFrame: CGRect?
-    let readImage: CGImage?
+    let readImage: LoomPixelImage?
     let readFrame: CGRect?
-    let background: CGColor
+    let background: LoomColor
     let radius: CGFloat
     let tooltip: String?
 
-    init(date: TelegramTextLayout, dateFrame: CGRect?, stateImage: CGImage?, stateFrame: CGRect?, readImage: CGImage?,
-         readFrame: CGRect?, background: CGColor, radius: CGFloat, tooltip: String?) {
+    init(date: TelegramTextLayout, dateFrame: CGRect?, stateImage: LoomPixelImage?, stateFrame: CGRect?, readImage: LoomPixelImage?,
+         readFrame: CGRect?, background: LoomColor, radius: CGFloat, tooltip: String?) {
         self.date = date
         self.dateFrame = dateFrame
         self.stateImage = stateImage

@@ -11,7 +11,7 @@ import TelegramUtils
 
 struct ChatLoomDrawnDustSnapshot {
     let windowFrame: CGRect
-    let image: CGImage
+    let image: LoomPixelImage
     private let layers: [LoomHostLayer]
 
     init?(frame: CGRect, in root: LoomView, layers: [LoomHostLayer]) {
@@ -20,7 +20,7 @@ struct ChatLoomDrawnDustSnapshot {
     }
 
     @discardableResult
-    func start(_ apply: (CGRect, CGImage) -> Bool) -> Bool {
+    func start(_ apply: (CGRect, LoomPixelImage) -> Bool) -> Bool {
         guard apply(windowFrame, image) else { return false }
         Platform.current.compositor.batch(animated: false) { layers.forEach { $0.isHidden = true } }
         return true

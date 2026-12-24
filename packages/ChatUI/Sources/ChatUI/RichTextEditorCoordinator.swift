@@ -469,7 +469,7 @@ final class RichTextEditorCoordinator {
             seed = ButtonRef(label: [], action: .url(""))
         } else {
             let label = editor.selectedText()
-            seed = ButtonRef(label: label.isEmpty ? [] : [TextRun(text: label)], action: .url(""))
+            seed = ButtonRef(label: label.isEmpty ? [] : [.init(text: label)], action: .url(""))
         }
         presentButtonEditor(editor, button: seed, isBlockPill: isBlockPill, showsDelete: false,
                             context: context) { [weak editor] updated in

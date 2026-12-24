@@ -30,7 +30,7 @@ public enum ChatLoomScreens {
             var context = base.refresh()
             let fallback = context.theme.images
             let loomTheme = context.theme
-            var cache: [String: CGImage] = [:]
+            var cache: [String: LoomPixelImage] = [:]
             context.theme.images = { name in
                 guard name.hasPrefix(formulaImagePrefix) else { return fallback?(name) }
                 if let cached = cache[name] { return cached }

@@ -27,7 +27,7 @@ final class ChatTopicImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) || fallback?.handles(name) == true }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
         guard parts.count == 4, let icon = Int64(parts[0]), let color = Int32(parts[1]) else { return nil }

@@ -821,7 +821,7 @@ private enum RichMediaControls {
             "richMedia:stack": .iconRichMediaStack,
             "richMedia:grid": .iconRichMediaGrid,
         ]
-        var rendered: [String: CGImage] = [:]
+        var rendered: [String: LoomPixelImage] = [:]
         return LoomClosureImageSource(prefix: "richMedia:") { name in
             if let image = rendered[name] { return image }
             guard let resource = resources[name] else { return nil }
