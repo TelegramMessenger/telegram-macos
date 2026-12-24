@@ -100,7 +100,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
             queue.async { [weak self] in self?.close(take, .ended(seconds: 0)) }
             return
         }
-        let last = take.lastFrame + take.frameLength
+        let last = max(take.lastFrame + take.frameLength, take.sound.end)
         guard take.sound.fill(until: last, to: take.writer), let end = Self.stamp(last) else { return lose(take) }
         take.writer.finish(at: end) { [weak self, queue] done in
             queue.async {

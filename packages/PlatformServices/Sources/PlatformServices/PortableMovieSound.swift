@@ -9,6 +9,7 @@ struct PortableMovieSound {
     init(rate: Int) { self.rate = rate }
 
     var seconds: Double { Double(length) / Double(rate) }
+    var end: Int64 { Int64((seconds * 1_000_000_000).rounded()) }
 
     mutating func add(_ sound: [UInt8], until elapsed: Int64, limit: Int64, to writer: PlatformMovieWriter) -> Bool {
         let count = sound.count / 2, gap = samples(elapsed) - count - length, isFirst = length == 0

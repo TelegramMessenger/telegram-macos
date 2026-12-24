@@ -173,6 +173,18 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         XCTAssertFalse(bench.exists)
     }
 
+    func testTheEndIsTheEndOfTheSoundWhenTheCameraStalls() throws {
+        let bench = Bench()
+        bench.getReady()
+        bench.record(seconds: 0.2)
+        bench.hear(seconds: 0.5)
+        _ = bench.take()
+        bench.call { $0.end() }
+        XCTAssertEqual(bench.take(), ["ended 0.7"])
+        XCTAssertEqual(try XCTUnwrap(bench.writer.end), 0.7, accuracy: 1e-9)
+        XCTAssertEqual(bench.writer.sound.count, 67_200)
+    }
+
     func testALostMicrophoneIsReportedAndThePictureGoesOn() {
         let bench = Bench()
         bench.getReady()
