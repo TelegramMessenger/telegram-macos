@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+#if os(macOS)
+let nativeTests: [String] = []
+#else
+let nativeTests = ["AuthSecretFieldTests.swift"]
+#endif
+
 let package = Package(
     name: "AuthUI",
     platforms: [.macOS(.v10_13)],
@@ -49,7 +55,9 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/AuthUITests"),
+            path: "Tests/AuthUITests",
+            exclude: nativeTests),
     ]
 )

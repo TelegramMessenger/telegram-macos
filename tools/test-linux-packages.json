@@ -27,6 +27,7 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "AuthUI",
     "DataUsageUI",
     "InAppSettings",
     "InputDataUI",
