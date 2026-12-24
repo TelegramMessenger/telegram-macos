@@ -114,7 +114,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     }
 
     func attach(
-        window: Window,
+        window: HandlerWindow,
         vote: @escaping (MessageId, [Data], Bool) -> Void,
         closePoll: @escaping (MessageId) -> Void,
         revealMedia: @escaping (Message) -> Void
@@ -128,7 +128,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         interaction.revealMedia = revealMedia
     }
 
-    func detach(window: Window?) {
+    func detach(window: HandlerWindow?) {
         if let window { selectText?.removeHandlers(for: window) }
         selectText = nil
         interaction.vote = { _, _, _ in }

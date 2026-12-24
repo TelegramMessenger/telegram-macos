@@ -1,5 +1,5 @@
 {
-  "total": 178,
+  "total": 179,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -46,7 +46,7 @@
     "ChatHistoryModel": ["ChatHistoryRules", "ChatTranslation"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
-    "ChatMessageContent": ["ChatWalletTransferMotion"],
+    "ChatMessageContent": ["ChatWalletTransferMotion", "EmojiAnimations"],
     "ChatModeTypes": ["ChatPermissions", "PreviewRanges"],
     "ChatUI": ["ChatPeerRules", "ChatPollRules"],
     "ColorPalette": ["ColorPalette"],

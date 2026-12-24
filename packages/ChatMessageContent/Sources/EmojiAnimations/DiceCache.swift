@@ -34,10 +34,10 @@ public struct InteractiveEmojiConfiguration : Equatable {
             return .defaultValue
         }
         let values = data["emojies_send_dice_success"] as? [String: Any] ?? [:]
+        let number: (Any?) -> Int32? = { ($0 as? Double).flatMap { Int32(exactly: $0.rounded(.towardZero)) } }
         let confetti: [String: InteractiveEmojiConfetti] = values.compactMapValues { value in
-            guard let entry = value as? [String: Any], let frame = entry["frame_start"] as? Double,
-                  let result = entry["value"] as? Double else { return nil }
-            return InteractiveEmojiConfetti(playAt: Int32(frame), value: Int32(result))
+            guard let entry = value as? [String: Any], let frame = number(entry["frame_start"]), let result = number(entry["value"]) else { return nil }
+            return InteractiveEmojiConfetti(playAt: frame, value: result)
         }
         return InteractiveEmojiConfiguration(emojis: emojis, confettiCompitable: confetti)
     }
