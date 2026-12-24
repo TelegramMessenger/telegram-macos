@@ -428,6 +428,10 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     }
 }
 
+enum OfflineRequests {
+    static var received: ((NetworkEngineRequest) -> Void)?
+}
+
 private final class MediaModeOfflineEngine: NetworkEngineFactory, NetworkEngine {
     let kind: NetworkEngineKind = .rust
     var supportsWebProxy: Bool { true }
@@ -439,7 +443,10 @@ private final class MediaModeOfflineSession: NetworkEngineSession, NetworkEngine
     let datacenterId: Int
     var requestService: NetworkEngineRequestService { self }
     init(datacenterId: Int) { self.datacenterId = datacenterId }
-    func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
+    func add(_ request: NetworkEngineRequest) -> Disposable {
+        OfflineRequests.received?(request)
+        return EmptyDisposable
+    }
     func setPaused(_ paused: Bool) {}
     func setOnline(_ online: Bool) {}
     func awaitLaunchLead() {}

@@ -1433,7 +1433,7 @@ Invariants that the code relies on:
   `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessoryLoom.swift:503`), but `slowModeMultipleLocked`
   (`CPIS:974-996`) and the paid-stars count (`ChatInputView.swift:2265`) read the stale array until the loader re-emits.
 - I5 All composer fields are scoped to `chatLocation` (peer + thread): they are persisted per `(peerId, threadId)`
-  (`CI:1632-1666`) and loaded once per controller (`CC:8974-8993`, `take(1)`). **Violated by CHAT-B2.**
+  (`CI:1632-1666`), loaded when the chat opens (`CC:8974-8993`, `take(1)`) and read again as in the draft table below. **Violated by CHAT-B2.**
 - I6 `state == .editing` ⇒ the send path edits instead of sending, except when I2's suggest mode is set (`CC:5136-5151`).
 
 Transition table:
@@ -1455,6 +1455,18 @@ Transition table:
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
 | Location change (topic switch) | any | **same composer state under new location** | `CC:8577-8636`, `CPIS:1767` |
+
+The stored draft can also change on another device. `DraftSaves` answers one question for writing and reading: does the field (text,
+formatting, reply, new suggested post) differ from the draft that was last loaded, stored or taken. It also remembers that the field
+holds a draft taken from another device while the chat is open (`isTaken`), unless this Mac stored
+the same text last; loading a draft or any change of the field resets that.
+
+| Event | Field equals the last draft | Field differs, or a message left this chat after the last save |
+|---|---|---|
+| Window becomes active, page returns on screen | Read the stored draft and show it, write nothing | Active window: store the field. Page: keep the field |
+| Window loses focus, chat closes, topic switch, quit | Store the local part (scroll, pins, forward), keep the stored draft | Store the field |
+| Stored draft was cleared on another device | `isTaken`, or a reply without text: empty the field. Any other text, also in an open send window: keep it and store it again on that activation | As in the rows above |
+| Stored draft arrives during an edit, forward, send, open send window or in another topic | Not taken, read again on the next activation | Not taken |
 
 #### CHAT-M2. Send gate and post-send cleanup (implicit lock)
 
