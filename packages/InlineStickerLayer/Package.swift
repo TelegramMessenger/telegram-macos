@@ -11,13 +11,28 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
 ]
 
+#if os(Windows)
+let shareExcluded = ["InlineStickersContext.swift"]
+let sharePlugins: [Target.PluginUsage] = [.plugin(name: "InlineStickersShareSourcePlugin")]
+let windowsSupportTargets: [Target] = [
+    .executableTarget(name: "InlineStickersShareCopy"),
+    .plugin(name: "InlineStickersShareSourcePlugin", capability: .buildTool(), dependencies: ["InlineStickersShareCopy"]),
+]
+#else
+let shareExcluded = ["WindowsSourceAnchor.swift"]
+let sharePlugins: [Target.PluginUsage] = []
+let windowsSupportTargets: [Target] = []
+#endif
+
 let inlineStickersShare: Target = .target(
     name: "InlineStickersShare",
     dependencies: [
         .product(name: "SharedCore", package: "SharedCore"),
     ],
     path: "Sources/InlineStickersShare",
-    swiftSettings: [.define("SHARE")])
+    exclude: shareExcluded,
+    swiftSettings: [.define("SHARE")],
+    plugins: sharePlugins)
 let inlineStickers: Target = .target(
     name: "InlineStickers",
     dependencies: [
@@ -73,7 +88,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/InlineStickerLayerTests"),
-    ]
+    ] + windowsSupportTargets
 )
 
 #if os(macOS)
@@ -86,5 +101,5 @@ if portableOnly {
 package.platforms = nil
 package.products = ["InlineStickers", "InlineStickersShare"].map { .library(name: $0, targets: [$0]) }
 package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }
-package.targets = [inlineStickersShare, inlineStickers, inlineStickersTests]
+package.targets = [inlineStickersShare, inlineStickers, inlineStickersTests] + windowsSupportTargets
 }
