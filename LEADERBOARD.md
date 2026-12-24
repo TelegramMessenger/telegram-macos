@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 25 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 26 | [@roxyash](https://github.com/roxyash) | 1026 | Legend | 19 | 10 | 6 |
-| 27 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
-| 28 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
-| 29 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
+| 27 | [@Jevga22](https://github.com/Jevga22) | 962 | Legend | 28 | 10 | 57 |
+| 28 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
+| 29 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
 | 30 | [@egoritak](https://github.com/egoritak) | 861 | Legend | 17 | 10 | – |
 | 31 | [@fizicore](https://github.com/fizicore) | 810 | Legend | 14 | 11 | 51 |
 | 32 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
