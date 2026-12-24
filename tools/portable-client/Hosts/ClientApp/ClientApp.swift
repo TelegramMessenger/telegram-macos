@@ -134,7 +134,8 @@ final class ClientApp {
 
     func run() throws -> Bool {
         guard let window else { return false }
-        defer { main?.shutdown() }
+        defer { main?.draftStore.finish(); main?.shutdown() }
+        _ = NotificationCenter.default.addObserver(forName: Notification.Name("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { [weak self] _ in self?.main?.draftStore.finish() }
         if !options.rest.contains("--shot") { presence.follow() }
         return try Desktop.run(window, settings("client.window"))
     }

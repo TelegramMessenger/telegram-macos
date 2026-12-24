@@ -2,6 +2,7 @@
 import Foundation
 import LoomCore
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 
@@ -38,5 +39,84 @@ final class ClientDraftsTests: XCTestCase {
             ["text": "Draft: ", "color": "draftLabel"],
             ["text": "I will bring the maps and"],
         ])
+    }
+
+    private let mira = SamplePeers.id(2)
+
+    private func stored(_ run: SampleApp) -> String? {
+        (first(TelegramEngine(account: run.account).peers.getOpaqueChatInterfaceState(peerId: mira, threadId: nil)) ?? nil)?.synchronizeableInputState?.text
+    }
+
+    private func hold(_ run: SampleApp, for time: Double) {
+        let gate = DispatchSemaphore(value: 0)
+        let _ = run.account.postbox.transaction { _ in gate.wait() }.start()
+        DispatchQueue.global().asyncAfter(deadline: .now() + time) { gate.signal() }
+    }
+
+    private func type(_ text: String, in store: ClientDraftStore) {
+        store.schedule(place: PeerAndThreadId(peerId: mira, threadId: nil), text: text, entities: [], reply: nil, isEditing: false)
+    }
+
+    private func opened() throws -> SampleApp {
+        let run = try SampleApp(self, ["tg://resolve?domain=mira"], opensSettings: false)
+        try run.settle("chat") { run.app.window?.value("chat").fields?["title"]?.asString == "Mira Lindqvist" && run.shows("composer") }
+        run.type("Unsent")
+        try run.settle("text") { run.app.window?.value("draft").asString == "Unsent" }
+        return run
+    }
+
+    func testFinishingWaitsUntilTheLastTextIsStored() throws {
+        let run = try SampleApp(self, opensSettings: false), store = ClientDraftStore(engine: TelegramEngine(account: run.account))
+        hold(run, for: 0.3)
+        type("Unsent", in: store)
+        store.finish(within: 20)
+        XCTAssertEqual(stored(run), "Unsent")
+    }
+
+    func testFinishingGivesUpOnADatabaseThatDoesNotAnswer() throws {
+        let run = try SampleApp(self, opensSettings: false), store = ClientDraftStore(engine: TelegramEngine(account: run.account))
+        hold(run, for: 5)
+        type("Unsent", in: store)
+        let start = Date()
+        store.finish(within: 0.2)
+        let waited = Date().timeIntervalSince(start)
+        XCTAssertGreaterThanOrEqual(waited, 0.2)
+        XCTAssertLessThan(waited, 4)
+        try run.settle("late draft") { stored(run) == "Unsent" }
+    }
+
+    func testFinishingWithNothingToStoreDoesNotWait() throws {
+        let run = try SampleApp(self, opensSettings: false), store = ClientDraftStore(engine: TelegramEngine(account: run.account)), start = Date()
+        store.finish(within: 60)
+        type("Unsent", in: store)
+        store.finish(within: 60)
+        store.finish(within: 60)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 30)
+        XCTAssertEqual(stored(run), "Unsent")
+    }
+
+    func testClosingTheClientStoresTheTextJustTyped() throws {
+        let run = try opened()
+        hold(run, for: 0.3)
+        run.app.main?.draftStore.finish()
+        XCTAssertEqual(stored(run), "Unsent")
+    }
+
+    func testASentTextDoesNotComeBackAsADraft() throws {
+        let run = try opened()
+        try run.settle("draft") { stored(run) == "Unsent" }
+        hold(run, for: 0.3)
+        run.press("enter")
+        run.app.main?.draftStore.finish()
+        XCTAssertNil(stored(run))
+        let texts = first(run.account.postbox.transaction { [mira] transaction in
+            var texts: [String] = []
+            transaction.withAllMessages(peerId: mira, namespace: Namespaces.Message.Local) { message in
+                texts.append(message.text)
+                return true
+            }
+            return texts
+        })
+        XCTAssertEqual(texts, ["Unsent"])
     }
 }

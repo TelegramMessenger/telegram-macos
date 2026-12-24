@@ -64,7 +64,7 @@ final class ClientMain {
     private let countries = MetaDisposable()
     private let draftWatch = MetaDisposable()
     private let draftReplyLookup = MetaDisposable()
-    private lazy var draftStore = ClientDraftStore(engine: engine)
+    lazy var draftStore = ClientDraftStore(engine: engine)
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
     let answering = MetaDisposable()
     private let offering = MetaDisposable()
