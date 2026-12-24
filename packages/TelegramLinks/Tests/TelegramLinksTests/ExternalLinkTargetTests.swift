@@ -34,11 +34,49 @@ final class ExternalLinkTargetTests: XCTestCase {
         XCTAssertEqual(target.displayURL, "https://example.org/path#one#two#three")
     }
 
+    func testALinkKeepsItsCharactersInTheirOrder() throws {
+        let link = "https://example.org/\u{0}\u{200D}/path"
+        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).url.absoluteString, "https://example.org/%00%E2%80%8D/path")
+    }
+
+    func testALinkOfFragmentSeparatorsIsEscapedInOnePass() {
+        for count in [1, 2, 100_000] {
+            var checkedAddress: String?
+            _ = ExternalLinkTarget("https://example.org/" + String(repeating: "#", count: count), isEmail: {
+                checkedAddress = $0
+                return false
+            })
+            XCTAssertEqual(checkedAddress, "https://example.org/#" + String(repeating: "%23", count: count - 1))
+        }
+    }
+
     func testConfirmationDisplaysDecodedTextWhenTheHostsMatch() throws {
         let target = try XCTUnwrap(ExternalLinkTarget("https://user%2Fname@example.org/path", isEmail: { _ in false }))
         XCTAssertEqual(target.unescapedHost, "example.org")
         XCTAssertEqual(target.url.host, "example.org")
         XCTAssertEqual(target.displayURL, "https://user/name@example.org/path")
+    }
+
+    func testSpacesAroundALinkAreIgnored() throws {
+        let spaces = String(repeating: " ", count: 1_000_000)
+        for (link, expected) in [("\u{2028} \r\nhttps://example.org/a b\t\n", "https://example.org/a%20b"), (spaces + "example.org" + spaces, "http://example.org")] {
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).url.absoluteString, expected)
+        }
+    }
+
+    func testConfirmationShowsTheSiteOfALinkThatIsTooLongToShow() throws {
+        let filler = String(repeating: "a", count: 4_096)
+        let cases: [(link: String, shown: String)] = [
+            ("https://a.org/\(filler.dropLast(14))", "https://a.org/\(filler.dropLast(14))"),
+            ("https://a.org/\(filler.dropLast(13))", "https://a.org/…"),
+            ("https://a.org&\(filler)@example.com/path", "https://example.com/…"),
+            ("mailto:\(filler)", "mailto:\(filler.dropLast(7))…"),
+            ("chat://\(filler)\(filler)", "chat://\(filler.dropLast(7))…"),
+            ("mailto:e" + String(repeating: "\u{301}", count: 4_096), "mailto:e" + String(repeating: "\u{301}", count: 4_088) + "…"),
+        ]
+        for (link, shown) in cases {
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).displayURL, shown)
+        }
     }
 
     func testInternationalizedDomainClassification() throws {

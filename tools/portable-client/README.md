@@ -115,7 +115,7 @@ Warnings go to `<root>/logs` and to the error output if there is one: a windowed
 
 ## Write a message
 
-The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too.
+The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too. One undo takes back a run of typed characters, or of deleted characters and words. A new line, a paste, a composed word and a move of the caret end the run. New text takes the formatting of the character before the caret or the selection. A link grows only when you type inside it.
 
 | Keys (Command instead of Ctrl on macOS) | Formatting |
 |---|---|
@@ -145,7 +145,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the tree runs every kind of proxy against servers on the same machine |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
-| `Hosts/ClientApp/ClientPoll.swift`, `ClientReactions.swift`, `ClientKeyboard.swift` | The rules of polls, reactions and bot buttons without any drawing: what a tap does, results and their marks, which reactions can be added, the frames of the keys. `ClientInteractions.swift` sends the votes, reactions and button presses |
+| `packages/ChatUI/Sources/ChatPollRules`, `Hosts/ClientApp/ClientReactions.swift`, `ClientKeyboard.swift` | The rules of polls, reactions and bot buttons without any drawing: what a tap does, results and their marks, which reactions can be added, the frames of the keys. `ClientInteractions.swift` sends the votes, reactions and button presses |
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list and its folder tabs, chat, composer, pages, dialogs and menus |

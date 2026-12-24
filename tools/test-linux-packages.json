@@ -11,6 +11,7 @@
     "HLSPlayback",
     "HotKey",
     "ImageDecodePortable",
+    "LockdownMode",
     "NumberPluralization",
     "PlatformIsolation",
     "PlatformServices",

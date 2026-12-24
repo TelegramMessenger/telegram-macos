@@ -1,6 +1,5 @@
 import Foundation
 import Svg
-import Vision
 import DocumentXPC
 import DocumentImportCore
 import DocumentNative
@@ -22,8 +21,15 @@ extension MacRichText: @retroactive DocumentRichText {
     }
 }
 
+@available(macOS 10.15, *)
+extension MacDocumentReader: @retroactive DocumentReader {
+    public func read(_ kinds: [DocumentRecognition.Kind], in session: Session) throws {
+        try read(kinds.map { $0 == .text ? Kind.text : .qr }, in: session)
+    }
+}
+
 enum DocumentParser {
-    private static let recognitionQueue = DispatchQueue(label: "org.telegram.Document.qr", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    static let recognizer = DocumentRecognizer(carrying: BoardCrashMarker.carrying)
 
     private static let pictures = DocumentPictureRenderer(open: MacDocumentPicture.init(data:))
 
@@ -98,150 +104,23 @@ enum DocumentParser {
         })
     }
 
-    static func recognize(preferred: () throws -> [DocumentRecognition]?, fallback: () throws -> [DocumentRecognition]?) throws -> [DocumentRecognition]? {
-        do {
-            if let values = try preferred() { return values }
-        } catch { return try fallback() }
-        return try? fallback()
-    }
-
-    private enum RecognitionFailure: Error {
-        case unavailable
-    }
-
-    @available(macOS 10.15, *)
-    private static func cancellationHandler(_ register: (([() -> Void]) -> Void)?) -> ([VNRequest]) -> Void {
-        { requests in register?(requests.map { request in { request.cancel() } }) }
-    }
-
-    @available(macOS 14.0, *)
-    static func liftSubject(_ input: DocumentSubjectLifting, register: (([() -> Void]) -> Void)?) -> DocumentSubjectLifting.Output?? {
-        let handler = VNImageRequestHandler(cgImage: input.image, options: [:])
-        let request = VNGenerateForegroundInstanceMaskRequest()
-        let registerRequests = cancellationHandler(register)
-        registerRequests([request])
-        defer { registerRequests([]) }
-        do {
-            try handler.perform([request])
-            guard let observation = request.results?.first else { return .some(nil) }
-            let mask = observation.instanceMask
-            let instances = DocumentSubject.instances(observation.allInstances, at: input.point, width: CVPixelBufferGetWidth(mask), height: CVPixelBufferGetHeight(mask)) { x, y in
-                Int(document_pixel_buffer_byte(mask, y, x))
-            }
-            guard !instances.isEmpty else { return .some(nil) }
-            let buffer = try observation.generateMaskedImage(ofInstances: instances, from: handler, croppedToInstancesExtent: false)
-            return DocumentSubjectLifting.subject(buffer)
-        } catch {
-            return .some(nil)
-        }
-    }
-
     @available(macOS 10.15, *)
     static func recognize(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
-        try recognize(preferred: {
-            guard let image = DocumentSurfaceImage.make(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
-        }, fallback: {
-            guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
-        })
+        try recognizer.recognize(preferred: { DocumentSurfaceImage.make(surface).map(MacDocumentReader.Picture.image) },
+                                 fallback: { DocumentSurfaceImage.makePixelBuffer(surface).map(MacDocumentReader.Picture.buffer) },
+                                 mode: mode, progress: progress, register: register, readers: { runtime ?? DocumentRecognitionRuntime() })
     }
 
     @available(macOS 10.15, *)
-    static func recognize(image: CGImage, mode: DocumentRecognitionMode, progress: ((Double) -> Void)? = nil, register: (([VNRequest]) -> Void)? = nil, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
-        try? recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: register, runtime: runtime)
-    }
-
-    @available(macOS 10.15, *)
-    static func recognitionRequests() -> (text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest) {
-        let text = VNRecognizeTextRequest()
-        text.preferBackgroundProcessing = true
-        text.usesLanguageCorrection = true
-        text.recognitionLevel = .accurate
-        if #available(macOS 13.0, *) {
-            text.revision = VNRecognizeTextRequestRevision3
-            text.automaticallyDetectsLanguage = true
-        }
-        let qr = VNDetectBarcodesRequest()
-        qr.preferBackgroundProcessing = true
-        qr.symbologies = [.qr]
-        return (text, qr)
-    }
-
-    @available(macOS 10.15, *)
-    static func performRecognitionRequests(mode: DocumentRecognitionMode, text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest, performQR: (([VNRequest]) throws -> Void)? = nil, perform: ([VNRequest]) throws -> Void) throws {
-        if mode == .textAndQR, let performQR, !Thread.isMainThread {
-            let work = DispatchWorkItem(block: BoardCrashMarker.carrying { try? performQR([qr]) })
-            recognitionQueue.async(execute: work)
-            defer { work.wait() }
-            try perform([text])
-            return
-        }
-        switch mode {
-        case .textAndQR:
-            do { try perform([qr, text]) }
-            catch {
-                try? perform([qr])
-                try perform([text])
-            }
-        case .qr:
-            try perform([qr])
-        case .text:
-            try perform([text])
-        }
-    }
-
-    @available(macOS 10.15, *)
-    static func recognize(makeHandler: @escaping () -> VNImageRequestHandler, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) throws -> [DocumentRecognition]? {
-        let runtime = runtime ?? DocumentRecognitionRuntime()
-        return try runtime.withRequests(progress: progress) { requests in
-            try recognize(makeHandler: makeHandler, mode: mode, text: requests.text, qr: requests.qr, register: register)
-        }
-    }
-
-    @available(macOS 10.15, *)
-    private static func recognize(makeHandler: @escaping () -> VNImageRequestHandler, mode: DocumentRecognitionMode, text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest, register: (([VNRequest]) -> Void)?) throws -> [DocumentRecognition]? {
-        let handler = makeHandler()
-        register?([text, qr])
-        defer { register?([]) }
-        var result: [DocumentRecognition] = []
-        var qrSucceeded = false
-        try performRecognitionRequests(mode: mode, text: text, qr: qr, performQR: { requests in
-            try makeHandler().perform(requests)
-            qrSucceeded = true
-        }, perform: { requests in
-            try handler.perform(requests)
-            if requests.contains(where: { $0 === qr }) { qrSucceeded = true }
-        })
-        if mode == .text || mode == .textAndQR {
-            guard let observations = text.results, observations.count <= DocumentLimits.maximumObservations else { return nil }
-            for observation in observations {
-                guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.25 else { continue }
-                result.append(DocumentRecognition(kind: .text, text: candidate.string, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight, boundingBox: observation.boundingBox))
-            }
-        }
-        for observation in (qrSucceeded ? qr.results ?? [] : []) {
-            guard result.count < DocumentLimits.maximumObservations else { return nil }
-            if let payload = observation.payloadStringValue, !payload.isEmpty {
-                result.append(DocumentRecognition(kind: .qr, text: payload, topLeft: observation.topLeft, topRight: observation.topRight, bottomLeft: observation.bottomLeft, bottomRight: observation.bottomRight, boundingBox: observation.boundingBox))
-            }
-        }
-        return result.allSatisfy(\.isValid) ? result : nil
+    static func recognize(image: CGImage, mode: DocumentRecognitionMode, runtime: DocumentRecognitionRuntime? = nil) -> [DocumentRecognition]? {
+        try? recognizer.recognize(MacDocumentReader.Picture.image(image), mode: mode, readers: runtime ?? DocumentRecognitionRuntime())
     }
 }
 
 @available(macOS 10.15, *)
-typealias DocumentRecognitionRuntime = DocumentRecognitionCache<(text: VNRecognizeTextRequest, qr: VNDetectBarcodesRequest)>
+typealias DocumentRecognitionRuntime = DocumentRecognitionCache<MacDocumentReader>
 
 @available(macOS 10.15, *)
 extension DocumentRecognitionRuntime {
-    convenience init() {
-        self.init(make: DocumentParser.recognitionRequests) { requests, progress in
-            if let progress {
-                requests.text.progressHandler = { _, fraction, _ in progress(fraction) }
-            } else {
-                requests.text.setValue(nil, forKey: "progressHandler")
-            }
-        }
-    }
+    convenience init() { self.init(make: MacDocumentReader.init) { $0.report($1) } }
 }

@@ -7,6 +7,7 @@ import LoomCore
 import LoomTelegram
 import ChatHeaderPanels
 import ChatHistoryModel
+import ChatPeerRules
 import HiddenChats
 import Postbox
 import SwiftSignalKit
@@ -19,16 +20,11 @@ struct ChatHeaderFacts: LoomEncodableRecord {
     struct Topic: Encodable { var closed, owned: Bool }
     struct Call: Encodable { var participants: Int?; var joined, scheduled: Bool }
     struct Pin: Encodable { var dismissed, restricted: Bool }
-    struct Status: Encodable {
-        static let names: KeyValuePairs<PeerStatusSettings.Flags, String> = [.canReport: "report", .canBlock: "block", .canAddContact: "add", .canShareContact: "share", .autoArchived: "archived", .spam: "spam", .addExceptionWhenAddingContact: "exception", .suggestAddMembers: "members"]
-        var flags: [String]
-        var addable, inviter, requestTitle, requestDate: Bool
-    }
     var width: CGFloat; var sidebar: Bool; var mode: String; var layout: String?; var peerId, accountId: String
     var messages: Int?; var peer, mainPeer, bot: Bool; var premium: Bool?
     var blocked, restricted, search, reporting, hidePin, photo, promo, translate, fee: Bool
     var tags: Int?; var requests: Int32?; var requesters: Int?
-    var channel: Channel?; var topic: Topic?; var call: Call?; var pin: Pin?; var status: Status?
+    var channel: Channel?; var topic: Topic?; var call: Call?; var pin: Pin?; var status: ChatPeerStatusFacts?
 }
 
 struct ChatTopicFacts: LoomEncodableRecord {
@@ -94,10 +90,7 @@ enum ChatScreenHeaderLibrary {
             topic: interfaceState.threadInfo.map { .init(closed: $0.isClosed, owned: $0.isOwnedByMe) },
             call: call?.data.map { .init(participants: $0.participantCount, joined: $0.groupCall != nil, scheduled: call?.activeCall.scheduleTimestamp != nil) },
             pin: pin.map { .init(dismissed: interfaceState.interfaceState.dismissedPinnedMessageId.contains($0.messageId), restricted: $0.message?.restrictedText(chatInteraction.interactionContext.contentSettings) != nil) },
-            status: settings.map { settings in
-                .init(flags: ChatHeaderFacts.Status.names.filter { settings.contains($0.key) }.map(\.value), addable: interfaceState.peerStatus?.canAddContact == true,
-                      inviter: settings.botInviterId != nil, requestTitle: settings.requestChatTitle != nil, requestDate: settings.requestChatDate != nil)
-            }
+            status: settings.map { .init($0, addable: interfaceState.peerStatus?.canAddContact == true) }
         )
         guard let plan = layout.request("panels", [facts.loomValue]),
               let width = plan["width"]?.asFiniteDouble else { return nil }
@@ -132,11 +125,7 @@ enum ChatScreenHeaderLibrary {
             value = .promo(promo)
         case "invitedBot":
             guard let settings else { return nil }
-            var actions = settings.flags.intersection(.suspiciousPeer)
-            if !flag("allowBlock") {
-                actions.remove(.canBlock)
-            }
-            value = .report(autoArchived: settings.contains(.autoArchived), status: nil, invitedBot: actions)
+            value = .report(autoArchived: settings.contains(.autoArchived), status: nil, invitedBot: settings.invitedBotActions(allowsBlock: flag("allowBlock")))
         case "request":
             guard let settings, let requestChatTitle = settings.requestChatTitle, let date = settings.requestChatDate, let mainPeer = interfaceState.mainPeer else { return nil }
             value = .requestChat(requester: mainPeer.displayTitle, chat: requestChatTitle, date: date, isChannel: settings.requestChatIsChannel == true)

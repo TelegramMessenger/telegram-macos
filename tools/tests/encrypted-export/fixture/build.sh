@@ -8,8 +8,8 @@ rm -rf "$OUT/src"
 mkdir -p "$OUT/src"
 cp "$SRC"/ExportArchive/*.swift "$ROOT"/packages/BoundedInflate/Sources/ContentDigest/*.swift "$OUT/src/"
 sed -i '' '/^import ContentDigest$/d' "$OUT"/src/*.swift
-cp "$SRC/ChatExportUI/ChatExportHtmlAssets.swift" "$SRC/ChatExportUI/ExportOverviewWriter.swift" "$SRC/ChatExportUI/ExportJsonWriter.swift" "$OUT/src/"
-python3 -I - "$SRC/ChatExportUI/ChatExportHtmlWriter.swift" "$OUT/src/ChatExportHtmlWriter.swift" <<'PY'
+cp "$SRC/ChatExport/ChatExportHtmlAssets.swift" "$SRC/ChatExport/ExportOverviewWriter.swift" "$SRC/ChatExport/ExportJsonWriter.swift" "$OUT/src/"
+python3 -I - "$SRC/ChatExport/ChatExportHtmlWriter.swift" "$OUT/src/ChatExportHtmlWriter.swift" <<'PY'
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
 out = []

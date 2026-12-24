@@ -12,6 +12,7 @@ import TelegramUtils
 import LockdownDialogs
 import LoomCore
 import LoomUI
+import MiniAppSecurity
 import PlatformServices
 
 func WebGamePage(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {

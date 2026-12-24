@@ -1,3 +1,4 @@
+@_exported import ChatExport
 import Foundation
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
@@ -184,7 +185,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
 
 public func startChatExport(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings) {
     startExport(context: context, state: ExportState(kind: .chat(title: peerTitle), downloadsMedia: !settings.mediaTypes.isEmpty), encrypted: settings.encrypted) {
-        exportChatToHtml(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
+        exportChatToHtml(context: ChatExportContext(context), peerId: peerId, peerTitle: peerTitle, settings: settings, password: $0)
     }
 }
 

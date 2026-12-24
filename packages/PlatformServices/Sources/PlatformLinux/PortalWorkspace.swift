@@ -18,6 +18,7 @@ public final class PortalWorkspace: PlatformWorkspace {
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
+    private let sessionEvents: DesktopSessionEvents?
     private let thumbnails: LinuxFileThumbnails?
     #if os(Linux)
     private let trash: DesktopTrash
@@ -26,12 +27,14 @@ public final class PortalWorkspace: PlatformWorkspace {
     #endif
 
     public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
+                            sessionEvents: DesktopSessionEvents? = nil,
                             deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         let thumbnails = (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0, deliver: deliver) }
-        self.init(bus: bus, base: base, processShell: processShell, thumbnails: thumbnails, deliver: deliver)
+        self.init(bus: bus, base: base, processShell: processShell, sessionEvents: sessionEvents, thumbnails: thumbnails, deliver: deliver)
     }
 
-    init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil, thumbnails: LinuxFileThumbnails?,
+    init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
+         sessionEvents: DesktopSessionEvents? = nil, thumbnails: LinuxFileThumbnails?,
          dataDirectory: String? = nil, trashQueue: DispatchQueue? = nil,
          deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         #if os(Linux)
@@ -40,6 +43,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         self.deliver = deliver
         #endif
         self.processShell = processShell
+        self.sessionEvents = sessionEvents
         self.thumbnails = thumbnails
         self.bus = bus
         self.base = base
@@ -153,5 +157,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
         linkHandler.register(scheme: scheme)
     }
-    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { base.observe(event, handler) }
+    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+        sessionEvents?.observe(event, handler) ?? base.observe(event, handler)
+    }
 }

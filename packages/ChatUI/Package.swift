@@ -88,9 +88,15 @@ let package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "ChatPeerRules", dependencies: ["SharedCore"]),
+        .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules", "SharedCore"]),
+        .target(name: "ChatPollRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "ChatPollRulesTests", dependencies: ["ChatPollRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "ChatUI",
             dependencies: [
+                "ChatPeerRules",
+                "ChatPollRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -105,7 +111,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("Speech"),
             ], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "ChatUITests", dependencies: ["ChatUI", .product(name: "ChatMessageContent", package: "ChatMessageContent"), .product(name: "ChatHeaderPanels", package: "ChatHeaderPanels"), .product(name: "ChatInputPanel", package: "ChatInputPanel"), .product(name: "InlineStickerLayer", package: "InlineStickerLayer"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"), .product(name: "LoomWidgets", package: "LoomWidgets"), .product(name: "HostedRows", package: "HostedRows"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageRendering", package: "InstantPageRendering", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
+        .testTarget(name: "ChatUITests", dependencies: ["ChatPollRules", "ChatUI", .product(name: "ChatMessageContent", package: "ChatMessageContent"), .product(name: "ChatHeaderPanels", package: "ChatHeaderPanels"), .product(name: "ChatInputPanel", package: "ChatInputPanel"), .product(name: "InlineStickerLayer", package: "InlineStickerLayer"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"), .product(name: "LoomWidgets", package: "LoomWidgets"), .product(name: "HostedRows", package: "HostedRows"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "HLSPlayback", package: "HLSPlayback", condition: nil), .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InstantPageRendering", package: "InstantPageRendering", condition: nil), .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil), .product(name: "SharedCore", package: "SharedCore"), .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil), .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
             .product(name: "AIAssistantUI", package: "AIAssistantUI"),
             .product(name: "ChatCompactRows", package: "ChatCompactRows"),
@@ -134,3 +140,25 @@ let package = Package(
             ]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+if engine.isEmpty {
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    exit(1)
+}
+let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package.platforms = nil
+package.products = []
+package.dependencies = [.package(name: "TelegramEngine", path: engine)]
+package.targets = [
+    .target(name: "ChatPeerRules", dependencies: engineModules),
+    .testTarget(name: "ChatPeerRulesTests", dependencies: ["ChatPeerRules"] + engineModules),
+]
+}

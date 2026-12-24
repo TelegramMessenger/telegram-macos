@@ -2681,7 +2681,7 @@ Files are `WalletUIIntegration.swift` and `StarGift_Nft_Controller.swift`.
 On-chain purchases use the gift confirmation with the listing price, prepared Wallet payment, and estimated network fee. Fixed-sale transfers keep the gasless list as an alternative. The server's gift state confirms escrow activation, price changes and ownership. A saved contract association is scoped to the account, Wallet and gift slug, with the gift address retained as a compatibility key. The active listing's owner must match the saved contract.
 
 #### PAY-M5. Chat export / full export sessions
-Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, `packages/ChatExportUI/Sources/ChatExportUI/ChatExportManager.swift`
+Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, `packages/ChatExportUI/Sources/ChatExport/ChatExportManager.swift`
 
 **State:**
 - `ChatExportSession` (`ChatExportController.swift:230-289`): `finishedFlag`, `lastState` (`ChatExportUpdate`: progress / completed / failed), the running `disposable` and `onFinished`.
@@ -3236,6 +3236,21 @@ The floating assistant's duck is drawn by Dictator; Telegram keeps the animation
 | Any | Duck paused (`isPaused`) | Drop pending; 20 s without requests closes the socket, unmaps, stops watching |
 
 Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on the client queue before the next request for it is sent; delivered sequences only increase; `layer.contents` is always an image Telegram owns. Every SCM_RIGHTS message is read with a 2048-byte control buffer (the kernel's limit for one message) so every passed descriptor is seen; anything but exactly one descriptor in one `SCM_RIGHTS` message (or `MSG_CTRUNC`) closes them all and drops the connection, because XNU installs every passed descriptor even when the buffer only fits one. Frost mask stills (256 px) are fetched one at a time over their own connection; the mask is computed on the CPU. Regression coverage: `AIDuckRemoteTests` (AIAssistantUI) and `DuckRenderHostTests` (Dictator).
+
+## Photo editor saves
+
+`PhotoEditSession` in the portable `PhotoEditing` target of `ImageCanvasUI` owns the lifecycle of one open photo editor. `EditImageCanvasSession` (drawing) and `ImageCanvasHost` (crop and layers) keep one each. A save remembers its edit and the preview choice it started from.
+
+| State | Event | Transition |
+|---|---|---|
+| Editing | Save | Saving; the answer belongs to this save only |
+| Saving | Success, same edit and same choice | Editing with `saved`; the drawing editor closes and applies the saved edit |
+| Saving | Success after a change or another choice | Editing with `overtaken`; the editor stays open with the newer edit |
+| Saving | Failure | Editing with `failed`; the save can be repeated |
+| Saving | Cancel | Editing; the late answer is `ignored` |
+| Saving | Another save | Saving; the answer of the older one is `ignored` |
+| Any open state | Another choice | Same state; answers of older choices are no longer current |
+| Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
 
 ## Isolated image wallpaper preparation
 
@@ -4010,9 +4025,9 @@ Only received PDF previews/thumbnails and automatic received-image QR/text recog
 | Poison journal | First request | Loaded on the lane's worker queue before the request is sent, never on the main thread. A request whose bytes are in it completes with nil and never reaches the helper |
 | Received PDF active | Marked crash, another consumer or restart | Persist original PDF-byte culprit identity shared with other PDF APIs; suppress that payload permanently while allowing unrelated input to reconnect |
 | Received image recognition | Image ready, replacement or teardown | `DocumentRecognitionService` runs recognition and subject lifting side by side, one request of each (`maximumConcurrentRequests` 2, a lane per kind), so neither waits for the other and OCR never delays a PDF. The image is drawn off-main into one surface, at most one per lane at a time, and checked against the poison journal before it is sent. Request configuration, cancellation and late-delivery suppression are unchanged. Progress frames are coalesced to at most about 60 per second, and only the newest one waits |
-| Received image recognition | QR and text requested together | On the service worker, run the unchanged QR and text requests concurrently on separate Vision handlers over the same retained pixels. Keep both registered for cancellation and retain the active crash marker, watchdog and input until both finish, including text failure. QR framework failure remains optional; text failure remains transient. The additional QR worker carries the crash marker of its request (`BoardCrashMarker.carrying`), so a crash there names that request. Single modes use one handler. Direct main-thread parser calls retain the previous batch path without joining a worker. Output ordering and request configuration remain unchanged. `DocumentConcurrentRecognitionTests` covers overlap, distinct handlers, completion/error joining, fatal-signal stack, culprit attribution, main-thread and single-mode controls; the existing scheduling/recovery/poison suites remain passing. Actual latency and parity require the signed lab |
-| Received image recognition | Both framework attempts unavailable | Send nil through the real session without converting it to empty data. Emit an uncached placeholder and retain no poison digest, allowing the same image to retry in the current client or after restart. `DocumentVisionRecoveryTests.testTransientVisionFailureRetriesSameImageBeforeAndAfterClientRestart` covers the server-to-client transition |
-| Received image recognition | Invalid observations or attributed crash | Send explicit rejection for invalid observations or persist the marked crash identity; both remain terminal across client restart. Framework errors stay distinct from rejection. `DocumentVisionRecoveryTests` and existing lane/poison tests cover these outcomes |
+| Received image recognition | QR and text requested together | On the service worker, run the unchanged QR and text requests concurrently on separate Vision handlers over the same retained pixels. Keep both registered for cancellation and retain the active crash marker, watchdog and input until both finish, including text failure. QR framework failure remains optional; text failure remains transient. The additional QR worker carries the crash marker of its request (`BoardCrashMarker.carrying`), so a crash there names that request. Single modes use one handler. Direct main-thread parser calls retain the previous batch path without joining a worker. Output ordering and request configuration remain unchanged. `DocumentRecognizerTests` covers overlap, distinct sessions, completion/error joining, main-thread and single-mode controls, and `DocumentConcurrentRecognitionTests` the fatal-signal stack and culprit attribution; the existing scheduling/recovery/poison suites remain passing. Actual latency and parity require the signed lab |
+| Received image recognition | Both framework attempts unavailable | Send nil through the real session without converting it to empty data. Emit an uncached placeholder and retain no poison digest, allowing the same image to retry in the current client or after restart. `DocumentRecognizerTests.testTheSecondPictureIsReadWhenTheFirstFailsOrIsInvalid` covers the two attempts |
+| Received image recognition | Invalid observations or attributed crash | Send explicit rejection for invalid observations or persist the marked crash identity; both remain terminal across client restart. Framework errors stay distinct from rejection. `DocumentRecognizerTests` and existing lane/poison tests cover these outcomes |
 | Local Gallery image or explicit assistant recognition | Recognition starts | Use the unchanged beta Vision implementation through `recognizeLocal`; no document-service request is created |
 
 Regression coverage: `DocumentClientTests` (routing, admission, cancellation, blame, recovery), `DocumentWarmthTests`, `DocumentHostileMessageTests` (requests and replies), `DocumentReceivedPDFSurfaceTests` and the Vision and lifecycle suites in `packages/DocumentXPC/Tests`; the signed harness `packages/PlatformMac/Harness/IsolatedXPC` runs the three real services in their sandboxes and kills each one mid-request.

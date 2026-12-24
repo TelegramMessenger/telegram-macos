@@ -13,9 +13,26 @@ public protocol PortalBus: AnyObject {
 public final class PortalFilePanels: PlatformFilePanels {
     private let bus: PortalBus
     private let registry: DesktopFilePanelRegistry
+    private let mimeTypeLookup: (String) -> String?
+    private let filenameExtensionLookup: (String) -> String?
 
-    public init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+    public func mimeType(forExtension ext: String) -> String? {
+        mimeTypeLookup(ext)
+    }
+
+    public func filenameExtension(forMIMEType type: String) -> String? {
+        filenameExtensionLookup(type)
+    }
+
+    public convenience init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(bus: bus, deliver: deliver, mimeType: LinuxFileIcons.mimeType(forExtension:), filenameExtension: LinuxFileIcons.filenameExtension(forMIMEType:))
+    }
+
+    init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void,
+         mimeType: @escaping (String) -> String?, filenameExtension: @escaping (String) -> String?) {
         self.bus = bus
+        self.mimeTypeLookup = mimeType
+        self.filenameExtensionLookup = filenameExtension
         self.registry = DesktopFilePanelRegistry(deliver: deliver) { window, cancel in
             (window as? PortalParentWindow)?.observeClose(cancel)
         }
@@ -26,6 +43,10 @@ public final class PortalFilePanels: PlatformFilePanels {
         let token = PortalFileChooserRequest.makeToken()
         let request = PortalFileChooserRequest(open: request, host: host, token: token)
         return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
+    }
+
+    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,

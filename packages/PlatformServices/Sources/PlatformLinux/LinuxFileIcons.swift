@@ -49,7 +49,9 @@ enum LinuxFileIcons {
         }
     }
 
-    private static let system: Database = Database(ProcessInfo.processInfo.environment, home: NSHomeDirectory()) { systemGlobs.type(for: $0, literal: $1) }
+    private static let system: Database = Database(ProcessInfo.processInfo.environment, home: NSHomeDirectory(),
+                                                   globType: { systemGlobs.type(for: $0, literal: $1) },
+                                                   globExtension: { systemGlobs.filenameExtension(for: $0) })
 
     private static let systemGlobs = Globs(system.directories)
 
@@ -61,7 +63,14 @@ enum LinuxFileIcons {
             let directory: Int
         }
 
+        private struct Extension {
+            let value: String
+            let weight: Int
+            let directory: Int
+        }
+
         private var rules: [String: [Rule]] = [:]
+        private var extensions: [String: Extension] = [:]
 
         init(_ directories: [String]) {
             var deleted = Set<String>()
@@ -83,6 +92,12 @@ enum LinuxFileIcons {
                     let sensitive = fields.count > 3 && fields[3].split(separator: ",").contains("cs")
                     let rule = Rule(type: type, weight: weight, exact: sensitive ? pattern : nil, directory: index)
                     rules[pattern.lowercased(), default: []].append(rule)
+                    guard pattern.hasPrefix("*.") else { continue }
+                    let suffix = String(pattern.dropFirst(2))
+                    let candidate = sensitive ? suffix : suffix.lowercased()
+                    if let current = extensions[type],
+                       current.weight > weight || (current.weight == weight && current.directory <= index) { continue }
+                    extensions[type] = Extension(value: candidate, weight: weight, directory: index)
                 }
                 deleted.formUnion(removed)
             }
@@ -110,11 +125,18 @@ enum LinuxFileIcons {
             }
             return type
         }
+
+        func filenameExtension(for type: String) -> String? {
+            let type = type.lowercased()
+            guard Database.validType(type) else { return nil }
+            return extensions[type]?.value
+        }
     }
 
     struct Database {
         fileprivate var directories: [String] = []
         fileprivate var globType: ((String, Bool) -> String?)?
+        fileprivate var globExtension: ((String) -> String?)?
         private var aliases: [String: String] = [:]
         private var icons: [String: String] = [:]
         private var parents: [String: [String]] = [:]
@@ -122,7 +144,8 @@ enum LinuxFileIcons {
 
         init(generic: [String: String]) { self.generic = generic }
 
-        init(_ environment: [String: String], home: String, globType: ((String, Bool) -> String?)? = nil) {
+        init(_ environment: [String: String], home: String, globType: ((String, Bool) -> String?)? = nil,
+             globExtension: ((String) -> String?)? = nil) {
             func value(_ name: String, _ fallback: String) -> String { environment[name].flatMap { $0.isEmpty ? nil : $0 } ?? fallback }
             let dataHome = environment["XDG_DATA_HOME"] ?? ""
             let directories = [dataHome.hasPrefix("/") ? dataHome : home + "/.local/share"] + value("XDG_DATA_DIRS", "/usr/local/share:/usr/share").components(separatedBy: ":")
@@ -145,7 +168,14 @@ enum LinuxFileIcons {
                 read("generic-icons", icon: true) { generic[$0] = generic[$0] ?? $1 }
                 self.directories.append(directory)
             }
-            self.globType = globType ?? Globs(self.directories).type
+            if globType == nil || globExtension == nil {
+                let globs = Globs(self.directories)
+                self.globType = globType ?? globs.type
+                self.globExtension = globExtension ?? globs.filenameExtension
+            } else {
+                self.globType = globType
+                self.globExtension = globExtension
+            }
         }
 
         private static func validName<S: StringProtocol>(_ name: S) -> Bool {
@@ -191,10 +221,32 @@ enum LinuxFileIcons {
             append("unknown")
             return names
         }
+
+        func mimeType(forExtension ext: String) -> String? {
+            let ext = ext.hasPrefix(".") ? String(ext.dropFirst()) : ext
+            guard !ext.isEmpty, ext.utf8.count <= 255,
+                  !ext.unicodeScalars.contains(where: { $0 == "/" || $0 == "\\" || $0.value == 0 }) else { return nil }
+            return globType?("file." + ext, false)
+        }
+
+        func filenameExtension(forMIMEType type: String) -> String? {
+            let type = type.lowercased()
+            guard Self.validType(type) else { return nil }
+            let canonical = canonical(type)
+            return globExtension?(canonical) ?? (canonical == type ? nil : globExtension?(type))
+        }
     }
 
     static func genericIcons(_ environment: [String: String], home: String) -> [String: String] {
         Database(environment, home: home).generic
+    }
+
+    static func mimeType(forExtension ext: String) -> String? {
+        system.mimeType(forExtension: ext)
+    }
+
+    static func filenameExtension(forMIMEType type: String) -> String? {
+        system.filenameExtension(forMIMEType: type)
     }
 
     static func image<Image>(for input: Input, size: CGSize, theme: LinuxIconTheme, genericIcons: [String: String],

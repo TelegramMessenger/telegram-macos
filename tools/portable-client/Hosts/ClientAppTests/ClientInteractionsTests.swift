@@ -1,3 +1,4 @@
+import ChatPollRules
 @testable import ClientApp
 import LoomCore
 import Postbox
@@ -25,8 +26,8 @@ final class ClientInteractionsTests: XCTestCase {
         XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", .int(index)]), true)
     }
 
-    private func poll(_ id: Int32, _ sample: SampleApp) throws -> ClientPoll {
-        ClientPoll(try XCTUnwrap(try message(id, sample).media.first as? TelegramMediaPoll))
+    private func poll(_ id: Int32, _ sample: SampleApp) throws -> ChatPollRules {
+        ChatPollRules(try XCTUnwrap(try message(id, sample).media.first as? TelegramMediaPoll))
     }
 
     func testVoteShowsResultsAndCanBeRetracted() throws {
@@ -40,6 +41,22 @@ final class ClientInteractionsTests: XCTestCase {
         try sample.pick(sample.app.strings.localized("Chat.Poll.Unvote"))
         try sample.settle("retracted") { try! !poll(3, sample).isVoted }
         XCTAssertEqual(try poll(3, sample).total, 11)
+    }
+
+    func testPollIsNamedByItsKindAndTotal() throws {
+        let labels = try SamplePeers.labels()
+        func name(_ votes: Int32, quiz: Int? = nil, isPublic: Bool = true, closed: Bool = false) -> [String] {
+            let rules = ChatPollRules(ClientSample.poll(1, "Question", [("One", votes)], quiz: quiz, isPublic: isPublic, closed: closed))
+            return [labels.kind(rules), labels.votes(rules)]
+        }
+        XCTAssertEqual(name(0), [labels.text("Chat.Poll.Type.Public"), labels.text("Chat.Poll.TotalVotesEmpty")])
+        XCTAssertEqual(name(0, isPublic: false), [labels.text("Chat.Poll.Type.Anonymous"), labels.text("Chat.Poll.TotalVotesEmpty")])
+        XCTAssertEqual(name(0, quiz: 0), [labels.text("Chat.Poll.Type.Quiz"), labels.text("Chat.Quiz.TotalVotesEmpty")])
+        XCTAssertEqual(name(0, quiz: 0, isPublic: false, closed: true), [labels.text("Chat.Poll.Type.Closed"), labels.text("Chat.Quiz.TotalVotesResultEmpty")])
+        XCTAssertEqual(name(0, quiz: 0, isPublic: false).first, labels.text("Chat.Poll.Type.AnonymousQuiz"))
+        XCTAssertTrue(name(5)[1].contains("5"))
+        XCTAssertTrue(name(5, quiz: 0)[1].contains("5"))
+        XCTAssertNotEqual(name(5)[1], name(5, quiz: 0)[1])
     }
 
     func testSeveralAnswersNeedTheVoteButton() throws {

@@ -916,6 +916,79 @@ final class WidgetRenderXPCTests: XCTestCase {
         scroll.removeFromSuperview()
     }
 
+    func testHostedLayerReuseVisibilityResetAndRemoval() throws {
+        let stub = StubRenderService()
+        let renderer = RemoteWidgetRenderer(channels: stub.rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
+        defer { renderer.destroy() }
+        let window = try XCTUnwrap(self.window)
+        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
+        window.contentView?.addSubview(view)
+        var requests: [String] = []
+        var layouts: [CGSize] = []
+        var active: [Bool] = []
+        weak var hosted: CALayer?
+        renderer.surfaceLayer = { token in
+            requests.append(token)
+            guard token == "1" else { return nil }
+            let layer = CALayer()
+            layer.zPosition = 9
+            hosted = layer
+            return layer
+        }
+        renderer.surfaceLayout = { token, size, scale, visible in
+            XCTAssertEqual(token, "1")
+            XCTAssertEqual(scale, window.backingScaleFactor)
+            layouts.append(size)
+            active.append(visible)
+        }
+        var item = WidgetRemoteSurface(token: "1", rect: CGRect(x: 3, y: 5, width: 20, height: 10), active: true)
+        func send(_ surfaces: [WidgetRemoteSurface]) {
+            let count = layouts.count
+            renderer.receiver.surfaces(WidgetRenderReplyEncoder.encode(surfaces))
+            _ = spinMain(until: { layouts.count > count }, timeout: 1)
+            XCTAssertEqual(layouts.count, count + 1)
+        }
+        autoreleasepool {
+            send([item, item, WidgetRemoteSurface(token: "2", rect: item.rect, active: true)])
+            XCTAssertEqual(renderer.hostedSurfaces, [item])
+            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertEqual(hosted?.zPosition, 0)
+            XCTAssertEqual(hosted?.contentsScale, window.backingScaleFactor)
+            item.x = 6
+            send([item])
+            XCTAssertEqual(hosted?.frame, item.rect)
+            renderer.setVisible(false)
+            renderer.setVisible(true)
+            XCTAssertEqual(active, [true, true, false, true])
+            renderer.receiver.reset()
+            XCTAssertTrue(spinMain(until: { renderer.surfaceResets == 1 }, timeout: 1))
+            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertEqual(requests, ["1", "2"])
+            send([])
+            XCTAssertNil(hosted?.superlayer)
+            XCTAssertEqual(layouts.last, .zero)
+            XCTAssertEqual(active.last, false)
+        }
+        CATransaction.flush()
+        _ = spinMain(until: { hosted == nil }, timeout: 1)
+        XCTAssertNil(hosted)
+        let factory = renderer.surfaceLayer
+        send([item])
+        renderer.surfaceLayer = nil
+        XCTAssertEqual(layouts.last, .zero)
+        XCTAssertTrue(renderer.hostedSurfaces.isEmpty)
+        XCTAssertTrue(view.surfaces.sublayers?.isEmpty ?? true)
+        renderer.surfaceLayer = factory
+        send([item])
+        let count = layouts.count
+        renderer.destroy()
+        renderer.destroy()
+        XCTAssertEqual(layouts.count, count + 1)
+        XCTAssertEqual(layouts.last, .zero)
+        XCTAssertNil(hosted?.superlayer)
+        XCTAssertNil(renderer.surfaceLayer)
+    }
+
     func testA3DSurfaceIsPlacedInTheAppWhereTheServiceLaidItOut() throws {
         let html = """
         <!DOCTYPE html><html><head><meta charset="utf-8"><style>body { margin: 0; } #stage { margin-top: 40px; margin-left: 30px; width: 200px; height: 100px; } #drop { display: block; width: 120px; height: 40px; }</style></head><body>

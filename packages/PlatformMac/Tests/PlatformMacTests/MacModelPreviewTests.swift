@@ -1,3 +1,4 @@
+import PlatformServices
 import SceneKit
 import XCTest
 @testable import PlatformMac
@@ -37,8 +38,13 @@ final class MacModelPreviewTests: XCTestCase {
         view.set(content: NSObject(), orbit: PlatformModelCameraState(radius: radius), isDark: false)
         XCTAssertNil(view.scene)
         XCTAssertNil(view.orbit)
-        view.backgroundTint = NSObject()
-        XCTAssertNotNil(view)
+        let tint = PlatformColor(red: 0.94, green: 0.94, blue: 0.94)
+        view.backgroundTint = tint
+        XCTAssertEqual(view.backgroundTint, tint)
+        XCTAssertEqual(view.backgroundColor, tint.nsColor)
+        view.backgroundTint = nil
+        XCTAssertNil(view.backgroundTint)
+        XCTAssertEqual(view.backgroundColor, .clear)
     }
 
     func testGeometryBytesAreThePayloadArraysInLittleEndianOrder() throws {

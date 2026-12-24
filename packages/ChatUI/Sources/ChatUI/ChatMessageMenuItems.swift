@@ -1097,17 +1097,7 @@ private func buildChatMenuTranslationFacts(
     let poll = message.media.first as? TelegramMediaPoll
     facts["isPoll"] = .bool(poll != nil)
     if let poll {
-        var text = poll.text
-        var entities: [MessageTextEntity] = poll.textEntities
-        text += "\n"
-        for option in poll.options {
-            text += "\n🔘 \(option.text)"
-            for entity in option.entities {
-                var current = entity
-                current.range = entity.range.lowerBound + text.length - option.text.length ..< entity.range.upperBound + text.length - option.text.length
-                entities.append(current)
-            }
-        }
+        let (text, entities) = poll.textForTranslation
         candidate("poll", text: text, entities: entities, source: .poll(message.id))
     }
 

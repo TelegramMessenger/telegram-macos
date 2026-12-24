@@ -30,10 +30,22 @@ let package = Package(
         .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
-        .target(name: "PlatformDocumentMac", linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit")]),
+        .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
-        .target(name: "PlatformModelMac", linkerSettings: [.linkedFramework("SceneKit")]),
-        .testTarget(name: "PlatformModelMacTests", dependencies: ["PlatformModelMac"]),
+        .target(
+            name: "PlatformModelMac",
+            dependencies: [
+                "PlatformRasterMac",
+                .product(name: "LoomModelPayload", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
+            ],
+            linkerSettings: [.linkedFramework("SceneKit"), .linkedFramework("ModelIO")]),
+        .testTarget(
+            name: "PlatformModelMacTests",
+            dependencies: [
+                "PlatformModelMac",
+                .product(name: "LoomModelPayload", package: "Loom"),
+            ]),
         .target(
             name: "IsolatedBulk",
             dependencies: [

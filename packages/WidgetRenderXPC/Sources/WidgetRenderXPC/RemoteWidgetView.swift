@@ -1,8 +1,19 @@
 import AppKit
-import PlatformMac
+@_spi(WidgetRenderXPC) import PlatformMac
 import PlatformServices
+import WidgetSandboxProtocol
+@_spi(WidgetRenderXPC) import WidgetRenderContract
+
+private let widgetColorSpace = NSColorSpace.sRGB.cgColorSpace
+let widgetProfile = widgetColorSpace?.copyPropertyList()
 
 final class RemoteWidgetView: NSView {
+    final class Presentation {
+        var selectionColor = NSColor.selectedTextBackgroundColor
+        let layers = MacHostedLayers()
+        let placed = WidgetHostedSurfaces<PlatformSurface>()
+    }
+
     weak var owner: RemoteWidgetRenderer?
     let content = MacStillLayer.make()
     let surfaces = MacStillLayer.make()
@@ -12,6 +23,10 @@ final class RemoteWidgetView: NSView {
     private weak var watchedScroll: NSScrollView?
     private var occlusionTrusted = false
     private(set) var windowVisible = false
+
+    convenience init(width: CGFloat) {
+        self.init(frame: CGRect(x: 0, y: 0, width: width, height: 300))
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -53,7 +68,33 @@ final class RemoteWidgetView: NSView {
         }
     }
 
-    var viewportArea: CGRect? {
+    func clearContent() {
+        Platform.current.compositor.batch(animated: false) { content.contents = nil }
+    }
+
+    func place(_ reported: [WidgetRemoteSurface], using presentation: Presentation, scale: CGFloat,
+               visible: () -> Bool, layout: (String, CGSize, Bool) -> Void) -> [WidgetRemoteSurface] {
+        Platform.current.compositor.batch(animated: false) {
+            presentation.placed.place(reported, visible: visible,
+                make: { presentation.layers.attach($0, to: surfaces) },
+                remove: presentation.layers.detach,
+                position: { presentation.layers.position($0, frame: $1, scale: scale) },
+                layout: layout)
+        }
+    }
+
+    func present(_ menu: WidgetRemoteMenu, anchor: CGRect, completion: @escaping (Int?) -> Void) {
+        guard let present = RemoteWidgetRenderer.presentMenu else { return completion(nil) }
+        present(menu, anchor, self, completion)
+    }
+
+    var viewport: (top: Double, height: Double)? {
+        guard Double(bounds.height) > WidgetRenderXPCInterface.windowThreshold,
+              let area = viewportArea, area.height > 0, area.intersects(bounds) else { return nil }
+        return (Double(area.minY), Double(area.height))
+    }
+
+    private var viewportArea: CGRect? {
         guard window != nil else {
             return nil
         }
@@ -79,10 +120,10 @@ final class RemoteWidgetView: NSView {
         let changed: (Notification) -> Void = { [weak self] _ in
             self?.owner?.viewportChanged()
         }
-        scrollObservers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main, using: changed))
-        scrollObservers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: clip, queue: .main, using: changed))
+        scrollObservers.append(NotificationCenter.default.addObserver(forName: Self.boundsDidChangeNotification, object: clip, queue: .main, using: changed))
+        scrollObservers.append(NotificationCenter.default.addObserver(forName: Self.frameDidChangeNotification, object: clip, queue: .main, using: changed))
         if let document = scroll.documentView {
-            scrollObservers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: .main, using: changed))
+            scrollObservers.append(NotificationCenter.default.addObserver(forName: Self.frameDidChangeNotification, object: document, queue: .main, using: changed))
         }
     }
 
@@ -228,6 +269,45 @@ final class RemoteWidgetView: NSView {
             forward(.scroll, event)
         } else {
             super.scrollWheel(with: event)
+        }
+    }
+}
+
+@_spi(WidgetRenderXPC)
+extension RemoteWidgetRenderer: MacLayerHosting {
+    public var hostedLayers: MacHostedLayers { presentation.layers }
+}
+
+extension RemoteWidgetRenderer: SurfaceHostingRenderer {}
+
+extension RemoteWidgetRenderer {
+    var host: PlatformHost { remoteView }
+    public var view: NSView { remoteView }
+
+    public typealias MenuPresenter = (_ menu: WidgetRemoteMenu, _ anchor: CGRect, _ view: NSView, _ completion: @escaping (Int?) -> Void) -> Void
+    public static var presentMenu: MenuPresenter?
+
+    public var textSelectionColor: NSColor {
+        get { presentation.selectionColor }
+        set {
+            presentation.selectionColor = newValue
+            guard let color = newValue.usingColorSpace(.sRGB) else { return }
+            setSelectionColor([Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent)])
+        }
+    }
+
+    public func snapshot(completion: @escaping (NSImage?) -> Void) {
+        completion(snapshot())
+    }
+
+    public func snapshot() -> NSImage? {
+        snapshot { data, layout in
+            guard let provider = CGDataProvider(data: data as CFData), let space = widgetColorSpace,
+                  let image = CGImage(width: layout.width, height: layout.rows, bitsPerComponent: 8, bitsPerPixel: 32,
+                                      bytesPerRow: layout.bytesPerRow, space: space,
+                                      bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)],
+                                      provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+            return .init(cgImage: image, size: layout.size)
         }
     }
 }
