@@ -90,7 +90,7 @@ enum ClientServices {
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard, screens: WindowsScreens(source: displays),
                                  filePanels: dialogs.map { WindowsFilePanels(driver: $0, owner: HostWindow()) }, appearance: settings.map { WindowsAppearanceCenter(source: $0) },
                                  input: idle.map { idle in HostInput(base: Platform.headless().input, idle: { idle.current }) },
-                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone), fonts: WindowsFonts())
+                                 network: network.map { WindowsNetwork(source: $0, address: localAddress) }, captureDevices: WindowsCaptureDevices(microphone: microphone))
     }
     #else
     static let secrets: PlatformSecrets? = nil
