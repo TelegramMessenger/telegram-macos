@@ -7,6 +7,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
+import VideoMessageRules
 
 public typealias VideoCameraRecordingStatus = VideoRecordingStatus<LoomPixelImage>
 

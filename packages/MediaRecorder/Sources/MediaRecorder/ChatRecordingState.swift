@@ -7,6 +7,7 @@ import TelegramUtils
 import OnDeviceSpeech
 import ChatModeTypes
 import InputDataUI
+import VideoMessageRules
 public enum ChatRecordingStatus : Equatable {
     case paused(duration: Double)
     case recording(duration: Double)
