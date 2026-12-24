@@ -351,7 +351,8 @@ final class PortableAACEncoderTests: XCTestCase {
         for largest in [0, 1, 2, 4, 7, 12, 15, 16, 200, 8_191] {
             let levels = (0 ..< 8).map { _ in SIMD4<Int32>(Int32(abs(noise.next()) * Float(largest)), 0, Int32(abs(noise.next()) * Float(largest)), Int32(largest)) }
             let signs = levels.map { _ in SIMD4<Float>(noise.next(), noise.next(), noise.next(), noise.next()) }
-            let costs = books.costs(largest: largest, levels: levels[...], signs: signs[...])
+            let curved = levels.map { SIMD4<Float>($0) }
+            let costs = books.costs(lines: signs[...], curved: curved[...], step: 1, scale: 1, largest: largest).costs
             for book in 1 ... 11 where costs[book] < 1 << 20 {
                 var bits = AACBits()
                 for (level, sign) in zip(levels, signs) { books.write(level, signs: sign, book: book, to: &bits) }
@@ -360,5 +361,50 @@ final class PortableAACEncoderTests: XCTestCase {
                 if largest == 0 { XCTAssertEqual(costs[book], books.silence(quads: levels.count)[book]) }
             }
         }
+    }
+    func testCostsFollowTheFormulas() {
+        let books = AACBooks.shared
+        var noise = Noise(11)
+        for largest in [1, 2, 3, 4, 5, 7, 8, 12, 13, 15, 16, 17, 90, 8_191] {
+            var levels = (0 ..< 16).map { _ in Int(abs(noise.next()) * Float(largest)) }
+            levels[5] = largest
+            let lines = levels.map { _ in noise.next() * Float(largest) }, step: Float = 0.75
+            let quads = { (values: [Float]) in stride(from: 0, to: values.count, by: 4).map { SIMD4<Float>(values[$0 ..< $0 + 4]) } }
+            let found = books.costs(lines: quads(lines)[...], curved: quads(levels.map { Float($0) })[...], step: step, scale: 1, largest: largest)
+            let errors = zip(lines, levels).map { line, level -> Float in
+                let error = abs(line) - step * Float(pow(Double(level), 4.0 / 3))
+                return error * error
+            }
+            let wanted = quads(errors).reduce(SIMD4<Float>.zero) { $0 + $1 }.sum()
+            XCTAssertEqual(found.noise.bitPattern, wanted.bitPattern, "\(largest)")
+            for (book, limit) in zip(1 ... 11, [1, 1, 2, 2, 4, 4, 7, 7, 12, 12, 8_191]) {
+                let bits = largest <= limit ? Self.length(levels, lines, book: book) : 1 << 20
+                XCTAssertEqual(Int(found.costs[book]), bits, "\(largest) \(book)")
+            }
+            XCTAssertEqual(AACBooks.least(found.costs), found.costs.min())
+        }
+        for (last, next) in [(0, 250), (250, 0), (100, 97), (100, 103), (40, 100), (100, 40)] {
+            for candidate in 0 ..< 6 {
+                let price = AACBooks.priceOfBit * books.stepLength(from: last, to: next + candidate)
+                XCTAssertEqual(books.stepPrices(from: last, to: next)[candidate], price, "\(last) \(next) \(candidate)")
+            }
+        }
+    }
+
+    private static func length(_ levels: [Int], _ lines: [Float], book: Int) -> Int {
+        let size = book < 5 ? 4 : 2, isSigned = [1, 2, 5, 6].contains(book), base = [3, 3, 3, 3, 9, 9, 8, 8, 13, 13, 17][book - 1]
+        var bits = 0
+        for start in stride(from: 0, to: levels.count, by: size) {
+            var symbol = 0
+            for index in start ..< start + size {
+                let level = levels[index]
+                let digit = isSigned ? (lines[index] < 0 ? -level : level) + base / 2 : min(level, base - 1)
+                symbol = symbol * base + digit
+                if !isSigned, level > 0 { bits += 1 }
+                if book == 11, level > 15 { bits += 2 * (Int.bitWidth - 1 - level.leadingZeroBitCount) - 3 }
+            }
+            bits += Int(AACCodebook.spectrum[book - 1].codes[symbol] & 31)
+        }
+        return bits
     }
 }

@@ -22,19 +22,44 @@ struct AACBits {
 struct AACBooks {
     static let shared = AACBooks()
     static let largestStep = 60
+    static let rounding: Float = 0.4054
+    static let priceOfBit: Float = 1.386
+    private static let farthestStep = 256
     private static let escape = 11
+    private static let order = SIMD16<Int32>(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
     private static let unavailable: Int32 = 1 << 20
 
     let steps = (0 ..< 256).map { Float(exp2(Double($0 - 100) / 4)) }
     let curvedScales = (0 ..< 256).map { Float(exp2(-3 * Double($0 - 100) / 16)) }
     private let powers = (0 ..< 8192).map { Float(pow(Double($0), 4.0 / 3)) }
     private let stepLengths = AACCodebook.factors.codes.map { Float($0 & 31) }
+    private let prices = (-farthestStep ... farthestStep).map { step in
+        (0 ..< 8).reduce(into: SIMD8<Float>.zero) { prices, next in
+            let code = AACCodebook.factors.codes[max(0, min(2 * largestStep, step + next + largestStep))]
+            prices[next] = priceOfBit * Float(code & 31)
+        }
+    }
     private let ones = Self.lengths(1, base: 3, isSigned: true)
     private let twos = Self.lengths(3, base: 3, isSigned: false)
     private let fours = Self.lengths(5, base: 9, isSigned: true)
-    private let sevens = Self.lengths(7, base: 8, isSigned: false)
-    private let twelves = Self.lengths(9, base: 13, isSigned: false)
-    private let sixteens = Self.lengths(11, base: 17, isSigned: false)
+    private let pairs = Self.pairs()
+    private let silent: SIMD16<Int32>
+
+    private init() {
+        let zeros = [ones[40], twos[0], 2 * fours[40], 2 * pairs[0].x, 2 * pairs[0].y, 2 * pairs[0].z]
+        silent = zeros.enumerated().reduce(into: .zero) { silent, zero in
+            silent[2 * zero.offset + 1] = Int32(zero.element & 0xFFFF)
+            silent[2 * zero.offset + 2] = Int32(zero.element >> 16)
+        }
+    }
+
+    private static func pairs() -> [SIMD4<UInt32>] {
+        let sevens = lengths(7, base: 8, isSigned: false), twelves = lengths(9, base: 13, isSigned: false), sixteens = lengths(11, base: 17, isSigned: false)
+        return (0 ..< 289).map { symbol in
+            let (x, y) = (symbol / 17, symbol % 17), largest = max(x, y)
+            return SIMD4(largest < 8 ? sevens[8 * x + y] : 0, largest < 13 ? twelves[13 * x + y] : 0, sixteens[symbol], 0)
+        }
+    }
 
     private static func lengths(_ book: Int, base: Int, isSigned: Bool) -> [UInt32] {
         let first = AACCodebook.spectrum[book - 1].codes, second = AACCodebook.spectrum[min(book, escape - 1)].codes
@@ -48,40 +73,51 @@ struct AACBooks {
         }
     }
 
-    func power(_ level: SIMD4<Int32>) -> SIMD4<Float> {
-        SIMD4(powers[Int(level.x)], powers[Int(level.y)], powers[Int(level.z)], powers[Int(level.w)])
+    static func size(_ line: SIMD4<Float>) -> SIMD4<Float> { line.replacing(with: -line, where: line .< .zero) }
+
+    @inline(__always)
+    static func level(_ curved: SIMD4<Float>, _ scale: Float) -> SIMD4<Int32> {
+        let value = curved * scale + rounding
+        return SIMD4(Int32(value.x), Int32(value.y), Int32(value.z), Int32(value.w))
     }
 
     func stepLength(from last: Int, to next: Int) -> Float { stepLengths[max(0, min(2 * Self.largestStep, next - last + Self.largestStep))] }
 
+    func stepPrices(from last: Int, to next: Int) -> SIMD8<Float> { prices[next - last + Self.farthestStep] }
+
     func stepBits(from last: Int, to next: Int) -> Int { Int(stepLength(from: last, to: next)) }
 
-    func costs(largest: Int, levels: ArraySlice<SIMD4<Int32>>, signs: ArraySlice<SIMD4<Float>>) -> SIMD16<Int32> {
-        var (one, two, four, seven, twelve, sixteen) = (UInt32(0), UInt32(0), UInt32(0), UInt32(0), UInt32(0), UInt32(0))
-        for (level, sign) in zip(levels, signs) {
+    func costs(lines: ArraySlice<SIMD4<Float>>, curved: ArraySlice<SIMD4<Float>>, step: Float, scale: Float, largest: Int) -> (noise: Float, costs: SIMD16<Int32>) {
+        var (one, two, four, others, noise) = (UInt32(0), UInt32(0), UInt32(0), SIMD4<UInt32>.zero, SIMD4<Float>.zero)
+        for (line, curve) in zip(lines, curved) {
+            let level = Self.level(curve, scale)
             let (x, y, z, w) = (Int(level.x), Int(level.y), Int(level.z), Int(level.w))
+            let error = Self.size(line) - step * SIMD4(powers[x], powers[y], powers[z], powers[w])
+            noise += error * error
+            if largest <= 16 {
+                others &+= pairs[17 * x + y] &+ pairs[17 * z + w]
+            } else {
+                others &+= pairs[17 * min(16, x) + min(16, y)] &+ pairs[17 * min(16, z) + min(16, w)]
+            }
+            if largest > 15 { others.z &+= Self.escapeLength(x) &+ Self.escapeLength(y) &+ Self.escapeLength(z) &+ Self.escapeLength(w) }
             if largest <= 4 {
-                let signed = Self.signed(level, sign)
+                let signed = Self.signed(level, line)
                 if largest <= 1 { one &+= ones[Self.quad(signed)] }
                 if largest <= 2 { two &+= twos[27 * x + 9 * y + 3 * z + w] }
                 four &+= fours[Self.pair(signed.x, signed.y)] &+ fours[Self.pair(signed.z, signed.w)]
             }
-            if largest <= 7 { seven &+= sevens[8 * x + y] &+ sevens[8 * z + w] }
-            if largest <= 12 { twelve &+= twelves[13 * x + y] &+ twelves[13 * z + w] }
-            sixteen &+= sixteens[17 * min(16, x) + min(16, y)] &+ sixteens[17 * min(16, z) + min(16, w)]
-            if largest > 15 { sixteen &+= Self.escapeLength(x) &+ Self.escapeLength(y) &+ Self.escapeLength(z) &+ Self.escapeLength(w) }
         }
         var result = SIMD16<Int32>(repeating: Self.unavailable)
         if largest == 0 { result[0] = 0 }
-        for (index, (limit, sum)) in [(1, one), (2, two), (4, four), (7, seven), (12, twelve)].enumerated() where largest <= limit {
+        for (index, (limit, sum)) in [(1, one), (2, two), (4, four), (7, others.x), (12, others.y)].enumerated() where largest <= limit {
             result[2 * index + 1] = Int32(sum & 0xFFFF)
             result[2 * index + 2] = Int32(sum >> 16)
         }
-        result[Self.escape] = Int32(sixteen & 0xFFFF)
-        return result
+        result[Self.escape] = Int32(others.z & 0xFFFF)
+        return (noise.sum(), result)
     }
 
-    private static func signed(_ level: SIMD4<Int32>, _ sign: SIMD4<Float>) -> SIMD4<Int32> { level.replacing(with: 0 &- level, where: sign .< 0) }
+    private static func signed(_ level: SIMD4<Int32>, _ sign: SIMD4<Float>) -> SIMD4<Int32> { level.replacing(with: .zero &- level, where: sign .< .zero) }
 
     private static func quad(_ signed: SIMD4<Int32>) -> Int { Int(40 + 27 * signed.x + 9 * signed.y + 3 * signed.z + signed.w) }
 
@@ -92,16 +128,7 @@ struct AACBooks {
     private static func escapeLength(_ level: Int) -> UInt32 { level < 16 ? 0 : UInt32(2 * escapeWidth(level) - 3) }
 
     func silence(quads count: Int) -> SIMD16<Int32> {
-        var result = SIMD16<Int32>(repeating: 0)
-        for (index, table) in [ones, twos].enumerated() {
-            let length = table[index == 0 ? 40 : 0]
-            result[2 * index + 1] = Int32(length & 0xFFFF) * Int32(count)
-            result[2 * index + 2] = Int32(length >> 16) * Int32(count)
-        }
-        for (index, length) in [fours[40], sevens[0], twelves[0], sixteens[0]].enumerated() {
-            result[2 * index + 5] = Int32(length & 0xFFFF) * Int32(2 * count)
-            result[2 * index + 6] = Int32(length >> 16) * Int32(2 * count)
-        }
+        var result = silent &* Int32(count)
         for book in Self.escape + 1 ..< 16 { result[book] = Self.unavailable }
         return result
     }
@@ -110,11 +137,12 @@ struct AACBooks {
         let header: Int32 = isShort ? 7 : 9
         var state = SIMD16<Int32>(repeating: header)
         var origins: [(book: Int, opened: SIMDMask<SIMD16<Int32>>)] = []
+        origins.reserveCapacity(costs.count)
         for (band, cost) in costs.enumerated() {
             if band > 0 {
-                let best = Self.cheapest(state), opened = state[best] + header
-                origins.append((best, state .> opened))
-                state.replace(with: opened, where: state .> opened)
+                let best = Self.cheapest(state), opened = SIMD16(repeating: state[best] + header), isOpened = state .> opened
+                origins.append((best, isOpened))
+                state.replace(with: opened, where: isOpened)
             }
             state &+= cost
         }
@@ -134,7 +162,13 @@ struct AACBooks {
         return (books, bits)
     }
 
-    private static func cheapest(_ state: SIMD16<Int32>) -> Int { (0 ... escape).reduce(0) { state[$1] < state[$0] ? $1 : $0 } }
+    static func least(_ costs: SIMD16<Int32>) -> Int32 {
+        let eight = costs.lowHalf.replacing(with: costs.highHalf, where: costs.highHalf .< costs.lowHalf)
+        let four = eight.lowHalf.replacing(with: eight.highHalf, where: eight.highHalf .< eight.lowHalf)
+        return min(min(four.x, four.y), min(four.z, four.w))
+    }
+
+    private static func cheapest(_ state: SIMD16<Int32>) -> Int { Int(least(state &* 16 &+ order) & 15) }
 
     func write(_ level: SIMD4<Int32>, signs: SIMD4<Float>, book: Int, to bits: inout AACBits) {
         let codes = AACCodebook.spectrum[book - 1].codes, signed = Self.signed(level, signs)

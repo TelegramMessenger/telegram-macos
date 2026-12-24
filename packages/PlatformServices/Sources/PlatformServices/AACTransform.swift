@@ -84,7 +84,7 @@ private struct CosineTransform {
     }
 
     private static func product(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> SIMD2<Float> {
-        SIMD2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x)
+        a * b.x + SIMD2(a.y, a.x) * SIMD2(-b.y, b.y)
     }
 
     mutating func transform(_ input: [Float], into output: inout [Float], at start: Int) {
@@ -104,18 +104,24 @@ private struct CosineTransform {
         }
     }
 
+    private static func turn(_ points: [SIMD2<Float>], into turned: inout [SIMD2<Float>], _ roots: [SIMD2<Float>], blocks: Int, stride: Int) {
+        let half = blocks * stride
+        precondition(points.count == 2 * half && turned.count == 2 * half)
+        for block in 0 ..< blocks {
+            let start = block * stride, root = roots[start]
+            for index in start ..< start + stride {
+                let first = points[index], second = points[index + half]
+                turned[index + start] = first + second
+                turned[index + start + stride] = product(first - second, root)
+            }
+        }
+    }
+
     private mutating func turn() {
         let half = points.count / 2
         var (blocks, stride) = (half, 1)
         while blocks > 0 {
-            for block in 0 ..< blocks {
-                let root = roots[block * stride]
-                for index in block * stride ..< (block + 1) * stride {
-                    let first = points[index], second = points[index + half]
-                    spare[index + block * stride] = first + second
-                    spare[index + (block + 1) * stride] = Self.product(first - second, root)
-                }
-            }
+            Self.turn(points, into: &spare, roots, blocks: blocks, stride: stride)
             swap(&points, &spare)
             blocks /= 2
             stride *= 2
