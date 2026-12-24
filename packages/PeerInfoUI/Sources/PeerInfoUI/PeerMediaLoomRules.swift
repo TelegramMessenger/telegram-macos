@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import Postbox
+import PeerInfoRules
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks
@@ -70,94 +70,13 @@ func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> 
     ])
 }
 
-func peerMediaBasicActions<Item>(_ items: [Item], selectedCount: Int, canDelete: (Item) -> Bool, canForward: (Item) -> Bool) -> (delete: Bool, forward: Bool) {
-    var delete = selectedCount > 0
-    var forward = selectedCount > 0
-    for item in items {
-        if !canDelete(item) {
-            delete = false
-        }
-        if !canForward(item) {
-            forward = false
-        }
-    }
-    return (delete, forward)
-}
-
-func peerMediaProfileHasArchive(isProfileIntended: Bool, isOwnPeer: Bool, isThread: Bool) -> Bool {
-    isProfileIntended && isOwnPeer && !isThread
-}
-
-func peerMediaVisibleTabModes(_ tabs: [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)]) -> [PeerMediaCollectionMode] {
-    tabs.filter { $0.exists }.map { $0.tag }
-}
-
-func peerMediaProfileHasGifts(namespace: PeerId.Namespace, isBot: Bool) -> Bool {
-    !isBot && (namespace == Namespaces.Peer.CloudUser || namespace == Namespaces.Peer.CloudChannel)
-}
-
 func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal<Bool, NoError>, tabsLoaded: Signal<Bool, NoError>) -> Signal<Bool, NoError> {
     combineLatest(queue: .mainQueue(), peerView |> take(1), pageData |> map { _ in true }, tabsLoaded) |> map { peerViewReady, dataReady, loaded in
         peerViewReady && dataReady && loaded
     }
 }
 
-private extension PeerMediaCollectionMode {
-    var loomMode: Value { .int(Int(rawValue)) }
-
-    init?(loomMode: Value?) {
-        guard let number = loomMode?.asInt, let raw = Int32(exactly: number) else { return nil }
-        self.init(rawValue: raw)
-    }
-}
-
-private func peerMediaNavigation(_ event: String, _ input: LoomRecord) -> Value {
-    PeerInfoStructure.resolve(event, .record(input), document: "peer.info.media-navigation")
-}
-
-func peerMediaProfileMode(_ requested: PeerMediaCollectionMode, loaded: Bool, available: [PeerMediaCollectionMode]) -> (selected: PeerMediaCollectionMode?, pending: PeerMediaCollectionMode?) {
-    guard case let .record(plan) = peerMediaNavigation("request", [
-        "requested": requested.loomMode, "loaded": .bool(loaded), "ids": .list(available.map(\.loomMode)),
-    ]) else { return (nil, requested) }
-    return (PeerMediaCollectionMode(loomMode: plan["selected"]), PeerMediaCollectionMode(loomMode: plan["pending"]))
-}
-
-func peerMediaProfileReselect(_ requested: PeerMediaCollectionMode, shown: PeerMediaCollectionMode?, clickedTab: Bool, hasTable: Bool) -> (animated: Bool, updated: Bool)? {
-    guard case let .record(plan) = peerMediaNavigation("reselect", [
-        "requested": requested.loomMode, "shown": shown?.loomMode ?? .null,
-        "clicked": .bool(clickedTab), "hasTable": .bool(hasTable),
-    ]) else { return nil }
-    return (plan["animated"] == .bool(true), plan["updated"] == .bool(true))
-}
-
-enum PeerMediaProfileEscape: Equatable {
-    case clearSelection
-    case storyPage
-    case pass
-}
-
-func peerMediaProfileEscape(selecting: Bool, showingStoryPage: Bool) -> PeerMediaProfileEscape {
-    switch peerMediaNavigation("escape", ["selecting": .bool(selecting), "story": .bool(showingStoryPage)]).asString {
-    case "clearSelection": return .clearSelection
-    case "storyPage": return .storyPage
-    default: return .pass
-    }
-}
-
-func peerMediaProfileCanHide(searching: Bool, selecting: Bool, mode: PeerMediaCollectionMode?, mediaIsAtTop: Bool) -> Bool {
-    !searching && !selecting && (mode != .photoOrVideo || mediaIsAtTop)
-}
-
-func peerMediaProfilePageChange(from previous: PeerMediaCollectionMode?, to mode: PeerMediaCollectionMode?, tabs: [PeerMediaCollectionMode]) -> (animated: Bool, updated: Bool) {
-    guard case let .record(plan) = peerMediaNavigation("changePage", [
-        "previous": previous?.loomMode ?? .null, "next": mode?.loomMode ?? .null, "ids": .list(tabs.map(\.loomMode)),
-    ]) else { return (false, false) }
-    return (plan["animated"] == .bool(true), plan["updated"] == .bool(true))
-}
-
-func peerMediaProfileUsesRecentOnlineCount(memberCount: Int32?) -> Bool {
-    (memberCount ?? 0) > 200
-}
+let peerMediaNavigation = PeerMediaNavigation<PeerMediaCollectionMode> { PeerInfoStructure.resolve($0, $1, document: "peer.info.media-navigation") }
 
 func peerMediaGiftIconFile(_ gift: ProfileGiftsContext.State.StarGift) -> TelegramMediaFile? {
     switch gift.gift {
@@ -171,19 +90,4 @@ func peerMediaGiftIconFile(_ gift: ProfileGiftsContext.State.StarGift) -> Telegr
         }
         return nil
     }
-}
-
-struct PeerMediaPendingTab: Equatable {
-    let mode: PeerMediaCollectionMode
-    let until: Double
-}
-
-func peerMediaObserveTabs(opening: PeerMediaPendingTab?, observedAt: Double, loaded: Bool, modes: [PeerMediaCollectionMode],
-                          requested: PeerMediaCollectionMode?, initial: PeerMediaCollectionMode?) -> (opening: PeerMediaPendingTab?, ready: PeerMediaCollectionMode?) {
-    let request: Value = opening.map { .record(["id": $0.mode.loomMode, "deadline": .double($0.until)]) } ?? .null
-    guard case let .record(plan) = peerMediaNavigation("observe", [
-        "opening": request, "observedAt": .double(observedAt), "loaded": .bool(loaded), "ids": .list(modes.map(\.loomMode)),
-        "requested": requested?.loomMode ?? .null, "initial": initial?.loomMode ?? .null,
-    ]) else { return (opening, nil) }
-    return (plan["keepOpening"] == .bool(true) ? opening : nil, PeerMediaCollectionMode(loomMode: plan["ready"]))
 }

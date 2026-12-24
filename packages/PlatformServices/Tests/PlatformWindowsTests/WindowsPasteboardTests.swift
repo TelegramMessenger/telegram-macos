@@ -180,6 +180,15 @@ final class WindowsPasteboardTests: XCTestCase {
         }
     }
 
+    func testDisplayP3ImagesAreCopiedAsSRGBInBothFormats() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([70, 130, 196, 255, 36, 72, 108, 144]), colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: pixels))
+        XCTAssertTrue(pasteboard.copyImage(image))
+        let expected = PlatformPixels(premultipliedRGBA: Data([44, 132, 202, 255, 18, 73, 111, 144]))
+        XCTAssertEqual(transport.read(.png), PlatformPNG.encode(width: 2, height: 1, pixels: expected))
+        XCTAssertEqual(transport.read(.dib), WindowsClipboardCodec.encodeDIB(width: 2, height: 1, premultipliedRGBA: expected.premultipliedRGBA))
+    }
+
     func testCopyImageAndWriteFileURLsWithImage() throws {
         let pixels = PlatformPixels(premultipliedRGBA: Data([
             255, 0, 0, 255,

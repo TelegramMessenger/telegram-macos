@@ -4,6 +4,7 @@ import Localization
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
+import PeerInfoRules
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -133,30 +134,7 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertEqual(edgeBar.facts.edge, .null)
     }
 
-    func testBasicActionsEligibilityGiftsScrollPinningAndReadiness() {
-        XCTAssertEqual(peerMediaBasicActions([Int](), selectedCount: 0, canDelete: { _ in true }, canForward: { _ in true }).delete, false)
-        let all = peerMediaBasicActions([1, 2], selectedCount: 2, canDelete: { _ in true }, canForward: { _ in true })
-        let partial = peerMediaBasicActions([1, 2], selectedCount: 2, canDelete: { _ in true }, canForward: { $0 == 1 })
-        XCTAssertTrue(all.delete && all.forward && partial.delete && !partial.forward)
-
-        XCTAssertTrue(peerMediaProfileHasArchive(isProfileIntended: true, isOwnPeer: true, isThread: false))
-        XCTAssertFalse(peerMediaProfileHasArchive(isProfileIntended: true, isOwnPeer: true, isThread: true))
-        XCTAssertFalse(peerMediaProfileHasArchive(isProfileIntended: true, isOwnPeer: false, isThread: false))
-        XCTAssertFalse(peerMediaProfileHasArchive(isProfileIntended: false, isOwnPeer: true, isThread: false))
-
-        XCTAssertEqual(peerMediaVisibleTabModes([(.photoOrVideo, true, true), (.gifts, true, true), (.music, false, true)]), [.photoOrVideo, .gifts])
-        for (ns, bot, eligible) in [(Namespaces.Peer.CloudUser, false, true), (Namespaces.Peer.CloudChannel, false, true), (Namespaces.Peer.CloudUser, true, false), (Namespaces.Peer.CloudGroup, false, false), (Namespaces.Peer.SecretChat, false, false)] {
-            XCTAssertEqual(peerMediaProfileHasGifts(namespace: ns, isBot: bot), eligible)
-        }
-        XCTAssertTrue(peerMediaProfileCanHide(searching: false, selecting: false, mode: .photoOrVideo, mediaIsAtTop: true))
-        XCTAssertFalse(peerMediaProfileCanHide(searching: false, selecting: false, mode: .photoOrVideo, mediaIsAtTop: false))
-        XCTAssertTrue(peerMediaProfileCanHide(searching: false, selecting: false, mode: .file, mediaIsAtTop: false))
-        XCTAssertFalse(peerMediaProfileCanHide(searching: true, selecting: false, mode: .file, mediaIsAtTop: true))
-        XCTAssertFalse(peerMediaProfileCanHide(searching: false, selecting: true, mode: .file, mediaIsAtTop: true))
-        XCTAssertFalse(peerMediaProfileUsesRecentOnlineCount(memberCount: nil))
-        XCTAssertFalse(peerMediaProfileUsesRecentOnlineCount(memberCount: 200))
-        XCTAssertTrue(peerMediaProfileUsesRecentOnlineCount(memberCount: 201))
-
+    func testReadinessWaitsForThePeerThePageAndTheTabs() {
         let peer = ValuePromise<Bool>()
         let page = ValuePromise<Bool>()
         let loaded = ValuePromise(false)
@@ -169,40 +147,33 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         peer.set(false)
         loaded.set(true)
         XCTAssertEqual(values, [false, true])
-
-        XCTAssertEqual(peerMediaObserveTabs(opening: .init(mode: .file, until: 10), observedAt: 3, loaded: true, modes: [.photoOrVideo, .file], requested: nil, initial: nil).opening, nil)
-        XCTAssertEqual(peerMediaProfileMode(.file, loaded: true, available: [.gifts, .photoOrVideo, .saved]).selected, .saved)
-        XCTAssertEqual(peerMediaProfileReselect(.file, shown: .file, clickedTab: true, hasTable: true)?.updated, true)
-        XCTAssertEqual(peerMediaProfileEscape(selecting: false, showingStoryPage: true), .storyPage)
-        XCTAssertEqual(peerMediaProfilePageChange(from: .file, to: .gifts, tabs: [.file, .gifts]).updated, true)
     }
 
-    func testTabAndCounterQueryPlans() {
+    func testTheBundledDocumentAnswersForTheTabs() {
+        XCTAssertNil(peerMediaNavigation.observe(opening: .init(mode: .file, until: 10), observedAt: 3, loaded: true, modes: [.photoOrVideo, .file], requested: nil, initial: nil).opening)
+        XCTAssertEqual(peerMediaNavigation.request(.file, loaded: true, available: [.gifts, .photoOrVideo, .saved]).selected, .saved)
+        XCTAssertEqual(peerMediaNavigation.reselect(.file, shown: .file, clickedTab: true, hasTable: true)?.updated, true)
+        XCTAssertEqual(peerMediaNavigation.escape(selecting: false, showingStoryPage: true), .storyPage)
+        XCTAssertEqual(peerMediaNavigation.changePage(from: .file, to: .gifts, tabs: [.file, .gifts]).updated, true)
+    }
+
+    func testAMainTabIsOneTheServerKnows() {
+        XCTAssertEqual([PeerMediaCollectionMode.stories, .photoOrVideo, .webpage, .saved, .polls].map(\.profileTab), [.posts, .media, .links, nil, nil])
+    }
+
+    func testTheOwnerOfTheTabsIsReadFromItsPeer() {
         let own = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101))
-        let other = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(202))
-        let channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(303))
-        let cases: [(PeerId, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool)] = [
-            (own, false, false, true, false, false, false, false, false),
-            (other, false, false, true, true, true, false, false, false),
-            (other, true, false, false, true, true, false, false, true),
-            (channel, false, false, true, true, false, true, true, false),
-            (other, false, true, true, false, false, false, false, false),
-        ]
-        for (peerId, bot, hidden, gifts, history, common, members, simChan, simBot) in cases {
-            let plan = peerMediaTabQueryPlan(
-                peerId: peerId, accountPeerId: own, isThread: false, isProfileIntended: true, isBot: bot,
-                hasMembersPage: true, hasCommonGroups: true, hasSimilarChannels: true, hasSimilarBots: true,
-                hasSaved: peerId != own, opensWithoutHistory: hidden
-            )
-            XCTAssertEqual([plan.needsGifts, plan.needsTaggedHistory, plan.needsCommonGroups, plan.needsMembers, plan.needsSimilarChannels, plan.needsSimilarBots],
-                           [gifts, history, common, members, simChan, simBot])
-            XCTAssertEqual(plan.needsPolls, history)
+        func owner(_ namespace: PeerId.Namespace, bot: Bool = false) -> PeerMediaOwner {
+            PeerMediaOwner(PeerId(namespace: namespace, id: ._internalFromInt64Value(202)), account: own, isBot: bot, isThread: false, isProfile: true)
         }
-        let ownProfile = peerMediaCounterQueryPlan(peerId: own, accountPeerId: own, isThread: false, isProfileIntended: true, isBot: false, hasArchiveStories: true)
-        XCTAssertEqual([ownProfile.needsStories, ownProfile.needsArchiveStories, ownProfile.needsGifts, ownProfile.needsTaggedSummaries, ownProfile.needsSavedMessages],
-                       [true, true, true, false, false])
-        let savedMessages = peerMediaCounterQueryPlan(peerId: own, accountPeerId: own, isThread: false, isProfileIntended: false, isBot: false, hasArchiveStories: false)
-        XCTAssertTrue(savedMessages.needsSavedMessages && savedMessages.needsTaggedSummaries)
+        for (namespace, bot, gifts, members, directory) in [
+            (Namespaces.Peer.CloudUser, false, true, false, true), (Namespaces.Peer.CloudUser, true, false, false, true), (Namespaces.Peer.CloudChannel, false, true, true, true),
+            (Namespaces.Peer.CloudGroup, false, false, true, true), (Namespaces.Peer.SecretChat, false, false, false, false),
+        ] {
+            let result = owner(namespace, bot: bot)
+            XCTAssertEqual([result.hasProfileGifts, result.queryPlan().needsMembers, result.hasMediaDirectory, result.hasArchive], [gifts, members, directory, false])
+        }
+        XCTAssertTrue(PeerMediaOwner(own, account: own, isBot: false, isThread: false, isProfile: true).hasArchive)
     }
 }
 

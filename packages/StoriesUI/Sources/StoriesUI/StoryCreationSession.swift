@@ -499,27 +499,14 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
     }
 
     private func publishCollageGuides() {
-        let guides: Value = collage.map { collage in
-            .record([
-                "rows": .list(collage.rows.map { .int($0) }), "count": .int(collageCount),
-                "trim": collageTrimIndex.map { .int($0) } ?? .null, "dragTarget": collageDragTarget.map { .int($0) } ?? .null,
-            ])
-        } ?? .null
+        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget) ?? .null
         guard guides != publishedCollageGuides else { return }
         publishedCollageGuides = guides
         session?.publishCollageGuides(guides)
     }
 
     private func publishInsetSelection() {
-        var value: Value = .null
-        if let selection = insetSelection, stageSize.width > 0, stageSize.height > 0 {
-            let frame = selection.frame(in: stageSize, constrained: constrainedInset)
-            value = .record([
-                "x": .double(frame.minX), "y": .double(frame.minY), "size": .double(frame.width),
-                "rotation": .double(Double(selection.rotation ?? 0)), "constrained": .bool(constrainedInset),
-            ])
-        }
-        session?.publishInsetSelection(value)
+        session?.publishInsetSelection(insetSelection?.selection(in: stageSize, constrained: constrainedInset) ?? .null)
     }
 
     func setCollage(_ collage: StoryPhotoCollage?, tiles: [StoryCollageTile]) {
@@ -884,27 +871,19 @@ private final class StoryCreationSession {
     var canReorderCollage: Bool {
         collageReady && collageTileEdit == nil && !busy && !closing
     }
-    private var editorFacts: LoomRecord {
-        [
-            "hasSource": .bool(source != nil), "busy": .bool(busy), "closing": .bool(closing), "confirming": .bool(confirmingClose),
-            "saving": .bool(savingDraft), "sharing": .bool(sharing), "choosing": .bool(choosing), "noteCamera": .bool(noteCamera != nil),
-            "insetGesture": .bool(insetGesture != nil), "hasCanvas": .bool(hasCanvas), "adjustments": .bool(showAdjustment),
-            "editingSoundtrack": .bool(editingSoundtrack), "editingCollage": .bool(collageEditorWasPlaying != nil),
-            "editingCaption": .bool(isEditingCaption), "framing": .bool(mediaFramingGesture != nil), "enhancing": .bool(enhancing),
-            "editor": .bool(isEditorMode), "video": .bool(source?.videoDuration != nil), "audio": .bool(soundtrack != nil),
-            "tile": .bool(collageTileEdit?.tile.videoDuration != nil), "transition": .bool(isPreviewTransitioning)
-        ]
+    private var editorFacts: StoryEditorFacts {
+        var facts = StoryEditorFacts()
+        (facts.busy, facts.closing, facts.confirming, facts.saving, facts.sharing, facts.choosing) = (busy, closing, confirmingClose, savingDraft, sharing, choosing)
+        (facts.hasSource, facts.video, facts.audio, facts.editor) = (source != nil, source?.videoDuration != nil, soundtrack != nil, isEditorMode)
+        (facts.noteCamera, facts.hasCanvas, facts.adjustments, facts.editingSoundtrack) = (noteCamera != nil, hasCanvas, showAdjustment, editingSoundtrack)
+        (facts.editingCollage, facts.tile, facts.editingCaption) = (collageEditorWasPlaying != nil, collageTileEdit?.tile.videoDuration != nil, isEditingCaption)
+        (facts.framing, facts.insetGesture, facts.enhancing, facts.transition) = (mediaFramingGesture != nil, insetGesture != nil, enhancing, isPreviewTransitioning)
+        return facts
     }
 
     private var dismissalFacts: Value {
-        var facts = editorFacts
-        facts["enhance"] = .double(adjustments.enhance)
-        facts["draft"] = draftPresentationFacts
-        facts["recording"] = .bool(recording)
-        facts["capturePending"] = .bool(capturePending)
-        facts["requestingCamera"] = .bool(requestingCamera)
-        facts["hasCollageTiles"] = .bool(!collageTiles.isEmpty)
-        return .record(facts)
+        .record(editorFacts.record.merging(["enhance": .double(adjustments.enhance), "draft": draftPresentationFacts, "recording": .bool(recording),
+            "capturePending": .bool(capturePending), "requestingCamera": .bool(requestingCamera), "hasCollageTiles": .bool(!collageTiles.isEmpty)]))
     }
     private var previewFrames: [Bool: (CGSize, CGRect)] = [:]
     var currentStageFrame: CGRect { previewFrame(viewportSize, editor: isEditorMode) }
@@ -1032,11 +1011,7 @@ private final class StoryCreationSession {
             guard let self, let note = self.note, note.timing.dualVideo == nil else { return }
             let width = self.timeline.stripWidth - 2 * VideoTrimTimeline.handleWidth
             guard width > 0 else { return }
-            let range = self.videoRange
-            let length = note.timing.trimEnd - note.timing.trimStart
-            let latest = max(range.lowerBound, range.upperBound - length)
-            let start = note.timing.start + Double(delta / width) * self.timeline.duration
-            self.note?.timing.start = min(latest, max(range.lowerBound, start))
+            self.note?.timing.move(by: Double(delta / width) * self.timeline.duration, in: self.videoRange)
             self.publishState()
             self.refreshPlayheadsIfPlaying()
         }
@@ -1082,7 +1057,7 @@ private final class StoryCreationSession {
 
         stageLayer.onCollagePlaybackStatus = { [weak self] playing, time in
             guard let self, !self.collageTimeline.isInteracting, let edit = self.collageTileEdit, let range = edit.tile.range else { return }
-            let position = min(range.upperBound, max(range.lowerBound, time - edit.tile.videoStart))
+            let position = range.nearest(time - edit.tile.videoStart)
             if playing {
                 self.collageTimeline.play(from: position, until: range.upperBound)
             } else {
@@ -1151,7 +1126,7 @@ private final class StoryCreationSession {
     }
 
     private func syncCaptionControl(width: CGFloat) {
-        let canEdit = !busy && noteCamera == nil
+        let canEdit = editorFacts.canEdit
         captionView.isEditable = canEdit
         captionView.interactions.inputIsEnabled = canEdit
         let (size, textHeight) = inputTextViewSize(captionView, width: max(1, width))
@@ -1163,20 +1138,17 @@ private final class StoryCreationSession {
     }
 
     private func syncTimelineControls() {
-        let canEdit = !busy && noteCamera == nil
+        let facts = editorFacts, canEdit = facts.canEdit
         timeline.isEnabled = canEdit
         noteTimeline.isEnabled = canEdit
-        let hasNote = isEditorMode && source?.videoDuration != nil && !showAdjustment && note != nil && note?.timing.dualVideo == nil
-        let noteSel = hasNote && noteTimelineSelected
+        let noteSel = facts.editor && facts.video && !facts.adjustments && note != nil && note?.timing.dualVideo == nil && noteTimelineSelected
         timeline.isCollapsedTrack = noteSel
         noteTimeline.isCollapsedTrack = !noteSel
         audioTimeline.isEnabled = canEdit
     }
 
     private func recalculateCaptionHeight() {
-        var facts = editorFacts
-        facts["width"] = .double(currentStageFrame.width)
-        guard let width = decide("captionWidth", facts).asFiniteDouble else { return }
+        guard let width = decide("captionWidth", editorFacts.record.merging(["width": .double(currentStageFrame.width)])).asFiniteDouble else { return }
         let (size, _) = inputTextViewSize(captionView, width: width)
         guard let nextHeight = decide("captionHeight", ["height": .double(size.height)]).asFiniteDouble else { return }
         if abs(nextHeight - captionHeight) > 0.5 {
@@ -1223,7 +1195,7 @@ private final class StoryCreationSession {
     func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
         guard event.modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return .rejected }
         if hostView?.window?.hasEditableTextResponder == true { return .invokeNext }
-        guard let route = decide("playbackKey", editorFacts).asString else { return .rejected }
+        guard let route = decide("playbackKey", editorFacts.record).asString else { return .rejected }
         if !event.isARepeat {
             if route == "tile" { toggleCollageClipPlayback() } else { togglePlayback() }
         }
@@ -1237,62 +1209,40 @@ private final class StoryCreationSession {
     }
 
     private func buildState() -> Value {
-        let hasMedia = isEditorMode
-        let activeCollageGrid = (hasMedia ? source?.collage?.grid : nil) ?? collage
-        let collageRows = (activeCollageGrid ?? StoryPhotoCollage(rows: StoryPhotoCollage.defaultRows)).rows
+        let facts = editorFacts, tile = collageTileEdit?.tile
         let linkURL = canvasEdits?.mediaAreas.reversed().compactMap { area -> String? in
             if case let .link(_, url) = area { return url }
             return nil
         }.first ?? adjustments.link?.url
-
         let draftRecords: [Value] = drafts.map { draft -> Value in
             .record(["id": .string(draft.id.uuidString), "createdAt": .double(draft.createdAt.timeIntervalSince1970)])
         }
-
-        let canPhotosPicker: Bool
-        if #available(macOS 13.0, *) {
-            canPhotosPicker = true
-        } else {
-            canPhotosPicker = false
-        }
-
-
+        let canPhotosPicker = if #available(macOS 13.0, *) { true } else { false }
         let fields: [String: Value] = [
-            "editorActive": .bool(hasMedia), "adjustmentsOpen": .bool(showAdjustment), "editingCollageTile": .bool(collageTileEdit != nil),
-            "viewWidth": .double(Double(viewportSize.width)), "viewHeight": .double(Double(viewportSize.height)),
-            "busy": .bool(busy), "withLoomSpinner": .bool(showsSpinner), "choosing": .bool(choosing), "closing": .bool(closing),
-            "confirmingClose": .bool(confirmingClose), "savingDraft": .bool(savingDraft),
-            "hasCanvas": .bool(embeddedCanvas != nil), "hasSource": .bool(source != nil), "sourceIsVideo": .bool(source?.videoDuration != nil),
-            "isEditingCaption": .bool(isEditingCaption),
-            "hasActiveGesture": .bool(mediaFramingGesture != nil || insetGesture != nil), "hasPicker": .bool(closePhotoLibraryPicker != nil),
-            "videoInsetSelected": .bool(videoInsetSelected), "draftContext": draftPresentationFacts,
-            "hasNoteCamera": .bool(noteCamera != nil), "hasCollageTiles": .bool(!collageTiles.isEmpty),
-            "isEditingCollageFromEditor": .bool(collageEditorWasPlaying != nil),
+            "viewWidth": .double(Double(viewportSize.width)), "viewHeight": .double(Double(viewportSize.height)), "withLoomSpinner": .bool(showsSpinner),
+            "hasPicker": .bool(closePhotoLibraryPicker != nil), "videoInsetSelected": .bool(videoInsetSelected), "draftContext": draftPresentationFacts,
             "cameraActive": .bool(capture != nil), "cameraReady": .bool(cameraReady), "requestingCamera": .bool(requestingCamera),
             "cameraStatus": .string(cameraStatus.rawValue), "videoMode": .bool(videoMode), "recording": .bool(recording),
-            "recordingLocked": .bool(recordingLocked), "recordingSeconds": .int(recordingSeconds),
-            "capturePending": .bool(capturePending),
+            "recordingLocked": .bool(recordingLocked), "recordingSeconds": .int(recordingSeconds), "capturePending": .bool(capturePending),
             "cameraControls": .record([
                 "flip": .bool(cameraCapabilities.canSwitch), "alternate": .bool(cameraCapabilities.alternateDeviceID != nil),
                 "dual": .bool(secondaryCapture != nil), "switching": .bool(switchingCamera),
             ]),
             "dualReady": .bool(dualReady), "canChooseMedia": .bool(canChooseMedia), "canPhotosPicker": .bool(canPhotosPicker), "drafts": .list(draftRecords),
-            "hasCollage": .bool(collage != nil), "collageRows": .list(collageRows.map { .int($0) }), "collageTileCount": .int(collageTiles.count),
-            "collageTotalCount": .int(collage?.count ?? 0), "collageIsEditorMode": .bool(hasMedia && source?.collage != nil),
-            "editingVideoTile": .bool(collageTileEdit?.tile.videoDuration != nil), "editingAudibleTile": .bool(collageTileEdit?.tile.hasAudio == true),
-            "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(collageTileEdit?.tile.playbackVolume ?? 1)),
+            "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
+            "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
             "captionHeight": .double(Double(captionHeight)), "hasVideoNote": .bool(note != nil), "isDualVideoNote": .bool(note?.timing.dualVideo != nil),
             "dualInsetVisible": .bool(note?.timing.dualVideo?.showsInset == true), "noteRecording": .bool(noteRecording),
             "noteFinishing": .bool(noteFinishing), "noteTimelineSelected": .bool(noteTimelineSelected),
             "noteTimeline": note.map { .record(["start": .double($0.timing.start), "end": .double($0.timing.end), "duration": .double(timeline.duration), "valid": .bool($0.timing.isValid)]) } ?? .null,
-            "hasSoundtrack": .bool(soundtrack != nil), "editingSoundtrack": .bool(editingSoundtrack), "soundtrackTitle": .string(soundtrack?.title ?? ""),
-            "soundtrackVolume": .double(Double(soundtrack?.volume ?? 1)), "linkURL": linkURL.map(Value.string) ?? .null,
+            "soundtrackTitle": .string(soundtrack?.title ?? ""), "soundtrackVolume": .double(Double(soundtrack?.volume ?? 1)), "linkURL": linkURL.map(Value.string) ?? .null,
             "clipIndex": .int(clipIndex), "clipCount": .int(clips.count),
             "originalEnhance": adjustmentSnapshot.map { .double($0.adjustments.enhance) } ?? .null,
             "blurGuide": blurGuideRecord(), "histograms": .list(histograms.map { .list($0.map { .int($0) }) }),
         ]
-        return .record(fields)
+        let collageState = StoryPhotoCollage.state(filling: collage, tiles: collageTiles.count, finished: facts.editor ? source?.collage?.grid : nil)
+        return .record(facts.state.merging(collageState).merging(fields))
     }
 
     private func blurGuideRecord() -> Value {
@@ -1325,8 +1275,7 @@ private final class StoryCreationSession {
     }
 
     private var canSuggestCaptionMentions: Bool {
-        isEditingCaption && isEditorMode && !showAdjustment && captionView.isEditable
-            && !captionView.hasMarkedText && !sharing && !closing && !confirmingClose && embeddedCanvas == nil
+        captionView.isEditable && !captionView.hasMarkedText && editorFacts.canMention
     }
 
     private func updateCaptionMentions(_ state: Updated_ChatTextInputState) {
@@ -1363,7 +1312,9 @@ private final class StoryCreationSession {
         let state = captionView.inputTextState
         guard canSuggestCaptionMentions, captionMentionPeers.contains(peer.id), let username = peer.addressName,
               let mention = captionMention, mention == StoryCaptionMention(text: state.string, selection: state.selectionRange) else { return }
-        let replacement = mention.replacingUsername(with: username, in: state)
+        let insertion = mention.insertion(of: username, in: state.string)
+        var replacement = state.replacingCharacters(in: insertion.range, with: insertion.text)
+        replacement.selectionRange = insertion.cursor ..< insertion.cursor
         dismissCaptionMentions()
         captionView.interactions.update { _ in replacement }
     }
@@ -1622,9 +1573,7 @@ private final class StoryCreationSession {
             self.updateFilmstrip(source)
             if source.videoDuration != nil {
                 if let resumeAt {
-                    let range = self.videoRange
-                    let pos = range.contains(resumeAt.position) && resumeAt.position < range.upperBound - 0.05
-                        ? resumeAt.position : range.lowerBound
+                    let pos = self.videoRange.resumeTime(resumeAt.position)
                     if resumeAt.playing {
                         self.resumePlayback(at: pos)
                     } else {
@@ -1731,8 +1680,7 @@ private final class StoryCreationSession {
     }
 
     private func updateAnimatedPhotoPlayback() {
-        guard !busy, !closing, !sharing, embeddedCanvas == nil, !showAdjustment, !enhancing, mediaFramingGesture == nil, insetGesture == nil,
-              let image = animatedPhotoBase, let canvasEdits else {
+        guard editorFacts.playsAnimatedPhoto, let image = animatedPhotoBase, let canvasEdits else {
             if animatedPhoto != nil {
                 animatedPhoto = nil
                 stageLayer.setAnimatedPhotoFrame(nil)
@@ -1832,7 +1780,7 @@ private final class StoryCreationSession {
         player.pause()
         stageLayer.playerLayer.isHidden = false
         let range = videoRange
-        let position = min(range.upperBound, max(range.lowerBound, time))
+        let position = range.nearest(time)
         timeline.setPosition(position)
         updateNotePlayhead(at: position)
         updateSoundtrackPlayhead(at: position)
@@ -1854,9 +1802,7 @@ private final class StoryCreationSession {
             player.pause()
             setPlayingState(false)
         } else {
-            let range = videoRange
-            let position = timeline.position
-            resumePlayback(at: range.contains(position) && position < range.upperBound - 0.05 ? position : range.lowerBound)
+            resumePlayback(at: videoRange.resumeTime(timeline.position))
         }
     }
 
@@ -1896,9 +1842,7 @@ private final class StoryCreationSession {
     }
 
     func beginMediaFraming(at point: CGPoint) -> Bool {
-        guard let source, capture == nil, !busy, !closing, !sharing, !showAdjustment, embeddedCanvas == nil,
-              noteCamera == nil, insetGesture == nil, collageEditorWasPlaying == nil, !enhancing,
-              !editingSoundtrack, mediaFramingGesture == nil else { return false }
+        guard let source, editorFacts.canBeginFraming else { return false }
         if let note = videoInset(at: point) {
             guard beginVideoInset(note, source: source) else { return false }
             videoInsetSelected = true
@@ -2032,36 +1976,26 @@ private final class StoryCreationSession {
     private func updateNotePlayhead(at time: Double) {
         updateVideoInsetSelection(at: time)
         guard let timing = note?.timing, timing.dualVideo == nil else { return }
-        noteTimeline.setPosition(min(timing.trimEnd, max(timing.trimStart, time - timing.start + timing.trimStart)))
+        noteTimeline.setPosition(timing.trackTime(at: time))
     }
 
-    private func previewFrameTime(at time: Double) -> Double {
-        let range = videoRange
-        return max(range.lowerBound, min(time, range.upperBound - 0.01))
-    }
+    private func previewFrameTime(at time: Double) -> Double { videoRange.frameTime(time) }
 
     private func visibleVideoInset(at time: Double) -> StoryCreationVideoNote? {
-        let time = previewFrameTime(at: time)
-        guard let note, note.timing.dualVideo?.showsInset != false,
-              time >= note.timing.start, time < note.timing.end else { return nil }
+        guard let note, note.timing.dualVideo?.showsInset != false, note.timing.covers(previewFrameTime(at: time)) else { return nil }
         return note
     }
 
     private func updateVideoInsetSelection(at time: Double) {
         guard insetGesture == nil else { return }
-        let visible = videoInsetSelected && !busy && !closing && !sharing && !showAdjustment && !editingSoundtrack
-            && embeddedCanvas == nil && collageEditorWasPlaying == nil && noteCamera == nil
-        let placement = visible ? visibleVideoInset(at: time).map { $0.timing.placement ?? .init() } : nil
+        let placement = videoInsetSelected && editorFacts.showsInsetSelection ? visibleVideoInset(at: time).map { $0.timing.placement ?? .init() } : nil
         stageLayer.showInsetSelection(placement)
     }
 
     private func videoInset(at point: CGPoint) -> StoryCreationVideoNote? {
         guard let note = visibleVideoInset(at: timeline.position) else { return nil }
         if videoInsetSelected && decide("hitsHandle", ["x": .double(point.x * stageLayer.bounds.width), "y": .double(point.y * stageLayer.bounds.height)]).isTruthy { return note }
-        let size = CGSize(width: 9, height: 16)
-        let frame = (note.timing.placement ?? .init()).frame(in: size)
-        let distance = hypot(point.x * size.width - frame.midX, point.y * size.height - frame.midY)
-        return distance <= frame.width / 2 ? note : nil
+        return (note.timing.placement ?? .init()).contains(point) ? note : nil
     }
 
     private func beginVideoInset(_ note: StoryCreationVideoNote, source: Source) -> Bool {
@@ -2509,9 +2443,7 @@ private final class StoryCreationSession {
     }
 
     func clickPreview(at point: CGPoint) {
-        var facts = editorFacts
-        facts["inInset"] = .bool(videoInset(at: point) != nil)
-        facts["insetSelected"] = .bool(videoInsetSelected)
+        let facts = editorFacts.record.merging(["inInset": .bool(videoInset(at: point) != nil), "insetSelected": .bool(videoInsetSelected)])
         let route = decide("previewTap", facts).asString
         switch route {
         case "selectInset", "deselectInset":
@@ -2732,14 +2664,13 @@ private final class StoryCreationSession {
 
     private func updateSoundtrackPlayhead(at time: Double) {
         guard let audio = soundtrack else { return }
-        let trim = audio.timing.trim
-        audioTimeline.setPosition(min(trim.upperBound, max(trim.lowerBound, time - audio.timing.start + trim.lowerBound)))
+        audioTimeline.setPosition(audio.timing.trackTime(at: time))
     }
 
     private func seekSoundtrack(to time: Double, updateComposition: Bool = true) {
         guard let audio = soundtrack else { return }
         let trim = audio.timing.trim
-        let position = max(trim.lowerBound, min(time, trim.upperBound - 0.01))
+        let position = trim.frameTime(time)
         if source?.videoDuration != nil {
             scrubVideo(to: audio.timing.start + position - trim.lowerBound, updateComposition: updateComposition)
         } else if let player = photoAudioPlayer {
@@ -3240,10 +3171,10 @@ private final class StoryCreationSession {
     }
 
     func selectCollage(rowsKey: String) {
-        let rows = rowsKey.split(separator: "-").compactMap { Int($0) }
-        guard !rows.isEmpty, !busy, collageTiles.isEmpty else { return }
+        let grid = StoryPhotoCollage(rowsKey: rowsKey)
+        guard !grid.rows.isEmpty, !busy, collageTiles.isEmpty else { return }
         stopDualCamera()
-        collage = StoryPhotoCollage(rows: rows)
+        collage = grid
         videoMode = false
         setCaptureZoom(1)
         stageLayer.setCollage(collage, tiles: collageTiles)
@@ -3323,29 +3254,21 @@ private final class StoryCreationSession {
 
     func changeCollageFraming(delta: CGPoint, scale: CGFloat, anchor: CGPoint, viewport: CGSize) {
         guard var edit = collageTileEdit, scale.isFinite, scale > 0 else { return }
-        let old = edit.tile.framing.constrained(imageSize: edit.tile.displaySize, in: viewport)
-        let zoom = min(4, max(1, old.zoom * scale))
-        let factor = zoom / old.zoom
-        let framing = StoryCollageFraming(zoom: zoom, offset: CGPoint(
-            x: anchor.x + (old.offset.x - anchor.x) * factor + delta.x,
-            y: anchor.y + (old.offset.y - anchor.y) * factor + delta.y))
-            .constrained(imageSize: edit.tile.displaySize, in: viewport)
-        edit.tile.framing = framing
+        edit.tile.framing = edit.tile.framing.moved(by: delta, scale: scale, anchor: anchor, imageSize: edit.tile.displaySize, in: viewport)
         collageTileEdit = edit
-        stageLayer.updateCollageFraming(framing, at: edit.index)
+        stageLayer.updateCollageFraming(edit.tile.framing, at: edit.index)
     }
 
     private func seekCollageTrim(to time: Double) {
         guard let edit = collageTileEdit, let range = edit.tile.range else { return }
-        let position = max(range.lowerBound, min(time, range.upperBound - 0.01))
+        let position = range.frameTime(time)
         collageTimeline.setPosition(position)
         stageLayer.seekCollageTrim(to: edit.tile.videoStart + position)
     }
 
     func toggleCollageClipPlayback() {
         guard let edit = collageTileEdit, let range = edit.tile.range else { return }
-        let position = collageTimeline.position
-        let start = range.contains(position) && position < range.upperBound - 0.05 ? position : range.lowerBound
+        let start = range.resumeTime(collageTimeline.position)
         stageLayer.toggleCollageClipPlayback(from: edit.tile.videoStart + start, to: edit.tile.videoStart + range.upperBound)
     }
 

@@ -1261,7 +1261,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 ## Payload and image caches
 
-Scope: `packages/ChatMessageContent/Sources/ChatMessageContent/DiceCache`, the clipped-avatar cache in `packages/AvatarUI`.
+Scope: `packages/ChatMessageContent/Sources/EmojiAnimations`, the clipped-avatar cache in `packages/AvatarUI`.
 
 ### Dice and emoji payload retention
 
@@ -1280,7 +1280,7 @@ Scope: `packages/ChatMessageContent/Sources/ChatMessageContent/DiceCache`, the c
 | Active request | Subscriber disposes or catalog changes | Dispose previous resource observations and fetches |
 | Any | `cleanup()` or deinit | Serialize on the resource queue, stop subscriptions and requests, clear bytes and timers, and suppress teardown payload emissions |
 
-Regression harness: `python3 tools/tests/dice-cache/run.py --scratch <directory>`; pass `--signal-kit <SSignalKit directory>` when this worktree's submodules are unavailable.
+Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/portable-client/README.md#engine-for-the-repositorys-packages)). Without it only the three caches are built and tested.
 
 ### Clipped-avatar cache retention
 
