@@ -1,3 +1,11 @@
 component ProfileNavigationSurface(width, height, bar, colored = false, edge = nil) {
-    Media("peerHeader:navigationBackdrop", state: ["fade": edge, "shown": edge != nil]).frame(width: width, height: height)
+    ZStack(alignment: .topLeading) {
+        if edge != nil && edge.capture != nil {
+            EdgeFade(width: width, height: edge.capture, alpha: 0, fade: edge.captureEdge, blur: edge.radius)
+        }
+        if edge != nil {
+            EdgeFade(width: width, height: height, fill: edge.fill, alpha: edge.alpha, fade: edge.fade)
+        }
+    }.frame(width: width, height: height).opacity(edge == nil ? 0 : edge.opacity)
+        .animation(["duration": edge != nil && edge.animated ? 0.2 : 0, "curve": "easeOut"]).hitThrough().accessibility(role: "none")
 }

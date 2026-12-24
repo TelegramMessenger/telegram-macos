@@ -35,8 +35,8 @@ final class NewsListAnchorsTests: XCTestCase {
             NewsListHold.ends(wanted: 100, placed: placed, rowTop: rowTop, isGone: isGone, scrollOffset: scroll, maxOffset: limit)
         }
         XCTAssertFalse(ends())
-        XCTAssertEqual([99.5, 99.6, 100.4, 100.5].map { ends(placed: $0) }, [false, true, true, false])
-        XCTAssertEqual([99, 99.1, 100.9, 101].map { ends(rowTop: $0) }, [false, true, true, false])
+        XCTAssertEqual([90, 99.5, 99.6, 100.4, 100.5].map { ends(placed: $0) }, [false, false, true, true, false])
+        XCTAssertEqual([90, 99, 99.1, 100.9, 101].map { ends(rowTop: $0) }, [false, false, true, true, false])
         XCTAssertTrue(ends(isGone: true))
         XCTAssertEqual([899, 899.5, 950].map { ends(scroll: $0) }, [false, true, true])
         XCTAssertTrue(ends(scroll: 1, limit: 1))
@@ -71,7 +71,7 @@ final class NewsListAnchorsTests: XCTestCase {
         func held(_ changes: [NewsFeedUpdate] = [], line: CGFloat? = 150, offset: CGFloat = 50, unknown: Int? = nil) -> [CGFloat]? {
             rows.anchor(through: changes, line: line, documentOffset: offset, topInset: 40, key: { self.key($0) == unknown ? nil : self.key($0) }).map { [CGFloat($0.key), $0.offset] }
         }
-        XCTAssertNil(held(offset: 0.5))
+        XCTAssertEqual([-10, 0.5].map { held(offset: $0) }, [nil, nil])
         XCTAssertEqual(held(offset: 0.75, unknown: 1), [0, -0.75])
         XCTAssertEqual(held(), [1, 50])
         XCTAssertEqual(held(line: 250), [2, 250])
@@ -85,7 +85,7 @@ final class NewsListAnchorsTests: XCTestCase {
         XCTAssertNil(held(line: 5000, offset: 5000))
         XCTAssertNil(held(line: nil, unknown: 0))
         var shorter = rows
-        shorter.apply(.change(deleted: [3]))
+        shorter.apply(.change(deleted: [2, 3]))
         XCTAssertNil(shorter.anchor(through: [], line: 10, documentOffset: 700, topInset: 40, key: key))
     }
 
@@ -105,6 +105,8 @@ final class NewsListAnchorsTests: XCTestCase {
         parked.add(.keep, rows: rows, documentOffset: -40, topInset: 40)
         parked.add(.keep, rows: rows, documentOffset: 110, topInset: 40)
         XCTAssertEqual(take(), "2 keep -")
+        parked.add(.saveVisible, rows: rows, documentOffset: -40, topInset: 40)
+        XCTAssertEqual(take(), "1 keep -")
         parked.add(.keep, rows: rows, documentOffset: 110, topInset: 40)
         parked.add(.bottom("2"), rows: rows, documentOffset: 110, topInset: 40)
         parked.add(.keep, rows: rows, documentOffset: 110, topInset: 40)
@@ -133,7 +135,7 @@ final class NewsListAnchorsTests: XCTestCase {
         waiting.add(.change(deleted: [2]), at: 20)
         XCTAssertEqual(waiting.count, 2)
         XCTAssertTrue(waiting.isTouched(scrolledAt: nil, at: 12.9))
-        XCTAssertFalse(waiting.isTouched(scrolledAt: nil, at: 13))
+        XCTAssertEqual([13, 40].map { waiting.isTouched(scrolledAt: nil, at: $0) }, [false, false])
         XCTAssertTrue(waiting.isTouched(scrolledAt: 15, at: 17.9))
         XCTAssertFalse(waiting.isTouched(scrolledAt: 15, at: 18))
         XCTAssertEqual(waiting.take().map(\.deleted), [[1], [2]])
@@ -166,10 +168,16 @@ final class NewsListAnchorsTests: XCTestCase {
         XCTAssertEqual(switched([100, 100, 100, 100, 100], [300, 300, 300, 300, 300], from: 550, anchor: nil), [650, 300, 1200])
         XCTAssertEqual(switched([], [], from: 0, anchor: anchor), [100, 100, 500])
         XCTAssertEqual(switched([100], [90], from: 5000, anchor: nil), [5100, 5100, 5500])
+        XCTAssertEqual(switched([0], [0], from: -50, anchor: nil), [50, 0, 0])
         var rows = NewsListRows.placed([100])
         let change = NewsModeSwitch(rows, documentOffset: 0)
         rows.apply(.change(inserted: [(1, NewsTestRow("1", 50))]))
         _ = rows.place()
         XCTAssertEqual(change.landing(rows, anchor: nil, in: frame, key: key).build, 0 ..< 100)
+        var shorter = NewsListRows.placed([100, 100, 100])
+        let cut = NewsModeSwitch(shorter, documentOffset: 250)
+        shorter.apply(.change(deleted: [1, 2]))
+        _ = shorter.place()
+        XCTAssertEqual(cut.landing(shorter, anchor: nil, in: frame, key: key).build, 350 ..< 750)
     }
 }

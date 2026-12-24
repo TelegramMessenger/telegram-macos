@@ -44,7 +44,7 @@ SUITES = [
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "LoomCompilerXPC", "suite": "LoomAssetHelperTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerXPCTests", "submodules": ["packages/Loom"], "app_data": True},
-    {"package": "LoomCompilerXPC", "suite": "LoomCompilerProcessTests", "submodules": ["packages/Loom"], "app_data": True, "platform": "linux"},
+    {"package": "LoomCompilerXPC", "suite": "LoomCompilerProcessTests", "submodules": ["packages/Loom"], "app_data": True},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "AudioDecodeXPCTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
@@ -213,7 +213,10 @@ FILTER = """
 let portableTargets: Set<String> = %s
 let portableProducts: Set<String> = %s
 let portablePackages: Set<String> = %s
-package.products = []
+package.products.removeAll {
+    guard let program = $0 as? Product.Executable else { return true }
+    return !portableTargets.isSuperset(of: program.targets)
+}
 package.dependencies.removeAll {
     guard case let .fileSystem(name, path) = $0.kind else { return false }
     return !portablePackages.contains(name ?? String(path.split(separator: "/").last ?? ""))

@@ -6,6 +6,7 @@ struct IconPNG {
     let width, height: Int
     private let depth, channels: Int
     private let color: UInt8
+    private let interlaced: Bool
     private var palette: [UInt8] = []
     private var transparency: [UInt8] = []
     private var compressed: [UInt8] = []
@@ -20,9 +21,10 @@ struct IconPNG {
         height = word(20)
         depth = Int(bytes[24])
         color = bytes[25]
+        interlaced = bytes[28] == 1
         guard DocumentLimits.validDimensions(width: width, height: height), width * height <= pixelLimit,
               frame == nil || frame == CGSize(width: width, height: height),
-              bytes[26] == 0, bytes[27] == 0, bytes[28] == 0 else { return nil }
+              bytes[26] == 0, bytes[27] == 0, bytes[28] <= 1 else { return nil }
         switch color {
         case 0, 3: channels = 1
         case 2: channels = 3
@@ -30,7 +32,7 @@ struct IconPNG {
         case 6: channels = 4
         default: return nil
         }
-        guard depth == 8 || (channels == 1 && [1, 2, 4].contains(depth)) else { return nil }
+        guard depth == 8 || (depth == 16 && color != 3) || (channels == 1 && [1, 2, 4].contains(depth)) else { return nil }
 
         var index = 33, started = false, ended = false
         while index <= bytes.count - 12 {
@@ -40,13 +42,16 @@ struct IconPNG {
             switch String(decoding: bytes[index + 4 ..< start], as: UTF8.self) {
             case "PLTE":
                 guard !started, palette.isEmpty, transparency.isEmpty, color != 0, color != 4,
-                      length > 0, length % 3 == 0, length / 3 <= 1 << depth else { return nil }
+                      length > 0, length % 3 == 0, length / 3 <= min(256, 1 << depth) else { return nil }
                 palette = Array(chunk)
             case "tRNS":
                 guard !started, transparency.isEmpty else { return nil }
                 switch color {
-                case 0: guard length == 2, bytes[start] == 0, Int(bytes[start + 1]) < 1 << depth else { return nil }
-                case 2: guard length == 6, bytes[start] == 0, bytes[start + 2] == 0, bytes[start + 4] == 0 else { return nil }
+                case 0, 2:
+                    guard length == channels * 2 else { return nil }
+                    for i in stride(from: start, to: end, by: 2) {
+                        guard Int(bytes[i]) * 256 + Int(bytes[i + 1]) < 1 << depth else { return nil }
+                    }
                 case 3: guard length > 0, length <= palette.count / 3 else { return nil }
                 default: return nil
                 }
@@ -67,52 +72,90 @@ struct IconPNG {
         return nil
     }
 
+    private struct Pass {
+        let x, y, dx, dy, columns, rows, rowBytes: Int
+    }
+
+    private static let adam7 = [
+        (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+        (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)
+    ]
+
     func preview(_ size: CGSize?) -> DocumentImagePreview? {
-        let row = (width * channels * depth + 7) / 8 + 1
-        guard var raw = LoomInflater.zlib(compressed, expected: row * height) else { return nil }
+        let bits = channels * depth
+        let layout = interlaced ? Self.adam7 : [(0, 0, 1, 1)]
+        let passes = layout.compactMap { x, y, dx, dy -> Pass? in
+            guard x < width, y < height else { return nil }
+            let columns = (width - x + dx - 1) / dx, rows = (height - y + dy - 1) / dy
+            return Pass(x: x, y: y, dx: dx, dy: dy, columns: columns, rows: rows, rowBytes: 1 + (columns * bits + 7) / 8)
+        }
+        let expected = passes.reduce(0) { $0 + $1.rowBytes * $1.rows }
+        guard var raw = LoomInflater.zlib(compressed, expected: expected) else { return nil }
         var pixels = IconPixels(width: width, height: height)
-        for y in 0 ..< height {
-            let line = y * row
-            guard unfilter(&raw, line: line, row: row) else { return nil }
-            for x in 0 ..< width {
-                let position = line + 1 + x * channels * depth / 8
-                let first = raw[position]
-                switch color {
-                case 0, 3:
-                    let sample = IconPixels.sample(first, x: x, depth: depth)
-                    if color == 0 {
-                        let gray = UInt8(sample * 255 / ((1 << depth) - 1))
-                        pixels.append(gray, gray, gray, transparency.last == UInt8(sample) ? 0 : 255)
-                    } else {
-                        let entry = sample * 3
-                        guard entry < palette.count else { return nil }
-                        pixels.append(palette[entry], palette[entry + 1], palette[entry + 2], sample < transparency.count ? transparency[sample] : 255)
-                    }
-                case 4:
-                    pixels.append(first, first, first, raw[position + 1])
-                default:
-                    let green = raw[position + 1], blue = raw[position + 2]
-                    let clear = !transparency.isEmpty && transparency[1] == first && transparency[3] == green && transparency[5] == blue
-                    pixels.append(first, green, blue, color == 6 ? raw[position + 3] : clear ? 0 : 255)
+        var line = 0
+        for pass in passes {
+            for y in 0 ..< pass.rows {
+                guard unfilter(&raw, line: line, row: pass.rowBytes, first: y == 0, distance: (bits + 7) / 8) else { return nil }
+                let start = (pass.y + y * pass.dy) * width + pass.x
+                for x in 0 ..< pass.columns {
+                    let position = line + 1 + x * bits / 8
+                    guard writePixel(raw, position: position, x: x, into: &pixels, at: start + x * pass.dx) else { return nil }
                 }
+                line += pass.rowBytes
             }
         }
         return pixels.preview(size)
     }
 
-    private func unfilter(_ bytes: inout [UInt8], line: Int, row: Int) -> Bool {
+    private func writePixel(_ raw: [UInt8], position: Int, x: Int, into pixels: inout IconPixels, at index: Int) -> Bool {
+        func sample(_ channel: Int) -> Int {
+            if depth == 8 { return Int(raw[position + channel]) }
+            if depth < 8 { return IconPixels.sample(raw[position], x: x, depth: depth) }
+            let offset = position + channel * 2
+            return Int(raw[offset]) * 256 + Int(raw[offset + 1])
+        }
+        func byte(_ value: Int) -> UInt8 {
+            if depth == 8 { return UInt8(value) }
+            let maximum = (1 << depth) - 1
+            return UInt8((value * 255 + maximum / 2) / maximum)
+        }
+        func key(_ channel: Int) -> Int {
+            Int(transparency[channel * 2]) * 256 + Int(transparency[channel * 2 + 1])
+        }
+        let first = sample(0)
+        switch color {
+        case 3:
+            let entry = first * 3
+            guard entry < palette.count else { return false }
+            let alpha = first < transparency.count ? transparency[first] : 255
+            pixels.set(palette[entry], palette[entry + 1], palette[entry + 2], alpha, at: index)
+        case 0, 4:
+            let gray = byte(first)
+            let clear = !transparency.isEmpty && key(0) == first
+            let alpha = color == 4 ? byte(sample(1)) : clear ? 0 : 255
+            pixels.set(gray, gray, gray, alpha, at: index)
+        default:
+            let green = sample(1), blue = sample(2)
+            let clear = !transparency.isEmpty && key(0) == first && key(1) == green && key(2) == blue
+            let alpha = color == 6 ? byte(sample(3)) : clear ? 0 : 255
+            pixels.set(byte(first), byte(green), byte(blue), alpha, at: index)
+        }
+        return true
+    }
+
+    private func unfilter(_ bytes: inout [UInt8], line: Int, row: Int, first: Bool, distance: Int) -> Bool {
         let filter = bytes[line]
         if filter == 0 { return true }
         for index in line + 1 ..< line + row {
-            let left = index > line + channels ? Int(bytes[index - channels]) : 0
-            let up = line > 0 ? Int(bytes[index - row]) : 0
+            let left = index > line + distance ? Int(bytes[index - distance]) : 0
+            let up = first ? 0 : Int(bytes[index - row])
             let predictor: Int
             switch filter {
             case 1: predictor = left
             case 2: predictor = up
             case 3: predictor = (left + up) / 2
             case 4:
-                let corner = line > 0 && index > line + channels ? Int(bytes[index - row - channels]) : 0
+                let corner = !first && index > line + distance ? Int(bytes[index - row - distance]) : 0
                 let estimate = left + up - corner
                 let a = abs(estimate - left), b = abs(estimate - up), c = abs(estimate - corner)
                 predictor = a <= b && a <= c ? left : b <= c ? up : corner

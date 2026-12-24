@@ -3,7 +3,7 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramContext
-import ChatModeTypes
+import MessageTypes
 
 public extension AppAction where Input == (TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Output == Void {
     static var dataUsageShowQuickLookPreview: Self { .init("dataUsage.showQuickLookPreview") }

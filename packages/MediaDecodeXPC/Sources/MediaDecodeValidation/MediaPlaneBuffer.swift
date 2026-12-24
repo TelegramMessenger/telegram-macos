@@ -44,25 +44,50 @@ public final class MediaPlaneBuffer {
         let green = 1 - weights.0 - weights.1
         let gain = format == .fullRange ? (luma: 1.0, chroma: 1.0, base: 0.0) : (luma: 255.0 / 219, chroma: 255.0 / 224, base: 16.0)
         func fixed(_ value: Double) -> Int { Int((value * 65536).rounded()) }
-        let scale = fixed(gain.luma), base = Int(gain.base)
+        let scale = fixed(gain.luma), offset = 32768 - Int(gain.base) * scale
         let factors = (red: fixed(red * gain.chroma), greenRed: fixed(red * weights.0 / green * gain.chroma), greenBlue: fixed(blue * weights.1 / green * gain.chroma), blue: fixed(blue * gain.chroma))
-        func byte(_ value: Int) -> Int { min(255, max(0, (value + 32768) >> 16)) }
+        let blends = format == .videoRangeAlpha
         var result = [UInt8](repeating: 255, count: width * height * 4)
         for y in 0 ..< height {
-            let chromaRow = plan.chroma + y / 2 * plan.chromaRow
-            for x in 0 ..< width {
-                let luma = (Int(bytes[y * width + x]) - base) * scale, chroma = chromaRow + x / 2 * 2
-                let cb = Int(bytes[chroma]) - 128, cr = Int(bytes[chroma + 1]) - 128, target = (y * width + x) * 4
-                var pixel = (byte(luma + cb * factors.blue), byte(luma - cb * factors.greenBlue - cr * factors.greenRed), byte(luma + cr * factors.red))
-                if format == .videoRangeAlpha {
-                    let alpha = Int(bytes[plan.alpha + y * width + x])
-                    result[target + 3] = UInt8(alpha)
-                    func adjusted(_ value: Int) -> Int { premultiplied ? (value * alpha + 127) / 255 : alpha == 0 ? 0 : min(255, (value * 255 + alpha / 2) / alpha) }
-                    pixel = (adjusted(pixel.0), adjusted(pixel.1), adjusted(pixel.2))
+            var chroma = plan.chroma + y / 2 * plan.chromaRow, x = y * width
+            let end = x + width
+            while x < end {
+                let cb = Int(bytes[chroma]) - 128, cr = Int(bytes[chroma + 1]) - 128
+                let blue = offset + cb * factors.blue, green = offset - cb * factors.greenBlue - cr * factors.greenRed, red = offset + cr * factors.red
+                Self.put(Int(bytes[x]) * scale, blue, green, red, into: &result, at: x * 4)
+                if blends { Self.blend(Int(bytes[plan.alpha + x]), premultiplied, into: &result, at: x * 4) }
+                if x + 1 < end {
+                    Self.put(Int(bytes[x + 1]) * scale, blue, green, red, into: &result, at: x * 4 + 4)
+                    if blends { Self.blend(Int(bytes[plan.alpha + x + 1]), premultiplied, into: &result, at: x * 4 + 4) }
                 }
-                (result[target], result[target + 1], result[target + 2]) = (UInt8(pixel.0), UInt8(pixel.1), UInt8(pixel.2))
+                x += 2
+                chroma += 2
             }
         }
         return result
+    }
+
+    @inline(__always) private static func put(_ luma: Int, _ blue: Int, _ green: Int, _ red: Int, into result: inout [UInt8], at target: Int) {
+        result[target] = UInt8(clamping: (luma + blue) >> 16)
+        result[target + 1] = UInt8(clamping: (luma + green) >> 16)
+        result[target + 2] = UInt8(clamping: (luma + red) >> 16)
+    }
+
+    @inline(__always) private static func blend(_ alpha: Int, _ premultiplied: Bool, into result: inout [UInt8], at target: Int) {
+        result[target + 3] = UInt8(alpha)
+        if alpha == 255 { return }
+        if alpha == 0 {
+            result[target] = 0
+            result[target + 1] = 0
+            result[target + 2] = 0
+        } else if premultiplied {
+            result[target] = UInt8((Int(result[target]) * alpha + 127) / 255)
+            result[target + 1] = UInt8((Int(result[target + 1]) * alpha + 127) / 255)
+            result[target + 2] = UInt8((Int(result[target + 2]) * alpha + 127) / 255)
+        } else {
+            result[target] = UInt8(clamping: (Int(result[target]) * 255 + alpha / 2) / alpha)
+            result[target + 1] = UInt8(clamping: (Int(result[target + 1]) * 255 + alpha / 2) / alpha)
+            result[target + 2] = UInt8(clamping: (Int(result[target + 2]) * 255 + alpha / 2) / alpha)
+        }
     }
 }

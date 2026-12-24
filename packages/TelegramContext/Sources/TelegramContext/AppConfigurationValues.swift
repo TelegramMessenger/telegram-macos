@@ -52,8 +52,8 @@ public struct LaunchAppConfiguration {
             walletAvailability?.set(configuration.isWalletAvailable)
             guard revision == current else { return }
             let settings = ContentSettings(
-                ignoreContentRestrictionReasons: Set(configuration.restrictionStrings("ignore_restriction_reasons")),
-                addContentRestrictionReasons: configuration.restrictionStrings("restriction_add_platforms")
+                ignoreContentRestrictionReasons: Set(configuration.stringValues("ignore_restriction_reasons")),
+                addContentRestrictionReasons: configuration.stringValues("restriction_add_platforms")
             )
             if settings != previous {
                 previous = settings
@@ -85,7 +85,7 @@ public extension AppConfiguration {
         return values[key]
     }
 
-    fileprivate func restrictionStrings(_ key: String) -> [String] {
+    fileprivate func stringValues(_ key: String) -> [String] {
         guard case let .array(values)? = configurationValue(key) else { return [] }
         var result: [String] = []
         result.reserveCapacity(values.count)
@@ -94,6 +94,11 @@ public extension AppConfiguration {
             result.append(string)
         }
         return result
+    }
+
+    var affiliateStartPrefixes: [String] {
+        let prefixes = stringValues("starref_start_param_prefixes")
+        return prefixes.isEmpty ? ["_tgr_"] : prefixes
     }
 
     func getGeneralValue(_ key: String, orElse defaultValue: Int32) -> Int32 {

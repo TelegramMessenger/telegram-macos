@@ -92,6 +92,7 @@ struct MDSession {
     int64_t softwareWorkingBytes;
     int64_t outputHeadroomBytes;
     bool workingHardware;
+    bool convertsFrames;
     const MDSessionPlatform *platform;
     void *platformContext;
     bool platformDecodes;
@@ -200,7 +201,7 @@ static MDWorkingEstimate working_estimate(const MDSession *session, const AVStre
         int64_t borderedPixels = (alignedWidth + 64) * (alignedHeight + 64);
         frameBytes = borderedPixels * 9 * 3;
     }
-    if ((format && (format->comp[0].depth > 8 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) || (stream->codecpar->codec_id == AV_CODEC_ID_VP9 && stream->codecpar->profile > 0)) frameBytes = (alignedWidth + 64) * (alignedHeight + 64) * 112;
+    if ((format && (format->comp[0].depth > 8 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) || (stream->codecpar->codec_id == AV_CODEC_ID_VP9 && stream->codecpar->profile > 0) || session->convertsFrames) frameBytes = (alignedWidth + 64) * (alignedHeight + 64) * (session->convertsFrames || (!session->platform && format && (format->comp[0].depth > 10 || format->log2_chroma_w == 0 || format->log2_chroma_h == 0)) ? 115 : 112);
     int64_t software = frameBytes + 2 * 1024 * 1024;
     int64_t hardware = pixels * (format && format->comp[0].depth > 8 ? 8 : 4) + 2 * 1024 * 1024;
     return (MDWorkingEstimate){ software, hardware < software ? hardware : software, MDOutputHeadroomSurfaces * output_surface_bytes(stream->codecpar) };
@@ -505,12 +506,82 @@ bool MDSessionCopyAudio(const MDSession *session, uint8_t *destination, size_t c
     return true;
 }
 
+static bool reserve_conversion(MDSession *session) {
+    if (!session->reserveWorking || session->thumbnailInput || session->convertsFrames) return true;
+    session->convertsFrames = true;
+    MDWorkingEstimate estimate = working_estimate(session, session->format->streams[session->stream]);
+    session->convertsFrames = reserve_working(session, estimate.software, estimate.output);
+    return session->convertsFrames;
+}
+
+static bool converts_to_420(const AVFrame *frame, const AVPixFmtDescriptor *format) {
+    const uint64_t refused = AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER | AV_PIX_FMT_FLAG_FLOAT;
+    if (!format || !(format->flags & AV_PIX_FMT_FLAG_PLANAR) || (format->flags & refused) || format->nb_components < 3 || !MDValidDimensions(frame->width, frame->height)) return false;
+    if (frame->colorspace == AVCOL_SPC_RGB || frame->colorspace == AVCOL_SPC_YCGCO || frame->colorspace >= AVCOL_SPC_ICTCP) return false;
+    int sampleBytes = format->comp[0].depth > 8 ? 2 : 1;
+    for (int plane = 0; plane < format->nb_components; plane++) {
+        AVComponentDescriptor component = format->comp[plane];
+        int width = plane == 1 || plane == 2 ? AV_CEIL_RSHIFT(frame->width, format->log2_chroma_w) : frame->width;
+        if (component.plane != plane || component.step != sampleBytes || component.offset != 0 || component.shift != 0 || component.depth != format->comp[0].depth) return false;
+        if (!frame->data[plane] || FFABS((int64_t)frame->linesize[plane]) < width * sampleBytes) return false;
+    }
+    return true;
+}
+
+static void convert_plane(const AVFrame *source, const AVPixFmtDescriptor *format, AVFrame *target, int plane, int targetDepth) {
+    bool chroma = plane == 1 || plane == 2;
+    int span = chroma ? 2 : 1;
+    int shiftX = chroma ? format->log2_chroma_w : 0;
+    int shiftY = chroma ? format->log2_chroma_h : 0;
+    int lastColumn = AV_CEIL_RSHIFT(source->width, shiftX) - 1;
+    int lastRow = AV_CEIL_RSHIFT(source->height, shiftY) - 1;
+    int width = (source->width + span - 1) / span;
+    int height = (source->height + span - 1) / span;
+    int depth = format->comp[0].depth;
+    int shift = 2 + depth - targetDepth;
+    int maximum = (1 << targetDepth) - 1;
+    for (int row = 0; row < height; row++) {
+        const uint8_t *upper = source->data[plane] + (ptrdiff_t)((row * span) >> shiftY) * source->linesize[plane];
+        const uint8_t *lower = source->data[plane] + (ptrdiff_t)FFMIN((row * span + span - 1) >> shiftY, lastRow) * source->linesize[plane];
+        uint8_t *line = target->data[plane] + (ptrdiff_t)row * target->linesize[plane];
+        for (int column = 0; column < width; column++) {
+            int left = (column * span) >> shiftX;
+            int right = FFMIN((column * span + span - 1) >> shiftX, lastColumn);
+            int sum = depth > 8 ? ((const uint16_t *)upper)[left] + ((const uint16_t *)upper)[right] + ((const uint16_t *)lower)[left] + ((const uint16_t *)lower)[right] : upper[left] + upper[right] + lower[left] + lower[right];
+            int value = FFMIN((sum + (1 << (shift - 1))) >> shift, maximum);
+            if (targetDepth > 8) ((uint16_t *)line)[column] = value;
+            else line[column] = value;
+        }
+    }
+}
+
+static MDSessionOutput convert_output(MDSession *session, bool fullRange) {
+    const AVFrame *frame = session->frame;
+    const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(frame->format);
+    if (!converts_to_420(frame, format)) return MDSessionOutputFailed;
+    if (!reserve_conversion(session)) return MDSessionOutputBusy;
+    bool alpha = format->nb_components == 4;
+    AVFrame *target = session->outputFrame;
+    target->width = frame->width;
+    target->height = frame->height;
+    target->format = alpha ? AV_PIX_FMT_YUVA420P : (format->comp[0].depth > 8 ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P);
+    target->color_range = fullRange ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+    if (av_frame_get_buffer(target, 0) < 0) return MDSessionOutputFailed;
+    for (int plane = 0; plane < format->nb_components; plane++) convert_plane(frame, format, target, plane, target->format == AV_PIX_FMT_YUV420P10LE ? 10 : 8);
+    return MDSessionOutputReady;
+}
+
 static MDSessionOutput retain_output(MDSession *session, MDSessionFrame *output) {
     MDFrameLayout layout;
-    if (!MDFrameGetLayout(session->frame, &layout)) return MDSessionOutputFailed;
+    if (MDFrameGetLayout(session->frame, &layout)) {
+        av_frame_move_ref(session->outputFrame, session->frame);
+    } else {
+        MDSessionOutput result = convert_output(session, output->fullRange);
+        if (result != MDSessionOutputReady) return result;
+        if (!MDFrameGetLayout(session->outputFrame, &layout)) return MDSessionOutputFailed;
+    }
     output->layout = layout;
     output->videoRange420 = !layout.alpha && !layout.tenBit && !layout.fullRange;
-    av_frame_move_ref(session->outputFrame, session->frame);
     return MDSessionOutputReady;
 }
 
@@ -622,11 +693,14 @@ static MDSessionOutput output_video(MDSession *session, const AVCodecParameters 
     output->height = frame->height;
     describe_color(frame, output);
     bool infersColor = lacks_h264_color(session, parameters, frame);
+    bool professional = !session->platform && parameters->codec_id == AV_CODEC_ID_PRORES;
+    bool infersMatrix = infersColor || (professional && frame->colorspace == AVCOL_SPC_UNSPECIFIED);
+    bool infersPrimaries = infersColor || (professional && frame->color_primaries == AVCOL_PRI_UNSPECIFIED);
     MDSessionOutput result = session->platform ? session->platform->output(session->platformContext, parameters, frame, output) : retain_output(session, output);
-    if (result == MDSessionOutputReady && infersColor && output->videoRange420) {
-        bool hd = output->width > 704 || output->height > 576;
-        output->colorMatrix = hd ? 2 : 1;
-        output->colorPrimaries = hd ? 1 : 2;
+    if (result == MDSessionOutputReady && (professional || output->videoRange420)) {
+        bool hd = output->width >= (session->thumbnailInput ? 1280 : 705) || output->height > 576;
+        if (infersMatrix) output->colorMatrix = hd ? 2 : 1;
+        if (infersPrimaries) output->colorPrimaries = hd ? 1 : 2;
     }
     return result;
 }

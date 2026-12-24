@@ -648,7 +648,6 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             return LoomScreenHost()
         }
         surface.list.attach(environment: environment, account: context)
-        PeerInfoNavigationFade.install(in: surface.list.screen?.loomView, context: environment.context)
         let media: LoomNativeControlFactory = { [weak self] element, _ in self?.surface.slot(element.style.image) }
         guard let page = LoomScreens.controller("peerinfo.root", context: context, state: ["pushedManagement": .bool(pushedManagement)], native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         self.page = page
