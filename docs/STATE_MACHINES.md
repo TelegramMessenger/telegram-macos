@@ -1305,6 +1305,19 @@ Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path
 
 The D-Bus and Win32 hosts are not part of the app yet. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
 
+### Time zone while the app runs (`LinuxTimeZone`)
+
+On Linux, Foundation and the C library read the zone of the system once: without a refresh, `TimeZone.current`, `Calendar.current`, new `DateFormatter`s and `localtime_r` keep the zone of the launch, and nothing posts `NSSystemTimeZoneDidChange`, which `ChatDateId`, `FormatterCache` and `AppearanceGlobal` wait for. `LinuxTimeZone.system()` follows `/etc/localtime` (a link, as `timedatectl` writes it, or a file) through `LinuxInotify` on its folder, and through the `Timezone` property of `org.freedesktop.timedate1` when the host hands in a `LinuxTimeZoneBus`. It stays out when `TZ` is set, because Foundation and the C library follow `TZ` then.
+
+| State | Event | Guard | Transition |
+|---|---|---|---|
+| Following | A change in the folder of the zone file, a `Timezone` change or a new owner of the bus name | — | Wait 0.25 s; a new event restarts the wait |
+| Waiting | The wait is over | The zone file differs from the last one seen (link target, resolved path, time, size, inode) | Remember it; on the main queue call `NSTimeZone.resetSystemTimeZone()` and `tzset()`, then post `NSSystemTimeZoneDidChange` |
+| Waiting | The wait is over | The zone file is the same | Do nothing |
+| Any | `stop()` or release | — | Cancel the sources and the wait; a refresh on its way is dropped |
+
+Regression: `LinuxTimeZoneTests`.
+
 ### Unused-app release (`MemoryPressureMonitor`)
 
 `Telegram-Mac/utils/MemoryPressureMonitor.swift` owns two timers. The 20-second allocator trim is armed by `didResignActive` and cancelled by `didBecomeActive`. The 3-minute unused release runs only while the app is unused: inactive and with no main-capable window visible on screen (hidden, minimized, closed or fully covered; status-item and panel windows do not count). It is re-evaluated on activation, hide/unhide, app and window occlusion changes, miniaturize and window close, and at creation, so an app launched hidden is covered too. The release drops only what nothing on screen holds, so showing the app again needs no reload: `LoomScopedImageCache.removeUnusedFromAll()` turns unheld images that qualify for purgeable storage into volatile entries and drops the rest (small emoji, sample-buffer entries, caches without volatile storage), keeping every image a view or layer retains; `UniqueGiftPatternGlyphs` and `ModelPreviewStore` drop entries that visible views keep their own references to; `AIAssistantChats.releaseUnused()` releases AI chat contents that nothing shows or uses (see Assistant chat contents); and `Postbox.clearCaches()` (every active account, inside a Postbox transaction, as iOS does on every backgrounding) drops decoded table rows that views already copied. One release per unused period.
