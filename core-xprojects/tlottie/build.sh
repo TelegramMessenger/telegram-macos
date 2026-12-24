@@ -17,7 +17,13 @@ if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
     exit 1
 fi
 
-if [ "$(uname -s)" = Linux ]; then
+case "$(uname -s)" in
+    Linux) LIBRARY=libtlottie.a ;;
+    MINGW* | MSYS*) LIBRARY=tlottie.lib ;;
+    *) LIBRARY= ;;
+esac
+
+if [ -n "$LIBRARY" ]; then
     LINUX_TOOLCHAIN=1.96.1
     if [ -f "$ENGINE_TOOLCHAIN_FILE" ] && ! grep -q "^channel *= *\"$LINUX_TOOLCHAIN\"" "$ENGINE_TOOLCHAIN_FILE"; then
         echo "$ENGINE_TOOLCHAIN_FILE names another toolchain than $LINUX_TOOLCHAIN. Change LINUX_TOOLCHAIN in $0."
@@ -32,7 +38,7 @@ if [ "$(uname -s)" = Linux ]; then
         --features c-api \
         --crate-type staticlib \
         --config 'profile.release.lto=false'
-    cp "$BUILD_DIR/lib/release/libtlottie.a" "$BUILD_DIR/libtlottie.a"
+    cp "$BUILD_DIR/lib/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
     exit 0
 fi
 

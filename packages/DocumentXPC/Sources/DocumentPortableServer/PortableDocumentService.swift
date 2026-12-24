@@ -3,10 +3,11 @@ import DocumentMessages
 import DocumentTextCore
 import DocumentXPC
 import Foundation
+import PhoneNumbers
 import PlatformServices
 
 public enum PortableDocumentService {
-    private static let importer = DocumentImporter { $0 }
+    private static let importer = DocumentImporter(formatPhone: formatPhone)
 
     public static func prepare() { PortableFormulas.prepare() }
 
@@ -17,6 +18,10 @@ public enum PortableDocumentService {
         case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
+        case .native(.phone):
+            guard data.count <= 16384, let source = String(data: data, encoding: .utf8),
+                  let formatted = formatPhone(source), let reply = DocumentWire.encode(DocumentPhone(formatted: formatted)) else { return .failure(.malformedInput) }
+            return .success(reply)
         #if os(Linux)
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
@@ -55,6 +60,11 @@ public enum PortableDocumentService {
         let bounds = CGRect(x: left, y: bottom, width: right - left, height: top - bottom)
         return DocumentRecognition(kind: .qr, text: code.text, topLeft: code.topLeft, topRight: code.topRight,
                                    bottomLeft: code.bottomLeft, bottomRight: code.bottomRight, boundingBox: bounds)
+    }
+
+    private static func formatPhone(_ source: String) -> String? {
+        guard source.utf16.prefix(4097).count <= 4096 else { return nil }
+        return PhoneNumber(source)?.international ?? source
     }
 
     private static func parse(_ request: DocumentImportRequest) -> Result<Data, IsolatedFailureCode> {

@@ -630,7 +630,6 @@ class MTAtomTokenizer {
 
     private func tokenizeAtomWithScripts(_ atom: MTMathAtom, prevAtom: MTMathAtom?, atomIndex: Int, allAtoms: [MTMathAtom]) -> [MTBreakableElement] {
         var elements: [MTBreakableElement] = []
-        let groupId = UUID()  // All elements in this group must stay together
 
         // First, create the base element
         if let baseElement = tokenizeAtom(atom, prevAtom: prevAtom, atomIndex: atomIndex, allAtoms: allAtoms) {
@@ -646,7 +645,7 @@ class MTAtomTokenizer {
                 isBreakAfter: false,  // Cannot break after base - must include scripts
                 penaltyBefore: baseElement.penaltyBefore,
                 penaltyAfter: MTBreakPenalty.never,
-                groupId: groupId,
+                groupId: atomIndex,
                 originalAtom: baseElement.originalAtom,
                 indexRange: baseElement.indexRange,
                 indivisible: baseElement.indivisible
@@ -667,7 +666,7 @@ class MTAtomTokenizer {
                     isBreakAfter: atom.subScript == nil,  // Can break after if last script
                     penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: atom.subScript == nil ? MTBreakPenalty.good : MTBreakPenalty.never,
-                    groupId: groupId,
+                    groupId: atomIndex,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
                     indivisible: true
@@ -689,7 +688,7 @@ class MTAtomTokenizer {
                     isBreakAfter: true,  // Can break after subscript (it's always last)
                     penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: MTBreakPenalty.good,
-                    groupId: groupId,
+                    groupId: atomIndex,
                     originalAtom: atom,
                     indexRange: atom.indexRange,
                     indivisible: true
