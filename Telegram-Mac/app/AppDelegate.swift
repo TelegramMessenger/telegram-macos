@@ -958,6 +958,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let previous = currentApplicationContext {
             LocalAgentActionService.shared.stop()
             currentContext = nil
+            if changed, let chat = ChatController.binding(previous.context.bindings.rootNavigation().controller), chat.chatInteraction.hasUnsavedDraft { chat.windowKeyChanged(false) }
             previous.rootView.removeFromSuperview()
         }
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
@@ -1492,10 +1493,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if let context = self.currentApplicationContext?.context {
-            let navigation = context.bindings.rootNavigation()
-            ChatController.binding(navigation.controller)?.chatInteraction.saveState(sync: true)
+        let main = currentApplicationContext?.context, deadline = DispatchTime.now() + 2
+        let save: (AccountContext) -> Void = { context in
+            guard let chat = ChatController.binding(context.bindings.rootNavigation().controller)?.chatInteraction, context === main || chat.hasUnsavedDraft else { return }
+            chat.saveState(until: deadline)
         }
+        enumerateAccountContexts(save)
+        supportAccountContextValue?.enumerateExternalChatContext(save)
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater

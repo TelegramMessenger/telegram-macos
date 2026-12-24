@@ -18,6 +18,7 @@ import AppAnalytics
 import FeatureNavigation
 import InputDataUI
 import LoomCore
+import DraftSaves
 private final class ComposerAnalyticsScopeReference {
     weak var scope: AnalyticsScope?
 
@@ -385,6 +386,7 @@ public final class ChatInteraction {
         }
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
+    private var drafts = DraftSaves(stored: ChatTextInputState())
     private let recordingSubmissionDisposable = MetaDisposable()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
@@ -470,6 +472,9 @@ public final class ChatInteraction {
             }
         }
         _ = _presentation.swap(newValue)
+        if oldValue.interfaceState.timestamp != newValue.interfaceState.timestamp {
+            drafts.didStore(newValue.interfaceState.inputState)
+        }
         if savesComposer, let composer = mode.customChatContents as? ChatCustomComposer, oldValue.interfaceState.inputState != newValue.interfaceState.inputState {
             composer.composerInput = newValue.interfaceState.inputState
         }
@@ -1531,11 +1536,25 @@ public final class ChatInteraction {
         })
     }
     
-    public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, sync: Bool = false, detached: Bool = false) {
+    private var savedInterfaceState: ChatInterfaceState {
+        let state = presentation.interfaceState
+        return state.editState == nil ? state.withUpdatedInputState(drafts.draft(field: state.inputState)) : state
+    }
+
+    public var hasUnsavedDraft: Bool {
+        hiddenChatsFloor == nil && mode.customChatContents == nil && mode.customChatLink == nil && drafts.isUnsaved(savedInterfaceState.inputState)
+    }
+
+    public func setSendWindowText(_ text: @escaping () -> ChatTextInputState?) {
+        drafts.sendWindow = text
+        if savedInterfaceState.inputState.inputText.isEmpty { saveState(false) }
+    }
+
+    public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, until deadline: DispatchTime? = nil, detached: Bool = false) {
         if self.hiddenChatsFloor != nil {
             return
         }
-        if sync {
+        if deadline != nil {
             storePendingRichTextDraft?()
             storePendingRichTextEditorDraft?()
         }
@@ -1548,30 +1567,32 @@ public final class ChatInteraction {
         let peerId = self.peerId
         let context = self.context
         let timestamp = Int32(Date().timeIntervalSince1970)
-        let interfaceState = presentation.interfaceState.withUpdatedTimestamp(timestamp).withUpdatedHistoryScrollState(scrollState)
+        let interfaceState = savedInterfaceState.withUpdatedTimestamp(timestamp).withUpdatedHistoryScrollState(scrollState)
+        let input = interfaceState.inputState
         
         let threadId = chatLocation.threadId
-        var s:Signal<Never, NoError> = deferred {
+        var s:Signal<Never, NoError> = deferred { [weak self] in
+            self?.drafts.didStore(input)
             let updatedOpaqueData = try? EngineEncoder.encode(interfaceState)
             return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: updatedOpaqueData, historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: interfaceState.synchronizeableInputState))
         }
 
-        if !force && !interfaceState.inputState.inputText.isEmpty {
-            s = s |> delay(10, queue: Queue.mainQueue())
+        switch drafts.next(input, isEmpty: input.inputText.isEmpty, force: force, now: ProcessInfo.processInfo.systemUptime) {
+        case .nothing: return
+        case .cancel: return modifyDisposable.set(nil)
+        case let .save(wait): if wait > 0 { s = s |> delay(wait, queue: Queue.mainQueue()) }
         }
         
         let semaphore = DispatchSemaphore(value: 0)
         
         let disposable = s.start(completed: {
             AppActions.perform(.chatInterfaceSetTempState, context, (ChatInterfaceTempState(editState: interfaceState.editState), peerId, threadId))
-            if sync {
-                semaphore.signal()
-            }
+            semaphore.signal()
         })
         modifyDisposable.set(detached ? nil : disposable)
 
-        if sync {
-            semaphore.wait()
+        if let deadline {
+            _ = semaphore.wait(timeout: deadline)
         }
     }
 
