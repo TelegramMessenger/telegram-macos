@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeValidation
 
 public struct MediaDecodeMetadata: Equatable {
     public let duration: Double
@@ -24,18 +25,15 @@ public struct MediaDecodeMetadata: Equatable {
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        self.duration = numbers[0]
-        self.audioDuration = numbers[1]
-        self.hasVideo = values[7] == 1
-        self.title = title.flatMap { $0.isEmpty ? nil : $0 }
-        self.performer = performer.flatMap { $0.isEmpty ? nil : $0 }
+        self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer)
     }
 }
 
+#if os(macOS) || os(Linux)
 private func mediaDecodeFileTimes(_ info: stat) -> (modificationSeconds: Int64, modificationNanoseconds: Int64, changeSeconds: Int64, changeNanoseconds: Int64) {
     #if os(macOS)
     return (Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
-    #elseif os(Linux)
+    #else
     return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
     #endif
 }
@@ -68,3 +66,4 @@ final class MediaDecodeMetadataCache {
         while order.count > maximumCount { values.removeValue(forKey: order.removeFirst()) }
     }
 }
+#endif
