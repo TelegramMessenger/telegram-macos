@@ -233,6 +233,34 @@ final class ChatExportRunTests: XCTestCase {
         let saved = try messages(context(), settings())[0]["reactions"] as? NSArray
         XCTAssertEqual(saved, [["type": "emoji", "emoji": "\u{1F44D}", "count": 3], ["type": "custom_emoji", "document_id": 77, "count": 2], ["type": "custom_emoji", "document_id": 78, "count": 1], ["type": "paid", "count": 50]])
     }
+
+    func testAPollKeepsItsVotes() throws {
+        let options = ["<b>Soup", "Rice", "Fish"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
+        func poll(_ id: Int64, _ voters: [TelegramMediaPollOptionVoters]?, _ total: Int32?) -> TelegramMediaPoll {
+            TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: options, correctAnswers: nil,
+                              results: TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
+                              isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+        }
+        let voters = [(2, 1, false), (0, 4, true)].map { TelegramMediaPollOptionVoters(selected: $0.2, opaqueIdentifier: Data([UInt8($0.0)]), count: Int32($0.1), isCorrect: false) }
+        try add(1, "", [], [poll(1, voters, 5)])
+        try add(2, "", [], [poll(2, nil, 5)])
+        try add(3, "", [], [poll(3, nil, nil)])
+        _ = try export(context(), settings())
+        let page = try page()
+        XCTAssertTrue(page.contains("""
+        <div class="answer">- &lt;b&gt;Soup <span class="details">4 votes, chosen vote</span></div>
+        <div class="answer">- Rice</div>
+        <div class="answer">- Fish <span class="details">1 vote</span></div>
+        <div class="total details">5 votes</div>
+        """))
+        XCTAssertTrue(page.contains("<div class=\"answer\">- Fish</div>\n<div class=\"total details\">5 votes</div>"))
+        XCTAssertTrue(page.contains("<div class=\"answer\">- Fish</div>\n<div class=\"total details\"></div>"))
+        let saved = try messages(context(), settings()).map { $0["poll"] as? NSDictionary }
+        XCTAssertEqual(saved[0], ["question": "Lunch?", "closed": false, "total_voters": 5, "answers": [["text": "<b>Soup", "voters": 4, "chosen": true], ["text": "Rice", "voters": 0, "chosen": false], ["text": "Fish", "voters": 1, "chosen": false]]])
+        let plain: [[String: String]] = [["text": "<b>Soup"], ["text": "Rice"], ["text": "Fish"]]
+        XCTAssertEqual(saved[1], ["question": "Lunch?", "closed": false, "total_voters": 5, "answers": plain])
+        XCTAssertEqual(saved[2], ["question": "Lunch?", "closed": false, "answers": plain])
+    }
 }
 
 private struct StartTag {

@@ -13,18 +13,51 @@ public enum ExportMediaRender {
     case file(src: String?, thumb: String?, title: String, status: String)
     case contact(name: String, phone: String)
     case location(latitude: Double, longitude: Double, title: String, address: String?)
-    case poll(question: String, options: [String], total: String, closed: Bool, anonymous: Bool)
+    case poll(question: String, options: [String], total: String, closed: Bool, anonymous: Bool, results: ExportPollResults? = nil)
     case checklist(title: String, items: [(text: String, completed: Bool)])
     case webpage(siteName: String?, title: String?, text: String?, url: String?, photo: String?, accent: String?)
     case unsupported(title: String, status: String?)
 
     static func poll(_ poll: TelegramMediaPoll) -> ExportMediaRender {
-        return .poll(question: poll.text, options: poll.options.map { $0.text }, total: "", closed: poll.isClosed, anonymous: poll.publicity == .anonymous)
+        let results = ExportPollResults(poll)
+        return .poll(question: poll.text, options: poll.options.map { $0.text }, total: results.total?.text ?? "", closed: poll.isClosed, anonymous: poll.publicity == .anonymous, results: results)
     }
 
     static func checklist(_ todo: TelegramMediaTodo) -> ExportMediaRender {
         let completed = Set(todo.completions.map { $0.id })
         return .checklist(title: todo.text, items: todo.items.map { ($0.text, completed.contains($0.id)) })
+    }
+}
+
+public struct ExportPollResults {
+    struct Votes {
+        let count: Int32
+
+        var text: String {
+            return count > 1 ? "\(count) votes" : count == 1 ? "1 vote" : "No votes"
+        }
+    }
+
+    let total: Votes?
+    let answers: [(votes: Votes, isChosen: Bool)]
+
+    init(_ poll: TelegramMediaPoll) {
+        total = poll.results.totalVoters.map { Votes(count: $0) }
+        guard let voters = poll.results.voters, voters.contains(where: { $0.count != nil }) else {
+            answers = []
+            return
+        }
+        answers = poll.options.map { option in
+            let voter = voters.first { $0.opaqueIdentifier == option.opaqueIdentifier }
+            return (Votes(count: voter?.count ?? 0), voter?.selected == true)
+        }
+    }
+
+    func details(_ index: Int) -> String {
+        guard answers.indices.contains(index), answers[index].votes.count > 0 else {
+            return ""
+        }
+        return answers[index].votes.text + (answers[index].isChosen ? ", chosen vote" : "")
     }
 }
 
@@ -369,7 +402,7 @@ final class ChatExportHtmlWriter {
             let href = "https://maps.google.com/?q=\(latitude),\(longitude)"
             let status = address.map { "\($0)\n\(coords)" } ?? coords
             return try mediaBlock(type: "location", href: href, thumb: nil, title: title, description: nil, status: status)
-        case let .poll(question, options, total, closed, anonymous):
+        case let .poll(question, options, total, closed, anonymous, results):
             var details = anonymous ? "Anonymous poll" : "Poll"
             if closed {
                 details += ", Final results"
@@ -377,7 +410,10 @@ final class ChatExportHtmlWriter {
             return try ExportHTMLTemplate.poll.render([
                 "question": esc(question),
                 "details": esc(details),
-                "answers": options.map { "<div class=\"answer\">- \(esc($0))</div>\n" }.joined(),
+                "answers": options.enumerated().map { index, option in
+                    let votes = results?.details(index) ?? ""
+                    return "<div class=\"answer\">- \(esc(option))\(votes.isEmpty ? "" : " <span class=\"details\">\(votes)</span>")</div>\n"
+                }.joined(),
                 "total": esc(total),
             ])
         case let .checklist(title, items):

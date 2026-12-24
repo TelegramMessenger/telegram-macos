@@ -1035,8 +1035,15 @@ package final class ChatExportRun {
             if !title.isEmpty { loc["title"] = title }
             if let address = address { loc["address"] = address }
             return ["location_information": loc]
-        case let .poll(question, options, _, closed, _):
-            return ["poll": ["question": question, "closed": closed, "answers": options.map { ["text": $0] }]]
+        case let .poll(question, options, _, closed, _, results):
+            var answers: [[String: Any]] = options.map { ["text": $0] }
+            for (index, answer) in (results?.answers ?? []).enumerated() where answers.indices.contains(index) {
+                answers[index]["voters"] = Int(answer.votes.count)
+                answers[index]["chosen"] = answer.isChosen
+            }
+            var poll: [String: Any] = ["question": question, "closed": closed, "answers": answers]
+            if let total = results?.total { poll["total_voters"] = Int(total.count) }
+            return ["poll": poll]
         case let .checklist(title, items):
             return ChatExportHtmlWriter.checklistJSON(title: title, items: items)
         case let .webpage(siteName, title, text, url, photo, _):
