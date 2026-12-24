@@ -259,7 +259,7 @@ final class ClientStoryViewer {
         switch kind {
         case ClientLink.peer: if let id = Int64(target) { leave { $0.profile(PeerId(id)) } }
         case ClientLink.name: leave { [app] _ in app.visit("https://t.me/" + target) }
-        default: app.visit(target)
+        default: app.askToVisit(target)
         }
     }
 

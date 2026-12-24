@@ -11,10 +11,10 @@ import XCTest
 
 class SampleStoriesTests: XCTestCase {
     var readsVideos = true
+    let helpers = HeadlessIsolatedHelpers()
 
     override func setUp() {
         super.setUp()
-        let helpers = HeadlessIsolatedHelpers()
         helpers.handle(IsolatedHelper.imageDecode.name) { _, answer in
             guard let image = DecodedImage(width: 1, height: 1, pixels: [255, 255, 255, 255]) else { return answer(.failure(.unsupportedInput)) }
             answer(.reply(ImageDecodeReply.encode(image)))

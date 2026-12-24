@@ -296,7 +296,7 @@ private final class SessionBus {
     }
 }
 
-private final class Portal: PortalBus, PortalWorkspaceBus {
+final class Portal: PortalBus, PortalWorkspaceBus {
     let uniqueName = ":1.1"
     private(set) var opened: [String] = []
     private(set) var requests: [PortalFileChooserRequest.Method] = []

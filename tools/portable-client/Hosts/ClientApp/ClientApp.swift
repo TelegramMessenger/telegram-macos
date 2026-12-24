@@ -197,6 +197,12 @@ final class ClientApp {
 
     func visit(_ link: String) { follow(ClientRoute(link)) }
 
+    func askToVisit(_ link: String) {
+        guard case .web = ClientRoute(link) else { return visit(link) }
+        let title = strings.localized("Chat.Message.OpenLink")
+        ask(ClientDialog(title: title, text: link, ok: title)) { [weak self] in if $0 == "ok" { self?.visit(link) } }
+    }
+
     private func follow(_ route: ClientRoute) {
         switch route {
         case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }

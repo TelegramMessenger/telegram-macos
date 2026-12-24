@@ -694,9 +694,7 @@ extension ClientMain: ClientHistoryDelegate {
 
     func history(_ history: ClientHistory, visit link: String) {
         if link.hasPrefix(ClientLink.masked) {
-            let target = String(link.dropFirst(ClientLink.masked.count))
-            guard case .web = ClientRoute(target) else { return app.visit(target) }
-            app.ask(ClientDialog(title: labels.text("Chat.Message.OpenLink"), text: target, ok: labels.text("Chat.Message.OpenLink"))) { [weak self] in if $0 == "ok" { self?.app.visit(target) } }
+            app.askToVisit(String(link.dropFirst(ClientLink.masked.count)))
         } else if link.hasPrefix(ClientLink.peer) {
             if let id = Int64(link.dropFirst(ClientLink.peer.count)) { open(PeerId(id)) }
         } else if link.hasPrefix(ClientLink.name) {

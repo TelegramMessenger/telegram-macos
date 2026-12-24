@@ -1,6 +1,7 @@
 @testable import ClientApp
 import Foundation
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -168,6 +169,31 @@ final class ClientStoryViewerTests: SampleStoriesTests {
         XCTAssertEqual(titles, ["Save Media...", "Hide Stories"])
         try run.app.settle("pause") { run.media?.phase == .paused }
     }
+
+    #if os(Linux)
+    func testAHiddenAddressIsShownAndOpensOnlyAfterAYes() throws {
+        let portal = Portal()
+        Platform.install(ClientServices.linux(helpers: helpers, portal: portal, notifications: nil))
+        let run = try sample(), address = "https://example.org/hidden"
+        try run.open(People.mira)
+        let window = try XCTUnwrap(run.app.app.window), chrome = try XCTUnwrap(run.viewer?.keyScreen?.nestedScreens.first)
+        let caption = ClientStoryCaption("Read this, telegram.org", [MessageTextEntity(range: 5 ..< 9, type: .TextUrl(url: address)), MessageTextEntity(range: 11 ..< 23, type: .Url)])
+        let links = caption.runs.map(\.link).filter { !$0.isEmpty }
+        XCTAssertEqual(links.count, 2)
+        for (answer, opened) in [("cancel", []), ("ok", [address])] {
+            _ = chrome.emitted?("captionLink", [.string(links[0])])
+            try run.app.settle("a question and a pause") { window.value("dialog") != .null && run.media?.phase == .paused }
+            XCTAssertEqual(window.value("dialog").fields?["text"], .string(address))
+            XCTAssertEqual(portal.opened, [])
+            try run.app.tap("dialog-" + answer)
+            try run.app.settle("the story goes on after \(answer)") { window.value("dialog") == .null && run.media?.phase == .playing }
+            XCTAssertEqual(portal.opened, opened)
+        }
+        _ = chrome.emitted?("captionLink", [.string(links[1])])
+        XCTAssertEqual(window.value("dialog"), .null)
+        XCTAssertEqual(portal.opened.count, 2)
+    }
+    #endif
 
     func testTheTimeOfAStoryReadsAsOnTheMac() throws {
         let labels = try sample().labels, noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43_200)
