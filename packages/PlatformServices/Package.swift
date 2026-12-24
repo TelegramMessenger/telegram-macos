@@ -22,7 +22,17 @@ let package = Package(
     targets: [
         .target(name: "PlatformServices"),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices"]),
-        .target(name: "PlatformWindows", dependencies: ["PlatformServices"]),
+        .target(
+            name: "PlatformWindowsAudioNative",
+            linkerSettings: [.linkedLibrary("winmm", .when(platforms: [.windows]))]
+        ),
+        .target(
+            name: "PlatformWindows",
+            dependencies: [
+                "PlatformServices",
+                .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
+            ]
+        ),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
         .testTarget(name: "PlatformServicesTests", dependencies: ["IsolatedServiceFixtures", "PlatformServices"]),
         .testTarget(name: "PlatformLinuxTests", dependencies: ["PlatformLinux", "PlatformServices"], exclude: ["Fixtures"]),

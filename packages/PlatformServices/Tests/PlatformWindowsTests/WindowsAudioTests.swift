@@ -565,6 +565,53 @@ final class WindowsAudioTests: XCTestCase {
         XCTAssertFalse(output.isRunning)
     }
 
+    func testStartAndImmediateReleaseBeforePumpRunsDoesNotHang() throws {
+        final class OutputHolder {
+            var value: PlatformPCMOutput?
+            init(_ value: PlatformPCMOutput) { self.value = value }
+        }
+        let pumpQueue = DispatchQueue(label: "windows-audio-blocked-pump")
+        let gate = DispatchSemaphore(value: 0)
+        let blocked = expectation(description: "queue blocked")
+        pumpQueue.async {
+            blocked.fulfill()
+            gate.wait()
+        }
+        wait(for: [blocked], timeout: 4)
+
+        let host = FakeAudioHost()
+        let audio = WindowsAudio(host: host, pumpQueue: pumpQueue)
+        let source = SinePCMSource(sampleRate: 44100, channels: 2, frequency: 440, amplitude: 1000)
+        let holder = OutputHolder(try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source)))
+        let device = try XCTUnwrap(host.openedDevices.last)
+        XCTAssertTrue(holder.value?.start() == true)
+
+        let released = expectation(description: "released without hanging")
+        DispatchQueue.global().async {
+            holder.value = nil
+            released.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.03)
+        gate.signal()
+
+        wait(for: [released], timeout: 4)
+        XCTAssertEqual(device.closes, 1)
+        XCTAssertEqual(source.calls, 0)
+    }
+
+    func testRepeatedStartAndImmediateDropClosesEveryDeviceCleanly() throws {
+        let host = FakeAudioHost()
+        host.bufferFrames = 128
+        let audio = WindowsAudio(host: host)
+        let source = SinePCMSource(sampleRate: 44100, channels: 2, frequency: 440, amplitude: 1000)
+        for _ in 0 ..< 40 {
+            let output = try XCTUnwrap(audio.makeOutput(PlatformPCMFormat(sampleRate: 44100, channels: 2), speed: 1, gain: 1, source: source))
+            XCTAssertTrue(output.start())
+        }
+        XCTAssertEqual(host.openedDevices.count, 40)
+        XCTAssertTrue(host.openedDevices.allSatisfy { $0.closes == 1 })
+    }
+
     #if os(Windows)
     func testLiveWindowsAudioClockObserverAndPlayback() {
         let audio = WindowsAudio()
