@@ -58,11 +58,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1396 | Legend | 33 | 11 | 80 |
 | 20 | [@null00x](https://github.com/null00x) | 1395 | Legend | 27 | 14 | 353 |
 | 21 | [@scarexx](https://github.com/scarexx) | 1289 | Legend | 48 | 16 | 154 |
-| 22 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 25 | [@roxyash](https://github.com/roxyash) | 1026 | Legend | 19 | 10 | 6 |
-| 26 | [@Breakdownx](https://github.com/Breakdownx) | 967 | Legend | 23 | 11 | 15 |
+| 22 | [@Breakdownx](https://github.com/Breakdownx) | 1042 | Legend | 24 | 12 | 15 |
+| 23 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 24 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 25 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 26 | [@roxyash](https://github.com/roxyash) | 1026 | Legend | 19 | 10 | 6 |
 | 27 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
 | 28 | [@Ampermetorka](https://github.com/Ampermetorka) | 922 | Legend | 15 | 11 | – |
 | 29 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
