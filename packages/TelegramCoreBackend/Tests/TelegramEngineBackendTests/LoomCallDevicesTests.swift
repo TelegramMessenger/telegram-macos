@@ -6,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import TelegramCoreBackend
+@testable import TelegramEngineBackend
 
 final class LoomCallDevicesTests: XCTestCase {
     private let source = HeadlessCaptureDevices(microphones: ["built-in", "headset"].map { HeadlessMicrophoneInput(uniqueID: $0) })
