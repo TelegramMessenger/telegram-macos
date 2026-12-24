@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 7212 | Legend | 678 | 72 | 70 |
 | 3 🥉 | [@akamevsworld](https://github.com/akamevsworld) | 7130 | Legend | 327 | 59 | 3431 |
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 5 | [@lexeler](https://github.com/lexeler) | 4548 | Legend | 66 | 51 | 18 |
+| 5 | [@lexeler](https://github.com/lexeler) | 4623 | Legend | 67 | 52 | 18 |
 | 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3566 | Legend | 77 | 28 | 2133 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 3082 | Legend | 105 | 24 | 614 |
 | 8 | [@lincoln-study](https://github.com/lincoln-study) | 2959 | Legend | 59 | 38 | 50 |
@@ -61,10 +61,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 23 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 24 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 25 | [@roxyash](https://github.com/roxyash) | 913 | Legend | 17 | 9 | 6 |
-| 26 | [@Breakdownx](https://github.com/Breakdownx) | 892 | Legend | 22 | 10 | 15 |
-| 27 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
-| 28 | [@linkoln-1](https://github.com/linkoln-1) | 874 | Legend | 18 | 9 | – |
+| 25 | [@linkoln-1](https://github.com/linkoln-1) | 949 | Legend | 19 | 10 | – |
+| 26 | [@roxyash](https://github.com/roxyash) | 913 | Legend | 17 | 9 | 6 |
+| 27 | [@Breakdownx](https://github.com/Breakdownx) | 892 | Legend | 22 | 10 | 15 |
+| 28 | [@Jevga22](https://github.com/Jevga22) | 887 | Legend | 27 | 9 | 57 |
 | 29 | [@fizicore](https://github.com/fizicore) | 810 | Legend | 14 | 11 | 51 |
 | 30 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 31 | [@egoritak](https://github.com/egoritak) | 786 | Legend | 16 | 9 | – |
