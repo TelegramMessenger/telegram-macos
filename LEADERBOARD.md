@@ -87,8 +87,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 49 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 50 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 51 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
-| 52 | [@RealMidnightman](https://github.com/RealMidnightman) | 365 | Core | 7 | 5 | – |
+| 51 | [@RealMidnightman](https://github.com/RealMidnightman) | 375 | Core | 8 | 5 | – |
+| 52 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 53 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 54 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
