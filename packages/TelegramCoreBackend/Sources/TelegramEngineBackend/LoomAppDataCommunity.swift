@@ -124,20 +124,24 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    private func communityLinkedData<Extra>(_ communityId: PeerId, emptyExtra: Extra, extra: @escaping ([PeerId]) -> Signal<Extra, NoError>) -> Signal<(TelegramCommunity?, CachedCommunityData?, [PeerId: EnginePeer], [PeerId: Int32], Extra), NoError> {
+    private func communityLinkedData<Extra>(_ communityId: PeerId, everyMemberCount: Bool, emptyExtra: Extra, extra: @escaping ([PeerId]) -> Signal<Extra, NoError>) -> Signal<(TelegramCommunity?, CachedCommunityData?, [PeerId: EnginePeer], [PeerId: Int32], Extra), NoError> {
         engine.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
         let peer = engine.data.subscribe(EngineItem.Peer.Peer(id: communityId))
         let cached = engine.data.subscribe(EngineItem.Peer.CachedData(id: communityId)) |> map { $0 as? CachedCommunityData }
         let linked = cached |> map { $0?.linkedPeers.map(\.peerId) ?? [] } |> distinctUntilChanged |> mapToSignal { [engine] ids -> Signal<([PeerId: EnginePeer], [PeerId: Int32], Extra), NoError> in
             guard !ids.isEmpty else { return .single(([:], [:], emptyExtra)) }
-            ids.forEach { engine.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
+            if everyMemberCount { ids.forEach { engine.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) } }
             let peers = engine.data.subscribe(EngineDataMap(ids.map(EngineItem.Peer.Peer.init)))
             let data = engine.data.subscribe(EngineDataMap(ids.map(EngineItem.Peer.CachedData.init)))
             return combineLatest(peers, data, extra(ids)) |> map { p, d, ex in
                 (p.compactMapValues { $0 }, d.compactMapValues { Self.communityMemberCount($0) }, ex)
             }
         }
-        return combineLatest(peer, cached, linked) |> map { peer, data, linked in
+        let requests = CommunityMemberCountRequests()
+        return combineLatest(peer, cached, linked) |> beforeNext { [engine] _, data, linked in
+            guard !everyMemberCount else { return }
+            requests.next(data, peers: linked.0).forEach { engine.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
+        } |> map { peer, data, linked in
             let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
             return (community, data, linked.0, linked.1, linked.2)
         }
@@ -146,7 +150,7 @@ extension LoomAppDataAccountBackend {
     func communityView(_ id: PeerId) -> AppDataSignal {
         let previewFn = hooks.communityPreview, listDate = hooks.listDate, clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }, store = communityEditStore
         let engine = engine
-        let signal = communityLinkedData(id, emptyExtra: [PeerId: ([Message], EnginePeerReadCounters)]()) { [weak self] ids in
+        let signal = communityLinkedData(id, everyMemberCount: false, emptyExtra: [PeerId: ([Message], EnginePeerReadCounters)]()) { [weak self] ids in
             guard let self else { return .single([:]) }
             return combineLatest(ids.map { pid in
                 combineLatest(self.communityMessages(pid), engine.data.subscribe(EngineItem.Messages.PeerReadCounters(id: pid)))
@@ -192,7 +196,7 @@ extension LoomAppDataAccountBackend {
     func communityEdit(_ id: PeerId) -> AppDataSignal {
         let store = communityEditStore, locRev = hooks.localizationRevision
         let records = LoomAppDataRecords(accountPeerId: engine.account.peerId, avatarName: hooks.avatarName, entityRecords: hooks.entityRecords)
-        let data = communityLinkedData(id, emptyExtra: ()) { _ in .single(()) }
+        let data = communityLinkedData(id, everyMemberCount: true, emptyExtra: ()) { _ in .single(()) }
         let config = engine.data.subscribe(EngineItem.Configuration.App())
         return combineLatest(data, store.uploadSignal(for: id), config) |> deliverOnMainQueue |> map { data, upload, config in
             let (community, cached, peers, memberCounts, _) = data
