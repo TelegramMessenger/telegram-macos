@@ -365,5 +365,12 @@ final class LiveCaptionsClientTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
         XCTAssertTrue(LiveCaptionsClient.hasHelperExecutable(in: folder))
         #endif
+
+        let linkFolder = directory.appendingPathComponent("helper-symlink", isDirectory: true)
+        try FileManager.default.createDirectory(at: linkFolder, withIntermediateDirectories: true)
+        let linkTarget = linkFolder.appendingPathComponent(LiveCaptionsClient.helperExecutableName)
+        if (try? FileManager.default.createSymbolicLink(at: linkTarget, withDestinationURL: target)) != nil {
+            XCTAssertFalse(LiveCaptionsClient.hasHelperExecutable(in: linkFolder))
+        }
     }
 }

@@ -81,7 +81,16 @@ let package = Package(
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
-let portableOnly = true
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" || ProcessInfo.processInfo.environment["LIVE_CAPTIONS_NATIVE"] != "1"
+if !portableOnly {
+    package.dependencies.removeAll { $0.name == "PlatformMac" }
+    for target in package.targets where target.name == "LiveCaptionsServer" {
+        target.dependencies.removeAll {
+            if case let .productItem(name, _, _, _) = $0 { return name == "IsolatedXPC" }
+            return false
+        }
+    }
+}
 #endif
 
 if portableOnly {
