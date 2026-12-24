@@ -80,9 +80,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 528 | Core | 14 | 7 | 9 |
 | 42 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 43 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 44 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 45 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 46 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
+| 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 515 | Core | 12 | 5 | 31 |
+| 45 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 46 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 47 | [@Ampermetorka](https://github.com/Ampermetorka) | 434 | Core | 8 | 5 | – |
 | 48 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 49 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
