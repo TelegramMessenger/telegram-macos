@@ -136,6 +136,7 @@ final class ClientSharedTests: XCTestCase {
     func testAThumbnailIsTheSmallestSizeThatFillsATile() {
         XCTAssertEqual(ClientSharedStill.chosen([picture(1280), picture(90), picture(320)])?.dimensions.height, 320)
         XCTAssertEqual(ClientSharedStill.chosen([picture(40), picture(90)])?.dimensions.height, 90)
+        XCTAssertEqual(ClientSharedStill.chosen([picture(65536), picture(90)])?.dimensions.height, 65536)
         XCTAssertNil(ClientSharedStill.chosen([]))
     }
 }

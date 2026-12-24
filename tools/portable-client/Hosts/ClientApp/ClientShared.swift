@@ -66,7 +66,7 @@ struct ClientSharedStill {
     }
 
     static func chosen(_ sizes: [TelegramMediaImageRepresentation]) -> TelegramMediaImageRepresentation? {
-        let sorted = sizes.sorted { $0.dimensions.width * $0.dimensions.height < $1.dimensions.width * $1.dimensions.height }
+        let sorted = sizes.sorted { ClientMedia.area($0.dimensions) < ClientMedia.area($1.dimensions) }
         return sorted.first { min($0.dimensions.width, $0.dimensions.height) >= 280 } ?? sorted.last
     }
 }

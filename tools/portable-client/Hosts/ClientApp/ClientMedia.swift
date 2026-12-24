@@ -150,7 +150,7 @@ final class ClientMedia {
         return prefix + "_" + stamp.string(from: message.map { Date(timeIntervalSince1970: Double($0.timestamp)) } ?? Date()) + (ending.isEmpty ? "" : "." + ending)
     }
 
-    private static func area(_ size: PixelDimensions) -> Int64 { Int64(size.width) * Int64(size.height) }
+    static func area(_ size: PixelDimensions) -> Int64 { Int64(size.width) * Int64(size.height) }
 
     private static func fitted(_ size: PixelDimensions, _ side: Double) -> CGSize {
         let width = Double(max(1, size.width)), height = Double(max(1, size.height)), scale = min(side / width, side / height)
