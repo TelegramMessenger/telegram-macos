@@ -225,6 +225,10 @@ final class ChatExportRunTests: XCTestCase {
                                  attributes: [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
     }
 
+    private func page(_ blocks: [InstantPageBlock], _ media: [Media] = [], isComplete: Bool = true) -> InstantPage {
+        InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: media.map { ($0.id!, EngineMedia($0)) }), isComplete: isComplete, rtl: false, url: "", views: nil)
+    }
+
     func testEveryKindOfReactionIsSaved() throws {
         let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                       mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "<\u{1F98A}>", packReference: nil)], alternativeRepresentations: [])
@@ -293,6 +297,18 @@ final class ChatExportRunTests: XCTestCase {
         for title in ["Ada Park", "15550101"] { XCTAssertTrue(page.contains("<div class=\"title bold\">\(title)</div>"), title) }
         let saved = try messages(context(), settings()).map { $0["contact_information"] as? NSDictionary }
         XCTAssertEqual(saved, [["first_name": "Ada", "last_name": "Park", "phone_number": "15550100"], ["first_name": "", "last_name": "", "phone_number": "15550101"]])
+    }
+
+    func testALongFormattedMessageIsSavedWhole() throws {
+        let start = page([.paragraph(.plain("The start"))], isComplete: false), whole = page([.paragraph(.plain("The start")), .paragraph(.plain("and the end"))])
+        try add(1, "", [RichTextMessageAttribute(instantPage: start, fullInstantPage: whole)])
+        try add(2, "", [RichTextMessageAttribute(instantPage: start, fullInstantPage: nil)])
+        _ = try export(context(), settings())
+        XCTAssertEqual(try page().components(separatedBy: "<p>and the end</p>").count, 2)
+        XCTAssertEqual(try page().components(separatedBy: "The app has only the beginning of this message.").count, 2)
+        let saved = try messages(context(), settings())
+        XCTAssertEqual(saved.map { $0["text"] as? String }, ["The start\nand the end", "The start"])
+        XCTAssertEqual(saved.map { $0["rich_message"] as? NSDictionary }, [nil, ["part": true, "blocks": [Any]()]])
     }
 }
 

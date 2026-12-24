@@ -547,9 +547,10 @@ package final class ChatExportRun {
         let name = authorPeer.map(context.title) ?? "Unknown"
         let colorIndex = colorIndexFor(authorPeer?.id ?? message.id.peerId)
         let initials = initialsFor(name)
+        let page = message.richText.map { $0.fullInstantPage ?? $0.instantPage }
         let textHtml: String
-        if let richText = message.richText {
-            textHtml = ChatExportHtmlWriter.renderInstantPage(richText.instantPage)
+        if let page {
+            textHtml = ChatExportHtmlWriter.renderInstantPage(page)
         } else {
             textHtml = ChatExportHtmlWriter.renderEntities(text: message.text, entities: message.textEntitiesAttribute?.entities ?? [])
         }
@@ -581,7 +582,11 @@ package final class ChatExportRun {
             try writer.appendMessage(model)
         }
         if format.includesJson {
-            jsonSink?(buildMessageJson(message, model: model, media: media))
+            var object = buildMessageJson(message, model: model, media: media, page: page)
+            if let page, !page.isComplete {
+                object["rich_message"] = ["part": true, "blocks": [Any]()] as [String: Any]
+            }
+            jsonSink?(object)
         }
     }
 
@@ -915,7 +920,7 @@ package final class ChatExportRun {
 
     // MARK: - JSON message model
 
-    private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender]) -> [String: Any] {
+    private func buildMessageJson(_ message: Message, model: ExportMessageModel, media: [ExportMediaRender], page: InstantPage?) -> [String: Any] {
         var object: [String: Any] = [:]
         object["id"] = Int(model.id)
         object["type"] = "message"
@@ -943,8 +948,8 @@ package final class ChatExportRun {
         if model.editedSuffix != nil {
             object["edited"] = true
         }
-        if let richText = message.richText {
-            object["text"] = ChatExportHtmlWriter.instantPageText(richText.instantPage)
+        if let page {
+            object["text"] = ChatExportHtmlWriter.instantPageText(page)
         } else {
             object["text"] = message.text
             let entities = message.textEntitiesAttribute?.entities ?? []

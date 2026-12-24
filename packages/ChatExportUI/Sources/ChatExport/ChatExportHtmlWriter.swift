@@ -609,7 +609,11 @@ final class ChatExportHtmlWriter {
     }
 
     static func renderInstantPage(_ page: InstantPage) -> String {
-        return richBlocksToHtml(page.blocks)
+        return richBlocksToHtml(page.blocks) + missingEnd(page)
+    }
+
+    private static func missingEnd(_ page: InstantPage) -> String {
+        return page.isComplete ? "" : "<p class=\"details\">The app has only the beginning of this message.</p>\n"
     }
 
     private static func richBlocksToHtml(_ blocks: [InstantPageBlock]) -> String {
