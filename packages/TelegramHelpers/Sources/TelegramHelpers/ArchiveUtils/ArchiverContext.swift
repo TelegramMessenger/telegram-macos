@@ -4,6 +4,19 @@ import ZipArchive
 import SwiftSignalKit
 import TelegramMediaResources
 
+private let archiveNamePrefix = "tarchive-"
+
+private func removeStaleArchives(keeping kept: Set<String>) {
+    let folder = NSTemporaryDirectory()
+    let limit = Date().addingTimeInterval(-24 * 60 * 60)
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    for name in names where name.hasPrefix(archiveNamePrefix) && name.hasSuffix(".zip") && !kept.contains(name) {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: folder + name)
+        guard attributes?[.type] as? FileAttributeType == .typeRegular, let modified = attributes?[.modificationDate] as? Date, modified < limit else { continue }
+        try? FileManager.default.removeItem(atPath: folder + name)
+    }
+}
+
 public enum ArchiveStatus : Equatable {
     case none
     case waiting
@@ -43,7 +56,7 @@ public enum ArchiveSource : ValueEquatable, Hashable {
     }
     
     public func destinationURL(run: UUID) -> URL {
-        return URL(fileURLWithPath: NSTemporaryDirectory() + "tarchive-\(self.uniqueId)-\(run.uuidString).zip")
+        return URL(fileURLWithPath: NSTemporaryDirectory() + "\(archiveNamePrefix)\(self.uniqueId)-\(run.uuidString).zip")
     }
     
     
@@ -76,12 +89,14 @@ private final class Archiver {
         _ = cancelled.swap(true)
     }
     
-    func start() {
+    func start(keeping destinations: [URL]) {
+        let kept = Set(destinations.map { $0.lastPathComponent })
         let destination = self.destination
         let source = self.source
         let cancelled = self.cancelled
         queue.async { [weak status] in
             guard let status = status else {return}
+            removeStaleArchives(keeping: kept)
             let contents = source.contents
             if !contents.isEmpty {
                 do {
@@ -170,7 +185,7 @@ public class ArchiverContext {
                         subscriber.putCompletion()
                     })
                     
-                    archiver.start()
+                    archiver.start(keeping: self.contexts.values.map { $0.destination })
                 } else {
                     for subscriber in statusContext.subscribers.copyItems() {
                         subscriber(statusContext.status)
