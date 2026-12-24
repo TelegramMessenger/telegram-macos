@@ -96,10 +96,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 57 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 58 | [@korolevpavel](https://github.com/korolevpavel) | 329 | Core | 15 | 0 | 6 |
 | 59 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 60 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
-| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 309 | Core | 11 | 1 | 34 |
-| 62 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
-| 63 | [@ded-achtung](https://github.com/ded-achtung) | 291 | Regular | 14 | 3 | – |
+| 60 | [@ded-achtung](https://github.com/ded-achtung) | 316 | Core | 15 | 3 | – |
+| 61 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
+| 62 | [@waitmyhomie](https://github.com/waitmyhomie) | 309 | Core | 11 | 1 | 34 |
+| 63 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
 | 64 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 278 | Regular | 13 | 1 | 9 |
 | 65 | [@DemidPT](https://github.com/DemidPT) | 275 | Regular | 4 | 4 | – |
 | 66 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
