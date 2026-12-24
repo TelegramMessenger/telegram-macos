@@ -1,5 +1,37 @@
 import Foundation
 
+private func pollAgentObject(in text: String) -> [String: Any]? {
+    var start: String.Index?
+    var depth = 0
+    var inString = false
+    var escaped = false
+
+    for index in text.indices {
+        let character = text[index]
+        if inString {
+            if escaped {
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "\"" {
+                inString = false
+            }
+        } else if character == "\"" {
+            inString = true
+        } else if character == "{" {
+            if start == nil { start = index }
+            depth += 1
+        } else if character == "}" {
+            guard start != nil else { continue }
+            depth -= 1
+            if depth == 0, let start, let data = String(text[start ... index]).data(using: .utf8) {
+                return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            }
+        }
+    }
+    return nil
+}
+
 struct PollAgentPayload: Equatable {
     let kind: String
     let question: String
@@ -16,7 +48,7 @@ struct PollAgentPayload: Equatable {
     }
 
     func decode(_ text: String) -> PollAgentPayload? {
-        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end, let data = String(text[start ... end]).data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let rawQuestion = object["question"] as? String, let rawOptions = object["options"] as? [Any] else {
+        guard let object = pollAgentObject(in: text), let rawQuestion = object["question"] as? String, let rawOptions = object["options"] as? [Any] else {
             return nil
         }
         let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
