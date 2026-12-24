@@ -92,9 +92,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 54 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
 | 55 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 56 | [@TinyFrontier](https://github.com/TinyFrontier) | 312 | Core | 5 | 4 | – |
-| 57 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
-| 58 | [@korolevpavel](https://github.com/korolevpavel) | 309 | Core | 13 | 0 | 6 |
+| 56 | [@korolevpavel](https://github.com/korolevpavel) | 319 | Core | 14 | 0 | 6 |
+| 57 | [@TinyFrontier](https://github.com/TinyFrontier) | 312 | Core | 5 | 4 | – |
+| 58 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 59 | [@apolovenckov](https://github.com/apolovenckov) | 296 | Regular | 21 | 1 | – |
 | 60 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
