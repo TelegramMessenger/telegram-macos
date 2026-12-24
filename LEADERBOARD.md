@@ -57,7 +57,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 19 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 20 | [@null00x](https://github.com/null00x) | 995 | Legend | 21 | 9 | 353 |
-| 21 | [@savvax](https://github.com/savvax) | 869 | Legend | 26 | 6 | 93 |
+| 21 | [@savvax](https://github.com/savvax) | 919 | Legend | 27 | 7 | 93 |
 | 22 | [@scarexx](https://github.com/scarexx) | 862 | Legend | 33 | 12 | 154 |
 | 23 | [@lexeler](https://github.com/lexeler) | 857 | Legend | 14 | 10 | 6 |
 | 24 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
