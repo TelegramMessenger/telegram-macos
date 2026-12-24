@@ -1,5 +1,6 @@
 use cpal::{
-    FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream, StreamConfig,
+    FromSample, OutputCallbackInfo, SampleFormat, SampleRate, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
+    SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use safer_ffi::{prelude::*, slice};
@@ -175,20 +176,31 @@ fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: &Strea
     device.build_output_stream(config, write, move |_| lock(&failed).state = FAILED, None).ok()
 }
 
-fn open(track: &Arc<Mutex<Track>>) -> Option<Stream> {
-    let device = cpal::default_host().default_output_device()?;
-    let supported = device.default_output_config().ok()?;
+fn at_rate(ranges: impl IntoIterator<Item = SupportedStreamConfigRange>, usual: &SupportedStreamConfig, rate: u32) -> Option<SupportedStreamConfig> {
+    let same = |range: &SupportedStreamConfigRange| range.channels() == usual.channels() && range.sample_format() == usual.sample_format();
+    ranges.into_iter().filter(same).find_map(|range| range.try_with_sample_rate(SampleRate(rate)))
+}
+
+fn start(device: &cpal::Device, supported: &SupportedStreamConfig, track: &Arc<Mutex<Track>>) -> Option<Stream> {
     let (format, rate, config) = (supported.sample_format(), supported.sample_rate().0, supported.config());
     let stream = match format {
-        SampleFormat::F32 => build::<f32>(&device, &config, rate, track),
-        SampleFormat::I16 => build::<i16>(&device, &config, rate, track),
-        SampleFormat::U16 => build::<u16>(&device, &config, rate, track),
-        SampleFormat::I32 => build::<i32>(&device, &config, rate, track),
-        SampleFormat::U8 => build::<u8>(&device, &config, rate, track),
+        SampleFormat::F32 => build::<f32>(device, &config, rate, track),
+        SampleFormat::I16 => build::<i16>(device, &config, rate, track),
+        SampleFormat::U16 => build::<u16>(device, &config, rate, track),
+        SampleFormat::I32 => build::<i32>(device, &config, rate, track),
+        SampleFormat::U8 => build::<u8>(device, &config, rate, track),
         _ => None,
     }?;
     stream.play().ok()?;
     Some(stream)
+}
+
+fn open(track: &Arc<Mutex<Track>>) -> Option<Stream> {
+    let device = cpal::default_host().default_output_device()?;
+    let rate = lock(track).rate;
+    let usual = device.default_output_config().ok()?;
+    let wanted = device.supported_output_configs().ok().and_then(|ranges| at_rate(ranges, &usual, rate));
+    wanted.and_then(|wanted| start(&device, &wanted, track)).or_else(|| start(&device, &usual, track))
 }
 
 fn run(track: &Arc<Mutex<Track>>, stop: &Receiver<()>) {
@@ -262,6 +274,25 @@ pub fn client_sound_stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cpal::SupportedBufferSize;
+
+    #[test]
+    fn a_device_is_asked_for_the_rate_of_the_track() {
+        let range = |channels, format, from, to| {
+            SupportedStreamConfigRange::new(channels, SampleRate(from), SampleRate(to), SupportedBufferSize::Unknown, format)
+        };
+        let usual = range(2, SampleFormat::F32, 44_100, 44_100).with_max_sample_rate();
+        let ranges = [
+            range(1, SampleFormat::F32, 48_000, 48_000),
+            range(2, SampleFormat::I16, 48_000, 48_000),
+            range(2, SampleFormat::F32, 44_100, 44_100),
+            range(2, SampleFormat::F32, 47_000, 50_000),
+        ];
+        let voice = at_rate(ranges, &usual, 48_000).unwrap();
+        assert_eq!((voice.channels(), voice.sample_format(), voice.sample_rate().0), (2, SampleFormat::F32, 48_000));
+        assert_eq!(at_rate(ranges, &usual, 44_100), Some(usual.clone()));
+        assert_eq!(at_rate(ranges, &usual, 22_050), None);
+    }
 
     #[test]
     fn resamples_and_counts_what_was_played() {
