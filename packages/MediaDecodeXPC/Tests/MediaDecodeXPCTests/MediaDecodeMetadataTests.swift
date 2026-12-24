@@ -38,7 +38,6 @@ final class MediaDecodeMetadataTests: XCTestCase {
         XCTAssertNil(MediaDecodeMetadata(values: words, performer: exact + "a"))
     }
 
-    #if os(macOS) || os(Linux)
     func testMetadataCacheEvictionAndFileChanges() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -60,9 +59,10 @@ final class MediaDecodeMetadataTests: XCTestCase {
         XCTAssertNil(cache.lookup(paths[1]).value)
         try Data([2]).write(to: URL(fileURLWithPath: paths[2]), options: .atomic)
         XCTAssertNil(cache.lookup(paths[2]).value)
+        #if !os(Windows)
         let link = folder.appendingPathComponent("link").path
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: paths[2])
         XCTAssertNil(cache.key(link))
+        #endif
     }
-    #endif
 }

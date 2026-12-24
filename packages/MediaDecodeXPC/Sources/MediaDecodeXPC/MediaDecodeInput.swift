@@ -11,14 +11,14 @@ struct MediaDecodeFile {
 
     init?(path: String) {
         guard let file = Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: MediaDecodeLimits.maximumInputBytes),
-              let fingerprint = MediaDecodeInput.fingerprint(file: file.handle.fileDescriptor, size: file.size) else { return nil }
+              let fingerprint = MediaDecodeInput.fingerprint(file: file.handle, size: file.size) else { return nil }
         handle = file.handle
         size = file.size
         self.fingerprint = fingerprint
         key = MediaDecodeInput.digest(Data("file:\(file.identity):\(fingerprint)".utf8))
     }
 
-    var digest: String? { MediaDecodeInput.contentKey(file: handle.fileDescriptor, size: size) }
+    var digest: String? { MediaDecodeInput.contentKey(file: handle, size: size) }
 }
 
 enum MediaDecodeInput {
@@ -28,7 +28,7 @@ enum MediaDecodeInput {
         SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
-    static func fingerprint(file: Int32, size: Int64) -> String? {
+    static func fingerprint(file: FileHandle, size: Int64) -> String? {
         guard accepts(size: size) else { return nil }
         let files = Platform.current.regularFiles
         var data = MediaDecodeWire.encode([size])
@@ -42,7 +42,7 @@ enum MediaDecodeInput {
         return digest(data)
     }
 
-    static func contentKey(file: Int32, size: Int64) -> String? {
+    static func contentKey(file: FileHandle, size: Int64) -> String? {
         let files = Platform.current.regularFiles
         var digest = SHA256Digest()
         var bytes = [UInt8](repeating: 0, count: 256 * 1024)
