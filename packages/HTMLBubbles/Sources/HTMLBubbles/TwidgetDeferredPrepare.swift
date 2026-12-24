@@ -1,33 +1,5 @@
 import Foundation
 
-/// How long chat preparation may block waiting for widgets to reach their exact height: a few
-/// widgets per batch are worth waiting for, a long history is not (its rows take remembered
-/// heights and update when their background boot finishes).
-enum TwidgetPrepareBudget {
-    static var window: CFTimeInterval = 0.25
-    static var perWindow: CFTimeInterval = 0.06
-    private static let lock = NSLock()
-    private static var windowStart: CFTimeInterval = 0
-    private static var used: CFTimeInterval = 0
-
-    static func take(_ wanted: TimeInterval) -> TimeInterval {
-        lock.lock()
-        defer { lock.unlock() }
-        let now = ProcessInfo.processInfo.systemUptime
-        if now - windowStart > window {
-            windowStart = now
-            used = 0
-        }
-        return max(0, min(wanted, perWindow - used))
-    }
-
-    static func spent(_ elapsed: TimeInterval) {
-        lock.lock()
-        used += elapsed
-        lock.unlock()
-    }
-}
-
 enum TwidgetDeferredPrepare {
     static var limit = 12
     private struct Entry {

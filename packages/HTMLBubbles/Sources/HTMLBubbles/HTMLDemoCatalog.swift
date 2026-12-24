@@ -1,4 +1,5 @@
 import Foundation
+import HTMLBubblePolicy
 import Postbox
 import TelegramCore
 

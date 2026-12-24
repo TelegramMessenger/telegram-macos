@@ -56,6 +56,7 @@ let package = Package(
             name: "HTMLBubblesTests",
             dependencies: [
                 "HTMLBubbles",
+                "HTMLBubblePolicy",
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),

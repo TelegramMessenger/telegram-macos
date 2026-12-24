@@ -118,7 +118,7 @@ public final class HTMLDemoConversation {
         return conversation
     }
 
-    static func load(from directory: URL?) -> [HTMLDemoConversation] {
+    package static func load(from directory: URL?) -> [HTMLDemoConversation] {
         guard let directory else {
             return []
         }

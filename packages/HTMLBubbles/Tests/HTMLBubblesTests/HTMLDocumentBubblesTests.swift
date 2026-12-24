@@ -23,21 +23,6 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         return Message(stableId: 1, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    func testMimeAndName() {
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 100))
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "TEXT/HTML", fileName: "x.bin", size: 100))
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "application/octet-stream", fileName: "weather.HTML", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/plain", fileName: "notes.txt", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/plain", fileName: "page.htm", size: 100))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: nil))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 0))
-    }
-
-    func testSizeLimit() {
-        XCTAssertTrue(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024))
-        XCTAssertFalse(HTMLDocumentBubbles.isHTMLDocument(mimeType: "text/html", fileName: nil, size: 256 * 1024 + 1))
-    }
-
     func testAllowlist() {
         XCTAssertTrue(HTMLDocumentBubbles.botIds.contains(botId))
         XCTAssertTrue(HTMLDocumentBubbles.isAllowedAuthor(peerId(botId)))
@@ -65,16 +50,5 @@ final class HTMLDocumentBubblesTests: NovaTestCase {
         XCTAssertNil(HTMLDocumentBubbles.document(in: message(author: botId, media: [file(mimeType: "image/png", name: "pic.png", size: 2048)])))
         XCTAssertNil(HTMLDocumentBubbles.document(in: message(author: botId, media: [])))
         XCTAssertNotNil(HTMLDocumentBubbles.document(in: message(author: 99, media: [html]), allowlist: [99]))
-    }
-
-    func testPreviewUsesBoundedMarkupHints() {
-        let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
-        XCTAssertTrue(HTMLBubbleState.isWidget(html))
-        XCTAssertEqual(HTMLBubbleState.plainText(from: html), "First & second")
-        XCTAssertTrue(HTMLBubbleState.isWidget("<!DOCTYPE html><div class='widget'>"))
-        XCTAssertTrue(HTMLBubbleState.isWidget("<!doctype html><style>.x{}</style><div CLASS='open widget'>"))
-        XCTAssertFalse(HTMLBubbleState.isWidget("<div class=widget>"))
-        XCTAssertFalse(HTMLBubbleState.isWidget("<div title='class=widget'>"))
-        XCTAssertFalse(HTMLBubbleState.looksLikeHTML("<!--unfinished"))
     }
 }

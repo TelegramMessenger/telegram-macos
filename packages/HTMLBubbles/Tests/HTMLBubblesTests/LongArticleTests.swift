@@ -2,6 +2,7 @@ import Cocoa
 import XCTest
 import WidgetSandbox
 import LiteHTML
+import HTMLBubblePolicy
 @testable import HTMLBubbles
 
 final class LongArticleTests: NovaTestCase {
