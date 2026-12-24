@@ -145,7 +145,321 @@ public final class NeuralRaster {
         return value
     }
 
-    private func box(centerX: Float, centerY: Float, radiusX: Float, radiusY: Float, scale: Float) -> Box {
+    private typealias Lanes = SIMD8<Float>
+
+    private struct Grid {
+        let area: Box
+        let columns: Int
+        let scale: Float
+        let px: Float
+
+        func start(of row: Int) -> Int { (row - area.minY) * columns - area.minX }
+        func place(_ index: Int) -> Float { (Float(index) + 0.5) * px }
+
+        func box(_ center: SIMD2<Float>, _ radius: SIMD2<Float>) -> Box {
+            NeuralRaster.box(centerX: center.x, centerY: center.y, radiusX: radius.x, radiusY: radius.y, scale: scale).intersection(area)
+        }
+    }
+
+    private static func covered(_ distance: Float, from low: Float, to high: Float) -> Float {
+        distance >= high ? 0 : distance <= low ? 1 : 1 - smoothstep(low, high, distance)
+    }
+
+    private static func roots(_ x: Lanes) -> Lanes {
+        Lanes(x[0].squareRoot(), x[1].squareRoot(), x[2].squareRoot(), x[3].squareRoot(), x[4].squareRoot(), x[5].squareRoot(), x[6].squareRoot(), x[7].squareRoot())
+    }
+
+    private static func addCore(_ core: SIMD4<Float>, _ target: Box, _ grid: Grid, to light: inout [Float]) {
+        let inverse = 1 / (core.z * core.z)
+        let columns = (target.minX ..< target.maxX).map { x -> Float in
+            let dx = grid.place(x) - core.x
+            return exp(-dx * dx * inverse)
+        }
+        for y in target.minY ..< target.maxY {
+            let dy = grid.place(y) - core.y
+            let weight = core.w * exp(-dy * dy * inverse)
+            let start = grid.start(of: y) + target.minX
+            for index in columns.indices { light[start + index] += weight * columns[index] }
+        }
+    }
+
+    private static func addParticle(_ item: SIMD4<Float>, radius: Float, _ grid: Grid, to light: inout [Float]) {
+        let target = grid.box(SIMD2(item.x, item.y), SIMD2(repeating: radius))
+        guard !target.isEmpty else { return }
+        let low = item.z - grid.px * 0.6, high = item.z + grid.px * 0.6
+        let inverse = 1 / (item.z * item.z * 2.5)
+        let limit = radius * radius
+        for y in target.minY ..< target.maxY {
+            let dy = grid.place(y) - item.y
+            let start = grid.start(of: y)
+            for x in target.minX ..< target.maxX {
+                let dx = grid.place(x) - item.x
+                let square = dx * dx + dy * dy
+                guard square <= limit else { continue }
+                let halo = exp(-square * inverse) * 0.3
+                light[start + x] += item.w * (covered(sqrt(square), from: low, to: high) + halo)
+            }
+        }
+    }
+
+    private static func addSegment(_ segment: SIMD4<Float>, _ info: SIMD4<Float>, radius: Float, _ grid: Grid, to light: inout [Float], prism: inout [Float], spectral: Bool) {
+        let ax = segment.z - segment.x, ay = segment.w - segment.y
+        let target = grid.box(SIMD2((segment.x + segment.z) / 2, (segment.y + segment.w) / 2), SIMD2(abs(ax) / 2 + radius, abs(ay) / 2 + radius))
+        guard !target.isEmpty else { return }
+        let lengthInverse = 1 / max(ax * ax + ay * ay, 1e-5)
+        let low = info.y - grid.px * 0.6, high = info.y + grid.px * 0.6
+        let inverse = 1 / (info.z * info.z)
+        let limit = radius * radius
+        let hue = spectral && info.w > 0 ? hue(info.w * 6.283) : nil
+        for y in target.minY ..< target.maxY {
+            let py = grid.place(y) - segment.y
+            let start = grid.start(of: y)
+            for x in target.minX ..< target.maxX {
+                let px = grid.place(x) - segment.x
+                let t = min(1, max(0, (px * ax + py * ay) * lengthInverse))
+                let dx = px - ax * t, dy = py - ay * t
+                let square = dx * dx + dy * dy
+                guard square <= limit else { continue }
+                let glow = exp(-square * inverse)
+                let energy = info.x * (covered(sqrt(square), from: low, to: high) * 1.6 + glow * 0.55)
+                light[start + x] += energy
+                if let hue { add(hue, energy, at: start + x, to: &prism) }
+            }
+        }
+    }
+
+    private static func addRing(_ ring: SIMD4<Float>, _ info: SIMD4<Float>, width: Float, limits: (inner: Float, outer: Float), _ grid: Grid, to light: inout [Float]) {
+        let target = grid.box(SIMD2(ring.x, ring.y), SIMD2(repeating: limits.outer))
+        guard !target.isEmpty else { return }
+        let wave = Wave(ring, info, width: width, limits: limits)
+        let first = Lanes(0, 1, 2, 3, 4, 5, 6, 7), next = SIMD8<Int>(0, 1, 2, 3, 4, 5, 6, 7)
+        var restX = Lanes(), restY = Lanes(), restPlaces = SIMD8<Int>(), rest = 0
+        for y in target.minY ..< target.maxY {
+            let vy = grid.place(y) - ring.y
+            let start = grid.start(of: y)
+            var x = target.minX
+            while x + 8 <= target.maxX {
+                let vx = (Float(x) + first + 0.5) * grid.px - ring.x
+                wave.add(vx, Lanes(repeating: vy), start + x &+ next, 8, to: &light)
+                x += 8
+            }
+            while x < target.maxX {
+                (restX[rest], restY[rest], restPlaces[rest]) = (grid.place(x) - ring.x, vy, start + x)
+                rest += 1
+                if rest == 8 {
+                    wave.add(restX, restY, restPlaces, 8, to: &light)
+                    rest = 0
+                }
+                x += 1
+            }
+        }
+        wave.add(restX, restY, restPlaces, rest, to: &light)
+    }
+
+    private struct Wave {
+        let radius: Float
+        let strength: Float
+        let calm: Float
+        let far: Float
+        let inner: Float
+        let outer: Float
+        let hasArcs: Bool
+        let cos: SIMD4<Float>
+        let sin: SIMD4<Float>
+
+        init(_ ring: SIMD4<Float>, _ info: SIMD4<Float>, width: Float, limits: (inner: Float, outer: Float)) {
+            (radius, strength) = (ring.z, ring.w)
+            calm = 1 - info.y
+            far = 1 / (width * width * 14)
+            (inner, outer) = (limits.inner * limits.inner, limits.outer * limits.outer)
+            hasArcs = info.z <= 0
+            let phases = SIMD4<Float>(info.x * 13, info.x * 6.3, -info.x * 5, -info.x * 11 + ring.z * 0.4)
+            cos = SIMD4(Foundation.cos(phases.x), Foundation.cos(phases.y), Foundation.cos(phases.z), Foundation.cos(phases.w))
+            sin = SIMD4(Foundation.sin(phases.x), Foundation.sin(phases.y), Foundation.sin(phases.z), Foundation.sin(phases.w))
+        }
+
+        func add(_ x: Lanes, _ y: Lanes, _ places: SIMD8<Int>, _ count: Int, to light: inout [Float]) {
+            let square = x * x + y * y
+            guard (0 ..< count).contains(where: { square[$0] >= inner && square[$0] <= outer }) else { return }
+            let length = roots(square)
+            var c1 = x / length, s1 = y / length
+            for lane in 0 ..< count where square[lane] == 0 { (c1[lane], s1[lane]) = (1, 0) }
+            let c2 = c1 * c1 - s1 * s1, s2 = 2 * c1 * s1
+            let c3 = c2 * c1 - s2 * s1, s3 = c2 * s1 + s2 * c1
+            let c5 = c3 * c2 - s3 * s2, s5 = c3 * s2 + s3 * c2
+            let c7 = c5 * c2 - s5 * s2, s7 = c5 * s2 + s5 * c2
+            let c9 = c7 * c2 - s7 * s2, s9 = c7 * s2 + s7 * c2
+            let slow: Lanes = 0.08 * (s5 * cos.y + c5 * sin.y), quick: Lanes = 0.05 * (s9 * cos.w + c9 * sin.w)
+            let wobble = (slow + quick) * calm
+            let distance = length - radius * (1 + wobble)
+            let power = -distance * distance * far
+            let long: Lanes = (s3 * cos.x + c3 * sin.x) * 0.6, short: Lanes = (s7 * cos.z + c7 * sin.z) * 0.4
+            let arcs = long + short
+            for lane in 0 ..< count where square[lane] >= inner && square[lane] <= outer {
+                let shape = hasArcs ? 0.25 + 0.75 * smoothstep(-0.3, 0.9, arcs[lane]) : 1
+                let wide = exp(power[lane])
+                let wide2 = wide * wide, wide4 = wide2 * wide2, wide8 = wide4 * wide4
+                light[places[lane]] += strength * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
+            }
+        }
+    }
+
+    private static func addGlint(_ item: SIMD4<Float>, _ info: SIMD4<Float>, radius: Float, _ grid: Grid, to light: inout [Float], prism: inout [Float], spectral: Bool) {
+        let target = grid.box(SIMD2(item.x, item.y), SIMD2(repeating: radius))
+        guard !target.isEmpty else { return }
+        let px = grid.px
+        let r = max(item.z, px * 0.4)
+        let hot = 1 / (r * r * 0.32), glow = 1 / (r * r * 7)
+        let hue = spectral ? hue(info.y) : nil
+        let limit = radius * radius
+        let raysEnd = r * 1.31 + px * 0.51, hotEnd = 20 / (hot - glow)
+        for y in target.minY ..< target.maxY {
+            let dy = grid.place(y) - item.y
+            let start = grid.start(of: y)
+            for x in target.minX ..< target.maxX {
+                let dx = grid.place(x) - item.x
+                let square = dx * dx + dy * dy
+                guard square <= limit else { continue }
+                var shine: Float = 0
+                let distance = sqrt(square)
+                if distance < raysEnd {
+                    let base = 0.5 + 0.5 * cos((atan2(dy, dx) + info.x) * 6)
+                    let rays = base * base * base * base * base
+                    let outline = r * (0.4 + rays * 0.9)
+                    shine = covered(distance, from: outline - px * 0.5, to: outline + px * 0.5) * 1.5
+                }
+                if square < hotEnd { shine += exp(-square * hot) * 1.8 }
+                let energy = item.w * (shine + exp(-square * glow) * 0.45)
+                light[start + x] += energy
+                if let hue { add(hue, energy, at: start + x, to: &prism) }
+            }
+        }
+    }
+
+    private static func hue(_ angle: Float) -> SIMD3<Float> {
+        SIMD3(0.5 + 0.5 * cos(angle), 0.5 + 0.5 * cos(angle + 2.094), 0.5 + 0.5 * cos(angle + 4.189))
+    }
+
+    private static func add(_ hue: SIMD3<Float>, _ energy: Float, at index: Int, to prism: inout [Float]) {
+        prism[index * 3] += energy * hue.x
+        prism[index * 3 + 1] += energy * hue.y
+        prism[index * 3 + 2] += energy * hue.z
+    }
+
+    private static func draw(_ light: [Float], core: SIMD4<Float>, bound: Float, color: SIMD4<Float>, reach: SIMD2<Float>, _ grid: Grid, to pixels: inout [UInt8]) {
+        let area = grid.area
+        let farthest = bound > 0 ? bound * bound : Float.greatestFiniteMagnitude
+        let faint = 0.49 / (1.05 * 255 * max(1, abs(color.w)) * max(1, max(abs(color.x), max(abs(color.y), abs(color.z)))))
+        for y in area.minY ..< area.maxY {
+            let toCoreY = grid.place(y) - core.y
+            let start = grid.start(of: y)
+            for x in area.minX ..< area.maxX {
+                let lit = light[start + x]
+                guard lit > faint else { continue }
+                let toCoreX = grid.place(x) - core.x
+                guard toCoreX * toCoreX + toCoreY * toCoreY <= farthest else { continue }
+                let alpha = (1 - exp(-lit * 1.05)) * edge(toCoreX / reach.x, toCoreY / reach.y)
+                put(color.x, color.y, color.z, alpha * color.w, at: (start + x) * 4, to: &pixels)
+            }
+        }
+    }
+
+    private static func edge(_ x: Float, _ y: Float) -> Float {
+        let spread = x * x + y * y
+        return spread <= 0.6084 ? 1 : 1 - smoothstep(0.78, 1, sqrt(spread))
+    }
+
+    @inline(__always)
+    private static func put(_ red: Float, _ green: Float, _ blue: Float, _ alpha: Float, at place: Int, to pixels: inout [UInt8]) {
+        pixels[place + 3] = quantize(alpha)
+        pixels[place + 2] = quantize(red * alpha)
+        pixels[place + 1] = quantize(green * alpha)
+        pixels[place] = quantize(blue * alpha)
+    }
+
+    private static func star(_ angle: Float) -> Float {
+        let first = 0.5 + 0.5 * cos(angle * 7 + 0.4)
+        let second = 0.5 + 0.5 * cos(angle * 11 - 1.1)
+        let first2 = first * first, second2 = second * second
+        let second5 = second2 * second2 * second
+        return first2 * first2 * first2 * first * 0.42 + second5 * second5 * 0.22
+    }
+
+    private static func drawMorph(_ frame: ChatNeuralFrame, light: [Float], prism: [Float]?, color: SIMD4<Float>, mask: ChatNeuralMask?, reach: SIMD2<Float>, _ grid: Grid, to pixels: inout [UInt8]) {
+        let area = grid.area, px = grid.px, core = frame.core
+        let farthest = frame.bound > 0 ? frame.bound * frame.bound : Float.greatestFiniteMagnitude
+        let disk = frame.disk, mark = frame.mark, flare = frame.flare
+        let radius = max(disk.z, 0.001)
+        let markScale = 1 / max(mark.z, 0.01)
+        let centerPixelX = disk.x * grid.scale, centerPixelY = disk.y * grid.scale
+        for y in area.minY ..< area.maxY {
+            let py = grid.place(y)
+            let toCoreY = py - core.y
+            let start = grid.start(of: y)
+            for x in area.minX ..< area.maxX {
+                let pxv = grid.place(x)
+                let toCoreX = pxv - core.x
+                let lit = light[start + x]
+                guard toCoreX * toCoreX + toCoreY * toCoreY <= farthest else { continue }
+                let edge = edge(toCoreX / reach.x, toCoreY / reach.y)
+                var red = color.x, green = color.y, blue = color.z
+                var total = lit
+                var prismR: Float = 0, prismG: Float = 0, prismB: Float = 0
+                if let prism {
+                    let index = (start + x) * 3
+                    prismR = prism[index]
+                    prismG = prism[index + 1]
+                    prismB = prism[index + 2]
+                }
+                let vx = pxv - disk.x, vy = py - disk.y
+                let around = sqrt(vx * vx + vy * vy)
+                let angle = atan2(vy, vx)
+                let outline = flare.y == 0 ? radius : radius * (1 + star(angle) * flare.y)
+                let inside = covered(around, from: outline - px * 0.5, to: outline + px * 0.5)
+                var fill = inside * disk.w
+                var reveal = mark.x
+                if flare.w > 0 {
+                    let elapsed = flare.w - 1
+                    if mark.x >= 1 {
+                        reveal = 1
+                    } else if fill > 0 {
+                        let grain = fbm(vx / radius * 6, vy / radius * 6 + elapsed * 0.12)
+                        let front = reveal * 1.6 - 0.8 + vy / radius + (grain - 0.5) * 0.36
+                        reveal = smoothstep(-0.22, 0.22, front) * smoothstep(0, 0.14, reveal)
+                    }
+                    let rim = around - outline
+                    let halo = exp(-rim * rim / (radius * radius * 0.035))
+                    if halo > 0 {
+                        let wave = 0.5 + 0.5 * sin(angle * 5 + elapsed * 1.7) * sin(angle * 9 - elapsed * 1.1)
+                        let patches = wave * wave * wave
+                        total += halo * (flare.x * 1.8 + flare.z * (0.08 + patches * 0.34))
+                        if prism != nil {
+                            let tint = halo * patches * flare.z * 0.3
+                            prismR += tint * (0.5 + 0.5 * cos(angle * 2))
+                            prismG += tint * (0.5 + 0.5 * cos(angle * 2 + 2.094))
+                            prismB += tint * (0.5 + 0.5 * cos(angle * 2 + 4.189))
+                        }
+                    }
+                }
+                var alpha = (1 - exp(-total * 1.05)) * edge
+                fill *= edge
+                if fill > 0 {
+                    let ink = mask.map { $0.sample(centerPixelX + ((Float(x) + 0.5) - centerPixelX) * markScale, centerPixelY + ((Float(y) + 0.5) - centerPixelY) * markScale) } ?? 0
+                    alpha = alpha * (1 - fill) + fill * (1 - ink * reveal)
+                }
+                if prism != nil {
+                    let top = max(1, max(prismR, max(prismG, prismB)))
+                    let amount = min(0.72, sqrt(prismR * prismR + prismG * prismG + prismB * prismB) * 0.48) * (1 - fill)
+                    red += (0.4 + prismR / top * 0.6 - red) * amount
+                    green += (0.4 + prismG / top * 0.6 - green) * amount
+                    blue += (0.4 + prismB / top * 0.6 - blue) * amount
+                }
+                put(red, green, blue, alpha * color.w, at: (start + x) * 4, to: &pixels)
+            }
+        }
+    }
+
+    private static func box(centerX: Float, centerY: Float, radiusX: Float, radiusY: Float, scale: Float) -> Box {
         return Box(minX: Int(floor((centerX - radiusX) * scale)), minY: Int(floor((centerY - radiusY) * scale)), maxX: Int(ceil((centerX + radiusX) * scale)) + 1, maxY: Int(ceil((centerY + radiusY) * scale)) + 1)
     }
 
@@ -155,7 +469,7 @@ public final class NeuralRaster {
             return nil
         }
         let radius = core.z * NeuralRaster.reach(core.w)
-        return box(centerX: core.x, centerY: core.y, radiusX: radius, radiusY: radius, scale: scale)
+        return Self.box(centerX: core.x, centerY: core.y, radiusX: radius, radiusY: radius, scale: scale)
     }
 
     private func particleRadius(_ item: SIMD4<Float>, px: Float) -> Float {
@@ -186,7 +500,7 @@ public final class NeuralRaster {
         let extentX = item.z * pose.z + px, extentY = item.z + px
         let radiusX = abs(pose.x) * extentX + abs(pose.y) * extentY
         let radiusY = abs(pose.y) * extentX + abs(pose.x) * extentY
-        return box(centerX: item.x, centerY: item.y, radiusX: radiusX, radiusY: radiusY, scale: scale)
+        return Self.box(centerX: item.x, centerY: item.y, radiusX: radiusX, radiusY: radiusY, scale: scale)
     }
 
     private func region(_ frame: ChatNeuralFrame, full: Box, scale: Float, px: Float, morphing: Bool) -> Box {
@@ -199,22 +513,22 @@ public final class NeuralRaster {
         }
         for item in frame.particles {
             let radius = particleRadius(item, px: px)
-            main = main.union(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: scale))
+            main = main.union(Self.box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: scale))
         }
         for (segment, info) in zip(frame.segments, frame.segmentInfo) {
             let radius = segmentRadius(info, px: px)
-            main = main.union(box(centerX: (segment.x + segment.z) / 2, centerY: (segment.y + segment.w) / 2, radiusX: abs(segment.z - segment.x) / 2 + radius, radiusY: abs(segment.w - segment.y) / 2 + radius, scale: scale))
+            main = main.union(Self.box(centerX: (segment.x + segment.z) / 2, centerY: (segment.y + segment.w) / 2, radiusX: abs(segment.z - segment.x) / 2 + radius, radiusY: abs(segment.w - segment.y) / 2 + radius, scale: scale))
         }
         for (ring, info) in zip(frame.rings, frame.ringInfo) {
             let outer = ringOuter(ring, info: info, px: px).outer
-            main = main.union(box(centerX: ring.x, centerY: ring.y, radiusX: outer, radiusY: outer, scale: scale))
+            main = main.union(Self.box(centerX: ring.x, centerY: ring.y, radiusX: outer, radiusY: outer, scale: scale))
         }
         for item in frame.glints {
             let radius = glintRadius(item, px: px)
-            main = main.union(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: scale))
+            main = main.union(Self.box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: scale))
         }
         if frame.bound > 0 {
-            main = main.intersection(box(centerX: frame.core.x, centerY: frame.core.y, radiusX: frame.bound, radiusY: frame.bound, scale: scale))
+            main = main.intersection(Self.box(centerX: frame.core.x, centerY: frame.core.y, radiusX: frame.bound, radiusY: frame.bound, scale: scale))
         }
         var result = main
         if frame.sprites.count >= 2 {
@@ -237,258 +551,41 @@ public final class NeuralRaster {
         }
         let rw = area.maxX - area.minX, rh = area.maxY - area.minY
         let count = rw * rh
-        var light = [Float](), prism = [Float]()
-        swap(&light, &lightScratch)
-        swap(&prism, &prismScratch)
-        defer {
-            swap(&light, &lightScratch)
-            swap(&prism, &prismScratch)
-        }
+        var light = lightScratch, prism = prismScratch
+        (lightScratch, prismScratch) = ([], [])
+        defer { (lightScratch, prismScratch) = (light, prism) }
         Self.reset(&light, count: count, limit: max(count * 4, Self.fullLimit))
         let luminance = srgb.x * 0.2126 + srgb.y * 0.7152 + srgb.z * 0.0722
         let spectral = frame.flare.w > 0 && luminance > 0.5
         let color = spectral ? srgb : components
         if spectral { Self.reset(&prism, count: count * 3, limit: nil) }
 
-        func clip(_ value: Box) -> Box {
-            return value.intersection(area)
-        }
-
+        let grid = Grid(area: area, columns: rw, scale: s, px: px)
         let core = frame.core
-        if let target = coreBox(frame, scale: s).map(clip), !target.isEmpty {
-            let inverse = 1 / (core.z * core.z)
-            let columns = (target.minX ..< target.maxX).map { x -> Float in
-                let dx = (Float(x) + 0.5) * px - core.x
-                return exp(-dx * dx * inverse)
-            }
-            for y in target.minY ..< target.maxY {
-                let dy = (Float(y) + 0.5) * px - core.y
-                let weight = core.w * exp(-dy * dy * inverse)
-                let row = (y - area.minY) * rw - area.minX
-                for x in target.minX ..< target.maxX {
-                    light[row + x] += weight * columns[x - target.minX]
-                }
-            }
+        if let target = coreBox(frame, scale: s)?.intersection(area), !target.isEmpty {
+            Self.addCore(core, target, grid, to: &light)
         }
-
-        for item in frame.particles {
-            guard item.w != 0, item.z > 0 else { continue }
-            let radius = particleRadius(item, px: px)
-            let target = clip(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: s))
-            guard !target.isEmpty else { continue }
-            let r = item.z, w = item.w
-            let low = r - px * 0.6, high = r + px * 0.6
-            let inverse = 1 / (r * r * 2.5)
-            let limit = radius * radius
-            for y in target.minY ..< target.maxY {
-                let dy = (Float(y) + 0.5) * px - item.y
-                let row = (y - area.minY) * rw - area.minX
-                for x in target.minX ..< target.maxX {
-                    let dx = (Float(x) + 0.5) * px - item.x
-                    let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else { continue }
-                    let d = sqrt(d2)
-                    let body = 1 - NeuralRaster.smoothstep(low, high, d)
-                    let halo = exp(-d2 * inverse) * 0.3
-                    light[row + x] += w * (body + halo)
-                }
-            }
+        for item in frame.particles where item.w != 0 && item.z > 0 {
+            Self.addParticle(item, radius: particleRadius(item, px: px), grid, to: &light)
         }
-
-        for (segment, info) in zip(frame.segments, frame.segmentInfo) {
-            guard info.x != 0 else { continue }
-            let radius = segmentRadius(info, px: px)
-            let target = clip(box(centerX: (segment.x + segment.z) / 2, centerY: (segment.y + segment.w) / 2, radiusX: abs(segment.z - segment.x) / 2 + radius, radiusY: abs(segment.w - segment.y) / 2 + radius, scale: s))
-            guard !target.isEmpty else { continue }
-            let ax = segment.z - segment.x, ay = segment.w - segment.y
-            let lengthInverse = 1 / max(ax * ax + ay * ay, 1e-5)
-            let low = info.y - px * 0.6, high = info.y + px * 0.6
-            let inverse = 1 / (info.z * info.z)
-            let limit = radius * radius
-            let hue = info.w > 0 ? SIMD3<Float>(0.5 + 0.5 * cos(info.w * 6.283), 0.5 + 0.5 * cos(info.w * 6.283 + 2.094), 0.5 + 0.5 * cos(info.w * 6.283 + 4.189)) : nil
-            for y in target.minY ..< target.maxY {
-                let py = (Float(y) + 0.5) * px - segment.y
-                let offset = (y - area.minY) * rw - area.minX
-                for x in target.minX ..< target.maxX {
-                    let pxv = (Float(x) + 0.5) * px - segment.x
-                    let t = min(1, max(0, (pxv * ax + py * ay) * lengthInverse))
-                    let dx = pxv - ax * t, dy = py - ay * t
-                    let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else { continue }
-                    let d = sqrt(d2)
-                    let hot = 1 - NeuralRaster.smoothstep(low, high, d)
-                    let glow = exp(-d2 * inverse)
-                    let energy = info.x * (hot * 1.6 + glow * 0.55)
-                    light[offset + x] += energy
-                    if let hue, spectral {
-                        let index = (offset + x) * 3
-                        prism[index] += energy * hue.x
-                        prism[index + 1] += energy * hue.y
-                        prism[index + 2] += energy * hue.z
-                    }
-                }
-            }
+        for (segment, info) in zip(frame.segments, frame.segmentInfo) where info.x != 0 {
+            Self.addSegment(segment, info, radius: segmentRadius(info, px: px), grid, to: &light, prism: &prism, spectral: spectral)
         }
-
-        for (ring, info) in zip(frame.rings, frame.ringInfo) {
-            guard ring.w != 0 else { continue }
-            let (inner, outer) = ringOuter(ring, info: info, px: px)
-            let target = clip(box(centerX: ring.x, centerY: ring.y, radiusX: outer, radiusY: outer, scale: s))
-            guard !target.isEmpty else { continue }
-            let seed = info.x
-            let calm = 1 - info.y
-            let drawn = info.z
-            let width = ringWidth(ring, info: info, px: px)
-            let far = 1 / (width * width * 14)
-            let innerLimit = inner * inner, outerLimit = outer * outer
-            let phase5 = seed * 6.3, phase9 = -seed * 11 + ring.z * 0.4, phase3 = seed * 13, phase7 = -seed * 5
-            let cos5 = cos(phase5), sin5 = sin(phase5), cos9 = cos(phase9), sin9 = sin(phase9)
-            let cos3 = cos(phase3), sin3 = sin(phase3), cos7 = cos(phase7), sin7 = sin(phase7)
-            for y in target.minY ..< target.maxY {
-                let vy = (Float(y) + 0.5) * px - ring.y
-                let row = (y - area.minY) * rw - area.minX
-                for x in target.minX ..< target.maxX {
-                    let vx = (Float(x) + 0.5) * px - ring.x
-                    let l2 = vx * vx + vy * vy
-                    guard l2 >= innerLimit, l2 <= outerLimit else { continue }
-                    let length = sqrt(l2)
-                    let c1: Float = length > 0 ? vx / length : 1, s1: Float = length > 0 ? vy / length : 0
-                    let c2 = c1 * c1 - s1 * s1, s2 = 2 * c1 * s1
-                    let c3 = c2 * c1 - s2 * s1, s3 = c2 * s1 + s2 * c1
-                    let c5 = c3 * c2 - s3 * s2, s5 = c3 * s2 + s3 * c2
-                    let c7 = c5 * c2 - s5 * s2, s7 = c5 * s2 + s5 * c2
-                    let c9 = c7 * c2 - s7 * s2, s9 = c7 * s2 + s7 * c2
-                    let wobble = (0.08 * (s5 * cos5 + c5 * sin5) + 0.05 * (s9 * cos9 + c9 * sin9)) * calm
-                    let d = length - ring.z * (1 + wobble)
-                    let shape: Float
-                    if drawn > 0 {
-                        shape = 1
-                    } else {
-                        let arcs = NeuralRaster.smoothstep(-0.3, 0.9, (s3 * cos3 + c3 * sin3) * 0.6 + (s7 * cos7 + c7 * sin7) * 0.4)
-                        shape = 0.25 + 0.75 * arcs
-                    }
-                    let wide = exp(-d * d * far)
-                    let wide2 = wide * wide, wide4 = wide2 * wide2, wide8 = wide4 * wide4
-                    light[row + x] += ring.w * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
-                }
-            }
+        for (ring, info) in zip(frame.rings, frame.ringInfo) where ring.w != 0 {
+            Self.addRing(ring, info, width: ringWidth(ring, info: info, px: px), limits: ringOuter(ring, info: info, px: px), grid, to: &light)
         }
-
-        for (item, info) in zip(frame.glints, frame.glintInfo) {
-            guard item.w != 0 else { continue }
-            let radius = glintRadius(item, px: px)
-            let target = clip(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: s))
-            guard !target.isEmpty else { continue }
-            let r = max(item.z, px * 0.4)
-            let hot = 1 / (r * r * 0.32), glow = 1 / (r * r * 7)
-            let hue = SIMD3<Float>(0.5 + 0.5 * cos(info.y), 0.5 + 0.5 * cos(info.y + 2.094), 0.5 + 0.5 * cos(info.y + 4.189))
-            let limit = radius * radius
-            for y in target.minY ..< target.maxY {
-                let dy = (Float(y) + 0.5) * px - item.y
-                let offset = (y - area.minY) * rw - area.minX
-                for x in target.minX ..< target.maxX {
-                    let dx = (Float(x) + 0.5) * px - item.x
-                    let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else { continue }
-                    let distance = sqrt(d2)
-                    let angle = atan2(dy, dx) + info.x
-                    let base = 0.5 + 0.5 * cos(angle * 6)
-                    let rays = base * base * base * base * base
-                    let outline = r * (0.4 + rays * 0.9)
-                    let star = 1 - NeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, distance)
-                    let energy = item.w * (star * 1.5 + exp(-d2 * hot) * 1.8 + exp(-d2 * glow) * 0.45)
-                    light[offset + x] += energy
-                    if spectral {
-                        let index = (offset + x) * 3
-                        prism[index] += hue.x * energy
-                        prism[index + 1] += hue.y * energy
-                        prism[index + 2] += hue.z * energy
-                    }
-                }
-            }
+        for (item, info) in zip(frame.glints, frame.glintInfo) where item.w != 0 {
+            Self.addGlint(item, info, radius: glintRadius(item, px: px), grid, to: &light, prism: &prism, spectral: spectral)
         }
 
         let bytesPerRow = rw * 4
         var pixels = [UInt8](repeating: 0, count: bytesPerRow * rh)
         let viewWidth = Float(width) / s, viewHeight = Float(height) / s
-        let reachX = max(1, max(core.x, viewWidth - core.x)), reachY = max(1, max(core.y, viewHeight - core.y))
-        let bound2 = frame.bound > 0 ? frame.bound * frame.bound : Float.greatestFiniteMagnitude
-        let colorA = color.w
-        let disk = frame.disk, mark = frame.mark, flare = frame.flare
-        let radius = max(disk.z, 0.001)
-        let markScale = 1 / max(mark.z, 0.01)
-        let centerPixelX = disk.x * s, centerPixelY = disk.y * s
-        for y in area.minY ..< area.maxY {
-            let py = (Float(y) + 0.5) * px
-            let toCoreY = py - core.y
-            let rowLight = (y - area.minY) * rw - area.minX
-            let rowPixels = (y - area.minY) * bytesPerRow - area.minX * 4
-            for x in area.minX ..< area.maxX {
-                let out = rowPixels + x * 4
-                let pxv = (Float(x) + 0.5) * px
-                let toCoreX = pxv - core.x
-                let lit = light[rowLight + x]
-                guard toCoreX * toCoreX + toCoreY * toCoreY <= bound2, morphing || lit != 0 else { continue }
-                let cx = toCoreX / reachX, cy = toCoreY / reachY
-                let spread = cx * cx + cy * cy
-                let edge = spread <= 0.6084 ? 1 : 1 - NeuralRaster.smoothstep(0.78, 1, sqrt(spread))
-                var alpha = (1 - exp(-lit * 1.05)) * edge
-                var red = color.x, green = color.y, blue = color.z
-                if morphing {
-                    var total = lit
-                    var prismR: Float = 0, prismG: Float = 0, prismB: Float = 0
-                    if spectral {
-                        let index = ((y - area.minY) * rw + (x - area.minX)) * 3
-                        prismR = prism[index]
-                        prismG = prism[index + 1]
-                        prismB = prism[index + 2]
-                    }
-                    let ink = mask.map { $0.sample(centerPixelX + ((Float(x) + 0.5) - centerPixelX) * markScale, centerPixelY + ((Float(y) + 0.5) - centerPixelY) * markScale) } ?? 0
-                    let vx = pxv - disk.x, vy = py - disk.y
-                    let around = sqrt(vx * vx + vy * vy)
-                    let angle = atan2(vy, vx)
-                    let first = 0.5 + 0.5 * cos(angle * 7 + 0.4)
-                    let second = 0.5 + 0.5 * cos(angle * 11 - 1.1)
-                    let first2 = first * first, second2 = second * second
-                    let second5 = second2 * second2 * second
-                    let star = first2 * first2 * first2 * first * 0.42 + second5 * second5 * 0.22
-                    let outline = radius * (1 + star * flare.y)
-                    let inside = 1 - NeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, around)
-                    var fill = inside * disk.w
-                    var reveal = mark.x
-                    if flare.w > 0 {
-                        let elapsed = flare.w - 1
-                        let grain = NeuralRaster.fbm(vx / radius * 6, vy / radius * 6 + elapsed * 0.12)
-                        let front = reveal * 1.6 - 0.8 + vy / radius + (grain - 0.5) * 0.36
-                        reveal = mark.x >= 1 ? 1 : NeuralRaster.smoothstep(-0.22, 0.22, front) * NeuralRaster.smoothstep(0, 0.14, reveal)
-                        let rim = around - outline
-                        let halo = exp(-rim * rim / (radius * radius * 0.035))
-                        let wave = 0.5 + 0.5 * sin(angle * 5 + elapsed * 1.7) * sin(angle * 9 - elapsed * 1.1)
-                        let patches = wave * wave * wave
-                        total += halo * (flare.x * 1.8 + flare.z * (0.08 + patches * 0.34))
-                        let tint = halo * patches * flare.z * 0.3
-                        prismR += tint * (0.5 + 0.5 * cos(angle * 2))
-                        prismG += tint * (0.5 + 0.5 * cos(angle * 2 + 2.094))
-                        prismB += tint * (0.5 + 0.5 * cos(angle * 2 + 4.189))
-                        alpha = (1 - exp(-total * 1.05)) * edge
-                    }
-                    fill *= edge
-                    let cutout = ink * reveal
-                    alpha = alpha * (1 - fill) + fill * (1 - cutout)
-                    if spectral {
-                        let top = max(1, max(prismR, max(prismG, prismB)))
-                        let amount = min(0.72, sqrt(prismR * prismR + prismG * prismG + prismB * prismB) * 0.48) * (1 - fill)
-                        red += (0.4 + prismR / top * 0.6 - red) * amount
-                        green += (0.4 + prismG / top * 0.6 - green) * amount
-                        blue += (0.4 + prismB / top * 0.6 - blue) * amount
-                    }
-                }
-                let a = alpha * colorA
-                pixels[out] = NeuralRaster.quantize(blue * a)
-                pixels[out + 1] = NeuralRaster.quantize(green * a)
-                pixels[out + 2] = NeuralRaster.quantize(red * a)
-                pixels[out + 3] = NeuralRaster.quantize(a)
-            }
+        let reach = SIMD2(max(1, max(core.x, viewWidth - core.x)), max(1, max(core.y, viewHeight - core.y)))
+        if morphing {
+            Self.drawMorph(frame, light: light, prism: spectral ? prism : nil, color: color, mask: mask, reach: reach, grid, to: &pixels)
+        } else {
+            Self.draw(light, core: core, bound: frame.bound, color: color, reach: reach, grid, to: &pixels)
         }
 
         drawSprites(frame.sprites, color: color, area: area, pixels: &pixels, bytesPerRow: bytesPerRow, scale: s, viewWidth: viewWidth, viewHeight: viewHeight)
