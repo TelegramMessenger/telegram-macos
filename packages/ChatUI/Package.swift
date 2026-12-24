@@ -88,11 +88,13 @@ let package = Package(
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "ChatPeerRules", dependencies: ["SharedCore"]),
         .target(name: "ChatPollRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "ChatPollRulesTests", dependencies: ["ChatPollRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "ChatUI",
             dependencies: [
+                "ChatPeerRules",
                 "ChatPollRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
@@ -137,3 +139,24 @@ let package = Package(
             ]),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+if engine.isEmpty {
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    exit(1)
+}
+let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package.platforms = nil
+package.products = []
+package.dependencies = [.package(name: "TelegramEngine", path: engine)]
+package.targets = [
+    .target(name: "ChatPeerRules", dependencies: engineModules),
+]
+}

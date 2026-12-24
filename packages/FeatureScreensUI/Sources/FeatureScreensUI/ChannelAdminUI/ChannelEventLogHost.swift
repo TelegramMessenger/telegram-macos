@@ -1,8 +1,9 @@
+import AdminLogFacts
 import ChatHistoryModel
 import Foundation
 import InAppSettings
 import InputDataUI
-import LoomCore; import LoomUI
+import LoomCore; import LoomTelegram; import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -12,9 +13,9 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-func channelEventLogMessageWithTimestamp(_ message: Message, _ timestamp: Int32) -> Message {
-    Message(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: message.media, peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
-}
+extension EventPeer: LoomEncodableRecord {}
+extension EventAdmins: LoomEncodableRecord {}
+extension AdminLogPage: LoomEncodableRecord {}
 
 final class ChannelEventLogHost: LoomBoundLibrary {
     let context: any AccountContextProtocol
@@ -73,7 +74,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
         entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
         avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
-        return AdminLogPage(events: events.map(AdminLogFact.init), more: more, complete: complete).loomValue
+        return AdminLogPage(events: events.map { AdminLogFact($0, media: \.anyMedia) }, more: more, complete: complete).loomValue
     }
 
     func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {

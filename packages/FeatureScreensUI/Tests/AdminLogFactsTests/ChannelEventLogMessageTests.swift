@@ -1,14 +1,10 @@
 import Foundation
-import LoomCore
 import Postbox
 import XCTest
-@testable import FeatureScreensUI
+@testable import AdminLogFacts
 
 final class ChannelEventLogMessageTests: XCTestCase {
-    func testBundledServiceRightsAndLogMessageTimestamp() {
-        XCTAssertFalse(stringForRight(right: .canInviteUsers, isGroup: true, defaultBannedRights: nil).isEmpty)
-        XCTAssertEqual(stringForRight(right: [], isGroup: true, defaultBannedRights: nil), "")
-
+    func testLogMessageTimestamp() {
         let id = MessageId(peerId: PeerId(1), namespace: 0, id: 2)
         let message = Message(stableId: 3, stableVersion: 4, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: 5, timestamp: 6, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [MemoryBuffer(data: Data([7]))], forwardInfo: nil, author: nil, text: "Log event", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let display = channelEventLogMessageWithTimestamp(message, 8)

@@ -1,7 +1,7 @@
 import XCTest
 import Postbox
 import TelegramCore
-@testable import ChatModeTypes
+@testable import ChatPermissions
 
 final class OwnChannelPostTests: XCTestCase {
     private func channel(_ rights: TelegramChatAdminRightsFlags?) -> TelegramChannel {

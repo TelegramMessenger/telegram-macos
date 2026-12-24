@@ -1,35 +1,46 @@
-import LoomTelegram
 import Postbox
 import TelegramCore
-import TelegramUtils
 
-struct EventPeer: LoomEncodableRecord {
+package struct EventPeer: Encodable {
     struct User: Encodable {
         let firstName: String?, lastName: String?, phone: String?, anonymous: Bool
     }
     let id: String, rawId: Int64, title: String?, username: String?, user: User?, group: Bool, creator: Bool
 
-    init(_ peer: Peer, creator: Bool = false) {
+    package init(_ peer: Peer, creator: Bool = false) {
         id = String(peer.id.toInt64())
         rawId = peer.id.id._internalGetInt64Value()
         username = peer.addressName
         self.creator = creator
-        group = peer.isGroup || peer.isSupergroup || peer.isGigagroup
+        group = peer is TelegramGroup || (peer as? TelegramChannel).map { channel in
+            if case .group = channel.info { true } else { channel.flags.contains(.isGigagroup) }
+        } ?? false
         user = (peer as? TelegramUser).map { User(firstName: $0.firstName, lastName: $0.lastName, phone: $0.phone, anonymous: $0.id.isAnonymousSavedMessages) }
         title = (peer as? TelegramChannel)?.title ?? (peer as? TelegramGroup)?.title ?? (peer as? TelegramCommunity)?.title
     }
 }
 
-struct EventAdmins: LoomEncodableRecord {
+package struct EventAdmins: Encodable {
     let ready = true
     let channel: Bool, admins: [EventPeer]
+
+    package init(channel: Bool, admins: [EventPeer]) {
+        self.channel = channel
+        self.admins = admins
+    }
 }
 
-struct AdminLogPage: LoomEncodableRecord {
+package struct AdminLogPage: Encodable {
     let events: [AdminLogFact], more: Bool, complete: Bool
+
+    package init(events: [AdminLogFact], more: Bool, complete: Bool) {
+        self.events = events
+        self.more = more
+        self.complete = complete
+    }
 }
 
-struct AdminLogFact: Encodable {
+package struct AdminLogFact: Encodable {
     let id: String, date: Int32, actorId: String, actor: EventPeer?, kind: String
     var member: EventPeer?, author: EventPeer?, previous: EventPeer?, updated: EventPeer?
     var prevFlags: Int32?, flags: Int32?, until: Int32?, prevRank: String?, rank: String?
@@ -38,7 +49,7 @@ struct AdminLogFact: Encodable {
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
     var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?
 
-    init(_ entry: ChannelAdminEventLogEntry) {
+    package init(_ entry: ChannelAdminEventLogEntry, media anyMedia: (Message) -> Media?) {
         let event = entry.event
         id = String(event.id)
         date = event.date
@@ -67,7 +78,7 @@ struct AdminLogFact: Encodable {
         case let .changeHistoryTTL(_, v): kind = "historyTTL"; seconds = v
         case .changeAvailableReactions(_, .all): kind = "allReactions"
         case .changeAvailableReactions(_, .empty): kind = "noReactions"
-        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map(\.string)
+        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map { if case let .builtin(emoji) = $0 { emoji } else { "" } }
         case let .createTopic(info): kind = "topicCreated"; value = info.title
         case let .editTopic(p, n): kind = "topicEdited"; old = p.info.title; value = n.info.title
         case let .toggleAntiSpam(v): kind = "antiSpam"; enabled = v
@@ -103,7 +114,7 @@ struct AdminLogFact: Encodable {
             let content: Media?
             if case let .editMessage(prev, _) = event.action {
                 kind = "edit"
-                content = m.anyMedia
+                content = anyMedia(m)
                 media = content is TelegramMediaImage || content is TelegramMediaFile
                 hadMedia = !prev.media.isEmpty
                 equalMedia = prev.media.first.map { m.media.first?.isSemanticallyEqual(to: $0) == true }
@@ -120,4 +131,8 @@ struct AdminLogFact: Encodable {
         default: kind = "unknown"
         }
     }
+}
+
+package func channelEventLogMessageWithTimestamp(_ message: Message, _ timestamp: Int32) -> Message {
+    Message(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: message.media, peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
 }

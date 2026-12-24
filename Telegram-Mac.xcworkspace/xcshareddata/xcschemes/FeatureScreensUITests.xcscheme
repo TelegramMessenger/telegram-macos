@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/FeatureScreensUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "AdminLogFactsTests"
+               BuildableName = "AdminLogFactsTests"
+               BlueprintName = "AdminLogFactsTests"
+               ReferencedContainer = "container:packages/FeatureScreensUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
