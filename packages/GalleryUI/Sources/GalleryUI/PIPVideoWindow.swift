@@ -154,22 +154,6 @@ private final class PictureInPictureSession {
     }
 }
 
-func pipOrigin(in screen: CGRect, size: CGSize) -> CGPoint {
-    CGPoint(x: screen.maxX - size.width - 30, y: screen.maxY - size.height - 50)
-}
-
-func pipRotatedFrame(_ frame: CGRect) -> CGRect {
-    CGRect(x: frame.midX - frame.height / 2, y: frame.midY - frame.width / 2, width: frame.height, height: frame.width)
-}
-
-func pipAdjustedFrame(_ frame: CGRect, in visible: CGRect) -> CGRect {
-    var adjusted = frame
-    if frame.maxX > visible.maxX && frame.minX < visible.maxX { adjusted.origin.x = visible.maxX - frame.width - 30 }
-    if frame.minY < visible.minY { adjusted.origin.y = visible.minY + 30 }
-    if frame.minX < visible.minX { adjusted.origin.x = visible.minX + 30 }
-    return adjusted
-}
-
 private var window: PictureInPictureSession?
 
 public var hasPictureInPicture: Bool {
@@ -190,10 +174,6 @@ func pausepip() {
     guard let window, window.control.isPlaying() else { return }
     window.control.pause()
     window.forcePaused = true
-}
-
-func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {
-    return forcePaused && !isPlaying
 }
 
 func playPipIfNeeded() {
