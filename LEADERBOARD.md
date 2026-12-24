@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 8618 | Legend | 699 | 89 | 70 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 8181 | Legend | 117 | 88 | 18 |
-| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7679 | Legend | 366 | 88 | 1309 |
+| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7694 | Legend | 367 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7148 | Legend | 328 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4487 | Legend | 80 | 55 | 50 |
@@ -68,8 +68,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 30 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 31 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 32 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
-| 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 877 | Legend | 15 | 9 | – |
+| 32 | [@TinyFrontier](https://github.com/TinyFrontier) | 1027 | Legend | 16 | 10 | – |
+| 33 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
 | 35 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 36 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
