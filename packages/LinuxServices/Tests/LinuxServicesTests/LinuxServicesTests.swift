@@ -1,0 +1,204 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import IsolatedProcess
+import LinuxServices
+import PlatformLinux
+import PlatformServices
+import XCTest
+#if os(Linux)
+
+final class LinuxServicesTests: XCTestCase {
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private let endpoint = URL(string: "http://127.0.0.1:9/")!
+    private let coordinate = PlatformCoordinate(latitude: 12.25, longitude: -34.5)!
+    private let searchJSON = #"[{"lat":"12.25","lon":"-34.5"}]"#
+    private let reverseJSON = #"{"address":{"road":" Test Road ","city":"Example","country":"Sample","country_code":"gb","state":"District"}}"#
+    private var previous: PlatformServicing?
+    private var requests: [URLRequest] = []
+
+    override func setUp() {
+        previous = Platform.current
+    }
+
+    override func tearDown() {
+        previous.map(Platform.install)
+    }
+
+    private final class Sharing: DesktopShareTransport {
+        var requests: [DesktopShareRequest] = []
+
+        func showShareUI(_ request: DesktopShareRequest, for window: AnyObject, completion: @escaping (Bool) -> Void) {
+            requests.append(request)
+            completion(true)
+        }
+    }
+
+    private final class GlassHost: LinuxGlassHost {
+        func makeSurface(_ style: PlatformGlassStyle, mode: LinuxGlassMode) -> PlatformGlassSurface? { nil }
+        func makeGroup(flipped: Bool, spacing: CGFloat, mode: LinuxGlassMode) -> PlatformGlassGroup? { nil }
+        func whenIdle(_ work: @escaping () -> Void) { work() }
+    }
+
+    private func answering(_ body: String?) -> LinuxGeocoder.Transport {
+        { [unowned self] request, reply in
+            requests.append(request)
+            reply(body.map { Data($0.utf8) })
+            return PlatformBlockObservation {}
+        }
+    }
+
+    private func install(_ body: String?, programs: URL = LinuxServicesTests.programs) {
+        LinuxServices.install(directory: programs, options: LinuxServices.Options(geocoder: endpoint, transport: answering(body)))
+    }
+
+    private func lookup<T: Equatable>(_ expected: T?, file: StaticString = #filePath, line: UInt = #line,
+                                      _ start: (@escaping (T?) -> Void) -> PlatformObservation) {
+        let done = expectation(description: "lookup")
+        let request = start { result in
+            XCTAssertTrue(Thread.isMainThread, file: file, line: line)
+            XCTAssertEqual(result, expected, file: file, line: line)
+            done.fulfill()
+        }
+        withExtendedLifetime(request) { wait(for: [done], timeout: 15) }
+    }
+
+    private func searching(_ body: String?, _ expected: PlatformCoordinate?, file: StaticString = #filePath, line: UInt = #line) {
+        install(body)
+        lookup(expected, file: file, line: line) { Platform.current.geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+    }
+
+    func testTheBaseCarriesTheLinuxFontsAndNoServerUnlessOneIsNamed() {
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers())
+        XCTAssertTrue(platform.fonts is LinuxFonts)
+        XCTAssertFalse(platform.geocoder is LinuxGeocoder)
+        XCTAssertFalse(platform.sharing is DesktopSharing)
+        XCTAssertFalse(platform.glass is LinuxGlassFactory)
+        XCTAssertFalse(platform.captureProtection is LinuxCaptureProtection)
+        lookup(nil as PlatformCoordinate?) { platform.geocoder.coordinate(of: "Test", completion: $0) }
+        let named = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(geocoder: endpoint))
+        XCTAssertTrue(named.geocoder is LinuxGeocoder)
+    }
+
+    func testHostsHandedToTheOptionsAreInstalled() {
+        let sharing = Sharing(), host = GlassHost()
+        var requests: [String] = []
+        let options = LinuxServices.Options(glass: (host, .glass), sharing: sharing, hyprland: { requests.append($0); return "ok" })
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: options)
+        XCTAssertTrue(platform.sharing is DesktopSharing)
+        XCTAssertTrue(platform.glass is LinuxGlassFactory)
+        XCTAssertTrue(platform.glass.available)
+        let shared = expectation(description: "shared")
+        platform.sharing.showPicker(items: [.url(URL(string: "https://example.org/")!)], relativeTo: .zero, in: NSObject(), preferredEdge: .maxY) { isShared in
+            XCTAssertTrue(isShared)
+            shared.fulfill()
+        }
+        wait(for: [shared], timeout: 3)
+        XCTAssertEqual(sharing.requests.count, 1)
+        XCTAssertTrue(platform.captureProtection.setProtected(true, for: .window(0xab)))
+        XCTAssertEqual(requests, ["/dispatch setprop address:0xab no_screen_share 1"])
+        let blurOnly = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(glass: (host, .blur)))
+        XCTAssertFalse(blurOnly.glass.available)
+        XCTAssertTrue(blurOnly.glass.blurEnabled)
+    }
+
+    func testWithoutAHyprlandRequestNothingIsProtected() {
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers())
+        XCTAssertFalse(platform.captureProtection.setProtected(true, for: .window(1)))
+    }
+
+    func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {
+        var backends = 0
+        let services = LinuxServices.services(LinuxServices.Options(geocoder: endpoint, transport: answering(searchJSON)))
+        ProcessIsolatedBackend.install(directory: Self.programs) { backend in
+            backends += 1
+            return services(backend)
+        }
+        XCTAssertEqual(backends, 1)
+        XCTAssertTrue(Platform.current.fonts is LinuxFonts)
+        lookup(coordinate) { Platform.current.geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+    }
+
+    func testInstallPutsTheBaseBehindPlatformCurrent() {
+        install(searchJSON)
+        XCTAssertTrue(Platform.current.fonts is LinuxFonts)
+        XCTAssertTrue(Platform.current.geocoder is LinuxGeocoder)
+    }
+
+    func testTheHelperProgramAnswersASearchInItsOwnProcess() {
+        searching(searchJSON, coordinate)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.url?.path, "/search")
+    }
+
+    func testTheHelperProgramAnswersAReverseLookupInItsOwnProcess() {
+        install(reverseJSON)
+        let place = PlatformPlace(street: "Test Road", city: "Example", country: "Sample", countryCode: "GB", state: "District")
+        lookup(place) { Platform.current.geocoder.place(at: coordinate, completion: $0) }
+        XCTAssertEqual(requests.first?.url?.path, "/reverse")
+    }
+
+    func testOneHelperProcessServesManyLookups() {
+        install(searchJSON)
+        for _ in 0 ..< 5 {
+            lookup(coordinate) { Platform.current.geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+        }
+        XCTAssertEqual(requests.count, 5)
+    }
+
+    func testDamagedAnswersOfTheServerGiveNothing() {
+        let deep = String(repeating: "[", count: 20_000) + String(repeating: "]", count: 20_000)
+        let bodies = ["", "not json", "[]", "{}", "[{}]", #"[{"lat":"abc","lon":"1"}]"#, #"[{"lat":"95","lon":"1"}]"#, #"[{"lat":"1","lon":"181"}]"#,
+                      #"[{"lat":null,"lon":null}]"#, #"[{"lat":"1e999","lon":"1"}]"#, deep, "\u{0}", #"[{"lat":"1","lon":"2""#]
+        for body in bodies { searching(body, nil) }
+    }
+
+    func testDamagedReverseAnswersGiveNothing() {
+        let deep = String(repeating: #"{"a":"#, count: 5_000) + "1" + String(repeating: "}", count: 5_000)
+        for body in ["", "[]", #"{"error":"Unable to geocode"}"#, #"{"address":{}}"#, #"{"address":{"city":7}}"#, #"{"address":[]}"#, deep] {
+            install(body)
+            lookup(nil as PlatformPlace?) { Platform.current.geocoder.place(at: coordinate, completion: $0) }
+        }
+    }
+
+    func testARefusedOrMissingAnswerGivesNothing() {
+        searching(nil, nil)
+    }
+
+    func testWithoutTheHelperProgramNothingIsParsedInTheApp() throws {
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("linux-services-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: empty) }
+        install(searchJSON, programs: empty)
+        lookup(nil as PlatformCoordinate?) { Platform.current.geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+    }
+
+    func testACancelledLookupNeverAnswers() {
+        install(searchJSON)
+        var answered = false
+        let request = Platform.current.geocoder.coordinate(of: "Test Road, Example") { _ in answered = true }
+        request.cancel()
+        let done = expectation(description: "idle")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { done.fulfill() }
+        wait(for: [done], timeout: 3)
+        XCTAssertFalse(answered)
+    }
+
+    func testTheRealTransportAndTheHelperAgainstALocalServer() throws {
+        guard let text = ProcessInfo.processInfo.environment["LINUX_SERVICES_LOCAL_ENDPOINT"], let local = URL(string: text) else {
+            throw XCTSkip("LINUX_SERVICES_LOCAL_ENDPOINT names no local server")
+        }
+        LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: local))
+        let geocoder = Platform.current.geocoder
+        lookup(coordinate) { geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+        let place = PlatformPlace(street: "Test Road", city: "Example", country: "Sample", countryCode: "GB", state: "District")
+        lookup(place) { geocoder.place(at: coordinate, completion: $0) }
+        lookup(nil as PlatformPlace?) { geocoder.place(at: PlatformCoordinate(latitude: 2, longitude: 2)!, completion: $0) }
+        for address in ["refused", "redirect", "garbage", "huge", "slow"] {
+            lookup(nil as PlatformCoordinate?) { geocoder.coordinate(of: address, completion: $0) }
+        }
+        lookup(coordinate) { geocoder.coordinate(of: "Test Road, Example", completion: $0) }
+    }
+}
+#endif

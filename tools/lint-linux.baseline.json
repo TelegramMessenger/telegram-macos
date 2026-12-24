@@ -1,5 +1,5 @@
 {
-  "total": 269,
+  "total": 275,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -20,6 +20,7 @@
     "InAppSettings",
     "InlineStickerLayer",
     "InstantPageRendering",
+    "LinuxServices",
     "LiveCaptions",
     "LocalAnimations",
     "Localization",
@@ -100,6 +101,7 @@
     "InputView": ["ChatInputText"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
     "InstantPageUI": ["InstantPageState"],
+    "LinuxServices": ["LinuxGeocoderHelper", "LinuxServices"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsStreams", "TinyASR"],
     "LocalAnimations": ["LocalAnimations"],
     "Localization": ["Localization"],

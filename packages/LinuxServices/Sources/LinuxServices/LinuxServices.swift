@@ -1,0 +1,44 @@
+import Foundation
+import IsolatedProcess
+import PlatformLinux
+import PlatformServices
+#if os(Linux)
+
+public enum LinuxServices {
+    public struct Options {
+        public var geocoder: URL?
+        public var transport: LinuxGeocoder.Transport
+        public var glass: (host: LinuxGlassHost, capability: LinuxGlassMode)?
+        public var sharing: DesktopShareTransport?
+        public var hyprland: ((String) -> String)?
+
+        public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
+                    glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
+                    hyprland: ((String) -> String)? = nil) {
+            self.geocoder = geocoder
+            self.transport = transport
+            self.glass = glass
+            self.sharing = sharing
+            self.hyprland = hyprland
+        }
+    }
+
+    public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
+        Platform.headless(
+            isolatedHelpers: isolatedHelpers,
+            fonts: LinuxFonts(),
+            geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
+            sharing: options.sharing.map { DesktopSharing(transport: $0) },
+            glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
+            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) })
+    }
+
+    public static func services(_ options: Options = Options()) -> (IsolatedBackend) -> PlatformServicing {
+        { base(isolatedHelpers: $0, options: options) }
+    }
+
+    public static func install(directory: URL? = nil, options: Options = Options()) {
+        ProcessIsolatedBackend.install(directory: directory, services: services(options))
+    }
+}
+#endif

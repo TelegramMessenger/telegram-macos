@@ -308,5 +308,11 @@
   "StudioCore -> LoomTelegramAPI": "The preview account answers the read functions of plugins with fixture records",
   "ChatMessageRules -> TelegramLinks": "The start button of a bot follows the action of the link that opened the chat; ChatCore had this dependency",
   "ChatMessageRules -> TextDetection": "Links and phone numbers of a message come from the shared detector; ChatCore had this dependency",
-  "CallVideoCore -> PlatformServices": "Renders and observes call video frames through PlatformImage and PlatformWindowWatch (#1542)"
+  "CallVideoCore -> PlatformServices": "Renders and observes call video frames through PlatformImage and PlatformWindowWatch (#1542)",
+  "LinuxGeocoderHelper -> IsolatedProcess": "The helper program that parses the answers of the geocoder server inside the confined process; it runs ProcessIsolatedHelper",
+  "LinuxGeocoderHelper -> PlatformLinux": "The helper program runs LinuxGeocoderHelper.run, the parser of the geocoder answers",
+  "LinuxServices -> IsolatedProcess": "Installs the process backend of the isolated helpers once, as ProcessIsolatedBackend.install(services:) of the start file",
+  "LinuxServices -> PlatformLinux": "Puts the Linux services (fonts, geocoder, sharing, glass, capture protection) behind Platform.current",
+  "LinuxServicesTests -> LinuxGeocoderHelper": "The tests start this helper program from the build folder",
+  "LinuxServices -> small package": "The start seam of the app on Linux: the one call that installs the Linux services behind Platform.current, with the helper program of the geocoder; it stays apart from the Mac build"
 }
