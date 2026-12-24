@@ -31,7 +31,7 @@ public enum FormatterCache {
     private static func lockStorage() -> Storage {
         _ = observers
         let locale = Locale.current.identifier
-        let timeZone = TimeZone.current.identifier
+        let timeZone = NSTimeZone.default.identifier
         lock.lock()
         if let current, current.locale == locale, current.timeZone == timeZone {
             return current
