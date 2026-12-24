@@ -48,6 +48,8 @@ package = Package(
 } else {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let chatPermissions: Target = .target(name: "ChatPermissions", dependencies: engineModules)
+chatPermissions.exclude = ["GroupPermissions.swift", "Strings+ChatPermissions.swift"]
 package = Package(
     name: "ChatModeTypes",
     dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
@@ -55,7 +57,7 @@ package = Package(
         .target(name: "PreviewRanges"),
         .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
     ] + (engine.isEmpty ? [] : [
-        .target(name: "ChatPermissions", dependencies: engineModules, exclude: ["GroupPermissions.swift", "Strings+ChatPermissions.swift"]),
+        chatPermissions,
         .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions"] + engineModules),
     ]))
 }
