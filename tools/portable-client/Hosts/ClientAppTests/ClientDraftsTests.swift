@@ -184,6 +184,23 @@ final class ClientDraftsTests: XCTestCase {
         XCTAssertEqual(stored(run), "Unsent")
     }
 
+    func testFinishingWaitsForAnEarlierWriteWhenTheLastDraftIsAlreadyEmpty() throws {
+        let run = try SampleApp(self, opensSettings: false), store = ClientDraftStore(engine: TelegramEngine(account: run.account))
+        let reads = DispatchSemaphore(value: 0), writes = DispatchSemaphore(value: 0), released = DispatchSemaphore(value: 0)
+        let _ = run.account.postbox.transaction { _ in reads.wait() }.start()
+        store.save(PeerAndThreadId(peerId: mira, threadId: nil), ClientDraftSync.normalized(text: "First", reply: nil))
+        store.save(PeerAndThreadId(peerId: SamplePeers.id(3), threadId: nil), nil)
+        let _ = run.account.postbox.transaction { _ in
+            _ = writes.wait(timeout: .now() + 0.5)
+            released.signal()
+        }.start()
+        reads.signal()
+        store.finish(within: 5)
+        XCTAssertEqual(released.wait(timeout: .now()), .success)
+        writes.signal()
+        XCTAssertEqual(stored(run), "First")
+    }
+
     func testFinishingGivesUpOnADatabaseThatDoesNotAnswer() throws {
         let run = try SampleApp(self, opensSettings: false), store = ClientDraftStore(engine: TelegramEngine(account: run.account))
         hold(run, for: 5)

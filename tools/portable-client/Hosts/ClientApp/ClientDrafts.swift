@@ -56,8 +56,8 @@ final class ClientDraftStore {
     private let engine: TelegramEngine
     private var timer: ClientTimer?
     private var pending: (place: PeerAndThreadId, draft: ClientStoredDraft?)?
-    private var writing: [PeerAndThreadId: DispatchSemaphore] = [:]
-    private var saved: DispatchSemaphore?
+    private var writing: [PeerAndThreadId: UUID] = [:]
+    private let saves = DispatchGroup()
 
     init(engine: TelegramEngine) {
         self.engine = engine
@@ -80,15 +80,13 @@ final class ClientDraftStore {
 
     func finish(within limit: Double = 2) {
         flush()
-        _ = saved?.wait(timeout: .now() + limit)
-        saved = nil
+        _ = saves.wait(timeout: .now() + limit)
     }
 
     func save(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
         if pending?.place == place { (timer, pending) = (nil, nil) }
-        let done = DispatchSemaphore(value: 0)
-        saved = done
-        let writePending = writing.updateValue(done, forKey: place) != nil
+        let id = UUID()
+        let writePending = writing.updateValue(id, forKey: place) != nil
         let inputState = ClientDraftSync.encode(draft, timestamp: Int32(Date().timeIntervalSince1970))
         let update = engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId)
             |> mapToSignal { [engine] previous -> Signal<Never, NoError> in
@@ -104,8 +102,12 @@ final class ClientDraftStore {
                     )
                 )
             }
-        let _ = (update |> beforeCompleted { done.signal() } |> deliverOnMainQueue).start(completed: { [weak self] in
-            if self?.writing[place] === done { self?.writing[place] = nil }
-        })
+        saves.enter()
+        let _ = (update |> afterDisposed { [weak self, saves] in
+            saves.leave()
+            DispatchQueue.main.async { [weak self] in
+                if self?.writing[place] == id { self?.writing[place] = nil }
+            }
+        }).start()
     }
 }
