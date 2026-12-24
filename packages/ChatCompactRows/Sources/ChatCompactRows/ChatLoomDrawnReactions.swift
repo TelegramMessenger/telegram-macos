@@ -114,9 +114,9 @@ public enum ChatLoomDrawnReactions {
             }
             if reaction.mode == .tag { fields["tag"] = .bool(true) }
             if reaction.mode == .full { fields["count"] = .bool(true) }
-            if let text = reaction.text, !text.value.string.isEmpty {
-                fields["text"] = .string(text.value.string)
-                fields["textHeight"] = .double(text.layoutSize.height)
+            if let text = reaction.text, !text.string.isEmpty {
+                fields["text"] = .string(text.string)
+                fields["textHeight"] = .double(text.size.height)
             }
             if !avatars.isEmpty {
                 fields["avatars"] = .list(avatars)

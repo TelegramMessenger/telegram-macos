@@ -1,5 +1,5 @@
 {
-  "total": 244,
+  "total": 245,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -64,7 +64,7 @@
     "AppAnalytics": ["AppAnalytics"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
-    "ChatCompactRows": ["ChatCompactRules"],
+    "ChatCompactRows": ["ChatCompactRules", "ReactionsLayout"],
     "ChatCore": ["AlbumGeometry", "DraftSaves", "HistoryPointer"],
     "ChatDrawnRows": ["ChatDrawnRules", "LinkProgressHit"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
