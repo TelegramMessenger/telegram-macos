@@ -20,7 +20,7 @@ final class PortableMediaStream {
     enum Kind {
         case playback(audio: Bool)
         case picture(Int, Int)
-        case probe(timing: Bool)
+        case probe(timing: Bool, fragment: Bool)
     }
 
     let kind: Kind
@@ -119,7 +119,17 @@ final class PortableMediaStream {
             guard let bytes = PortableMediaStream.contexts.value(MDSessionToken(context))?.input(offset, count) else { return -1 }
             return MDInputSinkWriteBytes(sink, Array(bytes), Int64(bytes.count), 0, Int32(bytes.count))
         }
-        if case let .probe(timing) = kind {
+        if case let .probe(timing, fragment) = kind {
+            if fragment && timing && size <= 64 << 20 {
+                guard reserve(size + (32 << 20)) else { return .init(.busy) }
+                var data = Data(capacity: Int(size))
+                while data.count < size {
+                    let count = min(MediaDecodeNeed.maximumBytes, Int(size) - data.count)
+                    guard let part = input(Int64(data.count), Int32(count)), !part.isEmpty else { return .init(.rejected) }
+                    data.append(part)
+                }
+                if let result = Self.fragmentTiming(data) { return result }
+            }
             guard reserve(32 << 20) else { return .init(.busy) }
             return Self.probe(token, size, read, timing)
         }

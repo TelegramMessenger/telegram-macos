@@ -11,22 +11,23 @@ public extension MediaDecodeNeed {
 
 public enum MediaDecodePortableCommand {
     case session(MediaDecodeCommand)
-    case probe(stream: Int64, size: Int64, timing: Bool)
+    case probe(stream: Int64, size: Int64, timing: Bool, fragment: Bool = false)
 
     public var kind: MediaDecodeCommand.Kind {
         switch self {
         case let .session(command): return command.kind
-        case let .probe(_, _, timing): return timing ? .timing : .metadata
+        case let .probe(_, _, timing, _): return timing ? .timing : .metadata
         }
     }
 
     public var data: Data {
         switch self {
         case let .session(command): return command.data
-        case let .probe(stream, size, _):
+        case let .probe(stream, size, timing, fragment):
             var writer = IsolatedWriter()
             writer.put(stream)
             writer.put(size)
+            if timing && fragment { writer.put(true) }
             return writer.data
         }
     }
@@ -34,7 +35,11 @@ public enum MediaDecodePortableCommand {
     public init?(_ kind: MediaDecodeCommand.Kind, _ data: Data) {
         if kind.takesFile {
             guard let result = IsolatedReader.read(data, { reader in
-                try Self.probe(stream: reader.integer(in: 1 ... Int64.max), size: reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes), timing: kind == .timing)
+                let stream = try reader.integer(in: 1 ... Int64.max)
+                let size = try reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes)
+                let fragment = kind == .timing && data.count == 2 * MemoryLayout<Int64>.size + 1
+                if fragment { try reader.check(reader.bool()) }
+                return Self.probe(stream: stream, size: size, timing: kind == .timing, fragment: fragment)
             }) else { return nil }
             self = result
             return

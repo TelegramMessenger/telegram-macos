@@ -111,6 +111,23 @@ final class MediaDecodeMessagesTests: XCTestCase {
         }
     }
 
+    func testProbeWireFormatOnlyExtendsFragmentTiming() throws {
+        let original = Data([0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1, 2])
+        let fragment = original + Data([1])
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: false).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: false, fragment: true).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: false).data, original)
+        XCTAssertEqual(MediaDecodePortableCommand.probe(stream: 7, size: 258, timing: true, fragment: true).data, fragment)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.metadata, original)).data, original)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, original)).data, original)
+        XCTAssertEqual(try XCTUnwrap(MediaDecodePortableCommand(.timing, fragment)).data, fragment)
+        XCTAssertNil(MediaDecodePortableCommand(.metadata, fragment))
+        for extra in [Data([0]), Data([2]), Data([1, 0])] {
+            XCTAssertNil(MediaDecodePortableCommand(.timing, original + extra))
+            XCTAssertNil(MediaDecodePortableCommand(.metadata, original + extra))
+        }
+    }
+
     #if !canImport(MacVideoPixels)
     func testPicturesTravelBehindTheirReply() throws {
         let frame = MediaDecodeReply(.frame, values: Array(repeating: 1, count: MediaDecodeReply.frameWords))

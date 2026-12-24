@@ -264,6 +264,134 @@ final class MediaDecodeProcessTests: XCTestCase {
         XCTAssertEqual(other.status, .opened)
     }
 
+    private func appClient(_ helper: IsolatedHelper = .mediaDecode) -> MediaDecodeClient {
+        let process = Self.service(helper)
+        return MediaDecodeClient(service: { process })
+    }
+
+    private func file(_ data: Data, ext: String) throws -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+        try data.write(to: url)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
+        return url.path
+    }
+
+    private func probe<T>(_ start: (@escaping (Result<T, MediaDecodeError>) -> Void) -> Void) throws -> T {
+        try value(start).get()
+    }
+
+    func testAppProbesBothTracksThroughBothServices() throws {
+        let path = try file(Self.movie, ext: "mp4")
+        for helper in [IsolatedHelper.mediaDecode, .mediaDecodeStandby] {
+            let client = appClient(helper)
+            let metadata = try probe { client.metadata(path: path, completion: $0) }
+            XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео"))
+            let timing = try probe { client.timing(path: path, completion: $0) }
+            XCTAssertEqual(timing.audio?.duration, 1)
+            XCTAssertEqual(timing.video?.start, 5)
+            XCTAssertEqual(timing.video?.duration, 1)
+            XCTAssertEqual(timing.videoCodecName, "h264")
+        }
+    }
+
+    func testAppProbesAudioBeyondFirstReadAndFallsBackFromFragmentTiming() throws {
+        func little(_ size: Int) -> Data {
+            Data([0, 8, 16, 24].map { UInt8(truncatingIfNeeded: size >> $0) })
+        }
+        let (pcm, samples) = MediaDecodeSessionTests.pcm()
+        var wave = pcm
+        let padding = Data(count: 128 * 1024)
+        wave.insert(contentsOf: Data("JUNK".utf8) + little(padding.count) + padding, at: 12)
+        wave.replaceSubrange(4 ..< 8, with: little(wave.count - 8))
+        let path = try file(wave, ext: "wav")
+        let client = appClient()
+        let duration = Double(samples.count) / (44100 * 4)
+        let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+        XCTAssertEqual(try XCTUnwrap(timing.audio).duration, duration, accuracy: 0.000001)
+        XCTAssertNil(timing.video)
+        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        XCTAssertEqual(metadata.audioDuration, duration, accuracy: 0.000001)
+        XCTAssertFalse(metadata.hasVideo)
+    }
+
+    func testAppReadsDecodeTimeFromAudioFragment() throws {
+        func words(_ values: Int...) -> Data {
+            Data(values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
+        }
+        func box(_ name: String, _ bytes: Data) -> Data {
+            words(8 + bytes.count) + Data(name.utf8) + bytes
+        }
+        let tkhd = box("tkhd", words(0, 0, 0, 1))
+        let mdhd = box("mdhd", words(0, 0, 0, 48000))
+        let hdlr = box("hdlr", words(0, 0) + Data("soun".utf8))
+        let audio = box("trak", tkhd + box("mdia", mdhd + hdlr))
+        let stsd = box("stsd", words(0, 1, 8) + Data("avc1".utf8))
+        let videoHeader = box("hdlr", words(0, 0) + Data("vide".utf8))
+        let videoMedia = box("mdia", mdhd + videoHeader + box("minf", box("stbl", stsd)))
+        let video = box("trak", box("tkhd", words(0, 0, 0, 2)) + videoMedia)
+        let tfhd = box("tfhd", words(8, 1, 1024))
+        let tfdt = box("tfdt", words(0, 96000))
+        let moof = box("moof", box("traf", tfhd + tfdt + box("trun", words(0, 3))))
+        let client = appClient()
+        for tracks in [audio, audio + video] {
+            let path = try file(box("moov", tracks) + moof, ext: "m4s")
+            let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+            XCTAssertEqual(timing.audio?.start, 2)
+            XCTAssertEqual(timing.audio?.duration, 0.064)
+            XCTAssertNil(timing.video)
+            XCTAssertNil(timing.videoCodecName)
+        }
+    }
+
+    func testAppClosesProbeWhenHelperRequestsBytesPastEnd() throws {
+        let closed = expectation(description: "closed probe")
+        var stream: Int64?
+        let process = HeadlessIsolatedHelpers.service(.mediaDecode, work: { request, _ in
+            guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodePortableCommand(kind, request.payload) else {
+                return .failure(.malformedInput)
+            }
+            switch command {
+            case .session(.warmUp): break
+            case let .probe(id, size, _, _):
+                stream = id
+                let need = MediaDecodeNeed(offset: size - 1, count: 2)
+                return .success(MediaDecodeFrames.message(MediaDecodeReply(.waiting, need: need)).data)
+            case let .session(.close(id)):
+                XCTAssertEqual(id, stream)
+                closed.fulfill()
+            default: return .failure(.malformedInput)
+            }
+            return .success(MediaDecodeFrames.message(MediaDecodeReply(.done)).data)
+        })
+        let client = MediaDecodeClient(service: { process })
+        let path = try file(Self.movie, ext: "mp4")
+        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .invalidReply)
+        }
+        wait(for: [closed], timeout: MediaDecodeLimits.timeout)
+    }
+
+    func testAppRejectsTruncatedMediaAndLongExtensionsThenProbesAgain() throws {
+        let client = appClient()
+        let data = Self.movie
+        let path = try file(data.prefix(40), ext: "mp4")
+        let longExtension = try file(data, ext: String(repeating: "a", count: 17))
+        for input in [path, longExtension] {
+            XCTAssertThrowsError(try probe { client.metadata(path: input, completion: $0) }) {
+                XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+            }
+        }
+        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+        }
+        try data.write(to: URL(fileURLWithPath: path))
+        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        XCTAssertEqual(metadata.title, "Motion résumé")
+        XCTAssertThrowsError(try probe { client.metadata(path: path + "\u{0}.mp3", completion: $0) }) {
+            XCTAssertEqual($0 as? MediaDecodeError, .rejected)
+        }
+    }
+
     func testTimingAndMetadataAreReadInParts() throws {
         let service = Self.service()
         func facts(_ timing: Bool) throws -> MediaDecodeReply {
