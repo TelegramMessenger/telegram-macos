@@ -25,6 +25,14 @@ final class ClientFormattingTests: XCTestCase {
         XCTAssertEqual(untouched.entities, [])
     }
 
+    func testACodeBlockMayStartWithAnEmoji() {
+        for (text, code) in [("```🚀 deploy```", "🚀 deploy"), ("```\n🚀 deploy\n```", "🚀 deploy"), ("```🚀```", "🚀")] {
+            let block = Updated_ChatTextInputState(string: text).formatted
+            XCTAssertEqual(block.text, code)
+            XCTAssertEqual(block.entities, [MessageTextEntity(range: 0 ..< code.utf16.count, type: .Pre(language: ""))])
+        }
+    }
+
     func testMarkdownKeepsTheFormattingAroundIt() {
         let input = Updated_ChatTextInputState(string: "**Hello** world!", attributes: [.underline(10 ..< 15)])
         XCTAssertEqual(input.formatted, ClientFormattedText(text: "Hello world!", entities: [

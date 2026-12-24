@@ -716,7 +716,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                                 rawOffset -= newLineRange.location
                             }
                         }
-                        if text.length > 1, text.nsstring.substring(to: 1) == "\n" {
+                        if text.length > 1, text.utf16.first == 0x0A {
                             text = text.nsstring.substring(from: 1)
                             rawOffset -= 1
                         }
