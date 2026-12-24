@@ -1,5 +1,5 @@
 {
-  "total": 164,
+  "total": 165,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -17,6 +17,7 @@
     "LoomStore",
     "LoomTelegram",
     "LoomTelegramAPI",
+    "NeuralActivityViews",
     "NumberPluralization",
     "OnDeviceSpeech",
     "PlatformIsolation",
@@ -77,7 +78,7 @@
     "MediaDecodeXPC": ["MediaDecodeValidation"],
     "MediaRecorder": ["AppTooltips"],
     "ModelPreviewUI": ["ModelPreviewPolicy"],
-    "NeuralActivityViews": ["NeuralActivityMotion"],
+    "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative"],
     "PeerInfoUI": ["PeerInfoLayout"],

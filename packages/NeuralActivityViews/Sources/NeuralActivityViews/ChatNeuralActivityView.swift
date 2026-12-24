@@ -2,7 +2,9 @@ import Foundation
 import LoomCore
 import LoomUI
 import NeuralActivityMotion
+#if !LOOM_PORTABLE
 import PlatformMac
+#endif
 import PlatformServices
 
 struct ChatNeuralTint {
@@ -12,13 +14,19 @@ struct ChatNeuralTint {
 
     init(_ color: LoomColor, space: LoomColorSpace) {
         func rgba(in space: LoomColorSpace) -> SIMD4<Float>? {
-            guard let values = color.converted(to: space, intent: .defaultIntent, options: nil)?.components, values.count == 4 else { return nil }
+            #if canImport(CoreGraphics)
+            let parts = color.converted(to: space, intent: .defaultIntent, options: nil)?.components
+            #else
+            let parts = color.components
+            #endif
+            guard let values = parts, values.count == 4 else { return nil }
             return SIMD4(Float(values[0]), Float(values[1]), Float(values[2]), Float(values[3]))
         }
         srgb = rgba(in: LoomRasterSpace.sRGB) ?? SIMD4(0, 0, 0, 1)
-        if space.model == .rgb, space != LoomRasterSpace.sRGB, let converted = rgba(in: space) {
+        let target = ChatNeuralBitmap.target(space)
+        if target != LoomRasterSpace.sRGB, let converted = rgba(in: target) {
             components = converted
-            self.space = space
+            self.space = target
         } else {
             components = srgb
             self.space = LoomRasterSpace.sRGB
@@ -32,17 +40,82 @@ struct ChatNeuralRasterOutput {
 }
 
 enum ChatNeuralBitmap {
-    static func mask(_ glyph: LoomPixelImage, rect: CGRect, pixelSize: CGSize, scale: CGFloat) -> ChatNeuralMask? {
-        let width = max(1, Int(pixelSize.width)), height = max(1, Int(pixelSize.height))
-        let target = CGRect(x: rect.minX, y: CGFloat(height) / scale - rect.maxY, width: rect.width, height: rect.height)
-        guard let gray = LoomColorSpace(name: LoomColorSpace.linearGray) else { return nil }
-        return MacPlatform.rasterRows(of: glyph, in: target, width: width, height: height, channels: 1, scale: scale, space: gray, alpha: .alphaOnly).flatMap {
-            ChatNeuralMask(width: width, height: height, bytes: $0)
-        }
+    static func target(_ space: LoomColorSpace, fallback: LoomColorSpace? = nil) -> LoomColorSpace {
+        #if LOOM_PORTABLE
+        return LoomRasterSpace.sRGB
+        #else
+        return space.model == .rgb ? space : fallback ?? LoomRasterSpace.sRGB
+        #endif
     }
 
-    static func pixels(of image: PlatformImage, space: LoomColorSpace) -> NeuralPixels? {
-        image.pixels(width: image.width, height: image.height, colorSpace: PlatformColorSpace(space)).flatMap {
+    static func mask(_ glyph: LoomPixelImage, rect: CGRect, pixelSize: CGSize, scale: CGFloat) -> ChatNeuralMask? {
+        guard let (width, height) = LoomRuntimeLimits.bitmap(width: pixelSize.width, height: pixelSize.height, scale: 1, rounding: .towardZero),
+              scale.isFinite, scale > 0, LoomRuntimeLimits.isSane(rect), !rect.isEmpty else { return nil }
+        let target = CGRect(x: rect.minX * scale, y: CGFloat(height) - rect.maxY * scale, width: rect.width * scale, height: rect.height * scale)
+        guard LoomRuntimeLimits.isSane(target) else { return nil }
+        #if LOOM_PORTABLE
+        var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height))
+        drawing.draw(glyph, in: target)
+        var alpha: [UInt8] = []
+        _ = drawing.image { bytes, w, h, stride in
+            alpha.reserveCapacity(w * h)
+            for y in 0 ..< h {
+                for x in 0 ..< w { alpha.append(bytes[y * stride + x * 4 + 3]) }
+            }
+        }
+        return ChatNeuralMask(width: width, height: height, bytes: alpha)
+        #else
+        guard let gray = LoomColorSpace(name: LoomColorSpace.linearGray) else { return nil }
+        return MacPlatform.rasterRows(of: glyph, in: target, width: width, height: height, channels: 1, space: gray, alpha: .alphaOnly).flatMap {
+            ChatNeuralMask(width: width, height: height, bytes: $0)
+        }
+        #endif
+    }
+
+    #if LOOM_PORTABLE
+    static func pixels(of image: LoomPixelImage, space: LoomColorSpace) -> NeuralPixels? {
+        guard LoomRuntimeLimits.bitmap(width: CGFloat(image.width), height: CGFloat(image.height), scale: 1) != nil else { return nil }
+        func rgba(_ bytes: [UInt8], stride: Int) -> NeuralPixels? {
+            var result = [UInt8]()
+            result.reserveCapacity(image.width * image.height * 4)
+            for y in 0 ..< image.height {
+                for x in 0 ..< image.width {
+                    let i = y * stride + x * 4
+                    result.append(bytes[i + 2])
+                    result.append(bytes[i + 1])
+                    result.append(bytes[i])
+                    result.append(bytes[i + 3])
+                }
+            }
+            return NeuralPixels(bytes: result, width: image.width, height: image.height)
+        }
+        #if canImport(CoreGraphics)
+        var drawing = LoomPictureDrawing(size: image.pixelSize)
+        drawing.draw(image, in: drawing.bounds, quality: .none)
+        var result: NeuralPixels?
+        _ = drawing.image { bytes, _, _, stride in result = rgba(bytes, stride: stride) }
+        return result
+        #else
+        return rgba(image.pixels, stride: image.bytesPerRow)
+        #endif
+    }
+
+    static func image(_ pixels: NeuralPixels, space: LoomColorSpace) -> LoomPixelImage? {
+        #if canImport(CoreGraphics)
+        let drawing = LoomPictureDrawing(size: CGSize(width: pixels.width, height: pixels.height))
+        return drawing.image { bytes, w, h, stride in
+            for y in 0 ..< h {
+                let offset = y * w * 4
+                bytes.replaceSubrange(y * stride ..< y * stride + w * 4, with: pixels.bytes[offset ..< offset + w * 4])
+            }
+        }
+        #else
+        return LoomPixelImage(width: pixels.width, height: pixels.height, bytesPerRow: pixels.width * 4, pixels: pixels.bytes)
+        #endif
+    }
+    #else
+    static func pixels(of image: LoomPixelImage, space: LoomColorSpace) -> NeuralPixels? {
+        PlatformImage(image).pixels(width: image.width, height: image.height, colorSpace: PlatformColorSpace(space)).flatMap {
             NeuralPixels(bytes: Array($0.premultipliedRGBA), width: image.width, height: image.height)
         }
     }
@@ -50,6 +123,7 @@ enum ChatNeuralBitmap {
     static func image(_ pixels: NeuralPixels, space: LoomColorSpace) -> LoomPixelImage? {
         LoomBitmap.image(pixels.bytes, width: pixels.width, height: pixels.height, bytesPerRow: pixels.width * 4, space: space)
     }
+    #endif
 }
 
 class ChatNeuralFrameDriver<Output> {
@@ -294,11 +368,51 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
 }
 
 public class ChatNeuralSurface {
+    public struct Frame {
+        public let image: LoomPixelImage
+        public let rect: CGRect
+        public let scale: CGFloat
+    }
+
+    public private(set) var frame: Frame?
+    public var onFrame: ((Frame?) -> Void)?
+    fileprivate private(set) var size: CGSize = .zero
+    fileprivate private(set) var scale: CGFloat = 2
+
+    #if !LOOM_PORTABLE
     public let layer = SimpleLayer()
     let canvas = SimpleLayer()
 
     init() {
         layer.addSublayer(canvas)
+    }
+    #endif
+
+    fileprivate func resize(to size: CGSize, scale: CGFloat, rect: CGRect?) {
+        let resized = size != self.size || scale != self.scale
+        self.size = size
+        self.scale = scale
+        #if !LOOM_PORTABLE
+        canvas.contentsScale = scale
+        #endif
+        if resized, let rect { place(frame?.image, in: rect) }
+    }
+
+    fileprivate func present(_ image: LoomPixelImage?, in rect: CGRect) {
+        #if !LOOM_PORTABLE
+        canvas.contents = image
+        #endif
+        place(image, in: rect)
+    }
+
+    private func place(_ image: LoomPixelImage?, in rect: CGRect) {
+        #if !LOOM_PORTABLE
+        let y = layer.contentsAreFlipped() ? rect.minY : size.height - rect.maxY
+        canvas.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height)
+        #endif
+        guard image != nil || frame != nil else { return }
+        frame = image.map { Frame(image: $0, rect: rect, scale: scale) }
+        onFrame?(frame)
     }
 }
 
@@ -307,9 +421,6 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
     private let driver = ChatNeuralDriver()
     private var color: LoomColor?
     private var space: LoomColorSpace?
-    private var size: CGSize = .zero
-    private var scale: CGFloat = 2
-    private var boundsOfInk: CGRect?
     private var playing = false
     private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.updateTimer() }
     var isAnimating: Bool { driver.isRunning }
@@ -324,29 +435,25 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
     }
 
     private func show(_ output: ChatNeuralRasterOutput) {
-        canvas.contents = output.image
-        boundsOfInk = output.image == nil ? nil : output.rect
-        placeInk()
+        present(output.image, in: output.rect)
     }
 
     public func update(size: CGSize, scale: CGFloat, tint: LoomColor, space: LoomColorSpace) {
         let oldSize = self.size
         let changedColor = color != tint || self.space != space
         guard oldSize != size || self.scale != scale || changedColor else { return }
-        self.size = size
-        self.scale = scale
         color = tint
         self.space = space
         driver.configure(tint: changedColor ? ChatNeuralTint(tint, space: space) : nil, size: size, scale: scale)
-        canvas.contentsScale = scale
+        var boundsOfInk = frame?.rect
         if oldSize != size, let rect = boundsOfInk {
             if centersInkOnResize {
                 boundsOfInk = rect.offsetBy(dx: (size.width - oldSize.width) / 2, dy: (size.height - oldSize.height) / 2)
             } else if rect.origin == .zero, rect.size == oldSize {
                 boundsOfInk = CGRect(origin: .zero, size: size)
             }
-            placeInk()
         }
+        resize(to: size, scale: scale, rect: boundsOfInk)
         driver.redraw()
     }
 
@@ -436,12 +543,6 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         DispatchQueue.main.asyncAfter(deadline: .now() + ChatNeuralCloud.morphDuration, execute: completion)
     }
 
-    private func placeInk() {
-        guard let rect = boundsOfInk else { return }
-        let y = layer.contentsAreFlipped() ? rect.minY : size.height - rect.maxY
-        canvas.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height)
-    }
-
     private func updateTimer() {
         driver.updateTimer(running: playing && windowWatch.state.isVisible)
     }
@@ -453,28 +554,27 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
 
 public final class ChatNeuralMosaicSurface: ChatNeuralSurface {
     private let driver: ChatNeuralMosaicDriver
-    private let image: PlatformImage
+    private let image: LoomPixelImage
     private var space: LoomColorSpace?
 
     public init(image: LoomPixelImage, radiusFactor: CGFloat = 0.46, tilesPerRadius: CGFloat = 8) {
-        self.image = PlatformImage(image)
+        self.image = image
         driver = ChatNeuralMosaicDriver(radiusFactor: Float(radiusFactor), tilesPerRadius: Float(tilesPerRadius))
         super.init()
         driver.show = { [weak self] pixels in
             guard let self, let space = self.space else { return }
-            self.canvas.contents = pixels.flatMap { ChatNeuralBitmap.image($0, space: space) }
+            self.present(pixels.flatMap { ChatNeuralBitmap.image($0, space: space) }, in: CGRect(origin: .zero, size: self.size))
         }
     }
 
     public func update(size: CGSize, scale: CGFloat, space: LoomColorSpace) {
-        let target = space.model == .rgb ? space : self.space ?? LoomRasterSpace.sRGB
+        let target = ChatNeuralBitmap.target(space, fallback: self.space)
         if self.space != target {
             self.space = target
             driver.setSource(ChatNeuralBitmap.pixels(of: image, space: target))
         }
         driver.configure(size: size, scale: scale)
-        canvas.contentsScale = scale
-        canvas.frame = CGRect(origin: .zero, size: size)
+        resize(to: size, scale: scale, rect: CGRect(origin: .zero, size: size))
     }
 
     public func setPlaying(_ playing: Bool) {

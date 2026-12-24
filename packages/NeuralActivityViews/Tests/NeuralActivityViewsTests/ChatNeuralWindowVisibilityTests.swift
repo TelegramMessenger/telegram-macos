@@ -1,3 +1,5 @@
+import LoomCore
+import LoomUI
 import PlatformServices
 import XCTest
 @testable import NeuralActivityViews
@@ -93,6 +95,7 @@ final class ChatNeuralWindowVisibilityTests: XCTestCase {
 }
 
 final class ChatNeuralRenderingTests: XCTestCase {
+    #if !LOOM_PORTABLE
     func testWideGamutTintKeepsDisplayAndFlareColorsSeparate() throws {
         let space = try XCTUnwrap(PlatformColorSpace.displayP3.cgColorSpace)
         let color = PlatformColor(space: .displayP3, components: [0.5, 0.25, 0.125, 0.5])
@@ -102,15 +105,87 @@ final class ChatNeuralRenderingTests: XCTestCase {
         XCTAssertNotEqual(tint.components, tint.srgb)
         XCTAssertEqual(tint.srgb.w, 0.5)
     }
+    #endif
 
     func testMaskUsesScaledGlyphBoundsAndAlpha() throws {
-        let space = try XCTUnwrap(PlatformColorSpace.sRGB.cgColorSpace)
-        let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 128]))))
+        let space = LoomRasterSpace.sRGB
+        var drawing = LoomPictureDrawing(size: CGSize(width: 1, height: 1))
+        drawing.fill(drawing.bounds, .loomSRGB(red: 0, green: 0, blue: 0, alpha: 128 / 255))
+        let image = try XCTUnwrap(drawing.image())
         let pixels = try XCTUnwrap(ChatNeuralBitmap.pixels(of: image, space: space))
         let mark = try XCTUnwrap(ChatNeuralBitmap.image(pixels, space: space))
         let mask = try XCTUnwrap(ChatNeuralBitmap.mask(mark, rect: CGRect(x: 1, y: 0, width: 1, height: 1), pixelSize: CGSize(width: 6, height: 6), scale: 2))
         XCTAssertEqual(mask.sample(2.5, 0.5), 128 / 255)
         XCTAssertEqual(mask.sample(0.5, 0.5), 0)
         XCTAssertEqual(mask.sample(2.5, 4.5), 0)
+    }
+
+    private func mark() throws -> LoomPixelImage {
+        let drawing = LoomPictureDrawing(size: CGSize(width: 3, height: 2))
+        return try XCTUnwrap(drawing.image { bytes, _, _, row in
+            bytes[2] = 255
+            bytes[3] = 255
+            bytes[row + 8] = 64
+            bytes[row + 11] = 64
+        })
+    }
+
+    func testMosaicReadsPremultipliedRedAndBlueOnDifferentRows() throws {
+        let pixels = try XCTUnwrap(ChatNeuralBitmap.pixels(of: mark(), space: LoomRasterSpace.sRGB))
+        XCTAssertEqual(pixels.bytes, [255, 0, 0, 255] + Array(repeating: 0, count: 16) + [0, 0, 64, 64])
+    }
+
+    func testMorphKeepsTheTopRowAndClipsTheMark() throws {
+        let image = try mark()
+        let rect = CGRect(x: -1, y: 1, width: 3, height: 2)
+        let size = CGSize(width: 5, height: 4)
+        let mask = try XCTUnwrap(ChatNeuralBitmap.mask(image, rect: rect, pixelSize: size, scale: 1))
+        XCTAssertEqual(mask.sample(0.5, 1.5), 0)
+        XCTAssertEqual(mask.sample(1.5, 2.5), 64 / 255)
+        XCTAssertEqual(mask.sample(1.5, 1.5), 0)
+        XCTAssertNil(ChatNeuralBitmap.mask(image, rect: rect, pixelSize: size, scale: 0))
+        XCTAssertNil(ChatNeuralBitmap.mask(image, rect: rect, pixelSize: CGSize(width: CGFloat.infinity, height: 4), scale: 1))
+    }
+
+    func testActivityPublishesTheCurrentCropAndScaleOnResize() throws {
+        let surface = ChatNeuralActivitySurface()
+        var delivered: ChatNeuralSurface.Frame?
+        surface.onFrame = { delivered = $0 }
+        let color = LoomColor.loomSRGB(red: 0.25, green: 0.5, blue: 1, alpha: 1)
+        for size in [CGSize(width: 32, height: 20), CGSize(width: 24, height: 32)] {
+            surface.update(size: size, scale: 2, tint: color, space: LoomRasterSpace.sRGB)
+            delivered = nil
+            surface.flush()
+            let frame = try XCTUnwrap(delivered)
+            XCTAssertEqual(frame.rect, CGRect(origin: .zero, size: size))
+            XCTAssertEqual(frame.scale, 2)
+            XCTAssertEqual(frame.image.pointSize(scale: frame.scale), size)
+            XCTAssertTrue(surface.frame?.image === frame.image)
+            #if !LOOM_PORTABLE
+            XCTAssertTrue(surface.canvas.contents as AnyObject? === frame.image)
+            XCTAssertEqual(surface.canvas.frame, frame.rect)
+            #endif
+        }
+    }
+
+    func testMosaicDeliversAFrameFromTheRenderingQueue() throws {
+        let surface = ChatNeuralMosaicSurface(image: try mark())
+        let rendered = expectation(description: "Mosaic image delivered")
+        let size = CGSize(width: 40, height: 36)
+        surface.update(size: size, scale: 1.5, space: LoomRasterSpace.sRGB)
+        #if !LOOM_PORTABLE
+        XCTAssertEqual(surface.canvas.frame, CGRect(origin: .zero, size: size))
+        #endif
+        surface.onFrame = { [weak surface] frame in
+            guard let frame else { return }
+            surface?.onFrame = nil
+            XCTAssertEqual(frame.rect, CGRect(origin: .zero, size: size))
+            XCTAssertEqual(frame.scale, 1.5)
+            XCTAssertEqual(frame.image.pointSize(scale: frame.scale), size)
+            rendered.fulfill()
+        }
+        surface.setPlaying(true)
+        defer { surface.setPlaying(false) }
+        wait(for: [rendered], timeout: 3)
     }
 }
