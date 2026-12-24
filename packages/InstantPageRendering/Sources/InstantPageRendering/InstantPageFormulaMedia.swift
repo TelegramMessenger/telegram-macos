@@ -1,13 +1,9 @@
-import LoomUI; import LoomCore; import Foundation; import Colors
+import InstantPageCore; import LoomUI; import LoomCore; import Foundation; import Colors
 import Postbox
 import TelegramCore
 import DocumentXPC
 
-public func instantPageFormulaLatex(in media: Media?) -> String? {
-    (media as? InstantPageFormulaMedia)?.latex
-}
-
-final class InstantPageFormulaMedia: EngineCustomMedia {
+final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageFormula {
     private static let registration: Void = {
         declareEncodable(InstantPageFormulaMedia.self, f: { InstantPageFormulaMedia(decoder: $0) })
     }()

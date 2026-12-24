@@ -32,9 +32,9 @@ let core: [Target] = [
 let package = Package(
     name: "InstantPageRendering",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [.library(name: "InstantPageCore", targets: ["InstantPageCore"])] : [
+    products: [.library(name: "InstantPageCore", targets: ["InstantPageCore"])] + (portableOnly ? [] : [
         .library(name: "InstantPageRendering", targets: ["InstantPageRendering"]),
-    ],
+    ]),
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
