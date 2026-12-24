@@ -52,7 +52,12 @@ final class CallVideoLookTests: XCTestCase {
             let (row, column) = (block / half, block % half)
             u[block] = UInt8(block & 255)
             v[block] = UInt8(block >> 8 & 255)
-            for quad in 0 ..< 4 { y[(row * 2 + quad / 2) * side + column * 2 + quad % 2] = UInt8((block >> 16) * 4 + quad) }
+            for quad in 0 ..< 4 {
+                let lumaRow: Int = row * 2 + quad / 2
+                let lumaColumn: Int = column * 2 + quad % 2
+                let level: Int = (block >> 16) * 4 + quad
+                y[lumaRow * side + lumaColumn] = UInt8(level)
+            }
         }
         for look in Self.looks {
             XCTAssertTrue(try compare(look, width: side, height: side, y: y, strideY: side, u: u, strideU: half, v: v, strideV: half), "\(look)")

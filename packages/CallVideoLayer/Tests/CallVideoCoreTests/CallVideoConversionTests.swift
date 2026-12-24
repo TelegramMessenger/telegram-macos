@@ -81,7 +81,11 @@ final class CallVideoConversionTests: XCTestCase {
             u[block] = UInt8(block & 255)
             v[block] = UInt8(block >> 8 & 255)
             let lumaStart = UInt8((block >> 16) * 4)
-            for quad in 0 ..< 4 { y[(row * 2 + quad / 2) * side + column * 2 + quad % 2] = lumaStart &+ UInt8(quad) }
+            for quad in 0 ..< 4 {
+                let lumaRow: Int = row * 2 + quad / 2
+                let lumaColumn: Int = column * 2 + quad % 2
+                y[lumaRow * side + lumaColumn] = lumaStart &+ UInt8(quad)
+            }
         }
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: side, height: side), uv: .init(width: half, height: half))))
         let pixels = CallVideoFrame.Pixels(y: y, strideY: side, u: u, strideU: half, v: v, strideV: half)
@@ -91,8 +95,9 @@ final class CallVideoConversionTests: XCTestCase {
         XCTAssertTrue(new.bytes == old.bytes)
         var hit = [Bool](repeating: false, count: 1 << 24)
         for index in 0 ..< side * side {
-            let chroma = index / 2 / side * half + index % side / 2
-            hit[Int(y[index]) << 16 | Int(u[chroma]) << 8 | Int(v[chroma])] = true
+            let chroma: Int = index / 2 / side * half + index % side / 2
+            let key: Int = Int(y[index]) * 65536 + Int(u[chroma]) * 256 + Int(v[chroma])
+            hit[key] = true
         }
         XCTAssertEqual(hit.filter { $0 }.count, 1 << 24)
     }
@@ -176,7 +181,8 @@ final class CallVideoConversionTests: XCTestCase {
                         }
                     }
                 }
-                let chroma = ((width + 1) / 2, (height + 1) / 2), newChroma = ((target.0 + 1) / 2, (target.1 + 1) / 2)
+                let chroma: (Int, Int) = ((width + 1) / 2, (height + 1) / 2)
+                let newChroma: (Int, Int) = ((target.0 + 1) / 2, (target.1 + 1) / 2)
                 let reduced = CallVideoFrame.Pixels(y: boxed(item.pixels.y, item.pixels.strideY, (width, height), target), strideY: target.0,
                                                     u: boxed(item.pixels.u, item.pixels.strideU, chroma, newChroma), strideU: newChroma.0,
                                                     v: boxed(item.pixels.v, item.pixels.strideV, chroma, newChroma), strideV: newChroma.0)
