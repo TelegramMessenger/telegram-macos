@@ -17,6 +17,26 @@ extension IOSurface: @retroactive WidgetSurfaceStorage {
 
 public typealias WidgetSurfaceAllocation = RetainedWidgetSurface<IOSurface>
 
+@_spi(WidgetRenderServer)
+public extension WidgetSurfaceAllocation {
+    static func makeFrame(width: Int, height: Int) -> Surface? {
+        Surface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat])
+    }
+
+    var frameInUse: Bool { surface.isInUse }
+
+    func synchronizeFrame() -> Bool {
+        guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return false }
+        return surface.unlock(options: .readOnly, seed: nil) == KERN_SUCCESS
+    }
+
+    func withLockedFrame(_ body: (Surface) -> Bool) -> Bool {
+        guard surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return false }
+        let success = body(surface)
+        return surface.unlock(options: [], seed: nil) == KERN_SUCCESS && success
+    }
+}
+
 public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
     public static var channels: IsolatedChannels? = {
         let service = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(WidgetServiceHelper.name).xpc", isDirectory: true)
