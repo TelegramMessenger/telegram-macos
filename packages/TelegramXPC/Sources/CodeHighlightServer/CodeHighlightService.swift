@@ -36,14 +36,21 @@ public enum CodeHighlightService {
         #endif
     }
 
-    static func grammarURLs(bundle: Bundle = .main, executable: URL? = executableURL()) -> [URL] {
+    private static var mainBundle: Bundle? {
+        #if os(Windows)
+        return nil
+        #else
+        return .main
+        #endif
+    }
+
+    static func grammarURLs(bundle: Bundle? = mainBundle, executable: URL? = executableURL()) -> [URL] {
         var candidates: [URL] = []
-        if let bundled = bundle.url(forResource: "grammars", withExtension: "dat") {
+        if let bundled = bundle?.url(forResource: "grammars", withExtension: "dat") {
             candidates.append(bundled)
         }
         #if !os(macOS)
-        let bundleSibling = bundle.bundleURL.appendingPathComponent("grammars.dat")
-        if !candidates.contains(bundleSibling) {
+        if let bundleSibling = bundle?.bundleURL.appendingPathComponent("grammars.dat"), !candidates.contains(bundleSibling) {
             candidates.append(bundleSibling)
         }
         #endif

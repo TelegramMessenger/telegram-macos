@@ -22,6 +22,10 @@ void isolated_process_close(isolated_process process);
 int32_t isolated_process_status_value(const char *path, const char *name);
 #endif
 
+#ifdef _WIN32
+void isolated_process_share_file(const char *path);
+#endif
+
 isolated_process isolated_process_enter(void);
 int64_t isolated_process_read(isolated_process process, uint8_t *bytes, int64_t count);
 int32_t isolated_process_write(isolated_process process, const uint8_t *bytes, int64_t count);

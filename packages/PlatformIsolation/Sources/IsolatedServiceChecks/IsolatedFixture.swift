@@ -24,6 +24,7 @@ public enum IsolatedFixture {
     public static let largeReplyBytes = 4 << 20
 
     public static let helper = IsolatedHelper(name: name, operations: operations)
+    public static let readingHelper = IsolatedHelper(name: name, operations: operations, files: ["IsolatedFixture.dat"])
     public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true, messages: channelLimits)
     public static let channelLimits = IsolatedMessageLimits.channels(maximumMessageBytes: largeReplyBytes)
     public static let channelEcho: UInt16 = 1, channelQuestion: UInt16 = 2, channelCrash: UInt16 = 3, channelEnd: UInt16 = 4
