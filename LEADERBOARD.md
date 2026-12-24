@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@Stognushenko12](https://github.com/Stognushenko12) | 2072 | Legend | 64 | 23 | – |
 | 10 | [@set-night](https://github.com/set-night) | 1850 | Legend | 61 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 12 | [@lexeler](https://github.com/lexeler) | 1670 | Legend | 23 | 18 | 6 |
+| 12 | [@lexeler](https://github.com/lexeler) | 1673 | Legend | 24 | 18 | 6 |
 | 13 | [@markovvii](https://github.com/markovvii) | 1541 | Legend | 37 | 13 | 121 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1515 | Legend | 51 | 9 | 108 |
 | 15 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
