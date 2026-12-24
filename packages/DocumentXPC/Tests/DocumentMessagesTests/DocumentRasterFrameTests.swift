@@ -175,6 +175,53 @@ final class DocumentRasterFrameTests: XCTestCase {
         }
     }
 
+    func testInputOrderUsesBothByteOrderAndAlphaPlacement() throws {
+        let pixels = try XCTUnwrap(DocumentPixelLayout(width: 1, height: 1, bytesPerRow: 4, pageSize: 1))
+        for little in [false, true] {
+            for alpha in [DocumentInputPlan.Alpha.premultipliedFirst, .skipFirst, .other] {
+                let plan = DocumentInputPlan(pixels: pixels, littleEndian32: little, alpha: alpha)
+                let bgra = little && alpha != .other
+                XCTAssertEqual(plan.bgra, bgra)
+                XCTAssertEqual(plan.reservedBytes, 8)
+                for format: UInt32 in [0x42475241, 0x52474241, 0x52476841, 0] {
+                    let surface = DocumentSurfaceLayout(width: 1, height: 1, pixelBytes: 4, bytesPerRow: 4, allocationSize: 4, planeCount: 0, pixelFormat: format)
+                    XCTAssertEqual(plan.accepts(surface), format == (bgra ? 0x42475241 : 0x52474241))
+                }
+            }
+        }
+    }
+
+    func testInputSurfaceCannotSpendTheScratchReservation() throws {
+        let pixels = try XCTUnwrap(DocumentPixelLayout(width: 71, height: 197, bytesPerRow: 384, pageSize: 16384))
+        let plan = DocumentInputPlan(pixels: pixels, littleEndian32: false, alpha: .other)
+        func accepts(width: Int = 71, height: Int = 197, pixelBytes: Int = 4, row: Int = 384, bytes: Int = 81920, planes: Int = 0) -> Bool {
+            plan.accepts(DocumentSurfaceLayout(width: width, height: height, pixelBytes: pixelBytes, bytesPerRow: row, allocationSize: bytes, planeCount: planes, pixelFormat: 0x52474241))
+        }
+        XCTAssertEqual(plan.reservedBytes, 81920 + 32768)
+        XCTAssertTrue(accepts())
+        XCTAssertTrue(accepts(row: 284, bytes: 284 * 197))
+        XCTAssertTrue(accepts(row: 320))
+        XCTAssertFalse(accepts(width: 70))
+        XCTAssertFalse(accepts(height: 196))
+        XCTAssertFalse(accepts(pixelBytes: 8))
+        XCTAssertFalse(accepts(planes: 1))
+        XCTAssertFalse(accepts(row: 283))
+        XCTAssertFalse(accepts(row: 385))
+        XCTAssertFalse(accepts(bytes: 384 * 197 - 1))
+        XCTAssertFalse(accepts(bytes: pixels.surfaceBytes + 1))
+        XCTAssertFalse(accepts(bytes: plan.reservedBytes))
+        for value in [Int.min, -1, 0, Int.max] {
+            XCTAssertFalse(accepts(row: value))
+            XCTAssertFalse(accepts(bytes: value))
+        }
+    }
+
+    func testInputPlanAcceptsTheMaximumBitmap() throws {
+        let pixels = try XCTUnwrap(DocumentPixelLayout(width: 8192, height: 8192, bytesPerRow: 32768, pageSize: 16384))
+        let plan = DocumentInputPlan(pixels: pixels, littleEndian32: true, alpha: .skipFirst)
+        XCTAssertTrue(plan.accepts(DocumentSurfaceLayout(width: 8192, height: 8192, pixelBytes: 4, bytesPerRow: 32768, allocationSize: DocumentLimits.maximumPixelBytes, planeCount: 0, pixelFormat: 0x42475241)))
+    }
+
     func testALiftedSubjectNeedsItsOwnTightlyPackedSurface() {
         func layout(width: Int = 10, height: Int = 20, pixelBytes: Int = 4, row: Int = 64, allocation: Int = 1280, planes: Int = 0, format: UInt32 = 0x52474241) -> DocumentSurfaceLayout {
             DocumentSurfaceLayout(width: width, height: height, pixelBytes: pixelBytes, bytesPerRow: row, allocationSize: allocation, planeCount: planes, pixelFormat: format)

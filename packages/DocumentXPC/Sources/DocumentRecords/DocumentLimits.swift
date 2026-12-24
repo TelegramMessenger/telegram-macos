@@ -21,6 +21,9 @@ public enum DocumentLimits {
 }
 
 public struct DocumentPixelLayout {
+    public let width: Int
+    public let height: Int
+    public let bytesPerRow: Int
     public let stripRows: Int
     public let surfaceBytes: Int
     public let scratchBytes: Int
@@ -31,6 +34,9 @@ public struct DocumentPixelLayout {
         func allocation(rows: Int) -> Int {
             ((bytesPerRow * rows - 1) / pageSize + 1) * pageSize
         }
+        self.width = width
+        self.height = height
+        self.bytesPerRow = bytesPerRow
         stripRows = min(64, height)
         surfaceBytes = allocation(rows: height)
         guard surfaceBytes <= DocumentLimits.maximumPixelBytes else { return nil }

@@ -29,7 +29,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
             source.fill(CGRect(x: 0, y: y, width: width / 2, height: 1))
         }
         let image = try XCTUnwrap(source.makeImage())
-        let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let surface = try recognitionSurface(image)
         let staged = try bitmap(surface)
         let canonical = try XCTUnwrap(DocumentDigest.pixels(image, prefix: "vision:71:197"))
         XCTAssertEqual(DocumentDigest.pixels(try XCTUnwrap(staged.makeImage()), prefix: "vision:71:197"), canonical)

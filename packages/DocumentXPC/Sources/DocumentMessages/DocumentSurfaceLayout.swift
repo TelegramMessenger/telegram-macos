@@ -31,7 +31,11 @@ public struct DocumentSurfaceLayout {
     }
 
     public static func format(pixelBits: Int, info: UInt32) -> UInt32 {
-        pixelBits == 64 ? 0x52476841 : info & 0x2000 == 0x2000 ? 0x42475241 : 0x52474241
+        pixelBits == 64 ? 0x52476841 : bitmapFormat(bgra: info & 0x2000 == 0x2000)
+    }
+
+    fileprivate static func bitmapFormat(bgra: Bool) -> UInt32 {
+        bgra ? 0x42475241 : 0x52474241
     }
 
     public func isValid(width expectedWidth: Int, height expectedHeight: Int, pixelBytes expectedPixelBytes: Int, format: UInt32) -> Bool {
@@ -40,5 +44,25 @@ public struct DocumentSurfaceLayout {
 
     public func holds(_ subject: DocumentSubject, alignedRow: @autoclosure () -> Int) -> Bool {
         subject.isValid && isValid(width: subject.width, height: subject.height, pixelBytes: 4, format: Self.format(pixelBits: 32, info: 0)) && bytesPerRow <= alignedRow()
+    }
+}
+
+public struct DocumentInputPlan {
+    public enum Alpha {
+        case premultipliedFirst, skipFirst, other
+    }
+
+    public let pixels: DocumentPixelLayout
+    public let bgra: Bool
+    public var reservedBytes: Int { pixels.surfaceBytes + pixels.scratchBytes }
+
+    public init(pixels: DocumentPixelLayout, littleEndian32: Bool, alpha: Alpha) {
+        self.pixels = pixels
+        bgra = littleEndian32 && (alpha == .premultipliedFirst || alpha == .skipFirst)
+    }
+
+    public func accepts(_ surface: DocumentSurfaceLayout) -> Bool {
+        surface.isValid(width: pixels.width, height: pixels.height, pixelBytes: 4, format: DocumentSurfaceLayout.bitmapFormat(bgra: bgra))
+            && surface.bytesPerRow <= pixels.bytesPerRow && surface.allocationSize <= pixels.surfaceBytes
     }
 }

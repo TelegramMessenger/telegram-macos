@@ -1,10 +1,7 @@
-import BoundedMemory
 import DocumentMessages
-import DocumentNative
 import DocumentRecords
 import Foundation
 import PlatformRasterMac
-import IOSurface
 import PlatformServices
 
 public typealias DocumentRecognitionImage = CGImage
@@ -103,6 +100,7 @@ public final class DocumentClient {
     private let document: Worker
     private let recognition: Worker
     private let subject: Worker
+    private let raster: DocumentInputRaster
     let requests = DocumentBudget(count: DocumentLimits.maximumQueued, bytes: DocumentLimits.maximumPendingBytes)
     let messages = DocumentBudget(count: DocumentLimits.maximumQueuedMessages, bytes: DocumentLimits.maximumPendingMessageBytes)
     let contactCache = DocumentContactCache()
@@ -113,8 +111,10 @@ public final class DocumentClient {
         self.init(name: "document", poisonFile: poisonFile, parts: [.pdf, .text], lossBudget: DocumentLossBudget(), recognition: recognition, document: document)
     }
 
-    init(name: String, poisonFile: URL?, parts: DocumentWarmupParts, lossBudget: DocumentLossBudget, recognition: (() -> IsolatedService)?, document: @escaping () -> IsolatedService) {
+    init(name: String, poisonFile: URL?, parts: DocumentWarmupParts, lossBudget: DocumentLossBudget, recognition: (() -> IsolatedService)?,
+         raster: DocumentInputRaster = DocumentInputRaster(), document: @escaping () -> IsolatedService) {
         self.name = name
+        self.raster = raster
         poison = DocumentPoison(file: poisonFile)
         self.document = Worker(name, parts: parts, budget: lossBudget, service: document)
         self.recognition = Worker("recognition", parts: .vision, budget: lossBudget, service: recognition ?? document)
@@ -207,19 +207,16 @@ public final class DocumentClient {
     private func submit<Value>(_ kind: DocumentRequest.Kind, data: Data = Data(), image: CGImage? = nil, space: CGColorSpace = CGColorSpaceCreateDeviceRGB(), to worker: Worker, within budget: DocumentBudget? = nil,
                                progress: ((Double) -> Void)? = nil, decode: @escaping (IsolatedMessage) -> Reply<Value>, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
         guard kind.accepts(bytes: data.count, image: image.map { ($0.width, $0.height) }) else { return deliver(nil, to: completion) }
-        var bytes = data.count
-        if let image {
-            guard let layout = DocumentPixelLayout(image) else { return deliver(nil, to: completion) }
-            bytes += layout.surfaceBytes + layout.scratchBytes
-        }
-        let budget = budget ?? requests, cost = bytes
+        let input = image.flatMap { DocumentInputImage($0, space: space) }
+        guard image == nil || input != nil else { return deliver(nil, to: completion) }
+        let budget = budget ?? requests, cost = data.count + (input?.plan.reservedBytes ?? 0)
         guard budget.reserve(cost) else { return deliver(nil, to: completion) }
         let cancellation = DocumentCancellation(), poison = self.poison, name = self.name
         let finish: (Value?) -> Void = { value in
             budget.release(cost)
             if !cancellation.isCancelled { completion(value) }
         }
-        worker.queue.async { [callbacks] in
+        worker.queue.async { [callbacks, raster] in
             let identity = { kind.identity(data, image: image) }
             if image != nil { worker.pixels.wait() }
             let abandon = {
@@ -227,8 +224,13 @@ public final class DocumentClient {
                 callbacks.async { finish(nil) }
             }
             guard !cancellation.isCancelled, !poison.denies(identity) else { return abandon() }
-            let surface = image.flatMap { Self.surface($0, space: space) }
-            guard image == nil || surface != nil, let message = DocumentRequest(kind, data: data, surface: surface).message else { return abandon() }
+            let request: DocumentRequest?
+            if let input {
+                request = raster.request(kind, data: data, input: input, cancellation: cancellation)
+            } else {
+                request = DocumentRequest(kind, data: data)
+            }
+            guard let message = request?.message else { return abandon() }
             let operation = kind.operation
             let handle = worker.service().submit(operation.id, message: message, timeout: .infinity, priority: .user, progress: progress.map { progress in
                 { if !cancellation.isCancelled { progress($0) } }
@@ -255,22 +257,31 @@ public final class DocumentClient {
         }
         return cancellation
     }
+}
 
-    static func surface(_ image: CGImage, space: CGColorSpace) -> IOSurface? {
-        DocumentLimits.makeSurface(width: image.width, height: image.height, clear: false, bgra: usesBGRA(image)).flatMap {
-            SurfaceBytes.draw(image, in: $0, space: space, DocumentLimits.layout(of: $0)) ? $0 : nil
+struct DocumentInputImage {
+    let image: CGImage
+    let space: CGColorSpace
+    let plan: DocumentInputPlan
+
+    init?(_ image: CGImage, space: CGColorSpace) {
+        guard let pixels = DocumentPixelLayout(image) else { return nil }
+        let alpha: DocumentInputPlan.Alpha
+        switch image.alphaInfo {
+        case .premultipliedFirst: alpha = .premultipliedFirst
+        case .noneSkipFirst: alpha = .skipFirst
+        default: alpha = .other
         }
-    }
-
-    private static func usesBGRA(_ image: CGImage) -> Bool {
-        image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little && (image.alphaInfo == .premultipliedFirst || image.alphaInfo == .noneSkipFirst)
+        self.image = image
+        self.space = space
+        plan = DocumentInputPlan(pixels: pixels, littleEndian32: image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little, alpha: alpha)
     }
 }
 
 extension DocumentPixelLayout {
     init?(_ image: DocumentRecognitionImage) {
         guard DocumentLimits.validDimensions(width: image.width, height: image.height) else { return nil }
-        self.init(width: image.width, height: image.height, bytesPerRow: IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4), pageSize: NSPageSize())
+        self.init(width: image.width, height: image.height, bytesPerRow: DocumentLimits.alignedRow(width: image.width), pageSize: NSPageSize())
     }
 }
 

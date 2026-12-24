@@ -10,7 +10,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
     func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
         let helper = FakeDocumentHelper(), client = helper.client()
         let image = try makeTestImage(width: 71, height: 197)
-        let full = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let full = try recognitionSurface(image)
         let strip = try XCTUnwrap(DocumentLimits.makeSurface(width: image.width, height: 64))
         let remaining = DocumentLimits.maximumPendingBytes - full.allocationSize - strip.allocationSize
         XCTAssertTrue(client.requests.reserve(remaining + 1))
@@ -22,6 +22,101 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         XCTAssertEqual(helper.requests.count, 1)
         client.requests.release(remaining)
         XCTAssertEqual(client.requests.usage.bytes, 0)
+    }
+
+    func testInputSurfacesMatchPackedPixelsAndClearRowAndPagePadding() throws {
+        let device = CGColorSpaceCreateDeviceRGB()
+        let alignment = DocumentLimits.alignedRow(width: 1) / 4
+        let sizes = [(1, 8192), (max(1, alignment - 1), 63), (alignment, 64), (alignment + 1, 65), (4096, 1), (8192, 1)]
+        for space in [device, try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))] {
+            for bgra in [false, true] {
+                for (width, height) in sizes {
+                    let image = try makeTestImage(width: width, height: height, space: space, bgra: bgra) { context in
+                        context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 0.5))
+                        context.fill(CGRect(x: 0, y: 0, width: (width + 1) / 2, height: (height + 1) / 2))
+                    }
+                    let surface: IOSurface
+                    let target: CGColorSpace
+                    if width <= DocumentSubjectWire.maximumSide && height <= DocumentSubjectWire.maximumSide {
+                        let helper = FakeDocumentHelper(), client = helper.client()
+                        XCTAssertNil(awaitCallback { client.liftSubject(image: image, point: nil, completion: $0) })
+                        let request = try XCTUnwrap(helper.requests.first)
+                        target = try XCTUnwrap(DocumentSubjectWire.decode(XCTUnwrap(request.copyData())))
+                        XCTAssertTrue(CFEqual(space, target))
+                        surface = try XCTUnwrap(request.surface)
+                        XCTAssertTrue(client.requests.usage == (0, 0))
+                    } else {
+                        surface = try recognitionSurface(image)
+                        target = device
+                    }
+                    XCTAssertEqual(surface.pixelFormat, bgra ? 0x42475241 : 0x52474241)
+                    XCTAssertEqual(surface.bytesPerRow, IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4))
+                    XCTAssertEqual(surface.allocationSize, NSRoundUpToMultipleOfPageSize(surface.bytesPerRow * height))
+                    let packed = try XCTUnwrap(image.bytes(in: target, bgra ? .bgra : .rgba, limit: surface.allocationSize))
+                    var expected = Data(count: surface.allocationSize)
+                    for row in 0 ..< height {
+                        let start = row * surface.bytesPerRow
+                        expected.replaceSubrange(start ..< start + width * 4, with: packed[row * width * 4 ..< (row + 1) * width * 4])
+                    }
+                    XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: surface.allocationSize), expected)
+                }
+            }
+        }
+    }
+
+    func testMismatchedAllocationsAreNeitherDrawnNorSubmittedAndReturnTheirBudget() throws {
+        let image = try makeTestImage(width: 7, height: 3)
+        let row = DocumentLimits.alignedRow(width: image.width)
+        let wrong = try [
+            XCTUnwrap(DocumentLimits.makeSurface(width: 6, height: 3)),
+            XCTUnwrap(DocumentLimits.makeSurface(width: 7, height: 2)),
+            XCTUnwrap(DocumentLimits.makeSurface(width: 7, height: 3, bgra: true)),
+            XCTUnwrap(IOSurface(properties: [.width: 7, .height: 3, .bytesPerElement: 4, .bytesPerRow: row * 2, .pixelFormat: 0x52474241])),
+            XCTUnwrap(IOSurface(properties: [.width: 7, .height: 3, .bytesPerElement: 4, .bytesPerRow: row, .allocSize: NSPageSize() * 2, .pixelFormat: 0x52474241]))
+        ]
+        let next = Locked<IOSurface?>(nil)
+        let raster = DocumentInputRaster(allocate: { _, _, _, _ in next.current })
+        let helper = FakeDocumentHelper()
+        let client = DocumentClient(name: "test", poisonFile: nil, parts: .vision, lossBudget: DocumentLossBudget(), recognition: nil, raster: raster) { helper.transport }
+        XCTAssertNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        for surface in wrong {
+            XCTAssertTrue(DocumentLimits.validSurface(surface))
+            let sentinel = Data(repeating: 0x57, count: surface.allocationSize)
+            XCTAssertTrue(SurfaceBytes.write(sentinel, to: surface, at: 0))
+            next.withLock { $0 = surface }
+            XCTAssertNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+            XCTAssertNil(awaitCallback { client.liftSubject(image: image, point: nil, completion: $0) })
+            XCTAssertTrue(client.requests.usage == (0, 0))
+            XCTAssertTrue(helper.requests.isEmpty)
+            XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: sentinel.count), sentinel)
+        }
+        next.withLock { $0 = DocumentLimits.makeSurface(width: 7, height: 3) }
+        XCTAssertNotNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        XCTAssertEqual(helper.calls, 1)
+        XCTAssertTrue(client.requests.usage == (0, 0))
+    }
+
+    func testCancellationDuringAllocationReturnsTheReservationWithoutSubmitting() throws {
+        let image = try makeTestImage(width: 71, height: 197, bgra: true)
+        let started = expectation(description: "allocating"), resume = DispatchSemaphore(value: 0)
+        let surface = try XCTUnwrap(DocumentLimits.makeSurface(width: image.width, height: image.height, bgra: true))
+        let raster = DocumentInputRaster(allocate: { _, _, _, _ in
+            started.fulfill()
+            XCTAssertEqual(resume.wait(timeout: .now() + 3), .success)
+            return surface
+        })
+        let helper = FakeDocumentHelper()
+        let client = DocumentClient(name: "test", poisonFile: nil, parts: .vision, lossBudget: DocumentLossBudget(), recognition: nil, raster: raster) { helper.transport }
+        let cancellation = client.liftSubject(image: image, point: nil) { _ in XCTFail("cancelled input delivered") }
+        wait(for: [started], timeout: 2)
+        let pixels = try XCTUnwrap(DocumentPixelLayout(image))
+        let profile = try XCTUnwrap(DocumentSubjectWire.transport(image.colorSpace))
+        XCTAssertEqual(client.requests.usage.bytes, profile.data.count + pixels.surfaceBytes + pixels.scratchBytes)
+        cancellation.cancel()
+        resume.signal()
+        awaitTrue("reservation released") { client.requests.usage == (0, 0) }
+        XCTAssertTrue(helper.requests.isEmpty)
+        XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: surface.allocationSize), Data(count: surface.allocationSize))
     }
 
     private func context(width: Int = 71, height: Int = 41) throws -> CGContext {
@@ -95,10 +190,14 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
     }
 
     func testPixelInitializationChannelOrderAndStaging() throws {
-        for bgra in [false, true] {
-            let info = bgra ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let cases: [(CGImageAlphaInfo, CGBitmapInfo, Bool)] = [
+            (.premultipliedFirst, .byteOrder32Little, true), (.noneSkipFirst, .byteOrder32Little, true),
+            (.premultipliedLast, .byteOrder32Big, false), (.premultipliedFirst, .byteOrder32Big, false)
+        ]
+        for (alpha, order, bgra) in cases {
+            let info = alpha.rawValue | order.rawValue
             let c = try XCTUnwrap(CGContext(data: nil, width: 71, height: 15, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info))
-            XCTAssertEqual(DocumentClient.surface(try XCTUnwrap(c.makeImage()), space: CGColorSpaceCreateDeviceRGB())?.pixelFormat, bgra ? 0x42475241 : 0x52474241)
+            XCTAssertEqual(try recognitionSurface(XCTUnwrap(c.makeImage())).pixelFormat, bgra ? 0x42475241 : 0x52474241)
         }
         for width in [1, 127, 300] {
             let height = 15
@@ -106,7 +205,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
                 c.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.1, alpha: 0.25))
                 c.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
             }
-            let surface = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+            let surface = try recognitionSurface(image)
             let row = surface.bytesPerRow, allocation = surface.allocationSize
             let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))

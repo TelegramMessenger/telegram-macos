@@ -147,6 +147,12 @@ extension XCTestCase {
         try XCTUnwrap(image.bytes(in: space, MacRasterLayout(bits: 8, info: bitmapInfo), limit: DocumentLimits.maximumPixelBytes))
     }
 
+    func recognitionSurface(_ image: CGImage) throws -> IOSurface {
+        let helper = FakeDocumentHelper()
+        XCTAssertNotNil(awaitCallback { helper.client().recognize(image: image, mode: .text, completion: $0) })
+        return try XCTUnwrap(helper.requests.first?.surface)
+    }
+
     func bitmap(_ surface: IOSurface) throws -> CGContext {
         try XCTUnwrap(SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: DocumentLimits.layout(of: surface).info))
     }
