@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 import PackageDescription
+import Foundation
 
 let package = Package(
     name: "DocumentXPC",
@@ -43,3 +44,15 @@ let package = Package(
     ],
     cxxLanguageStandard: .cxx20
 )
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+    package.dependencies.removeAll { $0.name != "LoomTelegramAPI" }
+    package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
+    package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
+}
