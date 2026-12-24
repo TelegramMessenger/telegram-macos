@@ -77,7 +77,7 @@ private extension DocumentOperation {
 
     var isolated: IsolatedOperation {
         IsolatedOperation(id: id, maximumRequestBytes: Self.maximumFrameBytes, maximumReplyBytes: Self.maximumFrameBytes, timeLimit: DocumentLimits.watchdog,
-                          requestAttachments: IsolatedAttachmentCount(surfaces: 0 ... 2), replyAttachments: IsolatedAttachmentCount(surfaces: 1),
+                          requestAttachments: DocumentLimits.requestAttachments, replyAttachments: DocumentLimits.replyAttachments,
                           lane: self == .liftSubject || self == .warmUpSubject ? 2 : 1, reportsProgress: self == .recognize,
                           validateRequest: { DocumentRequest($0, as: self.id) != nil },
                           validateReply: { reply, request in DocumentRequest(request, as: self.id).map { DocumentReply.accepts(reply, to: $0) } == true })

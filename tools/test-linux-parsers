@@ -29,6 +29,7 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},

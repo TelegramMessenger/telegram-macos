@@ -2,7 +2,7 @@
   "mac_only": {
     "BoundedInflate/BoundedMemoryNative": "IOSurface, CoreVideo and CGContext memory with checked bounds for the Mac services; the package's Linux manifest leaves it out",
     "DocumentXPC/DocumentNative": "IOSurface and CommonCrypto helpers of the document XPC service",
-    "DocumentXPC/DocumentServer": "The document XPC service; the portable parts are DocumentImportCore, DocumentTextCore and DocumentContactCore",
+    "DocumentXPC/DocumentServer": "The document XPC service; the Linux helper is DocumentPortableServer",
     "FoundationUtils/ObjcUtils": "CoreMedia clock helpers of the media player and recorder (#2830, #2832) and gunzip for TelegramTheme (#2826); the rest of it is Swift in FoundationUtils",
     "ImageDecodeXPC/ImageDecodeNative": "vImage pixel conversion of the image XPC service",
     "ImageDecodeXPC/ImageDecodeServer": "The image XPC service; the Linux helper is in ImageDecodePortable",
