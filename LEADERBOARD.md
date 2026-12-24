@@ -111,10 +111,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@larrymandes](https://github.com/larrymandes) | 345 | Core | 21 | 1 | 29 |
 | 73 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
 | 74 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 75 | [@tkorsi](https://github.com/tkorsi) | 303 | Core | 4 | 4 | 3 |
-| 76 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 77 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 78 | [@KLFzx](https://github.com/KLFzx) | 281 | Regular | 6 | 3 | 3 |
+| 75 | [@KLFzx](https://github.com/KLFzx) | 319 | Core | 7 | 3 | 3 |
+| 76 | [@tkorsi](https://github.com/tkorsi) | 303 | Core | 4 | 4 | 3 |
+| 77 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 78 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 274 | Regular | 11 | 1 | – |
 | 80 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 81 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
