@@ -53,6 +53,27 @@ final class FoundationGapsTests: XCTestCase {
         XCTAssertTrue(byPointer.allObjects.isEmpty)
     }
 
+    func testAFullCacheDropsWhatWasUsedLongestAgo() {
+        let cache = PortableCache<NSString, Object>(), objects = (0 ..< 5).map { _ in Object() }
+        func kept() -> [Int] { objects.indices.filter { index in cache.kept.contains { $0 === objects[index] } } }
+        cache.totalCostLimit = 200
+        for index in 0 ..< 2 { cache.setObject(objects[index], forKey: text("\(index)"), cost: 84) }
+        XCTAssertTrue(cache.object(forKey: text("0")) === objects[0])
+        cache.setObject(objects[2], forKey: text("2"), cost: 84)
+        XCTAssertEqual(kept(), [0, 2])
+        cache.setObject(objects[3], forKey: text("0"), cost: 116)
+        XCTAssertEqual(kept(), [2, 3])
+        cache.countLimit = 1
+        cache.setObject(objects[4], forKey: text("4"), cost: 1)
+        XCTAssertEqual(kept(), [4])
+        cache.setObject(objects[0], forKey: text("0"), cost: 201)
+        XCTAssertEqual(kept(), [])
+        cache.setObject(objects[1], forKey: text("1"), cost: 200)
+        cache.removeAllObjects()
+        cache.setObject(objects[2], forKey: text("2"), cost: 200)
+        XCTAssertEqual(kept(), [2])
+    }
+
     func testReleasedObjectsDoNotPileUp() {
         let table = PortableHashTable<Object>.weakObjects()
         let kept = Object()

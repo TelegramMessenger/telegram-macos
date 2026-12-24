@@ -31,6 +31,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let speech: PlatformSpeech
     var audio: PlatformAudio
     let videoMedia: PlatformVideoMedia?
+    let modelPreview: PlatformModelPreview?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -48,7 +49,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
-         captureProtection: PlatformCaptureProtection? = nil) {
+         captureProtection: PlatformCaptureProtection? = nil, modelPreview: PlatformModelPreview? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -65,6 +66,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
         self.videoMedia = videoMedia
+        self.modelPreview = modelPreview
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()

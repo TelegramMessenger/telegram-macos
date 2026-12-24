@@ -124,7 +124,53 @@ public final class PortableHashTable<Object: AnyObject> {
     public func removeAllObjects() { table.removeAllObjects() }
 }
 
-#if !canImport(Darwin)
+public final class PortableCache<Key: AnyObject & Hashable, Value: AnyObject> {
+    private let lock = NSLock()
+    private var entries: [Key: (value: Value, cost: Int, used: Int)] = [:]
+    private var totalCost = 0
+    private var uses = 0
+    public var countLimit = 0
+    public var totalCostLimit = 0
+
+    public init() {}
+
+    var kept: [Value] { lock.withLock { entries.values.map(\.value) } }
+    private var isOverLimit: Bool { (countLimit > 0 && entries.count > countLimit) || (totalCostLimit > 0 && totalCost > totalCostLimit) }
+
+    public func object(forKey key: Key) -> Value? {
+        lock.withLock {
+            uses += 1
+            entries[key]?.used = uses
+            return entries[key]?.value
+        }
+    }
+
+    public func setObject(_ value: Value, forKey key: Key, cost: Int) {
+        _ = lock.withLock { () -> [Value] in
+            uses += 1
+            var removed = [entries.updateValue((value, cost, uses), forKey: key)].compactMap { $0 }
+            totalCost += cost - removed.reduce(0) { $0 + $1.cost }
+            while isOverLimit, let oldest = entries.min(by: { $0.value.used < $1.value.used }) {
+                entries[oldest.key] = nil
+                totalCost -= oldest.value.cost
+                removed.append(oldest.value)
+            }
+            return removed.map(\.value)
+        }
+    }
+
+    public func removeAllObjects() {
+        _ = lock.withLock { () -> [Value] in
+            defer { (entries, totalCost) = ([:], 0) }
+            return entries.values.map(\.value)
+        }
+    }
+}
+
+#if canImport(Darwin)
+public typealias RecentCache = NSCache
+#else
+public typealias RecentCache = PortableCache
 public typealias NSMapTable = PortableMapTable
 public typealias NSHashTable = PortableHashTable
 public typealias UndoManager = PortableUndoManager
