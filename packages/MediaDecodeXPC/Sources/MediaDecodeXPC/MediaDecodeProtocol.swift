@@ -42,12 +42,6 @@ extension MediaDecodeTimestamp {
     }
 }
 
-extension MediaDecodeStream {
-    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
-        seek(to: time?.mediaTime ?? .invalid, completion: completion)
-    }
-}
-
 extension MediaDecodeVideoFrame {
     public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
 }

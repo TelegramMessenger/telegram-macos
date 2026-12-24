@@ -141,7 +141,7 @@ public enum LoomScreenExamples {
     public static func build(folder: URL, target: String, vocabulary: LoomScreenExampleVocabulary) throws -> LoomScreenExampleFile {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") && isScreenSource($0) }
         let screens = try names.map { name -> (id: String, source: String) in
-            (String(name.dropLast(".loom".count)), try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8))
+            (String(name.dropLast(".loom".count)), LoomTelegramResources.normalized(try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)))
         }
         return build(target: target, screens: screens, vocabulary: vocabulary)
     }
