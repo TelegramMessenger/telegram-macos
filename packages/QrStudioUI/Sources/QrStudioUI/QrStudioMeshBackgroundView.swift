@@ -47,11 +47,15 @@ private func qrStudioMeshInverse(_ points: [Double], _ x: Double, _ y: Double) -
     return (s, t)
 }
 
-private func qrStudioMeshBackdropImage(colors: [QrStudioColor], points: [SIMD2<Float>], width: Int, height: Int, overscan: Double) -> LoomPixelImage? {
-    guard colors.count == 9, points.count == 9, width > 1, height > 1 else { return nil }
+private let qrStudioMeshOverscan: Double = 0.12
+
+func qrStudioMeshImage(colors: [QrStudioColor], size: CGSize, time: Double = 0.0) -> LoomPixelImage? {
+    guard colors.count == 9, size.width > 0.0, size.height > 0.0 else { return nil }
+    let overscan = qrStudioMeshOverscan, points = QrStudioMesh.points(at: time, pull: .zero)
     let lab = colors.flatMap { let (l, a, b) = $0.oklab; return [Double(l), Double(a), Double(b)] }
     let mesh = points.flatMap { [Double($0.x), Double($0.y)] }
     let span = 1.0 + overscan * 2.0
+    let width = Int(64.0 * span), height = max(2, min(320, Int(64.0 * Double(size.height / size.width) * span)))
     let gridX = 17, gridY = max(17, min(48, Int(ceil(17.0 * Double(height) / Double(width)))))
     var gridS = [Double](repeating: 0.0, count: gridX * gridY)
     var gridT = [Double](repeating: 0.0, count: gridX * gridY)
@@ -86,9 +90,16 @@ private func qrStudioMeshBackdropImage(colors: [QrStudioColor], points: [SIMD2<F
     return qrStudioPixelsImage(pixels, width: width, height: height, premultipliedAlpha: false)
 }
 
+func qrStudioMeshFrame(_ size: CGSize, at time: Double, stretch: CGSize = .zero, tilt: SIMD2<Double> = .zero) -> CGRect {
+    let margin = CGSize(width: size.width * CGFloat(qrStudioMeshOverscan), height: size.height * CGFloat(qrStudioMeshOverscan))
+    let heading = QrStudioDrift.heading(time * 4.0)
+    let dx = size.width * 0.03 * CGFloat(sin(time * 0.19 + heading) + tilt.x) + stretch.width * 0.3
+    let dy = size.height * 0.02 * CGFloat(cos(time * 0.15 + heading * 0.5)) - CGFloat(tilt.y) * size.height * 0.03 + stretch.height * 0.3
+    return CGRect(origin: .zero, size: size).insetBy(dx: -margin.width, dy: -margin.height)
+        .offsetBy(dx: min(max(dx, -margin.width * 0.9), margin.width * 0.9), dy: min(max(dy, -margin.height * 0.9), margin.height * 0.9))
+}
+
 final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
-    private static let overscan: Double = 0.12
-    private static let pixelWidth: Int = 64
     private static let morphTime: Double = 9.0
     private static let morphPeriod: Double = 18.0
 
@@ -121,13 +132,10 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
         guard self.size != size else { return }
         self.size = size
         guard size.width > 0.0, size.height > 0.0 else { return }
-        let overscan = CGFloat(Self.overscan)
-        let frame = CGRect(origin: .zero, size: size)
-        let meshFrame = frame.insetBy(dx: -size.width * overscan, dy: -size.height * overscan)
+        let frame = qrStudioMeshFrame(size, at: 0.0)
         qrStudioNoActions {
             self.meshContainer.frame = frame
-            self.meshLayer.frame = meshFrame
-            self.morphLayer.frame = meshFrame
+            for plane in [self.meshLayer, self.morphLayer] { plane.frame = CGRect(origin: .zero, size: frame.size) }
         }
         let aspect = size.height / size.width
         if abs(aspect - self.renderedSize.height / max(self.renderedSize.width, 1.0)) > 0.02 || self.renderedSize == .zero {
@@ -137,13 +145,8 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
     }
 
     private func render() {
-        guard self.palette.colors.count == 9, self.size.width > 0.0, self.size.height > 0.0 else { return }
-        let span = 1.0 + Self.overscan * 2.0
-        let width = max(2, Int(Double(Self.pixelWidth) * span))
-        let height = max(2, min(320, Int(Double(Self.pixelWidth) * Double(self.size.height / self.size.width) * span)))
-        let zero = SIMD2<Double>(0.0, 0.0)
-        let base = qrStudioMeshBackdropImage(colors: self.palette.colors, points: QrStudioMesh.points(at: 0.0, pull: zero), width: width, height: height, overscan: Self.overscan)
-        let morph = qrStudioMeshBackdropImage(colors: self.palette.colors, points: QrStudioMesh.points(at: Self.morphTime, pull: zero), width: width, height: height, overscan: Self.overscan)
+        let base = qrStudioMeshImage(colors: self.palette.colors, size: self.size)
+        let morph = qrStudioMeshImage(colors: self.palette.colors, size: self.size, time: Self.morphTime)
         qrStudioNoActions {
             self.meshLayer.contents = base
             self.morphLayer.contents = morph
@@ -152,16 +155,10 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
 
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
         guard self.isVisible, self.size.width > 0.0, self.size.height > 0.0 else { return }
-        let size = self.size
-        let limitX = size.width * CGFloat(Self.overscan) * 0.9
-        let limitY = size.height * CGFloat(Self.overscan) * 0.9
-        let stretch = pan.stretch(at: time)
-        let heading = QrStudioDrift.heading(time * 4.0)
-        let dx = min(max(size.width * 0.03 * CGFloat(sin(time * 0.19 + heading) + tilt.x) + stretch.width * 0.3, -limitX), limitX)
-        let dy = min(max(size.height * 0.02 * CGFloat(cos(time * 0.15 + heading * 0.5)) - CGFloat(tilt.y) * size.height * 0.03 + stretch.height * 0.3, -limitY), limitY)
+        let frame = qrStudioMeshFrame(self.size, at: time, stretch: pan.stretch(at: time), tilt: tilt)
         let morph = 0.5 - 0.5 * cos(2.0 * Double.pi * time / Self.morphPeriod)
         qrStudioNoActions {
-            self.meshContainer.setAffineTransform(CGAffineTransform(translationX: dx, y: dy))
+            self.meshContainer.frame.origin = frame.origin
             self.morphLayer.opacity = Float(morph)
         }
     }
