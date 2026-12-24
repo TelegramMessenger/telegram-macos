@@ -58,10 +58,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@null00x](https://github.com/null00x) | 1470 | Legend | 28 | 15 | 353 |
 | 20 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 21 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 22 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
-| 23 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
-| 24 | [@Breakdownx](https://github.com/Breakdownx) | 1288 | Legend | 30 | 16 | 18 |
-| 25 | [@fizicore](https://github.com/fizicore) | 1269 | Legend | 25 | 15 | 51 |
+| 22 | [@fizicore](https://github.com/fizicore) | 1344 | Legend | 26 | 16 | 51 |
+| 23 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
+| 24 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
+| 25 | [@Breakdownx](https://github.com/Breakdownx) | 1288 | Legend | 30 | 16 | 18 |
 | 26 | [@Ampermetorka](https://github.com/Ampermetorka) | 1263 | Legend | 22 | 14 | – |
 | 27 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 28 | [@adirov](https://github.com/adirov) | 1042 | Legend | 16 | 11 | 3 |
