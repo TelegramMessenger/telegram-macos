@@ -7,6 +7,7 @@
     "ColorPalette",
     "CurrencyFormat",
     "FoundationUtils",
+    "HiddenChats",
     "HLSPlayback",
     "HotKey",
     "ImageDecodePortable",
@@ -21,11 +22,16 @@
     "UniqueGiftRenderer",
     "WidgetRenderXPC"
   ],
+  "engine": [
+    "InAppSettings",
+    "Localization",
+    "SharedCore",
+    "TelegramContext",
+    "TelegramLinks",
+    "TelegramMediaResources",
+    "ThemeSettings"
+  ],
   "blocked": {
-    "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt",
-    "InAppSettings": "needs the engine of stage.py --engine, which the CI job does not have",
-    "Localization": "needs the engine of stage.py --engine, which the CI job does not have",
-    "TelegramMediaResources": "needs the engine of stage.py --engine, which the CI job does not have",
-    "ThemeSettings": "needs the engine of stage.py --engine, which the CI job does not have"
+    "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt"
   }
 }
