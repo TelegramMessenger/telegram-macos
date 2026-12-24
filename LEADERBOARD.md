@@ -87,9 +87,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 49 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 50 | [@le-sanzhar](https://github.com/le-sanzhar) | 584 | Core | 10 | 7 | 9 |
-| 51 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
-| 52 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 53 | [@vezmenov](https://github.com/vezmenov) | 533 | Core | 12 | 5 | – |
+| 51 | [@vezmenov](https://github.com/vezmenov) | 571 | Core | 13 | 5 | – |
+| 52 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
+| 53 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
 | 54 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 55 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
