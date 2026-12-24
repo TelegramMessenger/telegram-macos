@@ -1,5 +1,5 @@
 {
-  "total": 171,
+  "total": 172,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -68,6 +68,7 @@
     "InstantPageUI": ["InstantPageState"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsStreams", "TinyASR"],
     "Localization": ["Localization"],
+    "LocalAnimations": ["LocalAnimationsCore"],
     "LockdownMode": ["LockdownMode"],
     "Loom": ["Loom2D", "Loom2DAtomics", "Loom3D", "Loom3DPhysics", "LoomAssetClient", "LoomAssetCore", "LoomAssetWire", "LoomAudio", "LoomAudioPayload", "LoomBenchScenes", "LoomCompiler", "LoomCore", "LoomCoreAnimation", "LoomDeformables", "LoomGLTF", "LoomGame", "LoomGeometry", "LoomLayoutPlans", "LoomModelPayload", "LoomNavigation", "LoomPortableSIMD", "LoomSIMD", "LoomTiledImport", "LoomTools", "LoomUI", "LoomWireBytes", "LoomWorkers", "loom-plans", "loomc"],
     "LoomApps": ["LoomAppsBridge", "LoomAppsCore"],

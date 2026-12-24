@@ -190,5 +190,7 @@
  "packages/ThemeSettings:sources": "Community PR #2615 (cross-platform #2613): gradient wallpapers from tg://bg links are kept when a theme is coded and decoded",
  "packages/TelegramIconsTheme:sources": "Community PR #1301: the icon store keeps its display scale, so icons stay sharp after the scale changes, with tests",
  "packages/TelegramIconsTheme:tests": "Community PR #1301: the icon store keeps its display scale, so icons stay sharp after the scale changes, with tests",
- "packages/CurrencyFormat:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/CurrencyFormat:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/LocalAnimations:sources": "Community #1542: extract portable LocalAnimationsCore target for Linux builds and CI tests",
+ "packages/LocalAnimations:tests": "Community #1542: run LocalAnimationsCoreTests on Linux CI and keep MenuIconFramesTests in LocalAnimationsTests"
 }

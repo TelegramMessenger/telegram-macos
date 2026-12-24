@@ -1,20 +1,20 @@
 import Foundation
 
-struct RemoteAnimationsMemory {
-    let byteLimit: Int
+public struct RemoteAnimationsMemory {
+    public let byteLimit: Int
     private var entries: [String: Data] = [:]
     private var order: [String] = []
-    private(set) var byteCount = 0
+    public private(set) var byteCount = 0
 
-    init(byteLimit: Int) {
+    public init(byteLimit: Int) {
         self.byteLimit = byteLimit
     }
 
-    func contains(_ name: String) -> Bool {
+    public func contains(_ name: String) -> Bool {
         return self.entries[name] != nil
     }
 
-    mutating func take(_ name: String) -> Data? {
+    public mutating func take(_ name: String) -> Data? {
         guard let data = self.entries[name] else {
             return nil
         }
@@ -25,7 +25,7 @@ struct RemoteAnimationsMemory {
         return data
     }
 
-    mutating func insert(_ data: Data, for name: String) {
+    public mutating func insert(_ data: Data, for name: String) {
         if let previous = self.entries.updateValue(data, forKey: name) {
             self.byteCount -= previous.count
             if let index = self.order.firstIndex(of: name) {

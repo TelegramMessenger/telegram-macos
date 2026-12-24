@@ -119,9 +119,6 @@ public struct RemoteAnimationManifest: Codable, Equatable {
     }
 }
 
-func remoteResourceKey(name: String, ext: String) -> String {
-    return ext.isEmpty ? name : "\(name).\(ext)"
-}
 
 public final class RemoteAnimations: LocalBundleRemoteSource {
     public static let shared = RemoteAnimations(manifest: RemoteAnimationManifest.bundled)

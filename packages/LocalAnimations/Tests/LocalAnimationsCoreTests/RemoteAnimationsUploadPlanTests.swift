@@ -1,5 +1,5 @@
 import XCTest
-@testable import LocalAnimations
+@testable import LocalAnimationsCore
 
 private final class FakeChannel {
     struct Item {

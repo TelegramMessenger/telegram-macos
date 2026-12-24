@@ -1,5 +1,12 @@
 import XCTest
-@testable import LocalAnimations
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+@testable import LocalAnimationsCore
 
 final class RemoteAnimationsCacheTests: XCTestCase {
     private var root: URL!
@@ -72,16 +79,5 @@ final class RemoteAnimationsCacheTests: XCTestCase {
         XCTAssertTrue(cache.write(content, sha256: sha))
         XCTAssertEqual(FileManager.default.contents(atPath: victim), Data("keep".utf8))
         XCTAssertEqual(cache.read(size: Int64(content.count), sha256: sha), content)
-    }
-}
-
-final class MenuIconFramesTests: XCTestCase {
-    func testPaddedBGRAMaskRoundTrip() throws {
-        let bytes: [UInt8] = [200, 100, 50, 255, 0, 0, 0, 0, 100, 50, 25, 128, 0, 0, 0, 0]
-        let (plane, frame) = try XCTUnwrap(MenuIconFrame<Void>.capture(Data(bytes), width: 1, height: 2, bytesPerRow: 8, space: ()))
-        guard case .mask = frame.pixels else { return XCTFail("Expected a shared alpha mask") }
-        XCTAssertEqual(plane, [255, 128])
-        XCTAssertEqual(frame.bytes(plane: plane), bytes)
-        XCTAssertEqual(frame.layout.template.bytes(plane: plane), [0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 0])
     }
 }

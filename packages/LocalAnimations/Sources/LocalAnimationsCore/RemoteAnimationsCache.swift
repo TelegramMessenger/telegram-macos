@@ -1,22 +1,29 @@
 import Foundation
 import ContentDigest
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
-func remoteAnimationSha256(_ data: Data) -> String {
+public func remoteAnimationSha256(_ data: Data) -> String {
     SHA256Digest.hexadecimal(SHA256Digest.hash(data))
 }
 
-final class RemoteAnimationsCache {
-    let directory: String
+public final class RemoteAnimationsCache {
+    public let directory: String
 
-    init(directory: String) {
+    public init(directory: String) {
         self.directory = directory
     }
 
-    func path(sha256: String) -> String {
+    public func path(sha256: String) -> String {
         return (self.directory as NSString).appendingPathComponent("\(sha256).tgs")
     }
 
-    static func readRegularFile(_ path: String, maximumSize: Int64) -> Data? {
+    public static func readRegularFile(_ path: String, maximumSize: Int64) -> Data? {
         let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         guard descriptor >= 0 else {
             return nil
@@ -33,7 +40,13 @@ final class RemoteAnimationsCache {
         var chunk = [UInt8](repeating: 0, count: min(capacity, 1 << 16))
         while buffer.count < capacity {
             let wanted = min(chunk.count, capacity - buffer.count)
+            #if canImport(Darwin)
             let count = Darwin.read(descriptor, &chunk, wanted)
+            #elseif canImport(Glibc)
+            let count = SwiftGlibc.read(descriptor, &chunk, wanted)
+            #elseif canImport(Musl)
+            let count = Musl.read(descriptor, &chunk, wanted)
+            #endif
             if count < 0 || count > wanted {
                 return nil
             }
@@ -48,18 +61,18 @@ final class RemoteAnimationsCache {
         return Data(buffer)
     }
 
-    static func verified(_ data: Data, size: Int64, sha256: String) -> Bool {
+    public static func verified(_ data: Data, size: Int64, sha256: String) -> Bool {
         return Int64(data.count) == size && remoteAnimationSha256(data) == sha256
     }
 
-    func read(size: Int64, sha256: String) -> Data? {
+    public func read(size: Int64, sha256: String) -> Data? {
         guard let data = RemoteAnimationsCache.readRegularFile(self.path(sha256: sha256), maximumSize: size), RemoteAnimationsCache.verified(data, size: size, sha256: sha256) else {
             return nil
         }
         return data
     }
 
-    func prepareDirectory() -> Bool {
+    public func prepareDirectory() -> Bool {
         let parent = (self.directory as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
         var info = stat()
@@ -80,7 +93,7 @@ final class RemoteAnimationsCache {
         return true
     }
 
-    func write(_ data: Data, sha256: String) -> Bool {
+    public func write(_ data: Data, sha256: String) -> Bool {
         guard self.prepareDirectory() else {
             return false
         }
