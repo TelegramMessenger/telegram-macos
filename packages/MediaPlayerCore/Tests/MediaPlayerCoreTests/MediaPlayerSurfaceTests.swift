@@ -555,7 +555,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         XCTAssertNil(isolatedMediaAudioTrackFrame(empty, reset: false))
         let zeroSamples = MediaDecodeAudioFrame(data: Data([0, 0, 0, 0]), sampleCount: 0, sampleRate: 44100, channels: 2, pts: .zero, duration: .zero)
         XCTAssertNil(isolatedMediaAudioTrackFrame(zeroSamples, reset: false))
-        let valid = MediaDecodeAudioFrame(data: Data([1, 2, 3, 4]), sampleCount: 1, sampleRate: 44100, channels: 2, pts: .zero, duration: CMTime(value: 1, timescale: 44100))
+        let valid = MediaDecodeAudioFrame(data: Data([1, 2, 3, 4]), sampleCount: 1, sampleRate: 44100, channels: 2, pts: .zero, duration: MediaTime(value: 1, timescale: 44100))
         XCTAssertNotNil(isolatedMediaAudioTrackFrame(valid, reset: false))
     }
 }

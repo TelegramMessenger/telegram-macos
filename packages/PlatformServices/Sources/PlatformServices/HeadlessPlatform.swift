@@ -63,11 +63,13 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
-    func makeVideoSample<Time, Sample: AnyObject>(pixelBuffer: AnyObject, position: Time, duration: Time, offset: Time, as type: Sample.Type) -> Sample? {
-        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset, as: type)
+    func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime, offset: PlatformSampleTime) -> AnyObject? {
+        videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration, offset: offset)
     }
 
-    func videoSampleTiming<Time>(of sample: AnyObject, as type: Time.Type) -> (position: Time, duration: Time)? { videoSamples?.videoSampleTiming(of: sample, as: type) }
+    func videoSampleTiming(of sample: AnyObject) -> (position: PlatformSampleTime, duration: PlatformSampleTime)? {
+        videoSamples?.videoSampleTiming(of: sample)
+    }
 
     var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
 
