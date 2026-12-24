@@ -710,6 +710,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func hideColorPicker() {
         guard colorPickerOpen else { return }
         colorPickerOpen = false
+        isContinuousChange = false
         publishState()
     }
 
