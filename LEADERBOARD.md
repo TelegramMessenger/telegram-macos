@@ -94,11 +94,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 372 | Core | 23 | 1 | – |
 | 56 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 57 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 58 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
-| 59 | [@korolevpavel](https://github.com/korolevpavel) | 329 | Core | 15 | 0 | 6 |
-| 60 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 61 | [@ded-achtung](https://github.com/ded-achtung) | 316 | Core | 15 | 3 | – |
-| 62 | [@waitmyhomie](https://github.com/waitmyhomie) | 309 | Core | 11 | 1 | 34 |
+| 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 334 | Core | 12 | 1 | 34 |
+| 59 | [@larrymandes](https://github.com/larrymandes) | 330 | Core | 20 | 1 | 29 |
+| 60 | [@korolevpavel](https://github.com/korolevpavel) | 329 | Core | 15 | 0 | 6 |
+| 61 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 62 | [@ded-achtung](https://github.com/ded-achtung) | 316 | Core | 15 | 3 | – |
 | 63 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
 | 64 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 278 | Regular | 13 | 1 | 9 |
 | 65 | [@DemidPT](https://github.com/DemidPT) | 275 | Regular | 4 | 4 | – |
