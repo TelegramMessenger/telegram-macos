@@ -74,8 +74,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 36 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 37 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 38 | [@CBEPX](https://github.com/CBEPX) | 509 | Core | 6 | 4 | 9 |
-| 39 | [@linkoln-1](https://github.com/linkoln-1) | 499 | Core | 11 | 5 | – |
+| 38 | [@linkoln-1](https://github.com/linkoln-1) | 524 | Core | 12 | 5 | – |
+| 39 | [@CBEPX](https://github.com/CBEPX) | 509 | Core | 6 | 4 | 9 |
 | 40 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 41 | [@Jevga22](https://github.com/Jevga22) | 494 | Core | 17 | 5 | 57 |
 | 42 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
@@ -95,9 +95,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 57 | [@TinyFrontier](https://github.com/TinyFrontier) | 300 | Core | 4 | 4 | – |
 | 58 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
-| 59 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
-| 60 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 61 | [@Zeosp](https://github.com/Zeosp) | 268 | Regular | 11 | 3 | 50 |
+| 59 | [@Zeosp](https://github.com/Zeosp) | 293 | Regular | 12 | 3 | 50 |
+| 60 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
+| 61 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 62 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 63 | [@korolevpavel](https://github.com/korolevpavel) | 249 | Regular | 10 | 0 | 6 |
 | 64 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
