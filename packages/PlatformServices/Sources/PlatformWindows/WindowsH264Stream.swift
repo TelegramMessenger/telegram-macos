@@ -25,7 +25,9 @@ public struct WindowsH264Stream {
         let sequence = WindowsH264Sequence(sequence)?.unit(look: look) ?? sequence
         func sized(_ unit: [UInt8]) -> [UInt8] { [UInt8(unit.count >> 8), UInt8(unit.count & 0xFF)] + unit }
         let samples: [UInt8] = Self.highProfiles.contains(sequence[1]) ? [0xFD, 0xF8, 0xF8, 0] : []
-        return Data([1] + sequence[1 ... 3] + [0xFF, 0xE1] + sized(sequence) + [1] + sized(picture) + samples)
+        let prefix: [UInt8] = [1] + sequence[1 ... 3] + [0xFF, 0xE1]
+        let parameters = sized(sequence) + [1] + sized(picture)
+        return Data(prefix + parameters + samples)
     }
 
     public static func lengthPrefixed(_ stream: [UInt8]) -> Data {

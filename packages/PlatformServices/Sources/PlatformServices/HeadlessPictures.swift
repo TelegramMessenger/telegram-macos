@@ -321,7 +321,27 @@ private final class Picture: PlatformPicture {
         }
     }
 
-    func enhancer() -> PlatformPictureEnhancer? { nil }
+    private final class Enhancement: PlatformPictureEnhancer {
+        private let correction: PictureEnhancement
+
+        init(_ correction: PictureEnhancement) { self.correction = correction }
+
+        func enhance(_ picture: PlatformPicture) -> PlatformPicture {
+            guard let source = picture as? Picture else { return picture }
+            return source.mapped { [correction] color, _ in correction.apply(color) }
+        }
+    }
+
+    func enhancer() -> PlatformPictureEnhancer? {
+        let size = extent.size
+        guard !extent.isUnbounded, size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
+        let scale = min(1, CGFloat(PictureEnhancement.sampleSide) / max(size.width, size.height))
+        let sample = resized(to: CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded())))
+        let renderer = PictureRenderer(output: .sRGB, linear: false)
+        guard let image = renderer.image(sample, in: sample.extent),
+              let correction = PictureEnhancement(image, encode: PictureSpace.encode, decode: PictureSpace.decode) else { return nil }
+        return Enhancement(correction)
+    }
 
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
         guard rect.size.width > 0, rect.size.height > 0, !rect.isUnbounded,
