@@ -18,7 +18,8 @@
     "Svg",
     "SwiftMath",
     "TelegramIconsTheme",
-    "UniqueGiftRenderer"
+    "UniqueGiftRenderer",
+    "WidgetRenderXPC"
   ],
   "blocked": {
     "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt",
