@@ -16,19 +16,17 @@ let package = Package(
     ] + (portableOnly ? [] : [
         .library(name: "OnDeviceSpeech", targets: ["OnDeviceSpeech"]),
     ]),
-    dependencies: [
-        .package(name: "Strings", path: "../Strings"),
-    ] + (portableOnly ? [] : [
+    dependencies: portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ]),
+    ],
     targets: [
         .target(
             name: "SpeechRoutingCore",
-            dependencies: [.product(name: "IdentifiedEquatable", package: "Strings")]),
+            dependencies: portableOnly ? [] : [.product(name: "SharedCore", package: "SharedCore", condition: .when(platforms: [.macOS]))]),
         .testTarget(name: "SpeechRoutingCoreTests", dependencies: ["SpeechRoutingCore"]),
     ] + (portableOnly ? [] : [
         .target(name: "SpeechNative", linkerSettings: [.linkedLibrary("z")]),
