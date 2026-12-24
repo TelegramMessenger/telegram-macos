@@ -509,7 +509,10 @@ final class DocumentProcessTests: XCTestCase {
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
-        requests += [DocumentNativeKind.phone, .wallpaper, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        requests += [DocumentNativeKind.phone, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        #if os(Windows)
+        requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
+        #endif
         requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
@@ -524,6 +527,142 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
+
+    #if os(Linux)
+    private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)
+    private static let wallpaperSize = CGSize(width: 40, height: 80)
+
+    private func wallpaper(_ client: DocumentClient, _ bytes: Data, size: CGSize = DocumentProcessTests.wallpaperSize, pattern: DocumentImagePreview? = nil, render: Bool = true, scale: CGFloat = 1) -> DocumentWallpaperResult? {
+        answer { client.wallpaperSVG(data: bytes, size: size, pattern: pattern, render: render, scale: scale, completion: $0) }
+    }
+
+    private func pixel(_ image: DocumentImagePreview, _ x: Int, _ y: Int) -> [UInt8] {
+        let start = image.data.startIndex + (y * image.width + x) * 4
+        return Array(image.data[start ..< start + 4])
+    }
+
+    func testWallpaperSVGAndGzipRenderThroughBothPrograms() throws {
+        let gzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA0XNUQrCMBBF0a0MbwHJtBoQyXQv0sYkEG1JB1N3b/zR38uB6/dXpONRnrsgqW5Xa1trpp3MWqMdmdl2AWp50SQ4MyiFHJMKLozJ1zArHQIHegsG/snB/eXY8z2XIqhhAa3bbc7aORsHO/nvYfoAwo6mHYkAAAA="))
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let client = client(service(helper))
+            for scale: CGFloat in [1, 2] {
+                let plain = try XCTUnwrap(wallpaper(client, Self.wallpaper, scale: scale))
+                let image = try XCTUnwrap(plain.image)
+                XCTAssertNil(plain.metadata)
+                XCTAssertEqual([image.width, image.height], [Int(40 * scale), Int(80 * scale)])
+                XCTAssertEqual(image.size, Self.wallpaperSize)
+                XCTAssertTrue(image.isValid)
+                XCTAssertEqual(pixel(image, 0, 0), [0, 0, 0, 0])
+                XCTAssertEqual(pixel(image, Int(12 * scale), Int(20 * scale)), [0, 0, 0, 128])
+                let compressed = try XCTUnwrap(wallpaper(client, gzip, scale: scale))
+                XCTAssertNil(compressed.metadata)
+                XCTAssertEqual(compressed.image?.data, image.data)
+                XCTAssertEqual(compressed.image?.size, image.size)
+            }
+            let metadataOnly = try XCTUnwrap(wallpaper(client, Self.wallpaper, render: false))
+            XCTAssertNil(metadataOnly.image)
+            XCTAssertNil(metadataOnly.metadata)
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testWallpaperPatternSlotsAreTintedAndMetadataMatchesTheirGeometry() throws {
+        let slots = (0 ..< 9).map { ##"<rect x="\##($0 % 3 * 30 + 10)" y="\##($0 / 3 * 30 + 10)" width="20" height="20" fill="#ff00ff"/>"## }.joined()
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><g id="GiftPatterns">\#(slots)</g></svg>"#.utf8)
+        let gzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA52SywrCMBBFfyWM+2asgYA03XbrL4htHhCrJIOpf29KC7p1FsM8uPdyFtPllxPLPc7ZgCd6nqUspTTl1DySky0iyqoAUcJI3sAREYSfgvO0LX3nRBgNDMHS5Uo0pTnXY5puJJZVAuK9tT2h/QlYZxtiNHCwFtFakF+r4ls137oDKz6w4gMrPrDmA2s+8D9W6WrVX+o/BXgjOnMCAAA="))
+        let client = client(service()), size = CGSize(width: 100, height: 100)
+        let metadataReply = try XCTUnwrap(wallpaper(client, gzip, size: size, render: false))
+        XCTAssertNil(metadataReply.image)
+        let metadata = try XCTUnwrap(metadataReply.metadata)
+        XCTAssertTrue(metadata.isValid)
+        XCTAssertEqual(metadata.version, 1)
+        XCTAssertEqual([metadata.imageSize.w, metadata.imageSize.h, metadata.scale, metadata.offset.x, metadata.offset.y], [100, 100, 1, 0, 0])
+        XCTAssertEqual(metadata.slots.count, 9)
+        for (index, slot) in metadata.slots.enumerated() {
+            XCTAssertEqual(slot.i, index)
+            XCTAssertEqual([slot.pixel.x, slot.pixel.y, slot.pixel.w, slot.pixel.h], [Double(index % 3 * 30 + 10), Double(70 - index / 3 * 30), 20, 20])
+        }
+        let crop = try XCTUnwrap(wallpaper(client, svg, size: CGSize(width: 80, height: 100), render: false)?.metadata)
+        XCTAssertEqual(crop.neatSpot, metadata.neatSpot)
+        XCTAssertEqual([crop.imageSize.w, crop.imageSize.h, crop.scale, crop.offset.x, crop.offset.y], [80, 100, 1, -10, 0])
+        let first = try XCTUnwrap(crop.slots.first?.pixel)
+        XCTAssertEqual([first.x, first.y, first.w, first.h], [0, 70, 20, 20])
+
+        let empty = try XCTUnwrap(wallpaper(client, svg, size: size)?.image)
+        XCTAssertTrue(empty.data.allSatisfy { $0 == 0 })
+        let pixels = Data((0 ..< 64).flatMap { _ in [UInt8(255), 0, 0, 255] })
+        let pattern = DocumentImagePreview(data: pixels, width: 8, height: 8, size: CGSize(width: 8, height: 8))
+        let rendered = try XCTUnwrap(wallpaper(client, svg, size: size, pattern: pattern))
+        XCTAssertNil(rendered.metadata)
+        let image = try XCTUnwrap(rendered.image)
+        XCTAssertEqual(image.size, size)
+        for index in 0 ..< 9 {
+            XCTAssertEqual(pixel(image, index % 3 * 30 + 20, index / 3 * 30 + 20), [0, 0, 0, index == metadata.neatSpot ? 0 : 255])
+        }
+        for i in 0 ..< 100 {
+            XCTAssertEqual(pixel(image, i, 5), [0, 0, 0, 0])
+            XCTAssertEqual(pixel(image, 35, i), [0, 0, 0, 0])
+        }
+        XCTAssertEqual(running().count, 1)
+    }
+
+    func testWallpaperRefusesMalformedWireAndUnsafeContentWithoutLosingTheHelper() throws {
+        let service = service(), client = client(service)
+        XCTAssertNotNil(wallpaper(client, Self.wallpaper)?.image)
+        let process = running()
+        XCTAssertEqual(process.count, 1)
+        let validWire = try XCTUnwrap(DocumentWire.encode(DocumentWallpaperInput(data: Self.wallpaper, size: Self.wallpaperSize, pattern: nil, render: true)))
+        for wire in [Data("%PDF-1.4".utf8), Data(validWire.dropLast()), validWire + Data([0])] {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.native(.wallpaper), data: wire)), .failure(.rejected(.malformedInput)))
+        }
+        let badSVG = [
+            Data([0xff, 0xfe, 0, 0x80]),
+            Data(#"<svg width="40" height="80"><g></svg>"#.utf8),
+            Data(#"<?xml version="1.0" encoding="UTF-16"?><svg width="40" height="80"/>"#.utf8),
+            Data(#"<!DOCTYPE svg [<!ENTITY file SYSTEM "file:///etc/passwd">]><svg width="40" height="80">&file;</svg>"#.utf8),
+            Data([0x1f, 0x8b, 8, 0, 0]),
+            try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="))
+        ]
+        for data in badSVG { XCTAssertNil(wallpaper(client, data)) }
+        let prefix = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA+zKSQrCMAAAwK/U3NsE9SDS+BdBSQpu2GB8vj5k5jzz+inD9357rDnU1l7HGHvvU99Nz3eJ25RS/I8w9OXSag77FIZ6XUptORxSOM2bcTwD"))
+        let middle = try XCTUnwrap(Data(base64Encoded: "8GtHznEYhKEACl7F+j1ikeiwL5MgTJtYLLcP98hM9fQ="))
+        let suffix = try XCTUnwrap(Data(base64Encoded: "/lrXleWzvlq6csyR7hzjEOnc360++Zy67lttOaYh+rL032MrP8Dz+jV3AIAA"))
+        let oversizedGzip = prefix + Data(count: 4078) + middle + Data(count: 4049) + suffix
+        XCTAssertEqual(oversizedGzip.count, 8294)
+        let gzipWire = try XCTUnwrap(DocumentWire.encode(DocumentWallpaperInput(data: oversizedGzip, size: Self.wallpaperSize, pattern: nil, render: true)))
+        XCTAssertEqual(try outcome(service, DocumentRequest(.native(.wallpaper), data: gzipWire)), .failure(.rejected(.malformedInput)))
+        XCTAssertNil(wallpaper(client, oversizedGzip))
+        let limitWire = try XCTUnwrap(DocumentWire.encode(DocumentWallpaperInput(data: Self.wallpaper, size: CGSize(width: 4096, height: 4032), pattern: nil, render: true)))
+        XCTAssertEqual(try outcome(service, DocumentRequest(.native(.wallpaper), data: limitWire)), .failure(.rejected(.resourceLimit)))
+        XCTAssertNil(wallpaper(client, Self.wallpaper, size: CGSize(width: 4096, height: 4096)))
+        XCTAssertNotNil(wallpaper(client, Self.wallpaper)?.image)
+        XCTAssertNotNil(html(client, "<p>next</p>"))
+        XCTAssertEqual(running(), process)
+    }
+
+    func testWallpaperClientRejectsInvalidInputsWithoutStartingAHelper() {
+        let client = client(service())
+        for size in [CGSize.zero, CGSize(width: CGFloat.nan, height: 80), CGSize(width: 4097, height: 80)] {
+            XCTAssertNil(wallpaper(client, Self.wallpaper, size: size))
+        }
+        for scale: CGFloat in [CGFloat.nan, 0, 4] {
+            XCTAssertNil(wallpaper(client, Self.wallpaper, scale: scale))
+        }
+        XCTAssertNil(wallpaper(client, Data(count: 8 * 1024 * 1024 + 1)))
+        let pattern = DocumentImagePreview(data: Data(count: 3), width: 1, height: 1, size: CGSize(width: 1, height: 1))
+        XCTAssertNil(wallpaper(client, Self.wallpaper, pattern: pattern))
+        XCTAssertEqual(backend.launches, 0)
+    }
+
+    func testWallpaperHasNoInProcessFallbackWhenTheHelperIsUnavailable() {
+        let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: scratch)).isolatedService(.documentFast)
+        let client = client(service)
+        XCTAssertNil(wallpaper(client, Self.wallpaper))
+        XCTAssertNil(wallpaper(client, Self.wallpaper, render: false))
+        XCTAssertNil(poison)
+        XCTAssertEqual(running(), [])
+    }
+    #endif
 
     func testInputAboveTheLimitNeverReachesAHelper() throws {
         let service = service(), client = client(service)
