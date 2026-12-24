@@ -216,4 +216,91 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
         XCTAssertEqual(bitmap.height, 80)
         XCTAssertTrue(bitmap.bytes.allSatisfy { $0 == 0 })
     }
+
+    func testMirroredBackdropAndAsymmetricGlyphRowsStayExact() {
+        let plainGeometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 111.0, height: 114.0), giftCenterY: 57.0, cornerRadius: 16.0)
+        let plain = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: plainGeometry, colors: colors, glyph: nil, scale: 2.0)!)
+        for y in 0 ..< plain.height {
+            for x in 0 ..< plain.width {
+                XCTAssertTrue(plain.pixel(x, y) == plain.pixel(plain.width - 1 - x, y))
+                XCTAssertTrue(plain.pixel(x, y) == plain.pixel(x, plain.height - 1 - y))
+            }
+        }
+        let header = UniqueGiftBackgroundGeometry.header(size: CGSize(width: 240.0, height: 220.0), patternCenterY: 96.0)
+        let headerPlain = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: header, colors: colors, glyph: nil, scale: 2.0)!)
+        let headerGlyph = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: header, colors: colors, glyph: makeCircleGlyph(asymmetric: true), scale: 2.0)!)
+        for row in 0 ..< 192 {
+            let mirrorRow = 383 - row
+            for x in stride(from: 0, to: headerPlain.width, by: 5) {
+                XCTAssertTrue(headerPlain.pixel(x, row) == headerPlain.pixel(x, mirrorRow))
+            }
+        }
+        var mirroredPairDiffs = 0
+        for row in 0 ..< 192 {
+            let mirrorRow = 383 - row
+            for x in stride(from: 0, to: headerGlyph.width, by: 7) where headerGlyph.pixel(x, row) != headerGlyph.pixel(x, mirrorRow) {
+                mirroredPairDiffs += 1
+            }
+        }
+        XCTAssertGreaterThan(mirroredPairDiffs, 0)
+    }
+
+    func testNonSymmetricAndExtremeGradientEllipsesRenderSafely() {
+        let fractional = UniqueGiftBackgroundGeometry.profile(
+            size: CGSize(width: 123.5, height: 97.25),
+            avatarCenter: CGPoint(x: 61.3, y: 48.7),
+            avatarSize: 44.0,
+            defaultHeight: 110.5,
+            gradientCenter: CGPoint(x: 0.37, y: 0.61)
+        )
+        let fracPixels = UniqueGiftBackgroundRenderer.render(geometry: fractional, colors: colors, glyph: makeCircleGlyph(), scale: 2.0)
+        XCTAssertNotNil(fracPixels)
+        let huge = UniqueGiftBackgroundGeometry.profile(
+            size: CGSize(width: 64.0, height: 48.0),
+            avatarCenter: CGPoint(x: 32.0, y: 24.0),
+            avatarSize: 20.0,
+            defaultHeight: 1e20,
+            gradientCenter: CGPoint(x: 0.5, y: 0.5)
+        )
+        let hugePixels = UniqueGiftBackgroundRenderer.render(geometry: huge, colors: colors, glyph: makeCircleGlyph(), scale: 1.0)
+        XCTAssertNotNil(hugePixels)
+    }
+
+    func testEmptyGlyphMaskLeavesBackdropUnchangedAndPatternOnlyTransparent() {
+        let empty = UniqueGiftGlyphMask(width: 96, height: 96, alpha: [UInt8](repeating: 0, count: 96 * 96))!
+        let geometry = UniqueGiftBackgroundGeometry.header(size: CGSize(width: 160.0, height: 120.0))
+        let plain = UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 2.0)!
+        let withEmpty = UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: empty, scale: 2.0)!
+        XCTAssertEqual(withEmpty, plain)
+        var patternOnly = geometry
+        patternOnly.patternOnly = true
+        let transparent = UniqueGiftBackgroundRenderer.render(geometry: patternOnly, colors: colors, glyph: empty, scale: 2.0)!
+        XCTAssertTrue(transparent.bgra.allSatisfy { $0 == 0 })
+    }
+
+    func testGlyphMaskWhitePixelsPreservesValuesAndZeroRowPadding() {
+        for width in [1, 3, 4, 5, 17, 33] {
+            let height = 5
+            let alpha = (0 ..< width * height).map { UInt8(($0 * 37 + 13) & 0xff) }
+            let mask = UniqueGiftGlyphMask(width: width, height: height, alpha: alpha)!
+            let pixels = mask.whitePixels
+            XCTAssertEqual(pixels.width, width)
+            XCTAssertEqual(pixels.height, height)
+            XCTAssertEqual(pixels.bytesPerRow % 64, 0)
+            for y in 0 ..< height {
+                let rowBase = y * pixels.bytesPerRow
+                for x in 0 ..< width {
+                    let v = alpha[y * width + x]
+                    let o = rowBase + x * 4
+                    XCTAssertEqual(pixels.bgra[o], v)
+                    XCTAssertEqual(pixels.bgra[o + 1], v)
+                    XCTAssertEqual(pixels.bgra[o + 2], v)
+                    XCTAssertEqual(pixels.bgra[o + 3], v)
+                }
+                for pad in (rowBase + width * 4) ..< (rowBase + pixels.bytesPerRow) {
+                    XCTAssertEqual(pixels.bgra[pad], 0)
+                }
+            }
+        }
+    }
 }
