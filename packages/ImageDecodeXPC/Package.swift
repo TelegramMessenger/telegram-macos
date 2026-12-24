@@ -59,7 +59,6 @@ let package = Package(
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
-            .linkedFramework("ImageIO"),
             .linkedFramework("IOSurface"),
             .linkedFramework("Accelerate"),
         ]),
