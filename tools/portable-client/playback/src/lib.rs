@@ -101,7 +101,7 @@ impl Player {
             return still(Picture::Gif(Gif::open(&self.store.whole(MAX_WHOLE)?, self.edge)?));
         }
         if head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
-            return still(Picture::Webm(Box::new(Webm::open(&self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
+            return still(Picture::Webm(Box::new(Webm::open(self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
         }
         if head.get(4..8) == Some(b"ftyp") {
             let mp4 = Mp4::read(Reader::new(&self.store), self.store.size()).ok()?;

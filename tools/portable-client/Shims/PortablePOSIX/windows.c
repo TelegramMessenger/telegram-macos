@@ -84,7 +84,12 @@ static wchar_t *widen(const char *path) {
             wcscpy(result, L"\\\\?\\");
             prefix = 4;
         }
-        GetFullPathNameW(source, size, result + prefix, NULL);
+        DWORD written = GetFullPathNameW(source, size, result + prefix, NULL);
+        if (written == 0 || written >= size) {
+            free(result);
+            result = NULL;
+            errno = EINVAL;
+        }
     }
     free(source);
     return result;
@@ -234,8 +239,12 @@ int32_t posix_fcntl(int32_t fd, int32_t command, int32_t value) {
 int32_t posix_getpath(int32_t fd, void *path) {
     wchar_t wide[1024];
     DWORD count = GetFinalPathNameByHandleW(handle_of(fd), wide, 1024, FILE_NAME_NORMALIZED);
-    if (count == 0 || count >= 1024) {
+    if (count == 0) {
         return fail(GetLastError());
+    }
+    if (count >= 1024) {
+        errno = ENAMETOOLONG;
+        return -1;
     }
     wchar_t *start = wcsncmp(wide, L"\\\\?\\", 4) == 0 ? wide + 4 : wide;
     return WideCharToMultiByte(CP_UTF8, 0, start, -1, path, 1024, NULL, NULL) > 0 ? 0 : fail(GetLastError());
@@ -440,9 +449,9 @@ int32_t posix_utime(const char *path, const struct posix_utimbuf *times) {
     GetSystemTimeAsFileTime(&accessed);
     modified = accessed;
     if (times != NULL) {
-        ULARGE_INTEGER value = {.QuadPart = (ULONGLONG)(times->actime * 10000000 + 116444736000000000LL)};
+        ULARGE_INTEGER value = {.QuadPart = (ULONGLONG)times->actime * 10000000ULL + 116444736000000000ULL};
         accessed = (FILETIME){.dwLowDateTime = value.LowPart, .dwHighDateTime = value.HighPart};
-        value.QuadPart = (ULONGLONG)(times->modtime * 10000000 + 116444736000000000LL);
+        value.QuadPart = (ULONGLONG)times->modtime * 10000000ULL + 116444736000000000ULL;
         modified = (FILETIME){.dwLowDateTime = value.LowPart, .dwHighDateTime = value.HighPart};
     }
     BOOL done = SetFileTime(handle, NULL, &accessed, &modified);
