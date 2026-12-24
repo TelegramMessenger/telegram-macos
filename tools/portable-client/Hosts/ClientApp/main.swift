@@ -76,6 +76,8 @@ do {
     loom_host_attend { client_main_queue_drain() }
     client_main_queue_watch { loom_host_signal() }
     app.start()
+    ClientPaste.receive = { [weak app] in app?.paste() }
+    ClientPaste.listen()
     if options.opensSystemLinks { Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg") }
     ClientInstance.received = { links in
         links.forEach(app.visit)

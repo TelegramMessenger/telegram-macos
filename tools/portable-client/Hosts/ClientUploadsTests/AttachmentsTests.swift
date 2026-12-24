@@ -180,6 +180,34 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertEqual(waiting, [String(attachments.items(chat)[0].id)])
     }
 
+    private var pasted: [String] { (try? FileManager.default.contentsOfDirectory(atPath: box.basePath + "/pasted")) ?? [] }
+
+    func testAPastedPictureBecomesAPhotoAndLeavesNoFile() throws {
+        attachments.add(Data("picture".utf8), name: "image.png", to: chat)
+        XCTAssertEqual(attachments.items(chat).map(\.name), ["image.png"])
+        settled(1)
+        XCTAssertEqual(pasted, [])
+        XCTAssertEqual(attachments.take(chat)?.map(\.photo), [PixelDimensions(width: 1280, height: 720)])
+        XCTAssertEqual(refusals, [])
+    }
+
+    func testAPastedPictureThatCannotBeAPhotoStaysUntilItIsAnswered() throws {
+        answer = { _ in .crash }
+        attachments.add(Data("picture".utf8), name: "image.png", to: chat)
+        wait("the question") { refusals.count == 1 }
+        guard case let .notAPhoto(file)? = refusals.first else { return XCTFail("\(refusals)") }
+        XCTAssertEqual(pasted.count, 1)
+        attachments.add([file], to: chat, asPhotos: false)
+        settled(1)
+        XCTAssertEqual(pasted, [])
+        XCTAssertEqual(attachments.take(chat)?.map(\.bytes), [7])
+        attachments.add(Data("picture".utf8), name: "image.png", to: chat)
+        wait("the second question") { refusals.count == 2 }
+        guard case let .notAPhoto(refused)? = refusals.last else { return XCTFail("\(refusals)") }
+        attachments.release(refused)
+        wait("the file is gone") { pasted.isEmpty }
+    }
+
     func testForgettingAnUnsentMessageDeletesItsCopies() throws {
         attachments.add([try file("lake.jpg", "picture"), try file("a.txt", "a"), try file("b.txt", "b")], to: chat, asPhotos: true)
         settled(3)

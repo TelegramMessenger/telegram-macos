@@ -26,6 +26,7 @@ public final class Attachments {
     public var maximumBytes: Int64 = 4000 << 19
     private let maker: AttachmentMaker
     private let panels: () -> PlatformFilePanels
+    private let pasted: URL
     private let queue = DispatchQueue(label: "org.telegram.client.uploads")
     private var items: [PeerAndThreadId: [Item]] = [:]
     private var panel: PlatformPanel?
@@ -35,7 +36,8 @@ public final class Attachments {
         let folder = URL(fileURLWithPath: box.basePath, isDirectory: true).appendingPathComponent("outgoing", isDirectory: true)
         maker = AttachmentMaker(box: box, photos: photos, folder: folder)
         self.panels = panels
-        queue.async { try? FileManager.default.removeItem(at: folder) }
+        pasted = folder.deletingLastPathComponent().appendingPathComponent("pasted", isDirectory: true)
+        queue.async { [pasted] in for old in [folder, pasted] { try? FileManager.default.removeItem(at: old) } }
     }
 
     public func items(_ place: PeerAndThreadId) -> [Item] { items[place] ?? [] }
@@ -58,20 +60,54 @@ public final class Attachments {
     }
 
     public func add(_ files: [URL], to place: PeerAndThreadId, asPhotos: Bool) {
-        for file in files {
-            let id = Int64.random(in: 1 ... .max)
-            items[place, default: []].append(Item(id: id, name: file.lastPathComponent, ready: nil))
-            queue.async { [weak self, maker, maximumBytes] in
-                let result = maker.make(file, id: id, asPhoto: asPhotos, limit: maximumBytes)
-                DispatchQueue.main.async { self?.finish(id, place, result) }
+        for file in files { prepare(file.lastPathComponent, for: place, asPhoto: asPhotos) { .success(file) } }
+        changed?(place)
+    }
+
+    public func add(_ picture: Data, name: String, to place: PeerAndThreadId) {
+        let folder = pasted.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        prepare(name, for: place, asPhoto: true) {
+            let file = folder.appendingPathComponent(name)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try picture.write(to: file)
+                return .success(file)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                return .failure(.failed(error.localizedDescription))
             }
         }
         changed?(place)
     }
 
+    public func release(_ file: URL) { queue.async { [pasted] in Self.release(file, pasted) } }
+
+    private static func release(_ file: URL, _ pasted: URL) {
+        let folder = file.deletingLastPathComponent()
+        if folder.deletingLastPathComponent().path == pasted.path { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func prepare(_ name: String, for place: PeerAndThreadId, asPhoto: Bool, _ source: @escaping () -> Result<URL, Refusal>) {
+        let id = Int64.random(in: 1 ... .max)
+        items[place, default: []].append(Item(id: id, name: name, ready: nil))
+        queue.async { [weak self, maker, maximumBytes, pasted] in
+            let result = source().flatMap { file in
+                let made = maker.make(file, id: id, asPhoto: asPhoto, limit: maximumBytes)
+                if case .failure(.notAPhoto) = made { return made }
+                Self.release(file, pasted)
+                return made
+            }
+            DispatchQueue.main.async { self?.finish(id, place, result) }
+        }
+    }
+
     private func finish(_ id: Int64, _ place: PeerAndThreadId, _ result: Result<Attachment, Refusal>) {
         guard let index = items[place]?.firstIndex(where: { $0.id == id }) else {
-            if case let .success(made) = result { discard(made) }
+            switch result {
+            case let .success(made): discard(made)
+            case let .failure(.notAPhoto(file)): release(file)
+            case .failure: break
+            }
             return
         }
         switch result {

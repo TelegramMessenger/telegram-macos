@@ -11,6 +11,8 @@ import PlatformWindows
 #endif
 
 enum ClientServices {
+    private(set) static var sharesClipboard = false
+
     static func program(_ file: URL? = Bundle.main.executableURL) -> String? {
         guard let file = file?.resolvingSymlinksInPath() else { return nil }
         let launcher = file.deletingLastPathComponent().appendingPathComponent("Telegram").path
@@ -28,8 +30,10 @@ enum ClientServices {
     }
 
     static func install() {
-        let links = program().map(links)
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
+        let links = program().map(links), pasteboard = HostClipboardBus.connect().map { DesktopPasteboard(bus: $0, encodePNG: HostClipboardBus.png) }
+        if let pasteboard { Screen.copy = pasteboard.copy }
+        sharesClipboard = pasteboard != nil
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity()) }
     }
 
     static func inputReceived() { idle.inputReceived() }
@@ -38,11 +42,11 @@ enum ClientServices {
         environment["XDG_SESSION_TYPE"] == "wayland" || environment["WAYLAND_DISPLAY"]?.isEmpty == false
     }
 
-    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
+    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, pasteboard: PlatformPasteboard? = nil, settings: PortalAppearanceBus? = nil,
                       links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil) -> PlatformServicing {
         let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
         workspace?.linkHandler = links
-        return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
+        return Platform.headless(isolatedHelpers: helpers, workspace: workspace, pasteboard: pasteboard,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
                                  appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
                                  network: network.map { PortalNetwork(bus: $0, address: localAddress) })
@@ -54,6 +58,7 @@ enum ClientServices {
     static func install() {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
+        sharesClipboard = true
         let links = program().map { WindowsLinkHandler(executable: $0, registry: HostRegistry()) }
         ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings(), links: links, idle: idle, network: HostConnectivity(), microphone: ClientMicrophone()) }
     }

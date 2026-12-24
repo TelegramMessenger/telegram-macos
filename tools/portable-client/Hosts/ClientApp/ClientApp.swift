@@ -74,6 +74,15 @@ final class ClientApp {
         }
     }
 
+    func paste(_ board: PlatformPasteboard = Platform.current.pasteboard) {
+        guard let window, window.editing else { return }
+        if window.painter.field?.element?.style.id == "draft", main?.takesFiles == true, let media = ClientPaste.media(board) {
+            main?.paste(media)
+        } else if case let .text(text)? = ClientPaste.text(board) {
+            window.paste(text)
+        }
+    }
+
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
 
     private func scroll(_ name: String) -> Bool {

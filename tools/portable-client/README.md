@@ -91,7 +91,7 @@ Warnings go to `<root>/logs` and to the error output if there is one: a windowed
 
 ## Write a message
 
-The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too.
+The text field takes input methods, selection, undo and paste from the window host. Paste follows the order of the Mac app (`ClientPaste.swift`): copied files, then a copied picture, wait above the field like dropped files, and only without them the text is inserted. Every other field takes text only. Formatted text loses its formatting. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too.
 
 | Keys (Command instead of Ctrl on macOS) | Formatting |
 |---|---|
@@ -150,7 +150,7 @@ Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client 
 
 ## Limits
 
-- `Platform.current` answers with the system on Linux for links, files, folders, notifications, file panels, the theme, the idle time and the network state, and on Windows for links, files, folders, the clipboard, displays, the theme, the idle time and the network state. The other services are still the portable fallback. On Windows a file is shown by opening its folder without selecting it, and moving files to the recycle bin fails.
+- `Platform.current` answers with the system on Linux for links, files, folders, the clipboard, notifications, file panels, the theme, the idle time and the network state, and on Windows for links, files, folders, the clipboard, displays, the theme, the idle time and the network state. The other services are still the portable fallback. On Windows a file is shown by opening its folder without selecting it, and moving files to the recycle bin fails.
 - Traffic goes over TCP or, where that is blocked, over HTTP or TLS to the servers of Telegram Web. It can go through a SOCKS5, MTProxy (also with a fake TLS secret) or web proxy. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. The list there asks Telegram for an answer through every server and shows the time. While the server in use doesn't work, the window says why and asks again every five seconds.
 - The system checks every TLS certificate, and no setting turns that off. A web proxy's page is only searched for its token: none of its code runs.
 - The storage key is protected with DPAPI on Windows. On Linux the Secret Service (GNOME Keyring, KWallet) keeps it and `storage.key` only names the entry, so a copy of the folder can't be opened without the keyring. A key from an older build moves there at the next start. Without a keyring the log says so and the key stays in a file only the user can read, as on macOS and with `--sample`. `ClientProbe` doesn't use the keyring.

@@ -472,8 +472,21 @@ final class ClientMain {
 
     private static let thumbnail = "client-attached:"
 
+    var takesFiles: Bool { place != nil && shelf != nil && header.writable && header.attachable && !header.isClosed && !offersStart }
+
+    func paste(_ media: ClientPaste) {
+        switch media {
+        case let .files(files): attach(files)
+        case let .picture(data, name):
+            guard let place, let shelf else { return }
+            guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
+            attachments.add(data, name: name, to: shelf)
+        case .text: break
+        }
+    }
+
     private func attach(_ files: [URL]? = nil) {
-        guard let place, let shelf, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
+        guard let place, let shelf, takesFiles else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
         if let files { return attachments.add(files, to: shelf, asPhotos: true) }
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
@@ -486,7 +499,7 @@ final class ClientMain {
         case let .unreadable(name): notice("AIAssistant.ChatContents.CouldNotReadFile", name)
         case let .notAPhoto(file):
             app.ask(ClientDialog(title: file.lastPathComponent, text: labels.text("PreviewSender.SendAsFile"), ok: labels.text("PreviewSender.Dialog.File"))) { [weak self] in
-                if $0 == "ok" { self?.attachments.add([file], to: place, asPhotos: false) }
+                if $0 == "ok" { self?.attachments.add([file], to: place, asPhotos: false) } else { self?.attachments.release(file) }
             }
         case let .tooLarge(limit): notice("App.MaxFileSizeNew", labels.bytes(limit))
         case let .failed(error): notice("ReadingActions.SaveFailed", error)

@@ -26,6 +26,12 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertEqual(portal.opened, ["https://telegram.org/faq", "mailto:a@example.org"])
     }
 
+    func testTheClipboardOfTheSystemIsUsedWhenItIsThere() {
+        let board = MemoryPasteboard()
+        XCTAssertTrue(ClientServices.linux(portal: nil, notifications: nil, pasteboard: board).pasteboard as? MemoryPasteboard === board)
+        XCTAssertTrue(ClientServices.linux(portal: nil, notifications: nil).pasteboard is MemoryPasteboard)
+    }
+
     func testFilePanelsAskThePortal() {
         let portal = Portal()
         let services = ClientServices.linux(portal: portal, notifications: nil)
