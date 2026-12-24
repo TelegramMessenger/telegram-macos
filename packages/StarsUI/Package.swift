@@ -28,18 +28,19 @@ let package = Package(
         .library(name: "StarsUI", targets: ["StarsUI"]),
     ],
     dependencies: [
-        .package(name: "Stripe", path: "../../submodules/Stripe"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "StripeTokens"),
+        .testTarget(name: "StripeTokensTests", dependencies: ["StripeTokens"]),
         .target(
             name: "StarsUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "Stripe", package: "Stripe"),
+                "StripeTokens",
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

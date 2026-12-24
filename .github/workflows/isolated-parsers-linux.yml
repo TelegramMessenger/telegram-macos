@@ -47,6 +47,7 @@ on:
       - 'packages/RichTextEditorViews/**'
       - 'packages/RingBuffer/**'
       - 'packages/SettingsUI/**'
+      - 'packages/StarsUI/**'
       - 'packages/StatisticsUI/**'
       - 'packages/Strings/**'
       - 'packages/Svg/**'

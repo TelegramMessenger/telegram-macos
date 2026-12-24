@@ -1,7 +1,7 @@
 import AppAnalytics
 import Foundation
 import LoomCore
-import Stripe
+import StripeTokens
 import SwiftSignalKit
 import TelegramCore
 
@@ -64,38 +64,31 @@ public final class CheckoutCardProvider {
     }
 
     private func stripe(_ card: LoomRecord) -> Signal<Value, Error> {
-        let configuration = STPPaymentConfiguration.shared().copy() as! STPPaymentConfiguration
-        configuration.smsAutofillDisabled = true
-        configuration.publishableKey = publishableKey
-        configuration.appleMerchantIdentifier = "merchant.ph.telegra.Telegraph"
-        let apiClient = STPAPIClient(configuration: configuration)
-        let params = STPCardParams()
-        params.number = (card["number"]?.text ?? "")
-        params.expMonth = UInt((card["month"]?.text ?? "")) ?? 0
-        params.expYear = UInt((card["year"]?.text ?? "")) ?? 0
-        params.cvc = (card["cvc"]?.text ?? "")
-        params.name = card["name"]?.asString
-        params.addressCountry = card["country"]?.asString
-        params.addressZip = card["zip"]?.asString
+        let month = UInt(card["month"]?.text ?? "") ?? 0
+        let year = UInt(card["year"]?.text ?? "") ?? 0
+        var fields = ["number": card["number"]?.text ?? "", "exp_month": String(month), "exp_year": String(year), "cvc": card["cvc"]?.text ?? ""]
+        fields["name"] = card["name"]?.asString
+        fields["address_country"] = card["country"]?.asString
+        fields["address_zip"] = card["zip"]?.asString
+        let request = StripeToken.request(publishableKey: publishableKey, card: fields)
 
         return Signal { subscriber in
-            apiClient.createToken(withCard: params, completion: { token, error in
-                if let error {
+            let task = URLSession.shared.dataTask(with: request) { data, response, error in
+                do {
+                    let token = try StripeToken(data: data, response: response, error: error)
+                    if let card = token.card {
+                        let details: Value = .record(["brand": .string(card.brand), "last4": .string(card.last4)])
+                        subscriber.putNext(["details": details, "data": .string("{\"type\": \"card\", \"id\": \"\(token.id)\"}")])
+                    } else {
+                        subscriber.putNext(.null)
+                    }
+                    subscriber.putCompletion()
+                } catch {
                     subscriber.putError(error)
-                    return
                 }
-                if let token, let card = token.card {
-                    let brand = STPAPIClient.string(with: card.brand)
-                    let details: Value = .record(["brand": .string(brand), "last4": .string(card.last4())])
-                    subscriber.putNext(["details": details, "data": .string("{\"type\": \"card\", \"id\": \"\(token.tokenId)\"}")])
-                } else {
-                    subscriber.putNext(.null)
-                }
-                subscriber.putCompletion()
-            })
-            return ActionDisposable {
-                _ = apiClient.publishableKey
             }
+            task.resume()
+            return ActionDisposable { task.cancel() }
         }
     }
 

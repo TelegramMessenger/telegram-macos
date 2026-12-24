@@ -348,7 +348,6 @@
 		27A35BDB2F03C73E0001B63D /* TelegramShare.appex in CopyFiles */ = {isa = PBXBuildFile; fileRef = C232EA911E1D07E700C4D38C /* TelegramShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		27A69790273D1DE900B33415 /* FFMpegBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27A6978F273D1DE900B33415 /* FFMpegBinding */; };
 		27A69793273D210400B33415 /* OpusBinding in Frameworks */ = {isa = PBXBuildFile; productRef = 27A69792273D210400B33415 /* OpusBinding */; };
-		27A697A3273D313000B33415 /* Stripe in Frameworks */ = {isa = PBXBuildFile; productRef = 27A697A2273D313000B33415 /* Stripe */; };
 		27A710B728B8C8F100E65838 /* custom_reaction.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27A710B628B8C8F100E65838 /* custom_reaction.tgs */; };
 		27A7D37D2600F58A00A67737 /* voip_group_unmuted.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27A7D37B2600F58900A67737 /* voip_group_unmuted.mp3 */; };
 		27A7D37E2600F58A00A67737 /* voip_group_recording_started.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 27A7D37C2600F58A00A67737 /* voip_group_recording_started.mp3 */; };
@@ -1423,7 +1422,6 @@
 		27A6978B273D191C00B33415 /* libphonenumber */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libphonenumber; path = "submodules/telegram-ios/submodules/libphonenumber"; sourceTree = "<group>"; };
 		27A6978E273D1DDE00B33415 /* FFMpegBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FFMpegBinding; path = "submodules/telegram-ios/submodules/FFMpegBinding"; sourceTree = "<group>"; };
 		27A69791273D20E800B33415 /* OpusBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpusBinding; path = "submodules/telegram-ios/submodules/OpusBinding"; sourceTree = "<group>"; };
-		27A697A1273D311700B33415 /* Stripe */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Stripe; path = submodules/Stripe; sourceTree = "<group>"; };
 		27A697A7273D36A200B33415 /* Localization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Localization; path = packages/Localization; sourceTree = "<group>"; };
 		27A697AA273D3B3D00B33415 /* NumberPluralization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NumberPluralization; path = packages/NumberPluralization; sourceTree = "<group>"; };
 		27A710B628B8C8F100E65838 /* custom_reaction.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = custom_reaction.tgs; sourceTree = "<group>"; };
@@ -2149,7 +2147,6 @@
 				275E851F2B20C79E007A72CA /* MetalEngine in Frameworks */,
 				D0076EEB25685BB5007EF588 /* libbz2.1.0.tbd in Frameworks */,
 				27D43DB22791774C006968A6 /* libcrypto.a in Frameworks */,
-				27A697A3273D313000B33415 /* Stripe in Frameworks */,
 				27D43DA0279176DE006968A6 /* libavformat.a in Frameworks */,
 				279737C52FA0E651006E25B4 /* SwiftMath in Frameworks */,
 				27D43DA627917717006968A6 /* libwebp.a in Frameworks */,
@@ -2819,7 +2816,6 @@
 				276651DA273D569400671FB4 /* ApiCredentials */,
 				27A697AA273D3B3D00B33415 /* NumberPluralization */,
 				27A697A7273D36A200B33415 /* Localization */,
-				27A697A1273D311700B33415 /* Stripe */,
 				27A69791273D20E800B33415 /* OpusBinding */,
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,
 				27A6978B273D191C00B33415 /* libphonenumber */,
@@ -3882,7 +3878,6 @@
 				279FD2AC273C1291004F08A1 /* TgVoipWebrtc */,
 				27A6978F273D1DE900B33415 /* FFMpegBinding */,
 				27A69792273D210400B33415 /* OpusBinding */,
-				27A697A2273D313000B33415 /* Stripe */,
 				2796FF0C274249B000DA653C /* RingBuffer */,
 				277C209727A2F6160070B3BF /* YuvConversion */,
 				27CEA34A27AD9CFA00472CB1 /* TelegramVoip */,
@@ -7357,10 +7352,6 @@
 		27A69792273D210400B33415 /* OpusBinding */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = OpusBinding;
-		};
-		27A697A2273D313000B33415 /* Stripe */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = Stripe;
 		};
 		27B6AFB32B557BEE001D0983 /* CallVideoLayer */ = {
 			isa = XCSwiftPackageProductDependency;
