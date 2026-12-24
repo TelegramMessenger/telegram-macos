@@ -5,7 +5,7 @@ public enum NumberPluralizationForm: String {
 enum PluralRule: String, CaseIterable {
     case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gl gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
     case oneAndMillions = "ca es it"
-    case zeroOrOne = "ak am as bh bho bn csw doi fa ff fil gu guw hi hy kab kn kok ln mg nso pa pcm si ti tl wa zu"
+    case zeroOrOne = "ak am as bh bho bn csw doi fa ff fil gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti tl wa zu"
     case oneTwo = "iu kw naq se sma smi smj smn sms"
     case zeroOne = "ksh lag"
     case eastSlavic = "be ru uk"

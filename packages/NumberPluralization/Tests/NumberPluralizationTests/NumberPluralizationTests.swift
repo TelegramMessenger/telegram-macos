@@ -61,14 +61,14 @@ final class NumberPluralizationTests: XCTestCase {
             ("xx", [0, 1, 2, .min, .max], [.other, .other, .other, .other, .other])
         ]
         let onlyOne = "an az bal ce hu ia ie io ka lij sc sd sdh tr ug uz yi".split(separator: " ").map { (String($0), [0, 1, 2, 11, 21] as [Int32], [.other, .one, .other, .other, .other] as [NumberPluralizationForm]) }
-        let zeroAndOne = "as bho bn csw doi fa gu hy kn kok pa pcm si zu".split(separator: " ").map { (String($0), [0, 1, 2, 11, 21] as [Int32], [.one, .one, .other, .other, .other] as [NumberPluralizationForm]) }
+        let zeroAndOne = "as bho bn csw doi fa gu hy kn kok pa pcm si tg zu".split(separator: " ").map { (String($0), [0, 1, 2, 11, 21] as [Int32], [.one, .one, .other, .other, .other] as [NumberPluralizationForm]) }
         for (language, counts, expected) in cases + onlyOne + zeroAndOne {
             XCTAssertEqual(counts.map { numberPluralizationForm(languageCodehash(language), $0) }, expected, language)
         }
     }
 
     func testEveryLanguageHasOneRule() {
-        XCTAssertEqual(PluralRule.ofLanguage.count, 178)
+        XCTAssertEqual(PluralRule.ofLanguage.count, 179)
         XCTAssertEqual(numberPluralizationForm(0, 1), .other)
     }
 }
