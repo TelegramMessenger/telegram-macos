@@ -5,6 +5,7 @@ final class GalleryHistoryTests: XCTestCase {
     private struct Entry: Equatable {
         let index: Int
         var version = 0
+        var isContinuation = false
     }
 
     private typealias History = GalleryHistory<Entry, Int>
@@ -13,7 +14,7 @@ final class GalleryHistoryTests: XCTestCase {
         indexes.map { Entry(index: $0, version: version) }
     }
 
-    private func emptyHistory() -> History { History(index: { $0.index }) }
+    private func emptyHistory() -> History { History(index: { $0.index }, isContinuation: { $0.isContinuation }) }
 
     private func loadedHistory() -> History {
         var history = emptyHistory()
@@ -107,6 +108,67 @@ final class GalleryHistoryTests: XCTestCase {
         history.replace(with: entries([12]))
         XCTAssertEqual(history.entries, entries([12]))
         assertEdges(history, 9, 21)
+    }
+
+    private func article(_ index: Int, _ continuations: [Int], version: Int = 0) -> [Entry] {
+        [Entry(index: index, version: version)] + continuations.map { Entry(index: $0, version: version, isContinuation: true) }
+    }
+
+    func testAnArticleOnTheUpperBorderIsNotRepeatedByAnUpdate() {
+        var history = emptyHistory()
+        history.merge(entries([10, 20]) + article(30, [35, 36]), edges: (9, 31), window: (10, 30))
+        for version in 1 ... 2 {
+            let update = entries([10, 20], version: version) + article(30, [35, 36], version: version)
+            history.merge(update, edges: (9, 31), window: (10, 30))
+            XCTAssertEqual(history.entries, update)
+        }
+        history.merge(article(30, [35, 36], version: 3), edges: (29, 31), window: (30, 30))
+        XCTAssertEqual(history.entries, entries([10, 20], version: 2) + article(30, [35, 36], version: 3))
+    }
+
+    func testAnArticleThatBecameShorterLosesItsOldPictures() {
+        var history = emptyHistory()
+        history.merge(entries([10, 20]) + article(30, [35, 36]), edges: (9, 31), window: (10, 30))
+        history.merge(entries([10, 20]) + article(30, [35], version: 1), edges: (9, 31), window: (10, 30))
+        XCTAssertEqual(history.entries, entries([10, 20]) + article(30, [35], version: 1))
+        history.merge(entries([10, 20]), edges: (9, 31), window: (10, 30))
+        XCTAssertEqual(history.entries, entries([10, 20]))
+    }
+
+    func testAnArticleOnTheLowerBorderIsNotRepeatedByAnUpdateOrAnEarlierPortion() {
+        var history = emptyHistory()
+        history.merge(article(10, [15, 16]) + entries([20, 30]), edges: (9, 31), window: (10, 30))
+        let update = article(10, [15, 16], version: 1) + entries([20, 30], version: 1)
+        history.merge(update, edges: (9, 31), window: (10, 30))
+        XCTAssertEqual(history.entries, update)
+        history.merge(entries([1]) + article(10, [15, 16], version: 2), edges: (0, 11), window: (1, 10))
+        XCTAssertEqual(history.entries, entries([1]) + article(10, [15, 16], version: 2) + entries([20, 30], version: 1))
+    }
+
+    func testAMessageBetweenAnArticleAndItsPicturesInTheOrderOfIndexesKeepsItsPlace() {
+        var history = emptyHistory()
+        history.merge(article(10, [15, 16]) + entries([12]), edges: (9, 13), window: (10, 12))
+        history.merge(article(10, [15, 16], version: 1) + entries([12], version: 1), edges: (9, 13), window: (10, 12))
+        XCTAssertEqual(history.entries, article(10, [15, 16], version: 1) + entries([12], version: 1))
+        history.merge(entries([1]) + article(10, [15, 16], version: 2), edges: (0, 12), window: (1, 10))
+        XCTAssertEqual(history.entries, entries([1]) + article(10, [15, 16], version: 2) + entries([12], version: 1))
+        history.merge(entries([12, 30], version: 3), edges: (10, 31), window: (12, 30))
+        XCTAssertEqual(history.entries, entries([1]) + article(10, [15, 16], version: 2) + entries([12, 30], version: 3))
+    }
+
+    func testAPortionWhoseWindowDoesNotCoverItStaysInOrder() {
+        var history = emptyHistory()
+        history.merge(entries([14, 16]), edges: (nil, 17), window: (14, 100))
+        history.merge(entries([13, 16], version: 1), edges: (12, nil), window: (16, 100))
+        XCTAssertEqual(history.entries, entries([13], version: 1) + entries([14]) + entries([16], version: 1))
+    }
+
+    func testSortingKeepsTheOrderOfThePicturesOfAnArticle() {
+        let pictures = Array((200 ..< 240).reversed())
+        var history = emptyHistory()
+        history.merge(entries([14, 16]), edges: (nil, 17), window: (14, 100))
+        history.merge(article(13, pictures, version: 1) + entries([16], version: 1), edges: (12, nil), window: (16, 100))
+        XCTAssertEqual(history.entries, article(13, pictures, version: 1) + entries([14]) + entries([16], version: 1))
     }
 
     func testTheEdgeToLoadFromFollowsTheOrderOnTheScreen() {

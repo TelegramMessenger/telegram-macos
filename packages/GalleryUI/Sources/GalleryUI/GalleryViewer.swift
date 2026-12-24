@@ -198,7 +198,8 @@ fileprivate struct GalleryHistoryUpdate {
 }
 
 private final class GalleryHistoryState {
-    let history = Atomic(value: GalleryHistory<ChatHistoryEntry, MessageIndex> { $0.index })
+    let history = Atomic(value: GalleryHistory<ChatHistoryEntry, MessageIndex>(
+        index: { $0.index }, isContinuation: { $0.message.map { isExpandedSharedMediaMessageId($0.id) } ?? false }))
     let current = Atomic<[ChatHistoryEntry]>(value: [])
     let currentIndex = Atomic<Int?>(value: nil)
     let selectedMessageIndex = Atomic<MessageIndex?>(value: nil)

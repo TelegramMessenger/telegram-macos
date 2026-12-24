@@ -6,8 +6,9 @@ package struct GalleryHistory<Entry, Index: Comparable> {
     private var edges: Edges = (nil, nil)
     private var loaded: Window?
     private let index: (Entry) -> Index
+    private let isContinuation: (Entry) -> Bool
 
-    package init(index: @escaping (Entry) -> Index) { self.index = index }
+    package init(index: @escaping (Entry) -> Index, isContinuation: @escaping (Entry) -> Bool) { (self.index, self.isContinuation) = (index, isContinuation) }
 
     package mutating func replace(with update: [Entry]) { entries = update }
 
@@ -20,10 +21,20 @@ package struct GalleryHistory<Entry, Index: Comparable> {
             entries = update
             return
         }
-        entries = (entries.filter { index($0) < window.lower || index($0) > window.upper } + update).sorted { index($0) < index($1) }
+        let kept = placed(entries).filter { $0.index < window.lower || $0.index > window.upper }
+        entries = (kept + placed(update)).sorted { $0.index < $1.index }.map(\.entry)
         if window.lower < known.lower { edges.earlier = new.earlier }
         if window.upper > known.upper { edges.later = new.later }
         loaded = (min(known.lower, window.lower), max(known.upper, window.upper))
+    }
+
+    private func placed(_ entries: [Entry]) -> [(index: Index, entry: Entry)] {
+        var message: Index?
+        return entries.map { entry in
+            let current = isContinuation(entry) ? message ?? index(entry) : index(entry)
+            message = current
+            return (current, entry)
+        }
     }
 
     package func edge(atStart: Bool, reversed: Bool) -> Index? { atStart == reversed ? edges.later : edges.earlier }
