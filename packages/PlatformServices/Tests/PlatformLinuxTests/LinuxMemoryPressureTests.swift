@@ -16,6 +16,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
     private let bus = FakeBus()
     private let queue = DispatchQueue(label: "linux-memory")
     private var files: [String: String] = [:]
+    private var reads: [String] = []
     private var now: TimeInterval = 0
     private var poll: (() -> Void)?
     private var levels: [PlatformMemoryPressureLevel] = []
@@ -32,7 +33,10 @@ final class LinuxMemoryPressureTests: XCTestCase {
             Self.system: stall(some: "0.00", full: "0.00"),
             Self.app: stall(some: "0.00", full: "0.00"),
         ]
-        observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, clock: { [unowned self] in self.now }) { [unowned self] action in
+        observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] path in
+            self.reads.append(path)
+            return self.files[path].map { Data($0.utf8) }
+        }, clock: { [unowned self] in self.now }) { [unowned self] action in
             self.poll = action
             return PlatformBlockObservation { self.poll = nil }
         }.observe(on: queue) { [unowned self] in self.levels.append($0) }
@@ -48,6 +52,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
 
     private func read(_ path: String, _ text: String?) -> [PlatformMemoryPressureLevel] {
         files[path] = text
+        reads = []
         now += 10
         poll?()
         return reported()
@@ -109,6 +114,56 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(parent, "high 3\noom 5\n"), [.warning])
         XCTAssertEqual(read(slice, "high 99\noom 2\n"), [.warning, .critical])
         for _ in 0 ..< 8 { XCTAssertEqual(read(parent, "high 3\noom 5\n"), [.warning, .critical]) }
+    }
+
+    func testSharedLimitIsVisibleInEitherMountOrder() {
+        let leaf = "35 31 0:34 /user.slice/session/chat /run/chat ro - cgroup2 cgroup2 rw\n"
+        let parent = "36 31 0:34 /user.slice /run/groups ro - cgroup2 cgroup2 rw\n"
+        for mounts in [leaf + parent, parent + leaf] {
+            observe(withPortal: false)
+            files[Self.system] = nil
+            files["/proc/self/cgroup"] = "0::/user.slice/session/chat\n"
+            files["/proc/self/mountinfo"] = mounts
+            files["/run/chat/memory.events.local"] = "high 0\noom 0\n"
+            files["/run/groups/session/chat/memory.events.local"] = "high 0\noom 0\n"
+            let path = "/run/groups/session/memory.events.local"
+            XCTAssertEqual(read(path, "high 2\noom 5\n"), [], mounts)
+            XCTAssertEqual(read(path, "high 3\noom 5\n"), [.warning], mounts)
+            XCTAssertEqual(read(path, "high 3\noom 6\n"), [.warning, .critical], mounts)
+        }
+    }
+
+    func testAppStallsAndEventsCanUseDifferentMounts() {
+        files["/proc/self/cgroup"] = "0::/slice/chat\n"
+        files["/proc/self/mountinfo"] = """
+        35 31 0:34 / /run/groups ro - cgroup2 cgroup2 rw
+        36 31 0:34 /slice/cha /run/other ro - cgroup2 cgroup2 rw
+        37 31 0:34 /slice/chat /run/chat ro - cgroup2 cgroup2 rw
+        """
+        let app = "/run/groups/slice/chat/memory.pressure", events = "/run/chat/memory.events.local"
+        files["/run/groups/slice/memory.pressure"] = stall(some: "10", full: "10")
+        files[app] = stall(some: "0", full: "0")
+        XCTAssertEqual(read(events, "high 2\n"), [])
+        XCTAssertEqual(read(events, "high 3\n"), [.warning])
+        XCTAssertEqual(read(app, stall(some: "10", full: "10")), [.warning, .critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [
+            "/run/chat/memory.pressure", app, "/run/groups/memory.events.local",
+            "/run/groups/slice/memory.events.local", events,
+        ].sorted())
+    }
+
+    func testEqualMountRootsShareOneCounterHistory() {
+        let first = "35 31 0:34 /user.slice /run/a ro - cgroup2 cgroup2 rw\n"
+        let second = "36 31 0:34 /user.slice /run/b ro - cgroup2 cgroup2 rw\n"
+        let a = "/run/a/memory.events.local", b = "/run/b/memory.events.local"
+        files["/proc/self/mountinfo"] = first + first + second
+        XCTAssertEqual(read(b, "high 7\noom 1\n"), [])
+        XCTAssertEqual(reads.filter { $0 == a || $0 == b }, [a, b])
+        files["/proc/self/mountinfo"] = second + first
+        XCTAssertEqual(read(a, "high 8\noom 1\n"), [.warning])
+        XCTAssertEqual(reads.filter { $0 == a || $0 == b }, [a])
+        files[a] = nil
+        XCTAssertEqual(read(b, "high 8\noom 2\n"), [.warning, .critical])
     }
 
     func testOnlyLocalEventsThroughTheVisibleMountRootCount() {

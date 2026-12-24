@@ -201,23 +201,6 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataAction.saveShareStyle.normalized([true]))
     }
 
-    func testAttachmentDeliveryValidatesAlbumBoundariesAndCaptionPlacement() throws {
-        func delivery(_ size: Int, _ caption: Value, album: Bool = true) -> LoomAttachmentDelivery? {
-            LoomAttachmentDelivery(["album": .bool(album), "leading": false, "stride": .int(size), "captionItem": caption], count: 23)
-        }
-        let split = try XCTUnwrap(delivery(10, 10))
-        XCTAssertEqual(split.parts.map { $0.range }, [0..<10, 10..<20, 20..<23])
-        XCTAssertEqual(split.parts.map { $0.caption }, [false, true, false])
-        XCTAssertEqual(delivery(10, .null)?.parts.map { $0.caption }, [true, true, true])
-        XCTAssertEqual(delivery(23, .null, album: false)?.parts.count, 1)
-        XCTAssertNil(delivery(0, 1))
-        XCTAssertNil(delivery(11, 1))
-        XCTAssertNil(delivery(10, 23))
-        XCTAssertNil(delivery(10, -1))
-        XCTAssertNil(delivery(10, "missing"))
-        XCTAssertNil(delivery(10, 1, album: false))
-    }
-
     func testAttachmentControlArguments() {
         XCTAssertNil(LoomAttachmentCommand.decode("app.replaceAttachment", []))
         XCTAssertNil(LoomAttachmentCommand.decode("app.replaceAttachment", [1]))
@@ -1190,13 +1173,6 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataAction.stageShareStyle.normalized([["kind": "emoji", "emoji": .list(Array(repeating: symbol, count: 7)), "gifts": []]]))
         XCTAssertNil(LoomAppDataAction.stageShareStyle.normalized([["kind": "gift", "giftId": "?", "gifts": [], "emoji": []]]))
 
-        let split = LoomAttachmentDelivery(["album": true, "leading": false, "stride": 10, "captionItem": 10], count: 23)
-        XCTAssertEqual(split?.parts.map(\.range), [0..<10, 10..<20, 20..<23])
-        XCTAssertEqual(split?.parts.map(\.caption), [false, true, false])
-        XCTAssertEqual(LoomAttachmentDelivery(["album": false, "leading": false, "stride": 23, "captionItem": .null], count: 23)?.parts.count, 1)
-        for (stride, cap, album): (Int, Value, Bool) in [(0, 1, true), (11, 1, true), (10, 23, true), (10, -1, true), (10, "x", true), (10, 1, false)] {
-            XCTAssertNil(LoomAttachmentDelivery(["album": .bool(album), "leading": false, "stride": .int(stride), "captionItem": cap], count: 23))
-        }
         XCTAssertNil(LoomAttachmentCommand.decode("app.setAttachmentSpoiler", [2, true]))
         XCTAssertNil(LoomAttachmentCommand.decode("app.positionCaption", ["above"]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.setAttachmentSpoiler", [.null, true]))

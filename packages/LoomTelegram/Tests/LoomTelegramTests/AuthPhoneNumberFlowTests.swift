@@ -37,6 +37,9 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AuthUI/Sources/AuthUI/Loom/auth.phone.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
+        #if LOOM_PORTABLE
+        libraries.implement("text.measure") { args in .list([.double(8 * Double(args[0].text.count)), 17]) }
+        #endif
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
             XCTAssertEqual(args.first, .string("phone")); self.update = update; update(initial); return {}
         }

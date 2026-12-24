@@ -106,6 +106,25 @@ public struct PlatformDownloadName {
         return reservedDeviceNames.contains(String(stem).uppercased())
     }
 
+    public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
+        #if os(Windows)
+        return isRiskyForWindows(fileExtension)
+        #else
+        return false
+        #endif
+    }
+
+    static func isRiskyForWindows(_ fileExtension: String) -> Bool {
+        riskyForWindows.contains(fileExtension.lowercased())
+    }
+
+    private static let riskyForWindows = Set("""
+        ade adp app appcontent-ms appinstaller application appref-ms appx appxbundle asa asp aspx asx bas bat bgi cab cdx cdxml cer chm cmd cnt com cpl crt csh der
+        deskthemepack diagcab diagcfg diagpkg exe fxp gadget grp hlp hpj hta htc img inf ins iso isp its jar jnlp js jse ksh library-ms lnk mad maf mag mam maq mar mas
+        mat mau mav maw mcf mda mdb mde mdt mdw mdz mht mhtml msc msh msh1 msh1xml msh2 msh2xml mshxml msi msix msixbundle msp mst msu ocx ops osd osdx pcd pif pl plg
+        ppkg prf prg printerexport ps1 ps1xml ps2 ps2xml psc1 psc2 psd1 psdm1 psm1 pssc pst py pyc pyd pyo pyw pyz pyzw rdp reg scf scr sct search-ms searchconnector-ms
+        settingcontent-ms shb shs theme themepack tmp udl url vb vbe vbp vbs vhd vhdx vsmacros vsto vsw webpnp website ws wsb wsc wsf wsh xbap xll xnk
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
     private static let illegalFileNameScalars = Set("<>:\"/\\|?*".unicodeScalars)
     private static let reservedDeviceNames: Set<String> = [
         "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
