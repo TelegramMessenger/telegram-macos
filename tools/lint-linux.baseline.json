@@ -1,5 +1,5 @@
 {
-  "total": 165,
+  "total": 169,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -40,18 +40,18 @@
     "BroadcastPlayback": ["BroadcastPlayback"],
     "ChatCore": ["AlbumGeometry", "HistoryPointer"],
     "ChatDrawnRows": ["LinkProgressHit"],
-    "ChatExportUI": ["ExportArchive"],
+    "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureRegions", "HeaderStackFacts", "PinnedPreviewReuse"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],
     "ChatModeTypes": ["ChatPermissions", "PreviewRanges"],
-    "ChatUI": ["ChatPollRules"],
+    "ChatUI": ["ChatPeerRules", "ChatPollRules"],
     "ColorPalette": ["ColorPalette"],
     "CurrencyFormat": ["CurrencyFormat"],
     "DocumentXPC": ["DocumentContactCore", "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore"],
     "EntertainmentUI": ["PickerHitTest"],
-    "FeatureScreensUI": ["CrashSignalMarker"],
+    "FeatureScreensUI": ["AdminLogFacts", "CrashSignalMarker"],
     "FoundationUtils": ["FoundationUtils"],
     "GalleryUI": ["FilePreviewRules", "GalleryRecognitionModel"],
     "HLSPlayback": ["HLSPlayback"],
@@ -104,7 +104,7 @@
     "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", "WidgetEngineContract", "WidgetEngineCore"],
     "ThemeSettings": ["ThemeSettings"],
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],
-    "WebAppUI": ["BrowserFind"],
+    "WebAppUI": ["BrowserFind", "MiniAppSecurity"],
     "WidgetRenderXPC": ["WidgetRenderContract", "WidgetRenderCore"]
   }
 }

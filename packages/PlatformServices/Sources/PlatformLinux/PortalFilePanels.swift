@@ -13,9 +13,26 @@ public protocol PortalBus: AnyObject {
 public final class PortalFilePanels: PlatformFilePanels {
     private let bus: PortalBus
     private let registry: DesktopFilePanelRegistry
+    private let mimeTypeLookup: (String) -> String?
+    private let filenameExtensionLookup: (String) -> String?
 
-    public init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+    public func mimeType(forExtension ext: String) -> String? {
+        mimeTypeLookup(ext)
+    }
+
+    public func filenameExtension(forMIMEType type: String) -> String? {
+        filenameExtensionLookup(type)
+    }
+
+    public convenience init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(bus: bus, deliver: deliver, mimeType: LinuxFileIcons.mimeType(forExtension:), filenameExtension: LinuxFileIcons.filenameExtension(forMIMEType:))
+    }
+
+    init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void,
+         mimeType: @escaping (String) -> String?, filenameExtension: @escaping (String) -> String?) {
         self.bus = bus
+        self.mimeTypeLookup = mimeType
+        self.filenameExtensionLookup = filenameExtension
         self.registry = DesktopFilePanelRegistry(deliver: deliver) { window, cancel in
             (window as? PortalParentWindow)?.observeClose(cancel)
         }
@@ -26,6 +43,28 @@ public final class PortalFilePanels: PlatformFilePanels {
         let token = PortalFileChooserRequest.makeToken()
         let request = PortalFileChooserRequest(open: request, host: host, token: token)
         return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
+    }
+
+    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        let request = PlatformOpenPanelRequest(allowsMultipleSelection: limit != 1, allowedContentTypeIdentifiers: ["public.image", "public.movie"])
+        return open(request, host: .sheet(window: window)) { result in
+            guard case let .chosen(urls) = result else { return completion([]) }
+            let app = Platform.current.application
+            var photos: [PlatformPhoto] = []
+            for url in urls {
+                guard let type = app.typeIdentifier(forFileExtension: url.pathExtension),
+                      app.typeIdentifier(type, conformsTo: "public.image") || app.typeIdentifier(type, conformsTo: "public.movie") else { continue }
+                photos.append(PlatformFilePhoto(typeIdentifiers: [type]) { _, receive in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+                        receive(attributes?[.type] as? FileAttributeType == .typeRegular ? url : nil)
+                    }
+                    return nil
+                })
+                if photos.count == limit { break }
+            }
+            completion(photos)
+        }
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,

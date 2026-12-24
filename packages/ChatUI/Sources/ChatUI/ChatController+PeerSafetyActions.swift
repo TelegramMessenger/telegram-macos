@@ -4,35 +4,17 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import LockdownDialogs
+import ChatPeerRules
 import InputDataUI
 import TelegramContext
 import TelegramTheme
-
-private extension TelegramEngine {
-    func clearArchivedChatStatus(_ id: PeerId) -> Signal<Void, NoError> {
-        account.postbox.transaction { transaction in
-            transaction.updatePeerCachedData(peerIds: [id]) { _, data in
-                func cleared(_ status: PeerStatusSettings?, keepDetails: Bool = false) -> PeerStatusSettings {
-                    var result = keepDetails ? status ?? PeerStatusSettings() : PeerStatusSettings(flags: status?.flags ?? [], managingBot: nil)
-                    result.flags.subtract([.autoArchived, .canBlock, .canReport])
-                    return result
-                }
-                switch data {
-                case let user as CachedUserData: return user.withUpdatedPeerStatusSettings(cleared(user.peerStatusSettings, keepDetails: true))
-                case let channel as CachedChannelData: return channel.withUpdatedPeerStatusSettings(cleared(channel.peerStatusSettings))
-                case let group as CachedGroupData: return group.withUpdatedPeerStatusSettings(cleared(group.peerStatusSettings))
-                default: return data
-                }
-            }
-        }
-    }
-}
 
 extension ChatController {
     func installPeerSafetyActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
+        let safety = ChatPeerSafety(context.engine, blocked: context.blockedPeersContext)
         chatInteraction.addContact = { [weak self] in
             if let peerId = self?.chatInteraction.presentation.mainPeer?.id {
                 LoomScreens.open("chat.newcontact", context: context, state: ["peerId": .string(String(peerId.toInt64()))], presentation: .modal)
@@ -47,7 +29,7 @@ extension ChatController {
                         self?.run(.report, (chatAsk(L.blockContact.title(peer.compactDisplayTitle), title: L.chat.controllerBlockBot, ok: L.chat.controllerBlockBot, cancel: L.modal.cancel, in: context)
                         |> filter { $0.ok }
                         |> mapToSignal { _ -> Signal<Never, NoError> in
-                            return withLoomSpinner(context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in .complete() }, progress: progress, window: nil)
+                            return withLoomSpinner(safety.block(peer.id), progress: progress, window: nil)
                         }).start())
                         return
                     }
@@ -56,13 +38,8 @@ extension ChatController {
                         guard let result = value.asList, result.count == 2 else { return }
                         let report = result[0] == .bool(true), deleteChat = result[1] == .bool(true)
                         let perform = {
-                            var signals:[Signal<Never, NoError>] = [context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in return .complete() }]
-                            if deleteChat {
-                                signals.append(context.engine.peers.removePeerChat(peerId: chatInteraction.peerId, reportChatSpam: report) |> ignoreValues)
-                            } else if report {
-                                signals.append(context.engine.peers.reportPeer(peerId: peer.id) |> ignoreValues)
-                            }
-                            _ = withLoomSpinner(combineLatest(signals), progress: progress, window: context.window).start(completed: {
+                            let signal = safety.block(peer.id, in: chatInteraction.peerId, report: report, deleteChat: deleteChat)
+                            _ = withLoomSpinner(signal, progress: progress, window: context.window).start(completed: {
                                 if deleteChat { context.bindings.rootNavigation().back() }
                             })
                         }
@@ -81,11 +58,7 @@ extension ChatController {
         }
 
         chatInteraction.unarchive = { [weak self] in
-            _ = context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: .root).start()
-            let removeFlagsSignal = context.engine.clearArchivedChatStatus(peerId)
-            let unmuteSignal = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: nil)
-            
-            _ = combineLatest(unmuteSignal, removeFlagsSignal).start()
+            _ = context.engine.returnFromArchive(peerId, threadId: self?.chatLocation.threadId).start()
         }
 
         chatInteraction.boostToUnrestrict = { source in
@@ -142,27 +115,8 @@ extension ChatController {
                 return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.chat.confirmReportSpamHeader, information: title, action: L.message.contextReport)
             }
             |> filter { $0 }
-            |> mapToSignal { [weak self] _ in
-                return context.engine.peers.reportPeer(peerId: peerId) |> deliverOnMainQueue |> mapToSignal { [weak self] _ -> Signal<Void, NoError> in
-                    if let peer = self?.chatInteraction.peer {
-                        if peer.id.namespace == Namespaces.Peer.CloudUser {
-                            return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: true) |> deliverOnMainQueue
-                                |> mapToSignal { _ in
-                                    return Signal<Void, NoError> { subscriber in
-                                        return context.blockedPeersContext.add(peerId: peer.id).start(error: { _ in
-                                            subscriber.putCompletion()
-                                        }, completed: {
-                                            subscriber.putCompletion()
-                                        })
-                                    }
-                            }
-                        } else {
-                            return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: true)
-                        }
-                    }
-                    return .complete()
-                    }
-                    |> deliverOnMainQueue
+            |> mapToSignal { _ in
+                return safety.reportSpam(peerId)
                 }).start(next: { [weak self] in
                     self?.navigationController?.back()
                 }))

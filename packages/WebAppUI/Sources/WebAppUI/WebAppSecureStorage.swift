@@ -1,4 +1,5 @@
 import Foundation
+import MiniAppSecurity
 import TelegramContext
 import PlatformServices
 import SwiftSignalKit

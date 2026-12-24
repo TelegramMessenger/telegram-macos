@@ -44,6 +44,27 @@ final class TextDetectorTests: XCTestCase {
     }
 
     #if canImport(Darwin)
+    func testASearchThatIsStoppedKeepsEveryMatchSoFar() throws {
+        let text = String(repeating: "See https://example.com/docs or call +7 999 123 45 67.\n", count: 3) + "Some words before example.com"
+        let detector = try NSDataDetector(types: NSTextCheckingResult.CheckingType([.link, .phoneNumber]).rawValue)
+        var matchesAfterCall: [Int] = []
+        detector.enumerateMatches(in: text, options: .reportProgress, range: NSRange(location: 0, length: text.utf16.count)) { result, _, _ in
+            matchesAfterCall.append((matchesAfterCall.last ?? 0) + (result == nil ? 0 : 1))
+        }
+        let all = TextDetector.matches(in: text, links: true, phoneNumbers: true)
+        XCTAssertEqual(all.count, 7)
+        XCTAssertEqual(matchesAfterCall.last, 7)
+
+        for (earlierCalls, count) in matchesAfterCall.enumerated() {
+            var remaining = earlierCalls
+            let stopped = TextDetector.systemMatches(in: text, links: true, phoneNumbers: true) {
+                remaining -= 1
+                return remaining < 0
+            }
+            XCTAssertEqual(stopped, Array(all.prefix(count)), "\(earlierCalls)")
+        }
+    }
+
     func testScannerAgreesWithTheSystemDetectorOnRealNumbers() {
         for number in ["+1 415 555 2671", "+998901234567", "+7 (916) 123-45-67", "+44 20 7946 0958", "(415) 555-2671", "8 916 123 45 67", "89161234567", "020 7946 0958", "01.23.45.67.89"] {
             for text in [number, "Call \(number) today", "(\(number)), ok"] {
