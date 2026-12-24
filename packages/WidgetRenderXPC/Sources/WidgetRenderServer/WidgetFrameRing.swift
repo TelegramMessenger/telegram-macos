@@ -49,8 +49,6 @@ final class WidgetFrameRing {
         return renderer?.nextFrameTime ?? .infinity
     }
 
-    private static let colorSpace: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
-
     private func makeSlot(width: Int, height: Int) -> Slot? {
         guard WidgetSurfaceLayout.acceptable(width: width, height: height), let surface = IOSurface(properties: [
             .width: width,
@@ -59,9 +57,6 @@ final class WidgetFrameRing {
             .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat,
         ]), let allocation = WidgetSurfaceAllocation(surface) else {
             return nil
-        }
-        if let space = WidgetFrameRing.colorSpace {
-            IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, space)
         }
         guard let target = targets.makeTarget(surface: surface) else { return nil }
         return Slot(allocation: allocation, target: target)

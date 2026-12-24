@@ -1,5 +1,4 @@
 import AppKit
-import IOSurface
 import PlatformMac
 import PlatformServices
 
@@ -46,11 +45,11 @@ final class RemoteWidgetView: NSView {
         return true
     }
 
-    func show(_ surface: IOSurface, size: CGSize, top: CGFloat, scale: CGFloat) {
+    func show<Surface>(_ allocation: RetainedWidgetSurface<Surface>, geometry: WidgetFrameGeometry) {
         Platform.current.compositor.batch(animated: false) {
-            content.contents = surface
-            content.contentsScale = scale
-            content.frame = CGRect(origin: CGPoint(x: 0, y: top), size: size)
+            content.contents = allocation.surface
+            content.contentsScale = geometry.scale
+            content.frame = CGRect(origin: CGPoint(x: 0, y: geometry.top), size: geometry.surfaceSize)
         }
     }
 
@@ -230,14 +229,5 @@ final class RemoteWidgetView: NSView {
         } else {
             super.scrollWheel(with: event)
         }
-    }
-}
-
-enum WidgetSurfaceColor {
-    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
-
-    static func adopt(_ surface: IOSurface) {
-        surface.removeAllAttachments()
-        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
     }
 }

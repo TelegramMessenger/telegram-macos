@@ -6,7 +6,15 @@ import IOSurface
 import WidgetSandbox
 import WidgetSandboxProtocol
 
-extension IOSurface: @retroactive WidgetSurfaceStorage {}
+private let widgetColorSpace = CGColorSpace(name: CGColorSpace.sRGB)
+private let widgetProfile = widgetColorSpace?.copyPropertyList()
+
+extension IOSurface: @retroactive WidgetSurfaceStorage {
+    public func setWidgetSRGB() {
+        if let widgetProfile { setAttachment(widgetProfile, forKey: kIOSurfaceColorSpace as String) }
+    }
+}
+
 public typealias WidgetSurfaceAllocation = RetainedWidgetSurface<IOSurface>
 
 public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
@@ -207,7 +215,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         let copied = SurfaceBytes.copy(surface, offset: 0, count: allocation.bytesPerRow * rows)
         surface.unlock(options: .readOnly, seed: nil)
         guard let pixels = copied, let provider = CGDataProvider(data: pixels as CFData),
-              let image = CGImage(width: allocation.width, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: allocation.bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)], provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+              let image = CGImage(width: allocation.width, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: allocation.bytesPerRow, space: widgetColorSpace!, bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)], provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
         return NSImage(cgImage: image, size: shownSize)
     }
 
@@ -530,13 +538,12 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
               let geometry = clientFrames.acceptFrame(number: number, slot: slot, width: width, height: height, top: top, sizes: sizes) else {
             return
         }
-        let surface = allocation.surface
         shownAllocation = allocation
         shownTop = geometry.top
         shownHeight = geometry.height
         shownSize = geometry.shownSize
         shownScale = geometry.scale
-        remoteView.show(surface, size: geometry.surfaceSize, top: geometry.top, scale: geometry.scale)
+        remoteView.show(allocation, geometry: geometry)
         framesShown += 1
         if sizes > 0, !contentReady, contentTimer == nil {
             let timer = DispatchWorkItem { [weak self] in
@@ -988,11 +995,10 @@ final class Receiver: WidgetRenderClientXPC {
         guard WidgetRenderLimits.accepts(slot: slot), !orphaned else {
             return
         }
-        guard let allocation = WidgetSurfaceAllocation(surface) else {
+        guard let allocation = WidgetSurfaceAllocation(surface, received: true) else {
             overload()
             return
         }
-        WidgetSurfaceColor.adopt(surface)
         guard !orphaned else {
             return
         }
