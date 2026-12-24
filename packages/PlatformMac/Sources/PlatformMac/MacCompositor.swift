@@ -78,6 +78,46 @@ public enum MacStillLayer {
     }
 }
 
+@_spi(WidgetRenderXPC)
+public final class MacHostedLayers {
+    fileprivate var make: ((String) -> CALayer?)?
+
+    public init() {}
+
+    public func attach(_ token: String, to parent: CALayer) -> PlatformSurface? {
+        guard let layer = make?(token) else { return nil }
+        layer.zPosition = 0
+        parent.addSublayer(layer)
+        return layer
+    }
+
+    public func position(_ surface: PlatformSurface, frame: CGRect, scale: CGFloat) {
+        guard let layer = surface.nativeLayer else { return }
+        if layer.frame != frame { layer.frame = frame }
+        layer.contentsScale = scale
+    }
+
+    public func detach(_ surface: PlatformSurface) {
+        surface.nativeLayer?.removeFromSuperlayer()
+    }
+}
+
+@_spi(WidgetRenderXPC)
+public protocol MacLayerHosting: AnyObject {
+    var hostedLayers: MacHostedLayers { get }
+    func layerHostingChanged(_ enabled: Bool)
+}
+
+public extension MacLayerHosting {
+    var surfaceLayer: ((String) -> CALayer?)? {
+        get { hostedLayers.make }
+        set {
+            hostedLayers.make = newValue
+            layerHostingChanged(newValue != nil)
+        }
+    }
+}
+
 private final class MacLayerTargets: PlatformLayerTargets {
     static let shared = MacLayerTargets()
     let queue: MTLCommandQueue

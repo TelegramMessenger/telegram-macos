@@ -1,13 +1,11 @@
 import PlatformServices
 import BoundedMemory
 import LoomAssetWire
-import AppKit
+import Foundation
 import IOSurface
+@_spi(WidgetRenderXPC) import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
-
-private let widgetColorSpace = CGColorSpace(name: CGColorSpace.sRGB)
-private let widgetProfile = widgetColorSpace?.copyPropertyList()
 
 extension IOSurface: @retroactive WidgetSurfaceStorage {
     public func setWidgetSRGB() {
@@ -37,7 +35,7 @@ public extension WidgetSurfaceAllocation {
     }
 }
 
-public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
+public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRenderer, MainTimedRenderer {
     public static var channels: IsolatedChannels? = {
         let service = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(WidgetServiceHelper.name).xpc", isDirectory: true)
         return Bundle(url: service)?.bundleIdentifier.map { _ in WidgetServiceHelper.channels }
@@ -73,7 +71,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
     public var onFrame: ((Int) -> Void)?
     public var onDied: ((String) -> Void)?
 
-    private let remoteView: RemoteWidgetView
+    let remoteView: RemoteWidgetView
     private var channel: IsolatedChannel!
     let receiver: Receiver
     private var proxy: WidgetRenderServiceChannel!
@@ -85,10 +83,9 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
     private var clientFrames = WidgetClientFrames()
     private var shownAllocation: WidgetSurfaceAllocation?
     var shownSurface: IOSurface? { shownAllocation?.surface }
-    private var shownSize = CGSize.zero
-    private(set) var shownScale: CGFloat = 1
-    private(set) var shownTop: CGFloat = 0
-    private var shownHeight: CGFloat = 0
+    private var shownGeometry: WidgetFrameGeometry?
+    var shownScale: CGFloat { shownGeometry?.scale ?? 1 }
+    var shownTop: CGFloat { shownGeometry?.top ?? 0 }
     private var sentViewport: (top: Double, height: Double)?
     static let viewportStep: Double = 32
     private var destroyed = false
@@ -100,27 +97,17 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         return surfaces.count
     }
     public private(set) var deathReason: String?
-    private var placedSurfaces: [String: CALayer] = [:]
+    let presentation = RemoteWidgetView.Presentation()
     private var reportedSurfaces: [WidgetRemoteSurface] = []
     private(set) var hostedSurfaces: [WidgetRemoteSurface] = []
 
-    public var surfaceLayer: ((String) -> CALayer?)? {
-        didSet {
-            guard !destroyed else {
-                return
-            }
-            updateSettings { $0.hostsSurfaces = surfaceLayer != nil }
-            if surfaceLayer == nil {
-                place([])
-            }
-        }
+    @_spi(WidgetRenderXPC) public func layerHostingChanged(_ enabled: Bool) {
+        guard !destroyed else { return }
+        updateSettings { $0.hostsSurfaces = enabled }
+        if surfaceLayer == nil { place([]) }
     }
 
     public var surfaceLayout: ((String, CGSize, CGFloat, Bool) -> Void)?
-
-    public var view: NSView {
-        return remoteView
-    }
 
     public convenience init?(theme: String, width: CGFloat, selectsTextByDefault: Bool = false) {
         guard let channels = RemoteWidgetRenderer.channels else { return nil }
@@ -130,7 +117,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
     init(channels: IsolatedChannels, theme: String, width: CGFloat, selectsTextByDefault: Bool) {
         precondition(Thread.isMainThread)
         self.settings = WidgetRenderSettings(selectsTextByDefault: selectsTextByDefault)
-        self.remoteView = RemoteWidgetView(frame: NSRect(x: 0, y: 0, width: width, height: 300))
+        self.remoteView = RemoteWidgetView(width: width)
         let receiver = Receiver()
         self.receiver = receiver
         let meter = MainTimeMeter(label: "render")
@@ -209,34 +196,24 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         completion(nil)
     }
 
-    public func snapshot(completion: @escaping (NSImage?) -> Void) {
-        completion(snapshot())
-    }
+    static let maxSnapshotPixels = WidgetSnapshotLayout.maxPixels
 
-    static let maxSnapshotPixels = 4 << 20
-
-    public func snapshot() -> NSImage? {
-        guard let meter = mainMeter, Thread.isMainThread else {
-            return copySnapshot()
-        }
-        var image: NSImage?
-        meter.measure { image = copySnapshot() }
+    func snapshot<Image>(make: (Data, WidgetSnapshotLayout) -> Image?) -> Image? {
+        guard let meter = mainMeter, Thread.isMainThread else { return copySnapshot(make: make) }
+        var image: Image?
+        meter.measure { image = copySnapshot(make: make) }
         return image
     }
 
-    private func copySnapshot() -> NSImage? {
-        guard let allocation = shownAllocation, shownSize.width > 0, shownSize.height > 0, shownTop == 0, shownSize.height + 1 >= shownHeight,
-              let requestedRows = Int(exactly: (shownSize.height * shownScale).rounded(.up)) else { return nil }
-        let rows = min(allocation.height, max(1, requestedRows))
-        guard allocation.width <= RemoteWidgetRenderer.maxSnapshotPixels / rows,
-              allocation.bytesPerRow <= RemoteWidgetRenderer.maxSnapshotPixels * 4 / rows else { return nil }
+    private func copySnapshot<Image>(make: (Data, WidgetSnapshotLayout) -> Image?) -> Image? {
+        guard let allocation = shownAllocation, let geometry = shownGeometry,
+              let layout = WidgetSnapshotLayout(allocation, geometry: geometry) else { return nil }
         let surface = allocation.surface
         guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return nil }
-        let copied = SurfaceBytes.copy(surface, offset: 0, count: allocation.bytesPerRow * rows)
+        let copied = SurfaceBytes.copy(surface, offset: 0, count: layout.byteCount)
         surface.unlock(options: .readOnly, seed: nil)
-        guard let pixels = copied, let provider = CGDataProvider(data: pixels as CFData),
-              let image = CGImage(width: allocation.width, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: allocation.bytesPerRow, space: widgetColorSpace!, bitmapInfo: [.byteOrder32Little, CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)], provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return NSImage(cgImage: image, size: shownSize)
+        guard let copied else { return nil }
+        return make(copied, layout)
     }
 
     public func destroy() {
@@ -262,7 +239,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         surfaces.removeAll()
         clientFrames.resetSlots()
         shownAllocation = nil
-        Platform.current.compositor.batch(animated: false) { remoteView.content.contents = nil }
+        remoteView.clearContent()
         receiver.stop()
         contentTimer?.cancel()
         contentTimer = nil
@@ -306,7 +283,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
 
     func visibilityChanged() {
         let visible = hostVisible && remoteView.windowVisible
-        if !placedSurfaces.isEmpty {
+        if !presentation.placed.isEmpty {
             place(reportedSurfaces)
         }
         guard visible != sentVisible, visible || contentReady else {
@@ -316,13 +293,15 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         proxy.setVisible(visible)
     }
 
+    private var backingScale: CGFloat { host.hostWindow?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2 }
+
     func geometryChanged() {
-        let rate = RemoteWidgetRenderer.frameRate(of: remoteView.window.flatMap { Platform.current.screens.screen(for: $0.frame) } ?? Platform.current.screens.main)
+        let rate = RemoteWidgetRenderer.frameRate(of: host.hostWindow.flatMap { Platform.current.screens.screen(for: $0.frame) } ?? Platform.current.screens.main)
         if rate != settings.frameRate {
             updateSettings { $0.frameRate = rate }
         }
-        let size = remoteView.bounds.size
-        let scale = Double(remoteView.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
+        let size = host.bounds.size
+        let scale = Double(backingScale)
         guard size.width > 0, size.height > 0 else {
             return
         }
@@ -337,10 +316,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
     }
 
     func viewportChanged() {
-        guard !destroyed, Double(remoteView.bounds.height) > WidgetRenderXPCInterface.windowThreshold, let area = remoteView.viewportArea, area.height > 0, area.intersects(remoteView.bounds) else {
-            return
-        }
-        let viewport = (top: Double(area.minY), height: Double(area.height))
+        guard !destroyed, let viewport = remoteView.viewport else { return }
         if let sent = sentViewport, abs(sent.top - viewport.top) < RemoteWidgetRenderer.viewportStep, abs(sent.height - viewport.height) < 1 {
             return
         }
@@ -370,11 +346,11 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
     }
 
     public func containsHorizontalScrollRegion(at point: CGPoint) -> Bool {
-        return state.horizontalScrollRegions.contains { $0.contains(point) }
+        return state.horizontalScrollRegions.contains { $0.covers(point) }
     }
 
     public func containsVerticalScrollRegion(at point: CGPoint) -> Bool {
-        return state.verticalScrollRegions.contains { $0.contains(point) }
+        return state.verticalScrollRegions.contains { $0.covers(point) }
     }
 
     public var selectedText: String? {
@@ -385,14 +361,8 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         ask(WidgetRemoteAsk(call: .clearSelection)) { _ in }
     }
 
-    public var textSelectionColor: NSColor = NSColor.selectedTextBackgroundColor {
-        didSet {
-            guard let color = textSelectionColor.usingColorSpace(.sRGB) else {
-                return
-            }
-            let rgba = [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent), Double(color.alphaComponent)]
-            updateSettings { $0.selectionColor = rgba }
-        }
+    func setSelectionColor(_ rgba: [Double]) {
+        updateSettings { $0.selectionColor = rgba }
     }
 
     public func ask(_ request: WidgetRemoteAsk, timeout: TimeInterval = 5, completion: @escaping (WidgetRemoteAnswer) -> Void) {
@@ -559,10 +529,7 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
             return
         }
         shownAllocation = allocation
-        shownTop = geometry.top
-        shownHeight = geometry.height
-        shownSize = geometry.shownSize
-        shownScale = geometry.scale
+        shownGeometry = geometry
         remoteView.show(allocation, geometry: geometry)
         framesShown += 1
         if sizes > 0, !contentReady, contentTimer == nil {
@@ -595,63 +562,30 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, SurfaceHostingR
         guard !destroyed else {
             return
         }
-        reportedSurfaces = WidgetRemoteSurface.bounded(decoded, within: remoteView.bounds.size)
+        reportedSurfaces = WidgetRemoteSurface.bounded(decoded, within: host.bounds.size)
         place(reportedSurfaces)
     }
 
     private func place(_ surfaces: [WidgetRemoteSurface]) {
-        let scale = remoteView.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
-        let wanted = Set(surfaces.map { $0.token })
-        Platform.current.compositor.begin(animated: false)
-        for (token, layer) in placedSurfaces where !wanted.contains(token) {
-            layer.removeFromSuperlayer()
-            placedSurfaces[token] = nil
-            surfaceLayout?(token, .zero, scale, false)
-        }
-        var shown: [WidgetRemoteSurface] = []
-        for surface in surfaces {
-            var layer = placedSurfaces[surface.token]
-            if layer == nil, let made = surfaceLayer?(surface.token) {
-                made.zPosition = 0
-                remoteView.surfaces.addSublayer(made)
-                placedSurfaces[surface.token] = made
-                layer = made
-            }
-            guard let placed = layer else {
-                continue
-            }
-            if placed.frame != surface.rect {
-                placed.frame = surface.rect
-            }
-            placed.contentsScale = scale
-            surfaceLayout?(surface.token, surface.rect.size, scale, surface.active && hostVisible && remoteView.windowVisible)
-            shown.append(surface)
-        }
-        Platform.current.compositor.commit()
-        hostedSurfaces = shown
+        let scale = backingScale
+        hostedSurfaces = remoteView.place(surfaces, using: presentation, scale: scale,
+            visible: { hostVisible && remoteView.windowVisible },
+            layout: { surfaceLayout?($0, $1, scale, $2) })
     }
 
-    public typealias MenuPresenter = (_ menu: WidgetRemoteMenu, _ anchor: CGRect, _ view: NSView, _ completion: @escaping (Int?) -> Void) -> Void
-    public static var presentMenu: MenuPresenter?
     private var menuOpen = false
 
     func received(menu: WidgetRemoteMenu, reply: @escaping (Int) -> Void) {
-        guard !destroyed, !menuOpen, remoteView.window != nil, trust.allowsMenu(now: ProcessInfo.processInfo.systemUptime), let menu = menu.bounded(within: remoteView.bounds.size) else {
+        guard !destroyed, !menuOpen, host.hostWindow != nil, trust.allowsMenu(now: ProcessInfo.processInfo.systemUptime),
+              let (menu, anchor) = menu.presentation(within: host.bounds.size, flipped: host.isFlipped) else {
             return reply(-1)
-        }
-        let anchor: CGRect
-        if remoteView.isFlipped {
-            anchor = CGRect(x: menu.x, y: menu.top, width: menu.width, height: menu.height)
-        } else {
-            anchor = CGRect(x: menu.x, y: Double(remoteView.bounds.height) - menu.top - menu.height, width: menu.width, height: menu.height)
         }
         menuOpen = true
         let finish: (Int?) -> Void = { [weak self] choice in
             self?.menuOpen = false
             reply(choice.flatMap { menu.accepts($0) ? $0 : nil } ?? -1)
         }
-        guard let present = RemoteWidgetRenderer.presentMenu else { return finish(nil) }
-        present(menu, anchor, remoteView, finish)
+        remoteView.present(menu, anchor: anchor, completion: finish)
     }
 
     func overloaded(_ reason: String) {
