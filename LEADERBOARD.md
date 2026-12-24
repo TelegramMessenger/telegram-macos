@@ -103,8 +103,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 65 | [@ixorium1337](https://github.com/ixorium1337) | 242 | Regular | 10 | 5 | – |
 | 66 | [@adirov](https://github.com/adirov) | 228 | Regular | 4 | 3 | 3 |
-| 67 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 68 | [@bozzhik](https://github.com/bozzhik) | 225 | Regular | 7 | 2 | – |
+| 67 | [@bozzhik](https://github.com/bozzhik) | 228 | Regular | 7 | 2 | 3 |
+| 68 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 69 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 70 | [@starsinc1708](https://github.com/starsinc1708) | 211 | Regular | 54 | 0 | – |
 | 71 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
