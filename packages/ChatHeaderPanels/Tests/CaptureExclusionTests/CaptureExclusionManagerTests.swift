@@ -1,4 +1,6 @@
-import ChatHeaderPanels
+import CaptureExclusion
+import Dispatch
+import Foundation
 import PlatformServices
 import XCTest
 
@@ -47,6 +49,8 @@ final class CaptureExclusionManagerTests: XCTestCase {
 
         let bounds = CGRect.zero, exposedBounds = CGRect.zero
         let isConcealed = false, isFlipped = false
+        let subhosts: [PlatformHost] = []
+        var alphaValue: CGFloat = 1
         var isHidden = false
         func isWithin(_ ancestor: PlatformHost) -> Bool { false }
         func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }

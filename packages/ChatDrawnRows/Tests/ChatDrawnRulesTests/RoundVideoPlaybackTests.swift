@@ -1,4 +1,4 @@
-@testable import ChatDrawnRows
+import ChatDrawnRules
 import XCTest
 
 final class RoundVideoPlaybackTests: XCTestCase {

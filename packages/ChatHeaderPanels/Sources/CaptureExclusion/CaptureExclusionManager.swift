@@ -1,4 +1,5 @@
 import CaptureRegions
+import Dispatch
 import Foundation
 import PlatformServices
 

@@ -255,5 +255,8 @@
   "ModelPreviewUI -> small package": "Standalone 3D model preview feature and its isolated XPC import helper (#1542)",
   "PlatformModelMac -> LoomModelPayload": "SceneKit and ModelIO model extraction produces the portable ModelPreviewPayload (#1542)",
   "PlatformRasterMac -> BoundedMemory": "Rasters are drawn into the bounds-checked heap and surface memory of BoundedMemory (#966)",
-  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)"
+  "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)",
+  "CaptureExclusion -> PlatformServices": "Tracks per-window capture exclusion regions through PlatformWindow and PlatformHost (#1542)",
+  "ChatDrawnRules -> PlatformServices": "Tests drawn-row pointer visibility through PlatformHost and PlatformWindow (#1542)",
+  "DataUsageRules -> PlatformServices": "Maps storage usage categories to portable PlatformColor values (#1542)"
 }

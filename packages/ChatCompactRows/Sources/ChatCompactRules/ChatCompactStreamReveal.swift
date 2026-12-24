@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ChatCompactStreamReveal {
-    public struct Reveal {
+    public struct Reveal: Equatable {
         public let from: Int
         public let to: Int
         public let duration: Double
@@ -11,16 +11,16 @@ public enum ChatCompactStreamReveal {
     public struct Window: Equatable {
         let from: Int
         let to: Int
-        let start: CFTimeInterval
+        let start: TimeInterval
         let duration: Double
 
-        func shown(at time: CFTimeInterval) -> Int {
+        func shown(at time: TimeInterval) -> Int {
             guard duration > 0, to > from else { return to }
             let fraction = min(1, max(0, (time - start) / duration))
             return from + Int(Double(to - from) * fraction)
         }
 
-        public func reveal(at time: CFTimeInterval) -> Reveal? {
+        public func reveal(at time: TimeInterval) -> Reveal? {
             let remaining = start + duration - time
             guard remaining > 0, to > from else { return nil }
             let restart = Int(truncatingIfNeeded: Int64(start * 1000) & 0x7fff_ffff)
@@ -50,7 +50,7 @@ public enum ChatCompactStreamReveal {
         trim(now: ProcessInfo.processInfo.systemUptime, keeping: key)
     }
 
-    public static func update(_ key: AnyHashable, text: String, at now: CFTimeInterval = ProcessInfo.processInfo.systemUptime) -> Window? {
+    public static func update(_ key: AnyHashable, text: String, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Window? {
         lock.lock()
         defer { lock.unlock() }
         guard var track = tracks[key] else { return nil }
@@ -72,7 +72,7 @@ public enum ChatCompactStreamReveal {
         return track.window
     }
 
-    public static func blocks(_ window: Window, ranges: [NSRange], at time: CFTimeInterval) -> [Reveal?] {
+    public static func blocks(_ window: Window, ranges: [NSRange], at time: TimeInterval) -> [Reveal?] {
         guard let whole = window.reveal(at: time) else { return ranges.map { _ in nil } }
         return ranges.map { range in
             let from = max(0, min(range.length, whole.from - range.location))
@@ -82,7 +82,7 @@ public enum ChatCompactStreamReveal {
         }
     }
 
-    private static func trim(now: CFTimeInterval, keeping key: AnyHashable) {
+    private static func trim(now: TimeInterval, keeping key: AnyHashable) {
         guard tracks.count > capacity else { return }
         let finished = tracks.filter { $0.key != key && ($0.value.window.map { now >= $0.start + $0.duration } ?? true) }
             .sorted { $0.value.order < $1.value.order }
