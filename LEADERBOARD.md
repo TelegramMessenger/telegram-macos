@@ -90,8 +90,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 52 | [@Zeosp](https://github.com/Zeosp) | 568 | Core | 16 | 5 | 50 |
 | 53 | [@apolovenckov](https://github.com/apolovenckov) | 556 | Core | 30 | 1 | – |
-| 54 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 55 | [@korolevpavel](https://github.com/korolevpavel) | 541 | Core | 28 | 0 | 6 |
+| 54 | [@korolevpavel](https://github.com/korolevpavel) | 544 | Core | 29 | 0 | 6 |
+| 55 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
 | 56 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 57 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
