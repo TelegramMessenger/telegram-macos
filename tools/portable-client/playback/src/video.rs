@@ -8,12 +8,6 @@ const MAX_EDGE: usize = 4096;
 const SKIP_AHEAD: u64 = 3_000_000;
 const MAX_WAITING: usize = 16;
 
-#[derive(Clone)]
-pub struct Frame {
-    pub start: u64,
-    pub pixels: Vec<u8>,
-}
-
 pub enum Step {
     Frames(Vec<u8>),
     Missing,

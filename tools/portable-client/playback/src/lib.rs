@@ -3,6 +3,7 @@
 mod audio;
 mod boxes;
 mod edits;
+mod gifs;
 mod opus;
 mod pictures;
 mod store;
@@ -11,7 +12,8 @@ mod video;
 mod webm;
 
 use audio::Audio;
-use pictures::{Gif, Sticker};
+use gifs::Gif;
+use pictures::Sticker;
 use safer_ffi::{prelude::*, slice};
 use std::{
     collections::HashMap,
@@ -90,8 +92,12 @@ impl Player {
         if let Some(missing) = self.store.missing() {
             return Some(Err(missing));
         }
+        let made = made?;
         self.tape = Vec::new();
-        self.opened = Some(made?);
+        if made.has_whole_file() {
+            self.store.clear();
+        }
+        self.opened = Some(made);
         Some(Ok(()))
     }
 
@@ -102,7 +108,7 @@ impl Player {
             return still(Picture::Sticker(Box::new(Sticker::open(&self.store.whole(1 << 20)?, self.edge, self.fps)?)));
         }
         if head.starts_with(b"GIF8") {
-            return still(Picture::Gif(Gif::open(&self.store.whole(MAX_WHOLE)?, self.edge)?));
+            return still(Picture::Gif(Gif::open(self.store.whole(MAX_WHOLE)?, self.edge)?));
         }
         if head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
             return still(Picture::Webm(Box::new(Webm::open(self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
@@ -118,6 +124,10 @@ impl Player {
 }
 
 impl Opened {
+    fn has_whole_file(&self) -> bool {
+        matches!(self.picture, Some(Picture::Sticker(_) | Picture::Gif(_) | Picture::Webm(_)))
+    }
+
     fn info(&self) -> Vec<u8> {
         let (size, length) = match &self.picture {
             Some(Picture::Sticker(sticker)) => (sticker.size, sticker.duration()),
@@ -149,17 +159,7 @@ impl Opened {
         let count = (count.clamp(1, MAX_FRAMES) as usize).min(MAX_BATCH / bytes.max(1)).max(1);
         let out = match self.picture.as_mut()? {
             Picture::Sticker(sticker) => sticker.write_frames(from, count)?,
-            Picture::Gif(gif) => {
-                let (frames, ended) = gif.frames(from, count);
-                let mut batch = Batch::new(frames.len(), bytes);
-                for frame in frames {
-                    if frame.pixels.len() != bytes {
-                        return None;
-                    }
-                    batch.push(frame.start).extend_from_slice(&frame.pixels);
-                }
-                batch.finish(ended)
-            }
+            Picture::Gif(gif) => gif.write_frames(from, count, bytes),
             Picture::Webm(webm) => webm.write_frames(from, Batch::new(count.min(webm.remaining(from)).max(1), bytes))?,
             Picture::Video(video) => match video.write_frames(store, from, Batch::new(count, bytes)) {
                 video::Step::Frames(out) => out,

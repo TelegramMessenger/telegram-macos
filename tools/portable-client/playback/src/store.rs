@@ -75,6 +75,10 @@ impl Store {
         true
     }
 
+    pub fn clear(&self) {
+        self.lock().items = HashMap::new();
+    }
+
     pub fn has_missing(&self) -> bool {
         self.lock().missing.is_some()
     }

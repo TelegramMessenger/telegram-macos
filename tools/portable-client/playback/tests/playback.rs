@@ -561,6 +561,19 @@ fn plays_a_gif() {
 }
 
 #[test]
+fn a_film_that_was_read_whole_asks_for_no_more_bytes() {
+    let films: [&[u8]; 3] = [include_bytes!("media/count.gif"), include_bytes!("media/sticker.webm"), include_bytes!("../../../../Resources/tgs/duck_empty.tgs")];
+    for (id, film) in (60..).zip(films) {
+        open(film, id, 32).unwrap();
+        for from in [0u64, 500_000, 0] {
+            let reply = answer(&request(4, id, &[&from.to_le_bytes(), &4u32.to_le_bytes()])).unwrap();
+            assert_eq!((word(&reply, 0), word(&reply, 2)), (0, 4));
+        }
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
 fn a_gif_without_a_usable_delay_plays_at_ten_frames_a_second() {
     let source = include_bytes!("media/count.gif");
     let delays = places(source, &[0x21, 0xf9, 4]);
