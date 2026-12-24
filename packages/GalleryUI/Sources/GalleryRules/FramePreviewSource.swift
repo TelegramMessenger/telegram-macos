@@ -1,56 +1,70 @@
-import LottiePlayer
 import Foundation
-import LoomCore
 import SwiftSignalKit
-import Postbox
-import TelegramCore
-import MediaDecodeXPC
 
-protocol IsolatedMediaPreviewStream: AnyObject {
-    var info: MediaDecodeInfo { get }
+package enum FramePreviewFailure: Error {
+    case busy
+    case temporary
+    case permanent
+}
+
+package protocol FramePreviewStream: AnyObject {
+    associatedtype Frame
+    associatedtype Image
+
     func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void)
-    func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void)
+    func read(completion: @escaping (Result<Frame?, FramePreviewFailure>) -> Void)
+    func image(_ frame: Frame) -> Image?
     func close()
 }
 
-extension MediaDecodeStream: IsolatedMediaPreviewStream {}
+package struct FramePreviewDelays {
+    let reopen: (_ attempt: Int) -> Double
+    let busy: (_ attempt: Int) -> Double
 
-enum IsolatedMediaFramePreviewResult {
-    case waitingForData
-    case image(LoomPixelImage?)
+    package init(reopen: @escaping (_ attempt: Int) -> Double, busy: @escaping (_ attempt: Int) -> Double) {
+        self.reopen = reopen
+        self.busy = busy
+    }
 }
 
-final class IsolatedMediaFramePreviewSource {
+package enum FramePreviewResult<Image> {
+    case waitingForData
+    case image(Image?)
+}
+
+package final class FramePreviewSource<Stream: FramePreviewStream> {
+    package typealias Open = (@escaping (Result<Stream, FramePreviewFailure>) -> Void) -> Disposable
+
     private final class Request {
         let timestamp: Double
-        let complete: (LoomPixelImage?) -> Void
+        let complete: (Stream.Image?) -> Void
         var cancelled = false
 
-        init(timestamp: Double, complete: @escaping (LoomPixelImage?) -> Void) {
+        init(timestamp: Double, complete: @escaping (Stream.Image?) -> Void) {
             self.timestamp = timestamp
             self.complete = complete
         }
     }
 
-    static let maximumSide: CGFloat = 1280
-
     private let queue: Queue
-    private let open: (@escaping (Result<IsolatedMediaPreviewStream, MediaDecodeError>) -> Void) -> Disposable
+    private let delays: FramePreviewDelays
+    private let open: Open
     private let readyValue = ValuePromise(false, ignoreRepeated: true)
     private let openDisposable = MetaDisposable()
-    private var stream: IsolatedMediaPreviewStream?
+    private var stream: Stream?
     private var active: Request?
     private var pending: Request?
     private var opening = false
     private var openGeneration = 0
     private var terminal = false
     private var reopenAt = 0.0
-    private var reopenBackoff = MediaDecodeBackoff(initial: 0.5, maximum: 30)
-    private var readBusy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
-    var ready: Signal<Bool, NoError> { readyValue.get() }
+    private var reopenAttempt = 0
+    private var busyAttempt = 0
+    package var ready: Signal<Bool, NoError> { readyValue.get() }
 
-    init(queue: Queue, open: @escaping (@escaping (Result<IsolatedMediaPreviewStream, MediaDecodeError>) -> Void) -> Disposable) {
+    package init(queue: Queue, delays: FramePreviewDelays, open: @escaping Open) {
         self.queue = queue
+        self.delays = delays
         self.open = open
         startOpen()
     }
@@ -71,7 +85,7 @@ final class IsolatedMediaFramePreviewSource {
                 switch result {
                 case let .success(stream):
                     self.stream = stream
-                    self.reopenBackoff.reset()
+                    self.reopenAttempt = 0
                 case let .failure(error):
                     self.streamFailed(error)
                 }
@@ -81,40 +95,20 @@ final class IsolatedMediaFramePreviewSource {
         })
     }
 
-    private func streamFailed(_ error: MediaDecodeError) {
-        switch error {
-        case .poisoned, .rejected, .missingTrack:
+    private func streamFailed(_ error: FramePreviewFailure) {
+        if error == .permanent {
             terminal = true
-        default:
-            reopenAt = Date.timeIntervalSinceReferenceDate + reopenBackoff.next()
+        } else {
+            reopenAt = Date.timeIntervalSinceReferenceDate + delays.reopen(reopenAttempt)
+            reopenAttempt += 1
         }
     }
 
-    private func dropStream(_ error: MediaDecodeError) {
+    private func dropStream(_ error: FramePreviewFailure) {
         stream?.close()
         stream = nil
         openDisposable.set(nil)
         streamFailed(error)
-    }
-
-    convenience init(queue: Queue, postbox: Postbox, fileReference: FileMediaReference) {
-        self.init(queue: queue, open: { completion in
-            let reference = fileReference.resourceReference(fileReference.media.resource)
-            if let size = fileReference.media.size ?? reference.resource.size, size > 0 {
-                let input = IsolatedMediaResourceInput(postbox: postbox, reference: reference, size: size, location: fileReference.userLocation, contentType: fileReference.userContentType, fetchAutomatically: true)
-                MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: false, hardware: false) { result in
-                    completion(result.map { $0 as IsolatedMediaPreviewStream })
-                }
-                return ActionDisposable { input.cancel() }
-            }
-            let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: reference, statsCategory: .generic).start()
-            let data = (postbox.mediaBox.resourceData(reference.resource) |> filter { $0.complete } |> take(1)).start(next: { value in
-                openIsolatedMedia(path: value.storagePath, audio: false, hardware: false) { result in
-                    completion(result.map { $0 as IsolatedMediaPreviewStream })
-                }
-            })
-            return ActionDisposable { data.dispose(); fetch.dispose() }
-        })
     }
 
     deinit {
@@ -122,7 +116,7 @@ final class IsolatedMediaFramePreviewSource {
         stream?.close()
     }
 
-    func takeFrame(at timestamp: Double) -> Signal<IsolatedMediaFramePreviewResult, NoError> {
+    package func takeFrame(at timestamp: Double) -> Signal<FramePreviewResult<Stream.Image>, NoError> {
         Signal { [weak self] subscriber in
             guard let self, timestamp.isFinite else {
                 subscriber.putNext(.image(nil)); subscriber.putCompletion()
@@ -177,13 +171,15 @@ final class IsolatedMediaFramePreviewSource {
                 guard let self, self.active === request else { return }
                 guard !request.cancelled else { self.finish(request, image: nil); return }
                 if case .failure(.busy) = result {
-                    self.queue.after(self.readBusy.next()) { [weak self] in self?.read(request) }
+                    let delay = self.delays.busy(self.busyAttempt)
+                    self.busyAttempt += 1
+                    self.queue.after(delay) { [weak self] in self?.read(request) }
                     return
                 }
-                self.readBusy.reset()
+                self.busyAttempt = 0
                 switch result {
-                case let .success(.video(frame)):
-                    self.finish(request, image: isolatedMediaImage(frame, info: stream.info, maximumSize: CGSize(width: IsolatedMediaFramePreviewSource.maximumSide, height: IsolatedMediaFramePreviewSource.maximumSide)))
+                case let .success(frame?):
+                    self.finish(request, image: stream.image(frame))
                 case let .failure(error):
                     if self.stream === stream { self.dropStream(error) }
                     self.finish(request, image: nil)
@@ -194,7 +190,7 @@ final class IsolatedMediaFramePreviewSource {
         }
     }
 
-    private func finish(_ request: Request, image: LoomPixelImage?) {
+    private func finish(_ request: Request, image: Stream.Image?) {
         guard active === request else { return }
         active = nil
         if !request.cancelled { request.complete(image) }

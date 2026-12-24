@@ -147,6 +147,7 @@
   "TelegramHelpers -> Zip": "Reads archive metadata in ArchiveUtils.",
   "AvatarEditorUI -> MediaDecodeXPC": "Checks the duration and video track of downloaded avatar media in the isolated service.",
   "AvatarEditorUI -> TelegramMedia": "Uses wallpaper image signals and the shared image writer for avatar covers.",
+  "GalleryRules -> HLSPlayback": "Video captions check and join the HLS segments they read with the shared playlist parser.",
   "BroadcastPlayback -> HLSPlayback": "Broadcasts use shared adaptive streaming bitrate selection and bandwidth estimates in HLSPlayback.",
   "EntertainmentUI -> TelegramMedia": "Fetches sticker and GIF media representations.",
   "ImageCanvasUI -> PlatformServices": "Video editor encodes H.264 video and AAC audio through PlatformServices.",

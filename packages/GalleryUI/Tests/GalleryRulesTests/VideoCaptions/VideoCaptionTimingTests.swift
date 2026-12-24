@@ -1,9 +1,11 @@
 import XCTest
-@testable import GalleryUI
+@testable import GalleryRules
 
 final class VideoCaptionTimingTests: XCTestCase {
     func testSeekSilenceAndRepeatedFrames() {
-        let timing = VideoCaptionTiming()
+        let timing = VideoCaptionTiming(line: { text, _ in
+            VideoCaptionLine(width: Double(text.utf16.count) * 10, offset: { Double($0) * 10 })
+        })
         let first = expectation(description: "measured line")
         var updates: [VideoCaptionCue?] = []
         timing.display = { cue in
@@ -21,7 +23,9 @@ final class VideoCaptionTimingTests: XCTestCase {
         wait(for: [first], timeout: 3)
         timer.invalidate()
         XCTAssertEqual(updates.last??.text, "Watch closely.")
-        XCTAssertGreaterThan(updates.last??.x ?? 0, 0)
+        XCTAssertEqual(updates.last??.x, 60)
+        XCTAssertEqual(updates.last??.wordWidth, 70)
+        XCTAssertEqual(updates.last??.width, 140)
         timing.render(at: 1.7, width: 640)
         XCTAssertEqual(updates.count, 1)
         timing.render(at: 4.1, width: 640)
