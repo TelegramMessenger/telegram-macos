@@ -57,7 +57,7 @@ struct PlatformDeflate {
         if size < (input.count - start + 5) * 8 {
             put(2, 2)
             for field in header { put(field.value, field.count) }
-            writeTokens(literalLengths, distanceLengths)
+            writeTokens(literalLengths, distanceLengths, size: size)
         } else {
             put(0, 2)
             align()
@@ -78,7 +78,8 @@ struct PlatformDeflate {
     }
 
     private mutating func updateChecksum() {
-        var index = start
+        let input = input
+        var index = start, adlerLow = adlerLow, adlerHigh = adlerHigh
         while index < input.count {
             let end = min(index + 5552, input.count)
             while index < end {
@@ -89,23 +90,22 @@ struct PlatformDeflate {
             adlerLow %= 65521
             adlerHigh %= 65521
         }
+        self.adlerLow = adlerLow
+        self.adlerHigh = adlerHigh
     }
 
     private mutating func findMatches(_ literals: inout [Int], _ distances: inout [Int]) {
+        var tokens = [UInt32](), heads = [Int32]()
+        swap(&tokens, &self.tokens)
+        swap(&heads, &self.heads)
         tokens.removeAll(keepingCapacity: true)
-        let end = input.count
+        let input = input, dropped = dropped, end = input.count
         var index = start, misses = 0
-        while index < end {
-            guard index + 4 <= end else {
-                literals[Int(input[index])] += 1
-                tokens.append(UInt32(input[index]))
-                index += 1
-                continue
-            }
-            let slot = Self.slot(word(index)), position = index + dropped
+        while index + 4 <= end {
+            let next = Self.word(input, index), slot = Self.slot(next)
             let candidate = Int(heads[slot]) - dropped
-            heads[slot] = Int32(position)
-            if candidate >= 0, index - candidate <= Self.window, word(candidate) == word(index) {
+            heads[slot] = Int32(index + dropped)
+            if candidate >= 0, index - candidate <= Self.window, Self.word(input, candidate) == next {
                 let limit = min(258, end - index)
                 var length = 4
                 while length < limit, input[candidate + length] == input[index + length] { length += 1 }
@@ -113,26 +113,32 @@ struct PlatformDeflate {
                 distances[Self.distanceCode(index - candidate).code] += 1
                 tokens.append(1 << 31 | UInt32(length) << 16 | UInt32(index - candidate - 1))
                 index += length
-                if index + 3 <= end, length > 4 { heads[Self.slot(word(index - 1))] = Int32(index - 1 + dropped) }
+                if index + 3 <= end, length > 4 { heads[Self.slot(Self.word(input, index - 1))] = Int32(index - 1 + dropped) }
                 misses = 0
             } else {
                 misses += 1
-                let next = min(end, index + 1 + misses >> 6)
-                while index < next {
-                    literals[Int(input[index])] += 1
-                    tokens.append(UInt32(input[index]))
+                for byte in input[index ..< min(end, index + 1 + misses >> 6)] {
+                    literals[Int(byte)] += 1
+                    tokens.append(UInt32(byte))
                     index += 1
                 }
             }
         }
+        for byte in input[index...] {
+            literals[Int(byte)] += 1
+            tokens.append(UInt32(byte))
+        }
+        swap(&tokens, &self.tokens)
+        swap(&heads, &self.heads)
     }
 
-    private func word(_ index: Int) -> UInt32 {
+    private static func word(_ input: [UInt8], _ index: Int) -> UInt32 {
         UInt32(input[index]) | UInt32(input[index + 1]) << 8 | UInt32(input[index + 2]) << 16 | UInt32(input[index + 3]) << 24
     }
 
     private static func slot(_ word: UInt32) -> Int { Int((word &* 0x9E37_79B1) >> 17) }
 
+    @inline(__always)
     private static func lengthCode(_ length: Int) -> (code: Int, extra: Int, value: Int) {
         let offset = length - 3
         if length == 258 { return (285, 0, 0) }
@@ -141,6 +147,7 @@ struct PlatformDeflate {
         return (257 + 4 * extra + offset >> extra, extra, offset & (1 << extra - 1))
     }
 
+    @inline(__always)
     private static func distanceCode(_ distance: Int) -> (code: Int, extra: Int, value: Int) {
         let offset = distance - 1
         if offset < 4 { return (offset, 0, 0) }
@@ -148,20 +155,48 @@ struct PlatformDeflate {
         return (2 * extra + offset >> extra, extra, offset & (1 << extra - 1))
     }
 
-    private mutating func writeTokens(_ literalLengths: [UInt8], _ distanceLengths: [UInt8]) {
-        let literalCodes = Self.codes(literalLengths), distanceCodes = Self.codes(distanceLengths)
+    private mutating func writeTokens(_ literalLengths: [UInt8], _ distanceLengths: [UInt8], size: Int) {
+        let literals = zip(Self.codes(literalLengths), literalLengths).map { $0 << 8 | UInt64($1) }
+        let distances = zip(Self.codes(distanceLengths), distanceLengths).map { $0 << 8 | UInt64($1) }
+        var output = [UInt8](), bits = bits, bitCount = UInt64(bitCount), position = self.output.count
+        swap(&output, &self.output)
+        output.append(contentsOf: repeatElement(0, count: size / 8 + 16))
         for token in tokens {
             if token >> 31 == 0 {
-                put(literalCodes[Int(token)], Int(literalLengths[Int(token)]))
+                let code = literals[Int(token)]
+                bits |= (code >> 8) << bitCount
+                bitCount += code & 255
             } else {
                 let length = Self.lengthCode(Int(token >> 16 & 0x7FFF)), distance = Self.distanceCode(Int(token & 0xFFFF) + 1)
-                put(literalCodes[length.code], Int(literalLengths[length.code]))
-                put(UInt64(length.value), length.extra)
-                put(distanceCodes[distance.code], Int(distanceLengths[distance.code]))
-                put(UInt64(distance.value), distance.extra)
+                var code = literals[length.code]
+                bits |= (code >> 8 | UInt64(length.value) << (code & 255)) << bitCount
+                bitCount += code & 255 + UInt64(length.extra)
+                Self.flush(&bits, &bitCount, &output, &position)
+                code = distances[distance.code]
+                bits |= (code >> 8 | UInt64(distance.value) << (code & 255)) << bitCount
+                bitCount += code & 255 + UInt64(distance.extra)
             }
+            Self.flush(&bits, &bitCount, &output, &position)
         }
-        put(literalCodes[256], Int(literalLengths[256]))
+        bits |= (literals[256] >> 8) << bitCount
+        bitCount += literals[256] & 255
+        Self.flush(&bits, &bitCount, &output, &position)
+        output.removeLast(output.count - position)
+        swap(&output, &self.output)
+        self.bits = bits
+        self.bitCount = Int(bitCount)
+    }
+
+    @inline(__always)
+    private static func flush(_ bits: inout UInt64, _ bitCount: inout UInt64, _ output: inout [UInt8], _ position: inout Int) {
+        guard bitCount >= 32 else { return }
+        output[position] = UInt8(truncatingIfNeeded: bits)
+        output[position + 1] = UInt8(truncatingIfNeeded: bits >> 8)
+        output[position + 2] = UInt8(truncatingIfNeeded: bits >> 16)
+        output[position + 3] = UInt8(truncatingIfNeeded: bits >> 24)
+        position += 4
+        bits >>= 32
+        bitCount -= 32
     }
 
     private mutating func put(_ value: UInt64, _ count: Int) {

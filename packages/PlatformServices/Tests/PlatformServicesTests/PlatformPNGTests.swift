@@ -51,6 +51,28 @@ final class PlatformPNGTests: XCTestCase {
         }
     }
 
+    func testRareLongRepeatsKeepTheirBytes() throws {
+        var random = SeededBytes()
+        var bytes = [UInt8](), nextFar = 20_000
+        while bytes.count < 300_000 {
+            for _ in 0 ..< 6 { bytes.append(random.next() & 63) }
+            let near = bytes.count - 6 - Int(random.next()) % 12
+            if near >= 0 { bytes += bytes[near ..< near + 5] }
+            if bytes.count > nextFar {
+                nextFar += 2_000
+                let far = bytes.count - 17_000 - Int(random.next()) * 8
+                bytes += bytes[far ..< far + 140 + Int(random.next()) % 110]
+            }
+        }
+        var deflate = PlatformDeflate()
+        deflate.write(bytes)
+        deflate.finish()
+        let packed = deflate.takeOutput()
+        XCTAssertLessThan(packed.count, bytes.count)
+        var reader = Inflate(bytes: Array(packed[2 ..< packed.count - 4]))
+        XCTAssertEqual(try reader.read(), bytes)
+    }
+
     func testCodeLengthsStayWithinTheLimit() {
         var frequencies = [1, 1]
         while frequencies.count < 40 { frequencies.append(frequencies[frequencies.count - 1] + frequencies[frequencies.count - 2]) }

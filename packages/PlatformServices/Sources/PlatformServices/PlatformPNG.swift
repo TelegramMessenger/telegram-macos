@@ -50,7 +50,7 @@ public enum PlatformPNG {
             stride = width * 4
             previous = [UInt8](repeating: 0, count: stride)
             row.reserveCapacity(stride)
-            filtered.reserveCapacity(stride + 1)
+            filtered = [UInt8](repeating: 0, count: stride + 1)
             file.append(contentsOf: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
             beginChunk("IHDR", length: 13)
             append(bigEndianBytes(UInt32(width)) + bigEndianBytes(UInt32(height)) + [8, 6, 0, 0, 0])
@@ -59,38 +59,49 @@ public enum PlatformPNG {
         }
 
         mutating func write(_ pixels: [UInt8]) {
-            for index in Swift.stride(from: 0, to: pixels.count, by: 4) {
-                let alpha = Int(pixels[index + 3])
-                for channel in 0 ..< 3 {
-                    let value = Int(pixels[index + channel])
-                    row.append(alpha == 0 ? 0 : alpha == 255 ? UInt8(value) : UInt8(min(255, (value * 255 + alpha / 2) / alpha)))
-                }
-                row.append(UInt8(alpha))
+            var offset = 0
+            while offset < pixels.count {
+                let length = min(stride - row.count, pixels.count - offset)
+                row.append(contentsOf: pixels[offset ..< offset + length])
+                offset += length
                 if row.count == stride { flushRow() }
             }
         }
 
         private mutating func flushRow() {
+            Self.removePremultiplication(&row)
             let filter = bestFilter()
-            filtered.removeAll(keepingCapacity: true)
-            filtered.append(UInt8(filter))
-            switch filter {
-            case 1: for index in 0 ..< stride { filtered.append(row[index] &- (index < 4 ? 0 : row[index - 4])) }
-            case 2: for index in 0 ..< stride { filtered.append(row[index] &- previous[index]) }
-            case 4:
-                for index in 0 ..< stride {
-                    let left = index < 4 ? 0 : row[index - 4], corner = index < 4 ? 0 : previous[index - 4]
-                    filtered.append(row[index] &- Self.paeth(left, previous[index], corner))
-                }
-            default: filtered.append(contentsOf: row)
-            }
+            filtered[0] = UInt8(filter)
+            Self.apply(filter, row, previous, &filtered)
             deflate.write(filtered)
             append(deflate.takeOutput())
             swap(&row, &previous)
             row.removeAll(keepingCapacity: true)
         }
 
+        private static func removePremultiplication(_ row: inout [UInt8]) {
+            for index in Swift.stride(from: 0, to: row.count - 3, by: 4) where row[index + 3] < 255 {
+                let alpha = Int(row[index + 3])
+                for channel in index ..< index + 3 {
+                    row[channel] = alpha == 0 ? 0 : UInt8(min(255, (Int(row[channel]) * 255 + alpha / 2) / alpha))
+                }
+            }
+        }
+
+        private static func apply(_ filter: Int, _ row: [UInt8], _ previous: [UInt8], _ filtered: inout [UInt8]) {
+            let count = row.count
+            precondition(previous.count == count && filtered.count == count + 1)
+            for index in 0 ..< 4 { filtered[index + 1] = row[index] &- (filter == 2 || filter == 4 ? previous[index] : 0) }
+            switch filter {
+            case 1: for index in 4 ..< count { filtered[index + 1] = row[index] &- row[index - 4] }
+            case 2: for index in 4 ..< count { filtered[index + 1] = row[index] &- previous[index] }
+            case 4: for index in 4 ..< count { filtered[index + 1] = row[index] &- paeth(row[index - 4], previous[index], previous[index - 4]) }
+            default: for index in 4 ..< count { filtered[index + 1] = row[index] }
+            }
+        }
+
         private func bestFilter() -> Int {
+            let row = row, previous = previous
             func cost(_ byte: UInt8) -> Int { Int(min(byte, 0 &- byte)) }
             var plain = 0, left = 0, above = 0, paeth = 0
             for pixel in Swift.stride(from: 0, to: stride, by: 16) {
