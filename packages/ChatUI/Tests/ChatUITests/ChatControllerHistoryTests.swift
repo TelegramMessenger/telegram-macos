@@ -11,6 +11,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
+import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import XCTest
@@ -795,6 +796,24 @@ extension ChatHistoryMediaModeTests {
         sending.dispose()
         let preview = try XCTUnwrap((sent as? TelegramMediaFile)?.previewRepresentations.first)
         XCTAssertEqual(preview.dimensions, PixelDimensions(width: 96, height: 128))
+    }
+
+    func testALinkIsSentAsTheFileItPointsTo() throws {
+        let manager = FileManager.default, folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString), account = try sharedCardAccount().account
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: folder) }
+        for (name, isFile) in [("notes.txt", true), ("clip.mp4", false), ("cat.webp", false)] {
+            let link = folder.appendingPathComponent(name)
+            try Data("1234".utf8).write(to: folder.appendingPathComponent("real-" + name))
+            try manager.createSymbolicLink(atPath: link.path, withDestinationPath: "real-" + name)
+            var sent: Media?
+            Sender.generateMedia(for: MediaSenderContainer(path: link.path, isFile: isFile), account: account, isSecretRelated: false, runQueue: nil).start(next: { sent = $0.0 }).dispose()
+            let file = try XCTUnwrap(sent as? TelegramMediaFile, name)
+            let copied = file.resource as? LocalFileReferenceMediaResource, video = file.resource as? LocalFileVideoMediaResource
+            XCTAssertEqual((copied?.localFilePath ?? video?.path).flatMap { fileSize($0) }, 4, name)
+            XCTAssertEqual(copied?.size, video == nil ? 4 : nil, name)
+            XCTAssertEqual(file.fileName, name)
+        }
     }
 
     func testTheAutoDeleteTimerLeavesTheTypedText() throws {

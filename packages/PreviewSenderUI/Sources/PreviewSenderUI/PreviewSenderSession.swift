@@ -396,7 +396,7 @@ final class PreviewSenderArchiveReadiness {
                     let name = url.lastPathComponent
                     let target = PlatformDownloadName(name, fallbackExtension: nil) ?? PlatformDownloadName(name.replacingOccurrences(of: ".", with: "_"), fallbackExtension: nil)
                     guard target?.copy(in: resource.path, using: { path in
-                        do { try manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
+                        do { try Platform.current.regularFiles.isLink(url.path) ? manager.createSymbolicLink(atPath: path, withDestinationPath: url.followingLinks.path) : manager.copyItem(atPath: url.path, toPath: path) } catch let error as CocoaError where error.code != .fileWriteFileExists {
                             try? manager.removeItem(atPath: path)
                             throw error
                         }
