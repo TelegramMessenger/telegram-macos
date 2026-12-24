@@ -139,8 +139,8 @@ private func parseQueryChatAction(
     }
 
     var action: ParsedChatLinkAction? = nil
-    let keys = ["album", "collection", "startapp", "start", "startgroup", "startchannel", "voicechat", "videochat", "livestream", "attach", "appname", "text"]
-    loop: for key in keys {
+    let keysByPriority = ["album", "collection", "startapp", "start", "startgroup", "startchannel", "voicechat", "videochat", "livestream", "attach", "appname", "text"]
+    loop: for key in keysByPriority {
         guard let value = vars[key] else { continue }
         switch key {
         case "startapp" where isResolve:
