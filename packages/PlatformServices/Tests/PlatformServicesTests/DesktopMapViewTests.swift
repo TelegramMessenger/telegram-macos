@@ -378,6 +378,36 @@ final class DesktopMapViewTests: XCTestCase {
         XCTAssertEqual(count(), 3)
     }
 
+    func testAFailedTileSetsNoTimerWhileEveryPlaceIsTaken() {
+        var now = 100.0, delays: [Double] = [], action: (() -> Void)?
+        let timing = DesktopMapTiming(now: { now }, after: { seconds, next in
+            delays.append(seconds)
+            action = next
+            return PlatformBlockObservation { action = nil }
+        }, deliver: { $0() })
+        let loader = DesktopMapTiles(tiles, timing: timing), wanted = (0 ..< 12).map { DesktopMapTile(zoom: 4, x: $0, y: 0) }
+        tiles.answers = false
+        loader.request(wanted)
+        tiles.reply(wanted[0], nil)
+        XCTAssertEqual(tiles.asked, Array(wanted[0 ... 6]))
+        now += 3
+        action?()
+        loader.request(wanted)
+        XCTAssertEqual(delays, [])
+        XCTAssertEqual(tiles.asked.count, 7)
+        tiles.reply(wanted[1], Tiles.picture)
+        XCTAssertEqual(tiles.asked.last, wanted[0])
+        while let tile = tiles.waiting.keys.first(where: { $0 != wanted[0] }) { tiles.reply(tile, Tiles.picture) }
+        XCTAssertEqual(delays, [])
+        tiles.reply(wanted[0], nil)
+        XCTAssertEqual(delays, [4])
+        now += 4
+        action?()
+        tiles.reply(wanted[0], Tiles.picture)
+        XCTAssertTrue(wanted.allSatisfy { loader.image($0) != nil })
+        XCTAssertEqual(delays, [4])
+    }
+
     func testCoarserAndFinerTilesStandInForMissingOnes() throws {
         for factor in [0.25, 2] {
             tiles.answers = true

@@ -67,6 +67,8 @@ final class DesktopMapTiles {
             if loads[tile] === load { load.request = request }
         }
         retry?.cancel()
+        retry = nil
+        guard loads.count < atOnce else { return }
         let next = wanted.compactMap { kept[$0] == nil && loads[$0] == nil ? failures[$0]?.until : nil }.min()
         retry = next.map { timing.after(max(0, $0 - timing.now())) { [weak self] in self?.fill() } }
     }
