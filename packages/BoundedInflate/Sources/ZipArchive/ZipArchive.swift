@@ -8,11 +8,12 @@ public enum ZipError: Error {
 public enum ZipArchive {
     static let sizeLimit = 1500.0 * 1024 * 1024
 
-    public static func write(_ paths: [URL], to destination: URL, progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }) throws {
+    @discardableResult
+    public static func write(_ paths: [URL], to destination: URL, progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }) throws -> Bool {
         let files = ZipSource.files(in: paths)
         var total = 0.0
         for file in files {
-            guard !isCancelled() else { return }
+            guard !isCancelled() else { return false }
             total += file.attributes().size
             guard total <= sizeLimit else { throw ZipError.sizeLimit }
         }
@@ -23,17 +24,17 @@ public enum ZipArchive {
             for file in files {
                 guard !isCancelled() else {
                     archive.discard()
-                    break
+                    return false
                 }
                 guard let input = try file.open() else { continue }
                 defer { close(input) }
                 let attributes = file.attributes()
                 guard try archive.add(input, name: file.name, modified: attributes.modified, isCancelled: isCancelled) else {
                     archive.discard()
-                    break
+                    return false
                 }
                 position += attributes.size
-                progress(total > 0 ? position / total : 1)
+                progress(total > 0 ? min(1, position / total) : 1)
             }
             try archive.finish()
         } catch {
@@ -41,6 +42,7 @@ public enum ZipArchive {
             throw error
         }
         progress(1)
+        return true
     }
 }
 
@@ -76,9 +78,20 @@ struct ZipSource {
     }
 
     func open() throws -> Int32? {
-        let descriptor = Foundation.open(path, O_RDONLY | O_NOFOLLOW)
-        guard descriptor < 0 else { return descriptor }
-        guard errno == ELOOP else { throw ZipError.zipFail }
-        return nil
+        let descriptor = Foundation.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else {
+            guard errno == ELOOP else { throw ZipError.zipFail }
+            return nil
+        }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else {
+            close(descriptor)
+            throw ZipError.zipFail
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            return nil
+        }
+        return descriptor
     }
 }

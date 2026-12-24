@@ -73,16 +73,24 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(entries.map(\.data), [Data([7])])
     }
 
-    func testDatesAreLocalAndThoseThatDoNotFitAreAllOnes() throws {
+    func testDatesAreLocalAndThoseThatDoNotFitAreClamped() throws {
         XCTAssertEqual(ZipWriter.dosTime(local(1980, 1, 1)), 0x0021_0000)
         XCTAssertEqual(ZipWriter.dosTime(local(2024, 2, 29, 23, 59, 59)), (44 << 9 | 2 << 5 | 29) << 16 | 23 << 11 | 59 << 5 | 29)
         XCTAssertEqual(ZipWriter.dosTime(local(2107, 12, 31, 23, 59, 58)), 0xff9f_bf7d)
-        for year in [1970, 1979, 2108, 9999] { XCTAssertEqual(ZipWriter.dosTime(local(year, 6, 1)), .max, "\(year)") }
+        for year in [1, 1970, 1979] { XCTAssertEqual(ZipWriter.dosTime(local(year, 6, 1)), 0x0021_0000, "\(year)") }
+        for year in [2108, 9999] { XCTAssertEqual(ZipWriter.dosTime(local(year, 6, 1)), 0xff9f_bf7d, "\(year)") }
+        XCTAssertEqual(ZipWriter.dosTime(.distantPast), 0x0021_0000)
+        XCTAssertEqual(ZipWriter.dosTime(.distantFuture), 0xff9f_bf7d)
         XCTAssertEqual(ZipWriter.dosTime(nil), 0x0020_0000)
-        _ = ZipWriter.dosTime(Date(timeIntervalSince1970: 1e17))
 
         try ZipArchive.write([file("dated", modified: local(2001, 9, 9, 1, 46, 40))], to: zip)
         XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.time), [(21 << 9 | 9 << 5 | 9) << 16 | 1 << 11 | 46 << 5 | 20])
+    }
+
+    func testFilesFromBeforeAndAfterTheRangeOfDatesKeepTheNearestDate() throws {
+        let old = try file("old", modified: Date(timeIntervalSince1970: 0)), new = try file("new", modified: Date(timeIntervalSince1970: 7_258_118_400))
+        try ZipArchive.write([old, new], to: zip)
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.time), [0x0021_0000, 0xff9f_bf7d])
     }
 
     func testProgressGrowsWithTheSizesAndEndsAtOne() throws {
@@ -94,18 +102,59 @@ final class ZipArchiveTests: XCTestCase {
         XCTAssertEqual(progress, [0, 1, 1])
     }
 
-    func testCancellingLeavesNoArchive() throws {
+    func testProgressStaysAtOneWhenAFileGrowsAfterTheListing() throws {
+        let urls = try [file("a", Data(count: 100)), file("b", Data(count: 300))]
+        var checks = 0, progress: [Double] = []
+        try ZipArchive.write(urls, to: zip, progress: { progress.append($0) }) {
+            checks += 1
+            if checks == 3 { try? Data(count: 5000).write(to: urls[1]) }
+            return false
+        }
+        XCTAssertEqual(progress, [0, 0.25, 1, 1])
+        XCTAssertEqual(progress, progress.sorted())
+    }
+
+    func testCancellingLeavesNoArchiveAndIsReported() throws {
         let urls = try [file("a", Data(count: 100)), file("large", Data(count: 5 << 20))]
         for allowed in 0 ... 9 {
             var checks = 0, last = -1.0
-            try ZipArchive.write(urls, to: zip, progress: { last = $0 }) {
+            let finished = try ZipArchive.write(urls, to: zip, progress: { last = $0 }) {
                 checks += 1
                 return checks > allowed
             }
+            XCTAssertEqual(finished, allowed == 9, "\(allowed)")
             XCTAssertEqual(checks, min(allowed + 1, 9), "two checks for the sizes, two for the files, one for each megabyte")
             XCTAssertEqual(FileManager.default.fileExists(atPath: zip.path), allowed == 9, "\(allowed)")
-            XCTAssertEqual(last, allowed < 2 ? -1 : 1, "\(allowed)")
+            XCTAssertEqual(last == 1, allowed == 9, "\(allowed)")
         }
+    }
+
+    func testPipesAndDevicesInAFolderAreSkippedWithoutWaiting() throws {
+        let folder = root.appendingPathComponent("mixed"), pipe = folder.appendingPathComponent("pipe")
+        _ = try (file("mixed/first", Data([1])), file("mixed/deep/second", Data([2])))
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        let target = zip, done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            _ = try? ZipArchive.write([folder], to: target)
+            done.signal()
+        }
+        let finished = done.wait(timeout: .now() + 20) == .success
+        if !finished { close(open(pipe.path, O_WRONLY | O_NONBLOCK)) }
+        XCTAssertTrue(finished, "the pipe blocked the archive")
+        XCTAssertEqual(Set(try Archive(Data(contentsOf: zip)).entries.map(\.name)), ["mixed/first", "mixed/deep/second"])
+
+        let deadline = Date().addingTimeInterval(2)
+        XCTAssertTrue(try ZipArchive.write([URL(fileURLWithPath: "/dev/zero"), folder.appendingPathComponent("first")], to: zip, isCancelled: { Date() > deadline }))
+        XCTAssertEqual(try Archive(Data(contentsOf: zip)).entries.map(\.name), ["first"])
+        XCTAssertNil(try ZipSource(path: root.path, name: "folder").open())
+    }
+
+    func testASocketStillFailsTheArchiveAsItDidBefore() throws {
+        let folder = root.appendingPathComponent("sockets")
+        _ = try file("sockets/regular", Data([1]))
+        guard mknod(folder.appendingPathComponent("socket").path, S_IFSOCK | 0o600, 0) == 0 else { return }
+        XCTAssertThrowsError(try ZipArchive.write([folder], to: zip)) { XCTAssertEqual($0 as? ZipError, .zipFail) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
     }
 
     func testFilesThatCannotBeReadOrWrittenFailAndLeaveNoArchive() throws {

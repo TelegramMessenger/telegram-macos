@@ -42,8 +42,8 @@ public enum ArchiveSource : ValueEquatable, Hashable {
         }
     }
     
-    public var destinationURL: URL {
-        return URL(fileURLWithPath: NSTemporaryDirectory() + "tarchive-\(self.uniqueId).zip")
+    public func destinationURL(run: UUID) -> URL {
+        return URL(fileURLWithPath: NSTemporaryDirectory() + "tarchive-\(self.uniqueId)-\(run.uuidString).zip")
     }
     
     
@@ -65,29 +65,39 @@ private final class Archiver {
     let destination: URL
     private let source: ArchiveSource
     private let queue: Queue
+    private let cancelled = Atomic<Bool>(value: false)
     init(source : ArchiveSource, queue: Queue) {
         self.queue = queue
         self.source = source
-        self.destination = source.destinationURL
+        self.destination = source.destinationURL(run: UUID())
     }
     
-    func start(cancelToken:@escaping()->Bool) {
+    func cancel() {
+        _ = cancelled.swap(true)
+    }
+    
+    func start() {
         let destination = self.destination
         let source = self.source
+        let cancelled = self.cancelled
         queue.async { [weak status] in
             guard let status = status else {return}
             let contents = source.contents
             if !contents.isEmpty {
                 do {
-                    try ZipArchive.write(contents, to: destination, progress: { progress in
+                    let isFinished = try ZipArchive.write(contents, to: destination, progress: { progress in
                         status.set(.progress(progress))
-                    }, isCancelled: cancelToken)
-                   status.set(.done(destination))
+                    }, isCancelled: { cancelled.with { $0 } })
+                    if isFinished {
+                        status.set(.done(destination))
+                    }
                 } catch {
                     if let error = error as? ZipError {
                         status.set(.fail(error))
                     }
                 }
+            } else {
+                status.set(.fail(.zipFail))
             }
         }
         
@@ -107,7 +117,6 @@ public class ArchiverContext {
     private let archiveQueue: Queue = Queue.concurrentDefaultQueue()
     private var statusContexts: [ArchiveSource: ArchiveStatusContext] = [:]
     private var statusesDisposable:[ArchiveSource : Disposable] = [:]
-    private var cancelledTokens:[ArchiveSource : Any] = [:]
     public init() {
     }
     
@@ -122,10 +131,9 @@ public class ArchiverContext {
     
     public func remove(_ source: ArchiveSource) {
         queue.async {
-            self.contexts.removeValue(forKey: source)
+            self.contexts.removeValue(forKey: source)?.cancel()
             self.statusesDisposable[source]?.dispose()
             self.statuses.removeValue(forKey: source)
-            self.cancelledTokens[source] = true
         }
     }
     
@@ -162,14 +170,7 @@ public class ArchiverContext {
                         subscriber.putCompletion()
                     })
                     
-                    archiver.start(cancelToken: {
-                        var cancelled: Bool = false
-                        queue.sync {
-                            cancelled = self.cancelledTokens[source] != nil
-                            self.cancelledTokens.removeValue(forKey: source)
-                        }
-                        return cancelled
-                    })
+                    archiver.start()
                 } else {
                     for subscriber in statusContext.subscribers.copyItems() {
                         subscriber(statusContext.status)

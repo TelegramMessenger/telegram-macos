@@ -82,13 +82,18 @@ final class ZipWriter {
     }
 
     static func dosTime(_ date: Date?) -> UInt32 {
+        guard let date else { return 0x0020_0000 }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
-        let parts = date.map { calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: $0) }
-        let year = min(max(0, parts?.year ?? 0), 9999)
-        let day = (parts?.day ?? 0) + 32 * (parts?.month ?? 1) + 512 * (year >= 1980 ? year - 1980 : year >= 80 ? year - 80 : year)
-        let time = (parts?.second ?? 0) / 2 + 32 * (parts?.minute ?? 0) + 2048 * (parts?.hour ?? 0)
-        return UInt32(clamping: day << 16 | time)
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let year = parts.year ?? 0
+        guard year >= 1980 else { return 0x0021_0000 }
+        guard year <= 2107 else { return 0xff9f_bf7d }
+        let day: Int = parts.day ?? 0, month: Int = parts.month ?? 1
+        let hour: Int = parts.hour ?? 0, minute: Int = parts.minute ?? 0, second: Int = parts.second ?? 0
+        let packedDate = day + 32 * month + 512 * (year - 1980)
+        let packedTime = second / 2 + 32 * minute + 2048 * hour
+        return UInt32(clamping: packedDate << 16 | packedTime)
     }
 
     private func compress(_ file: Int32, isCancelled: () -> Bool) throws -> (crc: UInt32, compressed: UInt64, original: UInt64, isText: Bool)? {
