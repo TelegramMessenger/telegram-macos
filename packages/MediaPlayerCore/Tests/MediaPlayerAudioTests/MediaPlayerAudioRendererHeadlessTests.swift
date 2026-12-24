@@ -328,6 +328,27 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertEqual(renderer.clock.seconds, (4410 + 441) / 44100.0, accuracy: 0.0001)
     }
 
+    func testResumeAfterFailedIdleRestartKeepsTheUnreadSamples() throws {
+        let renderer = makeRenderer()
+        play(renderer)
+        feed(renderer, Frames(chunks(from: 0, count: 882), endsStream: false))
+        XCTAssertEqual(try render(441), samples(0 ..< 441))
+        play(renderer, at: 0)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3.5))
+        XCTAssertFalse(running(renderer))
+        let previous = try output()
+        audio.starts = false
+        play(renderer)
+        XCTAssertTrue(previous.isClosed)
+        XCTAssertFalse(running(renderer))
+        audio.starts = true
+        NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
+        settle(renderer)
+        XCTAssertTrue(running(renderer))
+        XCTAssertEqual(try render(441), samples(441 ..< 882))
+        XCTAssertEqual(renderer.clock.seconds, 0.02, accuracy: 0.0001)
+    }
+
     func testOutputThatCannotStartIsReopenedOnTheNextStart() throws {
         audio.starts = false
         let renderer = makeRenderer()
