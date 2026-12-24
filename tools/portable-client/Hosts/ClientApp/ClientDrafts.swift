@@ -42,10 +42,6 @@ enum ClientDraftSync {
         )
     }
 
-    static func shouldAdoptExternal(_ external: ClientStoredDraft?, localText: String, isEditing: Bool) -> Bool {
-        !isEditing && localText.isEmpty && external != nil
-    }
-
     static func previewText(from state: StoredPeerChatInterfaceState?) -> String? {
         guard let draft = decode(state), !draft.text.isEmpty else { return nil }
         return draft.text.replacingOccurrences(of: "\n", with: " ")
@@ -60,31 +56,25 @@ final class ClientDraftStore {
     private let engine: TelegramEngine
     private var timer: ClientTimer?
     private var pending: (place: PeerAndThreadId, draft: ClientStoredDraft?)?
-    private var persisted: [PeerAndThreadId: ClientStoredDraft?] = [:]
+    private var writing: [PeerAndThreadId: DispatchSemaphore] = [:]
     private var saved: DispatchSemaphore?
 
     init(engine: TelegramEngine) {
         self.engine = engine
     }
 
-    func noteObserved(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
-        persisted[place] = draft
+    func hasChanges(_ place: PeerAndThreadId) -> Bool {
+        pending?.place == place || writing[place] != nil
     }
 
-    func schedule(place: PeerAndThreadId, text: String, entities: [MessageTextEntity], reply: MessageId?, isEditing: Bool) {
-        guard !isEditing else { return }
-        if let current = pending, current.place != place {
-            flush(place: current.place)
-        }
-        pending = (place, ClientDraftSync.normalized(text: text, entities: entities, reply: reply))
-        timer = ClientTimer(ClientDraftSync.pauseDelay, repeats: false) { [weak self] in
-            self?.flush()
-        }
+    func schedule(place: PeerAndThreadId, draft: ClientStoredDraft?) {
+        if pending?.place != place { flush() }
+        pending = (place, draft)
+        timer = ClientTimer(ClientDraftSync.pauseDelay, repeats: false) { [weak self] in self?.flush() }
     }
 
     func flush(place: PeerAndThreadId? = nil) {
         guard let current = pending, place == nil || current.place == place else { return }
-        (timer, pending) = (nil, nil)
         save(current.place, current.draft)
     }
 
@@ -94,19 +84,16 @@ final class ClientDraftStore {
         saved = nil
     }
 
-    func clear(place: PeerAndThreadId) {
+    func save(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
         if pending?.place == place { (timer, pending) = (nil, nil) }
-        save(place, nil)
-    }
-
-    private func save(_ place: PeerAndThreadId, _ draft: ClientStoredDraft?) {
-        if let known = persisted[place], known == draft { return }
-        persisted[place] = draft
-        saved = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        saved = done
+        let writePending = writing.updateValue(done, forKey: place) != nil
         let inputState = ClientDraftSync.encode(draft, timestamp: Int32(Date().timeIntervalSince1970))
-        let _ = (engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId)
-            |> mapToSignal { [engine] previous in
-                engine.peers.setOpaqueChatInterfaceState(
+        let update = engine.peers.getOpaqueChatInterfaceState(peerId: place.peerId, threadId: place.threadId)
+            |> mapToSignal { [engine] previous -> Signal<Never, NoError> in
+                guard writePending || ClientDraftSync.decode(previous?.synchronizeableInputState) != draft else { return .complete() }
+                return engine.peers.setOpaqueChatInterfaceState(
                     peerId: place.peerId,
                     threadId: place.threadId,
                     state: OpaqueChatInterfaceState(
@@ -116,6 +103,9 @@ final class ClientDraftStore {
                         synchronizeableInputState: inputState
                     )
                 )
-            }).start(completed: { [saved] in saved?.signal() })
+            }
+        let _ = (update |> beforeCompleted { done.signal() } |> deliverOnMainQueue).start(completed: { [weak self] in
+            if self?.writing[place] === done { self?.writing[place] = nil }
+        })
     }
 }

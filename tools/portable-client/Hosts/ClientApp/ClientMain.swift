@@ -14,6 +14,7 @@ import TelegramEngineBackend
 final class ClientMain {
     struct Draft {
         private var composed = Updated_ChatTextInputState()
+        var cached: (stored: ClientStoredDraft?, input: Updated_ChatTextInputState)?
         var reply: (id: MessageId, author: String, preview: String)?
         var forward: [MessageId] = []
         private(set) var editSession = UUID()
@@ -26,9 +27,13 @@ final class ClientMain {
             }
         }
 
+        var stored: ClientStoredDraft? {
+            ClientDraftSync.normalized(text: composed.string, entities: composed.textInputState().messageTextEntities([]), reply: reply?.id)
+        }
+
         mutating func write(_ text: String) {
-            let whole = composed.string.isEmpty ? text : composed.string + "\n" + text, end = whole.utf16.count
-            composed = Updated_ChatTextInputState(string: whole, attributes: composed.attributes, selectionRange: end ..< end)
+            let whole = composed.string.isEmpty ? text : composed.string + "\n" + text
+            composed = Updated_ChatTextInputState(string: whole, attributes: composed.attributes)
         }
 
         var forwarding: Bool { edit == nil && !forward.isEmpty }
@@ -76,6 +81,7 @@ final class ClientMain {
     private var seek: ClientChatSearch?
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
+    private var showingDraft = false
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var later: [PeerAndThreadId: Draft] = [:]
     private var pendingEdits = PendingEdits()
@@ -214,17 +220,14 @@ final class ClientMain {
 
     func persistDraft() {
         guard let place, !isScheduled else { return }
-        let current = drafts[place] ?? Draft()
-        let formatted = current.input.formatted
-        draftStore.schedule(place: place, text: formatted.text, entities: formatted.entities, reply: current.reply?.id, isEditing: current.edit != nil)
+        drafts[place]?.cached = nil
+        draftStore.schedule(place: place, draft: drafts[place]?.stored)
     }
 
     private func adoptReply(_ replyId: MessageId, for place: PeerAndThreadId) {
-        if let message = history?.message(replyId) {
-            drafts[place, default: Draft()].reply = (replyId, labels.person(message.author), labels.preview(message))
-            return
-        }
-        drafts[place, default: Draft()].reply = (replyId, labels.person(nil), "")
+        let message = history?.message(replyId)
+        drafts[place, default: Draft()].reply = (replyId, labels.person(message?.author), message.map(labels.preview) ?? "")
+        guard message == nil else { return }
         let lookup: Signal<Message?, NoError> = account.postbox.transaction { $0.getMessage(replyId) }
         draftReplyLookup.set((lookup |> deliverOnMainQueue).start(next: { [weak self] message in
             guard let self, let message, self.place == place, self.drafts[place]?.reply?.id == replyId else { return }
@@ -235,15 +238,13 @@ final class ClientMain {
 
     private func observeDraft(_ stored: ClientStoredDraft?, for place: PeerAndThreadId) {
         guard self.place == place else { return }
-        draftStore.noteObserved(place, stored)
         let local = drafts[place] ?? Draft()
-        if ClientDraftSync.shouldAdoptExternal(stored, localText: local.input.string, isEditing: local.edit != nil), let stored {
-            let attributes = stored.entities.isEmpty ? [] : chatTextAttributes(from: TextEntitiesMessageAttribute(entities: stored.entities))
-            drafts[place, default: Draft()].input = Updated_ChatTextInputState(string: stored.text, attributes: attributes)
+        drafts[place]?.cached = nil
+        if let stored, !draftStore.hasChanges(place), local.edit == nil, local.input.string.isEmpty {
+            let original = local.cached.flatMap { $0.stored == stored ? $0.input : nil }
+            drafts[place, default: Draft()].input = original ?? Updated_ChatTextInputState(string: stored.text, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: stored.entities)))
             if drafts[place]?.reply == nil, let replyId = stored.reply { adoptReply(replyId, for: place) }
-        } else if arriving.isEmpty {
-            return
-        }
+        } else if arriving.isEmpty { return }
         if !arriving.isEmpty {
             arriving.forEach { drafts[place, default: Draft()].write($0) }
             arriving = []
@@ -252,9 +253,14 @@ final class ClientMain {
         showDraft()
     }
 
-    private func watchDraft(for place: PeerAndThreadId) {
+    private func watchDraft(for place: PeerAndThreadId, replacing: Bool) {
         draftReplyLookup.set(nil)
         if place.threadId == nil {
+            if !replacing, let local = drafts[place], local.edit == nil, !draftStore.hasChanges(place) {
+                if !local.input.string.isEmpty { drafts[place]?.cached = (local.stored, local.input) }
+                drafts[place]?.input = Updated_ChatTextInputState()
+                drafts[place]?.reply = nil
+            }
             let key: PostboxViewKey = .chatInterfaceState(peerId: place.peerId)
             draftWatch.set((account.postbox.combinedView(keys: [key]) |> deliverOnMainQueue).start(next: { [weak self] views in
                 let stored = ClientDraftSync.decode((views.views[key] as? ChatInterfaceStateView)?.value)
@@ -426,7 +432,7 @@ final class ClientMain {
             isStarted = false
             guard enter(place) else { return }
             chats?.select(place)
-            watchDraft(for: place)
+            watchDraft(for: place, replacing: replacement != nil)
             pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
             showFiles()
         }
@@ -527,6 +533,8 @@ final class ClientMain {
         } else {
             accessory = .null
         }
+        showingDraft = true
+        defer { showingDraft = false }
         composer.show(draft.input)
         app.show(["draft": .string(draft.input.string), "quote": accessory])
         suggest()
@@ -553,6 +561,7 @@ final class ClientMain {
         func post(_ time: ClientSendTime) {
             guard self.history === history else { return }
             send(place, history, time)
+            if !isScheduled { draftStore.save(place, nil) }
             drafts[place] = nil
             showDraft()
         }
@@ -572,10 +581,9 @@ final class ClientMain {
     }
 
     private func keepDraft() {
-        if let place {
-            drafts[place, default: Draft()].input = composer.input
-            persistDraft()
-        }
+        guard let place, !showingDraft else { return }
+        drafts[place, default: Draft()].input = composer.input
+        if drafts[place]?.edit == nil { persistDraft() }
     }
 
     private func showFiles() {
@@ -753,7 +761,7 @@ final class ClientMain {
                 history.send(parts, reply: draft.reply?.id, at: time)
             }
             if !draft.forward.isEmpty { history.forward(draft.forward, at: time) { [weak self] in self?.failed() } }
-            if !isScheduled { draftStore.clear(place: place) }
+            if !isScheduled { draftStore.save(place, nil) }
             drafts[place] = nil
         }
         history.type(false)

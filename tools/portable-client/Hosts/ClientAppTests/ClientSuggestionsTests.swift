@@ -75,6 +75,10 @@ final class ClientSuggestionsTests: XCTestCase {
 
     func testAStickerForASingleEmojiIsSentInstead() throws {
         let sample = try open("Design Review", "🦆")
+        let main = try XCTUnwrap(sample.app.main), peer = try XCTUnwrap(sample.history?.place.peerId)
+        func stored() -> String? { (first(main.engine.peers.getOpaqueChatInterfaceState(peerId: peer, threadId: nil)) ?? nil)?.synchronizeableInputState?.text }
+        main.draftStore.finish()
+        XCTAssertEqual(stored(), "🦆")
         XCTAssertEqual(rows(sample).first?["kind"], "stickerRow")
         XCTAssertEqual(rows(sample).first?["cells"]?.asList?.count, 1)
         sample.press("down")
@@ -83,6 +87,8 @@ final class ClientSuggestionsTests: XCTestCase {
         sample.draw(3)
         XCTAssertEqual(draft(sample), "")
         try sample.settle("the sent sticker") { sample.history?.authors.first == sample.account.peerId }
+        main.draftStore.finish()
+        XCTAssertNil(stored())
     }
 
     func testAClickOnAnEmojiPutsItInTheMiddleOfTheText() throws {
