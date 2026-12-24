@@ -78,11 +78,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@Pilot767](https://github.com/Pilot767) | 772 | Legend | 15 | 8 | – |
 | 40 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 717 | Legend | 18 | 8 | 9 |
-| 42 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 43 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
-| 44 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 45 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
-| 46 | [@bozzhik](https://github.com/bozzhik) | 616 | Legend | 14 | 6 | 3 |
+| 42 | [@bozzhik](https://github.com/bozzhik) | 691 | Legend | 15 | 7 | 3 |
+| 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 44 | [@TheStalin1](https://github.com/TheStalin1) | 659 | Legend | 62 | 3 | 48 |
+| 45 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 46 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 47 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 48 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 49 | [@ded-achtung](https://github.com/ded-achtung) | 557 | Core | 21 | 6 | – |
