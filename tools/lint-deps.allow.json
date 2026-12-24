@@ -169,6 +169,7 @@
   "PlatformFormulaMac -> PlatformServices": "The CoreText implementation of the formula font and drawing protocols",
   "PlatformGiftMac -> UniqueGiftRenderer": "The CoreGraphics drawing of the portable gift background layers",
   "UniqueGiftBackground -> PlatformGiftMac": "Draw gift backgrounds through CoreGraphics on macOS only; other platforms use the portable renderer",
+  "Svg -> PlatformRasterMac": "Draw SVG pictures through CoreGraphics on macOS only; other platforms use the portable canvas",
   "SwiftMath -> PlatformServices": "Lay out formulas through the platform formula fonts without CoreText or CoreGraphics",
   "DocumentServer -> PlatformDocumentMac": "AppKit and PDFKit open pictures, PDF pages and rich text, and Vision reads text, QR codes and photo subjects, in the sandboxed document helper, which has no platform provider",
   "DocumentServer -> PlatformFormulaMac": "Load and draw formulas in the sandboxed document helper, which has no platform provider",

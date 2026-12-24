@@ -111,7 +111,7 @@ let package = Package(
                 .product(name: "SwiftSignalKit", package: "SSignalKit"),
                 .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "StringTransliteration", package: "StringTransliteration"),
-                .product(name: "Svg", package: "Svg", condition: mac),
+                .product(name: "Svg", package: "Svg"),
                 .product(name: "TelegramApi", package: "TelegramApi"),
                 .product(name: "TelegramCore", package: "TelegramCore"),
                 .product(name: "TelegramIconsTheme", package: "TelegramIconsTheme"),
