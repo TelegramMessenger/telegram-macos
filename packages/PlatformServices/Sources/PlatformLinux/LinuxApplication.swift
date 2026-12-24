@@ -33,21 +33,25 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
 
     #if os(Linux)
     var flatpakInfo = "/.flatpak-info"
-    private var restart: (process: Process, exit: FileHandle)?
+    var program = Bundle.main.executableURL?.path
+    var start: (Process) throws -> () -> Bool = { process in
+        try process.run()
+        return { process.isRunning }
+    }
+    private(set) var restart: (isWaiting: () -> Bool, exit: FileHandle)?
 
     public override func relaunchAfterExit() throws {
-        guard restart?.process.isRunning != true else { return }
+        guard restart?.isWaiting() != true else { return }
         let files = FileManager.default
         guard !files.fileExists(atPath: flatpakInfo) else { throw CocoaError(.featureUnsupported) }
         var ends: [Int32] = [-1, -1]
-        guard let program = Bundle.main.executableURL?.path, files.isExecutableFile(atPath: program),
+        guard let program, files.isExecutableFile(atPath: program),
               socketpair(AF_UNIX, streamSocket, 0, &ends) == 0 else { throw CocoaError(.executableNotLoadable) }
         let process = Process(), exit = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", "read -r line; exec \"$1\" </dev/null", "telegram-restart", program]
         process.standardInput = FileHandle(fileDescriptor: ends[0], closeOnDealloc: true)
-        try process.run()
-        restart = (process, exit)
+        restart = (try start(process), exit)
     }
     #endif
 }

@@ -6,146 +6,71 @@ import XCTest
 final class LinuxRestartTests: XCTestCase {
     private let files = FileManager.default
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("restart-\(UUID().uuidString)")
-    private var program: URL { root.appendingPathComponent(#"Tele gram's "app" $HOME"#) }
-    private var flatpakInfo: URL { root.appendingPathComponent("flatpak-info") }
-    private var commands = Pipe()
-    private var app = Process()
-    private var asked = 0
+    private var program: String { root.path + #"/Tele gram's "app" $HOME"# }
+    private var started: [Process] = []
+    private var isWaiting = true
+    private var app: LinuxApplication!
 
-    override class func setUp() {
-        guard let folder = ProcessInfo.processInfo.environment["RESTART_TEST_APP"] else { return }
-        let app = LinuxApplication(host: LinuxApplicationTests.Host())
-        app.flatpakInfo = folder + "/flatpak-info"
-        for number in 1... {
-            var answer = "started"
-            switch readLine() {
-            case "helper": system("sleep 30 &")
-            case "restart": do { try app.relaunchAfterExit() } catch { answer = "\((error as? CocoaError)?.code.rawValue ?? 0)" }
-            default: exit(0)
-            }
-            try? Data(answer.utf8).write(to: URL(fileURLWithPath: folder + "/answer-\(number)"), options: .atomic)
+    override func setUpWithError() throws {
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        XCTAssertTrue(files.createFile(atPath: program, contents: nil, attributes: [.posixPermissions: 0o755]))
+        app = LinuxApplication(host: LinuxApplicationTests.Host())
+        app.flatpakInfo = root.path + "/flatpak-info"
+        app.program = program
+        app.start = { [unowned self] process in
+            started.append(process)
+            return { self.isWaiting }
         }
     }
 
-    override func setUpWithError() throws { try files.createDirectory(at: root, withIntermediateDirectories: false) }
+    override func tearDownWithError() throws { try files.removeItem(at: root) }
 
-    override func tearDownWithError() throws {
-        stop()
-        try files.removeItem(at: root)
+    private func assertRestartFails(_ code: CocoaError.Code, line: UInt = #line) {
+        XCTAssertThrowsError(try app.relaunchAfterExit(), line: line) { XCTAssertEqual(($0 as? CocoaError)?.code, code, line: line) }
     }
 
-    private func stop() {
-        waiting.compactMap { Int32($0) }.forEach { kill($0, SIGKILL) }
-        guard app.processIdentifier > 0 else { return }
-        kill(-app.processIdentifier, SIGKILL)
-        app.waitUntilExit()
+    func testAShellWaitsForTheEndOfTheAppAndStartsTheProgramWithoutArguments() throws {
+        XCTAssertEqual(LinuxApplication(host: LinuxApplicationTests.Host()).program, Bundle.main.executableURL?.path)
+        try app.relaunchAfterExit()
+        XCTAssertEqual(started.count, 1)
+        XCTAssertEqual(started[0].executableURL?.path, "/bin/sh")
+        XCTAssertEqual(started[0].arguments, ["-c", #"read -r line; exec "$1" </dev/null"#, "telegram-restart", program])
+        let exit = try XCTUnwrap(app.restart?.exit.fileDescriptor), input = try XCTUnwrap(started[0].standardInput as? FileHandle)
+        XCTAssertEqual(fcntl(exit, F_GETFD) & FD_CLOEXEC, FD_CLOEXEC)
+        let end = LinuxDescriptor(dup(input.fileDescriptor))
+        XCTAssertNil(try end.read(upTo: 1, for: 0))
+        app = nil
+        XCTAssertThrowsError(try end.read(upTo: 1, for: 0))
     }
 
-    private func start() throws {
-        let tests = try XCTUnwrap(Bundle.main.executableURL)
-        do { try files.linkItem(at: tests, to: program) } catch { try files.copyItem(at: tests, to: program) }
-        (app, commands, asked) = (Process(), Pipe(), 0)
-        app.executableURL = program
-        app.arguments = ["PlatformLinuxTests.LinuxRestartTests"]
-        app.environment = ProcessInfo.processInfo.environment.merging(["RESTART_TEST_APP": root.path]) { $1 }
-        app.standardInput = commands
-        app.standardOutput = FileHandle.nullDevice
-        try app.run()
-        XCTAssertEqual(try ask("helper"), "started")
-    }
-
-    private func ask(_ command: String) throws -> String {
-        asked += 1
-        try commands.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))
-        return try read("answer-\(asked)")
-    }
-
-    private func read(_ name: String) throws -> String {
-        let file = root.appendingPathComponent(name)
-        try wait { files.fileExists(atPath: file.path) }
-        defer { try? files.removeItem(at: file) }
-        return try String(contentsOf: file, encoding: .utf8)
-    }
-
-    private func wait(for condition: () throws -> Bool) throws {
-        let end = Date().addingTimeInterval(10)
-        while try !condition() {
-            guard Date() < end else { throw CocoaError(.userCancelled) }
-            usleep(5000)
-        }
-    }
-
-    private func update() throws {
-        let next = root.appendingPathComponent("next")
-        try Data("""
-        #!/bin/sh
-        echo "$# arguments, old copy: $(readlink /proc/\(app.processIdentifier)/exe || echo gone), input: $(readlink /proc/$$/fd/0)" > '\(root.path)/part'
-        mv '\(root.path)/part' '\(root.path)/started'
-        """.utf8).write(to: next)
-        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: next.path)
-        try files.removeItem(at: program)
-        try files.moveItem(at: next, to: program)
-    }
-
-    private var waiting: [String] {
-        ((try? files.contentsOfDirectory(atPath: "/proc")) ?? []).filter {
-            guard Int32($0) != nil, let command = files.contents(atPath: "/proc/\($0)/cmdline") else { return false }
-            return String(decoding: command, as: UTF8.self).hasSuffix("telegram-restart\0\(program.path)\0")
-        }
-    }
-
-    private func expectOneWaitingCopy(line: UInt = #line) throws {
-        try wait {
-            files.fileExists(atPath: root.path + "/started") || !waiting.isEmpty && waiting.allSatisfy {
-                files.contents(atPath: "/proc/\($0)/status").map { String(decoding: $0, as: UTF8.self).contains("State:\tS") } ?? false
-            }
-        }
-        XCTAssertFalse(files.fileExists(atPath: root.path + "/started"), line: line)
-        XCTAssertEqual(waiting.count, 1, line: line)
-    }
-
-    func testTheUpdatedProgramStartsOnceAfterTheExitAndWithoutTheOldArguments() throws {
-        try start()
-        try update()
-        XCTAssertEqual(try ask("restart"), "started")
-        XCTAssertEqual(try ask("restart"), "started")
-        XCTAssertEqual(try ask("helper"), "started")
-        try expectOneWaitingCopy()
-        try commands.fileHandleForWriting.close()
-        XCTAssertEqual(try read("started"), "0 arguments, old copy: gone, input: /dev/null\n")
-    }
-
-    func testItComesBackAfterACrashAndWhenItsTerminalCloses() throws {
-        for (signal, group) in [(SIGKILL, Int32(1)), (SIGHUP, -1)] {
-            try start()
-            try update()
-            XCTAssertEqual(try ask("restart"), "started")
-            try expectOneWaitingCopy()
-            XCTAssertEqual(kill(group * app.processIdentifier, signal), 0)
-            XCTAssertEqual(try read("started"), "0 arguments, old copy: gone, input: /dev/null\n")
-            stop()
-            try files.removeItem(at: program)
-        }
+    func testOnlyOneShellWaitsAtATime() throws {
+        try app.relaunchAfterExit()
+        try app.relaunchAfterExit()
+        XCTAssertEqual(started.count, 1)
+        isWaiting = false
+        try app.relaunchAfterExit()
+        XCTAssertEqual(started.count, 2)
     }
 
     func testARestartThatCannotWorkThrowsAndCanBeRepeated() throws {
-        try start()
-        try Data().write(to: flatpakInfo)
-        XCTAssertEqual(try ask("restart"), "\(CocoaError.featureUnsupported.rawValue)")
-        try files.removeItem(at: flatpakInfo)
-        try update()
-        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: program.path)
-        XCTAssertEqual(try ask("restart"), "\(CocoaError.executableNotLoadable.rawValue)")
-        try files.removeItem(at: program)
-        XCTAssertEqual(try ask("restart"), "\(CocoaError.executableNotLoadable.rawValue)")
-        XCTAssertEqual(waiting, [])
-        try Data("#!/bin/sh\n".utf8).write(to: program)
-        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        XCTAssertEqual(try ask("restart"), "started")
-        try expectOneWaitingCopy()
-        waiting.compactMap { Int32($0) }.forEach { kill($0, SIGKILL) }
-        try wait { try ask("restart") == "started" && !waiting.isEmpty }
-        try expectOneWaitingCopy()
+        let start = app.start
+        app.start = { _ in throw CocoaError(.fileReadNoPermission) }
+        assertRestartFails(.fileReadNoPermission)
+        app.start = start
+        XCTAssertTrue(files.createFile(atPath: app.flatpakInfo, contents: nil))
+        assertRestartFails(.featureUnsupported)
+        try files.removeItem(atPath: app.flatpakInfo)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: program)
+        assertRestartFails(.executableNotLoadable)
+        app.program = root.path + "/missing"
+        assertRestartFails(.executableNotLoadable)
+        app.program = nil
+        assertRestartFails(.executableNotLoadable)
+        XCTAssertEqual(started.count, 0)
+        app.program = program
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program)
+        try app.relaunchAfterExit()
+        XCTAssertEqual(started.count, 1)
     }
 }
 #endif
