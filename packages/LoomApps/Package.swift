@@ -71,6 +71,11 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+#if os(Windows)
+let absentTests = ["StandardIOTests.swift"]
+#else
+let absentTests: [String] = []
+#endif
 
 if portableOnly {
 package.dependencies.removeAll { $0.name == "PlatformMac" }
@@ -85,5 +90,5 @@ package.targets.append(.testTarget(
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "PlatformServices", package: "PlatformServices"),
     ],
-    exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"]))
+    exclude: ["LoomAppHostMenuTests.swift", "LoomAppsSmokeTests.swift"] + absentTests))
 }
