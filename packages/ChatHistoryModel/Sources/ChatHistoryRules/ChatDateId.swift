@@ -71,11 +71,13 @@ final class ChatDateGroupingCache {
 
 private let chatDateGroupingCache = ChatDateGroupingCache()
 
-struct ChatHistoryDayLookup {
+public struct ChatHistoryDayLookup {
     private var primary: ChatDateGroupingCache.Boundary?
     private var secondary: ChatDateGroupingCache.Boundary?
 
-    mutating func id(for timestamp: Int32) -> Int64 {
+    public init() {}
+
+    public mutating func id(for timestamp: Int32) -> Int64 {
         let value = Int64(timestamp)
         if let primary, primary.contains(value) { return primary.id }
         if let secondary, secondary.contains(value) {

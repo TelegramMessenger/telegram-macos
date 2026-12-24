@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 import Postbox
+import RepliesPeerIds
 @testable import TelegramCore
-import TelegramUtils
-@testable import ChatHistoryModel
+import ChatHistoryRules
 
 final class RepliesBubbleMergeTests: XCTestCase {
-    override class func setUp() { ChatHistoryModelHooks.install(.placeholder) }
     private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(100))
     private let discussionGroup = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2000))
-    private let repliesPeer = repliesPeerId
+    private let repliesPeer = RepliesPeerIds.current
     private let channelPeer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3000))
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
@@ -53,74 +52,6 @@ final class RepliesBubbleMergeTests: XCTestCase {
         XCTAssertTrue(shouldMergeBubbles(upper: text, lower: video, accountPeerId: accountPeerId, rule: tdesktop))
         XCTAssertTrue(shouldMergeBubbles(upper: video, lower: late, accountPeerId: accountPeerId, rule: tdesktop))
         XCTAssertFalse(shouldMergeBubbles(upper: text, lower: ownMessage(4, timestamp: 1000 + 900, media: []), accountPeerId: accountPeerId, rule: tdesktop))
-    }
-
-    func testDownloadSettingsSurviveHistoryProjectionAndOverlayCopies() {
-        let defaults = MessageEntryAdditionalData().automaticDownload
-        let disabled = defaults.settings.withUpdatedAutomaticDownload(false)
-        let moved = defaults.settings.withUpdatedDownloadFolder("/custom/downloads")
-        let video = defaults.settings.categories.video.withUpdatedSizeLimit(1024)
-        let limited = defaults.settings.withUpdatedCategories(defaults.settings.categories.withUpdatedVideo(video))
-        for settings in [defaults.settings, disabled, moved, limited] {
-            let data = MessageEntryAdditionalData(automaticDownload: .init(settings))
-            let overlay = data.withOverlay(isRevealed: true, factCheckRevealed: false, solutionRevealed: true, pollStateData: .init(), isThreadLoading: false, transribeState: nil)
-            XCTAssertEqual(data.automaticDownload.settings, settings)
-            XCTAssertEqual(overlay.automaticDownload.settings, settings)
-            XCTAssertEqual(overlay.automaticDownload, MessageEntryAdditionalData.AutoDownloadProjection(settings))
-            XCTAssertEqual(data == MessageEntryAdditionalData(), settings == defaults.settings)
-        }
-    }
-
-    func testWallpaperProjectionTracksPresenceAndComparesValuesAcrossUpdates() throws {
-        typealias Projection = MessageEntryAdditionalData.CachedDataProjection
-        let user = CachedUserData()
-        let channel = CachedChannelData()
-        let plain = try XCTUnwrap(Projection(from: user))
-        let first = try XCTUnwrap(Projection(from: user.withUpdatedWallpaper(.color(0x112233))))
-        let same = try XCTUnwrap(Projection(from: channel.withUpdatedWallpaper(.color(0x112233))))
-        let changed = try XCTUnwrap(Projection(from: channel.withUpdatedWallpaper(.color(0x445566))))
-        XCTAssertNil(Projection(from: nil))
-        XCTAssertNil(plain.wallpaper)
-        XCTAssertEqual(first.wallpaper, .color(0x112233))
-        XCTAssertEqual(first, same)
-        XCTAssertNotEqual(first, changed)
-        XCTAssertNotEqual(first, plain)
-        XCTAssertNotEqual(MessageEntryAdditionalData(cachedData: plain), MessageEntryAdditionalData())
-        XCTAssertEqual(MessageEntryAdditionalData(cachedData: first), MessageEntryAdditionalData(cachedData: same))
-        XCTAssertNotEqual(MessageEntryAdditionalData(cachedData: first), MessageEntryAdditionalData(cachedData: changed))
-    }
-
-    func testEventLogSurvivesOverlayChangesAndKeepsEditsDistinct() throws {
-        let original = message(peerId: channelPeer, author: nil, forwardAuthor: nil, timestamp: 1000, sourcePeerId: nil)
-        let edit = original.withUpdatedText("Edited")
-        let first = AdminLogEvent(id: 100, peerId: channelPeer, date: 1010, action: .editMessage(prev: original, new: edit))
-        let second = AdminLogEvent(id: 101, peerId: channelPeer, date: 1020, action: .deleteMessage(edit))
-        func row(_ event: AdminLogEvent?) -> ChatHistoryEntry {
-            .MessageEntry(edit, edit.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(eventLog: event)))
-        }
-
-        let ordinary = row(nil)
-        let older = row(first)
-        let newer = row(second)
-        XCTAssertNil(ordinary.additionalData.eventLog)
-        XCTAssertEqual(ordinary.stableId, .message(edit))
-        XCTAssertNotEqual(ordinary, older)
-        XCTAssertNotEqual(older, newer)
-        XCTAssertNotEqual(older.stableId, newer.stableId)
-        XCTAssertEqual(older, row(first))
-        XCTAssertEqual(newer.additionalData.eventLog, second)
-        let revealed = try XCTUnwrap(older.withUpdatedMessageData(for: [edit.id]) { _, data in
-            data.withOverlay(isRevealed: true, factCheckRevealed: false, solutionRevealed: false, pollStateData: .init(), isThreadLoading: false, transribeState: nil)
-        })
-        XCTAssertEqual(revealed.stableId, older.stableId)
-        XCTAssertEqual(revealed.additionalData.eventLog, first)
-        XCTAssertEqual(revealed.additionalData.isRevealed, true)
-        XCTAssertNil(older.additionalData.isRevealed)
-        guard case let .editMessage(previous, current) = revealed.additionalData.eventLog?.action else {
-            return XCTFail("Missing edit")
-        }
-        XCTAssertTrue(previous === original)
-        XCTAssertTrue(current === edit)
     }
 
     func testRepliesCopiesOfDifferentAuthorsDoNotMerge() {

@@ -1,5 +1,5 @@
 {
-  "total": 173,
+  "total": 174,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -43,7 +43,7 @@
     "ChatDrawnRows": ["LinkProgressHit"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureRegions", "HeaderStackFacts", "PinnedPreviewReuse"],
-    "ChatHistoryModel": ["ChatTranslation"],
+    "ChatHistoryModel": ["ChatHistoryRules", "ChatTranslation"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],

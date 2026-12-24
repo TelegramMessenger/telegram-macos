@@ -24,6 +24,7 @@
     "WidgetRenderXPC"
   ],
   "engine": [
+    "ChatHistoryModel",
     "InAppSettings",
     "Localization",
     "SharedCore",

@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore
+import Colors; import Foundation; import LoomCore; import PlatformServices
 import Strings
 import Postbox
 import TelegramCore

@@ -2,7 +2,7 @@ import Postbox
 import TelegramCore
 import TelegramContext
 
-func chatHistoryMessageIsUndisplayedForumRoot(_ message: Message, location: ChatLocation?, peer: Peer?) -> Bool {
+public func chatHistoryMessageIsUndisplayedForumRoot(_ message: Message, location: ChatLocation?, peer: Peer?) -> Bool {
     guard case let .thread(thread) = location, thread.isForumPost else { return false }
     return message.media.contains { media in
         guard let action = media as? TelegramMediaAction else { return false }

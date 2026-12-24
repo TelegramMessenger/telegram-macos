@@ -2,11 +2,11 @@ import Foundation
 import Postbox
 import TelegramCore
 
-struct ResolvedEphemeralBotCommand {
-    let botPeerId: PeerId
-    let commandLength: Int
+public struct ResolvedEphemeralBotCommand {
+    public let botPeerId: PeerId
+    public let commandLength: Int
 
-    func apply(to messages: [EnqueueMessage]) -> [EnqueueMessage] {
+    public func apply(to messages: [EnqueueMessage]) -> [EnqueueMessage] {
         messages.enumerated().map { index, message in
             guard case .message = message else { return message }
             return message.withUpdatedAttributes { attributes in
@@ -64,15 +64,15 @@ private func parseFirstBotCommandToken(_ text: String) -> ParsedBotCommandToken?
     return ParsedBotCommandToken(command: command, botAddressName: botAddressName, length: index)
 }
 
-func mayContainTypedEphemeralBotCommand(_ text: String) -> Bool {
+public func mayContainTypedEphemeralBotCommand(_ text: String) -> Bool {
     parseFirstBotCommandToken(text) != nil
 }
 
-func ephemeralBotCommand(botPeerId: PeerId, text: String) -> ResolvedEphemeralBotCommand {
+public func ephemeralBotCommand(botPeerId: PeerId, text: String) -> ResolvedEphemeralBotCommand {
     ResolvedEphemeralBotCommand(botPeerId: botPeerId, commandLength: parseFirstBotCommandToken(text)?.length ?? 0)
 }
 
-func resolveEphemeralBotCommand(text: String, peerCommands: PeerCommands) -> ResolvedEphemeralBotCommand? {
+public func resolveEphemeralBotCommand(text: String, peerCommands: PeerCommands) -> ResolvedEphemeralBotCommand? {
     guard let parsed = parseFirstBotCommandToken(text) else { return nil }
     let matches = peerCommands.commands.filter { command in
         guard command.command.text == parsed.command else { return false }

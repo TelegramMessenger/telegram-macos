@@ -1,5 +1,5 @@
 
-let simpleDif: Int32 = 10 * 60
+public let simpleDif: Int32 = 10 * 60
 
 public enum ForwardItemType {
     case FullHeader;

@@ -1,18 +1,38 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
 
 let common: [Target.Dependency] = [
     .product(name: "SharedCore", package: "SharedCore"),
 ]
 
-let package = Package(
+let portableProducts: [Product] = [
+    .library(name: "PeerPresenceRefresh", targets: ["PeerPresenceRefresh"]),
+    .library(name: "LocalizedDateFormatting", targets: ["LocalizedDateFormatting"]),
+    .library(name: "RepliesPeerIds", targets: ["RepliesPeerIds"]),
+]
+let portable: [Target] = [
+    .target(name: "PeerPresenceRefresh", dependencies: common),
+    .target(name: "LocalizedDateFormatting", dependencies: common),
+    .target(name: "RepliesPeerIds", dependencies: common),
+]
+
+let package = portableOnly ? Package(
+    name: "TelegramUtils",
+    products: portableProducts,
+    dependencies: [.package(name: "SharedCore", path: "../SharedCore")],
+    targets: portable
+) : Package(
     name: "TelegramUtils",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "PeerPresenceRefresh", targets: ["PeerPresenceRefresh"]),
-        .library(name: "LocalizedDateFormatting", targets: ["LocalizedDateFormatting"]),
-        .library(name: "RepliesPeerIds", targets: ["RepliesPeerIds"]),
+    products: portableProducts + [
         .library(name: "TelegramUtils", targets: ["TelegramUtils"]),
         .library(name: "TelegramUtilsShare", targets: ["TelegramUtilsShare"]),
     ],
@@ -24,10 +44,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
-    targets: [
-        .target(name: "PeerPresenceRefresh", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
-        .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
-        .target(name: "RepliesPeerIds", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+    targets: portable + [
         .target(
             name: "TelegramUtils",
             dependencies: common + [

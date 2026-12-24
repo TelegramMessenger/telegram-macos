@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import Postbox
 @testable import TelegramCore
-@testable import ChatHistoryModel
+import ChatHistoryRules
 
 final class EphemeralBotCommandTests: XCTestCase {
     private let firstId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))

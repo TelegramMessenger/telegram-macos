@@ -1,6 +1,6 @@
 import Postbox
+import RepliesPeerIds
 import TelegramCore
-import TelegramUtils
 
 public struct BubbleRunRule: Equatable {
     public let window: Int32
@@ -60,7 +60,7 @@ private func resolvedAuthorId(_ message: Message, useRawAuthor: Bool, sourceRefP
     if useRawAuthor { return message.author?.id }
     var authorId = message.author?.id
     if let sourceRefPeerId {
-        authorId = message.id.peerId == repliesPeerId
+        authorId = message.id.peerId == RepliesPeerIds.current
             ? (message.forwardInfo?.author?.id ?? authorId)
             : message.peers[sourceRefPeerId]?.id
     }
@@ -89,7 +89,7 @@ private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, author
     return signature
 }
 
-func isSameListAuthor(upper: Message, lower: Message, accountPeerId: PeerId?) -> Bool {
+public func isSameListAuthor(upper: Message, lower: Message, accountPeerId: PeerId?) -> Bool {
     let authorId = upper.author?.id
     guard authorId == lower.author?.id else { return false }
     let upperIncoming = accountPeerId.map(upper.effectivelyIncoming) ?? upper.flags.contains(.Incoming)
@@ -102,7 +102,7 @@ func isSameListAuthor(upper: Message, lower: Message, accountPeerId: PeerId?) ->
     return signature(upper) == signature(lower)
 }
 
-func shouldMergeBubbles(upper: Message, lower: Message, accountPeerId: PeerId, rule: BubbleRunRule = .standard) -> Bool {
+public func shouldMergeBubbles(upper: Message, lower: Message, accountPeerId: PeerId, rule: BubbleRunRule = .standard) -> Bool {
     let peerId = upper.id.peerId
     guard peerId == lower.id.peerId else { return false }
 
