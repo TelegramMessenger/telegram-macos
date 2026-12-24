@@ -84,6 +84,11 @@ final class PortableCameraFeed {
             case .lost: self.lock.withLock { self.microphone = nil }
             }
         }
-        lock.withLock { microphone = opened }
+        let isNeeded: Bool = lock.withLock {
+            guard state.isRunning, microphone == nil else { return false }
+            microphone = opened
+            return true
+        }
+        if !isNeeded { opened?.stop() }
     }
 }

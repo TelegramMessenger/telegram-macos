@@ -127,6 +127,21 @@ final class PortableStoryCameraTests: XCTestCase {
         XCTAssertEqual(bench.devices.sound.opened.count, 2)
     }
 
+    func testACameraThatIsLostWhileTheMicrophoneOpensLeavesNothingOpen() {
+        for recordsVideoNote in [true, false] {
+            let bench = StoryCameraBench()
+            bench.devices.willOpenMicrophone = { [unowned bench] in bench.sessions[0].session.removeDevice() }
+            bench.configure(recordsVideoNote: recordsVideoNote)
+            XCTAssertEqual(bench.start(), !recordsVideoNote)
+            bench.addAudio()
+            XCTAssertFalse(bench.camera.isRunning)
+            XCTAssertEqual(bench.runtimeErrors, 1)
+            XCTAssertEqual(bench.devices.sound.opened.map(\.isStopped), [true])
+            bench.record()
+            XCTAssertEqual(bench.results.map(\.url), [nil])
+        }
+    }
+
     func testTheMicrophoneStaysClosedWithoutPermissionOrNeed() {
         let bench = StoryCameraBench()
         bench.configure()

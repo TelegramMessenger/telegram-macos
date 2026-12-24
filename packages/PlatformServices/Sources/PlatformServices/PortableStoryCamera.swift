@@ -58,7 +58,11 @@ public final class PortableStoryCamera: PlatformStoryCamera {
         if isRunning { return true }
         guard let camera, open(camera) else { return false }
         feed.start()
-        return isRunning
+        guard isRunning else {
+            feed.stop()
+            return false
+        }
+        return true
     }
 
     public func stopRunning() {

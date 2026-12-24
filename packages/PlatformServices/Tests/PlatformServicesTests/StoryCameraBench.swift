@@ -19,6 +19,7 @@ final class StoryCameraBench {
         let sound = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "microphone")])
         let inputs: [Input]
         var chosen: String?
+        var willOpenMicrophone: () -> Void = {}
 
         init(_ inputs: [Input]) { self.inputs = inputs }
 
@@ -33,7 +34,8 @@ final class StoryCameraBench {
         func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
         func afterCameraPreviewChanges(_ action: @escaping () -> Void) { action() }
         func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
-            try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
+            willOpenMicrophone()
+            return try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
         }
     }
 
