@@ -1,4 +1,5 @@
 import Foundation
+@_exported import SpeechRoutingCore
 import ApiCredentials
 import PlatformServices
 import Postbox
