@@ -60,9 +60,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 22 | [@fizicore](https://github.com/fizicore) | 1382 | Legend | 27 | 16 | 51 |
 | 23 | [@scarexx](https://github.com/scarexx) | 1339 | Legend | 49 | 17 | 154 |
-| 24 | [@Breakdownx](https://github.com/Breakdownx) | 1292 | Legend | 31 | 16 | 18 |
-| 25 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
-| 26 | [@Ampermetorka](https://github.com/Ampermetorka) | 1263 | Legend | 22 | 14 | – |
+| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1338 | Legend | 23 | 15 | – |
+| 25 | [@Breakdownx](https://github.com/Breakdownx) | 1292 | Legend | 31 | 16 | 18 |
+| 26 | [@roxyash](https://github.com/roxyash) | 1289 | Legend | 22 | 12 | 6 |
 | 27 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 28 | [@adirov](https://github.com/adirov) | 1080 | Legend | 17 | 11 | 3 |
 | 29 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
