@@ -7,6 +7,11 @@ const CLIPS: [(&[u8], usize, u64); 3] = [
     (include_bytes!("../../../tests/video-playback/fixtures/h264.mp4"), 30, 0xe9da891709cdf4c4),
 ];
 
+unsafe extern "C" {
+    fn client_h264_weigh(pixels: *mut u8, other: *const u8, stride: i32, width: i32, height: i32, weight: i32, other_weight: i32, round: i32, shift: i32, offset: i32);
+    fn client_h264_average(pixels: *mut u8, other: *const u8, stride: i32, width: i32, height: i32);
+}
+
 struct Random(u64);
 
 impl Random {
@@ -15,6 +20,10 @@ impl Random {
         let mixed = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         let mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
         ((mixed ^ mixed >> 31) % limit as u64) as usize
+    }
+
+    fn pixel(&mut self) -> u8 {
+        [0, 255, self.below(256) as u8, self.below(256) as u8][self.below(4)]
     }
 }
 
@@ -119,5 +128,42 @@ fn the_library_has_the_assembly_of_the_decoder() {
     }
     for function in [&raw const McHorVer20_avx2, &raw const IdctResAddPred_sse2] {
         assert!(!std::hint::black_box(function).is_null());
+    }
+}
+
+fn check(random: &mut Random, (width, height): (usize, usize), fast: impl Fn(*mut u8, *const u8, i32), plain: impl Fn(i32, i32) -> i32) {
+    let stride = width + random.below(8);
+    let [mut pixels, other] = [(); 2].map(|()| (0..stride * height).map(|_| random.pixel()).collect::<Vec<_>>());
+    let expected: Vec<_> = pixels.iter().zip(&other).enumerate().map(|(index, (pixel, other))| if index % stride < width { plain((*pixel).into(), (*other).into()).clamp(0, 255) as u8 } else { *pixel }).collect();
+    fast(pixels.as_mut_ptr(), other.as_ptr(), stride as i32);
+    assert_eq!(pixels, expected);
+}
+
+#[test]
+fn weighted_prediction_matches_its_formula() {
+    let sizes = [(16, 16), (16, 8), (8, 16), (8, 8), (8, 4), (4, 8), (4, 4), (4, 2), (2, 4), (2, 2)];
+    let mut random = Random(0);
+    for denominator in 0..=7 {
+        let round = 1 << denominator >> 1;
+        for weight in -128..=128 {
+            for offset in -128..=127 {
+                let (width, height) = sizes[random.below(sizes.len())];
+                check(&mut random, (width, height), |pixels, _, stride| unsafe { client_h264_weigh(pixels, pixels, stride, width as i32, height as i32, weight, 0, round, denominator, offset) }, |pixel, _| {
+                    (pixel * weight + round >> denominator) + offset
+                });
+            }
+            for other_weight in -128..=128 {
+                let (width, height) = sizes[random.below(sizes.len())];
+                let offset = [-128, 127, random.below(256) as i32 - 128][random.below(3)];
+                check(&mut random, (width, height), |pixels, other, stride| unsafe { client_h264_weigh(pixels, other, stride, width as i32, height as i32, weight, other_weight, 1 << denominator, denominator + 1, offset) }, |pixel, other| {
+                    (pixel * weight + other * other_weight + (1 << denominator) >> (denominator + 1)) + offset
+                });
+            }
+        }
+    }
+    for (width, height) in sizes {
+        for _ in 0..1000 {
+            check(&mut random, (width, height), |pixels, other, stride| unsafe { client_h264_average(pixels, other, stride, width as i32, height as i32) }, |pixel, other| (pixel + other + 1) >> 1);
+        }
     }
 }

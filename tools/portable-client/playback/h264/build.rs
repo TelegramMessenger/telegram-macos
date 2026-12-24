@@ -7,6 +7,12 @@ use std::{
     process::Command,
 };
 
+fn with_fast_weights(reconstruction: &str) -> String {
+    let (before, rest) = reconstruction.split_once("static void WeightPrediction (").unwrap();
+    let after = rest.find("int32_t GetInterPred (").unwrap();
+    format!("{before}{}\n{}", include_str!("src/weighted_prediction.h"), &rest[after..])
+}
+
 fn sources(folder: &Path, extension: &str) -> Vec<PathBuf> {
     let mut files: Vec<_> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension() == Some(OsStr::new(extension))).collect();
     files.sort();
@@ -51,11 +57,14 @@ fn main() {
         }
         _ => {}
     }
-    let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp"));
+    let reconstruction = output.join("reconstruction.cpp");
+    fs::write(&reconstruction, with_fast_weights(&fs::read_to_string(core.join("src/rec_mb.cpp")).unwrap())).unwrap();
+    let files = [&common, &core, &plus].into_iter().flat_map(|folder| sources(&folder.join("src"), "cpp")).filter(|path| !path.ends_with("decoder.cpp") && !path.ends_with("rec_mb.cpp"));
     build
         .cpp(true)
         .files(files)
-        .file("src/client_h264.cpp")
+        .file(reconstruction)
+        .files(["src/client_h264.cpp", "src/weight.cpp"])
         .includes([codec.join("api/wels"), common.join("inc"), common.join("src"), core.join("inc"), core.join("src"), plus.join("inc")])
         .opt_level(3)
         .warnings(false)
