@@ -23,6 +23,39 @@ public enum MacRaster {
         return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
     }
 
+    public struct Source {
+        private let source: CGImageSource
+        public init?(data: Data, incremental: Bool) {
+            let options = [kCGImageSourceShouldCache: false] as CFDictionary
+            if incremental {
+                source = CGImageSourceCreateIncremental(options)
+                CGImageSourceUpdateData(source, data as CFData, false)
+            } else {
+                guard let image = CGImageSourceCreateWithData(data as CFData, options) else { return nil }
+                source = image
+            }
+        }
+
+        public var type: String? { CGImageSourceGetType(source) as String? }
+        public var count: Int { CGImageSourceGetCount(source) }
+        public var complete: Bool { CGImageSourceGetStatus(source) == .statusComplete }
+
+        public func frame(at index: Int) -> (width: Int, height: Int, orientation: Int, depth: Int, properties: [String: Any])? {
+            guard let raw = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [String: Any],
+                  let width = raw[kCGImagePropertyPixelWidth as String] as? Int,
+                  let height = raw[kCGImagePropertyPixelHeight as String] as? Int else { return nil }
+            return (width, height, raw[kCGImagePropertyOrientation as String] as? Int ?? 1, raw[kCGImagePropertyDepth as String] as? Int ?? 16, raw)
+        }
+
+        public func image(at index: Int, thumbnail: Int?, transform: Bool, subsample: Int, cache: Bool) -> CGImage? {
+            guard let thumbnail else { return CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: cache] as CFDictionary) }
+            var settings: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: transform, kCGImageSourceThumbnailMaxPixelSize: thumbnail, kCGImageSourceShouldCache: cache]
+            if subsample > 1 { settings[kCGImageSourceSubsampleFactor] = subsample }
+            return CGImageSourceCreateThumbnailAtIndex(source, index, settings as CFDictionary)
+        }
+        public func evict(_ index: Int) { CGImageSourceRemoveCacheAtIndex(source, index) }
+    }
+
     public static func image(width: Int, height: Int, space: CGColorSpace, _ layout: MacRasterLayout = .rgba, bytesPerRow: Int = 0, draw: (CGContext) -> Void) -> CGImage? {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: layout.bits, bytesPerRow: bytesPerRow, space: space, bitmapInfo: layout.info) else { return nil }
         draw(context)
@@ -35,6 +68,8 @@ public enum MacRaster {
         context.textPosition = position
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
     }
+
+    public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
 }
 
 public extension CGImage {
@@ -63,6 +98,16 @@ public extension CGImage {
 }
 
 public extension SurfaceBytes {
+    static let bgraAllocationAlignment: Int? = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]) == nil ? nil : NSPageSize()
+
+    static func withBGRASurface<T>(width: Int, height: Int, bytesPerRow: Int, limit: Int, validate: (IOSurface) -> Bool, draw: (IOSurface) -> T) -> T? {
+        guard width > 0, height > 0, width <= bytesPerRow / 4, bytesPerRow <= limit / height,
+              let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: bytesPerRow, .pixelFormat: 0x42475241]),
+              surface.allocationSize <= limit, validate(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return nil }
+        defer { surface.unlock(options: [], seed: nil) }
+        return draw(surface)
+    }
+
     static func context(_ surface: IOSurface, offset: Int = 0, width: Int, height: Int, bitsPerComponent: Int = 8, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) -> CGContext? {
         guard offset >= 0, width > 0, height > 0, bitsPerComponent > 0, bytesPerRow > 0 else { return nil }
         return BMSurfaceCreateBitmapContext(surface as IOSurfaceRef, offset, width, height, bitsPerComponent, bytesPerRow, space, bitmapInfo)

@@ -14,8 +14,8 @@ final class MacMediaControlsTests: XCTestCase {
         super.tearDown()
     }
 
-    private func item(_ kind: PlatformNowPlaying.Kind, artist: String? = nil, state: PlatformNowPlaying.State = .playing) -> PlatformNowPlaying {
-        PlatformNowPlaying(title: "Title", artist: artist, kind: kind, state: state, duration: 60, elapsed: 12, rate: 1.5)
+    private func item(_ kind: PlatformNowPlaying.Kind, artist: String? = nil, state: PlatformNowPlaying.State = .playing, trackIdentity: UUID? = nil) -> PlatformNowPlaying {
+        PlatformNowPlaying(title: "Title", artist: artist, kind: kind, state: state, duration: 60, elapsed: 12, rate: 1.5, trackIdentity: trackIdentity)
     }
 
     func testVideoIsMarkedAsVideoAndHasNoArtist() {
@@ -38,6 +38,44 @@ final class MacMediaControlsTests: XCTestCase {
         XCTAssertNil(info?[MPNowPlayingInfoPropertyMediaType])
         if #available(macOS 10.13.2, *) { XCTAssertEqual((info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)?.bounds.size, CGSize(width: 6, height: 4)) }
         XCTAssertEqual(center.playbackState, .paused)
+    }
+
+    func testNativeArtworkUsesPixelSizeAndOmitsUnavailableImages() throws {
+        guard #available(macOS 10.13.2, *) else { return }
+        let context = try XCTUnwrap(CGContext(data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let bitmap = try XCTUnwrap(context.makeImage())
+        var audio = item(.audio)
+        audio.artwork = PlatformImage(bitmap, scale: 2)
+        controls.publish(audio)
+
+        let artwork = try XCTUnwrap(info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        let pixelSize = CGSize(width: 12, height: 8)
+        XCTAssertEqual(artwork.bounds.size, pixelSize)
+        let native = try XCTUnwrap(artwork.image(at: pixelSize))
+        XCTAssertEqual(native.size, pixelSize)
+        let rendered = try XCTUnwrap(native.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        XCTAssertEqual(rendered.width, 12)
+        XCTAssertEqual(rendered.height, 8)
+
+        final class UnavailableArtwork: PlatformImageStorage {
+            func pixels() -> PlatformPixels? { nil }
+        }
+        audio.artwork = PlatformImage(width: 12, height: 8, storage: UnavailableArtwork())
+        controls.publish(audio)
+        XCTAssertNil(info?[MPMediaItemPropertyArtwork])
+        audio.artwork = nil
+        controls.publish(audio)
+        XCTAssertNil(info?[MPMediaItemPropertyArtwork])
+    }
+
+    func testIdenticalMetadataCanRepresentDifferentTracks() {
+        let first = UUID(), second = UUID()
+        controls.publish(item(.audio, trackIdentity: first))
+        XCTAssertEqual(info?[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String, first.uuidString)
+        controls.publish(item(.audio, trackIdentity: second))
+        XCTAssertEqual(info?[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String, second.uuidString)
+        controls.publish(item(.audio))
+        XCTAssertNil(info?[MPNowPlayingInfoPropertyExternalContentIdentifier])
     }
 
     func testStoppingAndClearing() {

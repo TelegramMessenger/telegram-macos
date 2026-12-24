@@ -30,31 +30,58 @@ pub enum Frame {
     Bye,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum FrameRef<'a> {
+    Welcome,
+    Data(u32, &'a [u8]),
+    Window(u32, usize),
+    Close(u32),
+    Ping(&'a [u8]),
+    Pong,
+    Bye,
+}
+
 pub fn put(kind: Kind, stream: u32, payload: &[u8], out: &mut Vec<u8>) {
+    out.reserve(HEADER + payload.len());
     out.extend_from_slice(&((kind as u32) << 24 | stream).to_be_bytes());
     out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
     out.extend_from_slice(payload);
 }
 
-pub fn take(input: &mut InputBuffer) -> Result<Option<Frame>, Failure> {
-    let Some((&[kind, a, b, c, d, e, f, g], rest)) = input.as_slice().split_first_chunk::<HEADER>() else { return Ok(None) };
+pub fn parse(data: &[u8]) -> Result<Option<(FrameRef<'_>, usize)>, Failure> {
+    let Some((&[kind, a, b, c, d, e, f, g], rest)) = data.split_first_chunk::<HEADER>() else { return Ok(None) };
     let (stream, length) = (u32::from_be_bytes([0, a, b, c]), u32::from_be_bytes([d, e, f, g]) as usize);
     if length > LONGEST {
         return Err(Failure::Protocol);
     }
     let Some(payload) = rest.get(..length) else { return Ok(None) };
     let frame = match (kind, stream, payload) {
-        (0x11, 0, []) => Frame::Welcome,
-        (0x02, 1.., [_, ..]) => Frame::Data(stream, payload.to_vec()),
-        (0x04, 1.., &[a, b, c, d]) if payload != [0; 4] => Frame::Window(stream, u32::from_be_bytes([a, b, c, d]) as usize),
-        (0x03, 1.., []) => Frame::Close(stream),
-        (0x05, 0, _) => Frame::Ping(payload.to_vec()),
-        (0x06, 0, _) => Frame::Pong,
-        (0x1f, 0, _) => Frame::Bye,
+        (0x11, 0, []) => FrameRef::Welcome,
+        (0x02, 1.., [_, ..]) => FrameRef::Data(stream, payload),
+        (0x04, 1.., &[a, b, c, d]) if payload != [0; 4] => FrameRef::Window(stream, u32::from_be_bytes([a, b, c, d]) as usize),
+        (0x03, 1.., []) => FrameRef::Close(stream),
+        (0x05, 0, _) => FrameRef::Ping(payload),
+        (0x06, 0, _) => FrameRef::Pong,
+        (0x1f, 0, _) => FrameRef::Bye,
         _ => return Err(Failure::Protocol),
     };
-    input.consume(HEADER + length);
-    Ok(Some(frame))
+    Ok(Some((frame, HEADER + length)))
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn take(input: &mut InputBuffer) -> Result<Option<Frame>, Failure> {
+    let Some((frame, used)) = parse(input.as_slice())? else { return Ok(None) };
+    let owned = match frame {
+        FrameRef::Welcome => Frame::Welcome,
+        FrameRef::Data(stream, payload) => Frame::Data(stream, payload.to_vec()),
+        FrameRef::Window(stream, credit) => Frame::Window(stream, credit),
+        FrameRef::Close(stream) => Frame::Close(stream),
+        FrameRef::Ping(payload) => Frame::Ping(payload.to_vec()),
+        FrameRef::Pong => Frame::Pong,
+        FrameRef::Bye => Frame::Bye,
+    };
+    input.consume(used);
+    Ok(Some(owned))
 }
 
 #[cfg(test)]

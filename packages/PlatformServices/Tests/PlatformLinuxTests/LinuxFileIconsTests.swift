@@ -16,6 +16,51 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(theme.loads, ["fallback:32", "fallback:32"])
     }
 
+    #if !os(Windows)
+    func testMissingThemeTypeUsesSharedMimeNamesAndExtensions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (folder, rules) in [
+            ("own", "0:text/old:__NOGLOBS__\n50:text/old:*.new\n50:text/own:*.abc"),
+            ("system", """
+            50:text/old:*.old
+            50:text/other:*.abc
+            50:application/gzip:*.gz
+            50:application/x-compressed-tar:*.tar.gz
+            60:application/custom:*.pkg.gz
+            30:text/build:Makefile.gz
+            50:text/lower:*.c
+            50:text/upper:*.C:cs,future:extra
+            50:text/one:*.shared
+            50:text/two:*.shared
+            50:text/example:file.xyz
+            50:text/bad:*.x?z
+            """)
+        ] {
+            let directory = root.appendingPathComponent(folder + "/mime")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(rules.utf8).write(to: directory.appendingPathComponent("globs2"))
+        }
+        try Data("application/x-compressed-tar:archive\n".utf8).write(to: root.appendingPathComponent("own/mime/icons"))
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path + "/own", "XDG_DATA_DIRS": root.path + "/system"], home: root.path)
+        func icon(_ input: LinuxFileIcons.Input) -> String? { input.names(in: theme, database: database).first }
+        XCTAssertEqual(icon(.fileExtension("tar.gz")), "image-png")
+        theme.mime = nil
+        XCTAssertEqual(icon(.path("/missing/a.TAR.GZ")), "archive")
+        XCTAssertEqual(icon(.fileExtension(".tar.gz")), "archive")
+        XCTAssertEqual(icon(.fileExtension("pkg.gz")), "application-custom")
+        XCTAssertEqual(icon(.path("/missing/Makefile.gz")), "text-build")
+        XCTAssertEqual(icon(.fileExtension("C")), "text-upper")
+        XCTAssertEqual(icon(.fileExtension("c")), "text-lower")
+        XCTAssertEqual(icon(.fileExtension("abc")), "text-own")
+        XCTAssertEqual(icon(.fileExtension("old")), "unknown")
+        XCTAssertEqual(icon(.fileExtension("new")), "text-old")
+        XCTAssertEqual(icon(.fileExtension("shared")), "unknown")
+        XCTAssertEqual(icon(.fileExtension("xyz")), "unknown")
+        XCTAssertEqual(icon(.path("/missing/file.xyz")), "text-example")
+    }
+    #endif
+
     func testCompoundExtensionAndPathUseTheSameMIMEIcon() {
         theme.mime = "Application/X-Compressed-Tar"
         theme.entries["application-x-compressed-tar"] = [LinuxThemeIcon(identifier: "archive", pixels: 32...32)]

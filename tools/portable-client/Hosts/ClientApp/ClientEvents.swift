@@ -6,24 +6,45 @@ import Postbox
 import TelegramCore
 
 final class ClientEvents {
-    private let shared, own, calls: LoomDocumentEvaluator
+    private let shared, own, calls, separators: LoomDocumentEvaluator
+    private let separatorMetrics: Value
     private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
     let fractions: [String: Int]
 
     init(_ strings: Environment, folder: URL) throws {
+        func document(_ id: String) throws -> Document {
+            let file = folder.appendingPathComponent(id + ".loom")
+            return try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
+        }
         func evaluator(_ id: String) throws -> LoomDocumentEvaluator {
-            let source = try String(contentsOf: folder.appendingPathComponent(id + ".loom"), encoding: .utf8)
-            return LoomDocumentEvaluator(id: id, document: try LoomCompiler.compile(source), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
+            LoomDocumentEvaluator(id: id, document: try document(id), environment: { strings }, libraries: .standard, trust: .app, memoizePureResults: 256)
         }
         shared = try evaluator("chat.service.presentation")
         own = try evaluator("client.service")
         calls = try evaluator("chat.call.presentation")
+        separators = try evaluator("chat.history.separator.layout")
+        let metrics = try document("chat.history.metrics").meta
+        separatorMetrics = .record(LoomRecord(Self.metrics.compactMapValues { metrics[$0] }))
         fractions = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: folder.deletingLastPathComponent().appendingPathComponent("assets/currencies.json")))
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
     func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
+
+    func separatorSize(width: CGFloat) -> [String: Value]? {
+        separators.value("separatorSize", [.double(Double(width)), false, true, separatorMetrics], slot: "layout")?.fields
+    }
+
+    func topic(_ row: [String: Value]) -> [String: Value]? {
+        separators.value("topic", [.record(LoomRecord(row)), separatorMetrics], slot: "layout")?.fields
+    }
+
+    private static let metrics = [
+        "forumHeight": "forumTopicPillHeight", "forumPadding": "forumTopicVerticalPadding", "peerHeight": "peerTopicPillHeight", "peerPadding": "peerTopicVerticalPadding", "dateHeight": "dateRowHeight", "dateInset": "datePillMaximumWidthInset",
+        "topicInset": "topicTitleWidthInset", "iconSize": "topicIconSize", "iconOffset": "topicIconOffset", "titleGap": "topicTitleGap", "chevronGap": "topicChevronGap", "chevronRise": "topicChevronRise", "lineHeight": "topicLineHeight",
+        "verticalOffset": "serviceVerticalTopicOffset",
+    ]
 
     private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {
         evaluator.value(handler, facts.isEmpty ? [] : [.record(LoomRecord(facts))], slot: slot)

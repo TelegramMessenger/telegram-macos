@@ -12,9 +12,9 @@ use mtproto_core::{
 
 use super::{
     Sink,
-    frames::{self, CHUNK, CREDIT, Frame, HEADER, Kind},
+    frames::{self, CHUNK, CREDIT, FrameRef, HEADER, Kind},
     web::{self, Answer, Exchange, Message, Socket},
-    wire::{Event, Failure, Wire},
+    wire::{ByteQueue, Event, Failure, Wire},
 };
 
 const PORT: u16 = 443;
@@ -204,7 +204,7 @@ impl Lane {
 struct Stream {
     owner: u64,
     until: Option<Instant>,
-    output: Vec<u8>,
+    output: ByteQueue,
     credit: usize,
     room: usize,
     eaten: usize,
@@ -332,7 +332,7 @@ impl Relay {
         if self.next > frames::LAST_STREAM {
             self.fail(wire, Failure::Lost);
         }
-        let stream = Stream { owner, until: Some(Instant::now() + self.pace.open), output: Vec::new(), credit: CREDIT, room: CREDIT, eaten: 0, held: 0, paused: false };
+        let stream = Stream { owner, until: Some(Instant::now() + self.pace.open), output: ByteQueue::new(), credit: CREDIT, room: CREDIT, eaten: 0, held: 0, paused: false };
         self.streams.insert(self.next, stream);
         self.next += 1;
     }
@@ -456,11 +456,10 @@ impl Relay {
     }
 
     fn begin<O: Send + 'static>(&mut self, wire: &mut Wire<O>, mut pipe: Pipe, answer: &Answer) -> Result<(), Failure> {
-        let (mut body, head) = (InputBuffer::new(), &answer.head);
-        body.extend(&answer.body);
+        let head = &answer.head;
         let modes = [("https", (false, false)), ("https-lanes", (false, true)), ("websocket", (true, false)), ("websocket-lanes", (true, true))];
         let mode = head.field("X-Carrier-Mode").and_then(|name| modes.iter().find(|(mode, _)| *mode == name));
-        let (Some((_, (sockets, lanes))), Some(token), 200, Ok(Some(Frame::Welcome))) = (mode, head.field("X-Session-Token").filter(|token| is_token(token)), head.status, frames::take(&mut body)) else {
+        let (Some((_, (sockets, lanes))), Some(token), 200, Ok(Some((FrameRef::Welcome, _)))) = (mode, head.field("X-Session-Token").filter(|token| is_token(token)), head.status, frames::parse(&answer.body)) else {
             pipe.close(wire);
             return Err(Failure::Protocol);
         };
@@ -540,10 +539,12 @@ impl Relay {
         }
         let done = answer.and_then(|answer| match answer.head.status {
             200 if answer.head.field("X-Down-Cursor").is_some() => {
-                let mut input = InputBuffer::new();
-                input.extend(&answer.body);
-                self.receive(wire, id, &mut input)?;
-                if input.is_empty() { Ok(Some(Duration::ZERO)) } else { Err(Failure::Protocol) }
+                let mut offset = 0usize;
+                while let Some((frame, used)) = frames::parse(&answer.body[offset..])? {
+                    self.dispatch(wire, id, frame)?;
+                    offset += used;
+                }
+                if offset == answer.body.len() { Ok(Some(Duration::ZERO)) } else { Err(Failure::Protocol) }
             }
             204 if id != 0 && answer.head.field("X-Lane-Closed") == Some("1") => Ok(None),
             204 => Ok(Some(if is_quick { self.pace.rest } else { Duration::ZERO })),
@@ -604,46 +605,58 @@ impl Relay {
     }
 
     fn receive<O: Send + 'static>(&mut self, wire: &mut Wire<O>, lane: u32, input: &mut InputBuffer) -> Result<(), Failure> {
-        while let Some(frame) = frames::take(input)? {
-            let id = match frame {
-                Frame::Data(id, _) | Frame::Window(id, _) | Frame::Close(id) if id < self.next && (lane == 0) != self.has_lanes() && (lane == 0 || lane == id) => id,
-                Frame::Ping(token) if lane == 0 => {
-                    self.control(0, Kind::Pong, &token);
-                    continue;
+        loop {
+            let used = match frames::parse(input.as_slice())? {
+                Some((frame, used)) => {
+                    self.dispatch(wire, lane, frame)?;
+                    used
                 }
-                Frame::Pong => continue,
-                Frame::Bye => return Err(Failure::Lost),
-                _ => return Err(Failure::Protocol),
+                None => break,
             };
-            let Some(stream) = self.streams.get_mut(&id) else { continue };
-            let sound = match &frame {
-                Frame::Data(_, payload) => {
-                    let fits = payload.len() <= stream.room;
-                    if fits {
-                        stream.room -= payload.len();
-                        stream.paused |= !self.sink.received(stream.owner, payload);
-                        if stream.paused { stream.held += payload.len() } else { self.eat(id, payload.len()) }
-                    }
-                    fits
-                }
-                Frame::Window(_, credit) => {
-                    stream.credit += credit;
-                    stream.credit <= u32::MAX as usize
-                }
-                _ => {
-                    let owner = stream.owner;
-                    self.streams.remove(&id);
-                    self.sink.closed(owner, None);
-                    if self.has_lanes() && self.has_sockets() {
-                        self.drop_lane(wire, id, None);
-                    }
-                    true
-                }
-            };
-            if !sound && let Some(stream) = self.streams.remove(&id) {
-                self.sink.closed(stream.owner, Some(Failure::Protocol));
-                self.hang_up(wire, id);
+            input.consume(used);
+        }
+        Ok(())
+    }
+
+    fn dispatch<O: Send + 'static>(&mut self, wire: &mut Wire<O>, lane: u32, frame: FrameRef<'_>) -> Result<(), Failure> {
+        let id = match frame {
+            FrameRef::Data(id, _) | FrameRef::Window(id, _) | FrameRef::Close(id) if id < self.next && (lane == 0) != self.has_lanes() && (lane == 0 || lane == id) => id,
+            FrameRef::Ping(token) if lane == 0 => {
+                self.control(0, Kind::Pong, token);
+                return Ok(());
             }
+            FrameRef::Pong => return Ok(()),
+            FrameRef::Bye => return Err(Failure::Lost),
+            _ => return Err(Failure::Protocol),
+        };
+        let Some(stream) = self.streams.get_mut(&id) else { return Ok(()) };
+        let sound = match frame {
+            FrameRef::Data(_, payload) => {
+                let fits = payload.len() <= stream.room;
+                if fits {
+                    stream.room -= payload.len();
+                    stream.paused |= !self.sink.received(stream.owner, payload);
+                    if stream.paused { stream.held += payload.len() } else { self.eat(id, payload.len()) }
+                }
+                fits
+            }
+            FrameRef::Window(_, credit) => {
+                stream.credit += credit;
+                stream.credit <= u32::MAX as usize
+            }
+            _ => {
+                let owner = stream.owner;
+                self.streams.remove(&id);
+                self.sink.closed(owner, None);
+                if self.has_lanes() && self.has_sockets() {
+                    self.drop_lane(wire, id, None);
+                }
+                true
+            }
+        };
+        if !sound && let Some(stream) = self.streams.remove(&id) {
+            self.sink.closed(stream.owner, Some(Failure::Protocol));
+            self.hang_up(wire, id);
         }
         Ok(())
     }
@@ -692,8 +705,8 @@ impl Relay {
             let (Some((&id, _)), Some(space @ 1..)) = (next, limit.checked_sub(batch.len() + HEADER)) else { break };
             let Some(stream) = self.streams.get_mut(&id) else { break };
             let count = stream.output.len().min(stream.credit).min(CHUNK).min(space);
-            frames::put(Kind::Data, id, &stream.output[..count], &mut batch);
-            stream.output.drain(..count);
+            frames::put(Kind::Data, id, &stream.output.as_slice()[..count], &mut batch);
+            stream.output.consume(count);
             stream.credit -= count;
             self.turn = id;
             self.sink.sent(stream.owner, count);

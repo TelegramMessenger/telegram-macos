@@ -9,26 +9,8 @@ import SwiftSignalKit
 
 extension LoomView: @retroactive MacWidgetSurface {}
 
-public enum LoomNativeSlots {
-    private static var factories: [String: Any] = [:]
-
-    public static func register<Input>(_ id: String, _ factory: @escaping (Input) -> LoomViewSlot?) {
-        precondition(Thread.isMainThread)
-        factories[id] = factory
-    }
-
-    public static func slot<Input>(_ id: String, _ input: Input) -> LoomViewSlot? {
-        precondition(Thread.isMainThread)
-        return (factories[id] as? (Input) -> LoomViewSlot?)?(input)
-    }
-}
-
 extension HandlerPriority: ValueComparable {
     public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue }
-}
-
-public protocol LoomControllerAttachmentKey {
-    associatedtype Value: AnyObject
 }
 
 private final class ControllerSignalBox {
@@ -37,7 +19,6 @@ private final class ControllerSignalBox {
     let viewOnStage = ValuePromise<Bool>(false, ignoreRepeated: true)
     let atomicSize = Atomic<NSSize>(value: .zero)
     let changes = ValuePipe<Void>()
-    var attachments: [ObjectIdentifier: AnyObject] = [:]
 }
 private let controllerSignalLock = NSLock()
 private extension LoomController {
@@ -155,28 +136,6 @@ public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
 
 public protocol LoomPageFocusing: AnyObject { func firstResponder() -> LoomFocusTarget? }
 public extension LoomController {
-    subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
-        get {
-            controllerSignalLock.lock()
-            let value = (signalBox as? ControllerSignalBox)?.attachments[ObjectIdentifier(key)]
-            controllerSignalLock.unlock()
-            return value as? Key.Value
-        }
-        set {
-            if newValue != nil { Window.installLoomBridge() }
-            let id = ObjectIdentifier(key)
-            controllerSignalLock.lock()
-            let previous: AnyObject?
-            if let newValue {
-                previous = signalBoxLocked().attachments.updateValue(newValue, forKey: id)
-            } else {
-                previous = (signalBox as? ControllerSignalBox)?.attachments.removeValue(forKey: id)
-            }
-            controllerSignalLock.unlock()
-            withExtendedLifetime(previous) {}
-        }
-    }
-
     var _window: Window? { get { storedWindow as? Window } set { storedWindow = newValue } }
     var window: Window? { hostWindow as? Window }
     var ready: Promise<Bool> { signals.ready }

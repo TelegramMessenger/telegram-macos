@@ -37,7 +37,7 @@ final class ClientEditing {
         case .me:
             return view(account.peerId) |> map { [account] view in
                 let user = peerViewMainPeer(view) as? TelegramUser
-                return ["id": .string(String(account.peerId.toInt64())), "phone": user?.phone.map { .string($0) } ?? .null]
+                return ["id": .string(String(account.peerId.toInt64())), "phone": user?.phone.map { .string($0) } ?? .null, "premium": .bool(user?.isPremium == true)]
             }
         case .profile:
             return combineLatest(queue: .mainQueue(), view(account.peerId), birthdayRule, limits) |> map { [weak self, avatars] view, rule, limits in

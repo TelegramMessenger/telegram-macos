@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIST = "tools/test-linux-packages.json"
+RULE = "Packages on the list keep building whole on Linux: fix the package instead of removing it. A deleted package leaves the list."
+
+
+def recorded(base):
+    if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", base + "^{commit}"], stdout=subprocess.DEVNULL).returncode:
+        raise SystemExit(f"error: {base} is not a commit in this checkout")
+    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{LIST}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return [] if shown.returncode else json.loads(shown.stdout)["packages"]
+
+
+def removed(before, now):
+    return [name for name in before if name not in now and (ROOT / "packages" / name / "Package.swift").is_file()]
+
+
+def build(name, prefix):
+    scratch = ROOT / ".build" / "linux-packages" / name
+    command = [*prefix, "swift", "build", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch)]
+    code = subprocess.run(command).returncode
+    if code < 0 or code > 128:
+        print(f"SwiftPM crashed with exit code {code}; building {name} once more", flush=True)
+        code = subprocess.run(command).returncode
+    return code
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=f"Build whole packages on Linux, with every target of the manifest. The packages are listed in {LIST}.")
+    parser.add_argument("packages", nargs="*", help="only these packages; a package that isn't listed yet is allowed")
+    parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
+    parser.add_argument("--base", metavar="REF", help="also fail when the list at this commit has a package that the list here has lost")
+    options = parser.parse_args(argv)
+    listed = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
+    names = options.packages or listed["packages"]
+    if unknown := [name for name in names if not (ROOT / "packages" / name / "Package.swift").is_file()]:
+        parser.error(f"no such package: {', '.join(unknown)}")
+    if lost := removed(recorded(options.base), listed["packages"]) if options.base else []:
+        print(f"error: {LIST} lost {', '.join(lost)}\n{RULE}")
+        return 1
+    version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
+    print(version, flush=True)
+    lines, failed = ["## Whole packages on Linux", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
+    for name in names:
+        print(f"Building {name}", flush=True)
+        started = time.time()
+        if build(name, options.prefix):
+            failed.append(name)
+        lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built'} |")
+    lines += ["", f"{len(names) - len(failed)} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
+    lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
+    lines += ["", f"Failed: {', '.join(failed)}. {RULE}"] if failed else []
+    print("\n".join(lines))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write("\n".join(lines) + "\n")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

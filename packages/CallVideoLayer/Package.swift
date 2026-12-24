@@ -5,8 +5,15 @@ import PackageDescription
 
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "CallVideoLayer",
     products: [.library(name: "CallVideoLayer", targets: ["CallVideoLayer"])],
     dependencies: [.package(path: "../PlatformServices")],
@@ -19,8 +26,8 @@ let package = Package(
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -64,4 +71,4 @@ let package = Package(
         .testTarget(name: "CallVideoLayerTests", dependencies: ["CallVideoLayer", platform])
     ]
 )
-#endif
+}

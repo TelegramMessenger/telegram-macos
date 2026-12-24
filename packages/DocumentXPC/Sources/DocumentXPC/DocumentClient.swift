@@ -186,7 +186,7 @@ public final class DocumentClient {
         subject.warmth.yield()
         return submit(.liftSubject(point.flatMap(DocumentSubjectWire.validPoint)), data: transport.data, image: image, space: transport.space, to: subject, decode: { reply in
             guard !reply.data.isEmpty else { return .nothing }
-            guard let (metadata, surface) = DocumentReply.picture(reply), let result = DocumentSubjectWire.lifted(metadata, surface: surface) else { return .malformed }
+            guard let (metadata, surface) = DocumentReply.picture(reply), let result = DocumentSubjectWire.lifted(metadata, layout: DocumentLimits.surfaceLayout(surface), image: { DocumentLimits.image(surface, colorSpace: $0) }) else { return .malformed }
             return .value(result)
         }, completion: completion)
     }

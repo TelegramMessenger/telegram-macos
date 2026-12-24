@@ -1,5 +1,5 @@
 import Foundation
-import ImageDecodeTransportNative
+import BoundedMemory
 import IsolatedBulk
 import PlatformServices
 
@@ -25,7 +25,7 @@ public struct ImageDecodeRequest {
 
     public init?(_ message: IsolatedMessage) {
         guard let parts = IsolatedBulkMessage(message), parts.surface == nil, (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
-              let source = parts.carrier.map({ ImageDecodeSurfaceCreateReadOnlyBytes($0, parts.count) as Data? }) ?? parts.copyBytes() else { return nil }
+              let source = parts.carrier.map({ BMSurfaceCreateReadOnlyBytes($0, parts.count) as Data? }) ?? parts.copyBytes() else { return nil }
         self.init(parts, source: source)
     }
 

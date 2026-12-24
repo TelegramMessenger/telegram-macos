@@ -731,8 +731,42 @@ def macos_branches(text):
     return "".join(result)
 
 
-def evaluate(text):
+_PORTABLE_FLAG = re.compile(r'\blet\s+(\w+)\s*=\s*[\w.]+\.environment\["LOOM_PORTABLE"\]\s*==\s*"1"')
+
+
+def _block_end(tokens, opening):
+    depth = 0
+    for index in range(opening, len(tokens)):
+        depth += {"{": 1, "}": -1}.get(tokens[index].text, 0) if tokens[index].kind not in ("string", "istring") else 0
+        if depth == 0:
+            return index
+    raise ManifestError(f"a block at {tokens[opening].start} has no end")
+
+
+def mac_graph(text):
     text = macos_branches(text)
+    flag = _PORTABLE_FLAG.search(text)
+    if flag is None:
+        return text
+    tokens = tokenize(text)
+    values = [token.text for token in tokens]
+    for index, value in enumerate(values):
+        for condition in ([flag.group(1)], ["!", flag.group(1)]):
+            opening = index + 1 + len(condition)
+            if value != "if" or values[index + 1:opening + 1] != [*condition, "{"]:
+                continue
+            closing = _block_end(tokens, opening)
+            if len(condition) == 2:
+                if values[closing + 1:closing + 3] != ["else", "{"]:
+                    continue
+                opening, closing = closing + 2, _block_end(tokens, closing + 2)
+            start, end = tokens[opening].end, tokens[closing].start
+            text = text[:start] + "".join(map(_blank, text[start:end].splitlines(keepends=True))) + text[end:]
+    return text
+
+
+def evaluate(text):
+    text = mac_graph(text)
     parser = Parser(text)
     statements = parser.statements()
     evaluator = Evaluator(text)

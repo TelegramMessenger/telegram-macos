@@ -1,11 +1,8 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
+import DeveloperSocket
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 import XCTest
 @testable import LoomDeveloperBridge
 @testable import LoomDeveloperClient
@@ -24,11 +21,71 @@ final class BridgeTests: XCTestCase {
         return url
     }
 
-    private func mode(of path: String) -> mode_t {
-        var info = stat()
-        XCTAssertEqual(lstat(path, &info), 0)
-        return info.st_mode
+    private func permissions(of url: URL) throws -> Int? {
+        #if os(Windows)
+        var info = LoomFileInfo()
+        guard loom_file_info_at(-1, url.path, &info), info.kind != LoomFileMissing else { return nil }
+        return Int(info.permissions)
+        #else
+        return try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #endif
     }
+
+    private func setPermissions(_ permissions: Int, of url: URL) throws {
+        #if os(Windows)
+        guard loom_file_set_permissions_at(url.path, UInt32(permissions)) else {
+            throw DeveloperBridgeError("invalid_path", "Could not update permissions.")
+        }
+        #else
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+        #endif
+    }
+
+    #if os(Windows)
+    private func winPath(_ url: URL) -> String {
+        var path = url.path
+        if path.hasPrefix("/"), path.count >= 3, path[path.index(path.startIndex, offsetBy: 2)] == ":" {
+            path.removeFirst()
+        }
+        return path.replacingOccurrences(of: "/", with: "\\")
+    }
+
+    private func createHardLink(from source: URL, to destination: URL) throws {
+        let ok = winPath(destination).withCString(encodedAs: UTF16.self) { dst in
+            winPath(source).withCString(encodedAs: UTF16.self) { src in
+                CreateHardLinkW(dst, src, nil)
+            }
+        }
+        XCTAssertTrue(ok)
+    }
+
+    private func createJunction(at link: URL, to target: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\cmd.exe")
+        process.arguments = ["/c", "mklink", "/J", winPath(link), winPath(target)]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+
+    private func isSocketFile(_ url: URL) -> Bool {
+        var info = LoomFileInfo()
+        return loom_file_info_at(-1, url.path, &info) && info.kind == LoomFileSocket
+    }
+
+    private func addDenyAce(to url: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\icacls.exe")
+        process.arguments = [winPath(url), "/deny", "*S-1-5-7:(R)"]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+    }
+    #endif
 
     func testFramingAndSkinDraftLifetime() throws {
         var frame = DeveloperFrame(), oversized = DeveloperFrame(), multiple = DeveloperFrame()
@@ -99,10 +156,22 @@ final class BridgeTests: XCTestCase {
         let root = try temporary(), folder = try DeveloperDirectory(root), outside = try temporary().appendingPathComponent("private")
         try Data("private".utf8).write(to: outside)
         try folder.write("documents/main.loom", bytes: Data("original".utf8))
+        #if os(Windows)
+        try createHardLink(from: outside, to: root.appendingPathComponent("hard"))
+        try createJunction(at: root.appendingPathComponent("junction"), to: outside.deletingLastPathComponent())
+        let symlinksSupported = (try? FileManager.default.createSymbolicLink(at: root.appendingPathComponent("leaf"), withDestinationURL: outside)) != nil
+        if symlinksSupported {
+            try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("dir"), withDestinationURL: outside.deletingLastPathComponent())
+        }
+        var denied = ["../private", "documents/../../private", outside.path, "documents//main.loom", "a\u{0}b", "documents\\main.loom", "documents\\..\\private", "main.loom:stream", "hard", "junction/private"]
+        if symlinksSupported { denied += ["leaf", "dir/private"] }
+        #else
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("leaf"), withDestinationURL: outside)
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("dir"), withDestinationURL: outside.deletingLastPathComponent())
-        XCTAssertEqual(link(outside.path, root.appendingPathComponent("hard").path), 0)
-        for path in ["../private", "documents/../../private", outside.path, "documents//main.loom", "a\u{0}b", "leaf", "dir/private", "hard"] {
+        try FileManager.default.linkItem(at: outside, to: root.appendingPathComponent("hard"))
+        let denied = ["../private", "documents/../../private", outside.path, "documents//main.loom", "a\u{0}b", "leaf", "dir/private", "hard"]
+        #endif
+        for path in denied {
             XCTAssertThrowsError(try folder.read(path), path)
             XCTAssertThrowsError(try folder.write(path, bytes: Data()), path)
             XCTAssertThrowsError(try folder.remove(path), path)
@@ -120,11 +189,24 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(try hidden.files(allowed: { _ in true }, descend: { _ in false }, limit: 2), [])
 
         let modeRoot = try temporary(), modeDir = try DeveloperDirectory(modeRoot), file = modeRoot.appendingPathComponent("main")
-        try modeDir.write("main", bytes: Data()); XCTAssertEqual(chmod(file.path, 0o755), 0)
-        try modeDir.write("main", bytes: Data([1])); XCTAssertEqual(mode(of: file.path) & 0o777, 0o755)
+        #if os(Windows)
+        try modeDir.write("main", bytes: Data()); try setPermissions(0o644, of: file)
+        try modeDir.write("main", bytes: Data([1])); XCTAssertEqual(try permissions(of: file), 0o644)
+        try modeDir.write("main", bytes: Data([2]), preservePermissions: false); XCTAssertEqual(try permissions(of: file), 0o600)
+        try createHardLink(from: file, to: modeRoot.appendingPathComponent("hard"))
+        try createJunction(at: modeRoot.appendingPathComponent("jdir"), to: modeRoot)
+        _ = try? FileManager.default.createSymbolicLink(at: modeRoot.appendingPathComponent("alias"), withDestinationURL: file)
+        XCTAssertEqual(try modeDir.files(allowed: { _ in true }, descend: { _ in true }), [])
+        try FileManager.default.removeItem(at: modeRoot.appendingPathComponent("hard"))
+        XCTAssertEqual(try modeDir.files(allowed: { _ in true }, descend: { _ in true }), ["main"])
+        XCTAssertNoThrow(try DeveloperDirectory(FileManager.default.temporaryDirectory))
+        #else
+        try modeDir.write("main", bytes: Data()); try setPermissions(0o755, of: file)
+        try modeDir.write("main", bytes: Data([1])); XCTAssertEqual(try permissions(of: file), 0o755)
         try FileManager.default.createSymbolicLink(at: modeRoot.appendingPathComponent("alias"), withDestinationURL: file)
         XCTAssertEqual(try modeDir.files(allowed: { _ in true }, descend: { _ in true }), ["main"])
         XCTAssertNoThrow(try DeveloperDirectory(URL(fileURLWithPath: "/tmp")))
+        #endif
         XCTAssertThrowsError(try DeveloperWire.encode(["bad": Date()]))
         XCTAssertFalse(DeveloperMethod.validName("Сlaude Code"))
         XCTAssertNoThrow(try DeveloperMethod.create_project.validate(["kind": "plugin", "name": "Été"]))
@@ -135,14 +217,14 @@ final class BridgeTests: XCTestCase {
         try folder.write("plugin.json", bytes: Data("{}".utf8))
         try folder.write("documents/main.loom", bytes: Data())
         try folder.remove("plugin.json")
-        XCTAssertEqual(chmod(root.path, 0o700), 0)
+        try setPermissions(0o700, of: root)
         XCTAssertEqual(try DeveloperDirectory(root).folderIdentity(), identity)
         try FileManager.default.removeItem(at: root)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         XCTAssertNotEqual(try DeveloperDirectory(root).folderIdentity(), identity)
     }
 
-    #if !os(macOS)
+    #if os(Linux)
     func testOnlySystemLinksInTheRootFolderAreFollowed() throws {
         let links = try FileManager.default.contentsOfDirectory(atPath: "/").filter { name in
             var isDirectory: ObjCBool = false
@@ -156,6 +238,21 @@ final class BridgeTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         XCTAssertThrowsError(try DeveloperDirectory(link))
         XCTAssertThrowsError(try DeveloperDirectory(link.appendingPathComponent("inside")))
+    }
+    #endif
+
+    #if os(Windows)
+    func testReparsePointsInDirectoryPathsAreRejected() throws {
+        let root = try temporary(), target = root.appendingPathComponent("target"), junction = root.appendingPathComponent("junction")
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("inside"), withIntermediateDirectories: true)
+        try createJunction(at: junction, to: target)
+        XCTAssertThrowsError(try DeveloperDirectory(junction))
+        XCTAssertThrowsError(try DeveloperDirectory(junction.appendingPathComponent("inside")))
+        let symlink = root.appendingPathComponent("symlink")
+        if (try? FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: target)) != nil {
+            XCTAssertThrowsError(try DeveloperDirectory(symlink))
+            XCTAssertThrowsError(try DeveloperDirectory(symlink.appendingPathComponent("inside")))
+        }
     }
     #endif
 
@@ -180,8 +277,8 @@ final class BridgeTests: XCTestCase {
         try FileManager.default.removeItem(at: url.deletingLastPathComponent())
 
         let server = try start()
-        XCTAssertEqual(mode(of: url.path) & 0o777, 0o600)
-        XCTAssertEqual(mode(of: url.deletingLastPathComponent().path) & 0o777, 0o700)
+        XCTAssertEqual(try permissions(of: url), 0o600)
+        XCTAssertEqual(try permissions(of: url.deletingLastPathComponent()), 0o700)
         XCTAssertThrowsError(try start())
         let idle = try (0..<4).map { _ in try XCTUnwrap(DeveloperSocket(path: url.path, listening: false)) }
         let done = expectation(description: "peers")
@@ -208,12 +305,116 @@ final class BridgeTests: XCTestCase {
         wait(for: [stopped], timeout: 1)
 
         let next = try start()
-        XCTAssertEqual(unlink(url.path), 0)
+        #if os(Windows)
+        XCTAssertTrue(loom_file_remove(-1, url.path))
+        #else
+        try FileManager.default.removeItem(at: url)
+        #endif
         let replacement = try XCTUnwrap(DeveloperSocket(path: url.path, listening: true))
         try withExtendedLifetime(replacement) {
             next.stop()
-            XCTAssertEqual(mode(of: url.path) & S_IFMT, S_IFSOCK)
+            #if os(Windows)
+            XCTAssertTrue(isSocketFile(url))
+            #else
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType, .typeSocket)
+            #endif
             XCTAssertThrowsError(try start())
         }
+        #if os(Windows)
+        _ = loom_file_remove(-1, url.path)
+        #endif
+    }
+
+    func testSubdirectoriesRollbackLockNonPrivateSocketAndEarlyDisconnect() throws {
+        let root = try temporary(), folder = try DeveloperDirectory(root)
+        try folder.write("documents/nested/main.loom", bytes: Data("v1".utf8))
+        try folder.write("ignored/other.txt", bytes: Data("x".utf8))
+        XCTAssertEqual(try folder.files(allowed: { $0.hasSuffix(".loom") }, descend: { $0 != "ignored" }), ["documents/nested/main.loom"])
+
+        let before = try folder.identity("documents/nested/main.loom")
+        XCTAssertThrowsError(try folder.write("documents/nested/main.loom", bytes: Data("v2".utf8), beforeReplace: {
+            throw DeveloperBridgeError("aborted", "Abort write.")
+        }))
+        XCTAssertEqual(try folder.read("documents/nested/main.loom"), Data("v1".utf8))
+        XCTAssertEqual(try folder.identity("documents/nested/main.loom"), before)
+        let nestedContents = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("documents/nested").path)
+        XCTAssertEqual(nestedContents, ["main.loom"])
+
+        final class OrderBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var items: [String] = []
+            func append(_ item: String) {
+                lock.lock()
+                items.append(item)
+                lock.unlock()
+            }
+            func snapshot() -> [String] {
+                lock.lock()
+                defer { lock.unlock() }
+                return items
+            }
+        }
+        let entered = expectation(description: "lock entered"), secondDone = expectation(description: "second lock")
+        let lockRelease = DispatchSemaphore(value: 0)
+        let order = OrderBox()
+        DispatchQueue.global().async {
+            try? folder.exclusively {
+                order.append("first-start")
+                entered.fulfill()
+                lockRelease.wait()
+                order.append("first-end")
+            }
+        }
+        wait(for: [entered], timeout: 2)
+        DispatchQueue.global().async {
+            try? folder.exclusively {
+                order.append("second")
+            }
+            secondDone.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.1)
+        lockRelease.signal()
+        wait(for: [secondDone], timeout: 3)
+        XCTAssertEqual(order.snapshot(), ["first-start", "first-end", "second"])
+
+        let url = try temporary().appendingPathComponent("private/socket")
+        let server = try DeveloperListener(url: url) { bytes, reply in
+            reply(DeveloperWire.response(id: (try? JSONDecoder().decode(DeveloperRequest.self, from: bytes))?.id, result: "ok"))
+        }
+        defer { server.stop() }
+        let early = expectation(description: "early disconnect")
+        DispatchQueue.global().async {
+            defer { early.fulfill() }
+            for _ in 0..<3 {
+                let peer = DeveloperSocket(path: url.path, listening: false)
+                peer?.invalidate()
+            }
+            do {
+                let value = try DeveloperConnection.call(DeveloperRequest(method: "hello"), endpoints: [url]) as? String
+                XCTAssertEqual(value, "ok")
+            } catch { XCTFail(error.localizedDescription) }
+        }
+        wait(for: [early], timeout: 5)
+
+        #if os(Windows)
+        let aclFile = root.appendingPathComponent("acl-check")
+        try folder.write("acl-check", bytes: Data([1]))
+        XCTAssertEqual(try permissions(of: aclFile), 0o600)
+        try addDenyAce(to: aclFile)
+        XCTAssertEqual(try permissions(of: aclFile), 0o644)
+        #endif
+
+        try setPermissions(0o644, of: url)
+        let rejected = expectation(description: "non-private rejected")
+        DispatchQueue.global().async {
+            defer { rejected.fulfill() }
+            do {
+                _ = try DeveloperConnection.call(DeveloperRequest(method: "hello"), endpoints: [url])
+                XCTFail("Expected non-private socket to be rejected.")
+            } catch {
+                XCTAssertEqual((error as? DeveloperBridgeError)?.code, "unavailable")
+            }
+        }
+        wait(for: [rejected], timeout: 5)
     }
 }

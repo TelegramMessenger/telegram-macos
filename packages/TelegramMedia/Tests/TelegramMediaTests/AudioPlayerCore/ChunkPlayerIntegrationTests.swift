@@ -97,6 +97,32 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
     func testPlayAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.play() } }
     func testToggleAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.togglePlayPause(faded: false) } }
 
+    func testPausedSeekOnlyFinishesForTheLatestFrame() throws {
+        try withPlayer(frameCount: 45) { player, view, _ in
+            var latest: MediaPlayerStatus?
+            var completed: [Int] = []
+            let subscription = player.status.start(next: { status in
+                latest = status
+                if status.status == .paused { completed.append(status.seekId) }
+            })
+            defer { subscription.dispose() }
+            XCTAssertTrue(waitUntil { latest?.status == .paused })
+            let initial = try XCTUnwrap(latest).seekId
+            player.onVideoFrameDimensions = { [weak player] _ in
+                player?.onVideoFrameDimensions = nil
+                player?.seek(timestamp: 1.5, play: false)
+            }
+            player.seek(timestamp: 0.5, play: false)
+            XCTAssertTrue(waitUntil { completed.last == initial + 2 })
+            XCTAssertFalse(completed.contains(initial + 1))
+            XCTAssertEqual(try XCTUnwrap(latest).timestamp, 1.5, accuracy: 0.01)
+            view.preventsCapture = true
+            player.seek(timestamp: 1, play: false)
+            XCTAssertTrue(waitUntil { completed.last == initial + 3 })
+            XCTAssertEqual(try XCTUnwrap(latest).timestamp, 1, accuracy: 0.01)
+        }
+    }
+
     func testMediaCommandsPauseAndResumeRealVideoPlayback() throws {
         try withPlayer(frameCount: 120) { player, view, _ in
             let controls = try XCTUnwrap(Platform.current.mediaControls as? MemoryMediaControls)

@@ -1,5 +1,12 @@
 // swift-tools-version:5.5
+import Foundation
 import PackageDescription
+
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
 
 let package = Package(
     name: "BoundedInflate",
@@ -22,3 +29,8 @@ let package = Package(
         .target(name: "Zlib", path: "Sources/zlib", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z", .when(platforms: [.linux]))]),
     ]
 )
+
+if portableOnly {
+    package.targets.removeAll { ["BoundedMemoryNative", "BoundedMemoryTests"].contains($0.name) }
+    package.targets.first { $0.name == "BoundedMemory" }?.dependencies = []
+}

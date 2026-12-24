@@ -458,26 +458,21 @@ Files:
 The `calls.inputLevel` source in [CallSettingsLoomLibrary.swift](../packages/CallsUI/Sources/CallsUI/CallSettingsLoomLibrary.swift) owns the listener for the microphone preview. Both settings documents pass the UID of their displayed input device while visible. Changing devices replaces the listener and resets the meter. Hiding the screen or removing the meter also disposes the listener. Group call settings omit the microphone meter for streams.
 
 **States.**
-- `Paused`: `paused`, `devicesDisposable` empty, `audioUnit == nil`
-- Waiting for a microphone or permission: `!paused`, device subscription active, `audioUnit == nil`
-- `Listening`: `!paused`, `audioUnit != nil`, render holder registered
-
-Registry: `addAudioUnitHolder`/`removeAudioUnitHolder` (`TelegramMedia/Sources/AudioRecorder.swift:185-199`). `rendererInputProc` renders only if a holder exists (`:209-221, 222-257`).
-
-**Invariants:**
-- `audioUnit != nil` ⇒ holder registered.
-- `paused` ⇔ no device subscription.
+- `Stopped`: `onLevel == nil`, no device subscription, `active == nil`
+- Waiting for a microphone or permission: `onLevel != nil`, device subscription active, `active == nil`
+- `Listening`: `active` holds the chosen input and the microphone that `Platform.current.captureDevices.startMicrophone` opened for it
 
 **Transition table:**
 
 | Event | Effect | Code |
 |---|---|---|
-| init | Register the audio unit holder | `addAudioUnitHolder` |
-| `resume` | Set `paused = false` and subscribe to device updates and microphone permission | `resume(onSpeaking:always:)` |
-| Approved microphone UID resolves | Bind the AudioUnit to that device ID and read its current nominal sample rate | `audioDeviceID(for:)`, `start(_:)` |
-| device emission without device or permission | Tear down the unit and keep the device subscription so the listener can recover | `tearDownAudioUnit()` |
-| `pause` | Set `paused`, unsubscribe and tear down the unit | `stop()` |
-| deinit | Remove the context and holder, tear down the unit and dispose the device subscription | `MicroListenerContextObject.deinit` |
+| `resume` | Keep `onLevel` and subscribe to device updates and microphone permission | `resume(onLevel:)` |
+| Approved microphone UID resolves | Open that microphone on the listener queue. A device that did not open is tried again on the next emission | `listen(to:)` |
+| `.lost` from the microphone, or a device emission without device or permission, or with a reconnected device | Stop the microphone, report 0 and keep the device subscription so the listener can recover | `close()` |
+| `.sound` arrives | Report the peak of every 25 ms | `PlatformMicrophoneMeter` |
+| `pause`, deinit | Drop `onLevel`, unsubscribe and stop the microphone | `stop()` |
+
+Tests: `MicroListenerTests` in `CallsUITests`.
 
 #### CALL-M6. `PeerCallScreen` presentation (no confirmed bug of its own)
 Files: `packages/PrivateCallScreen/Sources/PeerCallScreen.swift`, `packages/PrivateCallScreen/Sources/PeerCallLogic.swift`
@@ -652,7 +647,7 @@ Evidence:
 
 **Testability:** Only partly. CoreAudio is involved and the object is private, so it is not testable as is. The holder registry functions in `TelegramMedia` are public and pure enough to test the pairing if it is extracted.
 
-**Status: FIXED.** The render holder now lives as long as the listener: it is registered in `init` and removed only in `deinit`. Losing the device calls `tearDownAudioUnit()`, which stops and disposes the unit but leaves `paused`, the holder and the device subscription alone, so a returning device starts a unit that renders. Only `pause()` and `stop()` set `paused` and cancel the subscription. A failed `AudioOutputUnitStart` used to call `stop()` inside `audioUnit.with { }`, and `stop()` swaps the same `Atomic`, whose lock is a plain `pthread_mutex`. That re-locked it from the same thread and could hang the listener queue; the failure now tears down outside the lock. Regression tests: `tools/tests/micro-listener-lifecycle` (`python3 tools/tests/micro-listener-lifecycle/run.py`). It compiles the real `init`, `deinit`, `pause`, `resume` and `stop` against stubbed CoreAudio and device signals; `testMeterKeepsItsRenderHolderWhenTheMicComesBack` and `testPauseAfterTheMicWasLostStopsListening` fail on the old code.
+**Status: FIXED.** The listener has no render holder any more. Losing the device calls `close()`, which stops the microphone and keeps the device subscription, so a returning device is opened again. Regression test: `testALostMicrophoneReportsSilenceAndIsOpenedAgainWhenItReturns` in `MicroListenerTests`.
 
 
 #### CALL-B8. The registry is updated asynchronously, so overlapping `PCallSession`s can coexist, and the displaced one drops its call with `.disconnect`
@@ -983,16 +978,16 @@ Run `python3 -B tools/tests/audio-playback-session/run.py` for the reducer, cont
 
 **States**
 - `paused: Bool` (375).
-- `audioUnit` (382): `Atomic<AudioUnit?>`.
+- `microphone`: the running `PlatformMicrophone`, opened with `Platform.current.captureDevices.startMicrophone`.
 - `encoderState` (392): set while paused.
 - `oggWriter` (`_finished` after `takeData`).
 - Published `recordingState: .paused(duration) | .recording(duration, ts)` (935-938, 961).
-- All mutations happen on the private serial `queue` (958). Audio buffers come from the CoreAudio IO thread through `queue.async` (`rendererInputProc`, 222-259).
+- All mutations happen on the private serial `queue` (958). The microphone delivers 16-bit mono PCM on the same queue and nothing after `stop()`. Dictation listens to the same recorder through `beginPCMTap`.
 
-The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → Paused (`paused`, AU nil, `encoderState` set) → Recording … → Stopped (`paused`, AU nil, writer finished).
+The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, microphone running) → Paused (`paused`, no microphone, `encoderState` set) → Recording … → Stopped (`paused`, no microphone, writer finished).
 
 **Invariants (intended)**
-- **R1.** `!paused` holds exactly when `audioUnit != nil` and it is started.
+- **R1.** `!paused` holds exactly when `microphone != nil`.
 - **R2.** The published state is `.recording` exactly when `!paused`.
 - **R3.** No PCM is written to the writer while `paused`, because `encoderState` was saved at pause (596). `resume` checks a digest of the file data (`opusenc.m` `restoreState`, `dataDigest`).
 
@@ -1000,14 +995,16 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 
 | Event | From | To | Code |
 |---|---|---|---|
-| `start()` | idle / paused | `paused = false`, publish `.recording`, **then** AU setup | 426-536 |
-| AU start fails | starting | `stop()`: `paused = true`, nothing published | 539-548 |
-| `pause()` | recording | `paused`, AU torn down, `encoderState`, publish `.paused` | 587-600 |
-| `resume()` | paused | `writer.resume`, then `start()` (silent return if `resume` fails) | 602-617 |
-| `stop()` / `discard()` | any | `paused`, AU torn down | 551-564 |
-| Buffer (IO thread → queue) | **any** (no state check) | write frame, maybe publish `.recording` | 716-803 |
+| `start()` | idle / paused | open the microphone, then `paused = false` and publish `.recording` | `start()` |
+| the microphone does not open | starting | stay `paused`, publish `.paused` | `failStart()` |
+| `pause()` | recording | `paused`, microphone stopped, `encoderState`, publish `.paused` | `pause()` |
+| `resume()` | paused | `writer.resume`, then `start()` (silent return if `resume` fails) | `resume()` |
+| `stop()` / `discard()` | any | `paused`, microphone stopped | `stop()`, `discard()` |
+| `.sound` arrives | recording | write frame, maybe publish `.recording`; dropped while `paused` | `receive(_:)` |
+| `.lost`: the microphone is unplugged | recording | same as `pause()`, so what was said is kept | `receive(_:)` |
+| `.routeChanged`: another default microphone | any | none, the recording stays on its microphone | `receive(_:)` |
 
-**Violations:** MEDIA-B3 (R2/R3) and MEDIA-B4 (R1/R2).
+**Past violations, both fixed:** MEDIA-B3 (R2/R3) and MEDIA-B4 (R1/R2).
 
 #### MEDIA-M7. `VideoRecorderPipeline` + `VideoMessageRecorder` (video message recording)
 **Files:**
@@ -1141,7 +1138,7 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 
 **Confidence:** CONFIRMED: no guard exists and the interleaving is allowed. It is an intermittent race.
 
-**Status:** FIXED. `processAndDisposeAudioBuffer` now frees and drops a buffer that arrives while the context is `paused` (after `pause()` or `stop()`, and before `start()`), so a late buffer neither reaches the encoder nor republishes `.recording`. Regression test: `AudioRecorderPausedBufferTests` in `AudioPlayerCoreTests`; it builds a real `ManagedAudioRecorderContext` without starting the audio unit.
+**Status:** FIXED. `receive(_:)` drops sound that arrives while the context is `paused`, so it neither reaches the encoder nor republishes `.recording`. Regression tests: `AudioRecorderPausedBufferTests` and `testSoundThatArrivesAfterAPauseIsDropped` in `MediaRecorderTests`.
 
 **Evidence**
 1. The IO thread renders and then calls `queue.async { context.processAndDisposeAudioBuffer(buffer) }` (`AudioRecorder.swift:222-252`).
@@ -1176,7 +1173,7 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 
 **Testability:** Moderate: extract the failure-handling decision, or use the extraction harness with a stubbed CoreAudio shim. Not testable as-is without hardware.
 
-**Status: FIXED.** `ManagedAudioRecorderContext.start()` builds the unit in `makeInputAudioUnit()`, which disposes it on every failed step and guards against a device that reports no sample-rate ranges. `start(with:)` then starts it and publishes `.recording` only after `AudioOutputUnitStart` succeeds. When setup or start fails, it tears the unit down, keeps `paused`, and publishes `.paused(duration:)`, so the UI shows a stopped timer and Pause/Resume stay consistent. Regression tests: `AudioRecorderStartFailureTests` in `AudioPlayerCoreTests`; an uninitialized HAL unit makes `AudioOutputUnitStart` fail without touching the microphone.
+**Status: FIXED.** `ManagedAudioRecorderContext.start()` publishes `.recording` only after the platform returned a running microphone. Otherwise it stays `paused` and publishes `.paused(duration:)`, so the UI shows a stopped timer and Pause/Resume stay consistent. Regression tests: `AudioRecorderStartFailureTests` and `AudioRecorderMicrophoneTests` in `MediaRecorderTests`.
 
 #### MEDIA-B5. `VideoRecorderPipeline.stop()` during a pending pause discards the video message, or drops its last segment
 **Impact: Medium (silent data loss).**

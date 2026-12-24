@@ -32,9 +32,15 @@ cpal = "=0.16.0"
 safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.54.0", features = ["Devices_Enumeration", "Foundation_Collections", "Security_Authorization_AppCapabilityAccess"] }
+
 [dev-dependencies]
 mtproto-engine = { path = "../engine/crates/mtproto-engine" }
 mtproto-testserver = { path = "../engine/crates/mtproto-testserver" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(aes_armv8)"] }
 
 [profile.release]
 opt-level = 3

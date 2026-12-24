@@ -12,7 +12,14 @@ let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust
 let excluded = ["DustLayer/RadialDust", "DustLayer/loki_header.metal", "Loom"]
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "SceneEffects",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -61,8 +68,8 @@ let package = Package(
             path: "Tests/SceneEffectsTests"),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "SceneEffects",
     products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
     dependencies: [.package(name: "Loom", path: "../Loom")],
@@ -82,4 +89,4 @@ let package = Package(
         ]),
     ]
 )
-#endif
+}

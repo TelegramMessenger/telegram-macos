@@ -5,7 +5,6 @@ import IOSurface
 import BoundedMemory
 import PlatformRasterMac
 @testable import DocumentXPC
-import DocumentNative
 
 final class DocumentDeferredPixelIdentityTests: XCTestCase {
     func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
@@ -112,12 +111,30 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
             let rendered = try XCTUnwrap(image.bytes(in: CGColorSpaceCreateDeviceRGB(), bytesPerRow: row, limit: allocation))
             XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: allocation), rendered + Data(count: allocation - rendered.count))
         }
-        var sha = CC_SHA256_CTX()
-        CC_SHA256_Init(&sha)
-        XCTAssertTrue(document_digest_data(&sha, Data() as CFData))
-        XCTAssertTrue(document_digest_data(&sha, Data([1, 2, 3]) as CFData))
-        var out = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&out, &sha)
-        XCTAssertEqual(Data(out), HeapBytes.sha256(Data([1, 2, 3])))
+        let large = Data((0 ..< 200_001).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        XCTAssertEqual(DocumentDigest.bytes(Data(), prefix: "pdf").base64EncodedString(), "AK4pWmqGtR2dtE8raJPcCHB38P6mxvSjkFbEs1L1ehg=")
+        XCTAssertEqual(DocumentDigest.bytes(large, prefix: "pdf").base64EncodedString(), "n5GKmJJ9JQkWz+LVKoQa5uHr0c7axd1UB9FYHDMCpp8=")
+        XCTAssertEqual(DocumentDigest.bytes(large.dropFirst(7), prefix: "pdf").base64EncodedString(), "C5nmKPpNEfqLheqHgstogAwsI6bDQcFEXV5Cf5kMo3E=")
     }
+
+    #if DEBUG
+    func testADisplayProfileIsNamedByTheDigestOfItsBytes() throws {
+        for name in [CGColorSpace.adobeRGB1998, CGColorSpace.rommrgb, CGColorSpace.itur_2020] {
+            let space = try XCTUnwrap(CGColorSpace(name: name))
+            let profile = try [UInt8](XCTUnwrap(space.copyICCData()) as Data)
+            var expected = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+            CC_SHA256(profile, CC_LONG(profile.count), &expected)
+            DocumentReceivedPDFWire.testDisplayColorSpace = { space }
+            defer { DocumentReceivedPDFWire.testDisplayColorSpace = nil }
+            let image = try makeTestImage(width: 16, height: 12, space: space)
+            let page = try XCTUnwrap(DocumentReceivedPDFWire.encodeSurface(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 16, height: 12)), image: image))
+            XCTAssertEqual(page.metadata[24 ..< 28], Data(repeating: 255, count: 4))
+            XCTAssertEqual(page.metadata[28 ..< 60], Data(expected))
+            var forged = page.metadata
+            forged[28] ^= 1
+            XCTAssertNotNil(DocumentReceivedPDFWire.decode(metadata: page.metadata, surface: page.surface))
+            XCTAssertNil(DocumentReceivedPDFWire.decode(metadata: forged, surface: page.surface))
+        }
+    }
+    #endif
 }

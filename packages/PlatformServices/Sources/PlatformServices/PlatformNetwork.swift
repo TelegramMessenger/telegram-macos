@@ -5,9 +5,11 @@ import FoundationNetworking
 
 public struct PlatformNetworkPath: Equatable {
     public let isConnected, isMetered: Bool
+    public let address: Data?
+    public var hasWayOut: Bool { isConnected || address != nil }
 
-    public init(isConnected: Bool, isMetered: Bool) {
-        (self.isConnected, self.isMetered) = (isConnected, isMetered)
+    public init(isConnected: Bool, isMetered: Bool, address: Data? = nil) {
+        (self.isConnected, self.isMetered, self.address) = (isConnected, isMetered, address)
     }
 
     public static let unknown = PlatformNetworkPath(isConnected: true, isMetered: true)

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
@@ -14,8 +15,14 @@ extension ClientSample {
 
     static func check(_ server: ProxyServerSettings) -> Signal<ClientProxyResult, NoError> { .single(proxies.first { $0.server == server }?.result ?? .fails(.name)) }
 
+    private static let isConnected = Signal<Bool, NoError> { subscriber in
+        let observation = Platform.current.network.observePath(on: .main) { subscriber.putNext($0.hasWayOut) }
+        return ActionDisposable { observation.cancel() }
+    }
+
     static func connection(_ settings: Signal<ProxySettings, NoError>) -> Signal<ConnectionStatus, NoError> {
-        settings |> mapToSignal { settings in
+        combineLatest(queue: .mainQueue(), settings, isConnected) |> mapToSignal { settings, isConnected in
+            guard isConnected else { return .single(.waitingForNetwork) }
             guard let server = settings.effectiveActiveServer else { return .single(.online(proxyAddress: nil)) }
             return check(server) |> map { result in
                 if case .works = result { return .online(proxyAddress: server.host) }

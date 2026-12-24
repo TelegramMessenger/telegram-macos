@@ -1,14 +1,23 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 #if os(macOS)
-let nativePackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
-let nativeColors: [Target.Dependency] = [.product(name: "PlatformColorMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
-let nativePackages: [Package.Dependency] = []
-let nativeColors: [Target.Dependency] = []
+let portableOnly = true
 #endif
+
+let nativePackages: [Package.Dependency]
+let nativeColors: [Target.Dependency]
+if !portableOnly {
+nativePackages = [.package(name: "PlatformMac", path: "../PlatformMac")]
+nativeColors = [.product(name: "PlatformColorMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
+} else {
+nativePackages = []
+nativeColors = []
+}
 
 let package = Package(
     name: "Strings",

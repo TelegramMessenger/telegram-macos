@@ -32,6 +32,16 @@ final class DocumentValidationTests: XCTestCase {
         XCTAssertTrue(DocumentLimits.validPixels(width: 10, height: 20, bytesPerRow: 64))
     }
 
+    func testTruncatedReceivedPDFAndFollowingPageThroughTheService() throws {
+        let service = DocumentService.headless()
+        let client = DocumentClient(poisonFile: try makeTempPoisonFile()) { service }
+        let pdf = Data(DocumentServiceWarmup.pdfSample.utf8)
+        let truncated: DocumentPDFPage? = awaitCallback { client.renderReceivedPDFPreview(data: pdf.prefix(8), completion: $0) }
+        XCTAssertNil(truncated)
+        let page: DocumentPDFPage? = awaitCallback { client.renderReceivedPDFPreview(data: pdf, completion: $0) }
+        XCTAssertEqual(page?.pageCount, 1)
+    }
+
     func testMalformedPDFAndRTFAreRejected() {
         XCTAssertNil(DocumentParser.renderPDFNaturalImage(data: Data("not a PDF".utf8), page: 0))
         XCTAssertNil(DocumentParser.importText(data: Data([0xff, 0x00, 0xff]), format: .rtf))

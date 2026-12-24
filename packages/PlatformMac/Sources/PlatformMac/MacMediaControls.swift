@@ -1,4 +1,3 @@
-import AppKit
 import AVFoundation
 import MediaPlayer
 import PlatformServices
@@ -22,9 +21,9 @@ final class MacMediaControls: PlatformMediaControls {
             MPNowPlayingInfoPropertyPlaybackRate: item.rate,
         ]
         info[MPMediaItemPropertyArtist] = item.artist
+        info[MPNowPlayingInfoPropertyExternalContentIdentifier] = item.trackIdentity?.uuidString
         if item.kind == .video { info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.video.rawValue }
-        if #available(macOS 10.13.2, *), let artwork = item.artwork?.cgImage {
-            let image = NSImage(cgImage: artwork, size: CGSize(width: artwork.width, height: artwork.height))
+        if #available(macOS 10.13.2, *), let image = item.artwork?.nsImageAtPixelSize {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
         return info

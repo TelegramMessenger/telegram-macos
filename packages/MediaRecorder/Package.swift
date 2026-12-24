@@ -11,6 +11,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("PlatformServices", "../PlatformServices"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
@@ -36,12 +37,19 @@ let package = Package(
                 "MediaRecorder",
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "OpusBinding", package: "OpusBinding"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]
 )
 
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.products = []
 package.dependencies = []
 package.targets.removeAll { $0.name == "AppTooltips" }
@@ -51,4 +59,4 @@ recorder?.dependencies = []
 let tests = package.targets.first { $0.name == "MediaRecorderTests" }
 tests?.path = "Tests/MediaRecorderTests/PCM"
 tests?.dependencies = ["MediaRecorder"]
-#endif
+}

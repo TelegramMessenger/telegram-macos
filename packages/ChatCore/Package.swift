@@ -8,7 +8,14 @@ let albumTargets: [Target] = [
 ]
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "ChatCore", platforms: [.macOS(.v10_13)],
     products: [.library(name: "ChatCore", targets: ["ChatCore"])],
     dependencies: [
@@ -41,9 +48,9 @@ let package = Package(
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]
 )
-#else
-let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
+} else {
+package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
                       dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
     .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
 ])
-#endif
+}

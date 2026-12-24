@@ -3,8 +3,15 @@
 import PackageDescription
 import Foundation
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "StoriesUI",
     products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
     targets: [
@@ -12,7 +19,7 @@ let package = Package(
         .testTarget(name: "StoriesUITests", dependencies: ["StoriesUI"], path: "Tests/StoriesUITests/VideoNote"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
@@ -34,7 +41,7 @@ let deps: [(String, String)] = [
     ("TelegramMediaPlayer", "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 
-let package = Package(
+package = Package(
     name: "StoriesUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -77,4 +84,4 @@ let package = Package(
             path: "Tests/StoriesUITests"),
     ]
 )
-#endif
+}

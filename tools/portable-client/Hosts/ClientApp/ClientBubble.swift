@@ -10,6 +10,7 @@ struct ClientRegion {
         case call
         case message(MessageId)
         case peer(PeerId)
+        case topic(Int64)
         case play(ClientItem)
         case press(ClientItem)
         case todo(Int)
@@ -108,7 +109,7 @@ struct ClientBubble {
         let block = paragraph.measure(screen, max(80, width - 60))
         let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)
         return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(event.line), "layers": [
-            placed(plate, ["k": "fill.0", "t": "fill", "c": "#00000033", "r": number(min(11, plate.height / 2))]),
+            placed(plate, ["k": "fill.0", "t": "fill", "c": .string(Self.plate), "r": number(min(11, plate.height / 2))]),
             ["k": "text.0", "t": "text", "x": number(plate.minX + 9), "y": number(plate.minY + 3), "s": paragraph.spans(block)],
         ]], height: plate.maxY + 4)
     }
@@ -121,8 +122,32 @@ struct ClientBubble {
         ]], height: 32)
     }
 
+    func topic(_ message: Message, key: Int) -> ClientRow? {
+        guard let id = message.threadId, let info = message.associatedThreadInfo, let sizes = labels.events.separatorSize(width: width),
+              let height = sizes["height"]?.asDouble.map({ CGFloat($0) }), let limit = sizes["text"]?.asDouble else { return nil }
+        let title = shortened(ClientRun(text: info.title, size: 13, weight: "medium", color: "#ffffff"), CGFloat(limit), keeping: 0), text = size(title)
+        let facts: [String: Value] = ["w": number(width), "h": number(height), "text": ["w": number(ceil(text.width)), "h": number(ceil(text.height))], "topic": true, "vertical": false, "dark": false, "allowsBlur": false]
+        guard let plan = labels.events.topic(facts), let origin = plan["text"]?.asList, origin.count == 2, let line = Self.frame(plan["line"]), let back = Self.frame(plan["background"]),
+              let icon = Self.frame(plan["icon"]), let chevron = Self.frame(plan["chevron"]) else { return nil }
+        let image = ClientTopicIcon.plain(id, EngineMessageHistoryThread.Info(title: info.title, icon: info.icon, iconColor: info.iconColor))
+        return ClientRow(key: key, data: ["svc": true, "kind": "topic", "label": .string(info.title), "layers": [
+            placed(line, ["k": "line", "t": "separatorLine", "c": .string(Self.plate)]),
+            placed(back, ["k": "back", "t": "topicBackdrop", "s": ["style": plan["style"] ?? "fill", "material": plan["material"] ?? .null, "serviceColor": .string(Self.plate)]]),
+            ["k": "title", "t": "text", "x": origin[0], "y": origin[1], "s": [title.value(title.text)]],
+            placed(chevron, ["k": "chevron", "t": "img", "s": "theme:Icon_Affiliate_Chevron:#ffffff99"]),
+            placed(icon, ["k": "icon", "t": "topicIcon", "s": ["image": .string(image)]]),
+        ]], height: height, regions: [ClientRegion(frame: CGRect(x: 0, y: 0, width: width, height: height), action: .topic(id))])
+    }
+
+    private static func frame(_ value: Value?) -> CGRect? {
+        guard let parts = value?.asList?.compactMap(\.asDouble), parts.count == 4 else { return nil }
+        return CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+    }
+
+    private static let plate = "#00000033"
+
     func joins(_ message: Message, _ other: Message?) -> Bool {
-        guard let other, ClientCallCard.handles(other) || labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
+        guard let other, !ClientTopics.separates(message, after: other), !ClientTopics.separates(other, after: message), ClientCallCard.handles(other) || labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
         return Calendar.current.isDate(Date(timeIntervalSince1970: Double(other.timestamp)), inSameDayAs: Date(timeIntervalSince1970: Double(message.timestamp)))
     }
 

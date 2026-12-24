@@ -14,8 +14,8 @@ public struct PortalNetworkStatus: Equatable {
         self.connectivity = connectivity
     }
 
-    var path: PlatformNetworkPath {
-        PlatformNetworkPath(isConnected: isAvailable && connectivity != Self.localOnly, isMetered: isMetered)
+    func path(from address: Data?) -> PlatformNetworkPath {
+        PlatformNetworkPath(isConnected: isAvailable && connectivity != Self.localOnly, isMetered: isMetered, address: address)
     }
 }
 
@@ -26,13 +26,14 @@ public protocol PortalNetworkBus: AnyObject {
 
 public final class PortalNetwork: PlatformNetwork {
     private let bus: PortalNetworkBus
+    private let address: () -> Data?
 
-    public init(bus: PortalNetworkBus) { self.bus = bus }
+    public init(bus: PortalNetworkBus, address: @escaping () -> Data? = { nil }) { (self.bus, self.address) = (bus, address) }
 
     public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: handler)
-        let read: () -> Void = { [weak watch, bus] in
-            watch?.refresh { reply in bus.readNetworkStatus { reply($0?.path ?? .unknown) } }
+        let read: () -> Void = { [weak watch, bus, address] in
+            watch?.refresh { reply in bus.readNetworkStatus { reply($0?.path(from: address()) ?? .unknown) } }
         }
         watch.follow(bus.onNetworkChange(read))
         read()

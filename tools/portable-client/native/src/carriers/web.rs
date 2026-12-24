@@ -6,14 +6,30 @@ const LONGEST: usize = 2 << 20;
 const LONGEST_CONTROL: usize = 125;
 
 pub fn request(method: &str, host: &str, path: &str, fields: &[(&str, &str)], body: Option<&[u8]>) -> Vec<u8> {
-    let mut text = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n");
+    use std::io::Write;
+    let body_len = body.map_or(0, <[u8]>::len);
+    let fields_len: usize = fields.iter().map(|(name, value)| name.len() + value.len() + 4).sum();
+    let capacity = method.len() + path.len() + host.len() + fields_len + body_len + 48;
+    let mut out = Vec::with_capacity(capacity);
+    out.extend_from_slice(method.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(path.as_bytes());
+    out.extend_from_slice(b" HTTP/1.1\r\nHost: ");
+    out.extend_from_slice(host.as_bytes());
+    out.extend_from_slice(b"\r\n");
     for (name, value) in fields {
-        text += &format!("{name}: {value}\r\n");
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(b": ");
+        out.extend_from_slice(value.as_bytes());
+        out.extend_from_slice(b"\r\n");
     }
     if let Some(body) = body {
-        text += &format!("Content-Length: {}\r\n", body.len());
+        let _ = write!(&mut out, "Content-Length: {}\r\n\r\n", body.len());
+        out.extend_from_slice(body);
+    } else {
+        out.extend_from_slice(b"\r\n");
     }
-    [text.as_bytes(), b"\r\n", body.unwrap_or_default()].concat()
+    out
 }
 
 #[derive(Debug)]
@@ -95,6 +111,12 @@ pub const PING: u8 = 0x9;
 pub const PONG: u8 = 0xa;
 
 pub fn mask(opcode: u8, payload: &[u8], key: [u8; 4], out: &mut Vec<u8>) {
+    let header_extra = match payload.len() {
+        ..126 => 0,
+        ..=0xffff => 2,
+        _ => 8,
+    };
+    out.reserve(6 + header_extra + payload.len());
     out.push(0x80 | opcode);
     match payload.len() {
         length @ ..126 => out.push(0x80 | length as u8),
@@ -108,7 +130,28 @@ pub fn mask(opcode: u8, payload: &[u8], key: [u8; 4], out: &mut Vec<u8>) {
         }
     }
     out.extend_from_slice(&key);
-    out.extend(payload.iter().zip(key.iter().cycle()).map(|(byte, key)| byte ^ key));
+    let mask64 = u64::from_ne_bytes([key[0], key[1], key[2], key[3], key[0], key[1], key[2], key[3]]);
+    let start = out.len();
+    out.resize(start + payload.len(), 0);
+    let dst = &mut out[start..];
+    let mut src_chunks = payload.chunks_exact(32);
+    let mut dst_chunks = dst.chunks_exact_mut(32);
+    for (src, dst) in (&mut src_chunks).zip(&mut dst_chunks) {
+        for lane in 0..4 {
+            let off = lane * 8;
+            let word = u64::from_ne_bytes(src[off..off + 8].try_into().unwrap()) ^ mask64;
+            dst[off..off + 8].copy_from_slice(&word.to_ne_bytes());
+        }
+    }
+    let mut src_rem8 = src_chunks.remainder().chunks_exact(8);
+    let mut dst_rem8 = dst_chunks.into_remainder().chunks_exact_mut(8);
+    for (src, dst) in (&mut src_rem8).zip(&mut dst_rem8) {
+        let word = u64::from_ne_bytes(src.try_into().unwrap()) ^ mask64;
+        dst.copy_from_slice(&word.to_ne_bytes());
+    }
+    for (index, (dst_byte, src_byte)) in dst_rem8.into_remainder().iter_mut().zip(src_rem8.remainder()).enumerate() {
+        *dst_byte = src_byte ^ key[index & 3];
+    }
 }
 
 pub struct Socket {
@@ -268,5 +311,49 @@ mod tests {
         let mut out = Vec::new();
         mask(PONG, b"abcde", [1, 2, 3, 4], &mut out);
         assert_eq!(out, [0x8a, 0x85, 1, 2, 3, 4, b'a' ^ 1, b'b' ^ 2, b'c' ^ 3, b'd' ^ 4, b'e' ^ 1]);
+    }
+
+    fn mask_reference(opcode: u8, payload: &[u8], key: [u8; 4], out: &mut Vec<u8>) {
+        out.push(0x80 | opcode);
+        match payload.len() {
+            length @ ..126 => out.push(0x80 | length as u8),
+            length @ ..=0xffff => {
+                out.push(0x80 | 126);
+                out.extend_from_slice(&(length as u16).to_be_bytes());
+            }
+            length => {
+                out.push(0x80 | 127);
+                out.extend_from_slice(&(length as u64).to_be_bytes());
+            }
+        }
+        out.extend_from_slice(&key);
+        out.extend(payload.iter().zip(key.iter().cycle()).map(|(byte, key)| byte ^ key));
+    }
+
+    fn request_reference(method: &str, host: &str, path: &str, fields: &[(&str, &str)], body: Option<&[u8]>) -> Vec<u8> {
+        let mut text = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\n");
+        for (name, value) in fields {
+            text += &format!("{name}: {value}\r\n");
+        }
+        if let Some(body) = body {
+            text += &format!("Content-Length: {}\r\n", body.len());
+        }
+        [text.as_bytes(), b"\r\n", body.unwrap_or_default()].concat()
+    }
+
+    #[test]
+    fn mask_and_request_match_reference() {
+        let key = [0x37, 0xfa, 0x21, 0x3d];
+        for len in (0..=130).chain([255, 256, 4097, 65_535, 65_536, 70_003]) {
+            let payload: Vec<u8> = (0..len).map(|i| ((i * 31 + 7) & 0xff) as u8).collect();
+            let (mut got, mut want) = (vec![0xaa, 0xbb], vec![0xaa, 0xbb]);
+            mask(BINARY, &payload, key, &mut got);
+            mask_reference(BINARY, &payload, key, &mut want);
+            assert_eq!(got, want, "len={len}");
+        }
+        let fields = [("Authorization", "Bearer abc"), ("Content-Type", "application/octet-stream"), ("X-Up-Seq", "42")];
+        let body = vec![0x11u8; 1024];
+        assert_eq!(request("POST", "example.com", "/api/v1/up", &fields, Some(&body)), request_reference("POST", "example.com", "/api/v1/up", &fields, Some(&body)));
+        assert_eq!(request("GET", "example.com", "/api/v1/down", &fields, None), request_reference("GET", "example.com", "/api/v1/down", &fields, None));
     }
 }

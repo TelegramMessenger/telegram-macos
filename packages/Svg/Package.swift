@@ -1,4 +1,5 @@
 // swift-tools-version:5.5
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -14,7 +15,13 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.products.removeAll { $0.name == "Svg" }
 package.targets.removeAll { $0.name == "Svg" }
-#endif
+}

@@ -1,6 +1,4 @@
 import Foundation
-import ImageIO
-import IOSurface
 import ImageDecodeCore
 import ImageDecodeNative
 import Svg
@@ -97,10 +95,9 @@ struct DecodeOptions {
 
 public enum ImageDecodeEngine {
     private static let outputBudget = ImageDecodeOutputBudget()
-    private static let surfacesAvailable = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]) != nil
     final class Source {
         let lock = NSLock()
-        let imageIO: CGImageSource?
+        let imageIO: MacRaster.Source?
         let webP: ImageDecodeWebP?
         var retainsGIFCompositor = false
         var previousGIFFrame: Int?
@@ -108,23 +105,10 @@ public enum ImageDecodeEngine {
 
         init?(data: Data, options: DecodeOptions) {
             let isWebP = options.format == .webP || (data.count >= 12 && data.prefix(4) == Data("RIFF".utf8) && data.dropFirst(8).prefix(4) == Data("WEBP".utf8))
-            if isWebP {
-                self.webP = ImageDecodeWebP(data: data)
-                self.imageIO = nil
-                guard webP != nil else { return nil }
-            } else {
-                self.webP = nil
-                guard ImageDecodeImageIORestriction.apply(options.restrictImageFormats) else { return nil }
-                let properties = [kCGImageSourceShouldCache: false] as CFDictionary
-                if options.incremental {
-                    let source = CGImageSourceCreateIncremental(properties)
-                    CGImageSourceUpdateData(source, data as CFData, false)
-                    self.imageIO = source
-                } else {
-                    self.imageIO = CGImageSourceCreateWithData(data as CFData, properties)
-                }
-                guard imageIO != nil else { return nil }
-            }
+            guard isWebP || ImageDecodeImageIORestriction.apply(options.restrictImageFormats) else { return nil }
+            webP = isWebP ? ImageDecodeWebP(data: data) : nil
+            imageIO = isWebP ? nil : MacRaster.Source(data: data, incremental: options.incremental)
+            guard webP != nil || imageIO != nil else { return nil }
         }
     }
 
@@ -241,21 +225,15 @@ public enum ImageDecodeEngine {
             }
             guard let made = makeSource(data, options) else { return .invalid }
             creationCount += 1
-            let width: Int
-            let height: Int
+            let width, height: Int
             let admission: ImageDecodeServiceAdmission
             if options.webPSession, let webP = made.webP {
-                width = Int(webP.width)
-                height = Int(webP.height)
+                (width, height) = (Int(webP.width), Int(webP.height))
                 admission = Self.webPAdmission
             } else if options.gifSession, let imageIO = made.imageIO,
-                      CGImageSourceGetType(imageIO) as String? == "com.compuserve.gif",
-                      let raw = CGImageSourceCopyPropertiesAtIndex(imageIO, 0, nil) as? [String: Any],
-                      let w = raw[kCGImagePropertyPixelWidth as String] as? Int,
-                      let h = raw[kCGImagePropertyPixelHeight as String] as? Int,
-                      ImageDecodeLimits.validFrameCount(CGImageSourceGetCount(imageIO)) {
-                width = w
-                height = h
+                      imageIO.type == "com.compuserve.gif", let frame = imageIO.frame(at: 0),
+                      ImageDecodeLimits.validFrameCount(imageIO.count) {
+                (width, height) = (frame.width, frame.height)
                 admission = Self.gifAdmission
                 made.retainsGIFCompositor = true
             } else {
@@ -369,26 +347,21 @@ public enum ImageDecodeEngine {
         defer { source.lock.unlock() }
         if let webP = source.webP { return try webPImage(webP, options: options, workingSet: workingSet, retainOutput: retainOutput) }
         guard let imageIO = source.imageIO else { return nil }
-        let sourceType = CGImageSourceGetType(imageIO) as String?
-        if let pluginImageType, sourceType != pluginImageType || CGImageSourceGetCount(imageIO) != 1 || CGImageSourceGetStatus(imageIO) != .statusComplete {
-            return nil
-        }
+        let sourceType = imageIO.type
+        if let pluginImageType, sourceType != pluginImageType || imageIO.count != 1 || !imageIO.complete { return nil }
         if !compressed {
             try workingSet.reserve(max(0, ImageDecodeWorkingSet.parserBytes(inputBytes: data.count, type: sourceType) - parserBytes))
         }
         if sourceType == "com.adobe.pdf" {
             return try pdf(data, options: options, workingSet: workingSet, retainOutput: retainOutput)
         }
-        let count = CGImageSourceGetCount(imageIO)
+        let count = imageIO.count
         guard ImageDecodeLimits.validFrame(options.index, count: count),
-              let raw = CGImageSourceCopyPropertiesAtIndex(imageIO, options.index, nil) as? [String: Any],
-              let width = raw[kCGImagePropertyPixelWidth as String] as? Int, let height = raw[kCGImagePropertyPixelHeight as String] as? Int,
+              let (width, height, orientation, depth, raw) = imageIO.frame(at: options.index),
               let requestedMaximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: options.maximum) else { return nil }
         if pluginImageType != nil, max(width, height) > ImageDecodeLimits.maximumPluginImageSide { return nil }
-        let orientation = (raw[kCGImagePropertyOrientation as String] as? Int) ?? 1
         var metadata = Self.metadata(width: width, height: height, count: count, orientation: orientation, type: sourceType, properties: ImageDecodeLimits.filteredProperties(raw, skippingInvalidProperties: true) ?? [:])
         if options.probe { return metadata }
-        let depth = (raw[kCGImagePropertyDepth as String] as? Int) ?? 16
         guard (1 ... 32).contains(depth) else { return nil }
         let thumbnail = options.thumbnail || max(width, height) > options.maximum || !ImageDecodeLimits.validOutput(width: width, height: height)
         let bytesPerPixel = options.preserveSourceColorSpace ? 8 : 4
@@ -402,22 +375,13 @@ public enum ImageDecodeEngine {
         try workingSet.reserve(reservedRasterBytes + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel))
         defer {
             if source.retainsGIFCompositor {
-                if let previous = source.previousGIFFrame, previous != options.index { CGImageSourceRemoveCacheAtIndex(imageIO, previous) }
+                if let previous = source.previousGIFFrame, previous != options.index { imageIO.evict(previous) }
                 source.previousGIFFrame = options.index
-            } else {
-                CGImageSourceRemoveCacheAtIndex(imageIO, options.index)
-            }
+            } else { imageIO.evict(options.index) }
         }
-        let image: CGImage?
-        if thumbnail {
-            var settings: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: options.transform, kCGImageSourceThumbnailMaxPixelSize: maximum, kCGImageSourceShouldCache: source.retainsGIFCompositor]
-            let factor = ImageDecodeWorkingSet.subsampleFactor(width: width, height: height, maximum: maximum)
-            if factor > 1, ImageDecodeWorkingSet.supportsImageIOSubsampling(type: sourceType) { settings[kCGImageSourceSubsampleFactor] = factor }
-            image = CGImageSourceCreateThumbnailAtIndex(imageIO, options.index, settings as CFDictionary)
-        } else {
-            image = CGImageSourceCreateImageAtIndex(imageIO, options.index, [kCGImageSourceShouldCache: source.retainsGIFCompositor] as CFDictionary)
-        }
-        guard let image = image, !thumbnail || (image.width <= maximum && image.height <= maximum), image.bitsPerComponent <= 32 else { return nil }
+        let factor = thumbnail && ImageDecodeWorkingSet.supportsImageIOSubsampling(type: sourceType) ? ImageDecodeWorkingSet.subsampleFactor(width: width, height: height, maximum: maximum) : 1
+        guard let image = imageIO.image(at: options.index, thumbnail: thumbnail ? maximum : nil, transform: options.transform, subsample: factor, cache: source.retainsGIFCompositor),
+              !thumbnail || (image.width <= maximum && image.height <= maximum), image.bitsPerComponent <= 32 else { return nil }
         let actualRasterBytes = ImageDecodeWorkingSet.rasterBytes(width: image.width, height: image.height, webP: false, bitsPerComponent: image.bitsPerComponent)
         try workingSet.reserve(max(0, actualRasterBytes - reservedRasterBytes))
         metadata.orientation = orientation
@@ -437,7 +401,7 @@ public enum ImageDecodeEngine {
         let width = max(1, Int((rotated ? box.height : box.width).rounded())), height = max(1, Int((rotated ? box.width : box.height).rounded()))
         let colorSpace: ImageDecodeNamedColorSpace = options.preserveSourceColorSpace ? .extendedLinearSRGB : .sRGB
         guard let maximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: options.maximum, bytesPerPixel: colorSpace.bytesPerPixel) else { return nil }
-        let properties: [String: Any] = [kCGImagePropertyPixelWidth as String: width, kCGImagePropertyPixelHeight as String: height]
+        let properties: [String: Any] = ["PixelWidth": width, "PixelHeight": height]
         let metadata = Self.metadata(width: width, height: height, count: document.numberOfPages, type: "com.adobe.pdf", properties: properties)
         if options.probe { return metadata }
         let ratio = min(1, Double(maximum) / Double(max(width, height)))
@@ -467,7 +431,7 @@ public enum ImageDecodeEngine {
     private static func webPImage(_ decoder: ImageDecodeWebP, options: DecodeOptions, workingSet: ImageDecodeWorkingSet, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
         let width = Int(decoder.width), height = Int(decoder.height), count = Int(decoder.frameCount)
         guard ImageDecodeLimits.validOutput(width: width, height: height), ImageDecodeLimits.validFrame(options.index, count: count) else { return nil }
-        let properties: [String: Any] = [kCGImagePropertyPixelWidth as String: width, kCGImagePropertyPixelHeight as String: height, "duration": decoder.frameDuration(at: UInt(options.index))]
+        let properties: [String: Any] = ["PixelWidth": width, "PixelHeight": height, "duration": decoder.frameDuration(at: UInt(options.index))]
         let metadata = Self.metadata(width: width, height: height, count: count, type: "org.webmproject.webp", properties: properties)
         if options.probe { return metadata }
         try workingSet.reserve(ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: true) + outputBytes(width: width, height: height, maximum: options.maximum, bytesPerPixel: options.preserveSourceColorSpace ? 8 : 4))
@@ -563,7 +527,7 @@ public enum ImageDecodeEngine {
         return max(ImageDecodeLimits.bytesPerRow(width: outputWidth, bytesPerPixel: bytesPerPixel) * outputHeight, ImageDecodeLimits.bytesPerRow(width: outputHeight, bytesPerPixel: bytesPerPixel) * outputWidth) * 2
     }
 
-    private static func render(_ image: CGImage, options: DecodeOptions, metadata: ImageDecodeReply, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
+    static func render(_ image: CGImage, options: DecodeOptions, metadata: ImageDecodeReply, budget: ImageDecodeOutputBudget = outputBudget, retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)?) throws -> ImageDecodeReply? {
         let namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.preserving(image.colorSpace) : nil
         let preserveEightBits = options.preserveSourceBitDepth && image.bitsPerComponent <= 8 && namedColorSpace != .extendedLinearSRGB
         let bytesPerPixel = preserveEightBits ? 4 : (namedColorSpace?.bytesPerPixel ?? 4)
@@ -572,14 +536,17 @@ public enum ImageDecodeEngine {
         let width = max(1, Int(Double(image.width) * ratio)), height = max(1, Int(Double(image.height) * ratio))
         guard ImageDecodeLimits.validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel) else { return nil }
         let rowBytes = ImageDecodeLimits.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
-        guard rowBytes * height <= ImageDecodeLimits.maximumOutputBytes else { return nil }
-        guard let ticket = outputBudget.reserve(bytes: rowBytes * height) else { throw ImageDecodeWorkingSet.Failure.busy }
+        let surfaceAlignment = bytesPerPixel == 4 ? SurfaceBytes.bgraAllocationAlignment : nil
+        guard let bytes = ImageDecodeOutputBudget.allocationBytes(rowBytes: rowBytes, height: height, alignment: surfaceAlignment ?? 1) else { return nil }
+        guard let ticket = budget.reserve(bytes: bytes) else { throw ImageDecodeWorkingSet.Failure.busy }
         defer { withExtendedLifetime(ticket) {} }
         let colorSpace = namedColorSpace?.colorSpace ?? options.displayColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
-        guard let pixels = pixels(image, width: width, height: height, colorSpace: colorSpace, namedColorSpace: preserveEightBits ? nil : namedColorSpace) else { return nil }
-        retainOutput?(ticket)
         var reply = metadata
-        (reply.surface, reply.pixels, reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = pixels
+        reply.pixelWidth = width
+        reply.pixelHeight = height
+        reply.rowBytes = rowBytes
+        guard writePixels(image, to: &reply, surfaceLimit: surfaceAlignment == nil ? nil : bytes, colorSpace: colorSpace, namedColorSpace: preserveEightBits ? nil : namedColorSpace) else { return nil }
+        retainOutput?(ticket)
         reply.opaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         reply.namedColorSpace = namedColorSpace?.rawValue
         reply.sourceBitsPerComponent = preserveEightBits ? 8 : nil
@@ -587,14 +554,12 @@ public enum ImageDecodeEngine {
         return reply
     }
 
-    private static func pixels(_ image: CGImage, width: Int, height: Int, colorSpace: CGColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> (IOSurface?, Data?, Int, Int, Int)? {
-        let bytesPerPixel = namedColorSpace?.bytesPerPixel ?? 4
-        let rowBytes = ImageDecodeLimits.bytesPerRow(width: width, bytesPerPixel: bytesPerPixel)
+    private static func writePixels(_ image: CGImage, to reply: inout ImageDecodeReply, surfaceLimit: Int?, colorSpace: CGColorSpace, namedColorSpace: ImageDecodeNamedColorSpace?) -> Bool {
+        let width = reply.pixelWidth, height = reply.pixelHeight, rowBytes = reply.rowBytes
         let staged = namedColorSpace == nil ? ImageDecodeDisplayConversion.converter(source: image, destination: colorSpace) : nil
         let conversion = staged?.converter
         let drawSpace = staged?.source ?? colorSpace
-        if bytesPerPixel == 4, surfacesAvailable, let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: rowBytes, .pixelFormat: 0x42475241]), ImageDecodeLimits.validSurface(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
-            defer { surface.unlock(options: [], seed: nil) }
+        if let limit = surfaceLimit, let drawn = SurfaceBytes.withBGRASurface(width: width, height: height, bytesPerRow: rowBytes, limit: limit, validate: ImageDecodeLimits.validSurface, draw: { surface in
             func draw(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Bool {
                 guard let context = SurfaceBytes.context(surface, width: width, height: height, bytesPerRow: surface.bytesPerRow, space: space, bitmapInfo: ImageDecodeLimits.bitmapInfo) else { return false }
                 context.setBlendMode(.copy)
@@ -603,16 +568,15 @@ public enum ImageDecodeEngine {
                 guard let converter else { return true }
                 return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
-            if let conversion, draw(drawSpace, convertingWith: conversion) {
-                return (surface, nil, width, height, surface.bytesPerRow)
+            if conversion == nil || !draw(drawSpace, convertingWith: conversion) {
+                if conversion != nil { SurfaceBytes.zero(surface) }
+                guard draw(colorSpace, convertingWith: nil) else { return false }
             }
-            if conversion != nil {
-                SurfaceBytes.zero(surface)
-            }
-            guard draw(colorSpace, convertingWith: nil) else { return nil }
-            return (surface, nil, width, height, surface.bytesPerRow)
-        }
-        guard height > 0, rowBytes <= ImageDecodeLimits.maximumOutputBytes / height else { return nil }
+            reply.surface = surface
+            reply.pixels = nil
+            reply.rowBytes = surface.bytesPerRow
+            return true
+        }) { return drawn }
         func render(_ space: CGColorSpace, convertingWith converter: CFTypeRef?) -> Data? {
             HeapBytes.render(width: width, height: height, bitsPerComponent: namedColorSpace?.bitsPerComponent ?? 8, bytesPerRow: rowBytes, space: space, bitmapInfo: namedColorSpace?.bitmapInfo ?? ImageDecodeLimits.bitmapInfo, limit: ImageDecodeLimits.maximumOutputBytes) { context in
                 context.interpolationQuality = .high
@@ -621,8 +585,10 @@ public enum ImageDecodeEngine {
                 return ImageDecodeConvertBitmapContextInPlace(converter, context)
             }
         }
-        guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return nil }
-        return (nil, pixels, width, height, rowBytes)
+        guard let pixels = conversion.flatMap({ render(drawSpace, convertingWith: $0) }) ?? render(colorSpace, convertingWith: nil), pixels.count == rowBytes * height else { return false }
+        reply.surface = nil
+        reply.pixels = pixels
+        return true
     }
 
 }

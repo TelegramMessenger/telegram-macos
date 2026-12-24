@@ -572,12 +572,12 @@ enum EditVideoExport {
             }
             let sourceRate = composition.tracks(withMediaType: .video).first?.nominalFrameRate ?? 30
             let configuration = EditVideoStreamingConfiguration(
-                videoSettings: format.videoSettings, audioSettings: audioOutput == nil ? [:] : format.audioSettings,
-                dimensions: format.outputSize, frameRate: Int32(max(1, sourceRate.rounded()))
+                videoBitRate: format.quality.videoBitrate, audioBitRate: format.quality.audioBitrate, audioChannels: format.quality.audioChannels,
+                dimensions: format.outputSize, frameRate: Double(sourceRate)
             )
             let writer = EditVideoStreamingWriter(expectedDuration: composition.duration.seconds)
             writer.setup(configuration: configuration, outputPath: url.path)
-            writer.setupVideoInput(configuration: configuration, sourceFrameRate: sourceRate)
+            writer.setupVideoInput(configuration: configuration)
             if audioOutput != nil { writer.enableAudio() }
             writer.onFileGrowth = { size, headerSize in
                 if !stopped.with({ $0 }), !finished.with({ $0 }) {
@@ -590,7 +590,7 @@ enum EditVideoExport {
                 fail()
                 return EmptyDisposable
             }
-            writer.startSession(atSourceTime: .zero)
+            writer.startSession(at: 0)
             let queue = DispatchQueue(label: "org.telegram.editVideo.streaming")
             let remaining = Atomic<Int>(value: audioOutput == nil ? 1 : 2)
             let finish: () -> Void = {
