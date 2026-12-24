@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod audio;
+mod boxes;
 mod edits;
 mod opus;
 mod pictures;
@@ -45,6 +46,7 @@ struct Player {
     edge: u32,
     fps: u32,
     opened: Option<Opened>,
+    checked: boxes::Total,
 }
 
 enum Reply {
@@ -91,7 +93,7 @@ impl Player {
         Some(Ok(()))
     }
 
-    fn read(&self) -> Option<Opened> {
+    fn read(&mut self) -> Option<Opened> {
         let head = self.store.range(0, self.store.size().min(12) as usize)?;
         let still = |picture| Some(Opened { picture: Some(picture), audio: None });
         if head.starts_with(&[0x1f, 0x8b]) {
@@ -104,7 +106,10 @@ impl Player {
             return still(Picture::Webm(Box::new(Webm::open(&self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
         }
         if head.get(4..8) == Some(b"ftyp") {
-            let mp4 = Mp4::read(Reader::new(&self.store), self.store.size()).ok()?;
+            if !boxes::fits(&self.store, &mut self.checked) {
+                return None;
+            }
+            let mp4 = Mp4::read(boxes::Limited::new(Reader::new(&self.store), &self.checked), self.store.size()).ok()?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
             let audio = Audio::track(&mp4);
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
@@ -233,7 +238,7 @@ impl Registry {
             if size == 0 || !(1..=MAX_EDGE).contains(&edge) || !(1..=60).contains(&fps) || self.players.len() >= MAX_PLAYERS {
                 return None;
             }
-            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None });
+            self.players.insert(id, Player { store: Store::new(size), edge, fps, opened: None, checked: Default::default() });
         }
         if command == 6 {
             self.players.remove(&id);
