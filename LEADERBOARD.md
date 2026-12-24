@@ -88,9 +88,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@ded-achtung](https://github.com/ded-achtung) | 582 | Core | 22 | 6 | – |
 | 50 | [@apolovenckov](https://github.com/apolovenckov) | 546 | Core | 29 | 1 | – |
 | 51 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 541 | Core | 17 | 4 | 9 |
-| 52 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 53 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 54 | [@vezmenov](https://github.com/vezmenov) | 512 | Core | 11 | 5 | – |
+| 52 | [@vezmenov](https://github.com/vezmenov) | 533 | Core | 12 | 5 | – |
+| 53 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 54 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 55 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
 | 57 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
