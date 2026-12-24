@@ -30,7 +30,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     }
 
     var page: WindowsWebPage?
-    private let setup: PlatformWebViewSetup
+    private let loaders: DesktopWebLoaders
     private let later: (TimeInterval, @escaping () -> Void) -> Void
     private var handler: ((PlatformWebEvent) -> Void)?
     private(set) var url: URL?
@@ -43,12 +43,10 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private var canGoBack = false
     private var title = ""
     private var entries: (list: [WindowsWebHistoryItem], current: Int) = ([], 0)
-    private var resources: [Int: PlatformObservation?] = [:]
-    private var resourceCount = 0
 
     init(_ setup: PlatformWebViewSetup, later: @escaping (TimeInterval, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) },
          _ handler: @escaping (PlatformWebEvent) -> Void) {
-        (self.setup, self.later, self.handler) = (setup, later, handler)
+        (loaders, self.later, self.handler) = (DesktopWebLoaders(setup), later, handler)
     }
 
     deinit { page?.close() }
@@ -116,9 +114,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         guard isOpen else { return }
         handler = nil
         (url, shown, visit, request, approval) = (nil, nil, nil, nil, nil)
-        let loads = resources.values
-        resources = [:]
-        for case let load? in loads { load.cancel() }
+        loaders.cancel()
         page?.close()
         page = nil
     }
@@ -287,7 +283,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         case let .newWindow(address, isUserInitiated): openWindow(address, isUserInitiated)
         case let .dialog(kind, text, answer): ask(kind, text, answer)
         case let .permission(kind, answer): ask(kind, answer)
-        case let .resource(address, answer): serve(address, answer)
+        case let .resource(address, answer): loaders.serve(address, answer)
         case let .window(window): send(.window(window))
         case .resized: send(.resized)
         case .closed: send(.closed)
@@ -406,18 +402,5 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         case .microphone: send(.capture(.microphone, PlatformReply(fallback: .ask, answer)))
         case .other: answer(.deny)
         }
-    }
-
-    private func serve(_ address: String, _ answer: @escaping (PlatformWebResponse?) -> Void) {
-        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
-              let loader = setup.loaders.first(where: { $0.key.lowercased() == scheme })?.value else { return answer(nil) }
-        resourceCount += 1
-        let id = resourceCount
-        resources[id] = .some(nil)
-        let observation = loader(url, PlatformReply(fallback: .failure(PlatformWebLoadError.cancelled)) { [weak self] result in
-            self?.resources.removeValue(forKey: id)
-            answer(try? result.get())
-        })
-        if resources[id] != nil { resources[id] = observation }
     }
 }
