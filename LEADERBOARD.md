@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@linkoln-1](https://github.com/linkoln-1) | 1137 | Legend | 21 | 11 | – |
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 1113 | Legend | 26 | 13 | 18 |
 | 26 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 27 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 28 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 29 | [@fizicore](https://github.com/fizicore) | 1024 | Legend | 19 | 12 | 51 |
+| 27 | [@fizicore](https://github.com/fizicore) | 1034 | Legend | 20 | 12 | 51 |
+| 28 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 29 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 30 | [@Ampermetorka](https://github.com/Ampermetorka) | 947 | Legend | 16 | 11 | – |
 | 31 | [@egoritak](https://github.com/egoritak) | 924 | Legend | 19 | 10 | – |
 | 32 | [@ZHURIk29](https://github.com/ZHURIk29) | 853 | Legend | 18 | 9 | 31 |
