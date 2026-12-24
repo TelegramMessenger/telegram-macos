@@ -152,4 +152,30 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         XCTAssertEqual(samples(FileManager.default.contents(atPath: recorded.path)), Array(ramp(4800)[480 ..< 1440]) + [-5])
         XCTAssertEqual(states, [.paused(duration: 0.02)])
     }
+
+    private func cutOff(_ name: String) throws {
+        let handle = try XCTUnwrap(FileHandle(forWritingAtPath: path(name)))
+        try handle.truncate(atOffset: UInt64(XCTUnwrap(contents(name)).count * 2 / 3))
+        try handle.close()
+    }
+
+    func testTheFileFollowsTheRecordingThroughPauseTrimAndResume() throws {
+        let microphone = HeadlessMicrophoneInput(uniqueID: "a")
+        let voice = VoiceRecorder(path: path("resumed"), queue: .main, codec: ogg, devices: HeadlessCaptureDevices(microphones: [microphone]),
+                                  upload: nil, reportLevel: { _ in }, reportState: { _ in })
+        voice.start()
+        voice.receive(.sound(bytes(ramp(4800))))
+        try cutOff("resumed")
+        voice.pause()
+        XCTAssertEqual(contents("resumed"), voice.compressedSnapshot())
+        XCTAssertTrue(voice.applyTrim(0.01 ..< 0.03))
+        XCTAssertEqual(contents("resumed"), voice.compressedSnapshot())
+        voice.resume()
+        voice.receive(.sound(bytes(ramp(60000))))
+        try cutOff("resumed")
+        voice.receive(.sound(bytes([-5])))
+        XCTAssertEqual(try XCTUnwrap(voice.takeData()).path, path("resumed"))
+        XCTAssertEqual(contents("resumed"), voice.compressedSnapshot())
+        XCTAssertEqual(samples(contents("resumed")), Array(ramp(4800)[480 ..< 1440]) + ramp(60000) + [-5])
+    }
 }

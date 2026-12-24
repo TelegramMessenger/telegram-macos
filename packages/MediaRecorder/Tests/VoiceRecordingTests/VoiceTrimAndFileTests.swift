@@ -109,4 +109,30 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         file.append(Data([8]))
         XCTAssertEqual(FileManager.default.contents(atPath: file.path), Data([9, 8]))
     }
+
+    func testAWriteThatWasCutOffIsMadeUpWithoutAGap() throws {
+        let file = VoiceFile(path: path("cut"))
+        for (kept, chunk) in [(0, "Voice"), (3, "message"), (0, "recorded"), (12, "!")] {
+            if let handle = FileHandle(forWritingAtPath: file.path) {
+                try handle.truncate(atOffset: UInt64(kept))
+                try handle.close()
+            }
+            file.append(Data(chunk.utf8))
+            XCTAssertEqual(FileManager.default.contents(atPath: file.path), file.data)
+        }
+        XCTAssertEqual(file.data, Data("Voicemessagerecorded!".utf8))
+    }
+
+    func testARecordingThatCannotBeStoredGivesNoVoiceUntilItCan() throws {
+        let upload = Upload(), voice = recorder("full", upload: upload)
+        voice.consumePCM(bytes(ramp(4800)))
+        voice.pause()
+        try FileManager.default.removeItem(atPath: path("full"))
+        try FileManager.default.createDirectory(atPath: path("full"), withIntermediateDirectories: false)
+        XCTAssertNil(voice.takeData())
+        XCTAssertFalse(upload.events.contains("complete"))
+        try FileManager.default.removeItem(atPath: path("full"))
+        XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), ramp(4800))
+        XCTAssertEqual(upload.events.last, "complete")
+    }
 }

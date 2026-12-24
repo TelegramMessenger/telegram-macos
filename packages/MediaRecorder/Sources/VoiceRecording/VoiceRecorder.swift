@@ -229,7 +229,7 @@ public final class VoiceRecorder {
         self.finishPCM()
         var tail = self.pendingPacket
         self.pendingPacket = []
-        guard recorderFinishEncoderPacket(&tail, write: { self.encode($0) }, end: { self.encoder?.finish() == true }) else {
+        guard recorderFinishEncoderPacket(&tail, write: { self.encode($0) }, end: { self.encoder?.finish() == true && self.file.store() }) else {
             self.pendingPacket = tail
             return nil
         }
