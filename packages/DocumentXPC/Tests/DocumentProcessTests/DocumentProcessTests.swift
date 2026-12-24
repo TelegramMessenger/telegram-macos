@@ -139,7 +139,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(locked.entities.map(\.type).filter { $0 != .Bold }, [])
         let contact = try XCTUnwrap(answer { client.parseContact(data: Self.card, completion: $0) })
         XCTAssertEqual([contact.givenName, contact.familyName], ["Иван", "Иванов"])
-        XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "ivan@example.org"])
+        XCTAssertEqual(contact.fields.map(\.value), ["+1 415-555-2671", "ivan@example.org"])
         XCTAssertEqual([contact.birthday?.year, contact.birthday?.month, contact.birthday?.day], [1985, 4, 12])
     }
 
@@ -177,6 +177,56 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(code.boundingBox.size.width, 84.0 / 160, accuracy: 0.02)
         XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
         XCTAssertNil(poison)
+    }
+
+    func testPhonesAreFormattedThroughBothPrograms() throws {
+        let examples = [
+            ("14155552671", "+1 415-555-2671"),
+            ("+442079460018", "+44 20 7946 0018"),
+            ("971501234567", "+971 50 123 4567"),
+            ("+1 (415) 555-2671 ext. 42", "+1 415-555-2671 ext. 42"),
+            ("not a phone", "not a phone"),
+            (String(repeating: "1", count: 250), String(repeating: "1", count: 250)),
+            (String(repeating: "😀", count: 2048), String(repeating: "😀", count: 2048))
+        ]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper)
+            for (source, expected) in examples {
+                let result = try outcome(service, DocumentRequest(.native(.phone), data: Data(source.utf8)))
+                let data = try result.get()
+                let phone = try XCTUnwrap(DocumentWire.decode(DocumentPhone.self, data: data), source)
+                XCTAssertTrue(phone.isValid)
+                XCTAssertEqual(phone.formatted, expected, source)
+            }
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testDamagedAndOversizedPhonesAreRefusedAndTheHelperKeepsRunning() throws {
+        XCTAssertNil(DocumentRequest(.native(.phone), data: Data()).message)
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper)
+            let invalid = [Data([0xff, 0xfe]), Data(repeating: 0x31, count: 16385),
+                           Data(String(repeating: "1", count: 4097).utf8), Data(String(repeating: "😀", count: 2049).utf8)]
+            for data in invalid {
+                XCTAssertEqual(try outcome(service, DocumentRequest(.native(.phone), data: data)), .failure(.rejected(.malformedInput)))
+            }
+            let result = try outcome(service, DocumentRequest(.native(.phone), data: Data("14155552671".utf8)))
+            XCTAssertEqual(DocumentWire.decode(DocumentPhone.self, data: try result.get())?.formatted, "+1 415-555-2671")
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testContactPhonesUseTheSameFormattingAndKeepUnparseableValues() throws {
+        let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL;TYPE=CELL:14155552671\r\nTEL;TYPE=WORK:+442079460018\r\nTEL;TYPE=HOME:unlisted\r\nEMAIL:alice@example.org\r\nEND:VCARD\r\n".utf8)
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let client = client(service(helper))
+            let contact = try XCTUnwrap(answer { client.parseContact(data: card, completion: $0) })
+            XCTAssertEqual(contact.fields.map(\.value), ["+1 415-555-2671", "+44 20 7946 0018", "unlisted", "alice@example.org"])
+            XCTAssertEqual(contact.givenName, "Alice")
+            XCTAssertEqual(contact.familyName, "Example")
+            XCTAssertTrue(contact.isValid)
+        }
     }
 
     func testTheClientReadsTextAndContactsThroughBothPrograms() throws {
@@ -509,7 +559,7 @@ final class DocumentProcessTests: XCTestCase {
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
-        requests += [DocumentNativeKind.phone, .preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
+        requests += [DocumentNativeKind.preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
         #if os(Windows)
         requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
         #endif
