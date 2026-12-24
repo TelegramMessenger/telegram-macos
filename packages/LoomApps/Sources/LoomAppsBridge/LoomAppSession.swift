@@ -77,8 +77,8 @@ public final class LoomAppSession {
                 self?.ended(crashed ? "crashed (signal \(status))" : "exited (\(status))")
             }
         }
-        guard let channel = LoomAppChannel(duplicatingRead: output.fileHandleForReading.fileDescriptor,
-                                           write: input.fileHandleForWriting.fileDescriptor,
+        guard let channel = LoomAppChannel(duplicatingRead: output.fileHandleForReading,
+                                           write: input.fileHandleForWriting,
                                            label: "loomapps.session." + id) else {
             throw LoomAppStoreError("helper_failed", "Could not open a channel to the app.")
         }

@@ -1,4 +1,7 @@
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 @testable import LoomAppsCore
 import XCTest
 
@@ -6,8 +9,8 @@ final class LoomAppChannelTests: XCTestCase {
     private let queue = DispatchQueue(label: "loomapps.channel.tests")
 
     private func channel(read: Pipe, write: Pipe) throws -> LoomAppChannel {
-        try XCTUnwrap(LoomAppChannel(duplicatingRead: read.fileHandleForReading.fileDescriptor,
-                                     write: write.fileHandleForWriting.fileDescriptor, deliveryQueue: queue))
+        try XCTUnwrap(LoomAppChannel(duplicatingRead: read.fileHandleForReading,
+                                     write: write.fileHandleForWriting, deliveryQueue: queue))
     }
 
     func testFramesArriveInOrderAndWhole() throws {
@@ -79,9 +82,24 @@ final class LoomAppChannelTests: XCTestCase {
         let channel = try channel(read: input, write: output)
         channel.close()
         queue.sync {}
+        #if os(Windows)
+        let process = GetCurrentProcess()
+        let reused = (0 ..< 16).compactMap { _ -> HANDLE? in
+            var copy: HANDLE?
+            return DuplicateHandle(process, input.fileHandleForReading._handle, process, &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) ? copy : nil
+        }
+        XCTAssertEqual(reused.count, 16)
+        channel.start()
+        for handle in reused {
+            var flags: DWORD = 0
+            XCTAssertTrue(GetHandleInformation(handle, &flags), "handle \(handle) was closed")
+        }
+        for handle in reused { CloseHandle(handle) }
+        #else
         let reused = (0 ..< 16).map { _ in dup(input.fileHandleForReading.fileDescriptor) }
         channel.start()
         for descriptor in reused { XCTAssertEqual(fcntl(descriptor, F_GETFD), 0, "descriptor \(descriptor) was closed") }
         for descriptor in reused { close(descriptor) }
+        #endif
     }
 }
