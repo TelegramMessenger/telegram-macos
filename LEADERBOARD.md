@@ -92,7 +92,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@bozzhik](https://github.com/bozzhik) | 516 | Core | 12 | 5 | 3 |
 | 54 | [@le-sanzhar](https://github.com/le-sanzhar) | 509 | Core | 9 | 6 | 9 |
 | 55 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 56 | [@vezmenov](https://github.com/vezmenov) | 460 | Core | 9 | 5 | – |
+| 56 | [@vezmenov](https://github.com/vezmenov) | 487 | Core | 10 | 5 | – |
 | 57 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 426 | Core | 11 | 5 | – |
 | 59 | [@korolevpavel](https://github.com/korolevpavel) | 425 | Core | 19 | 0 | 6 |
