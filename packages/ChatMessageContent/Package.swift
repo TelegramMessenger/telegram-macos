@@ -22,8 +22,8 @@ let emojiDependencies: [Target.Dependency] = withEngine ? engineProducts + engin
 let emojiTestDependencies: [Target.Dependency] = withEngine ? ["EmojiAnimations"] + engineProducts : ["EmojiAnimations"]
 let modulePackages: [Package.Dependency] = modules.map { .package(name: $0, path: "../" + $0) }
 let enginePackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]
-let portablePackages: [Package.Dependency] = [loom] + modulePackages + enginePackages
-let portableTargets: [Target] = [
+let linuxPackages: [Package.Dependency] = [loom] + modulePackages + enginePackages
+let moduleTargets: [Target] = [
     .target(name: "ChatWalletTransferMotion"), .testTarget(name: "ChatWalletTransferMotionTests", dependencies: ["ChatWalletTransferMotion"]),
     .target(name: "LinkPreviewLayout", dependencies: previewLayout),
     .testTarget(name: "LinkPreviewLayoutTests", dependencies: previewLayoutTests),
@@ -36,7 +36,7 @@ let package = Package(
     name: "ChatMessageContent",
     platforms: [.macOS(.v10_13)],
     products: portableOnly ? [] : [.library(name: "ChatMessageContent", targets: ["ChatMessageContent"])],
-    dependencies: portableOnly ? portablePackages : [
+    dependencies: portableOnly ? linuxPackages : [
         .package(name: "ChatCore", path: "../ChatCore"), .package(name: "ChatHistoryModel", path: "../ChatHistoryModel"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"), .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "HostedRows", path: "../HostedRows"),
@@ -48,7 +48,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputView", path: "../InputView"),
     ],
-    targets: portableTargets + (portableOnly ? [] : [
+    targets: moduleTargets + (portableOnly ? [] : [
         .target(
             name: "ChatMessageContent",
             dependencies: [
