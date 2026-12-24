@@ -298,25 +298,18 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
     }
 
     func clearChatInputAndEffect() {
+        chatInteraction.setSendWindowText { [weak contextChatInteraction] in contextChatInteraction?.presentation.effectiveInput }
         chatInteraction.update {
-            $0.updatedInterfaceState {
-                $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil)
-            }
+            $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil) }
         }
     }
 
     func restoreChatInputAndEffect(_ input: ChatTextInputState?) {
         let effect = contextChatInteraction.presentation.interfaceState.messageEffect
         chatInteraction.update {
-            $0.updatedInterfaceState { state in
-                var state = state
-                if let input {
-                    state = state.withUpdatedInputState(input)
-                }
-                state = state.withUpdatedMessageEffect(effect)
-                return state
-            }
+            $0.updatedInterfaceState { (input.map($0.withUpdatedInputState) ?? $0).withUpdatedMessageEffect(effect) }
         }
+        chatInteraction.setSendWindowText { nil }
     }
 
     func setChatEffectiveInput(_ input: ChatTextInputState) {
@@ -424,11 +417,13 @@ private final class PreviewSenderChatSessionAdapter: PreviewSenderChatSession {
 
     func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: PreviewSenderSchedule?) {
         let schedule = atDate.map { ChatInteraction.Schedule(date: $0.date, repeatPeriod: $0.repeatPeriod) }
+        chatInteraction.setSendWindowText { nil }
         chatInteraction.sendAppFile(file, silent, nil, false, nil, caption, schedule)
     }
 
     func sendMessageObserved(silent: Bool, atDate: PreviewSenderSchedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int) {
         let schedule = atDate.map { ChatInteraction.Schedule(date: $0.date, repeatPeriod: $0.repeatPeriod) }
+        chatInteraction.setSendWindowText { nil }
         chatInteraction.sendMessageObserved(silent, schedule, effect, submission: submission, part: part)
     }
 

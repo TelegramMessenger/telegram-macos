@@ -72,6 +72,7 @@ SUITES = [
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoLayerTests", "submodules": [], "platform": "linux"},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
+    {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
     {"package": "ChatDrawnRows", "suite": "ChatDrawnRulesTests", "submodules": []},
     {"package": "ChatCompactRows", "suite": "ChatCompactRulesTests", "submodules": []},
