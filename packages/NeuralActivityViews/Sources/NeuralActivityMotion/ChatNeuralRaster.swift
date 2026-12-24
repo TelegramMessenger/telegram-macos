@@ -129,11 +129,6 @@ public final class NeuralRaster {
         func start(of row: Int) -> Int { (row - area.minY) * columns - area.minX }
         func place(_ index: Int) -> Float { (Float(index) + 0.5) * px }
 
-        func places(from column: Int) -> Lanes {
-            let first = Float(column)
-            return (Lanes(first, first + 1, first + 2, first + 3, first + 4, first + 5, first + 6, first + 7) + 0.5) * px
-        }
-
         func box(_ center: SIMD2<Float>, _ radius: SIMD2<Float>) -> Box {
             NeuralRaster.box(centerX: center.x, centerY: center.y, radiusX: radius.x, radiusY: radius.y, scale: scale).intersection(area)
         }
@@ -209,43 +204,75 @@ public final class NeuralRaster {
     private static func addRing(_ ring: SIMD4<Float>, _ info: SIMD4<Float>, width: Float, limits: (inner: Float, outer: Float), _ grid: Grid, to light: inout [Float]) {
         let target = grid.box(SIMD2(ring.x, ring.y), SIMD2(repeating: limits.outer))
         guard !target.isEmpty else { return }
-        let seed = info.x
-        let calm = 1 - info.y
-        let far = 1 / (width * width * 14)
-        let inner = limits.inner * limits.inner, outer = limits.outer * limits.outer
-        let phase5 = seed * 6.3, phase9 = -seed * 11 + ring.z * 0.4, phase3 = seed * 13, phase7 = -seed * 5
-        let cos5 = cos(phase5), sin5 = sin(phase5), cos9 = cos(phase9), sin9 = sin(phase9)
-        let cos3 = cos(phase3), sin3 = sin(phase3), cos7 = cos(phase7), sin7 = sin(phase7)
+        let wave = Wave(ring, info, width: width, limits: limits)
+        let first = Lanes(0, 1, 2, 3, 4, 5, 6, 7), next = SIMD8<Int>(0, 1, 2, 3, 4, 5, 6, 7)
+        var restX = Lanes(), restY = Lanes(), restPlaces = SIMD8<Int>(), rest = 0
         for y in target.minY ..< target.maxY {
             let vy = grid.place(y) - ring.y
             let start = grid.start(of: y)
-            for x in stride(from: target.minX, to: target.maxX, by: 8) {
-                let vx = grid.places(from: x) - ring.x
-                let square = vx * vx + vy * vy
-                let first = square[0], last = square[7]
-                if max(first, last) < inner || min(first, last) > outer && (vx[0] > 0 || vx[7] < 0) { continue }
-                let length = roots(square)
-                var c1 = vx / length, s1 = vy / length
-                if vy == 0 {
-                    for lane in 0 ..< 8 where length[lane] == 0 { (c1[lane], s1[lane]) = (1, 0) }
+            var x = target.minX
+            while x + 8 <= target.maxX {
+                let vx = (Float(x) + first + 0.5) * grid.px - ring.x
+                wave.add(vx, Lanes(repeating: vy), start + x &+ next, 8, to: &light)
+                x += 8
+            }
+            while x < target.maxX {
+                (restX[rest], restY[rest], restPlaces[rest]) = (grid.place(x) - ring.x, vy, start + x)
+                rest += 1
+                if rest == 8 {
+                    wave.add(restX, restY, restPlaces, 8, to: &light)
+                    rest = 0
                 }
-                let c2 = c1 * c1 - s1 * s1, s2 = 2 * c1 * s1
-                let c3 = c2 * c1 - s2 * s1, s3 = c2 * s1 + s2 * c1
-                let c5 = c3 * c2 - s3 * s2, s5 = c3 * s2 + s3 * c2
-                let c7 = c5 * c2 - s5 * s2, s7 = c5 * s2 + s5 * c2
-                let c9 = c7 * c2 - s7 * s2, s9 = c7 * s2 + s7 * c2
-                let slow: Lanes = 0.08 * (s5 * cos5 + c5 * sin5), quick: Lanes = 0.05 * (s9 * cos9 + c9 * sin9)
-                let wobble = (slow + quick) * calm
-                let distance = length - ring.z * (1 + wobble)
-                let power = -distance * distance * far
-                let long: Lanes = (s3 * cos3 + c3 * sin3) * 0.6, short: Lanes = (s7 * cos7 + c7 * sin7) * 0.4
-                let arcs = long + short
-                for lane in 0 ..< min(8, target.maxX - x) where square[lane] >= inner && square[lane] <= outer {
-                    let shape = info.z > 0 ? 1 : 0.25 + 0.75 * smoothstep(-0.3, 0.9, arcs[lane])
-                    let wide = exp(power[lane])
-                    let wide2 = wide * wide, wide4 = wide2 * wide2, wide8 = wide4 * wide4
-                    light[start + x + lane] += ring.w * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
-                }
+                x += 1
+            }
+        }
+        wave.add(restX, restY, restPlaces, rest, to: &light)
+    }
+
+    private struct Wave {
+        let radius: Float
+        let strength: Float
+        let calm: Float
+        let far: Float
+        let inner: Float
+        let outer: Float
+        let hasArcs: Bool
+        let cos: SIMD4<Float>
+        let sin: SIMD4<Float>
+
+        init(_ ring: SIMD4<Float>, _ info: SIMD4<Float>, width: Float, limits: (inner: Float, outer: Float)) {
+            (radius, strength) = (ring.z, ring.w)
+            calm = 1 - info.y
+            far = 1 / (width * width * 14)
+            (inner, outer) = (limits.inner * limits.inner, limits.outer * limits.outer)
+            hasArcs = info.z <= 0
+            let phases = SIMD4<Float>(info.x * 13, info.x * 6.3, -info.x * 5, -info.x * 11 + ring.z * 0.4)
+            cos = SIMD4(Foundation.cos(phases.x), Foundation.cos(phases.y), Foundation.cos(phases.z), Foundation.cos(phases.w))
+            sin = SIMD4(Foundation.sin(phases.x), Foundation.sin(phases.y), Foundation.sin(phases.z), Foundation.sin(phases.w))
+        }
+
+        func add(_ x: Lanes, _ y: Lanes, _ places: SIMD8<Int>, _ count: Int, to light: inout [Float]) {
+            let square = x * x + y * y
+            guard (0 ..< count).contains(where: { square[$0] >= inner && square[$0] <= outer }) else { return }
+            let length = roots(square)
+            var c1 = x / length, s1 = y / length
+            for lane in 0 ..< count where square[lane] == 0 { (c1[lane], s1[lane]) = (1, 0) }
+            let c2 = c1 * c1 - s1 * s1, s2 = 2 * c1 * s1
+            let c3 = c2 * c1 - s2 * s1, s3 = c2 * s1 + s2 * c1
+            let c5 = c3 * c2 - s3 * s2, s5 = c3 * s2 + s3 * c2
+            let c7 = c5 * c2 - s5 * s2, s7 = c5 * s2 + s5 * c2
+            let c9 = c7 * c2 - s7 * s2, s9 = c7 * s2 + s7 * c2
+            let slow: Lanes = 0.08 * (s5 * cos.y + c5 * sin.y), quick: Lanes = 0.05 * (s9 * cos.w + c9 * sin.w)
+            let wobble = (slow + quick) * calm
+            let distance = length - radius * (1 + wobble)
+            let power = -distance * distance * far
+            let long: Lanes = (s3 * cos.x + c3 * sin.x) * 0.6, short: Lanes = (s7 * cos.z + c7 * sin.z) * 0.4
+            let arcs = long + short
+            for lane in 0 ..< count where square[lane] >= inner && square[lane] <= outer {
+                let shape = hasArcs ? 0.25 + 0.75 * smoothstep(-0.3, 0.9, arcs[lane]) : 1
+                let wide = exp(power[lane])
+                let wide2 = wide * wide, wide4 = wide2 * wide2, wide8 = wide4 * wide4
+                light[places[lane]] += strength * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
             }
         }
     }
