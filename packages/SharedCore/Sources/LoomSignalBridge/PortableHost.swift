@@ -342,6 +342,10 @@ final class PortableHosts: HostProvider {
     func imageSurface(onResize: @escaping (CGSize) -> Void) -> ImageSurface { PortableSurface(onResize: onResize) }
     func spriteProgram(_ name: String) -> SpriteProgram? { nil }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
+    func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
+        PortableTextureEffect(vertex: vertex, fragment: fragment, images: images, opacity: opacity, frame: frame)
+    }
+
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) { (view.accessibility.press, view.accessibility.showMenu) = (press, showMenu) }
     func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
         view.accessibility.role = role?.rawValue
