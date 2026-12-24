@@ -18,11 +18,19 @@ final class PortalNetworkTests: XCTestCase {
     private let queue = DispatchQueue(label: "portal")
     private var paths: [PlatformNetworkPath] = []
     private var observation: PlatformObservation?
+    private var waiting: [(pause: TimeInterval, ask: () -> Void)] = []
+    private let offline = PortalNetworkStatus(isAvailable: false, isMetered: false, connectivity: 1)
     private let wifi = PortalNetworkStatus(isAvailable: true, isMetered: false, connectivity: 4)
 
     override func setUp() {
-        observation = PortalNetwork(bus: bus).observePath(on: queue) { [unowned self] in self.paths.append($0) }
+        observation = network().observePath(on: queue) { [unowned self] in self.paths.append($0) }
     }
+
+    private func network(address: @escaping () -> Data? = { nil }) -> PortalNetwork {
+        PortalNetwork(bus: bus, address: address, pauses: [0.1, 0.2, 0.4]) { [unowned self] in self.waiting.append(($1, $2)) }
+    }
+
+    private func answer(_ status: PortalNetworkStatus) { bus.replies.last?(status) }
 
     private func reported() -> [PlatformNetworkPath] { queue.sync { paths } }
 
@@ -63,7 +71,7 @@ final class PortalNetworkTests: XCTestCase {
         let cable = Data([10, 0, 0, 2]), radio = Data([192, 168, 1, 7])
         var address = cable
         observation = nil
-        observation = PortalNetwork(bus: bus) { address }.observePath(on: queue) { [unowned self] in self.paths.append($0) }
+        observation = network { address }.observePath(on: queue) { [unowned self] in self.paths.append($0) }
         for (next, isAvailable) in [(cable, true), (cable, true), (radio, true), (radio, false)] {
             address = next
             bus.replies.last?(PortalNetworkStatus(isAvailable: isAvailable, isMetered: false, connectivity: 4))
@@ -79,5 +87,47 @@ final class PortalNetworkTests: XCTestCase {
         XCTAssertNil(bus.changed)
         bus.replies[0](wifi)
         XCTAssertEqual(reported(), [])
+    }
+
+    func testAStaleAnswerAfterTheLastSignalIsCorrected() {
+        answer(offline)
+        bus.changed?()
+        answer(offline)
+        XCTAssertEqual(reported().map(\.isConnected), [false])
+        waiting[0].ask()
+        answer(wifi)
+        XCTAssertEqual(reported().map(\.isConnected), [false, true])
+        waiting[1].ask()
+        answer(wifi)
+        waiting[2].ask()
+        answer(wifi)
+        XCTAssertEqual(waiting.map(\.pause), [0.1, 0.2, 0.4])
+        XCTAssertEqual(bus.replies.count, 5)
+        XCTAssertEqual(reported().count, 2)
+    }
+
+    func testANewerSignalReplacesTheQuestionsOfTheEarlierOne() {
+        bus.changed?()
+        bus.changed?()
+        XCTAssertEqual(bus.replies.count, 3)
+        waiting[0].ask()
+        XCTAssertEqual(bus.replies.count, 3)
+        waiting[1].ask()
+        XCTAssertEqual(bus.replies.count, 4)
+        XCTAssertEqual(waiting.map(\.pause), [0.1, 0.1, 0.2])
+    }
+
+    func testNothingIsAskedAfterCancelling() {
+        bus.changed?()
+        XCTAssertEqual(bus.replies.count, 2)
+        observation?.cancel()
+        waiting[0].ask()
+        XCTAssertEqual(bus.replies.count, 2)
+        XCTAssertEqual(waiting.count, 1)
+    }
+
+    func testTheStartAsksOnce() {
+        XCTAssertEqual(bus.replies.count, 1)
+        XCTAssertTrue(waiting.isEmpty)
     }
 }
