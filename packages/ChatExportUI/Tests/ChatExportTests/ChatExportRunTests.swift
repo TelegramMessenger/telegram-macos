@@ -219,6 +219,12 @@ final class ChatExportRunTests: XCTestCase {
         return resource
     }
 
+    private func video(_ id: Int64, _ size: Int, flags: TelegramMediaVideoFlags = [], _ attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
+        let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 30), resource: stored(id + 100, 50), progressiveSizes: [], immediateThumbnailData: nil)
+        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: stored(id, size), previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: Int64(size),
+                                 attributes: [.Video(duration: 5, size: PixelDimensions(width: 40, height: 30), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
+    }
+
     func testEveryKindOfReactionIsSaved() throws {
         let emoji = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 77), partialReference: nil, resource: stored(77, 10), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                       mimeType: "image/webp", size: 10, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "<\u{1F98A}>", packReference: nil)], alternativeRepresentations: [])
@@ -260,6 +266,23 @@ final class ChatExportRunTests: XCTestCase {
         let plain: [[String: String]] = [["text": "<b>Soup"], ["text": "Rice"], ["text": "Fish"]]
         XCTAssertEqual(saved[1], ["question": "Lunch?", "closed": false, "total_voters": 5, "answers": plain])
         XCTAssertEqual(saved[2], ["question": "Lunch?", "closed": false, "answers": plain])
+    }
+
+    func testAVideoThatIsNotSavedSaysSo() throws {
+        try add(1, "", [], [video(5, 900)])
+        try add(2, "", [], [video(6, 900, flags: .instantRoundVideo)])
+        try add(3, "", [], [video(7, 900, [.Animated])])
+        try add(4, "", [], [video(8, 100)])
+        var small = settings()
+        small.sizeLimit = 500
+        _ = try export(context(), small)
+        let page = try page(), note = "Not included, change data exporting settings to download."
+        XCTAssertEqual(page.components(separatedBy: note).count, 4)
+        XCTAssertEqual(page.components(separatedBy: "class=\"video_play\"").count, 2)
+        XCTAssertFalse(page.contains("gif_play"))
+        for title in ["Video", "Video message", "GIF"] { XCTAssertTrue(page.contains("<div class=\"title bold\">\(title)</div>"), title) }
+        XCTAssertEqual(page.components(separatedBy: "<div class=\"description\">0:05</div>").count, 3)
+        for link in StartTag.all(in: page).compactMap({ $0.attributes["href"] }) { XCTAssertFalse(link.contains("thumb"), link) }
     }
 }
 

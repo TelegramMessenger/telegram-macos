@@ -355,6 +355,8 @@ final class ChatExportHtmlWriter {
         ])
     }
 
+    private static let notIncluded = "Not included, change data exporting settings to download."
+
     private func renderMedia(_ media: ExportMediaRender) throws -> String {
         switch media {
         case let .photo(src, width, height):
@@ -362,21 +364,27 @@ final class ChatExportHtmlWriter {
                 let style = sizeStyle(width, height)
                 return try imageAttachment(kind: "photo", href: src, source: src, size: style)
             }
-            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: "Not included, change data exporting settings to download.")
-        case let .video(thumb, src, duration, width, height):
+            return try mediaBlock(type: "photo", href: nil, thumb: nil, title: "Photo", description: nil, status: Self.notIncluded)
+        case let .video(thumb, nil, duration, _, _):
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video", description: duration, status: Self.notIncluded)
+        case let .video(thumb, src?, duration, width, height):
             if let thumb = thumb {
                 let style = sizeStyle(width, height)
-                return try videoAttachment(href: src ?? thumb, thumb: thumb, size: style, duration: duration)
+                return try videoAttachment(href: src, thumb: thumb, size: style, duration: duration)
             }
-            return try mediaBlock(type: "video", href: src, thumb: nil, title: "Video", description: nil, status: duration ?? (src == nil ? "Not included, change data exporting settings to download." : nil))
-        case let .gif(thumb, src):
+            return try mediaBlock(type: "video", href: src, thumb: nil, title: "Video", description: nil, status: duration)
+        case let .gif(thumb, nil):
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "GIF", description: nil, status: Self.notIncluded)
+        case let .gif(thumb, src?):
             if let thumb = thumb {
-                return try videoAttachment(href: src ?? thumb, thumb: thumb, size: "", gif: true)
+                return try videoAttachment(href: src, thumb: thumb, size: "", gif: true)
             }
-            return try mediaBlock(type: "video", href: src, thumb: nil, title: "GIF", description: nil, status: src == nil ? "Not included, change data exporting settings to download." : nil)
-        case let .roundVideo(thumb, src, duration):
+            return try mediaBlock(type: "video", href: src, thumb: nil, title: "GIF", description: nil, status: nil)
+        case let .roundVideo(thumb, nil, duration):
+            return try mediaBlock(type: "video", href: nil, thumb: thumb, title: "Video message", description: duration, status: Self.notIncluded)
+        case let .roundVideo(thumb, src?, duration):
             if let thumb = thumb {
-                return try videoAttachment(href: src ?? thumb, thumb: thumb, size: " style=\"border-radius: 50%\"", duration: duration, round: true)
+                return try videoAttachment(href: src, thumb: thumb, size: " style=\"border-radius: 50%\"", duration: duration, round: true)
             }
             return try mediaBlock(type: "video", href: src, thumb: nil, title: "Video message", description: nil, status: duration)
         case let .sticker(src, thumb, width, height, emoji):
