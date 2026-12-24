@@ -10,8 +10,11 @@ let portableOnly = true
 
 let package: Package
 if portableOnly {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 package = Package(
     name: "FeatureScreensUI",
+    dependencies: engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)],
     targets: [
         .target(
             name: "FeatureScreensUI",
@@ -20,7 +23,10 @@ package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
-    ]
+    ] + (engine.isEmpty ? [] : [
+        .target(name: "AdminLogFacts", dependencies: engineModules),
+        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
+    ])
 )
 } else {
 let deps: [(String, String)] = [
@@ -62,10 +68,13 @@ package = Package(
         .target(
             name: "CrashSignalMarker",
             path: "Sources/CrashSignalMarker"),
+        .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
+        .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
         .target(
             name: "FeatureScreensUI",
             dependencies: [
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "AdminLogFacts",
                 "CrashSignalMarker",
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),
                 .product(name: "LoomCore", package: "Loom"),
