@@ -19,8 +19,7 @@ extension ChatControllerView {
 
     func syncHistoryInset(_ height: CGFloat) {
         guard let plan = screenLayout?.request("inputInset", [
-            .double(height), .double(actionChipsHeight),
-            .double(Double(chatInteraction.bottomInset.with { $0 }))
+            .double(height), .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
         loomHistoryList.photos.setInset(bottom, animated: window != nil)
@@ -33,14 +32,6 @@ extension ChatControllerView {
             history.noteHeightOfRow(index, false)
             Platform.current.compositor.commit()
         }
-    }
-
-    var actionChipsHeight: CGFloat {
-        actionChipsLoom?.contentSize.height ?? 0
-    }
-
-    func setActionChips(_ chips: [ChatCustomActionChip]) {
-        setActionChipsLoom(chips, context: chatInteraction.interactionContext)
     }
 
     public func inputChanged(height: CGFloat, animated: Bool) {

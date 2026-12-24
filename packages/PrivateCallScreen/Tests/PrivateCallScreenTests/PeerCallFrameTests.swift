@@ -63,7 +63,7 @@ final class PeerCallFrameTests: PeerCallTestCase {
         for turns in 0 ..< 4 {
             for mirror in [[], .horizontal, .vertical, [.horizontal, .vertical]] as [CallVideoFrame.MirrorDirection] {
                 let expected = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, rotationAngle: .pi / 2 * Float(turns), mirrorDirection: mirror))
-                let reference = try XCTUnwrap(expected.render(.i420(y: planes.y, strideY: size.width, u: planes.u, strideU: 32, v: planes.v, strideV: 32)))
+                let reference = try XCTUnwrap(expected.render(.init(y: planes.y, strideY: size.width, u: planes.u, strideU: 32, v: planes.v, strideV: 32)))
                 let pipe = ValuePipe<CallVideoPictures.Frame>()
                 let video = CallVideoPictures(frames: pipe.signal())
                 pipe.putNext(frame(turns: turns))

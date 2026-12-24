@@ -12,7 +12,7 @@ on change(name) {
 component TransferDiamond(flight, target) {
     let place = target ?? flight
     let times = transferFlightTimes
-    Media("wallet.transfer").frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
+    Media("wallet.transfer").playback(["mode": "transfer"]).frame(width: transferCanvas, height: transferCanvas).pixelSnap(false)
         .margin(leading: place.x - transferCanvas / 2, top: place.y - transferCanvas / 2).accessibility(role: "none")
         .keyframes(x: target == nil ? nil : map(times, t => transferFlightX(flight.x, target.x, t) - target.x),
             y: target == nil ? nil : map(times, t => transferFlightY(flight.y, target.y, t) - target.y),

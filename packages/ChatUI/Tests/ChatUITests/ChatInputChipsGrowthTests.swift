@@ -30,7 +30,7 @@ final class ChatInputChipsGrowthTests: XCTestCase {
     private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, transition: ContainedViewLayoutTransition) {
         let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0)
         if resize { rig.host.composerFrame = NSRect(x: 0, y: 588 - contentHeight, width: width, height: contentHeight + 12) }
-        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "send": 32, "actions": 0, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
+        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
         rig.host.place(transition: transition)
     }
 

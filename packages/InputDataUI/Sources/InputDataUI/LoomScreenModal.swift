@@ -526,8 +526,8 @@ open class LoomScreenModal: ModalPresentable {
         appliedRight = (spec, data)
         return data
     }
-    private var rightImage: (name: String, side: CGFloat, radius: CGFloat, request: LoomImageRequest?, image: CGImage?)?
-    private func rightHeaderImage(_ r: LoomRecord, page: LoomScreenController) -> CGImage? {
+    private var rightImage: (name: String, side: CGFloat, radius: CGFloat, request: LoomImageRequest?, image: LoomPixelImage?)?
+    private func rightHeaderImage(_ r: LoomRecord, page: LoomScreenController) -> LoomPixelImage? {
         guard let name = r["image"]?.asString, !name.isEmpty else { return nil }
         if let image = page.environment.context.theme.images?(name) { return image }
         guard let source = page.images, source.handles(name) else { return nil }
@@ -648,12 +648,12 @@ open class LoomScreenModal: ModalPresentable {
             if leftModalHeader?.isCloseButton == true { leftModalHeader = nil }
         }
     }
-    private static func themeColor(_ value: Value?, in theme: LoomTheme) -> CGColor? {
+    private static func themeColor(_ value: Value?, in theme: LoomTheme) -> LoomColor? {
         guard let value, value != .null else { return nil }
         guard let name = value.asString else { return theme.colorOrNil(ColorRef(value)) }
         return theme.colors[name] ?? (name.hasPrefix("#") ? theme.colorOrNil(ColorRef(value)) : nil)
     }
-    private func modalColor(_ value: Value?) -> CGColor? {
+    private func modalColor(_ value: Value?) -> LoomColor? {
         let theme = chromeScreen.environment.context.theme
         guard let value, value != .null else { return theme.colors["background"] }
         return Self.themeColor(value, in: theme)

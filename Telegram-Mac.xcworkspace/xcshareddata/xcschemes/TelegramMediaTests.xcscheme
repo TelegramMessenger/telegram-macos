@@ -32,6 +32,26 @@
                ReferencedContainer = "container:packages/TelegramMedia">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "VideoTrimmingTests"
+               BuildableName = "VideoTrimmingTests"
+               BlueprintName = "VideoTrimmingTests"
+               ReferencedContainer = "container:packages/TelegramMedia">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "TelegramMediaResourcesTests"
+               BuildableName = "TelegramMediaResourcesTests"
+               BlueprintName = "TelegramMediaResourcesTests"
+               ReferencedContainer = "container:packages/TelegramMediaResources">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

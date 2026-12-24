@@ -45,11 +45,12 @@ public struct QRCodeEncoder: Equatable, Sendable {
         let codewords = Self.interleave(Self.pack(segments, version: version, correction: correction), version: version, correction: correction)
         var canvas = QRCodeCanvas(version: version)
         canvas.place(codewords)
-        let best = (0 ..< 8).map { canvas.masked($0, formatBits: correction.formatBits) }.enumerated()
-            .min { ($0.element.penalty, $0.offset) < ($1.element.penalty, $1.offset) }
-        guard let best else { return nil }
+        let lines = QRCodeLines(canvas)
+        let masks = (0 ..< 8).map { lines.masked($0, format: canvas.formatModules(correction.formatBits << 3 | $0)) }
+        let penalties = masks.map(\.penalty)
+        guard let lowest = penalties.min(), let best = penalties.firstIndex(of: lowest) else { return nil }
         size = canvas.size
-        modules = best.element.dark
+        modules = masks[best].modules
     }
 
     public subscript(x: Int, y: Int) -> Bool {
@@ -70,21 +71,25 @@ public struct QRCodeEncoder: Equatable, Sendable {
     }
 
     private static func pack(_ segments: [QRCodeSegment], version: Int, correction: Correction) -> [UInt8] {
-        var bits: [Bool] = []
+        let capacity = dataLength(version, correction)
+        var packed: [UInt8] = [], pending = 0, pendingCount = 0
+        packed.reserveCapacity(capacity)
         func append(_ value: Int, _ count: Int) {
-            for shift in (0 ..< count).reversed() { bits.append(value >> shift & 1 == 1) }
+            pending = pending << count | value
+            pendingCount += count
+            while pendingCount >= 8 {
+                pendingCount -= 8
+                packed.append(UInt8(truncatingIfNeeded: pending >> pendingCount))
+            }
+            pending &= 0xFF
         }
         for segment in segments {
             append(segment.mode.rawValue, 4)
             append(segment.bytes.count, segment.mode.countBits(version))
-            for (value, count) in segment.groups { append(value, count) }
+            segment.forEachGroup(append)
         }
-        let capacity = dataLength(version, correction)
-        append(0, min(4, capacity * 8 - bits.count))
-        append(0, (8 - bits.count % 8) % 8)
-        var packed = stride(from: 0, to: bits.count, by: 8).map { start in
-            bits[start ..< start + 8].reduce(UInt8(0)) { $0 << 1 | ($1 ? 1 : 0) }
-        }
+        append(0, min(4, capacity * 8 - packed.count * 8 - pendingCount))
+        append(0, (8 - pendingCount) % 8)
         var padding: UInt8 = 0xEC
         while packed.count < capacity {
             packed.append(padding)
@@ -139,78 +144,85 @@ private struct QRCodeSegment {
         func value(_ byte: UInt8) -> Int? {
             switch self {
             case .numeric: return (48 ... 57).contains(byte) ? Int(byte) - 48 : nil
-            case .alphanumeric: return Self.alphabet.firstIndex(of: byte)
+            case .alphanumeric:
+                let value = Self.alphanumericValues[Int(byte)]
+                return value < 0 ? nil : Int(value)
             case .byte: return Int(byte)
             }
         }
 
-        private static let alphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".utf8)
+        private static let alphanumericValues: [Int8] = {
+            var values = [Int8](repeating: -1, count: 256)
+            for (value, byte) in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".utf8.enumerated() { values[Int(byte)] = Int8(value) }
+            return values
+        }()
     }
 
     let mode: Mode
     var bytes: [UInt8]
 
     func bitCount(_ version: Int) -> Int {
-        4 + mode.countBits(version) + groups.reduce(0) { $0 + $1.1 }
+        var count = 4 + mode.countBits(version)
+        forEachGroup { count += $1 }
+        return count
     }
 
-    var groups: [(Int, Int)] {
-        let values = bytes.compactMap(mode.value)
-        let width = mode == .numeric ? 3 : mode == .alphanumeric ? 2 : 1
-        return stride(from: 0, to: values.count, by: width).map { start in
-            let group = values[start ..< min(start + width, values.count)]
-            switch mode {
-            case .numeric: return (group.reduce(0) { $0 * 10 + $1 }, group.count * 3 + 1)
-            case .alphanumeric: return (group.reduce(0) { $0 * 45 + $1 }, group.count * 5 + 1)
-            case .byte: return (group.reduce(0, +), 8)
-            }
+    func forEachGroup(_ body: (Int, Int) -> Void) {
+        let (width, base, header, bits) = mode == .numeric ? (3, 10, 1, 3) : mode == .alphanumeric ? (2, 45, 1, 5) : (1, 1, 0, 8)
+        for start in stride(from: 0, to: bytes.count, by: width) {
+            let end = min(start + width, bytes.count)
+            var group = 0
+            for index in start ..< end { group = group * base + (mode.value(bytes[index]) ?? 0) }
+            body(group, (end - start) * bits + header)
         }
     }
 
     static func cheapestSplit(_ bytes: [UInt8], version: Int) -> [QRCodeSegment] {
         let modes = Mode.allCases, unreachable = Int.max / 2
         let headers = modes.map { (4 + $0.countBits(version)) * 6 }
-        var costs = headers
-        var previous: [[Int]] = []
-        for byte in bytes {
-            let ends = modes.indices.map { modes[$0].value(byte) == nil ? unreachable : costs[$0] + modes[$0].sixthsOfBitPerByte }
-            var next = ends, from = Array(modes.indices)
-            for target in modes.indices {
-                for source in modes.indices where ends[source] < unreachable {
-                    let cost = (ends[source] + 5) / 6 * 6 + headers[target]
-                    if cost < next[target] {
-                        next[target] = cost
-                        from[target] = source
-                    }
-                }
+        var costs = headers, ends = headers
+        var previous = [UInt8](repeating: 0, count: bytes.count * modes.count)
+        for (position, byte) in bytes.enumerated() {
+            for index in 0 ..< modes.count {
+                ends[index] = modes[index].value(byte) == nil ? unreachable : costs[index] + modes[index].sixthsOfBitPerByte
             }
-            costs = next
-            previous.append(from)
+            for target in 0 ..< modes.count {
+                var cost = ends[target], from = target
+                for source in 0 ..< modes.count where ends[source] < unreachable {
+                    let other = (ends[source] + 5) / 6 * 6 + headers[target]
+                    if other < cost { (cost, from) = (other, source) }
+                }
+                costs[target] = cost
+                previous[position * modes.count + target] = UInt8(from)
+            }
         }
         var mode = modes.indices.min { costs[$0] < costs[$1] } ?? 2
-        var chosen: [Int] = []
-        for from in previous.reversed() {
-            mode = from[mode]
-            chosen.append(mode)
-        }
-        return zip(bytes, chosen.reversed()).reduce(into: []) { result, item in
-            if result.last?.mode == modes[item.1] {
-                result[result.count - 1].bytes.append(item.0)
-            } else {
-                result.append(QRCodeSegment(mode: modes[item.1], bytes: [item.0]))
+        var segments: [QRCodeSegment] = [], end = bytes.count
+        for position in (0 ... bytes.count).reversed() {
+            let from = position == 0 ? -1 : Int(previous[(position - 1) * modes.count + mode])
+            guard position == 0 || position < bytes.count else {
+                mode = from
+                continue
+            }
+            if from != mode {
+                segments.append(QRCodeSegment(mode: modes[mode], bytes: Array(bytes[position ..< end])))
+                end = position
+                mode = from
             }
         }
+        return segments.reversed()
     }
 }
 
 private enum QRCodeField {
+    private static let powers: [UInt8] = (0 ..< 510).reduce(into: [1]) { powers, _ in
+        let next = Int(powers[powers.count - 1]) << 1
+        powers.append(UInt8(truncatingIfNeeded: next ^ (next >> 8) * 0x11D))
+    }
+    private static let logarithms: [Int] = (0 ..< 255).reduce(into: [Int](repeating: 0, count: 256)) { $0[Int(powers[$1])] = $1 }
+
     static func multiply(_ a: UInt8, _ b: UInt8) -> UInt8 {
-        var product = 0
-        for shift in (0 ..< 8).reversed() {
-            product = product << 1 ^ (product >> 7) * 0x11D
-            if b >> shift & 1 == 1 { product ^= Int(a) }
-        }
-        return UInt8(product)
+        a == 0 || b == 0 ? 0 : powers[logarithms[Int(a)] + logarithms[Int(b)]]
     }
 
     static func divisor(_ degree: Int) -> [UInt8] {
@@ -227,21 +239,22 @@ private enum QRCodeField {
     }
 
     static func remainder(_ data: [UInt8], _ divisor: [UInt8]) -> [UInt8] {
-        var result = [UInt8](repeating: 0, count: divisor.count)
-        for byte in data {
-            let factor = byte ^ result.removeFirst()
-            result.append(0)
-            for index in divisor.indices { result[index] ^= multiply(divisor[index], factor) }
+        let degree = divisor.count, powers = powers, logarithms = logarithms
+        let exponents = divisor.map { logarithms[Int($0)] }
+        var result = data + [UInt8](repeating: 0, count: degree)
+        for start in 0 ..< data.count where result[start] != 0 {
+            let exponent = logarithms[Int(result[start])]
+            for index in 0 ..< degree { result[start + 1 + index] ^= powers[exponent + exponents[index]] }
         }
-        return result
+        return Array(result[data.count...])
     }
 }
 
 private struct QRCodeCanvas {
     let size: Int
     private let version: Int
-    private var dark: [Bool]
-    private var reserved: [Bool]
+    private(set) var dark: [Bool]
+    private(set) var reserved: [Bool]
 
     static func codewordCount(_ version: Int) -> Int {
         var count = (16 * version + 128) * version + 64
@@ -269,7 +282,7 @@ private struct QRCodeCanvas {
                 drawRings(x, y, radius: 2)
             }
         }
-        drawFormat(0)
+        for (x, y, value) in formatModules(0) { reserve(x, y, value) }
         drawVersion()
     }
 
@@ -294,22 +307,15 @@ private struct QRCodeCanvas {
         }
     }
 
-    private mutating func drawFormat(_ data: Int) {
+    func formatModules(_ data: Int) -> [(x: Int, y: Int, value: Bool)] {
         var check = data
         for _ in 0 ..< 10 { check = check << 1 ^ (check >> 9) * 0x537 }
         let bits = (data << 10 | check) ^ 0x5412
-        for index in 0 ..< 15 {
+        return (0 ..< 15).flatMap { index -> [(x: Int, y: Int, value: Bool)] in
             let value = bits >> index & 1 == 1
             let near = index < 6 ? index : index < 8 ? index + 1 : 14 - index
-            if index < 8 {
-                reserve(8, near, value)
-                reserve(size - 1 - index, 8, value)
-            } else {
-                reserve(index == 8 ? 7 : near, 8, value)
-                reserve(8, size - 15 + index, value)
-            }
-        }
-        reserve(8, size - 8, true)
+            return index < 8 ? [(8, near, value), (size - 1 - index, 8, value)] : [(index == 8 ? 7 : near, 8, value), (8, size - 15 + index, value)]
+        } + [(8, size - 8, true)]
     }
 
     private mutating func drawVersion() {
@@ -325,14 +331,15 @@ private struct QRCodeCanvas {
     }
 
     mutating func place(_ codewords: [UInt8]) {
+        let count = codewords.count * 8
         var index = 0, upward = true
         var right = size - 1
         while right >= 1 {
             if right == 6 { right = 5 }
             for step in 0 ..< size {
                 let y = upward ? size - 1 - step : step
-                for x in [right, right - 1] where !reserved[y * size + x] && index < codewords.count * 8 {
-                    dark[y * size + x] = codewords[index / 8] >> (7 - index % 8) & 1 == 1
+                for module in [y * size + right, y * size + right - 1] where !reserved[module] && index < count {
+                    dark[module] = codewords[index / 8] >> (7 - index % 8) & 1 == 1
                     index += 1
                 }
             }
@@ -340,14 +347,74 @@ private struct QRCodeCanvas {
             right -= 2
         }
     }
+}
 
-    func masked(_ mask: Int, formatBits: Int) -> (dark: [Bool], penalty: Int) {
-        var copy = self
-        for y in 0 ..< size {
-            for x in 0 ..< size where !reserved[y * size + x] && Self.inverts(mask, x, y) { copy.dark[y * size + x].toggle() }
+private struct QRCodeLines {
+    private static let maskPeriod = 12
+    private static let maskPatterns: [UInt64] = (0 ..< 8).flatMap { mask in
+        (0 ..< maskPeriod * 2).map { line in
+            (0 ..< maskPeriod).reduce(0) { pattern, place in
+                let inverted = line < maskPeriod ? inverts(mask, place, line) : inverts(mask, line - maskPeriod, place)
+                return inverted ? pattern | 0x1001_0010_0100_1001 << UInt64(place) : pattern
+            }
         }
-        copy.drawFormat(formatBits << 3 | mask)
-        return (copy.dark, copy.penalty)
+    }
+
+    private let size: Int
+    private let stride: Int
+    private var words: [UInt64]
+    private let free: [UInt64]
+
+    init(_ canvas: QRCodeCanvas) {
+        let size = canvas.size, stride = size / 64 + 2, dark = canvas.dark, reserved = canvas.reserved
+        func lines(_ value: (Int) -> Bool) -> [UInt64] {
+            var words: [UInt64] = []
+            words.reserveCapacity(size * 2 * stride)
+            for (across, along) in [(size, 1), (1, size)] {
+                for line in 0 ..< size {
+                    for start in Swift.stride(from: 0, to: stride * 64, by: 64) {
+                        var word: UInt64 = 0
+                        for place in start ..< max(start, min(start + 64, size)) where value(line * across + place * along) {
+                            word |= 1 << UInt64(place - start)
+                        }
+                        words.append(word)
+                    }
+                }
+            }
+            return words
+        }
+        let words = lines { dark[$0] }, free = lines { !reserved[$0] }
+        (self.size, self.stride, self.words, self.free) = (size, stride, words, free)
+    }
+
+    var modules: [Bool] {
+        (0 ..< size).flatMap { y in
+            (0 ..< size).map { x in
+                let word = words[y * stride + x / 64]
+                return word >> UInt64(x % 64) & 1 == 1
+            }
+        }
+    }
+
+    func masked(_ mask: Int, format: [(x: Int, y: Int, value: Bool)]) -> QRCodeLines {
+        var copy = self
+        for line in 0 ..< size * 2 {
+            let place = line < size ? line % Self.maskPeriod : Self.maskPeriod + (line - size) % Self.maskPeriod
+            let pattern = Self.maskPatterns[mask * Self.maskPeriod * 2 + place]
+            for word in 0 ..< stride - 1 {
+                let turned = word % 3 == 0 ? pattern : word % 3 == 1 ? pattern >> 4 | pattern << 56 : pattern >> 8 | pattern << 52
+                copy.words[line * stride + word] ^= turned & free[line * stride + word]
+            }
+        }
+        for (x, y, value) in format {
+            copy.set(y * stride + x / 64, x % 64, value)
+            copy.set((size + x) * stride + y / 64, y % 64, value)
+        }
+        return copy
+    }
+
+    private mutating func set(_ word: Int, _ bit: Int, _ value: Bool) {
+        words[word] = words[word] & ~(1 << UInt64(bit)) | (value ? 1 : 0) << UInt64(bit)
     }
 
     private static func inverts(_ mask: Int, _ x: Int, _ y: Int) -> Bool {
@@ -363,29 +430,33 @@ private struct QRCodeCanvas {
         }
     }
 
-    private var penalty: Int {
-        var total = 0
-        for line in 0 ..< size {
-            total += linePenalty { dark[line * size + $0] } + linePenalty { dark[$0 * size + line] }
-        }
-        for y in 0 ..< size - 1 {
-            for x in 0 ..< size - 1 {
-                let value = dark[y * size + x]
-                if value == dark[y * size + x + 1], value == dark[(y + 1) * size + x], value == dark[(y + 1) * size + x + 1] { total += 3 }
+    var penalty: Int {
+        var runs = 0, finders = 0, blocks = 0, dark = 0
+        for word in 0 ..< stride - 1 {
+            func starts(_ span: Int) -> UInt64 {
+                let count = size - span + 1 - word * 64
+                return count >= 64 ? .max : count <= 0 ? 0 : 1 << UInt64(count) - 1
+            }
+            let pairs = starts(2), fives = starts(5), sixes = starts(6), elevens = starts(11)
+            for line in 0 ..< size * 2 {
+                let place = line * stride + word, low = words[place], high = words[place + 1]
+                func next(_ count: UInt64) -> UInt64 { low &>> count | high &<< (64 &- count) }
+                let b1 = next(1), b2 = next(2), b3 = next(3), b4 = next(4), b5 = next(5), b6 = next(6)
+                let b7 = next(7), b8 = next(8), b9 = next(9), b10 = next(10)
+                let inner = (b1 ^ b2) | (b2 ^ b3) | (b3 ^ b4)
+                let run = ~(inner | (low ^ b1)) & fives
+                runs += run.nonzeroBitCount + 2 * (run & ~(~(inner | (b4 ^ b5)) & sixes)).nonzeroBitCount
+                let before = low & ~b1 & b2 & b3 & b4 & ~b5 & b6 & ~(b7 | b8 | b9 | b10)
+                let after = ~(low | b1 | b2 | b3) & b4 & ~b5 & b6 & b7 & b8 & ~b9 & b10
+                finders += ((before | after) & elevens).nonzeroBitCount
+                guard line < size else { continue }
+                dark += low.nonzeroBitCount
+                guard line + 1 < size else { continue }
+                let below = words[place + stride], beside = below >> 1 | words[place + stride + 1] << 63
+                blocks += (~((low ^ b1) | (low ^ below) | (b1 ^ beside)) & pairs).nonzeroBitCount
             }
         }
-        let count = dark.lazy.filter { $0 }.count
-        return total + abs(count * 20 - dark.count * 10) / dark.count * 10
-    }
-
-    private func linePenalty(_ value: (Int) -> Bool) -> Int {
-        var total = 0, run = 0, window = 0
-        for index in 0 ..< size {
-            run = index > 0 && value(index) == value(index - 1) ? run + 1 : 1
-            if run == 5 { total += 3 } else if run > 5 { total += 1 }
-            window = (window << 1 | (value(index) ? 1 : 0)) & 0x7FF
-            if index >= 10, window == 0x5D0 || window == 0x05D { total += 40 }
-        }
-        return total
+        let count = size * size
+        return runs + finders * 40 + blocks * 3 + abs(dark * 20 - count * 10) / count * 10
     }
 }

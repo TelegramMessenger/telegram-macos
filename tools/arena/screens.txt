@@ -88,7 +88,6 @@ chat.dice.stake@stake-actions
 chat.edit_post_suggestion@offer
 chat.export@filled
 chat.fact_check
-chat.input.effect.preview
 chat.instant_video_pip
 chat.member_tag_info@owner
 chat.newcontact

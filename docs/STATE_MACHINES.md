@@ -335,7 +335,7 @@ Several side flags and objects also encode lifecycle:
 |---|---|---|---|
 | init, outgoing | – | presentation `.waiting`; subscribe to `callSessionManager.callState` | `PCallSession.swift:549-551, 631-644` |
 | init, incoming 1:1 | – | `.ringing`; subscribe to session state | `:549-551, 631-644` |
-| init, incoming conference invite | – | subscribe to the invite message; `.ringing`, or `.terminated` if missed/ended | `:585-629` |
+| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. The portable client rings with the same signal through `ConferenceInvitation` | `:585-629` |
 | init (any) | – | Register the new session synchronously on main. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift) |
 | `acceptCallSession` + mic granted, 1:1 | ringing | `callSessionManager.accept` → `accepting` → presentation `.connecting(nil)` | `:668-689, 691-708, 855-857` |
 | `acceptCallSession` + mic granted, conference invite | ringing | dispose the message subscription, set `isAcceptingIncomingConference = true`, **republish `.ringing`**, start the conference join | `:671-684, 909-913, 924-1046` |
@@ -756,6 +756,23 @@ Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfa
 
 Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer).
 
+### Broadcast parts (CallPartsService)
+
+A listener of a large call gets one-second parts: Ogg Opus with a map of speakers, and MP4 films. The app never opens them. `GroupCallMedia` loads a part and asks `CallPart.read`, which submits it to `CallPartsService` (`IsolatedHelper.callParts`, two requests at a time). FFmpeg runs only there.
+
+| State | Event | Transition and effects |
+|---|---|---|
+| Loading | Bytes arrived | Submit them: at most 4 MiB of sound or 32 MiB of film. |
+| Reading | Sound answered | Validate milliseconds, video channels (32) and voices (256, together at most 8 MiB and each within one second of 48 kHz mono); the part counts as loaded. |
+| Reading | Film answered | Validate codec, size (4096 per side), at most 512 frames of at most 8 MiB, times up to 60 s. The encoded frames wait in the app. |
+| Reading | Refused, 2 s time limit, 5 s timeout, helper died | The part counts as loaded without sound or picture; the stream goes on with the next part, which starts the helper again. |
+| Playing | A film's segment starts within 150 ms | Its first frames are decoded ahead, by VideoToolbox (H.264, HEVC) or `CallsMediaHelper` (VP8, VP9, AV1). |
+| Any | Broadcast stops | Everything loaded is dropped; the helper ends after 90 idle seconds. |
+
+Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
+
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`.
+
 ## Media playback and recording
 
 Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
@@ -1009,7 +1026,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 
 #### MEDIA-M7. `VideoMessageMachine` (video message recording)
 **Files:**
-- `packages/MediaRecorder/Sources/MediaRecorder/PCM/VideoMessageMachine.swift`: the pure machine, without a clock, files or a camera. `handle(event)` returns the effects.
+- `packages/MediaRecorder/Sources/VideoMessageRules/VideoMessageMachine.swift`: the pure machine, without a clock, files or a camera. `handle(event)` returns the effects.
 - `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`: runs the effects on `VideoRecorderPipeline.queue` and publishes `VideoRecordingStatus`.
 - `PlatformVideoMessageCapture` in `packages/PlatformServices`: camera, microphone, picture and movie file. `packages/PlatformMac` implements it with `MacVideoMessageCapture`, `MacVideoMessageRenderer` (Metal, Core Image on Macs without Metal) and `MacVideoMessageWriter`.
 
@@ -1078,7 +1095,7 @@ Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synt
 - `ManagedAudioSession` is vestigial on macOS.
 
 #### MEDIA-M10. Gallery item player retention
-**Files:** `packages/GalleryUI/Sources/GalleryUI/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
+**Files:** `packages/GalleryUI/Sources/GalleryRules/GalleryPlaybackRetention.swift` (decision and resume position), `MGalleryVideoItem.swift` + `SVideoController.swift` (video, HLS and chunked), `MGalleryGIFItem.swift` (GIF), `MGalleryPhotoItem.swift` (live photo).
 
 `GalleryPageController.releaseDistantItems` calls `releaseResources()` on every item more than one page from the selected one, and entering picture-in-picture calls it on every item except the PiP one. A played item then drops its player and decoded state. A video swaps its player view for a no-op `ReleasedVideoContentView` that reports the paused position, so the controls, `status` and `bufferingStatus` (both now `Promise`s that follow the current player) stay valid and no call can reach a missing player. A GIF or live photo gets a fresh `.empty` `MediaPlayer` and a fresh `MediaPlayerView`, so the old context's teardown never touches the new view. The item keeps the thumbnail path: `request()` re-sets the preview image and the new player is transparent until its first frame.
 
@@ -1194,7 +1211,7 @@ Tests: `VideoMessageMachineTests`, `VideoRecorderPipelineTests` and, with a synt
 **Status: FIXED.** `VideoMessageMachine` keeps the end of a segment until the writer reports `prepared`, and drops a segment without frames. A pause while the first segment prepares is ignored, because nothing has been recorded yet. Regression test: `VideoMessageMachineTests.testPausesAndStopsWaitForTheWriter`.
 
 #### MEDIA-B7. PIP is never resumed after the gallery closes: the condition in `playPipIfNeeded` is inverted
-**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryUITests`.
+**Status:** FIXED. `playPipIfNeeded` resumes when `shouldResumePip(forcePaused:isPlaying:)` holds, which is `forcePaused && !isPlaying`. Regression tests: `PipResumeTests` in `GalleryRulesTests`.
 
 **Impact: Low-Medium (UX).** Opening a video in the gallery pauses a playing PIP video. Closing the gallery should resume it but does not. `forcePaused` also stays set.
 
@@ -2097,7 +2114,7 @@ Account changes replace the network settings subscription in `ApplicationService
 
 - Page (`WebpageModalController.swift`): `inProgress` (placeholder visible, webview opacity 0) set `true` on load (`:754-758`, `:1436`, `:1447`, `:1457`), cleared only by `didFinish` (`:1265-1267`) and `web_app_ready` (`:2922-2925`). Published `WebpageModalState` has `isLoading`/`error` (`:931-1003`), but `error` is never assigned anywhere in the controller. `needCloseConfirmation` gates close (`:1124-1133`, `:3090-3103`); `keepAliveSignal` termination closes the page (`:1448-1454`).
 - Browser window (`WebappBrowser.swift`): `isHidden`, `markAsDeinit` (terminal), `visibilityGeneration` (stale-animation guard) — `show` `:1939-1946`, `hide` `:2020-2057`. Tabs state with `loadingState` + `external` (`:1564-1568`, `:2221-2234`); container shows `ErrorLoadingView` from `loadingState == .error` or `external.error` (`:1612-1660`).
-- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `ValuePromise<WebappsState>(ignoreRepeated: true)` (`:270-271`), cancellable open with privacy confirmation (`:446-518`).
+- Per-account `BrowserStateContext` (`BrowserState.swift:132-520`): holder map, `show/hide(close:)`, recently-used store `BrowserRecentApps` of the portable target `WebAppState`, cancellable open with privacy confirmation (`:446-518`).
 
 Invariants: W1 every navigation ends in loaded or failed (never "loading forever"); W2 after `markAsDeinit` no show/add; W3 recently-used store publishes every content change. W2 is well guarded (generation counter + `markAsDeinit` checks in every closure). W1 and W3 fail (APP-B5, APP-B9).
 
@@ -2690,7 +2707,7 @@ Files: `packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift`, 
 | Worker sees `cancelled` | Running | returns without finalizing; no `index.html` or overview pages are written (fixed PAY-B4) | `ChatExportRun.run`, `FullExportRun` |
 
 #### PAY-M6. FetchManager download entry (queue, pause, resume, cancel)
-File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
+File: `packages/TelegramMediaResources/Sources/TelegramMediaResources/FetchManager/FetchManagerImpl.swift` (an app-side port of iOS `FetchManagerImpl`)
 
 **State:**
 - Per entry: `references` (Bag), `userInitiated`, `userInitiatedPriorityIndices`, `isPaused` (`:31-73`)
@@ -2704,7 +2721,7 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 | Queued | Entry exists, not top, no active context |
 | Active | Entry is top and has an active context with a fetch disposable |
 | Paused | `isPaused`, no active context |
-| Done | Entry removed; status `.Local` (completed) or removed (cancelled) |
+| Done | Entry removed; status `.Local` (completed) or `.Remote` (cancelled or failed) |
 
 **Invariants:**
 - I1: `isPaused` implies no active context and no running fetch.
@@ -2717,10 +2734,11 @@ File: `packages/TelegramMedia/Sources/FetchManager/FetchManagerImpl.swift` (an a
 |---|---|---|---|
 | `interactivelyFetched` (new) | (none) | Queued, or Active if it has the best key | `:760-797`, `:163-196`, `:310-446` |
 | `interactivelyFetched` on a paused entry | Paused | Queued/Active (`isPaused = false`) | `:777-778` |
-| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled) | `:513-560`, `:869-878` |
+| `toggleEntryPaused(true)` | Active/Queued | Paused (top cleared, active context removed, `mediaBox` fetch cancelled), for every entry of the same file | `toggleEntryPaused`, `toggleInteractiveFetchPaused` |
 | `toggleEntryPaused(false)` | Paused | Queued/Active | `:513-560` |
 | Fetch completed | Active | Done(`.Local`) | `:716-724`, `:457-511` |
-| Cancel | any | Done | `:839-867`, `:457-511` |
+| Fetch failed | Active | Done(`.Remote`), the next queued entry becomes Active. The queue does not retry: a new `interactivelyFetched` does (`FetchManagerTests`) | `entryFinished`, `cancelEntry` |
+| Cancel | any | Done, together with every other entry of the same file, because `mediaBox` cancels by file (`FetchManagerTests`) | `cancelInteractiveFetches`, `entryIds` |
 | Fetch signal disposed (reference removed) | any | key recomputed in `withEntry`: **a paused entry can become top and get activated** (bug PAY-B6) | `:800-829`, `:183-196`, `:310-446` |
 
 #### Machines reviewed, no reachable invalid transition found
@@ -2737,7 +2755,7 @@ Ordered by impact.
 
 #### PAY-B1. Sending a star gift can buy it twice; a failed purchase shows no error
 - **Impact: High.** Each click creates a **new** payment form, so the server cannot dedupe. Stars are bought with real money. With `count > 1`, a mid-batch failure gives no feedback, and the user then retries.
-- **Status: FIXED.** Sending a star gift now goes through `starGiftPurchaseSignal` (`StarsUI/StarGiftPurchase.swift`), gated by the controller's `StarPurchaseSession`: a second Send while a purchase is in flight is refused, a failure releases the gate and shows an alert (and reloads the profile's gift list, since earlier gifts of a batch may have gone through), and a completed purchase closes the session. Regression tests: `StarGiftPurchaseTests` (new `StarsUITests` target and scheme). The auction bid (`Star_AuctionBidController`) goes through the same gate with its own session, which stays open after a placed bid so the bid can be raised; the top-up path now completes instead of returning `.never()`, so it releases the gate (`testSecondBidWhileABidIsInFlightIsRefused`, `testPlacedBidLeavesTheSessionOpenForARaise`, `testBidThatOpensTheTopUpScreenReleasesTheSession`). A gift transfer (`GiftingController`, and the same fire-and-forget shape in `StarGift_Nft_Controller`, `PeerMediaGiftsController` and `Star_Transaction`) now goes through `starGiftTransferOutcome` (`StarGiftTransfer.swift`): the success modal appears only after the transfer completes, and a failure shows an alert (`StarGiftTransferTests`).
+- **Status: FIXED.** Sending a star gift now goes through `starGiftPurchaseSignal` (`StarsRules/StarGiftPurchase.swift`), gated by the controller's `StarPurchaseSession`: a second Send while a purchase is in flight is refused, a failure releases the gate and shows an alert (and reloads the profile's gift list, since earlier gifts of a batch may have gone through), and a completed purchase closes the session. Regression tests: `StarGiftPurchaseTests` (new `StarsUITests` target and scheme). The auction bid (`Star_AuctionBidController`) goes through the same gate with its own session, which stays open after a placed bid so the bid can be raised; the top-up path now completes instead of returning `.never()`, so it releases the gate (`testSecondBidWhileABidIsInFlightIsRefused`, `testPlacedBidLeavesTheSessionOpenForARaise`, `testBidThatOpensTheTopUpScreenReleasesTheSession`). A gift transfer (`GiftingController`, and the same fire-and-forget shape in `StarGift_Nft_Controller`, `PeerMediaGiftsController` and `Star_Transaction`) now goes through `starGiftTransferOutcome` (`StarGiftTransfer.swift`): the success modal appears only after the transfer completes, and a failure shows an alert (`StarGiftTransferTests`).
 - **Evidence, double purchase:**
   1. The Send button is `ModalInteractions(accept: { controller?.returnKeyAction() })` (`packages/StarsUI/Sources/StarsUI/PreviewStarGiftController.swift:1642-1643`). It goes to `validateInput`, then `validateData` (PAY-F2: no debounce).
   2. `validateData` (`:1564`) for `.starGift`: the balance check `starsState.balance.value < option.totalStars(...)` (`:1582`) uses the cached balance, which does not change until the first payment completes, so it passes again.
@@ -2754,7 +2772,7 @@ Ordered by impact.
 #### PAY-B2. Checkout can submit the same payment twice, and can report "cancelled" for a paid invoice
 - **Impact: Medium-High.** Either way the caller can get the wrong terminal outcome: a WebApp receives `invoice_closed` with status `cancelled` or `failed` for an invoice that was paid. The duplicate submission itself is probably rejected server-side, because it reuses the same `formId`.
 - **Confidence: CONFIRMED** (client side). The server's handling of the duplicate request is unknown.
-- **Status: FIXED for bot checkout.** `PaymentsCheckoutController` holds a `CheckoutPaymentSubmission` (`PaymentsUI/CheckoutPaymentSubmission.swift`): the request step refuses a second submission while one is in flight, the gate is released when the result or error arrives, and closing the checkout while a payment is in flight no longer reports `.cancelled`; the request's own result then reports `.paid` or `.failed`. Regression tests: `CheckoutPaymentSubmissionTests` (new `PaymentsUITests` target and scheme).
+- **Status: FIXED for bot checkout.** `PaymentsCheckoutController` holds a `CheckoutPaymentSubmission` (`StarsRules/CheckoutPaymentSubmission.swift`): the request step refuses a second submission while one is in flight, the gate is released when the result or error arrives, and closing the checkout while a payment is in flight no longer reports `.cancelled`; the request's own result then reports `.paid` or `.failed`. Regression tests: `CheckoutPaymentSubmissionTests` (new `PaymentsUITests` target and scheme).
 - **Status: FIXED for Stars in-app purchase.** `Star_PurchaseInApp` marks the attempt with `StarPurchaseSession.markPaying` before it sends `sendStarsPaymentForm`. Dismissing the sheet then closes the session as `.detached`: the payment request is not disposed and `.cancelled` is not reported, and the request's own result reports `.paid` or `.failed`; the failure toast is skipped once the sheet is gone. Dismissing before payment (idle or during a top-up) still closes as `.cancelled`, disposes the request and reports `.cancelled`. Regression tests: `StarPurchaseSessionTests`. The sheet wiring needs an AccountContext and has no unit test.
 - **Evidence, double submit:**
   1. Pay is `returnKeyAction` (`packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift:847-849`). It reaches `validateData`, then `.doSomething { arguments.pay(nil) }` (`:842-844`). There is no in-flight check.

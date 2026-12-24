@@ -5,6 +5,14 @@
 #include "rtc_base/thread.h"
 
 #include <cstring>
+#ifdef WEBRTC_LINUX
+#include <climits>
+#include <cstdlib>
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
 
 namespace call_engine {
 
@@ -17,6 +25,38 @@ int32_t turns(webrtc::VideoRotation rotation) {
         case webrtc::kVideoRotation_270: return 3;
         default: return 0;
     }
+}
+
+std::string engineCamera(const std::string &device) {
+#ifdef WEBRTC_LINUX
+    constexpr int mostCameras = 64;
+    if (device.rfind("sys/devices/", 0) != 0) {
+        return device;
+    }
+    for (int number = 0; number != mostCameras; ++number) {
+        const std::string name = "video" + std::to_string(number);
+        char path[PATH_MAX];
+        if (!realpath(("/sys/class/video4linux/" + name).c_str(), path)) {
+            continue;
+        }
+        const std::string node(path + 1);
+        if (node != device && node.rfind(device + "/video4linux/", 0) != 0) {
+            continue;
+        }
+        const int file = open(("/dev/" + name).c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (file < 0) {
+            continue;
+        }
+        v4l2_capability found = {};
+        const bool isCamera = ioctl(file, VIDIOC_QUERYCAP, &found) == 0 && (found.device_caps & V4L2_CAP_VIDEO_CAPTURE) != 0;
+        close(file);
+        if (isCamera) {
+            const auto bus = reinterpret_cast<const char *>(found.bus_info);
+            return std::string(bus, strnlen(bus, sizeof(found.bus_info)));
+        }
+    }
+#endif
+    return device;
 }
 
 }
@@ -115,7 +155,7 @@ extern "C" {
 
 CallEngineID call_engine_capturer(const char *device) {
     auto capturer = std::make_shared<Capturer>();
-    capturer->interface = tgcalls::VideoCaptureInterface::Create(tgcalls::StaticThreads::getThreads(), device);
+    capturer->interface = tgcalls::VideoCaptureInterface::Create(tgcalls::StaticThreads::getThreads(), engineCamera(device));
     if (!capturer->interface) {
         return 0;
     }
@@ -133,7 +173,7 @@ CallEngineID call_engine_capturer(const char *device) {
 
 void call_engine_switch_camera(CallEngineID capturer, const char *device) {
     if (auto found = registry<Capturer>().find(capturer)) {
-        found->interface->switchToDevice(device, false);
+        found->interface->switchToDevice(engineCamera(device), false);
     }
 }
 

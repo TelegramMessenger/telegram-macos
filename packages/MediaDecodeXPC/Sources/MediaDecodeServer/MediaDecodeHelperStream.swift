@@ -1,5 +1,6 @@
 import BoundedMemory
 import Foundation
+import MacVideoPixels
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 
@@ -183,7 +184,7 @@ final class MediaDecodeHelperStream {
         defer { MDDecodedFrameRelease(&frame) }
         guard status == MDDecodeFrame else { return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected) }
         guard let buffer = frame.pixelBuffer?.takeUnretainedValue(), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              MediaDecodeLimits.pixelBuffer(surface) != nil else { return MediaDecodeAnswer(.rejected) }
+              MediaDecodeLimits.validSurface(surface) else { return MediaDecodeAnswer(.rejected) }
         guard budget.reserve(owner: owner, surface: IOSurfaceGetID(surface), bytes: IOSurfaceGetAllocSize(surface)) else {
             pendingVideo = frame
             frame = MDDecodedFrame()
@@ -270,7 +271,7 @@ final class MediaDecodeHelperStream {
         }) else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         var values: [Int64] = []
         guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpace, sourceSize in
-            values = [MediaDecodeImages.thumbnailColorSpaceID(colorSpace) ?? -1, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
+            values = [MacVideoImages.thumbnailColorSpaceID(colorSpace) ?? -1, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
         }), values.count == 3 else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
         return MediaDecodeAnswer(MediaDecodeReply(.picture, values: values), surface: surface)
     }

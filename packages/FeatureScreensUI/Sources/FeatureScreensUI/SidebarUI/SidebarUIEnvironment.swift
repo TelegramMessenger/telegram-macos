@@ -89,7 +89,7 @@ public enum SidebarLoomScreens {
         }
         return (
             filterPredicates: { call in
-                guard let preds = env(call)?.filterPredicates else { return nil }
+                guard let preds = (env(call) ?? context as? SidebarUIEnvironment)?.filterPredicates else { return nil }
                 return combineLatest(preds, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { p, v in
                     { filter in p(filter.map { v.isPrivate ? $0 : (v.apply(to: $0) ?? $0) }) }
                 }

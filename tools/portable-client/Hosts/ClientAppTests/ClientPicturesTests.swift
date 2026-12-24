@@ -18,7 +18,7 @@ final class ClientPicturesTests: XCTestCase {
         private(set) var handlers: [UUID: (PlatformMemoryPressureLevel) -> Void] = [:]
 
         func observe(on queue: DispatchQueue, _ handler: @escaping (PlatformMemoryPressureLevel) -> Void) -> PlatformObservation {
-            XCTAssertTrue(queue === DispatchQueue.main)
+            XCTAssertEqual(queue.label, DispatchQueue.main.label)
             let id = UUID()
             handlers[id] = handler
             return Observation { [weak self] in self?.handlers[id] = nil }

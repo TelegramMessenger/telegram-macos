@@ -1,8 +1,9 @@
 import AppKit
 import CoreVideo
 import IOSurface
-import XCTest
 import PlatformServices
+import PlatformMac
+import XCTest
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
@@ -105,8 +106,12 @@ func drainMainGap(_ seconds: TimeInterval, until condition: (() -> Bool)? = nil)
     return worst
 }
 
-func opaquePixelCount(_ image: NSImage?) -> Int {
-    guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = cgImage.dataProvider?.data else {
+extension PlatformServices.PlatformImage {
+    var tiffRepresentation: Data? { nsImage.tiffRepresentation }
+}
+
+func opaquePixelCount(_ image: PlatformServices.PlatformImage?) -> Int {
+    guard let cgImage = image?.cgImage, let data = cgImage.dataProvider?.data else {
         return 0
     }
     let bytes = [UInt8](data as Data)

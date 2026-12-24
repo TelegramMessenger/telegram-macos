@@ -1,6 +1,8 @@
 import Foundation
 import Svg
 import DocumentXPC
+import MacPixels
+import PlatformServices
 import DocumentImportCore
 import BoundedInflateNative
 
@@ -21,13 +23,13 @@ extension DocumentParser {
         }
         var slots: [SvgSlotImage] = []
         if let pattern = input.pattern {
-            guard let pixels = pattern.makeImage() else { return nil }
+            guard let pixels = pattern.makeImage()?.cgImage else { return nil }
             slots.append(SvgSlotImage(pixels, isPattern: true))
         }
         var preview: DocumentImagePreview?
         if input.render {
             guard let raster = createSvgImageNanoAtScale(data, input.size, slots, input.scale),
-                  let value = DocumentImagePreview(image: raster, size: input.size) else { return nil }
+                  let value = DocumentImagePreview(image: PlatformImage(raster), size: input.size) else { return nil }
             preview = value
         }
         var metadata: DocumentWallpaperMetadata?

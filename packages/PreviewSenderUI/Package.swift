@@ -41,7 +41,7 @@ package = Package(
     ],
     dependencies: loom + [
         .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
         .target(
@@ -76,7 +76,7 @@ package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"),
             ]),
     ]
 )

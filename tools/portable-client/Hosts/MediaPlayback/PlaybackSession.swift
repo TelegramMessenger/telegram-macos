@@ -95,8 +95,8 @@ public final class PlaybackSession {
 
     private func ask(_ request: @escaping (Int64) -> PlaybackRequest, rounds: Int = 0, retried: Bool = false,
                      provide: PlaybackRequest? = nil, _ completion: @escaping (PlaybackReader?) -> Void) {
-        guard !closed, rounds < Self.maximumRounds else { return completion(nil) }
         let id = id, original = request(id), opening = original.command == .open
+        guard !closed, rounds < (opening ? min(4096, Self.maximumRounds + Int(size >> 18)) : Self.maximumRounds) else { return completion(nil) }
         let resume: (PlaybackInfo?) -> Void = { [weak self] info in
             guard let self, info != nil else { return completion(nil) }
             self.ask(request, rounds: rounds + 1, retried: true, completion)

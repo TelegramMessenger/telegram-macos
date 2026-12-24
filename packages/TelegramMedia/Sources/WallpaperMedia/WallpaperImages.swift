@@ -34,7 +34,7 @@ public func settingsBuiltinWallpaperImage(account _: Account, scale: CGFloat = S
 
 func drawSettingsBuiltinWallpaperImage(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     arguments.picture(scale: scale) { drawing in
-        guard let image = data.fullSizeData.flatMap({ isolatedDrawSvgImageNano($0, arguments.drawingSize) }) else { return }
+        guard let image = data.fullSizeData.flatMap({ isolatedSvgRaster($0, arguments.drawingSize)?.cgImage }) else { return }
         let rect = arguments.centered(snappedToBoundingSize(image.size.aspectFilled(arguments.boundingSize), arguments), scale: scale)
         drawing.draw(patternGradient([0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { PlatformColor(argb: $0) }, arguments), in: rect)
         drawing.draw(image, in: rect, quality: .medium, blend: .softLight, opacity: 0.25)

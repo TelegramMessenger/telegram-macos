@@ -11,11 +11,29 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
 ]
 
+let inlineStickersShare: Target = .target(
+    name: "InlineStickersShare",
+    dependencies: [
+        .product(name: "SharedCore", package: "SharedCore"),
+    ],
+    path: "Sources/InlineStickersShare",
+    swiftSettings: [.define("SHARE")])
+let inlineStickers: Target = .target(
+    name: "InlineStickers",
+    dependencies: [
+        .product(name: "SharedCore", package: "SharedCore"),
+        .product(name: "TelegramContext", package: "TelegramContext"),
+    ])
+let inlineStickersTests: Target = .testTarget(
+    name: "InlineStickersTests",
+    dependencies: ["InlineStickers", .product(name: "SharedCore", package: "SharedCore")])
+
 let package = Package(
     name: "InlineStickerLayer",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "InlineStickerLayer", targets: ["InlineStickerLayer"]),
+        .library(name: "InlineStickers", targets: ["InlineStickers"]),
         .library(name: "InlineStickersShare", targets: ["InlineStickersShare"]),
         .library(name: "InlineText", targets: ["InlineText"]),
     ],
@@ -25,13 +43,9 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
-        .target(
-            name: "InlineStickersShare",
-            dependencies: [
-                .product(name: "SharedCore", package: "SharedCore"),
-            ],
-            path: "Sources/InlineStickersShare",
-            swiftSettings: [.define("SHARE")]),
+        inlineStickersShare,
+        inlineStickers,
+        inlineStickersTests,
         .target(
             name: "InlineText",
             dependencies: [
@@ -43,6 +57,7 @@ let package = Package(
             name: "InlineStickerLayer",
             dependencies: [
                 "InlineText",
+                "InlineStickers",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -60,3 +75,16 @@ let package = Package(
             path: "Tests/InlineStickerLayerTests"),
     ]
 )
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
+package.platforms = nil
+package.products = ["InlineStickers", "InlineStickersShare"].map { .library(name: $0, targets: [$0]) }
+package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }
+package.targets = [inlineStickersShare, inlineStickers, inlineStickersTests]
+}

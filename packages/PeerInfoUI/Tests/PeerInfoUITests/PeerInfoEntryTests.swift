@@ -7,6 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import XCTest
+@testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
 
 final class PeerInfoEntryTests: XCTestCase {

@@ -1,8 +1,9 @@
 import AppKit
 import LoomAssetWire
+import PlatformServices
+import PlatformMac
 import XCTest
 import BoundedMemory
-import PlatformServices
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
@@ -97,7 +98,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         spinMain(until: condition, timeout: timeout)
     }
 
-    private func opaquePixels(_ image: NSImage?) -> Int {
+    private func opaquePixels(_ image: PlatformServices.PlatformImage?) -> Int {
         opaquePixelCount(image)
     }
 
@@ -131,8 +132,8 @@ final class WidgetRenderXPCTests: XCTestCase {
     </style></head><body><div id="box"></div></body></html>
     """
 
-    private func colorCounts(_ image: NSImage?) -> (red: Int, gray: Int) {
-        guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+    private func colorCounts(_ image: PlatformServices.PlatformImage?) -> (red: Int, gray: Int) {
+        guard let cgImage = image?.cgImage else {
             return (0, 0)
         }
         let bitmap = NSBitmapImageRep(cgImage: cgImage)
@@ -213,8 +214,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         host.destroy()
     }
 
-    private func pixel(_ image: NSImage?, x: Int, y: Int) -> (red: UInt8, alpha: UInt8)? {
-        guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = cgImage.dataProvider?.data, x < cgImage.width, y < cgImage.height else {
+    private func pixel(_ image: PlatformServices.PlatformImage?, x: Int, y: Int) -> (red: UInt8, alpha: UInt8)? {
+        guard let cgImage = image?.cgImage, let data = cgImage.dataProvider?.data, x < cgImage.width, y < cgImage.height else {
             return nil
         }
         let bytes = [UInt8](data as Data)
@@ -719,7 +720,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(spin(until: { (self.pixel(renderer.snapshot(), x: 100, y: 40)?.red ?? 0) == 255 }), "the light box never showed")
         host.setTheme("dark")
         XCTAssertTrue(spin(until: {
-            guard let image = renderer.snapshot(), let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = cgImage.dataProvider?.data else {
+            guard let image = renderer.snapshot(), let cgImage = image.cgImage, let data = cgImage.dataProvider?.data else {
                 return false
             }
             let bytes = [UInt8](data as Data)

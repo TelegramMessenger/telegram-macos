@@ -52,7 +52,7 @@ final class NewsRowImages: LoomImageSource {
 
         var duration: String {
             guard let file = media as? TelegramMediaFile, !file.isAnimated, let duration = file.duration, duration > 0 else { return "" }
-            return stringForDuration(Int32(duration))
+            return stringForDuration(Int32(duration.wholeSeconds))
         }
 
         var mediaKind: String {

@@ -4,8 +4,10 @@ import DocumentXPC
 import DocumentImportCore
 import DocumentNative
 import BoundedMemory
+import MacPixels
 import PlatformDocumentMac
 import PlatformRasterMac
+import PlatformServices
 
 extension MacDocumentPicture: @retroactive DocumentPicture {}
 
@@ -43,13 +45,13 @@ enum DocumentParser {
         previews.favicon = { renderFavicon($0, imageSize: $1) }
         previews.preparedSVG = { input in
             guard let raster = createPreparedSvgImage(input.data, input.size, .clear, input.scale) else { return nil }
-            return DocumentImagePreview(image: raster, size: CGSize(width: raster.width, height: raster.height))
+            return DocumentImagePreview(image: PlatformImage(raster), size: CGSize(width: raster.width, height: raster.height))
         }
         previews.wallpaper = wallpaperSVG
         previews.boundedImage = renderBoundedReply
         if #available(macOS 14.0, *) {
             previews.liftSubject = { surface, data, point, register in
-                guard let space = DocumentSubjectWire.decode(data) else { return nil }
+                guard let space = DocumentSubjectWire.decode(data).flatMap(MacColorSpaces.native) else { return nil }
                 return DocumentSubjectLifting.reply(surface: surface, colorSpace: space, point: point, register: register)
             }
         }
@@ -87,7 +89,7 @@ enum DocumentParser {
     }
 
     static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil, bitmapOnly: Bool = false) -> DocumentImagePreview? {
-        pictures.icon(input, fitting: imageSize, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: $0.image, size: $0.size) }
+        pictures.icon(input, fitting: imageSize, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: PlatformImage($0.image), size: $0.size) }
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> MacDocumentPicture? {
@@ -100,7 +102,7 @@ enum DocumentParser {
 
     static func importText(data: Data, format: DocumentTextFormat) -> DocumentAttributedText? {
         DocumentRichTextImport.text(data, format: format, read: MacRichText.init, attach: { bytes, filename in
-            pictures.attachment(bytes, filename: filename, isImageExtension: { document_extension_is_image($0 as CFString) }, isBitmap: MacDocumentPicture.isBitmap, pixels: DocumentImagePreview.pixels)
+            pictures.attachment(bytes, filename: filename, isImageExtension: { document_extension_is_image($0 as CFString) }, isBitmap: MacDocumentPicture.isBitmap, pixels: { PlatformImage($0).deviceRGBA(limit: DocumentTextAttachment.maximumBytes) })
         })
     }
 

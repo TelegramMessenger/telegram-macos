@@ -43,11 +43,13 @@ let package = Package(
         .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
         .testTarget(name: "PeerInfoRulesTests", dependencies: ["PeerInfoRules", "LoomTelegram", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                     linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+        .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
     ] + (portableOnly ? [] : [
         .target(
             name: "PeerInfoUI",
             dependencies: [
-                "PeerInfoLayout", "PeerInfoRules", .product(name: "LockdownDialogs", package: "LockdownMode"),
+                "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -62,6 +64,7 @@ let package = Package(
                 "PeerInfoUI",
                 "PeerInfoLayout",
                 "PeerInfoRules",
+                "PeerInfoHeaderActions",
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "HostedRows", package: "HostedRows"),

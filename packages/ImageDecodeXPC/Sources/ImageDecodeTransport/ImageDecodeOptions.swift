@@ -1,5 +1,38 @@
 import Foundation
+import PlatformServices
 @_exported import ImageDecodeValidation
+
+public struct ImageDecodeColorSpace: Hashable {
+    public let profile: Data
+    public var space: PlatformColorSpace { .profile(profile) }
+
+    public init?(iccData: Data) {
+        guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes, ImageDecodeLimits.acceptsProfile(iccData) else { return nil }
+        self.profile = iccData
+    }
+}
+
+public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
+    case sRGB = 1
+    case displayP3
+    case adobeRGB1998
+    case itur2020
+    case extendedLinearSRGB
+
+    public var space: PlatformColorSpace {
+        switch self {
+        case .sRGB: return .sRGB
+        case .displayP3: return .displayP3
+        case .adobeRGB1998: return .named("kCGColorSpaceAdobeRGB1998")
+        case .itur2020: return .named("kCGColorSpaceITUR_2020")
+        case .extendedLinearSRGB: return .named("kCGColorSpaceExtendedLinearSRGB")
+        }
+    }
+
+    public var bitsPerComponent: Int { self == .sRGB ? 8 : 16 }
+    public var bytesPerPixel: Int { self == .sRGB ? 4 : 8 }
+    public var format: PlatformPixelFormat { self == .sRGB ? .bgra8 : self == .extendedLinearSRGB ? .rgba16Float : .rgba16 }
+}
 
 public struct ImageDecodeSVGSlot: Hashable {
     static let maximumBytes = 4 * 1024 * 1024
@@ -8,7 +41,7 @@ public struct ImageDecodeSVGSlot: Hashable {
     public let height: Int
     public let pattern: Bool
 
-    init?(pixels: Data, width: Int, height: Int, pattern: Bool) {
+    public init?(pixels: Data, width: Int, height: Int, pattern: Bool) {
         guard ImageDecodeLimits.validOutput(width: width, height: height), pixels.count == width * height * 4, pixels.count <= Self.maximumBytes else { return nil }
         self.pixels = pixels
         self.width = width
@@ -53,20 +86,11 @@ public struct ImageDecodeOptions: Hashable {
         self.format = format
     }
 
-    public init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: ImageDecodeNativeColorSpace) {
-        guard maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide) else { return nil }
-        self.init(maxPixelSize: Int(maxPixelSize), thumbnail: true, transform: true)
-        if colorSpace != ImageDecodeLimits.colorSpace {
-            guard let space = ImageDecodeColorSpace(colorSpace) else { return nil }
-            self.displayColorSpace = space
-        }
-    }
-
     public var expectsPixels: Bool { !probeOnly && format != .svgSlots }
 }
 
 public struct ImageDecodeResult {
-    public let image: ImageDecodeImage?
+    public let raster: PlatformImage?
     public let properties: [String: Any]
     public let frameCount: Int
     public let typeIdentifier: String?
@@ -75,9 +99,8 @@ public struct ImageDecodeResult {
 
     public init?(_ reply: ImageDecodeReply, options: ImageDecodeOptions = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide), expectsPixels: Bool? = nil) {
         guard let layout = ImageDecodeLayout(reply, options: options, profile: options.displayColorSpace?.profile, expectsPixels: expectsPixels) else { return nil }
-        let colorSpace = options.displayColorSpace?.colorSpace ?? layout.sourceColorSpace?.colorSpace ?? ImageDecodeLimits.colorSpace
-        image = reply.image(layout, colorSpace: colorSpace)
-        guard image != nil || !reply.hasPixels else { return nil }
+        raster = reply.raster(layout, colorSpace: options.displayColorSpace?.space ?? layout.sourceColorSpace?.space ?? .sRGB)
+        guard raster != nil || !reply.hasPixels else { return nil }
         properties = layout.properties
         frameCount = reply.count
         typeIdentifier = reply.type
@@ -88,6 +111,14 @@ public struct ImageDecodeResult {
     public var gifFrameDuration: Double? {
         guard let gif = properties["{GIF}"] as? [String: Any] else { return nil }
         return (gif["UnclampedDelayTime"] as? NSNumber)?.doubleValue ?? (gif["DelayTime"] as? NSNumber)?.doubleValue ?? 0.1
+    }
+}
+
+extension ImageDecodeReply {
+    func carriedRaster(_ layout: ImageDecodeLayout, colorSpace: PlatformColorSpace) -> PlatformImage? {
+        guard let pixels = copyPixels() else { return nil }
+        let format = layout.bitsPerComponent == 8 ? .bgra8 : layout.sourceColorSpace?.format ?? .bgra8
+        return PlatformImage(data: pixels, layout: PlatformPixelLayout(width: pixelWidth, height: pixelHeight, bytesPerRow: rowBytes, format: format, isOpaque: opaque, colorSpace: colorSpace))
     }
 }
 

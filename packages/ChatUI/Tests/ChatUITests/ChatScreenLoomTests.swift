@@ -122,7 +122,7 @@ final class ChatScreenLoomTests: XCTestCase {
     }
 
     private var screenFacts: ChatScreenFacts {
-        ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, inset: 0, border: 1, panels: [], animated: false, inputHeight: 52, chipsHeight: 0, hasHistory: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false)
+        ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, inset: 0, border: 1, panels: [], animated: false, inputHeight: 52, hasHistory: true, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false)
     }
 
     func testScreenPlanReplaysPanelsResizeAndCounters() throws {

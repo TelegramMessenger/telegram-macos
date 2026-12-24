@@ -12,6 +12,17 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let galleryRules: Target = .target(
+    name: "GalleryRules",
+    dependencies: [
+        .product(name: "LoomUI", package: "Loom"),
+        .product(name: "SharedCore", package: "SharedCore"),
+    ])
+let galleryRulesTests: Target = .testTarget(
+    name: "GalleryRulesTests",
+    dependencies: ["GalleryRules", .product(name: "SharedCore", package: "SharedCore")])
 
 let package: Package
 if !portableOnly {
@@ -51,9 +62,12 @@ package = Package(
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: recognition + [
+        galleryRules,
+        galleryRulesTests,
         .target(
             name: "GalleryUI",
             dependencies: [
+                "GalleryRules",
                 "GalleryRecognitionModel",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
@@ -89,12 +103,21 @@ package = Package(
 package = Package(name: "GalleryUI", dependencies: [
     .package(name: "HLSPlayback", path: "../HLSPlayback"), .package(name: "RangeSet", path: "../../submodules/telegram-ios/submodules/Utils/RangeSet"),
 ], targets: recognition + [
+    galleryRules,
+    galleryRulesTests,
     .target(name: "GalleryUI", dependencies: ["HLSPlayback", "RangeSet"], path: "Sources/GalleryUI", exclude: ["Loom"],
-            sources: ["GalleryPlaybackRetention.swift", "GallerySponsorMenuClock.swift", "HLSNative/HLSBufferingStatus.swift", "HLSNative/HLSNativePartFile.swift",
-                      "VideoCaptions/CaptionTypes.swift", "VideoCaptions/CaptionsLinePhrasing.swift", "VideoCaptions/VideoCaptionPCM.swift", "VideoCaptions/VideoCaptionsChunks.swift"]),
-    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests",
-                sources: ["GallerySponsorMenuClockTests.swift", "HLSNativePartFileTests.swift", "PlaybackStoredPositionTests.swift", "VideoCaptions"]),
+            sources: ["HLSNative/HLSBufferingStatus.swift", "HLSNative/HLSNativePartFile.swift"]),
+    .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests", sources: ["HLSNativePartFileTests.swift"]),
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
+if engine.isEmpty {
+    galleryRules.dependencies = []
+    galleryRules.exclude = ["GalleryPhotoCaption.swift", "GallerySaveNotice.swift"]
+    galleryRulesTests.dependencies = ["GalleryRules"]
+    galleryRulesTests.exclude = ["GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift"]
+} else {
+    package.products = [.library(name: "GalleryRules", targets: ["GalleryRules"])]
+    package.dependencies += ["Loom", "SharedCore"].map { .package(name: $0, path: "../" + $0) }
+}
 }

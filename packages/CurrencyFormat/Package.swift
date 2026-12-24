@@ -32,7 +32,9 @@ let portableOnly = true
 
 if portableOnly {
 package.platforms = nil
-package.dependencies = []
-package.targets[0].dependencies = []
-package.targets[0].exclude += ["GramsText.swift", "Strings+CurrencyFormat.swift"]
+if (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
+    package.dependencies = []
+    package.targets[0].dependencies = []
+    package.targets[0].exclude += ["GramsText.swift", "Strings+CurrencyFormat.swift"]
+}
 }

@@ -691,7 +691,7 @@ public class ColorPalette : ValueEquatable {
             waveformBackground: light ? shade.withAlphaComponent(0.4) : silentWaveform,
             border: blended.withAlphaComponent(0.7),
             highlight: (light ? first : blended).withMultiplied(hue: 1.024, saturation: 0.9, brightness: 0.9),
-            selection: light ? first.lighter(amount: 0.2) : nil, tint: tintColors
+            selection: light ? (first.hsb.saturation > 0 || first.hsb.brightness * 1.2 <= 1 ? first.lighter(amount: 0.2) : first.withMultiplied(hue: 1.013 * 0.75, saturation: 1.292, brightness: 0.871)) : nil, tint: tintColors
         )
         let colors = PaletteColor.all.map { replacements.color(for: $0) ?? self[$0] }
         return ColorPalette(normalizing: info, colors: colors, outgoing: outgoing)

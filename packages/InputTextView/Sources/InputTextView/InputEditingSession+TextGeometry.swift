@@ -1,4 +1,4 @@
-import Foundation; import LoomUI
+import Foundation; import LoomCore; import LoomUI
 
 extension InputEditingSession {
     public var firstGlyphBaselineInEditor: NSPoint? {
@@ -11,7 +11,7 @@ extension InputEditingSession {
         return layout.usedRect.offsetBy(dx: origin.x, dy: origin.y)
     }
 
-    public func caretlessSnapshot() -> CGImage? {
+    public func caretlessSnapshot() -> LoomPixelImage? {
         view.caretlessSnapshot()
     }
 }

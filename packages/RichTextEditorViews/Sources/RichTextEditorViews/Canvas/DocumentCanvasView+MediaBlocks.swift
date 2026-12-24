@@ -103,7 +103,7 @@ extension DocumentCanvasSession {
 
     func updateMediaSelectionHighlight() {
         guard let surface = mediaSelectionSurface else { return }
-        surface.update(focusedColor: editorAppearance.selectionFocused.cgColor, unfocusedColor: editorAppearance.selectionUnfocused.cgColor) {
+        surface.update(focusedColor: editorAppearance.selectionFocused, unfocusedColor: editorAppearance.selectionUnfocused) {
             for box in boxes where box is CaptionedMediaBlock { $0.positions[box.id.rawValue] = box.nodeStart }
             $0.from = selFrom
             $0.to = selTo

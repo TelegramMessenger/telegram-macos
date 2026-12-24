@@ -43,6 +43,34 @@ final class AES256Tests: XCTestCase {
         XCTAssertEqual(Array(stream.suffix(64)), wrapped)
     }
 
+    func testEveryBlockOfALongStreamBelongsToItsCounter() {
+        let cipher = AES256(key: (0 ..< 32).map { UInt8($0 * 5 + 1) }), zeros = [UInt8](repeating: 0, count: 16)
+        for last in [0, 3, 250] as [UInt8] {
+            let head = (0 ..< 8).map { UInt8($0 * 17) }
+            var stream = [UInt8](repeating: 0, count: 40 * 16)
+            cipher.applyCounterMode(counter: head + [UInt8](repeating: 0xff, count: 7) + [last], input: stream, output: &stream)
+            for block in 0 ..< 40 {
+                let low = (UInt64.max - 0xff + UInt64(last)) &+ UInt64(block)
+                let tail = (0 ..< 8).reversed().map { UInt8(truncatingIfNeeded: low >> UInt64($0 * 8)) }
+                var single = zeros
+                cipher.applyCounterMode(counter: head + tail, input: zeros, output: &single)
+                XCTAssertEqual(Array(stream[block * 16 ..< block * 16 + 16]), single, "block \(block) after \(last)")
+            }
+        }
+    }
+
+    func testEveryLengthIsAPrefixAndLeavesTheRestOfTheOutput() {
+        let cipher = AES256(key: [UInt8](32 ..< 64)), counter = [UInt8](100 ..< 116)
+        let input = (0 ..< 600).map { UInt8(truncatingIfNeeded: $0 &* 13) }
+        var whole = input
+        cipher.applyCounterMode(counter: counter, input: input, output: &whole)
+        for count in Array(0 ... 40) + Array(250 ... 262) + [511, 512, 513, 599] {
+            var output = [UInt8](repeating: 0xa5, count: 600)
+            cipher.applyCounterMode(counter: counter, input: Array(input.prefix(count)), output: &output)
+            XCTAssertEqual(output, Array(whole.prefix(count)) + [UInt8](repeating: 0xa5, count: 600 - count), "count \(count)")
+        }
+    }
+
     func testSharedEntryMatchesThePortableCipherAndRejectsWrongSizes() {
         let key = (0 ..< 32).map { UInt8($0 * 7) }, counter = [UInt8](repeating: 0xff, count: 15) + [0xfd]
         for count in Array(0 ... 130) + [4_099] {

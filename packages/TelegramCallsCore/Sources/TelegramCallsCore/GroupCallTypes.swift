@@ -5,13 +5,9 @@ import TelegramCore
 public typealias PresentationGroupCallRequestedVideo = GroupCallInstance.Channel
 
 public extension GroupCallParticipantsContext.Participant {
-    var videoEndpointId: String? {
-        return self.videoDescription?.endpointId
-    }
+    var videoEndpointId: String? { self.videoDescription?.endpointId }
 
-    var presentationEndpointId: String? {
-        return self.presentationDescription?.endpointId
-    }
+    var presentationEndpointId: String? { self.presentationDescription?.endpointId }
 }
 
 extension GroupCallParticipantsContext.Participant {
@@ -50,13 +46,10 @@ public enum PresentationGroupCallMuteAction: Equatable {
     
     public var isEffectivelyMuted: Bool {
        switch self {
-           case let .muted(isPushToTalkActive):
-               return !isPushToTalkActive
-           case .unmuted:
-               return false
+           case let .muted(isPushToTalkActive): return !isPushToTalkActive
+           case .unmuted: return false
        }
    }
-
 }
 
 public struct VideoSources: Equatable {

@@ -10,12 +10,24 @@ let portableOnly = true
 
 let package: Package
 if portableOnly {
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let enginePackages: [Package.Dependency] = [
+    .package(name: "TelegramEngine", path: engine), .package(path: "../FoundationUtils"), .package(path: "../InAppSettings"), .package(path: "../Loom"),
+]
+let engineTargets: [Target] = [
+    .target(name: "WebAppState", dependencies: [
+        "MiniAppSecurity", "PlatformServices", "FoundationUtils", "InAppSettings",
+        .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCore", package: "Loom"),
+    ] + engineModules),
+    .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", "MiniAppSecurity", "PlatformServices", "InAppSettings", .product(name: "LoomCore", package: "Loom")] + engineModules),
+]
 package = Package(
     name: "WebAppUI",
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
     ],
-    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")],
+    dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings")] + (engine.isEmpty ? [] : enginePackages),
     targets: [
         .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
         .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/Portable"),
@@ -23,7 +35,7 @@ package = Package(
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
-    ]
+    ] + (engine.isEmpty ? [] : engineTargets)
 )
 } else {
 let deps: [String: String] = [:]
@@ -51,11 +63,14 @@ package = Package(
         .target(name: "BrowserFind", path: "BrowserFind"),
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
+        .target(name: "WebAppState", dependencies: ["MiniAppSecurity", "PlatformServices", .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", "MiniAppSecurity", "PlatformServices", .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "WebAppUI",
             dependencies: [
                 "BrowserFind",
                 "MiniAppSecurity",
+                "WebAppState",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),

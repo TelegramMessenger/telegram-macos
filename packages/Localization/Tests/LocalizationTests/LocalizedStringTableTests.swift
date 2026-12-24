@@ -37,16 +37,14 @@ final class LocalizedStringTableTests: XCTestCase {
 
     func testCatalogBuilderTemporaryStorage() {
         let keys = (10000..<24000).map { "Settings.Notifications.Key\($0)" }
-        var before = malloc_statistics_t()
-        var after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        var builder = LocalizedStringTable.Builder(capacity: keys.count)
-        for key in keys {
-            builder.set("Value", forKey: key)
-        }
-        malloc_zone_statistics(nil, &after)
         let bytesPerEntry = MemoryLayout<String>.stride + MemoryLayout<UInt32>.stride + keys[0].utf8.count
-        XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), bytesPerEntry * keys.count + 128 * 1024)
+        var builder = withHeapGrowth(bytes: bytesPerEntry * keys.count + 128 * 1024) {
+            var builder = LocalizedStringTable.Builder(capacity: keys.count)
+            for key in keys {
+                builder.set("Value", forKey: key)
+            }
+            return builder
+        }
         let longKey = String(repeating: "More.", count: 20000)
         builder.set("Plural", forKey: longKey, suffix: "_other")
         let table = LocalizedStringTable(builder)

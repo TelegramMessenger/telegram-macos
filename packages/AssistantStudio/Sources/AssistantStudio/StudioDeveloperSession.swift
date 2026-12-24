@@ -618,7 +618,7 @@ public final class StudioDeveloperSession: StudioModelSink {
     }
 
     private func relevant(_ name: String, _ params: [String: Any]) -> Bool {
-        guard AssistantStudio.toolNames.contains(name) else { return false }
+        guard StudioToolSpec.names.contains(name) else { return false }
         return (params["id"] as? String) == projectID && projectID != nil
     }
 
@@ -810,7 +810,7 @@ public final class StudioDeveloperSession: StudioModelSink {
         case "addon_test": return reply == nil ? "Running tests" : "Ran tests"
         case "addon_preview": return "Rendered the \(params["theme"] as? String ?? "day") preview"
         case "addon_apply": return reply == nil ? "Asking Telegram to install" : "Install"
-        default: return AssistantStudio.specs.first { $0.name == name }?.title ?? name
+        default: return StudioToolSpec.all.first { $0.name == name }?.title ?? name
         }
     }
 

@@ -1,9 +1,10 @@
-test "Compact popup stacks shortcuts and routes taps and menus by ID" {
-    handle("update", args: [["w": 106, "h": 68, "vertical": true, "glass": true, "chips": [
-        ["id": "summary", "w": 102, "h": 28, "lead": 2, "y": 2, "text": "Summary", "emoji": "custom", "es": 16, "tw": 55, "tx": 34, "ty": 6, "label": "Summary"],
-        ["id": "add", "w": 28, "h": 28, "lead": 2, "y": 8, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
-    ]]])
-    expect(element("chips.root").frame.width == 106 && element("chips.root").frame.height == 68)
+test "The popup stacks shortcuts at the width of the widest and routes taps and menus by ID" {
+    handle("update", args: [[
+        ["id": "summary", "running": false, "title": "Summary", "icon": "", "style": "pinned", "media": "7"],
+        ["id": "add", "running": false, "title": "", "icon": "", "style": "add", "media": ""]
+    ], false])
+    expect(size[0] == plan.rows[0].w + 4 && size[1] == 68)
+    expect(element("chips.root").frame.width == size[0] && element("chips.root").frame.height == 68)
     expect(element("chip.add").frame.y - element("chip.summary").frame.y == 36)
     expect(element("chip.add").frame.x == element("chip.summary").frame.x)
     expect(element("chip.emoji.summary").frame.width == 16)
@@ -11,18 +12,42 @@ test "Compact popup stacks shortcuts and routes taps and menus by ID" {
     menu("chip.summary")
     expectEvent("partTap", args: ["", "add"], count: 1)
     expectEvent("partMenu", args: ["", "summary"], count: 1)
+    handle("update", args: [[["id": "add", "running": false, "title": "", "icon": "", "style": "add", "media": ""]], true])
+    expect(!element("chip.summary").exists && element("chip.add").exists && size == [32, 32])
 }
 
-test "Composer shortcuts stay horizontal and remove stale keyed chips" {
-    handle("update", args: [["w": 108, "h": 34, "vertical": false, "glass": true, "chips": [
-        ["id": "summary", "w": 102, "h": 28, "lead": 2, "y": 3, "text": "Summary", "emoji": "", "tw": 55, "tx": 13, "ty": 6, "label": "Summary", "running": true],
-        ["id": "add", "w": 28, "h": 28, "lead": 8, "y": 3, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
-    ]]])
-    expect(element("chips.root").frame.width == 108 && element("chips.root").frame.height == 34)
-    expect(element("chip.add").frame.y == element("chip.summary").frame.y)
-    expect(abs(element("chip.add").frame.x - element("chip.summary").frame.x) >= 36)
-    handle("update", args: [["w": 108, "h": 34, "vertical": false, "glass": true, "chips": [
-        ["id": "add", "w": 28, "h": 28, "lead": 2, "y": 3, "add": true, "plus": "plus", "px": 7, "py": 7, "label": "New shortcut"]
-    ]]])
-    expect(!element("chip.summary").exists && element("chip.add").exists)
+test "Shortcut captions choose Unicode or custom emoji without duplicating it" {
+    expect(describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).text == "📝  Summary")
+    expect(describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).emoji == "" && !describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).accent)
+    expect(describeChip(["id": "catchup", "title": "Catch up", "icon": "📬", "style": "suggested", "media": "9223372036854775807"]).text == "Catch up")
+    expect(describeChip(["id": "catchup", "title": "Catch up", "icon": "📬", "style": "suggested", "media": "9223372036854775807"]).emoji == "chatActionChipEmoji:catchup:9223372036854775807")
+    expect(describeChip(["title": "Catch up", "icon": "", "style": "suggested", "media": ""]).fg == "accent" && describeChip(["title": "Summary", "icon": "", "style": "pinned", "media": ""]).fg == "text")
+    expect(describeChip(["title": "ignored", "icon": "📝", "style": "add", "media": "9"]).text == "" && describeChip(["title": "ignored", "icon": "📝", "style": "add", "media": "9"]).emoji == "")
+    expect(describeChip(["title": "ignored", "icon": "", "style": "add", "media": ""]).label == "New shortcut" && describeChip(["title": "ignored", "icon": "", "style": "add", "media": ""]).tw == 0)
+}
+
+test "Captions are measured within the caption limit" {
+    expect(describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).tw > describeChip(["title": "Summary", "icon": "", "style": "pinned", "media": ""]).tw)
+    expect(describeChip(["title": "A very long shortcut caption that cannot possibly fit inside the two hundred and twenty point limit", "icon": "", "style": "pinned", "media": ""]).tw <= 220)
+    expect(describeChip(["title": "A very long shortcut caption that cannot possibly fit inside the two hundred and twenty point limit", "icon": "", "style": "pinned", "media": ""]).tw > 200)
+}
+
+test "Horizontal shortcuts share the row and use measured captions and emoji" {
+    set(plan: layoutChips([
+        ["id": "summary", "tw": 50, "th": 15, "emoji": "", "running": false],
+        ["id": "catchup", "tw": 62, "th": 15, "emoji": "custom", "running": true],
+        ["id": "add", "add": true, "tw": 0, "th": 0, "emoji": ""]
+    ], false))
+    expect(plan.width == 233 && plan.height == 34 && plan.motion == ["duration": 0.2, "curve": "easeOut"])
+    expect(plan.rows[0].x == 2 && plan.rows[0].y == 3 && plan.rows[0].w == 76)
+    expect(plan.rows[1].x == 86 && plan.rows[1].y == 3 && plan.rows[1].w == 109)
+    expect(plan.rows[1].ex == 13 && plan.rows[1].ey == 6 && plan.rows[1].tx == 34)
+    expect(plan.rows[0].baseline == 21 && plan.rows[0].flight && !plan.rows[1].flight)
+    expect(plan.rows[2].x == 203 && plan.rows[2].w == 28 && !plan.rows[2].flight)
+}
+
+test "Only a relayout animates and only launched shortcuts hide" {
+    expect(chipStripDrawn(chipStrip([], false), false, 300, 34, false, true, []).m == ["duration": 0.2, "curve": "easeOut"])
+    expect(chipStripDrawn(chipStrip([], false), false, 300, 34, false, false, []).m == 0)
+    expect(chipStrip([], true).width == 4 && chipStrip([], true).height == 4)
 }

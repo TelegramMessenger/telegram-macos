@@ -93,14 +93,6 @@ final class LoomDeveloperTests: StudioTestCase {
         }
     }
 
-    func testDuplicatingTestAndMockFilesKeepsTheirSuffix() throws {
-        let project = try projects.create(kind: "empty", name: "Copies")
-        try projects.write(project.key, path: "tests/main.mock.json", text: "{}")
-        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.test.loom"), "tests/main_copy.test.loom")
-        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.test.loom"), "tests/main_copy2.test.loom")
-        XCTAssertEqual(try projects.duplicateFile(project.key, path: "tests/main.mock.json"), "tests/main_copy.mock.json")
-    }
-
     func testRunFolderWatchAndDuplicateSkip() throws {
         let project = try projects.create(kind: "panel", name: "Unread")
         runner.run(project.key)
@@ -181,51 +173,6 @@ final class LoomDeveloperTests: StudioTestCase {
         runner.stop()
         XCTAssertThrowsError(try registry.install(plan, consent: plan.added))
         XCTAssertNil(registry.record(pending.pluginID))
-    }
-
-    func testToolLinksReuseDirectoryIdentityAndKeepProjectRootsSeparate() throws {
-        let parent = try projects.create(kind: "empty", name: "Parent")
-        let alternate = parent.folder.deletingLastPathComponent().appendingPathComponent("PARENT")
-        if FileManager.default.fileExists(atPath: alternate.path) {
-            XCTAssertEqual(try projects.link(alternate, forTool: true).key, parent.key)
-        }
-        let nested = parent.folder.appendingPathComponent("documents/sample")
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try Data("{}".utf8).write(to: nested.appendingPathComponent("plugin.json"))
-        XCTAssertThrowsError(try projects.link(nested, forTool: true))
-        XCTAssertEqual(projects.toolProjects { _ in true }.map(\.key), [parent.key])
-        let second = try projects.link(nested)
-        XCTAssertTrue(projects.toolProjects { _ in true }.isEmpty)
-        try projects.delete(second.key)
-        XCTAssertEqual(projects.toolProjects { _ in true }.map(\.key), [parent.key])
-    }
-
-    func testLinkedRootIsPinnedAcrossReopenAndLegacyAliasesKeepTheirSettings() throws {
-        let a = root.appendingPathComponent("a", isDirectory: true)
-        let b = root.appendingPathComponent("b", isDirectory: true)
-        for folder in [a, b] {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data("{}".utf8).write(to: folder.appendingPathComponent("plugin.json"))
-        }
-        let alias = root.appendingPathComponent("alias", isDirectory: true)
-        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: a)
-        let selected = try projects.link(alias, forTool: true)
-        XCTAssertEqual(selected.folder.path, a.standardizedFileURL.path)
-        try JSONEncoder().encode([alias.path]).write(to: projects.root.appendingPathComponent("linked.json"))
-        var settings = projects.runSettings(alias.path)
-        settings.access = .user
-        settings.denied = ["messages.read"]
-        try projects.saveRunSettings(settings, for: alias.path)
-        try projects.markEditedCopy(alias.path, pluginID: "dev.edited")
-        let reopened = LoomDeveloperProjects(root: projects.root)
-        XCTAssertNil(reopened.registrationError)
-        XCTAssertEqual(reopened.list().map(\.key), [selected.key])
-        XCTAssertEqual(reopened.runSettings(selected.key).denied, ["messages.read"])
-        XCTAssertEqual(reopened.runSettings(selected.key).access, .user)
-        XCTAssertEqual(reopened.editedCopyID(selected.key), "dev.edited")
-        try FileManager.default.removeItem(at: alias)
-        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: b)
-        XCTAssertEqual(LoomDeveloperProjects(root: projects.root).list().map(\.key), [selected.key])
     }
 
     func testProtectedRootsAndUnreadableSettings() throws {

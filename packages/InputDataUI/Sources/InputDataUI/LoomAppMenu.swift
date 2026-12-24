@@ -23,7 +23,7 @@ public final class LoomMenuLayerAccessory {
 }
 
 final class LoomAppMenuImages: LoomImageSource {
-    private var images: [String: CGImage] = [:]
+    private var images: [String: LoomPixelImage] = [:]
     private var ids: [ObjectIdentifier: String] = [:]
     private let fallback: LoomImageSource?
     private var sources: [LoomImageSource] = []
@@ -34,7 +34,7 @@ final class LoomAppMenuImages: LoomImageSource {
         if !sources.contains(where: { $0 === source }) { sources.append(source) }
     }
 
-    func register(_ image: CGImage) -> String {
+    func register(_ image: LoomPixelImage) -> String {
         let id = ObjectIdentifier(image)
         if let existing = ids[id], images[existing] === image { return existing }
         let name = "menuimg:\(images.count + 1)"
@@ -45,12 +45,12 @@ final class LoomAppMenuImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { images[name] != nil || sources.contains { $0.handles(name) } || fallback?.handles(name) == true }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let image = images[name] { update(image, false); return nil }
         return (sources.first { $0.handles(name) } ?? fallback)?.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 }
 
 public final class LoomAppMenu {
@@ -261,7 +261,7 @@ public final class LoomAppMenu {
         cachedImage(ImageCacheKey(image: image, size: nil, scale: 1, color: color.argb)) { image.precomposed(color) } ?? ("", 0)
     }
 
-    private func cachedImage(_ key: ImageCacheKey, make: () -> CGImage?) -> (name: String, width: CGFloat)? {
+    private func cachedImage(_ key: ImageCacheKey, make: () -> LoomPixelImage?) -> (name: String, width: CGFloat)? {
         if let cached = imageNames[key] { return cached }
         guard let image = make() else { return nil }
         let entry = (images.register(image), image.backingSize.width)
@@ -368,7 +368,7 @@ public final class LoomAppMenu {
             }
             return .record(LoomRecord(fields))
         default:
-            return CFGetTypeID(any as CFTypeRef) == CGImage.typeID ? .string(images.register(any as! CGImage)) : .null
+            return CFGetTypeID(any as CFTypeRef) == LoomPixelImage.typeID ? .string(images.register(any as! LoomPixelImage)) : .null
         }
     }
 

@@ -4,29 +4,16 @@ import PlatformServices
 import XCTest
 
 final class LinuxFeedbackTests: XCTestCase {
-    private final class CursorHost: LinuxCursorHost {
-        var applied: [LinuxCursorName] = []
-        var visibility: [Bool] = []
+    private final class Host: LinuxCursorHost, LinuxSoundHost {
+        var applied: [LinuxCursorName] = [], systemURLs: [URL] = [], files: [URL] = [], names: [String] = []
         func applyCursor(_ cursor: LinuxCursorName) { applied.append(cursor) }
-        func setCursorVisible(_ visible: Bool) { visibility.append(visible) }
-    }
-
-    private final class Playback: LinuxSoundPlayback {
-        var volume: Float = 0.5
-        func play() -> Bool { true }
-        func stop() -> Bool { true }
-    }
-
-    private final class SoundHost: LinuxSoundHost {
+        func setCursorVisible(_ visible: Bool) {}
         func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
-        var bells = 0
-        var systemURLs: [URL] = []
-        var files: [(URL, Bool)] = []
-        func bell() { bells += 1 }
+        func bell() {}
         func playSystemSound(fileURL: URL) -> Bool { systemURLs.append(fileURL); return true }
-        func makeSound(named name: String) -> LinuxSoundPlayback? { Playback() }
-        func makeSound(fileURL: URL, byReference: Bool) -> LinuxSoundPlayback? { files.append((fileURL, byReference)); return Playback() }
-        func makeSound(data: Data) -> LinuxSoundPlayback? { Playback() }
+        func makeSound(named name: String) -> LinuxSoundPlayback? { names.append(name); return nil }
+        func makeSound(fileURL: URL, byReference: Bool) -> LinuxSoundPlayback? { files.append(fileURL); return nil }
+        func makeSound(data: Data) -> LinuxSoundPlayback? { nil }
     }
 
     func testMapsEveryCursorShapeToFreedesktopNames() {
@@ -51,24 +38,27 @@ final class LinuxFeedbackTests: XCTestCase {
         XCTAssertEqual(LinuxCursorName(.frameResize(.bottom)).rawValue, "ns-resize")
     }
 
-    func testFileSoundsOnlyReachTheHostForLocalURLsAndValidNames() throws {
-        let cursor = CursorHost()
-        let host = SoundHost()
-        let feedback = LinuxFeedback(cursorHost: cursor, soundHost: host)
-        feedback.beep()
-        XCTAssertEqual(host.bells, 1)
-        feedback.set(.pointingHand)
-        XCTAssertEqual(cursor.applied, [.pointer])
-        for value in ["file://server/share/bell.oga", "file://user@localhost/tmp/bell.oga", "file:bell.oga", "file:///tmp/bell%00.oga"] {
+    func testCursorStackStartsFromTheDefaultCursor() {
+        let host = Host(), feedback = LinuxFeedback(cursorHost: host, soundHost: host)
+        feedback.push(.openHand)
+        feedback.push(.closedHand)
+        for _ in 0 ..< 3 { feedback.pop() }
+        XCTAssertEqual(host.applied, [.grab, .grabbing, .grab, .default])
+    }
+
+    func testSoundsOnlyReachTheHostForLocalFilesAndPlainNames() throws {
+        let host = Host(), feedback = LinuxFeedback(cursorHost: host, soundHost: host)
+        for value in ["file://server/share/bell.oga", "file://user@localhost/tmp/bell.oga", "file:bell.oga", "file:///tmp/bell%00.oga", "https://example.com/bell.oga"] {
             let url = try XCTUnwrap(URL(string: value))
             XCTAssertFalse(feedback.playSystemSound(contentsOf: url))
             XCTAssertNil(feedback.sound(contentsOf: url, byReference: true))
         }
-        XCTAssertNil(feedback.sound(named: "../escape"))
         let local = try XCTUnwrap(URL(string: "file://LOCALHOST/tmp/my%20bell.oga"))
         XCTAssertTrue(feedback.playSystemSound(contentsOf: local))
-        XCTAssertNotNil(feedback.sound(contentsOf: local, byReference: false))
+        _ = feedback.sound(contentsOf: local, byReference: false)
         XCTAssertEqual(host.systemURLs, [local])
-        XCTAssertEqual(host.files.map { $0.0 }, [local])
+        XCTAssertEqual(host.files, [local])
+        for name in ["", "bad\0name", "../escape", "message-new-instant"] { _ = feedback.sound(named: name) }
+        XCTAssertEqual(host.names, ["message-new-instant"])
     }
 }

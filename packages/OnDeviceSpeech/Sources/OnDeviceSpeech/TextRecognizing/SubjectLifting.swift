@@ -2,6 +2,8 @@
 import Foundation; import LoomCore; import LoomUI
 import SwiftSignalKit
 import libwebp
+import MacPixels
+import PlatformServices
 
 private func scaledPicture(_ image: LoomPixelImage, side: Int, inset: CGFloat = 0) -> LoomPictureDrawing {
     let scale = (CGFloat(side) - inset * 2) / CGFloat(max(1, max(image.width, image.height)))
@@ -12,7 +14,7 @@ private func scaledPicture(_ image: LoomPixelImage, side: Int, inset: CGFloat = 
     return picture
 }
 
-public func stickerWebP(from image: CGImage) -> (data: Data, size: CGSize)? {
+public func stickerWebP(from image: LoomPixelImage) -> (data: Data, size: CGSize)? {
     guard let scaled = scaledPicture(image, side: 512).image(), let data = convertToWebP(scaled, 90) else {
         return nil
     }
@@ -23,10 +25,10 @@ public func stickerWebP(from image: CGImage) -> (data: Data, size: CGSize)? {
 public extension TextRecognizing {
 
     struct Subject {
-        public let image: CGImage
+        public let image: LoomPixelImage
         public let rect: CGRect
         
-        public func stickerImage(outline: Bool = false) -> CGImage? {
+        public func stickerImage(outline: Bool = false) -> LoomPixelImage? {
             let inset = outline ? 10 : 0
             let picture = scaledPicture(image, side: 512, inset: CGFloat(inset))
             return outline ? picture.image { Subject.outline(&$0, width: $1, height: $2, bytesPerRow: $3, radius: inset) } : picture.image()
@@ -153,25 +155,17 @@ public extension TextRecognizing {
         documentClient.prewarmSubjectLifting()
     }
 
-    static func liftSubject(_ cgImage: CGImage, at point: CGPoint?) -> Signal<Subject?, NoError> {
+    static func liftSubject(_ cgImage: LoomPixelImage, at point: CGPoint?) -> Signal<Subject?, NoError> {
         return Signal { subscriber in
-            let cgImage = limitedImage(cgImage, maxSide: 2560)
-            let request = documentClient.liftSubject(image: cgImage, point: point, completion: { result in
-                subscriber.putNext(result.map { Subject(image: $0.image, rect: $0.rect) })
+            let cgImage = max(cgImage.width, cgImage.height) > 2560 ? scaledPicture(cgImage, side: 2560).image() ?? cgImage : cgImage
+            let request = documentClient.liftSubject(image: PlatformImage(cgImage), point: point, completion: { result in
+                subscriber.putNext(result.flatMap { result in result.image.cgImage.map { Subject(image: $0, rect: result.rect) } })
                 subscriber.putCompletion()
             })
             return ActionDisposable {
                 request.cancel()
             }
         } |> runOn(subjectQueue)
-    }
-
-    private static func limitedImage(_ image: CGImage, maxSide: Int) -> CGImage {
-        let side = max(image.width, image.height)
-        guard side > maxSide else {
-            return image
-        }
-        return scaledPicture(image, side: maxSide).image() ?? image
     }
 }
 #endif

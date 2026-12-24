@@ -3,7 +3,7 @@ import Foundation
 public enum StudioGuide {
     public static var markdown: String {
         let sections = ["overview", "points", "permissions", "telegram", "libraries", "views", "design", "tests", "limits"].compactMap { StudioCapabilities.text($0) }
-        let tools = AssistantStudio.specs.map { "- `\($0.name)` (\($0.rule == "allow" ? "runs freely" : "the user confirms in Telegram")): \($0.description)" }.joined(separator: "\n")
+        let tools = StudioToolSpec.all.map { "- `\($0.name)` (\($0.rule == "allow" ? "runs freely" : "the user confirms in Telegram")): \($0.description)" }.joined(separator: "\n")
         return StudioResources.text("guide.md", fields: [
             ("guideTopics", StudioCapabilities.topics.joined(separator: ", ")),
             ("guideTools", tools),
@@ -31,7 +31,7 @@ public enum StudioGuide {
     }
 
     public static var catalogJSON: String {
-        let object: [String: Any] = ["group": AssistantStudio.group, "tools": AssistantStudio.specs.map(\.catalogEntry)]
+        let object: [String: Any] = ["group": StudioToolSpec.group, "tools": StudioToolSpec.all.map(\.catalogEntry)]
         return String(decoding: (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data(), as: UTF8.self) + "\n"
     }
 }

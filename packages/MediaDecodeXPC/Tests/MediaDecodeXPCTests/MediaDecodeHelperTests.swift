@@ -1,3 +1,4 @@
+@testable import MacVideoPixels
 import AVFoundation
 import CoreMedia
 import CoreVideo
@@ -44,7 +45,7 @@ final class MediaDecodeHelperTests: XCTestCase {
                 defer { stream.close() }
                 var times: [Double] = []
                 while let frame = try readVideo(stream) {
-                    XCTAssertEqual(CVPixelBufferGetWidth(frame.pixelBuffer), stream.info.width); XCTAssertEqual(CVPixelBufferGetHeight(frame.pixelBuffer), stream.info.height)
+                    XCTAssertEqual(CVPixelBufferGetWidth(frame.nativeBuffer), stream.info.width); XCTAssertEqual(CVPixelBufferGetHeight(frame.nativeBuffer), stream.info.height)
                     times.append(frame.pts.seconds)
                 }
                 let expected = try timestamps(fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4"), .video)
@@ -81,13 +82,13 @@ final class MediaDecodeHelperTests: XCTestCase {
         let client = client()
         for name in ["h264", "hevc", "h264-rotated"] {
             let url = fixtureURL("tools/tests/video-playback/fixtures/\(name).mp4"), data = try fixture(name)
-            let picture: Result<CVPixelBuffer, MediaDecodeError> = try awaitValue {
+            let picture: Result<MediaDecodeFirstFrame, MediaDecodeError> = try awaitValue {
                 client.firstFrame(input: MediaInput(data), size: Int64(data.count), identity: name, maximumSize: CGSize(width: 800, height: 800), completion: $0)
             }
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 800, height: 800)
-            let reference = try generator.copyCGImage(at: .zero, actualTime: nil), image = try XCTUnwrap(MediaDecodeImages.thumbnailImage(picture.get()))
+            let reference = try generator.copyCGImage(at: .zero, actualTime: nil), image = try XCTUnwrap(picture.get().image.cgImage)
             XCTAssertEqual(image.width, reference.width); XCTAssertEqual(image.height, reference.height)
             func raster(_ image: CGImage) throws -> [UInt8] {
                 let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

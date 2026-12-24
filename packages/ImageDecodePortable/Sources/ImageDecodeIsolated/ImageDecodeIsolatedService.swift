@@ -141,7 +141,7 @@ public extension IsolatedOperation {
 }
 
 public extension IsolatedHelper {
-    static let imageDecode = IsolatedHelper(name: "ImageDecodeHelper", operations: [.imageDecode, .photoEncode])
+    static let imageDecode = IsolatedHelper(name: "ImageDecodeHelper", operations: [.imageDecode, .photoEncode, .qrCodes])
 }
 
 public final class ImageDecodeIsolatedClient {

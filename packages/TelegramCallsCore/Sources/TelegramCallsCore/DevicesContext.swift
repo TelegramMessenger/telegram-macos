@@ -38,7 +38,6 @@ private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     } |> runOn(queue)
 }
 
-
 public typealias CaptureDeviceCandidate = CallDeviceRouting.CaptureDeviceCandidate
 public typealias DevicesUpdate = CallDeviceRouting.DevicesUpdate
 
@@ -51,11 +50,8 @@ private func incrementSampleIndex() {
 
 public final class DevicesContext {
     private var _signal: Promise<IODevices> = Promise()
-    public var signal: Signal<IODevices, NoError> {
-        return _signal.get()
-    }
-    
-    
+    public var signal: Signal<IODevices, NoError> { _signal.get() }
+
     private let subscribers = Bag<(DevicesUpdate) -> Void>()
 
     public func updater() -> Signal<DevicesUpdate, NoError> {
@@ -68,8 +64,7 @@ public final class DevicesContext {
             }
         } |> runOn(.mainQueue())
     }
-    
-    
+
     private let disposable = MetaDisposable()
     private let updateSampler = MetaDisposable()
     private let devicesQueue = Queue(name: "devicesQueue")
@@ -80,15 +75,9 @@ public final class DevicesContext {
     private let _currentMicroId: Atomic<String?> = Atomic(value: nil)
     private let _currentOutputId: Atomic<String?> = Atomic(value: nil)
     
-    public var currentCameraId: String? {
-        return _currentCameraId.with { $0 }
-    }
-    public var currentMicroId: String? {
-        return _currentMicroId.with { $0 }
-    }
-    public var currentOutputId: String? {
-        return _currentOutputId.with { $0 }
-    }
+    public var currentCameraId: String? { _currentCameraId.with { $0 } }
+    public var currentMicroId: String? { _currentMicroId.with { $0 } }
+    public var currentOutputId: String? { _currentOutputId.with { $0 } }
     
     public init(_ accountManager: AccountManager<TelegramAccountManagerTypes> ) {
         devicesQueue.async {

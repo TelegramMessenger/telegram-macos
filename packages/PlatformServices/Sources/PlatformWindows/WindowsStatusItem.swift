@@ -73,28 +73,7 @@ public protocol WindowsTrayTransport: AnyObject {
     func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation
 }
 
-public final class WindowsStatusItem: PlatformStatusItem {
-    private let transport: WindowsTrayTransport
-    private let id: UInt32
-    private let title: String
-    private let lock = NSLock()
-    private var icon: PlatformStatusIcon?
-    private var tooltip: String?
-    private var menu: [PlatformStatusMenuItem]
-    private var commands: [WindowsTrayMenuCommand] = []
-    private var commandMap: [UInt32: String] = [:]
-    private var available = false
-    private var removed = false
-    private var registrationAttempt: UInt64 = 0
-    private var activeAttempt: UInt64?
-    private var nextCommandID: UInt32 = 1
-    private var registered: WindowsTrayIconDescriptor?
-    private var observation: PlatformObservation?
-
-    public var onActivate: (() -> Void)?
-    public var onSecondaryActivate: (() -> Void)?
-    public var onMenuAction: ((String) -> Void)?
-
+public final class WindowsStatusItem: DesktopStatusItem<WindowsTrayIconDescriptor> {
     public init(
         transport: WindowsTrayTransport,
         id: UInt32,
@@ -103,227 +82,40 @@ public final class WindowsStatusItem: PlatformStatusItem {
         tooltip: String? = nil,
         menu: [PlatformStatusMenuItem] = []
     ) {
-        self.transport = transport
-        self.id = id
-        self.title = title
-        self.icon = icon
-        self.tooltip = tooltip
-        self.menu = menu
-        let built = WindowsStatusItem.buildCommands(for: menu, nextID: &nextCommandID)
-        self.commands = built.commands
-        self.commandMap = built.map
-        observation = transport.observe { [weak self] event in self?.handle(event) }
-        registerCurrent(initial: true)
-    }
-
-    deinit {
-        remove()
-    }
-
-    public var isAvailable: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return available
-    }
-
-    public func setIcon(_ icon: PlatformStatusIcon?) {
-        lock.lock()
-        self.icon = icon
-        lock.unlock()
-        syncDescriptor()
-    }
-
-    public func setTooltip(_ tooltip: String?) {
-        lock.lock()
-        self.tooltip = tooltip
-        lock.unlock()
-        syncDescriptor()
-    }
-
-    public func setMenu(_ menu: [PlatformStatusMenuItem]) {
-        lock.lock()
-        guard menu != self.menu else {
-            lock.unlock()
-            return
-        }
-        let built = WindowsStatusItem.buildCommands(for: menu, nextID: &nextCommandID)
-        self.menu = menu
-        self.commands = built.commands
-        self.commandMap = built.map
-        lock.unlock()
-        syncDescriptor()
-    }
-
-    public func remove() {
-        lock.lock()
-        guard !removed else {
-            lock.unlock()
-            return
-        }
-        removed = true
-        available = false
-        activeAttempt = nil
-        registrationAttempt &+= 1
-        registered = nil
-        commandMap = [:]
-        commands = []
-        let observation = self.observation
-        self.observation = nil
-        lock.unlock()
-        observation?.cancel()
-        transport.remove(id: id)
-    }
-
-    private func descriptorLocked() -> WindowsTrayIconDescriptor {
-        WindowsTrayIconDescriptor(
-            id: id,
-            title: title,
-            iconName: icon?.name,
-            isTemplate: icon?.isTemplate ?? false,
-            tooltip: WindowsTrayTooltip.sanitize(tooltip),
-            menu: menu,
-            commands: commands
-        )
-    }
-
-    private func registerCurrent(initial: Bool) {
-        lock.lock()
-        guard !removed, !initial || registrationAttempt == 0 else {
-            lock.unlock()
-            return
-        }
-        registrationAttempt &+= 1
-        let attempt = registrationAttempt
-        activeAttempt = attempt
-        available = false
-        registered = nil
-        let descriptor = descriptorLocked()
-        lock.unlock()
-        if !initial {
-            transport.remove(id: id)
-            lock.lock()
-            let isCurrent = activeAttempt == attempt
-            lock.unlock()
-            guard isCurrent else { return }
-        }
-        transport.add(descriptor) { [weak self] accepted in
-            self?.registrationReplied(accepted, attempt: attempt, descriptor: descriptor)
-        }
-    }
-
-    private func registrationReplied(_ accepted: Bool, attempt: UInt64, descriptor: WindowsTrayIconDescriptor) {
-        lock.lock()
-        guard !removed, activeAttempt == attempt else {
-            lock.unlock()
-            return
-        }
-        activeAttempt = nil
-        available = accepted
-        registered = accepted ? descriptor : nil
-        let current = descriptorLocked()
-        let needsUpdate = accepted && current != descriptor
-        if needsUpdate {
-            registered = current
-        }
-        lock.unlock()
-        if needsUpdate {
-            transport.modify(current)
-        }
-    }
-
-    private func syncDescriptor() {
-        lock.lock()
-        guard !removed, available, let previous = registered else {
-            lock.unlock()
-            return
-        }
-        let current = descriptorLocked()
-        guard current != previous else {
-            lock.unlock()
-            return
-        }
-        registered = current
-        lock.unlock()
-        transport.modify(current)
+        var nextID: UInt32 = 1, known: [PlatformStatusMenuItem] = [], commands: [WindowsTrayMenuCommand] = []
+        super.init(transport: DesktopStatusTransport(describe: { icon, tooltip, menu in
+            if menu != known {
+                known = menu
+                commands = WindowsStatusItem.commands(for: menu, nextID: &nextID)
+            }
+            return WindowsTrayIconDescriptor(id: id, title: title, iconName: icon?.name, isTemplate: icon?.isTemplate ?? false,
+                                             tooltip: WindowsTrayTooltip.sanitize(tooltip), menu: menu, commands: commands)
+        }, add: transport.add, modify: transport.modify, remove: { transport.remove(id: id) }), icon: icon, tooltip: tooltip, menu: menu)
+        keep(transport.observe { [weak self] event in self?.handle(event) })
+        if !hasStarted { register() }
     }
 
     private func handle(_ event: WindowsTrayEvent) {
         switch event {
-        case .activated:
-            let handler: (() -> Void)?
-            lock.lock()
-            handler = available ? onActivate : nil
-            lock.unlock()
-            handler?()
-        case .secondaryActivated:
-            let handler: (() -> Void)?
-            lock.lock()
-            handler = available ? onSecondaryActivate : nil
-            lock.unlock()
-            handler?()
-        case let .menuCommand(commandID):
-            let matched: (String, ((String) -> Void)?)?
-            lock.lock()
-            if available, let itemID = commandMap[commandID] {
-                matched = (itemID, onMenuAction)
-            } else {
-                matched = nil
-            }
-            lock.unlock()
-            if let matched = matched {
-                matched.1?(matched.0)
-            }
-        case let .menuItem(itemID):
-            let handler: ((String) -> Void)?
-            lock.lock()
-            if available, let item = WindowsStatusItem.findItem(itemID, in: menu), item.isEnabled, !item.isSeparator {
-                handler = onMenuAction
-            } else {
-                handler = nil
-            }
-            lock.unlock()
-            handler?(itemID)
-        case .taskbarCreated:
-            registerCurrent(initial: false)
-        case .shellLost:
-            lock.lock()
-            available = false
-            activeAttempt = nil
-            registrationAttempt &+= 1
-            registered = nil
-            lock.unlock()
+        case .activated: activate()
+        case .secondaryActivated: activate(secondary: true)
+        case let .menuCommand(id):
+            if let command = registration?.commands.first(where: { $0.commandID == id }) { onMenuAction?(command.itemID) }
+        case let .menuItem(id): choose(id)
+        case .taskbarCreated: register(replacing: true)
+        case .shellLost: registrationLost()
         }
     }
 
-    private static func buildCommands(for items: [PlatformStatusMenuItem], nextID: inout UInt32) -> (commands: [WindowsTrayMenuCommand], map: [UInt32: String]) {
+    private static func commands(for items: [PlatformStatusMenuItem], nextID: inout UInt32) -> [WindowsTrayMenuCommand] {
         var commands: [WindowsTrayMenuCommand] = []
-        var map: [UInt32: String] = [:]
-
-        func visit(_ list: [PlatformStatusMenuItem]) {
-            for item in list {
-                if item.isEnabled && !item.isSeparator && !item.id.isEmpty {
-                    if nextID == 0 { nextID = 1 }
-                    let commandID = nextID
-                    nextID &+= 1
-                    if nextID == 0 { nextID = 1 }
-                    commands.append(WindowsTrayMenuCommand(commandID: commandID, itemID: item.id))
-                    map[commandID] = item.id
-                }
-                if item.isEnabled && !item.children.isEmpty {
-                    visit(item.children)
-                }
+        for item in items where item.isEnabled {
+            if !item.isSeparator && !item.id.isEmpty {
+                commands.append(WindowsTrayMenuCommand(commandID: nextID, itemID: item.id))
+                nextID = nextID == .max ? 1 : nextID + 1
             }
+            commands += Self.commands(for: item.children, nextID: &nextID)
         }
-
-        visit(items)
-        return (commands, map)
-    }
-
-    private static func findItem(_ id: String, in items: [PlatformStatusMenuItem]) -> PlatformStatusMenuItem? {
-        for item in items {
-            if item.id == id { return item }
-            if item.isEnabled, let nested = findItem(id, in: item.children) { return nested }
-        }
-        return nil
+        return commands
     }
 }
