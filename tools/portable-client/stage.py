@@ -67,6 +67,7 @@ PORTABLE = {
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "ChatPollRules": PACKAGES / "ChatUI/Sources/ChatPollRules",
     "ClientAppTests/ChatPollRulesTests.swift": PACKAGES / "ChatUI/Tests/ChatPollRulesTests/ChatPollRulesTests.swift",
+    "ClientAppTests/SimulatedSecurityKey.swift": PACKAGES / "PlatformServices/Tests/PlatformLinuxTests/SimulatedSecurityKey.swift",
     **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",

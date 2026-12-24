@@ -23,6 +23,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let application: PlatformApplication
     let input: PlatformInput
     let network: PlatformNetwork
+    let passkeys: PlatformPasskeys
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
@@ -37,7 +38,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
          notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
-         network: PlatformNetwork? = nil,
+         network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
@@ -59,6 +60,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.application = application
         self.input = input ?? application
         self.network = network ?? UnknownNetwork()
+        self.passkeys = passkeys ?? UnavailablePasskeys()
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }

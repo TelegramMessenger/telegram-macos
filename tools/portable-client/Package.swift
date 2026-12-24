@@ -227,7 +227,8 @@ let package = Package(
         loom("LoomCompiler", ["LoomGeometry", "LoomCore", "LoomGame", "LoomTiledImport"], resources: [.copy("Docs")]),
         module("LoomTelegramAPI", ["LoomCore"]),
         service("PlatformServices"),
-        service("PlatformLinux", ["PlatformServices"]),
+        module("ContentDigest"),
+        service("PlatformLinux", ["ContentDigest", "PlatformServices"]),
         service("PlatformWindows", ["PlatformServices"]),
         service("HostInput", ["CLoomHost", "PlatformServices"]),
         module("ColorLiterals"),
@@ -287,7 +288,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
+            dependencies: ["ChatPollRules", "ClientApp", "ClientTestSupport", "ClientPlatform", "ColorPalette", "Colors", "ContentDigest", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "NetworkPrimitives", "PlatformServices", "Postbox", "SettingsRules", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: tests
         ),
@@ -306,7 +307,7 @@ if let callsLibrary {
             .unsafeFlags(["-L\(callsLibrary)"]), .linkedLibrary("call_engine"),
         ] + (Context.environment["CLIENT_PACKAGE"] == nil ? [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", callsLibrary], .when(platforms: [.linux, .macOS]))] : [])),
         module("CallEngine", ["CCallEngine", "PlatformServices"]),
-        module("HLSPlayback"), module("BroadcastPlayback", ["HLSPlayback"]), module("ContentDigest"),
+        module("HLSPlayback"), module("BroadcastPlayback", ["HLSPlayback"]),
         .testTarget(name: "CallEngineTests", dependencies: ["CallEngine", "PortableFoundation"], path: "Sources/CallEngineTests", swiftSettings: portable),
     ]
     for target in package.targets where target.name == "ClientApp" {

@@ -177,6 +177,7 @@
   "ChatModeTypes -> PlatformTextMac": "Measures link and strike spans on CoreText lines without LoomAppKit",
   "InstantPageRendering -> PlatformTextMac": "Breaks and measures Instant View text on CoreText lines without LoomAppKit",
   "PlatformMac -> PlatformServices": "The AppKit implementation of the platform service protocols",
+  "PlatformLinux -> ContentDigest": "Talks to FIDO2 security keys with the portable SHA-256, AES-256 and P-256",
   "PlatformFormulaMac -> PlatformServices": "The CoreText implementation of the formula font and drawing protocols",
   "PlatformGiftMac -> UniqueGiftRenderer": "The CoreGraphics drawing of the portable gift background layers",
   "UniqueGiftBackground -> PlatformGiftMac": "Draw gift backgrounds through CoreGraphics on macOS only; other platforms use the portable renderer",

@@ -61,11 +61,14 @@ public struct PlatformPasskeyRegistration: Equatable {
 public enum PlatformPasskeyError: Error { case cancelled, failed }
 
 public protocol PlatformPasskeys: AnyObject {
+    var isAvailable: Bool { get }
     func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void)
     func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation
 }
 
 public extension PlatformPasskeys {
+    var isAvailable: Bool { true }
+
     func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation {
         completion(.failure(.failed))
         return PlatformBlockObservation {}
@@ -73,6 +76,8 @@ public extension PlatformPasskeys {
 }
 
 final class UnavailablePasskeys: PlatformPasskeys {
+    let isAvailable = false
+
     func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) {
         completion(nil)
     }
