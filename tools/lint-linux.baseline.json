@@ -1,5 +1,5 @@
 {
-  "total": 170,
+  "total": 172,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -43,6 +43,7 @@
     "ChatDrawnRows": ["LinkProgressHit"],
     "ChatExportUI": ["ChatExport", "ExportArchive"],
     "ChatHeaderPanels": ["CaptureRegions", "HeaderStackFacts", "PinnedPreviewReuse"],
+    "ChatHistoryModel": ["ChatTranslation"],
     "ChatHistoryPosition": ["ChatHistoryChanges", "ChatHistoryPosition"],
     "ChatListUI": ["StoryStripInput"],
     "ChatMessageContent": ["ChatWalletTransferMotion"],
@@ -81,7 +82,7 @@
     "ModelPreviewUI": ["ModelPreviewPolicy"],
     "NeuralActivityViews": ["NeuralActivityMotion"],
     "NumberPluralization": ["NumberPluralization", "PluralizationRules"],
-    "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative"],
+    "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "TranslationLanguages"],
     "PeerInfoUI": ["PeerInfoLayout"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
     "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows"],

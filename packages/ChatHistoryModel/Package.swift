@@ -2,11 +2,27 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let chatTranslation: Target = .target(
+    name: "ChatTranslation",
+    dependencies: [
+        .product(name: "TranslationLanguages", package: "OnDeviceSpeech"),
+        .product(name: "SharedCore", package: "SharedCore"),
+    ])
+let chatTranslationTests: Target = .testTarget(
+    name: "ChatTranslationTests",
+    dependencies: ["ChatTranslation", .product(name: "SharedCore", package: "SharedCore")])
+
 let package = Package(
     name: "ChatHistoryModel",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "ChatHistoryModel", targets: ["ChatHistoryModel"]),
+        .library(name: "ChatTranslation", targets: ["ChatTranslation"]),
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
@@ -22,13 +38,15 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "InputView", path: "../InputView"),
     ],
     targets: [
+        chatTranslation,
+        chatTranslationTests,
         .target(
             name: "ChatHistoryModel",
             dependencies: [
+                "ChatTranslation",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "MacMedia", package: "PlatformMac"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
@@ -52,3 +70,8 @@ let package = Package(
             path: "Tests/ChatHistoryModelTests"),
     ]
 )
+if portableOnly {
+    package.products = [.library(name: "ChatTranslation", targets: ["ChatTranslation"])]
+    package.dependencies = [.package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "SharedCore", path: "../SharedCore")]
+    package.targets = [chatTranslation, chatTranslationTests]
+}

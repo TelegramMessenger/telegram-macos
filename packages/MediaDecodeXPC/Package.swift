@@ -18,11 +18,11 @@ package = Package(
         .target(name: "MediaDecodeValidation"),
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
             "MediaDecodeClient.swift", "MediaDecodeFailurePolicy.swift",
-            "MediaDecodeImages.swift", "MediaDecodeInput.swift", "MediaDecodeMetadata.swift", "MediaDecodePixels.swift",
+            "MediaDecodeImages.swift", "MediaDecodeInput.swift", "MediaDecodePixels.swift",
             "MediaDecodeProtocol.swift"
         ]),
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", .product(name: "PlatformServices", package: "PlatformServices")], exclude: [
             "MediaDecodeAdmissionTests.swift", "MediaDecodeAudioTests.swift", "MediaDecodeClientTests.swift", "MediaDecodeHelperTests.swift",
             "MediaDecodePixelTests.swift", "MediaDecodeThumbnailTests.swift", "MediaDecodeValidationTests.swift", "MediaDecodeVideoColorTests.swift", "Support.swift"
         ])
@@ -64,7 +64,7 @@ package = Package(
         .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeFFmpeg", "MediaDecodeTransport", "HLSPlayback", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreImage")]),
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation"]),
-        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")])
+        .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")])
     ]
 )
 }

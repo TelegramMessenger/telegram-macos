@@ -6,6 +6,7 @@
 | --- | --- |
 | Contract | [PlatformWebView.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformWebView.swift), [PlatformReply.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformReply.swift) |
 | macOS engine | [MacWebView.swift](../packages/PlatformMac/Sources/PlatformMac/MacWebView.swift) |
+| Windows engine | [WindowsWebView.swift](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebView.swift), the rules over [WindowsWebHost](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebHost.swift), which the program supplies with a WebView2 control |
 | Headless engine for tests | [HeadlessWebView.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessWebView.swift), installed with `Platform.headless(webViews:)` |
 
 ## Use one in a feature
@@ -57,3 +58,17 @@ Measured with WebKit on macOS 27.2. `MacWebViewTests` keeps this table, except f
 - The old `title` is emptied and `canGoBack` changes before `committed`. The new title can come before or after `finished`.
 - `committed` comes before the first message of the new page, `resized` after the page knows its size.
 - `HeadlessWebView.serve` plays a load, a reload and a link with redirects, refusals and failures in this order. It has no history, second load or stop.
+
+### Windows
+
+`WindowsWebViews` turns what a `WindowsWebHost` reports into the order above. Where WebView2 can't do the same:
+
+- WebView2 needs the answer to a navigation at once. When the feature answers later, the navigation is refused and started again after a yes. A sent form can't be repeated, so a late yes refuses it. A late yes to a reload or a history item makes a new entry. Frames and new windows need the answer at once.
+- A new part after `#` brings `address` only.
+- WebView2 can't tell who started a load, so a load is recognised by its address. A page that starts the same address first is taken for it.
+- A script reaches the app through `window.webkit.messageHandlers`, as on macOS. The page can't reach the channel below it. The origin is given only when the script and WebView2 name the same one, so a sandboxed page has none.
+- `chooseFiles` never comes: WebView2 shows its own file dialog. `prompt()` is refused.
+- `prefersCache` and `timeout` have no effect.
+- Lockdown has no equal in WebView2, so a locked down view loads nothing.
+
+The host opens a private store in InPrivate mode or returns no page. It sends `address` for changes inside a document and `committed` when the content of a new one starts.

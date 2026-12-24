@@ -563,28 +563,3 @@ struct ChatCompactPollCard {
                                       explanation: explanation, attached: attached, account: source.account, timeDifference: source.timeDifference, deadlineEnd: source.deadlineEnd, isBotQuiz: source.isBotQuiz)
     }
 }
-
-extension TelegramMediaPoll {
-    func translated(_ attribute: TranslationMessageAttribute) -> TelegramMediaPoll {
-        var options = self.options
-        if attribute.additional.count == options.count {
-            for (index, option) in options.enumerated() {
-                options[index] = TelegramMediaPollOption(text: attribute.additional[index].text, entities: attribute.additional[index].entities,
-                                                         opaqueIdentifier: option.opaqueIdentifier, media: option.media, date: option.date, addedBy: option.addedBy)
-            }
-        }
-        let solution: TelegramMediaPollResults.Solution?
-        if let value = attribute.pollSolution {
-            solution = .init(text: value.text, entities: value.entities, media: results.solution?.media)
-        } else {
-            solution = results.solution
-        }
-        let translatedResults = TelegramMediaPollResults(voters: results.voters, totalVoters: results.totalVoters, recentVoters: results.recentVoters, solution: solution,
-                                                         hasUnseenVotes: results.hasUnseenVotes, canViewStats: results.canViewStats)
-        return TelegramMediaPoll(pollId: pollId, publicity: publicity, kind: kind, text: attribute.text, textEntities: attribute.entities, options: options,
-                                 correctAnswers: correctAnswers, results: translatedResults, isClosed: isClosed, deadlineTimeout: deadlineTimeout, deadlineDate: deadlineDate,
-                                 pollHash: pollHash, openAnswers: openAnswers, revotingDisabled: revotingDisabled, shuffleAnswers: shuffleAnswers,
-                                 hideResultsUntilClose: hideResultsUntilClose, isCreator: isCreator, attachedMedia: attachedMedia,
-                                 restrictToSubscribers: restrictToSubscribers, countries: countries)
-    }
-}

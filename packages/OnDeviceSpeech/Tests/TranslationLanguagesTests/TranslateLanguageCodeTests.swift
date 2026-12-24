@@ -1,6 +1,6 @@
 import PlatformServices
 import XCTest
-@testable import OnDeviceSpeech
+@testable import TranslationLanguages
 
 final class TranslateLanguageCodeTests: XCTestCase {
     private func isTranslationTarget(_ code: String) -> Bool {
