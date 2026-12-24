@@ -6,8 +6,8 @@ public enum RichTextOutgoingBlock: Equatable {
     case code(CodeBlock)
     case pullQuote(PullQuote)
     indirect case blockQuote(children: [RichTextOutgoingBlock], collapsed: Bool)
-    case media(kind: String, mediaID: String, caption: [TextRun], spoiler: Bool)
-    case mediaGroup(kind: String, mediaIDs: [String], caption: [TextRun], spoilers: [Bool])
+    case media(kind: String, mediaID: String, caption: [RichTextEditorCore.TextRun], spoiler: Bool)
+    case mediaGroup(kind: String, mediaIDs: [String], caption: [RichTextEditorCore.TextRun], spoilers: [Bool])
     case buttonRow(ButtonRowBlock)
 }
 

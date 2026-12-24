@@ -17,11 +17,11 @@ struct MediaBlock: Equatable {
     var mediaID: String
     var displayWidth: CGFloat?
     var height: CGFloat?
-    var caption: [TextRun]
+    var caption: [RichTextEditorCore.TextRun]
     var spoiler: Bool
 
     init(id: BlockID, kind: MediaKind, mediaID: String, displayWidth: CGFloat? = nil, height: CGFloat? = nil,
-         caption: [TextRun] = [], spoiler: Bool = false) {
+         caption: [RichTextEditorCore.TextRun] = [], spoiler: Bool = false) {
         self.id = id
         self.kind = kind
         self.mediaID = mediaID
@@ -43,10 +43,10 @@ struct MediaGroupBlock: Equatable {
     var id: BlockID
     var kind: MediaGroupKind
     var mediaIDs: [String]
-    var caption: [TextRun]
+    var caption: [RichTextEditorCore.TextRun]
     var spoilers: [Bool]
 
-    init(id: BlockID, kind: MediaGroupKind = .collage, mediaIDs: [String], caption: [TextRun] = [], spoilers: [Bool] = []) {
+    init(id: BlockID, kind: MediaGroupKind = .collage, mediaIDs: [String], caption: [RichTextEditorCore.TextRun] = [], spoilers: [Bool] = []) {
         self.id = id
         self.kind = kind
         let ids = Array(mediaIDs.prefix(10))
