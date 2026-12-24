@@ -209,9 +209,9 @@ public struct MediaDecodeReply {
 extension MediaDecodeCommand.Kind {
     fileprivate var isolated: IsolatedOperation {
         IsolatedOperation(id: id, maximumRequestBytes: MediaDecodeCommand.maximumBytes, maximumReplyBytes: MediaDecodeFrames.maximumReplyBytes, timeLimit: MediaDecodeLimits.watchdog,
-                          requestAttachments: IsolatedAttachmentCount(files: takesFile ? 1 : 0), replyAttachments: MediaDecodeFrames.attachments(takesFile ? 0 : 1),
-                          validateRequest: { MediaDecodeCommand(self, $0.data) != nil },
-                          validateReply: { reply, _ in MediaDecodeFrames(reply)?.reply.answers(self, surfaces: MediaDecodeFrames.count(in: reply)) == true })
+                          requestAttachments: MediaDecodeFrames.requestAttachments(self), replyAttachments: MediaDecodeFrames.attachments(takesFile ? 0 : 1),
+                          validateRequest: { MediaDecodeFrames.accepts(self, $0.data) },
+                          validateReply: { reply, _ in MediaDecodeFrames(reply)?.answers(self, surfaces: MediaDecodeFrames.count(in: reply)) == true })
     }
 }
 

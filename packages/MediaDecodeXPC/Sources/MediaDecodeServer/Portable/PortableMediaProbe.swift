@@ -4,7 +4,7 @@ import MediaDecodeValidation
 import MediaDecodeXPC
 
 extension PortableMediaStream {
-    static func probe(_ token: UInt, _ size: Int64, _ read: MDInputRead, _ timing: Bool) -> MediaDecodePortableReply {
+    static func probe(_ token: UInt, _ size: Int64, _ read: MDInputRead, _ timing: Bool) -> MediaDecodeAnswer {
         let capacity = MediaDecodeLimits.maximumMetadataStringBytes + 1
         var title = [CChar](repeating: 0, count: capacity), performer = title
         var facts = MDMediaFacts()
