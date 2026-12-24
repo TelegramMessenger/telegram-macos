@@ -74,10 +74,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 36 | [@adirov](https://github.com/adirov) | 716 | Legend | 10 | 8 | 3 |
 | 37 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 38 | [@v0id-core](https://github.com/v0id-core) | 676 | Legend | 29 | 6 | 16 |
-| 39 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 40 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
-| 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 604 | Legend | 16 | 7 | 9 |
+| 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 679 | Legend | 17 | 8 | 9 |
+| 39 | [@v0id-core](https://github.com/v0id-core) | 676 | Legend | 29 | 6 | 16 |
+| 40 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 41 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
 | 42 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 43 | [@BayDACK777](https://github.com/BayDACK777) | 601 | Legend | 14 | 9 | 3 |
 | 44 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
