@@ -162,6 +162,29 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(clipboard.reads, ["text/uri-list"])
     }
 
+    func testFilesStayWithTheOriginalClipboardDuringPaste() {
+        let uri = "text/uri-list"
+        clipboard.copyElsewhere([uri: Data("file:///home/u/first.txt\r\n".utf8), "text/plain": Data("first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data("file:///home/u/second.txt\r\n".utf8)]) }
+        let initial = pasteboard.pasteboardItems
+        XCTAssertTrue(initial.isEmpty, "\(initial)")
+        XCTAssertEqual(clipboard.reads, [uri])
+        let next = pasteboard.pasteboardItems
+        XCTAssertEqual(next.map(\.fileURL?.lastPathComponent), ["second.txt"])
+        XCTAssertEqual(next.first?.types, [.fileURL, .fileNames])
+    }
+
+    func testFileFallbackStopsWhenAnotherCopyOffersTheSameFormats() {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.unavailable = uri
+        clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/second".utf8)]) }
+        XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
+        XCTAssertEqual(clipboard.reads, [uri])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/tmp/second"])
+        XCTAssertEqual(clipboard.reads, [uri, uri, gnome])
+    }
+
     func testGnomeFilesAreReadWithoutAURIList() {
         clipboard.copyElsewhere(["x-special/gnome-copied-files": Data("cut\nfile:///tmp/one\nfile:///tmp/two\0".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])
@@ -408,8 +431,7 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
-        if format == unavailable { return nil }
-        let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
+        let data = format == unavailable ? nil : contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil
         hook?()
