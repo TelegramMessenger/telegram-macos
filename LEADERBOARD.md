@@ -68,10 +68,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 30 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 32 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
-| 33 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 34 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
-| 35 | [@Breakdownx](https://github.com/Breakdownx) | 529 | Core | 13 | 6 | 3 |
+| 32 | [@Breakdownx](https://github.com/Breakdownx) | 579 | Core | 14 | 7 | 3 |
+| 33 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
+| 34 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
+| 35 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
 | 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 37 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
