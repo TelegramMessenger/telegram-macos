@@ -13,7 +13,6 @@ import InputDataUI
 import TelegramMedia
 import FoundationUtils
 import InputView
-import InputTextView
 import AppAnalytics
 import LoomCore
 import LoomTelegram
@@ -973,7 +972,7 @@ public final class GiftPresentation: LoomBoundLibrary {
     public var isWorn: Bool { state.weared }
     public var ownerCreatedGroup: Bool { state.owner?._asPeer().groupAccess.isCreator == true }
     public var restrictsResale: Bool { StarsHooks.shared.restrictGiftResaleToStars }
-    public var liquidGlass: Bool { System.liquidGlass }
+    public var liquidGlass: Bool { Platform.current.glass.enabled }
     public var hasGiftPurpose: Bool {
         if case .starGift = state.purpose { return true }
         return false

@@ -83,7 +83,7 @@ public final class GiftOrder: LoomBoundLibrary {
         if option.nativeStarGift != nil {
             fields["preview"] = .bool(option.preview)
             fields["disallowsUnique"] = .bool(disallowedGifts.contains(.unique))
-            fields["ribbonGlass"] = .bool(System.liquidGlass)
+            fields["ribbonGlass"] = .bool(Platform.current.glass.enabled)
             fields["decimalSeparator"] = .string(Locale.current.decimalSeparator ?? ".")
         } else if let premiumOption = option.payment {
             let starOption = option.starProduct
@@ -132,7 +132,7 @@ public final class GiftOrder: LoomBoundLibrary {
     }
 
     public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.nativeEvent else { return }
+        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
         let window = call.window(in: context)
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak context] in

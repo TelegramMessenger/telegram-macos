@@ -105,7 +105,7 @@ public final class StarsScreenContext: LoomBoundLibrary {
         #else
         let store = false
         #endif
-        return (System.blurEnabled, topUp, context.appConfiguration.getBoolValue("wallet_available", orElse: false),
+        return (Platform.current.glass.blurEnabled, topUp, context.appConfiguration.getBoolValue("wallet_available", orElse: false),
                 !starsSpendTopupInvoiceDisabled(context: context, source: source), store)
     }
 

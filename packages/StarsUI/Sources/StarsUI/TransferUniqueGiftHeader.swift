@@ -56,7 +56,7 @@ public enum TransferUniqueGiftHeader {
             "peerId": toPeer.map { .string(String($0.id.toInt64())) } ?? .null, "isSelf": .bool(toPeer?.id == context.peerId),
             "peerTitle": toPeer.map { .string($0._asPeer().displayTitle) } ?? .null, "close": .bool(close != nil),
             "restricted": .bool(StarsHooks.shared.restrictGiftResaleToStars), "tonOnly": .bool(tonOnly),
-            "currency": buyForSelected == .stars ? "stars" : "ton", "glass": .bool(System.liquidGlass), "dark": .bool(theme.colors.isDark)
+            "currency": buyForSelected == .stars ? "stars" : "ton", "glass": .bool(Platform.current.glass.enabled), "dark": .bool(theme.colors.isDark)
         ]
         return ModalAlertData.LoomRegion(
             source: .bundled(id: transferType == .sell ? "stars.gift.sell_confirmation_header" : "stars.gift.transfer.header", bundle: .module),

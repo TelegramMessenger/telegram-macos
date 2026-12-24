@@ -51,7 +51,7 @@ public final class GiftCardsLoom {
     }
 
     public func record<Input: Equatable>(key: String, input: Input, build: () -> Value) -> Value {
-        records.value(key, input: input, environment: GiftRecordCache.Environment(theme: theme, language: appCurrentLanguage, liquidGlass: System.liquidGlass), build: build)
+        records.value(key, input: input, environment: GiftRecordCache.Environment(theme: theme, language: appCurrentLanguage, liquidGlass: Platform.current.glass.enabled), build: build)
     }
 
     public func keep(_ keys: Set<String>) {
@@ -77,7 +77,7 @@ public final class GiftCardsLoom {
     public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
         cards[key] = Card(file: option.file, peer: option.peer)
         var fields = CardFields(asset: key, key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
-                                decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: System.liquidGlass,
+                                decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: Platform.current.glass.enabled,
                                 media: option.file != nil, animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,
                                 preview: option.preview, transfer: option.transferable, grid: option.profileGrid,

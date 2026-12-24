@@ -15,7 +15,6 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("SceneEffects", "../SceneEffects"),
     ("TelegramHelpers", "../TelegramHelpers"),
-    ("InputTextView", "../InputTextView"),
     ("AppAnalytics", "../AppAnalytics"),
     ("LockdownMode", "../LockdownMode"),
     ("TelegramMediaImages", "../TelegramMediaImages"),

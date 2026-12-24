@@ -1,5 +1,5 @@
 {
-  "total": 311,
+  "total": 312,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -58,6 +58,7 @@
     "RingBuffer",
     "SceneEffects",
     "SharedCore",
+    "StarsUI",
     "StatisticsUI",
     "Strings",
     "Svg",
@@ -161,7 +162,7 @@
     "SceneEffects": ["RadialDust", "SceneEffects", "SceneEffectsCore", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsRules", "SettingsState"],
     "SharedCore": ["LoomSignalBridge", "SharedCore", "SharedCoreExports", "TGUIKit"],
-    "StarsUI": ["StarsRules"],
+    "StarsUI": ["StarsRules", "StarsUI"],
     "StatisticsUI": ["StatisticsCharts", "StatisticsUI"],
     "StoriesUI": ["StoryContent", "StoryRules", "StoryViewerPolicy"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "PhoneNumbers", "Strings"],

@@ -63,7 +63,7 @@ public final class GiftResaleAssets: LoomBoundLibrary {
 
     public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
     public var format: LoomRecord {
-        ["glass": .bool(System.liquidGlass), "blurEnabled": .bool(System.blurEnabled), "groupingSeparator": .string(walletGroupingSeparator),
+        ["glass": .bool(Platform.current.glass.enabled), "blurEnabled": .bool(Platform.current.glass.blurEnabled), "groupingSeparator": .string(walletGroupingSeparator),
          "decimalSeparator": .string(walletDecimalSeparator), "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970))]
     }
     public var rules: (String, String, Bool, Bool) {
