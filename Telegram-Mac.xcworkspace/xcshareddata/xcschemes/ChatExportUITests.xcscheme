@@ -22,6 +22,16 @@
                ReferencedContainer = "container:packages/ChatExportUI">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "ChatExportTests"
+               BuildableName = "ChatExportTests"
+               BlueprintName = "ChatExportTests"
+               ReferencedContainer = "container:packages/ChatExportUI">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
