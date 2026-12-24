@@ -138,7 +138,7 @@ struct PeerInfoRowText {
                 case .underline, .linkUnderline: segment.underline = true
                 case .spoiler: segment.spoiler = true
                 case .monospace: segment.monospace = true
-                case let .embedded(item): segment.sticker = item
+                case let .embedded(item): segment.sticker = item as? InlineStickerItem
                 case let .quote(data): segment.quote = data
                 case let .codeLanguage(language): segment.codeLanguage = language
                 case let .link(value): segment.link = value
