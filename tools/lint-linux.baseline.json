@@ -1,5 +1,5 @@
 {
-  "total": 164,
+  "total": 165,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -96,7 +96,7 @@
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],
-    "TelegramMedia": ["GIFTiming", "WallpaperCacheCore"],
+    "TelegramMedia": ["GIFTiming", "VimeoVideo", "WallpaperCacheCore"],
     "TelegramMediaImages": ["ImageBoxBlur", "VideoThumbnailTiming"],
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramUtils": ["LocalizedDateFormatting", "PeerPresenceRefresh", "RepliesPeerIds"],

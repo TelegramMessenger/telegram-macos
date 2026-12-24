@@ -4,7 +4,9 @@ import PackageDescription
 
 let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
+    .target(name: "VimeoVideo", path: "VimeoVideo"),
     .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
+    .testTarget(name: "VimeoVideoTests", dependencies: ["VimeoVideo"]),
     .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
 ]
@@ -47,16 +49,6 @@ package = Package(
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
         .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
         .target(
-            name: "InAppVideoServices",
-            dependencies: [],
-            path: "ObjC/InAppVideoServices",
-            publicHeadersPath: "PublicHeaders/InAppVideoServices",
-            cxxSettings: [
-                .headerSearchPath("PublicHeaders/InAppVideoServices"),
-                .headerSearchPath("Sources/youtube"),
-                .headerSearchPath("Sources/vimeo"),
-            ]),
-        .target(
             name: "TGVideoCameraMovie",
             dependencies: [],
             path: "ObjC/TGVideoCameraMovie",
@@ -76,9 +68,8 @@ package = Package(
         .target(
             name: "TelegramMedia",
             dependencies: [
-                "GIFTiming", "WallpaperCacheCore",
+                "GIFTiming", "VimeoVideo", "WallpaperCacheCore",
                 "AudioFeatureExtraction",
-                "InAppVideoServices",
                 "TGGifConverter",
                 "TGVideoCameraMovie",
                 .product(name: "ApiCredentials", package: "ApiCredentials"),

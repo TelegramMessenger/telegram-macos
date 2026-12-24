@@ -70,6 +70,26 @@ final class MediaFetchPolicyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination))
         XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox)), destination)
         XCTAssertNotNil(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: downloads.appendingPathComponent("run.sh").path))
+        let savedScript = downloads.appendingPathComponent("run.sh")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: savedScript.path))
+
+        func isMarked(_ url: URL) throws -> Bool {
+            try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil
+        }
+        UserDefaults.standard.set(false, forKey: keys[0])
+        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)), savedScript.path)
+        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
+        XCTAssertEqual(removexattr(savedScript.path, "com.apple.quarantine", 0), 0)
+        UserDefaults.standard.set(true, forKey: keys[0])
+        let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(script, postbox: postbox))))
+        XCTAssertNotEqual(copy.path, savedScript.path)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("photo".utf8))
+        XCTAssertTrue(try isMarked(copy))
+        XCTAssertFalse(try isMarked(savedScript))
+        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, automatic: true)), savedScript.path)
+        UserDefaults.standard.set("never", forKey: keys[1])
+        XCTAssertNil(try read(copyToDownloads(script, postbox: postbox)))
+        UserDefaults.standard.set(false, forKey: keys[0])
+        XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
     }
 }

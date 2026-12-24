@@ -40,10 +40,12 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             return nil
         }
         let id = file.fileId
-        if !saveAnyway, let path = validDownloadedPath(paths, id) {
+        let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
+        let risky = lockdown && needsPreviewWarning(file)
+        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(paths, id) {
             return path
         }
-        if LockdownMode.effectiveRule(for: .riskyFiles) != .allow, !saveAnyway || needsPreviewWarning(file) {
+        if risky || lockdown && !saveAnyway {
             let temporary = TempBox.shared.tempFile(fileName: name.fileName)
             do {
                 try MediaBoxContent.copyItem(atPath: boxPath, toPath: temporary.path)

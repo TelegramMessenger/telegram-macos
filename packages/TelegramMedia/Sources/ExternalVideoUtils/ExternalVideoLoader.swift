@@ -1,8 +1,9 @@
+import Foundation
 import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
-import InAppVideoServices
 import TelegramTheme
+import VimeoVideo
 
 public let sharedVideoLoader:ExternalVideoLoader = {
     let shared = ExternalVideoLoader()
@@ -155,22 +156,15 @@ public class ExternalVideoLoader {
                     
                     self.cancelTokensVimeo[WrappedExternalVideoId(embed)] = 1
                     
-                    YTVimeoExtractor.shared().fetchVideo(withVimeoURL: embed, withReferer: nil, completionHandler: { (video, error) in
+                    fetchVimeoStream(embed) { result in
                         if !canceled {
                             self.statusQueue.async {
                                 var status:ExternalVideoStatus
                                 var externalVideo:ExternalVideo?
-                                if let video = video {
-                                    
-                                    let stream:String? = video.highestQualityStreamURL()?.absoluteString
-                                    if let stream = stream {
-                                        externalVideo = ExternalVideo(stream: stream, date: Date().timeIntervalSince1970)
-                                        self.dataContexts[WrappedExternalVideoId(embed)] = externalVideo!
-                                        status = .loaded(externalVideo!)
-                                    } else {
-                                        status = .fail
-                                    }
-                                   
+                                if case let .success(stream) = result {
+                                    externalVideo = ExternalVideo(stream: stream.absoluteString, date: Date().timeIntervalSince1970)
+                                    self.dataContexts[WrappedExternalVideoId(embed)] = externalVideo!
+                                    status = .loaded(externalVideo!)
                                 } else {
                                     status = .fail
                                 }
@@ -188,7 +182,7 @@ public class ExternalVideoLoader {
                             }
 
                         }
-                    })
+                    }
 
                 }
                 disposable.set(ActionDisposable {
