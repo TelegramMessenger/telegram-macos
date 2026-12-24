@@ -34,32 +34,45 @@ public struct LinuxKeyboardLanguages {
                            variants: String(decoding: fields[3], as: UTF8.self), activeGroup: activeGroup)
         }
 
-        public func resolve(gnomeSources: [(type: String, id: String)], activeSourceIndex: Int) -> LinuxKeyboardLanguages {
-            resolve(gnomeSources.map { source in
-                guard source.type == "xkb" else { return ("", "") }
-                guard let plus = source.id.firstIndex(of: "+") else { return (source.id, "") }
-                return (String(source.id[..<plus]), String(source.id[source.id.index(after: plus)...]))
+        public func resolve(gnomeSources: [(type: String, id: String)], activeSourceIndex: Int, ibusLanguages: [String: String] = [:]) -> LinuxKeyboardLanguages {
+            resolve(gnomeSources.map { source -> [String] in
+                if source.type == "ibus", let language = ibusLanguages[source.id] {
+                    let code = language.prefix { $0 != "_" && $0 != "-" }.lowercased()
+                    return languageCode(code).map { [$0] } ?? []
+                }
+                guard source.type == "xkb" else { return [] }
+                return xkbLanguages(source.id)
             }, activeGroup: activeSourceIndex)
         }
 
         public func resolve(layouts: String, variants: String = "", activeGroup: Int) -> LinuxKeyboardLanguages {
             let variants = variants.components(separatedBy: ",")
             return resolve(layouts.components(separatedBy: ",").enumerated().map { index, layout in
-                (layout, variants.indices.contains(index) ? variants[index] : "")
+                let variant = variants.indices.contains(index) ? variants[index] : ""
+                return xkbLanguages(layout + "+" + variant)
             }, activeGroup: activeGroup)
         }
 
-        private func resolve(_ groups: [(String, String)], activeGroup: Int) -> LinuxKeyboardLanguages {
+        private func xkbLanguages(_ id: String) -> [String] {
+            languages[id] ?? languages[String(id.prefix { $0 != "+" })] ?? []
+        }
+
+        private func resolve(_ groups: [[String]], activeGroup: Int) -> LinuxKeyboardLanguages {
             var current: String?
             var ordered: [String] = []
-            for (index, (layout, variant)) in groups.enumerated() {
-                let codes = languages[layout + "+" + variant] ?? languages[layout] ?? []
+            for (index, codes) in groups.enumerated() {
                 if index == activeGroup { current = codes.first }
                 for code in codes where !ordered.contains(code) { ordered.append(code) }
             }
             return LinuxKeyboardLanguages(keyboardLanguages: ordered, keyboardLanguage: current)
         }
     }
+}
+
+private func languageCode(_ value: String) -> String? {
+    guard (2...3).contains(value.utf8.count), value.utf8.allSatisfy({ (97...122).contains($0) }),
+          !["und", "mul", "zxx", "mis"].contains(value) else { return nil }
+    return Locale(identifier: value).languageCode
 }
 
 private struct RulesReader {
@@ -114,9 +127,7 @@ private struct RulesReader {
         case "name" where path.last == "configItem":
             name = value
         case "iso639Id" where path.last == "languageList":
-            guard value.utf8.count == 3, value.utf8.allSatisfy({ (97...122).contains($0) }),
-                  !["und", "mul", "zxx", "mis"].contains(value),
-                  let code = Locale(identifier: value).languageCode else { return }
+            guard value.utf8.count == 3, let code = languageCode(value) else { return }
             codes.append(code)
         case "configItem" where !name.isEmpty:
             if path == ["xkbConfigRegistry", "layoutList", "layout"] {
