@@ -94,10 +94,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 501 | Core | 12 | 6 | – |
 | 56 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 57 | [@vezmenov](https://github.com/vezmenov) | 487 | Core | 10 | 5 | – |
-| 58 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 59 | [@korolevpavel](https://github.com/korolevpavel) | 428 | Core | 20 | 0 | 6 |
-| 60 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 61 | [@govbss-spec](https://github.com/govbss-spec) | 407 | Core | 9 | 5 | 6 |
+| 58 | [@govbss-spec](https://github.com/govbss-spec) | 482 | Core | 10 | 6 | 6 |
+| 59 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 60 | [@korolevpavel](https://github.com/korolevpavel) | 428 | Core | 20 | 0 | 6 |
+| 61 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 62 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 63 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 64 | [@Zeosp](https://github.com/Zeosp) | 393 | Core | 14 | 4 | 50 |
