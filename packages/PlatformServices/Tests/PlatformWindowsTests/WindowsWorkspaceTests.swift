@@ -254,6 +254,21 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
+    func testTrashWaitsForTheShellAndMapsItsAnswer() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/project"))
+        let driveRoot = try XCTUnwrap(URL(string: "file:///C:/"))
+        XCTAssertThrowsError(try workspace.trash(driveRoot)) { XCTAssertEqual($0 as? WindowsWorkspaceError, .invalidPath) }
+        XCTAssertTrue(shell.recycled.isEmpty)
+
+        shell.answers = DispatchQueue(label: "test.shell")
+        shell.recycleResult = .success(["C:\\Users\\Alice\\project": "C:\\$Recycle.Bin\\S-1\\$R123"])
+        XCTAssertEqual(try workspace.trash(file)?.absoluteString, "file:///C:/$Recycle.Bin/S-1/$R123")
+        XCTAssertEqual(shell.recycled, [["C:\\Users\\Alice\\project"]])
+
+        shell.recycleResult = .failure(WindowsWorkspaceError.recycleFailed)
+        XCTAssertThrowsError(try workspace.trash(file)) { XCTAssertEqual($0 as? WindowsWorkspaceError, .recycleFailed) }
+    }
+
     func testDownloadedFilesWithoutAMarkGoToTheBaseWorkspace() {
         let file = URL(fileURLWithPath: "/tmp/report #1.pdf")
         WindowsWorkspace(shell: shell, base: base, downloadMark: nil).markDownloaded(file)
@@ -296,6 +311,7 @@ final class FakeShellBus: WindowsBrowserShell {
     var revealed: [(folder: String, paths: [String])] = []
     var openedFolders: [String] = []
     var recycled: [[String]] = []
+    var answers: DispatchQueue?
     var recycleResult: Result<[String: String], Error> = .success([:])
 
     func openURI(_ uri: String) -> Bool {
@@ -319,7 +335,8 @@ final class FakeShellBus: WindowsBrowserShell {
 
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) {
         recycled.append(paths)
-        completion(recycleResult)
+        guard let answers else { return completion(recycleResult) }
+        answers.async { [recycleResult] in completion(recycleResult) }
     }
 }
 
