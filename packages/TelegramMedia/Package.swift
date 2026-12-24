@@ -11,6 +11,8 @@ let loopTargets: [Target] = [
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
 ]
 
+let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -48,6 +50,8 @@ package = Package(
     targets: loopTargets + [
         .target(name: "AudioFeatureExtraction", path: "AudioFeatureExtraction"),
         .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction"], path: "ProfileMusicAnalysis"),
+        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
+        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "SharedCore", package: "SharedCore")] + loom),
         .target(
             name: "InAppVideoServices",
             dependencies: [],
@@ -83,6 +87,7 @@ package = Package(
                 "InAppVideoServices",
                 "TGGifConverter",
                 "TGVideoCameraMovie",
+                "VideoTrimming",
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "AssetBytes", package: "PlatformMac"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
@@ -141,4 +146,12 @@ package = Package(
                     sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
     ]
 )
+if let engine = Context.environment["TELEGRAM_ENGINE"], !engine.isEmpty {
+    let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
+    package.dependencies += [.package(name: "Loom", path: "../Loom"), .package(name: "TelegramEngine", path: engine)]
+    package.targets += [
+        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform, signals] + loom, path: "VideoTrimming"),
+        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", signals] + loom),
+    ]
+}
 }

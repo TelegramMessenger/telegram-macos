@@ -3,7 +3,10 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 import XCTest
-@testable import TelegramMedia
+@testable import VideoTrimming
+#if os(macOS)
+import PlatformMac
+#endif
 
 final class VideoTrimTimelineTests: XCTestCase {
     private final class TestPlayer {}
@@ -38,12 +41,6 @@ final class VideoTrimTimelineTests: XCTestCase {
         let state = latest(timeline)
         defer { state.disposable.dispose() }
         return Int(state.record.nested("thumbs").value("generation") ?? 0)
-    }
-
-    private func image(_ side: Int = 2, height: Int? = nil) -> LoomPixelImage {
-        let rows = height ?? side
-        let pixels = [UInt8](repeating: 0, count: side * rows * 4)
-        return LoomBitmap.image(pixels, width: side, height: rows, bytesPerRow: side * 4, space: LoomRasterSpace.sRGB)!
     }
 
     func testInitialRecordDescribesTheStripGeometry() {
@@ -252,6 +249,15 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(disposed, [1, 2])
     }
 
+    #if os(macOS)
+    override class func setUp() { MacPlatform.install() }
+
+    private func image(_ side: Int = 2, height: Int? = nil) -> LoomPixelImage {
+        let rows = height ?? side
+        let pixels = [UInt8](repeating: 0, count: side * rows * 4)
+        return LoomBitmap.image(pixels, width: side, height: rows, bytesPerRow: side * 4, space: LoomRasterSpace.sRGB)!
+    }
+
     func testThumbnailsGetANewGenerationPerSetAndKeepStableKeys() {
         let timeline = makeTimeline()
         let state = latest(timeline)
@@ -334,6 +340,24 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertTrue(binding.appliesTransforms("videoTrim:scrubber:1:0"))
         request?.cancel()
     }
+
+    func testBindingParsesAnAdjoiningRectangle() {
+        let rect = VideoTrimLoomBinding.rect(.list([.double(1), .int(2), .double(30), .double(4)]))
+        XCTAssertEqual(rect, CGRect(x: 1, y: 2, width: 30, height: 4))
+        XCTAssertNil(VideoTrimLoomBinding.rect(.null))
+        XCTAssertNil(VideoTrimLoomBinding.rect(.list([.double(1)])))
+    }
+
+    func testBindingHandlesOnlyItsPrefix() {
+        let binding = VideoTrimLoomBinding(timelines: [makeTimeline()])
+        XCTAssertTrue(binding.handles("videoTrim:scrubber:1:0"))
+        XCTAssertFalse(binding.handles("canvas:close"))
+        var delivered: [LoomPixelImage?] = []
+        XCTAssertNil(binding.loadImage("videoTrim:unknown:1:0", size: .zero, scale: 1) { image, _ in delivered.append(image) })
+        XCTAssertEqual(delivered.count, 1)
+        XCTAssertNil(delivered[0])
+    }
+    #endif
 
     func testPlayingStatusStartsTheRunFromThePlayerTime() {
         let timeline = makeTimeline()
@@ -507,23 +531,6 @@ final class VideoTrimTimelineTests: XCTestCase {
         head = playhead(record(state.box))
         XCTAssertEqual(head.value("h"), 48)
         XCTAssertEqual(head.value("y"), 0)
-    }
-
-    func testBindingParsesAnAdjoiningRectangle() {
-        let rect = VideoTrimLoomBinding.rect(.list([.double(1), .int(2), .double(30), .double(4)]))
-        XCTAssertEqual(rect, CGRect(x: 1, y: 2, width: 30, height: 4))
-        XCTAssertNil(VideoTrimLoomBinding.rect(.null))
-        XCTAssertNil(VideoTrimLoomBinding.rect(.list([.double(1)])))
-    }
-
-    func testBindingHandlesOnlyItsPrefix() {
-        let binding = VideoTrimLoomBinding(timelines: [makeTimeline()])
-        XCTAssertTrue(binding.handles("videoTrim:scrubber:1:0"))
-        XCTAssertFalse(binding.handles("canvas:close"))
-        var delivered: [LoomPixelImage?] = []
-        XCTAssertNil(binding.loadImage("videoTrim:unknown:1:0", size: .zero, scale: 1) { image, _ in delivered.append(image) })
-        XCTAssertEqual(delivered.count, 1)
-        XCTAssertNil(delivered[0])
     }
 }
 

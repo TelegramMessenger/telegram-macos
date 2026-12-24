@@ -1,9 +1,12 @@
+#if os(macOS)
 import Foundation
-import LoomAppKit
+import LoomCore
+import LoomUI
+import PlatformServices
 
 public extension VideoTrimTimeline {
-    func setThumbnails(_ images: [CGImage], width: CGFloat? = nil) {
-        applyThumbnails(images.map { PlatformImage($0) }, width: width, replacing: true)
+    func setThumbnails(_ images: [LoomPixelImage], width: CGFloat? = nil) {
+        applyThumbnails(images.compactMap { Platform.current.image($0) }, width: width, replacing: true)
     }
 }
 
@@ -84,7 +87,7 @@ public final class VideoTrimLoomBinding: LoomImageSource {
         return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
     }
 
-    static func centerCropped(_ image: CGImage, to size: CGSize) -> CGImage {
+    static func centerCropped(_ image: LoomPixelImage, to size: CGSize) -> LoomPixelImage {
         guard size.width > 0, size.height > 0, image.width > 0, image.height > 0 else {
             return image
         }
@@ -105,14 +108,15 @@ public final class VideoTrimLoomBinding: LoomImageSource {
         return image.cropping(to: rect) ?? image
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(VideoTrimLoomBinding.imagePrefix.count).split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 3, let timeline = timelines[String(parts[0])], let generation = Int(parts[1]), let index = Int(parts[2]) else {
             update(nil, false)
             return nil
         }
         let cancel = timeline.observeThumbnail(generation: generation, index: index) { image in
-            update(image?.cgImage.map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
+            let native = image.flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
+            update(native.map { VideoTrimLoomBinding.centerCropped($0, to: size) }, false)
         }
         return LoomImageRequest(cancel: cancel)
     }
@@ -124,3 +128,4 @@ public final class VideoTrimLoomBinding: LoomImageSource {
         return timelines[id]
     }
 }
+#endif

@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import SwiftSignalKit
 import PlatformServices
+import VideoTrimCore
 
 public final class VideoTrimTimeline {
     public static let handleWidth = VideoTrimModel.handleWidth

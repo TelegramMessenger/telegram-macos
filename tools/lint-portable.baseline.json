@@ -71,7 +71,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1380,
+  "apple_total": 1376,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -309,7 +309,6 @@
     "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": 20,
     "packages/TelegramMedia/Sources/TelegramMediaUtils/MediaRenderHooks.swift": 6,
     "packages/TelegramMedia/Sources/TelegramMediaUtils/TopicIcons.swift": 1,
-    "packages/TelegramMedia/Sources/VideoTrimming/VideoTrimLoomBinding.swift": 4,
     "packages/TelegramMedia/Sources/WallpaperMedia/WallpaperImages.swift": 8,
     "packages/TelegramMediaImages/Sources/TelegramMediaImages/CGImageExtensions.swift": 2,
     "packages/TelegramMediaImages/Sources/TelegramMediaImages/FileImages.swift": 2,
