@@ -224,6 +224,64 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(try outcome(helper, iconRequest(icon)), .failure(.rejected(.malformedInput)))
     }
 
+    private func decodedIcon(_ encoded: String, using helper: IsolatedService) throws -> DocumentImagePreview {
+        let input = try XCTUnwrap(Data(base64Encoded: encoded))
+        let reply = try outcome(helper, iconRequest(input)).get()
+        return try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+    }
+
+    func testAdam7IconReconstructsFilteredPassesAndPackedPaletteRows() throws {
+        let helper = service()
+        let gray = try decodedIcon("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAAAAAGy/WlaAAAAV0lEQVR4nGNi4GDx4GBhYfZiVhGTYGRiYVDTYlJRYRASEZOQAjKAgImRmZWdRYiJiYlZhouLi9EcyGLw9Pb1Z+FkhAJmcS4oYNSFiTHYOzg6Obu4urkDAFS7B7d/guhtAAAAAElFTkSuQmCC", using: helper)
+        XCTAssertEqual([gray.width, gray.height], [9, 9])
+        var ramp = Data()
+        for value in UInt8(0) ... 80 { ramp.append(contentsOf: [value, value, value, 255]) }
+        XCTAssertEqual(gray.data, ramp)
+
+        let indexed = try decodedIcon("iVBORw0KGgoAAAANSUhEUgAAAAUAAAADAgMAAAFRXx39AAAACVBMVEX/AAAA/wAAAP8tSs2KAAAAA3RSTlP/gAB/bWh4AAAAF0lEQVR4nGNiYHZgamCewOLA9IApsQEAE3MDZOsY2T8AAAAASUVORK5CYII=", using: helper)
+        let palette: [[UInt8]] = [[255, 0, 0, 255], [0, 128, 0, 128], [0, 0, 0, 0]]
+        var expected = Data()
+        for y in 0 ..< 3 {
+            for x in 0 ..< 5 { expected.append(contentsOf: palette[(x + y) % 3]) }
+        }
+        XCTAssertEqual(indexed.data, expected)
+    }
+
+    func testSixteenBitIconUsesFullTransparencyKeyBeforeRounding() throws {
+        let helper = service()
+        func pixels(_ encoded: String) throws -> Data {
+            try decodedIcon(encoded, using: helper).data
+        }
+        let rgb = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAIAAAAr0DSeAAAABnRSTlMSNP//NFYtpo9tAAAAE0lEQVR4nGMUMvn/3ySMgZEBCAAaGgLROpazlgAAAABJRU5ErkJggg==")
+        XCTAssertEqual(rgb, Data([0, 0, 0, 0, 18, 255, 52, 255]))
+        let gray = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAAnRSTlMBAG+I/HkAAAAOSURBVHicY2JkYGJkBAAAIAAIS+Jj3wAAAABJRU5ErkJggg==")
+        XCTAssertEqual(gray, Data([0, 0, 0, 0, 1, 1, 1, 255]))
+        let rgba = try pixels("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAYAAAAiJtFnAAAAGklEQVR4nGP8/58BiBoagAQYsDAwMDEyIAEAx4QHAyRs7tIAAAAASUVORK5CYII=")
+        let row = Data([128, 1, 127, 128, 127, 1, 127, 128])
+        XCTAssertEqual(rgba, row + row)
+        let tinyICO = try pixels("AAABAAEAAQEAAAEAIABGAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAABAAAAARAEAAABkovg1wAAAA1JREFUeJxj+c/Q0AAABZUCBN1H7JYAAAAASUVORK5CYII=")
+        XCTAssertEqual(tinyICO, Data([127, 127, 127, 128]))
+    }
+
+    func testInvalidPNGPassesAreRejectedAndTheNextIconStillLoads() throws {
+        let helper = service()
+        let short = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAADUlEQVR4nGNiZGBiBAAAGAAHDXwCWAAAAABJRU5ErkJggg=="
+        let extra = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAD0lEQVR4nGNiZGBiZGQAAAAoAAgf/TQSAAAAAElFTkSuQmCC"
+        let badFilter = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAADklEQVR4nGNiZGBlZAQAACkAC9f/APMAAAAASUVORK5CYII="
+        let badMode = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAALUcPp5AAAACklEQVR4nGNYBQAArACrZgvkawAAAABJRU5ErkJggg=="
+        let invalidPaletteDepth = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABEAMAAAB4W+j4AAAAA1BMVEUAAACnej3aAAAAC0lEQVR4nGNgYAAAAAMAAbitOmMAAAAASUVORK5CYII="
+        let good = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAAAAAH23syDAAAAAnRSTlMBAG+I/HkAAAAOSURBVHicY2JkYGJkBAAAIAAIS+Jj3wAAAABJRU5ErkJggg=="
+        let before = try decodedIcon(good, using: helper)
+        let first = running()
+        XCTAssertEqual(first.count, 1)
+        for encoded in [short, extra, badFilter, badMode, invalidPaletteDepth] {
+            let request = try iconRequest(XCTUnwrap(Data(base64Encoded: encoded)))
+            XCTAssertEqual(try outcome(helper, request), .failure(.rejected(.malformedInput)))
+        }
+        XCTAssertEqual(try decodedIcon(good, using: helper).data, before.data)
+        XCTAssertEqual(running(), first)
+    }
+
     func testIconBoundsAndRecoveryInTheSameHelper() throws {
         let helper = service()
         let indexed = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAACVBMVEUA////AAAAAP/+2OFXAAAAAnRSTlMAgJsrThgAAAAFSURBVHicY5AASWhTuAAAAAVJREFUAAAaABk5VtevAAAAAElFTkSuQmCC"))
