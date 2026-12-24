@@ -1,16 +1,13 @@
 {
   "frameworks": ["AVFAudio", "AVFoundation", "AVKit", "Accelerate", "AppKit", "ApplicationServices", "AudioToolbox", "AudioUnit", "CallKit", "Carbon", "CloudKit", "Cocoa", "CommonCrypto", "Compression", "Contacts", "ContactsUI", "CoreAudio", "CoreBluetooth", "CoreData", "CoreHaptics", "CoreLocation", "CoreMIDI", "CoreML", "CoreMedia", "CoreMediaIO", "CoreMotion", "CoreServices", "CoreSpotlight", "CoreVideo", "CoreWLAN", "CryptoKit", "CryptoTokenKit", "Darwin", "EventKit", "GameController", "GameplayKit", "IOKit", "IOSurface", "ImageIO", "Intents", "LocalAuthentication", "MapKit", "MediaPlayer", "Metal", "MetalFX", "MetalKit", "MetalPerformanceShaders", "ModelIO", "MultipeerConnectivity", "NaturalLanguage", "OSLog", "PDFKit", "Photos", "PhotosUI", "Quartz", "QuartzCore", "QuickLook", "QuickLookThumbnailing", "RealityKit", "SceneKit", "ScreenCaptureKit", "Security", "ServiceManagement", "ShazamKit", "SoundAnalysis", "Speech", "SpriteKit", "StoreKit", "SwiftUI", "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "UserNotificationsUI", "VideoToolbox", "Vision", "VisionKit", "WebKit", "XPC", "simd"],
-  "total": 9,
+  "total": 7,
   "packages": {
-    "BoundedInflate": 2,
     "DocumentXPC": 1,
     "ImageDecodeXPC": 1,
     "MediaDecodeXPC": 3,
     "WidgetRenderXPC": 2
   },
   "files": {
-    "packages/BoundedInflate/Sources/ContentDigest/AES256.swift": ["CommonCrypto"],
-    "packages/BoundedInflate/Sources/ContentDigest/SHA256Digest.swift": ["CommonCrypto"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentPixels.swift": ["IOSurface"],
     "packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodePixels.swift": ["IOSurface"],
     "packages/MediaDecodeXPC/Sources/MediaDecodeValidation/PortableMediaTime.swift": ["CoreMedia"],
@@ -23,9 +20,8 @@
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 135,
+  "apple_total": 134,
   "apple": {
-    "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": 1,
     "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift": 8,
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": 8,
     "packages/DocumentXPC/Sources/DocumentServer/DocumentPixelEncoding.swift": 6,

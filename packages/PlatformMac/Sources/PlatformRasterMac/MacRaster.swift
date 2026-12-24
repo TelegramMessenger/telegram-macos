@@ -1,4 +1,5 @@
 import BoundedMemory
+import CoreVideo
 @_exported import CoreGraphics
 import CoreText
 import Foundation
@@ -70,6 +71,12 @@ public enum MacRaster {
     }
 
     public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
+}
+
+public extension SurfaceBytes {
+    static func pixelBuffer(_ surface: Buffer, attributes: [String: Any]? = nil) -> CVPixelBuffer? {
+        BMPixelBufferCreateWithSurface(surface, attributes as CFDictionary?)
+    }
 }
 
 public extension CGImage {
