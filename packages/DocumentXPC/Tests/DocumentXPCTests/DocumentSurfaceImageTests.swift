@@ -24,7 +24,7 @@ final class DocumentSurfaceImageTests: XCTestCase {
     }
 
     private func wrapped(_ context: CGContext, bgra: Bool) throws -> CGImage {
-        try XCTUnwrap(DocumentSurfaceImage.make(pixels: NSData(bytesNoCopy: XCTUnwrap(context.data), length: context.bytesPerRow * context.height) { _, _ in withExtendedLifetime(context) {} }, width: context.width, height: context.height, bytesPerRow: context.bytesPerRow, bgra: bgra))
+        try XCTUnwrap(DocumentSurfaceImage.make(pixels: NSData(bytesNoCopy: XCTUnwrap(context.data), length: context.bytesPerRow * context.height) { _, _ in withExtendedLifetime(context) {} }, width: context.width, height: context.height, bytesPerRow: context.bytesPerRow, bgra: bgra)?.cgImage)
     }
 
     func testServiceProviderRetainsPixelsUntilImageIsReleased() throws {
@@ -32,7 +32,7 @@ final class DocumentSurfaceImageTests: XCTestCase {
         var image: CGImage? = autoreleasepool {
             let pixels = OwnedDocumentPixels(size: 128)
             owner = pixels
-            return DocumentSurfaceImage.make(pixels: pixels.pixels, width: 3, height: 2, bytesPerRow: 64)
+            return DocumentSurfaceImage.make(pixels: pixels.pixels, width: 3, height: 2, bytesPerRow: 64)?.cgImage
         }
         XCTAssertNotNil(image)
         XCTAssertNotNil(owner)
@@ -44,7 +44,7 @@ final class DocumentSurfaceImageTests: XCTestCase {
     func testServiceImageSharesPixelsInBothChannelOrdersWithoutCopying() throws {
         for bgra in [false, true] {
             let pixels = OwnedDocumentPixels(size: 128)
-            let image = try XCTUnwrap(DocumentSurfaceImage.make(pixels: pixels.pixels, width: 3, height: 2, bytesPerRow: 64, bgra: bgra))
+            let image = try XCTUnwrap(DocumentSurfaceImage.make(pixels: pixels.pixels, width: 3, height: 2, bytesPerRow: 64, bgra: bgra)?.cgImage)
             XCTAssertEqual(image.width, 3)
             XCTAssertEqual(image.height, 2)
             XCTAssertEqual(image.bytesPerRow, 64)
@@ -68,7 +68,7 @@ final class DocumentSurfaceImageTests: XCTestCase {
         guard let surface = DocumentLimits.makeSurface(width: 7, height: 3) else { throw XCTSkip("IOSurface allocation unavailable") }
         XCTAssertTrue(SurfaceBytes.write(Data(repeating: 97, count: surface.bytesPerRow * surface.height), to: surface, at: 0))
         let snapshot = try XCTUnwrap(DocumentLimits.image(surface, colorSpace: .deviceRGB)?.cgImage)
-        let borrowed = try XCTUnwrap(DocumentSurfaceImage.make(surface))
+        let borrowed = try XCTUnwrap(DocumentSurfaceImage.make(surface)?.cgImage)
         XCTAssertEqual(snapshot.dataProvider?.data as Data?, borrowed.dataProvider?.data as Data?)
         XCTAssertTrue(SurfaceBytes.write(Data([1]), to: surface, at: 0))
         XCTAssertEqual((snapshot.dataProvider?.data as Data?)?.first, 97)

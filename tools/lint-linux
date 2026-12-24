@@ -29,6 +29,7 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
            "~/Library/org.swift.swiftpm/swift-sdks, or set LINUX_SWIFT_TOOLCHAIN and LINUX_SWIFT_SDK to their folders")
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
+MODULE_TYPES = (*CHECKED, "system", "binary")
 HOST_VIEW = {"packages/Loom"}
 HOST = "PlatformMac"
 ENGINE = "the engine tree (--engine)"
@@ -119,10 +120,10 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
-def dump(folder, linux, cache):
+def dump(folder, linux, cache, *, macos=False):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = handle.read()
-    if linux or "TELEGRAM_ENGINE" in source:
+    if linux or macos or "TELEGRAM_ENGINE" in source:
         source = view(source, "Linux" if linux else "macOS")
     key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
@@ -187,6 +188,7 @@ class Graph:
             links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
             manifest["links"] = {name: os.path.join(root, "packages", os.path.basename(path)) for name, path in links if path}
             packages.append(engine)
+        self.packages = {self.label(folder): folder for folder in packages}
         for folder in packages:
             self.add(folder, manifests[folder])
         if engine:
@@ -207,9 +209,26 @@ class Graph:
     def recordable(self, module):
         return self.ours(module.folder) and module.kind in CHECKED and "Tests" not in os.path.relpath(module.path, module.folder).split(os.sep)
 
+    def check_allowlist(self, cache):
+        known = {f"{module.package}/{module.name}" for module in self.modules.values()}
+        missing_mac = set(self.mac) - known
+        missing_by_package = {}
+        for entry in missing_mac:
+            package, _, name = entry.rpartition("/")
+            missing_by_package.setdefault(package, set()).add(name)
+        confirmed = set()
+        for package in sorted(missing_by_package.keys() & self.packages.keys()):
+            manifest = dump(self.packages[package], False, cache, macos=True)
+            targets = {target["name"] for target in manifest["targets"] if target["type"] in MODULE_TYPES}
+            confirmed.update(f"{package}/{name}" for name in missing_by_package[package] & targets)
+        gone = (missing_mac - confirmed) | (self.libraries.keys() - known)
+        if gone:
+            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        return confirmed
+
     def add(self, folder, manifest):
         for record in manifest["targets"]:
-            if record["type"] in (*CHECKED, "system", "binary"):
+            if record["type"] in MODULE_TYPES:
                 module = Module(self.label(folder), folder, record, manifest)
                 module.mac = module.mac or f"{module.package}/{module.name}" in self.mac
                 self.modules[folder, module.name] = module
@@ -540,12 +559,14 @@ def main(argv):
         mac, libraries = load_allowed(root)
         toolchain = Toolchain(args.arch)
         graph = Graph(root, args.cache, os.path.realpath(args.engine) if args.engine else None, mac, libraries)
-        gone = {*mac, *libraries} - {f"{module.package}/{module.name}" for module in graph.modules.values()}
-        if gone:
-            raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
+        hidden_mac = graph.check_allowlist(args.cache)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 2
+    recorded_mac = sorted(f"{package}/{name}" for package, names in recorded.items() for name in names if f"{package}/{name}" in hidden_mac)
+    if recorded_mac:
+        print(f"error: recorded Linux modules are Mac only: {', '.join(recorded_mac)}")
+        return 1
     known = {(module.package, module.name): key for key, module in graph.modules.items() if graph.recordable(module)}
     kept = [(package, name) for package, names in recorded.items() for name in names if (package, name) in known]
     if args.names:

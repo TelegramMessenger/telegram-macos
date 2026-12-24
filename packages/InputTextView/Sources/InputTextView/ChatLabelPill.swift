@@ -1,10 +1,11 @@
 import Foundation
 import InlineStickerLayer
+import LoomCore
 import LoomUI
 import Colors
 
 public struct ChatLabelPill {
-    public let image: CGImage
+    public let image: LoomPixelImage
     public let size: CGSize
     public let textOrigin: CGPoint
 

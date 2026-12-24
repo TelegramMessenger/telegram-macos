@@ -37,7 +37,7 @@ let package = Package(
         .target(name: "AudioDecodeNative", linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "PlatformAudioMac", dependencies: ["AudioDecodeNative"]),
         .testTarget(name: "PlatformAudioMacTests", dependencies: ["AudioDecodeNative", "PlatformAudioMac"]),
-        .target(name: "PlatformDocumentMac", dependencies: [.product(name: "BoundedMemory", package: "BoundedInflate")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
+        .target(name: "PlatformDocumentMac", dependencies: ["MacPixels", "PlatformRasterMac", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("PDFKit"), .linkedFramework("Vision")]),
         .testTarget(name: "PlatformDocumentMacTests", dependencies: ["PlatformDocumentMac"]),
         .target(
             name: "PlatformModelMac",

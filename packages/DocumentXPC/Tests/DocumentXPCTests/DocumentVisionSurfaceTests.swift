@@ -45,7 +45,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
     @available(macOS 10.15, *)
     func testVisionWrapsTheIOSurfaceWithoutCopyingPixels() throws {
         guard let surface = DocumentLimits.makeSurface(width: 256, height: 128, bgra: true) else { throw XCTSkip("IOSurface is unavailable") }
-        let image = try XCTUnwrap(DocumentSurfaceImage.make(surface))
+        let image = try XCTUnwrap(DocumentSurfaceImage.make(surface)?.cgImage)
         XCTAssertEqual(image.width, surface.width)
         XCTAssertEqual(image.height, surface.height)
         XCTAssertEqual(image.bytesPerRow, surface.bytesPerRow)

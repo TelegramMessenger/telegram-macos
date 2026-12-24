@@ -145,7 +145,7 @@
   "packages/NewsUI:tests": 1787,
   "packages/NumberPluralization:sources": 119,
   "packages/NumberPluralization:tests": 74,
-  "packages/OnDeviceSpeech:sources": 4168,
+  "packages/OnDeviceSpeech:sources": 4110,
   "packages/OnDeviceSpeech:tests": 577,
   "packages/PeerInfoUI:sources": 15643,
   "packages/PeerInfoUI:tests": 3275,

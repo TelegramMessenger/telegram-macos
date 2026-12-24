@@ -1,5 +1,6 @@
 import PlatformServices
 import Foundation
+import StoryViewerPolicy
 import ColorPalette
 import Postbox
 import TelegramCore
@@ -313,11 +314,10 @@ final class StoryInputBar {
             return
         }
         let state = arguments.interaction.presentation
-        if story.storyItem.myReaction == like.item.reaction || (resetIfNeeded && story.storyItem.myReaction != nil) {
-            arguments.actions?.like(nil, state)
-        } else {
-            arguments.actions?.like(like.item.reaction, state)
-            setReaction(like.item.reaction, state: state, appear: true, animated: true)
+        let selected = storyLikeSelection(current: story.storyItem.myReaction, picked: like.item.reaction, resetIfNeeded: resetIfNeeded)
+        arguments.actions?.like(selected, state)
+        if let selected {
+            setReaction(selected, state: state, appear: true, animated: true)
             StoryInputReactionEffect.play(like, in: likeAnchor, context: arguments.context)
         }
         if kind == .reply {

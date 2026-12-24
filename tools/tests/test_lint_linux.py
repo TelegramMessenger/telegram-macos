@@ -61,8 +61,12 @@ class LintLinuxTests(unittest.TestCase):
         lint.Toolchain, lint.dump = self.originals
         self.directory.cleanup()
 
-    def dump(self, folder, linux, cache):
-        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as handle:
+    def dump(self, folder, linux, cache, *, macos=False):
+        manifest = Path(folder) / "manifest.json"
+        mac_manifest = manifest.with_name("manifest-macos.json")
+        if macos and mac_manifest.exists():
+            manifest = mac_manifest
+        with manifest.open(encoding="utf-8") as handle:
             return json.load(handle)
 
     def write(self, path, text):
@@ -79,6 +83,12 @@ class LintLinuxTests(unittest.TestCase):
             "targets": targets, "dependencies": links, "products": [{"name": item["name"], "targets": [item["name"]]} for item in targets]}))
         for item in targets:
             self.write(f"{folder}/{name}/{item.get('path') or 'Sources/' + item['name']}/File.swift", (sources or {}).get(item["name"], "import Foundation\n"))
+
+    def package_with_hidden_mac_service(self):
+        self.package("Base", [target("Base"), target("Service")], sources={"Service": "import AppKit\n"})
+        manifest = Path(self.root) / "packages/Base/manifest.json"
+        manifest.rename(manifest.with_name("manifest-macos.json"))
+        self.package("Base", [target("Base")])
 
     def run_lint(self, *arguments):
         output = io.StringIO()
@@ -212,6 +222,44 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.assertIn("Base/Service: Mac only: runs in an XPC service", output)
         self.assertIn("Feature/Feature: blocked by Service (Mac only)", output)
 
+    def test_a_visible_mac_only_entry_needs_no_macos_projection(self):
+        self.two_packages()
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Base": "a Mac host"}}))
+        with unittest.mock.patch.object(lint, "dump", wraps=self.dump) as dump:
+            code, output = self.run_lint("Base", "--json")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(json.loads(output)["packages"]["Base"]["Base"]["state"], "mac")
+        self.assertFalse(any(call.kwargs.get("macos") for call in dump.call_args_list))
+
+    def test_a_hidden_mac_only_entry_is_valid_without_adding_it_to_the_linux_graph(self):
+        self.package_with_hidden_mac_service()
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Service": "runs in an XPC service"}}))
+        code, output = self.run_lint("--update-baseline", "--json")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(set(json.loads(output)["packages"]["Base"]), {"Base"})
+        self.assertEqual(self.recorded()["modules"], {"Base": ["Base"]})
+
+    def test_a_mac_only_name_must_exist_in_its_own_package(self):
+        self.package_with_hidden_mac_service()
+        self.package("Other", [target("Servcie")])
+        self.write(lint.ALLOW, json.dumps({"mac_only": {
+            "Base/Service": "runs in an XPC service",
+            "Base/Servcie": "misspelled service",
+            "Missing/Service": "missing owner",
+        }}))
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 2, output)
+        self.assertIn("Base/Servcie", output)
+        self.assertIn("Missing/Service", output)
+        self.assertNotIn("Base/Service", output)
+
+    def test_a_linux_library_must_exist_in_the_linux_graph(self):
+        self.package_with_hidden_mac_service()
+        self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Base/Service": "native library"}}))
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 2, output)
+        self.assertIn("no module Base/Service", output)
+
     def test_a_mac_only_module_needs_a_reason_and_must_exist(self):
         self.two_packages()
         self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Base": " "}}))
@@ -226,6 +274,22 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 1)
         self.assertIn("Feature/Feature: blocked by Feature (Mac only)", output)
+
+    def test_a_recorded_mac_only_module_hidden_on_linux_is_not_deleted(self):
+        self.package("Base", [target("Base"), target("Service")])
+        code, output = self.run_lint("--update-baseline")
+        self.assertEqual(code, 0, output)
+        baseline = self.recorded()
+        self.assertEqual(baseline["modules"], {"Base": ["Base", "Service"]})
+
+        self.package_with_hidden_mac_service()
+        self.write(lint.ALLOW, json.dumps({"mac_only": {"Base/Service": "runs in an XPC service"}}))
+        for argument in ("--ci", "--update-baseline"):
+            with self.subTest(argument=argument):
+                code, output = self.run_lint(argument)
+                self.assertEqual(code, 1, output)
+                self.assertIn("Base/Service", output)
+                self.assertEqual(self.recorded()["modules"], baseline["modules"])
 
     def test_refuses_an_edited_baseline(self):
         self.two_packages()

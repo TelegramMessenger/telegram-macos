@@ -195,7 +195,7 @@ public enum InputPasteboardParser {
         if typeIdentifier == "public.svg-image" {
             let rendered: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
                 let request = DocumentClient.fast.renderPDFNatural(data: imageData, includeText: false) { page in
-                    subscriber.putNext(page?.image)
+                    subscriber.putNext(page?.raster.cgImage)
                     subscriber.putCompletion()
                 }
                 return ActionDisposable { request.cancel() }

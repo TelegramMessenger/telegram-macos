@@ -1,8 +1,9 @@
 import Foundation
 
 public enum PlatformPNG {
-    public static func notification(_ image: PlatformImage) -> Data? {
-        let side = 96
+    public static func notification(_ image: PlatformImage) -> Data? { encode(image, side: 96) }
+
+    public static func encode(_ image: PlatformImage, side: Int) -> Data? {
         guard image.width > 0, image.height > 0 else { return nil }
         let scale = min(1, Double(side) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * scale).rounded())), height = max(1, Int((Double(image.height) * scale).rounded()))

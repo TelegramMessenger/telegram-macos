@@ -4,7 +4,7 @@ import PlatformWindows
 import XCTest
 
 final class WindowsMediaControlsTests: XCTestCase {
-    private final class FakeHost: WindowsMediaHost {
+    private class RecordedHost {
         var calls: [String] = []
         var state: WindowsMediaState?
         var accepts = true
@@ -38,8 +38,20 @@ final class WindowsMediaControlsTests: XCTestCase {
         }
     }
 
+    private final class LegacyHost: RecordedHost, WindowsMediaHost {}
+
+    private final class ArtworkHost: RecordedHost, WindowsMediaHost {
+        let supportsArtwork = true
+        var artwork: [Data?] = []
+
+        func apply(_ state: WindowsMediaState, artwork: Data?, changes: WindowsMediaChanges) -> Bool {
+            self.artwork.append(artwork)
+            return apply(state, changes: changes)
+        }
+    }
+
     private let everything = "playback display buttons timeline"
-    private let host = FakeHost()
+    private let host = LegacyHost()
     private var clock = 100.0
     private var timers: [Int: (at: Double, action: () -> Void)] = [:]
     private var lastTimer = 0
@@ -66,8 +78,13 @@ final class WindowsMediaControlsTests: XCTestCase {
         super.tearDown()
     }
 
-    private func publish(_ title: String = "Song", artist: String? = "Artist", kind: PlatformNowPlaying.Kind = .audio, state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 0, rate: Double = 1) {
-        controls.publish(PlatformNowPlaying(title: title, artist: artist, kind: kind, state: state, duration: duration, elapsed: elapsed, rate: rate))
+    private func publish(_ title: String = "Song", artist: String? = "Artist", kind: PlatformNowPlaying.Kind = .audio, state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 0, rate: Double = 1, artwork: PlatformImage? = nil) {
+        controls.publish(PlatformNowPlaying(title: title, artist: artist, kind: kind, state: state, duration: duration, elapsed: elapsed, rate: rate, artwork: artwork))
+    }
+
+    private func image(_ color: [UInt8], width: Int = 1, height: Int = 1) throws -> PlatformImage {
+        let pixels = Data((0 ..< width * height).flatMap { _ in color })
+        return try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
     }
 
     private func send(_ event: WindowsMediaEvent) -> [PlatformMediaCommand] {
@@ -232,6 +249,75 @@ final class WindowsMediaControlsTests: XCTestCase {
         publish("Last")
         XCTAssertEqual(host.takeCalls(), ["display timeline", "clear"])
         XCTAssertEqual(send(.button(0)), [])
+    }
+
+    func testArtworkFollowsTheTrackWithoutTouchingItsTimeline() throws {
+        let host = ArtworkHost()
+        controls = WindowsMediaControls(host: host, now: { 0 }, schedule: { _, _ in PlatformBlockObservation {} })
+        let red = try image([255, 0, 0, 255]), blue = try image([0, 0, 255, 255])
+        let redPNG = PlatformPNG.encode(red, side: 512), bluePNG = PlatformPNG.encode(blue, side: 512)
+        XCTAssertNotNil(redPNG)
+        XCTAssertNotEqual(redPNG, bluePNG)
+
+        publish()
+        publish(artwork: red)
+        publish(artwork: red)
+        publish(state: .paused, artwork: red)
+        publish(state: .paused, artwork: blue)
+        publish("Next", state: .paused)
+        publish("Last", state: .paused, artwork: red)
+
+        XCTAssertEqual(host.takeCalls(), [everything, "display", "playback timeline", "display", "display timeline", "display timeline"])
+        XCTAssertEqual(host.artwork, [nil, redPNG, nil, bluePNG, nil, redPNG])
+    }
+
+    func testLargeArtworkIsReducedAndKeepsItsProportions() throws {
+        let host = ArtworkHost()
+        controls = WindowsMediaControls(host: host, now: { 0 }, schedule: { _, _ in PlatformBlockObservation {} })
+        try publish(artwork: image([10, 20, 30, 255], width: 1024, height: 256))
+        let png = try XCTUnwrap(host.artwork.first ?? nil)
+        XCTAssertEqual([UInt8](png[16 ..< 24]), [0, 0, 2, 0, 0, 0, 0, 128])
+    }
+
+    func testArtworkThatCannotBeReadLeavesTheTrack() {
+        final class Unreadable: PlatformImageStorage {
+            func pixels() -> PlatformPixels? { nil }
+        }
+        let host = ArtworkHost()
+        controls = WindowsMediaControls(host: host)
+        publish(artwork: PlatformImage(width: 8, height: 8, storage: Unreadable()))
+        XCTAssertEqual(host.takeCalls(), [everything])
+        XCTAssertEqual(host.artwork, [nil])
+        XCTAssertEqual(host.state?.display.title, "Song")
+    }
+
+    func testArtworkReturnsWithTheControlsAndIsReleasedWithTheItem() throws {
+        let host = ArtworkHost()
+        controls = WindowsMediaControls(host: host)
+        host.accepts = false
+        weak var storage: PlatformImageStorage?
+        let png: Data?
+        do {
+            let cover = try image([255, 0, 0, 255])
+            storage = cover.storage
+            png = PlatformPNG.encode(cover, side: 512)
+            publish(artwork: cover)
+        }
+        host.accepts = true
+        host.handler?(.controlsAvailable)
+        XCTAssertEqual(host.takeCalls(), [everything, everything])
+        XCTAssertNotNil(png)
+        XCTAssertEqual(host.artwork, [png, png])
+        XCTAssertNotNil(storage)
+        controls.publish(nil)
+        XCTAssertNil(storage)
+    }
+
+    func testAHostWithoutArtworkIsNotAskedToShowIt() throws {
+        publish()
+        try publish(artwork: image([255, 0, 0, 255]))
+        publish()
+        XCTAssertEqual(host.takeCalls(), [everything])
     }
 
     func testTheItemReturnsWithTheControls() {

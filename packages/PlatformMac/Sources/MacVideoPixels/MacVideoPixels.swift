@@ -21,7 +21,7 @@ public final class MacVideoPixels: PlatformVideoPixels {
 
     public init?(surface: IOSurface) {
         IOSurfaceRemoveAllValues(surface)
-        guard let buffer = SurfaceBytes.pixelBuffer(surface) else { return nil }
+        guard let buffer = BMPixelBufferCreateWithSurface(surface, nil) else { return nil }
         self.buffer = buffer
     }
 
