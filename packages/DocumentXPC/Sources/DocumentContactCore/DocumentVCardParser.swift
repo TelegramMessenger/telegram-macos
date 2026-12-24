@@ -35,46 +35,29 @@ public enum DocumentVCardParser {
         return String(bytes: bytes, encoding: .utf8)
     }
 
-    static func unescape(_ value: String) -> String {
-        var result = ""
-        var escaped = false
-        for character in value {
-            if escaped {
-                result.append(character == "n" || character == "N" ? "\n" : character)
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else {
-                result.append(character)
-            }
-        }
-        return result
-    }
-
     private static func cards(in text: String) -> [DocumentContactSource]? {
-        let lines = unfold(text)
+        let lines = unfold(Array(text.utf8))
         var result: [DocumentContactSource] = []
         var index = 0
         while index < lines.count {
-            while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
+            while index < lines.count, lines[index].isBlank { index += 1 }
             if index >= lines.count { break }
-            if lines[index].uppercased() != "BEGIN:VCARD" { return result.isEmpty ? nil : result }
+            if !lines[index].isMark("BEGIN:VCARD") { return result.isEmpty ? nil : result }
             index += 1
-            var body: [String] = []
+            var body: [VCardText] = []
             var depth = 1
             var nested = false
             var closed = false
             while index < lines.count {
                 let line = lines[index]
                 index += 1
-                let upper = line.uppercased()
-                if upper == "BEGIN:VCARD" {
+                if line.isMark("BEGIN:VCARD") {
                     depth += 1
                     nested = true
                     body.removeAll()
                     continue
                 }
-                if upper == "END:VCARD" {
+                if line.isMark("END:VCARD") {
                     depth -= 1
                     if depth == 0 { closed = true; break }
                     continue
@@ -88,52 +71,49 @@ public enum DocumentVCardParser {
         return result
     }
 
-    private static func unfold(_ text: String) -> [String] {
-        var lines: [String] = []
-        var current = ""
+    private static func unfold(_ bytes: [UInt8]) -> [VCardText] {
+        var text: [UInt8] = []
+        text.reserveCapacity(bytes.count)
+        var lines: [Range<Int>] = []
+        var start = 0
         var quotedPrintable: Bool?
-        let scalars = Array(text.unicodeScalars)
         var i = 0
-        while i < scalars.count {
-            let value = scalars[i]
-            if value == "\r" || value == "\n" {
-                if value == "\r", i + 1 < scalars.count, scalars[i + 1] == "\n" { i += 1 }
+        while i < bytes.count {
+            let end = bytes[i...].firstIndex { $0 == .newline || $0 == .carriageReturn } ?? bytes.count
+            text += bytes[i ..< end]
+            guard end < bytes.count else { break }
+            i = end + (bytes[end...].starts(with: [.carriageReturn, .newline]) ? 2 : 1)
+            if i < bytes.count, bytes[i] == .space || bytes[i] == .tab {
                 i += 1
-                if i < scalars.count, scalars[i] == " " || scalars[i] == "\t" {
-                    i += 1
-                    continue
-                }
-                if current.hasSuffix("=") {
-                    if quotedPrintable == nil { quotedPrintable = isQuotedPrintable(current) }
-                    if quotedPrintable == true {
-                        current.removeLast()
-                        continue
-                    }
-                }
-                lines.append(current)
-                current = ""
-                quotedPrintable = nil
                 continue
             }
-            current.unicodeScalars.append(value)
-            i += 1
+            if start < text.count, text[start...].has(.equals, at: text.count - 1) {
+                if quotedPrintable == nil { quotedPrintable = isQuotedPrintable(text[start...]) }
+                if quotedPrintable == true {
+                    text.removeLast()
+                    continue
+                }
+            }
+            lines.append(start ..< text.count)
+            start = text.count
+            quotedPrintable = nil
         }
-        if !current.isEmpty { lines.append(current) }
-        return lines
+        if start < text.count { lines.append(start ..< text.count) }
+        return lines.map { text[$0] }
     }
 
-    private static func isQuotedPrintable(_ line: String) -> Bool {
-        return line.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil
+    private static func isQuotedPrintable(_ line: VCardText) -> Bool {
+        return line.contains(.hyphen) && line.string.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil
     }
 
-    private static func card(_ lines: [String]) -> DocumentContactSource? {
+    private static func card(_ lines: [VCardText]) -> DocumentContactSource? {
         var version = "3.0"
         var properties: [VCardProperty] = []
         var labels: [String: String] = [:]
         for line in lines {
             guard let property = VCardProperty(line) else { continue }
-            if property.name == "VERSION" { version = property.value; continue }
-            if property.name == "X-ABLABEL", let group = property.group { labels[group] = unescape(property.decoded(version: version)); continue }
+            if property.name == "VERSION" { version = property.value.string; continue }
+            if property.name == "X-ABLABEL", let group = property.group { labels[group] = property.decoded(version: version).unescaped; continue }
             properties.append(property)
         }
         if properties.isEmpty { return nil }
@@ -145,10 +125,10 @@ public enum DocumentVCardParser {
         var formattedName: String?
         var company = false
         for property in properties {
-            let decoded = property.decoded(version: version)
+            var decoded: VCardText { property.decoded(version: version) }
             switch property.name {
             case "N":
-                let parts = split(decoded, separator: ";")
+                let parts = split(decoded)
                 let family = trim(parts, 0)
                 let given = trim(parts, 1)
                 let middle = trim(parts, 2)
@@ -163,34 +143,34 @@ public enum DocumentVCardParser {
                     nameFromN = true
                 }
             case "FN":
-                formattedName = unescape(decoded)
+                formattedName = decoded.unescaped
             case "ORG":
-                source.organizationName = trim(split(decoded, separator: ";"), 0)
+                source.organizationName = trim(split(decoded), 0)
             case "TITLE":
-                source.jobTitle = unescape(decoded).trimmingCharacters(in: .whitespaces)
+                source.jobTitle = decoded.unescaped.trimmed
             case "BDAY":
-                source.birthday = birthday(unescape(decoded), property: property)
+                source.birthday = birthday(decoded.unescaped, property: property)
             case "X-ABSHOWAS":
-                company = unescape(decoded).uppercased() == "COMPANY"
+                company = decoded.unescaped.uppercased() == "COMPANY"
             case "TEL":
-                let value = unescape(decoded).trimmingCharacters(in: .whitespaces)
+                let value = decoded.unescaped.trimmed
                 guard !value.isEmpty else { continue }
                 phones.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? phoneLabel(property), value: value, identifier: "phone-\(phones.count)")))
             case "EMAIL":
-                let value = unescape(decoded).trimmingCharacters(in: .whitespaces)
+                let value = decoded.unescaped.trimmed
                 guard !value.isEmpty else { continue }
                 emails.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? emailOrURLLabel(property), value: value, identifier: "email-\(emails.count)")))
             case "URL":
-                let value = urlValue(unescape(decoded))
+                let value = urlValue(decoded.unescaped)
                 guard !value.isEmpty else { continue }
                 urls.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? emailOrURLLabel(property), value: value, identifier: "url-\(urls.count)")))
             case "ADR":
                 addresses.append((property.preferenceRank, .init(label: customLabel(property, labels) ?? addressLabel(property), value: addressValue(decoded), identifier: "postal-\(addresses.count)")))
             case "X-SOCIALPROFILE", "SOCIALPROFILE":
-                let profile = social(unescape(decoded), property: property)
+                let profile = social(decoded.unescaped, property: property)
                 socials.append((property.preferenceRank, .init(label: profile.service, value: profile.value, identifier: "social-\(socials.count)")))
             case "IMPP", "X-AIM", "X-JABBER", "X-ICQ", "X-SKYPE", "X-SKYPE-USERNAME", "X-MSN", "X-YAHOO", "X-GOOGLE-TALK", "X-QQ":
-                guard let item = instant(unescape(decoded), property: property) else { continue }
+                guard let item = instant(decoded.unescaped, property: property) else { continue }
                 let key = item.label + "\u{1e}" + item.value
                 let rank = property.preferenceRank
                 if let index = messageIndices[key] {
@@ -232,10 +212,10 @@ public enum DocumentVCardParser {
     }
 
     private static func applyFormattedName(_ value: String, to source: inout DocumentContactSource) {
-        let text = value.trimmingCharacters(in: .whitespaces)
+        let text = value.trimmed
         if let comma = text.firstIndex(of: ",") {
-            source.familyName = String(text[..<comma]).trimmingCharacters(in: .whitespaces)
-            source.givenName = String(text[text.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
+            source.familyName = String(text[..<comma]).trimmed
+            source.givenName = String(text[text.index(after: comma)...]).trimmed
             return
         }
         let parts = text.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -265,7 +245,7 @@ public enum DocumentVCardParser {
 
     private static func birthday(_ value: String, property: VCardProperty) -> DateComponents? {
         if property.parameters["VALUE"]?.uppercased() == "TEXT" { return nil }
-        let raw = value.trimmingCharacters(in: .whitespaces)
+        let raw = value.trimmed
         if raw.isEmpty { return nil }
         var year: Int?
         var month: Int?
@@ -347,13 +327,13 @@ public enum DocumentVCardParser {
     }
 
     private static func urlValue(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        let trimmed = value.trimmed
         if let index = trimmed.firstIndex(of: ";") { return String(trimmed[..<index]) }
         return trimmed
     }
 
-    private static func addressValue(_ value: String) -> String {
-        let parts = split(value, separator: ";")
+    private static func addressValue(_ value: VCardText) -> String {
+        let parts = split(value)
         let street = [trim(parts, 0), trim(parts, 2), trim(parts, 1)].filter { !$0.isEmpty }.joined(separator: "\n")
         return DocumentContactSource.postalText(street: street, city: trim(parts, 3), country: trim(parts, 6))
     }
@@ -406,24 +386,13 @@ public enum DocumentVCardParser {
         }
     }
 
-    private static func split(_ value: String, separator: Character) -> [String] {
-        var parts: [String] = []
-        var current = ""
-        var escaped = false
-        for character in value {
-            if escaped { current.append("\\"); current.append(character); escaped = false; continue }
-            if character == "\\" { escaped = true; continue }
-            if character == separator { parts.append(unescape(current)); current = ""; continue }
-            current.append(character)
-        }
-        if escaped { current.append("\\") }
-        parts.append(unescape(current))
-        return parts
+    private static func split(_ value: VCardText) -> [String] {
+        value.fields(skipping: .escaped).map { $0.unescaped }
     }
 
     private static func trim(_ parts: [String], _ index: Int) -> String {
         guard index < parts.count else { return "" }
-        return parts[index].trimmingCharacters(in: .whitespaces)
+        return parts[index].trimmed
     }
 }
 
@@ -432,7 +401,7 @@ private struct VCardProperty {
     var name: String
     var parameters: [String: String]
     var types: [String]
-    var value: String
+    var value: VCardText
     var preferenceRank: Int {
         if let raw = parameters["PREF"], raw.utf8.count <= 2 || raw == "100",
            raw.allSatisfy({ $0.isASCII && $0.isNumber }), let rank = Int(raw), rank > 0 {
@@ -441,29 +410,26 @@ private struct VCardProperty {
         return types.contains { $0.uppercased() == "PREF" } ? 1 : .max
     }
 
-    init?(_ line: String) {
-        guard let colon = Self.colon(in: line) else { return nil }
-        let left = String(line[..<colon])
-        value = String(line[line.index(after: colon)...])
-        var head = left
-        let nameEnd = left.firstIndex(of: ";") ?? left.endIndex
-        if let dot = left[..<nameEnd].firstIndex(of: ".") {
-            group = String(left[..<dot])
-            head = String(left[left.index(after: dot)...])
+    init?(_ line: VCardText) {
+        guard let colon = line.range(of: .colon, skipping: .quoted) else { return nil }
+        value = line[colon.upperBound...]
+        var head = line[..<colon.lowerBound]
+        if let dot = head[..<(head.range(of: .semicolon)?.lowerBound ?? head.endIndex)].range(of: .dot) {
+            group = head[..<dot.lowerBound].string
+            head = head[dot.upperBound...]
         }
-        let pieces = Self.splitParams(head)
-        guard let rawName = pieces.first, !rawName.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        name = rawName.trimmingCharacters(in: .whitespaces).uppercased()
+        let pieces = head.fields(skipping: .quoted).map { $0.string.trimmed }
+        guard let rawName = pieces.first, !rawName.isEmpty else { return nil }
+        name = rawName.uppercased()
         var parameters: [String: String] = [:]
         var types: [String] = []
-        for piece in pieces.dropFirst() {
-            let item = piece.trimmingCharacters(in: .whitespaces)
+        for item in pieces.dropFirst() {
             if item.isEmpty { continue }
             if let eq = item.firstIndex(of: "=") {
-                let key = String(item[..<eq]).trimmingCharacters(in: .whitespaces).uppercased()
-                var raw = String(item[item.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+                let key = String(item[..<eq]).trimmed.uppercased()
+                var raw = String(item[item.index(after: eq)...]).trimmed
                 if raw.hasPrefix("\""), raw.hasSuffix("\""), raw.count >= 2 { raw = String(raw.dropFirst().dropLast()) }
-                if key == "TYPE" { types.append(contentsOf: raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
+                if key == "TYPE" { types.append(contentsOf: raw.split(separator: ",").map { String($0).trimmed }) }
                 else { parameters[key] = raw }
             } else {
                 types.append(item)
@@ -473,36 +439,12 @@ private struct VCardProperty {
         self.types = types
     }
 
-    func decoded(version: String) -> String {
-        var bytes = Array(value.utf8)
-        let encoding = (parameters["ENCODING"] ?? "").uppercased()
-        if encoding == "QUOTED-PRINTABLE" || types.contains(where: { $0.uppercased() == "QUOTED-PRINTABLE" }) {
-            bytes = Self.quotedPrintable(value)
-        }
+    func decoded(version: String) -> VCardText {
+        let isQuoted = parameters["ENCODING"]?.uppercased() == "QUOTED-PRINTABLE" || types.contains { $0.uppercased() == "QUOTED-PRINTABLE" }
+        let bytes = isQuoted ? Self.quotedPrintable(value.string)[...] : value
         let charset = parameters["CHARSET"]?.uppercased() ?? (version.hasPrefix("2") && bytes.contains(where: { $0 >= 0x80 }) ? "MACROMAN" : "UTF-8")
-        return Self.string(bytes, charset: charset) ?? value
-    }
-
-    private static func colon(in line: String) -> String.Index? {
-        var quoted = false
-        for index in line.indices {
-            if line[index] == "\"" { quoted.toggle() }
-            if line[index] == ":", !quoted { return index }
-        }
-        return nil
-    }
-
-    private static func splitParams(_ value: String) -> [String] {
-        var parts: [String] = []
-        var current = ""
-        var quoted = false
-        for character in value {
-            if character == "\"" { quoted.toggle(); current.append(character); continue }
-            if character == ";", !quoted { parts.append(current); current = ""; continue }
-            current.append(character)
-        }
-        parts.append(current)
-        return parts
+        if !isQuoted, charset == "UTF-8", bytes.first != 0xef { return bytes }
+        return Self.string(Array(bytes), charset: charset).map { Array($0.utf8)[...] } ?? value
     }
 
     private static func quotedPrintable(_ value: String) -> [UInt8] {
@@ -556,5 +498,94 @@ private struct VCardProperty {
             else if let scalar = UnicodeScalar(table[Int(byte - 0x80)]) { scalars.append(scalar) }
         }
         return String(String.UnicodeScalarView(scalars))
+    }
+}
+
+private typealias VCardText = ArraySlice<UInt8>
+
+private extension UInt8 {
+    static let tab: UInt8 = 9, newline: UInt8 = 10, carriageReturn: UInt8 = 13, space: UInt8 = 32, quote: UInt8 = 34, hyphen: UInt8 = 45
+    static let dot: UInt8 = 46, colon: UInt8 = 58, semicolon: UInt8 = 59, equals: UInt8 = 61, backslash: UInt8 = 92
+}
+
+private extension VCardText {
+    enum Skipped { case nothing, quoted, escaped }
+
+    var string: String { String(decoding: self, as: UTF8.self) }
+
+    var isBlank: Bool {
+        guard let first else { return true }
+        return (first == .space || first == .tab || first >= 0x80) && string.trimmed.isEmpty
+    }
+
+    var unescaped: String {
+        guard let first = range(of: .backslash)?.lowerBound else { return string }
+        var result = Array(self[..<first])
+        var next = first + 1
+        while next < endIndex {
+            let isNewline = has(UInt8(ascii: "n"), at: next) || has(UInt8(ascii: "N"), at: next)
+            let end = range(of: .backslash, from: next + 1)?.lowerBound ?? endIndex
+            result.append(isNewline ? .newline : self[next])
+            result += self[next + 1 ..< end]
+            next = end + 1
+        }
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    func isMark(_ mark: String) -> Bool {
+        guard let last, last | 0x20 == UInt8(ascii: "d"), count >= mark.utf8.count, count <= 2 * mark.utf8.count else { return false }
+        return string.uppercased() == mark
+    }
+
+    func fields(skipping skipped: Skipped) -> [VCardText] {
+        var result: [VCardText] = []
+        var start = startIndex
+        while let end = range(of: .semicolon, from: start, skipping: skipped) {
+            result.append(self[start ..< end.lowerBound])
+            start = end.upperBound
+        }
+        return result + [self[start...]]
+    }
+
+    func range(of mark: UInt8, from start: Int? = nil, skipping skipped: Skipped = .nothing) -> Range<Int>? {
+        var isQuoted = false
+        var i = start ?? startIndex
+        while i < endIndex {
+            let byte = self[i]
+            if skipped == .quoted, byte == .quote, has(.quote, at: i) { isQuoted.toggle() }
+            if skipped == .escaped, byte == .backslash, has(.backslash, at: i) {
+                i += 2
+                continue
+            }
+            if !isQuoted {
+                if byte == mark, has(mark, at: i) { return i ..< i + 1 }
+                if byte == 0xcd, mark == .semicolon, i + 1 < endIndex, self[i + 1] == 0xbe, isCharacter(i ..< i + 2) { return i ..< i + 2 }
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    func has(_ byte: UInt8, at index: Int) -> Bool {
+        self[index] == byte && isCharacter(index ..< index + 1)
+    }
+
+    private func isCharacter(_ range: Range<Int>) -> Bool {
+        func isLead(_ byte: UInt8) -> Bool { byte & 0xc0 != 0x80 }
+        if range.lowerBound > startIndex, self[range.lowerBound - 1] >= 0x80 {
+            let start = self[..<range.lowerBound].lastIndex(where: isLead) ?? startIndex
+            if self[start ..< range.upperBound].string.count == 1 { return false }
+        }
+        guard range.upperBound < endIndex, self[range.upperBound] >= 0x80 else { return true }
+        let end = self[(range.upperBound + 1)...].firstIndex(where: isLead) ?? endIndex
+        return self[range.lowerBound ..< end].string.count > 1
+    }
+}
+
+private extension String {
+    var trimmed: String {
+        func isSpace(_ scalar: Unicode.Scalar) -> Bool { scalar.isASCII ? scalar == " " || scalar == "\t" : CharacterSet.whitespaces.contains(scalar) }
+        guard let first = unicodeScalars.first, let last = unicodeScalars.last, isSpace(first) || isSpace(last) else { return self }
+        return trimmingCharacters(in: .whitespaces)
     }
 }
