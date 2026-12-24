@@ -50,3 +50,46 @@ test "a folder link can clear its optional name using the shared prompt" {
     handle("renamed", args: [""])
     expect(draftTitle == "" && modalTitle == "ShareFolder.Title")
 }
+
+test "a chat that can no longer be shared stays in the link until it is taken out" {
+    set(link: [...link, "peers": ["104", "101"]])
+    expect(element("selectAll").text == "SELECT ALL")
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["102", "103"])
+    expect(element("selectAll").text == "DESELECT ALL")
+    tap("104")
+    expect(state("selectionOverrides") == ["102", "103", "104"])
+    expect(element("selectAll").text == "DESELECT ALL")
+    handle("pick", args: ["104"])
+    expect(state("selectionOverrides") == ["102", "103", "104"])
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["104", "101"])
+    expect(element("selectAll").text == "SELECT ALL")
+    expect(state("button").destructive)
+}
+
+test "select all follows new data and keeps the choice of a chat that left the folder" {
+    handle("appear")
+    tap("101")
+    set(data: [...data, "peers": [data.peers[1], data.peers[2], ["id": "106", "title": "New group", "eligible": true, "kind": "group"]]])
+    handle("change", args: ["data"])
+    expect(state("seenEligible") == ["101", "102", "103", "106"])
+    expect(element("selectAll").text == "SELECT ALL")
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["101", "103", "106"])
+    expect(element("selectAll").text == "DESELECT ALL")
+    handle("primary")
+    expectCall("folders.editLink", args: ["Team chats", ["102", "103", "106"]], count: 1)
+}
+
+test "a selected chat that left the folder does not count as one of the chats to pick" {
+    handle("appear")
+    set(data: [...data, "peers": [data.peers[1], data.peers[2]]])
+    expect(element("selectAll").text == "SELECT ALL")
+    handle("pick", args: ["101"])
+    expect(state("selectionOverrides") == [])
+    tap("selectAll")
+    expect(state("selectionOverrides") == ["103"])
+    handle("primary")
+    expectCall("folders.editLink", args: ["Team chats", ["101", "102", "103"]], count: 1)
+}

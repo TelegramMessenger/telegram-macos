@@ -29,8 +29,8 @@ func eligibleIds() = map(eligiblePeers(), "id")
 func initiallySelected(id) = link == nil || contains(link.peers, id)
 func candidateIds() = link == nil ? seenEligible : link.peers + filter(seenEligible, id => !contains(link.peers, id))
 func selectedIds() = filter(candidateIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
-func editableIds() = eligibleIds() + map(filter(data.peers, p => !p.eligible && contains(selectedIds(), p.id)), "id")
-func allSelected() = all(editableIds(), id => contains(selectedIds(), id))
+func editableIds(selected) = eligibleIds() + map(filter(data.peers, p => !p.eligible && contains(selected, p.id)), "id")
+func allSelected(editable, selected) = all(editable, id => contains(selected, id))
 func linkLabel(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
 func status(p) = l10n(p.eligible ? "ShareFolder.Status.Allowed" :
     !includedIds[p.id] ? "ShareFolder.Status.Disallowed.NoLonger" :
@@ -66,7 +66,7 @@ on refreshButton() {
 }
 
 on pick(id) {
-    if !pending && contains(editableIds(), id) {
+    if !pending && contains(editableIds(selectedIds()), id) {
         if contains(selectionOverrides, id) {
             selectionOverrides = filter(selectionOverrides, other => other != id)
         } else {
@@ -78,8 +78,9 @@ on pick(id) {
 
 on toggleAll() {
     if !pending {
-        let editable = editableIds()
-        let deselect = allSelected()
+        let selected = selectedIds()
+        let editable = editableIds(selected)
+        let deselect = allSelected(editable, selected)
         selectionOverrides = filter(selectionOverrides, id => !contains(editable, id)) + filter(editable, id => initiallySelected(id) == deselect)
         emit("refreshButton")
     }
@@ -239,12 +240,13 @@ InfoColumn(ready: data.ready, bottom: 20, blocks: [
         } else {
             let eligible = eligiblePeers()
             let selected = selectedIds()
+            let editable = editableIds(selected)
             let peerCount = count(data.peers)
             let caption = l10n("ShareFolder.Header.Title_other", count(selected))
-            if count(editableIds()) > 0 && peerCount > 1 {
+            if count(editable) > 0 && peerCount > 1 {
                 HStack(spacing: 20, alignment: .bottom) {
                     Label(text: caption, role: .footnote).fillWidth()
-                    TextButton(title: l10n(allSelected() ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
+                    TextButton(title: l10n(allSelected(editable, selected) ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
                         .onTap { emit("toggleAll") }.id("selectAll").offsetY(1)
                 }.padding(h: 34, top: 4, bottom: 7).fillWidth()
             } else {
