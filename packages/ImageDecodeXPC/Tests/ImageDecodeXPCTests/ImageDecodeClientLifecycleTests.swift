@@ -368,17 +368,17 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertGreaterThan(service.callCount, 0); XCTAssertEqual(client.admittedRequestCount, 0)
         }
         withFakeClient(FakeImageDecodeService(workers: 1, holding: true)) { client, service in
-            let first = client.decodeWithRetry(Data([1])) { _ in }
-            waitUntil { service.callCount == 1 }
+            let occupying = (0 ..< 2).map { client.decodeWithRetry(Data([1, UInt8($0)])) { _ in } }
+            waitUntil { service.callCount == 2 }
             let tasks = (0 ..< 16).map { i -> ImageDecodeTask in
                 let task = client.decodeWithRetry(Data([2, UInt8(i)])) { XCTAssertNil($0) }
                 task.cancel()
                 return task
             }
-            waitUntil { client.admittedRequestCount == 1 }; XCTAssertEqual(client.admittedRequestCount, 1)
+            waitUntil { client.admittedRequestCount == 2 }; XCTAssertEqual(client.admittedRequestCount, 2)
             service.releaseHeld()
-            XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 9])
-            withExtendedLifetime((first, tasks)) {}
+            XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 1, 9])
+            withExtendedLifetime((occupying, tasks)) {}
         }
 
         let stuck = StuckBackend(closes: true).client(), total = ImageDecodeLimits.maximumQueued + 4
