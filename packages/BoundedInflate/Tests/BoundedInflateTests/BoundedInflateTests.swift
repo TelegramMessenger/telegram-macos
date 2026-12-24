@@ -306,6 +306,44 @@ final class BoundedInflateTests: XCTestCase {
         XCTAssertNil(BoundedInflate.decompress(Data(repeating: 0, count: BoundedInflate.maximumInputSize + 1), maximumOutputSize: 1))
     }
 
+    func testCopiesFromEveryDistanceAmongLetters() throws {
+        var random = Random()
+        for distances in [Array(1 ... 40), [255, 256, 257, 4095, 32767, 32768]] {
+            var payload: [UInt8] = []
+            for distance in distances + distances.reversed() {
+                for length in [3, 4, 15, 16, 17, 31, 32, 33, 200, 258, 259, 1000] {
+                    while payload.count < distance { payload.append(UInt8(truncatingIfNeeded: random.next())) }
+                    for _ in 0 ..< length { payload.append(payload[payload.count - distance]) }
+                    for _ in 0 ..< Int(random.next() % 9) { payload.append(UInt8(truncatingIfNeeded: random.next())) }
+                }
+            }
+            for end in payload.count - 20 ... payload.count {
+                let source = Data(payload.prefix(end))
+                for (window, format): (Int32, BoundedInflate.Format) in [(31, .gzip), (15, .zlib), (-15, .raw)] {
+                    let encoded = try compress(source, window: window, level: 9)
+                    XCTAssertEqual(BoundedInflate.decompress(encoded, format: format, maximumOutputSize: end), source)
+                    XCTAssertEqual(BoundedInflate.decompress(encoded, format: format, maximumOutputSize: 1 << 20), source)
+                    XCTAssertNil(BoundedInflate.decompress(encoded, format: format, maximumOutputSize: end - 1))
+                }
+            }
+        }
+    }
+
+    func testGzipSizeThatDiffersFromTheContentIsRejected() throws {
+        for count in [0, 1, 300, 70_000] {
+            let source = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 / 7) })
+            let encoded = try compress(source)
+            for size: UInt32 in [0, 1, UInt32(count) &- 1, UInt32(count) + 1, UInt32(count) + 300, 1 << 20, 1 << 25, .max] where size != UInt32(count) {
+                let changed = encoded.dropLast(4) + (0 ..< 4).map { UInt8(truncatingIfNeeded: size >> ($0 * 8)) }
+                for limit in [count, 1 << 20, BoundedInflate.maximumOutputSize] {
+                    XCTAssertNil(BoundedInflate.decompress(changed, format: .gzip, maximumOutputSize: limit), "\(size) for \(count)")
+                    XCTAssertNil(NativeBoundedInflate.decompress(changed, format: .gzip, maximumOutputSize: limit), "\(size) for \(count)")
+                }
+            }
+            XCTAssertEqual(NativeBoundedInflate.decompress(encoded, format: .gzip, maximumOutputSize: 1 << 20), source)
+        }
+    }
+
     func testMultipleStoredBlocksSmallWindowsAndBlockBudget() throws {
         var random = Random()
         let payload = Data((0 ..< 200000).map { _ in UInt8(truncatingIfNeeded: random.next()) })
@@ -414,6 +452,16 @@ final class BoundedInflateTests: XCTestCase {
         }
     }
 
+    func testLongRunsOfLettersWithTenBitCodes() {
+        let literals = [1, 2] + [Int](repeating: 10, count: 256)
+        let source = (0 ..< 2000).map { $0 % 97 == 0 ? $0 / 97 % 2 : 2 + $0 * 7 % 254 }
+        let bits = block(literals: literals, distances: [0]) { bits, codes, _ in
+            for symbol in source { bits.put(code: codes[symbol], literals[symbol]) }
+            bits.put(code: codes[256], literals[256])
+        }
+        XCTAssertEqual(BoundedInflate.decompress(Data(bits.bytes), format: .raw, maximumOutputSize: 2000), Data(source.map { UInt8($0) }))
+    }
+
     func testTheLastBitOfTheEndCodeIsNeeded() {
         for longest in [2, 9, 10, 15] {
             var literals = [Int](repeating: 0, count: 258)
@@ -437,12 +485,15 @@ final class BoundedInflateTests: XCTestCase {
     func testDistancesStayInsideTheWindowOfTheHeader() throws {
         var random = Random()
         let part = Data((0 ..< 1000).map { _ in UInt8(truncatingIfNeeded: random.next()) })
-        var encoded = try compress(part + part, window: 15)
-        XCTAssertEqual(BoundedInflate.decompress(encoded, format: .zlib, maximumOutputSize: 2000), part + part)
-        for (header, accepted) in [(0x18, false), (0x28, true)] {
-            encoded[0] = UInt8(header)
-            encoded[1] = UInt8((31 - header * 256 % 31) % 31)
-            XCTAssertEqual(BoundedInflate.decompress(encoded, format: .zlib, maximumOutputSize: 2000), accepted ? part + part : nil)
+        let tail = Data((0 ..< 40).map { _ in UInt8(truncatingIfNeeded: random.next()) })
+        for source in [part + part, part + part + tail] {
+            var encoded = try compress(source, window: 15)
+            XCTAssertEqual(BoundedInflate.decompress(encoded, format: .zlib, maximumOutputSize: 3000), source)
+            for (header, accepted) in [(0x18, false), (0x28, true)] {
+                encoded[0] = UInt8(header)
+                encoded[1] = UInt8((31 - header * 256 % 31) % 31)
+                XCTAssertEqual(BoundedInflate.decompress(encoded, format: .zlib, maximumOutputSize: 3000), accepted ? source : nil)
+            }
         }
     }
 
@@ -457,6 +508,24 @@ final class BoundedInflateTests: XCTestCase {
                 bits.put(code: codes[256], 2)
             }
             XCTAssertEqual(BoundedInflate.decompress(Data(bits.bytes), format: .raw, maximumOutputSize: 100), expected.map { Data($0.utf8) }, "\(distances) \(code)")
+        }
+    }
+
+    func testReservedCodesOfFixedBlocksAreRejected() {
+        for tail in [0, 40] {
+            for (length, width, distance, accepted) in [(1, 7, 0, true), (1, 7, 30, false), (1, 7, 31, false), (0xc5, 8, 0, true), (0xc6, 8, 0, false), (0xc7, 8, 0, false)] {
+                var bits = Bits()
+                bits.put(1, 1)
+                bits.put(1, 2)
+                bits.put(code: 0x30 + 65, 8)
+                bits.put(code: length, width)
+                bits.put(code: distance, 5)
+                for _ in 0 ..< tail { bits.put(code: 0x30 + 66, 8) }
+                bits.put(0, 7)
+                let expected = Data(repeating: 65, count: width == 7 ? 4 : 259) + Data(repeating: 66, count: tail)
+                XCTAssertEqual(BoundedInflate.decompress(Data(bits.bytes), format: .raw, maximumOutputSize: 1000), accepted ? expected : nil, "\(length) \(distance)")
+                XCTAssertEqual(reference(Data(bits.bytes), window: -15), accepted ? expected : nil)
+            }
         }
     }
 
