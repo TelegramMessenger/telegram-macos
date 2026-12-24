@@ -69,9 +69,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 31 | [@egoritak](https://github.com/egoritak) | 786 | Legend | 16 | 9 | – |
 | 32 | [@Sspozi](https://github.com/Sspozi) | 759 | Legend | 22 | 7 | – |
-| 33 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 34 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 678 | Legend | 15 | 7 | 31 |
+| 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 753 | Legend | 16 | 8 | 31 |
+| 34 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 35 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 36 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 37 | [@Ampermetorka](https://github.com/Ampermetorka) | 622 | Legend | 11 | 7 | – |
 | 38 | [@TheStalin1](https://github.com/TheStalin1) | 611 | Legend | 60 | 3 | 48 |
