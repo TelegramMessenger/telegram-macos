@@ -11,10 +11,10 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 bytemuck = "1"
+client-h264 = { path = "h264" }
 client-vp9 = { path = "vp9" }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["gif"] }
-openh264 = "0.9"
 opus-decoder = "0.1"
 re_mp4 = "0.6"
 safer-ffi = { version = "0.1", default-features = false, features = ["std"] }

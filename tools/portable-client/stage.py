@@ -51,6 +51,7 @@ CLIENT_SHIMS = {"ClientPlatform"}
 CLIENT = {
     **{name: HERE / name for name in ("package.py", "playback")},
     **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "LICENSE vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
+    **{f"openh264/{name}": REPO / "core-xprojects/OpenH264/source" / name for name in "LICENSE codec/api codec/common codec/decoder".split()},
     **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
 }
 ENGINE_PARTS = (".cargo", "Sources", "engine", "native")

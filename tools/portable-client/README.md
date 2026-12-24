@@ -18,6 +18,8 @@ cargo build --release --lib --manifest-path playback/Cargo.toml
 CLIENT_NATIVE_LIBRARY=$PWD/native/target/release LOOM_HOST_LIBRARY=$PWD/host/gpui/target/release CLIENT_MEDIA_LIBRARY=$PWD/host/media/target/release CLIENT_PLAYBACK_LIBRARY=$PWD/playback/target/release swift build
 ```
 
+On x86-64 the build of `playback` needs `nasm` on `PATH`, on a Mac with an Intel processor from `brew install nasm`, and stops without it. `playback/h264` compiles the H.264 decoder from `core-xprojects/OpenH264/source`, and its fast code for x86-64 is written for that assembler. ARM64 doesn't need it.
+
 Run the `cargo` commands inside the tree: its `.cargo/config.toml` lets the `aes` crate use the AES instructions of ARM64 processors. The crate checks the processor at run time and uses its software code if the instructions are missing. Your own Rust flags, for example in `RUSTFLAGS`, override the flags in that file, so add `--cfg aes_armv8` to them. On ARM64 Linux and macOS the build stops without the flag. On Windows ARM64 the crate can't detect the instructions yet and always uses the software code.
 
 `host/gpui` is Loom's window library. On Windows also copy `loom_gpui.dll.lib` to `loom_gpui.lib` in its release folder, and put `loom_gpui.dll` next to `ClientApp.exe`.
@@ -33,7 +35,7 @@ git clone --filter=blob:none --single-branch --branch loom-macos-pin https://git
 git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/libvpx/libvpx
 ```
 
-On Linux install a C compiler and the development packages of ALSA (`libasound2-dev`), fontconfig, Wayland, X11-xcb, xcb-randr, xcb-xfixes, xkbcommon and xkbcommon-x11, plus a Vulkan driver (`mesa-vulkan-drivers` draws without a GPU). Tested on Ubuntu 24.04 with Swift 6.2.3.
+On Linux install a C compiler, on x86-64 also `nasm`, and the development packages of ALSA (`libasound2-dev`), fontconfig, Wayland, X11-xcb, xcb-randr, xcb-xfixes, xkbcommon and xkbcommon-x11, plus a Vulkan driver (`mesa-vulkan-drivers` draws without a GPU). Tested on Ubuntu 24.04 with Swift 6.2.3.
 
 Four groups of sources are not in Git: `FlatSerialization`, the Lean sync core and its bindings for TelegramCore and Postbox. `stage.py` copies them from `submodules/telegram-ios` when they were generated there, and otherwise makes them in `<folder>/cache` with flatc 24.12.23 and Lean 4.36.0. It uses the ones on `PATH` (for Lean also `LEAN_TOOLCHAIN` and elan's) or downloads the official releases and checks their SHA-256. Lean is a 0.9 GB download and 2.6 GB unpacked; `<folder>/cache/lean-4.36.0` can go once the tree is staged. There is no download for macOS, and none of flatc for Linux on ARM64: install them there or generate the sources in the submodule.
 
@@ -46,6 +48,7 @@ Everything runs in PowerShell on the machine itself. No Mac, Linux machine, WSL,
 - Visual Studio 2022 or newer, or its Build Tools, with the C++ build tools and a Windows SDK. On ARM64 add the C++ ARM64 build tools.
 - Swift 6.2 from [swift.org](https://www.swift.org/install/windows/).
 - Rust 1.96.1 or newer from [rustup.rs](https://rustup.rs) with its default `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc` toolchain.
+- On x64 also [NASM](https://www.nasm.us). Add its folder, usually `C:\Program Files\NASM`, to `PATH`.
 
 ```powershell
 git submodule update --init -- packages/Loom submodules/telegram-ios

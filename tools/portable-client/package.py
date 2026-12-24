@@ -24,6 +24,7 @@ TOOLS = {
     "cargo": "install Rust from rustup.rs and open a new terminal",
     STRIP[0]: "it comes with Swift: add the toolchain's usr/bin folder to PATH" if SYSTEM == "Windows" else "install the C toolchain",
 }
+NASM = {"Windows": "install it from nasm.us and add its folder to PATH", "Darwin": "run brew install nasm"}.get(SYSTEM, "install the nasm package")
 MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
 ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
 VISUAL_CPP = re.compile(r"(?:vcruntime|msvcp|concrt|vccorlib)\d+\w*\.dll")
@@ -120,6 +121,12 @@ def check_rust(architecture, folder):
     needed = re.search(r'^rust-version = "(.+)"', (TREE / "engine/Cargo.toml").read_text("utf-8"), re.M).group(1)
     if numbers(release) < numbers(needed):
         sys.exit(f"Rust in {folder} is {release} and the engine needs {needed}: run rustup update stable and rustup default stable")
+
+
+def check_assembler():
+    information = run("rustc", "-vV", cwd=TREE / "playback", capture_output=True, encoding="utf-8").stdout
+    if re.search("^host: x86_64-", information, re.M) and shutil.which("nasm") is None:
+        sys.exit(f"nasm is not on PATH: {NASM}. The H.264 decoder needs it on x86-64")
 
 
 def visual_cpp_folders(architecture):
@@ -252,6 +259,7 @@ def main():
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
+    check_assembler()
     check_paths(TREE, tempfile.gettempdir())
     if SYSTEM == "Windows":
         architecture, swift_folders = swift_target()
@@ -280,6 +288,7 @@ def main():
     shutil.copytree(TREE / "app", output / "app")
     shutil.copy2(TREE / "host/gpui/fonts/license.txt", output / "IBM-Plex-license.txt")
     shutil.copy2(TREE / "libvpx/LICENSE", output / "libvpx-license.txt")
+    shutil.copy2(TREE / "openh264/LICENSE", output / "openh264-license.txt")
     for pattern in ("*.bundle", "*.resources"):
         for bundle in products.glob(pattern):
             shutil.copytree(bundle, output / bundle.name)

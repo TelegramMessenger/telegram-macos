@@ -155,6 +155,14 @@ class ToolTests(unittest.TestCase):
                 package.main()
             self.assertIn(f"{missing} is not on PATH", str(stopped.exception))
 
+    def test_only_x86_64_needs_nasm(self):
+        for host, found, stops in (("x86_64-unknown-linux-gnu", None, True), ("x86_64-pc-windows-msvc", None, True), ("x86_64-apple-darwin", None, True), ("x86_64-unknown-linux-gnu", "nasm", False), ("aarch64-pc-windows-msvc", None, False)):
+            with patch.object(package, "run") as run, patch("shutil.which", return_value=found), self.assertRaises(SystemExit) if stops else contextlib.nullcontext() as stopped:
+                run.return_value.stdout = f"rustc 1.96.1\nhost: {host}\nrelease: 1.96.1\n"
+                package.check_assembler()
+            if stops:
+                self.assertIn("nasm is not on PATH", str(stopped.exception))
+
     def test_paths_swift_cannot_use_are_named_on_windows(self):
         with patch.object(package, "SYSTEM", "Windows"):
             package.check_paths("C:/Program Files/client", Path("C:/client"))

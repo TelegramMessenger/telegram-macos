@@ -1,9 +1,5 @@
 use crate::{edits::edited, pictures::fit, store::Store};
-use openh264::{
-    OpenH264API,
-    decoder::{DecodedYUV, Decoder, DecoderConfig, Flush},
-    formats::YUVSource,
-};
+use client_h264::{Decoder, Picture};
 use re_mp4::{Mp4, Sample, StsdBoxContent};
 use std::{cmp::Reverse, collections::BinaryHeap, collections::VecDeque, ops::Range};
 
@@ -116,10 +112,6 @@ pub fn halves(size: (u32, u32)) -> (u32, u32) {
     (size.0.div_ceil(2), size.1.div_ceil(2))
 }
 
-fn decoder() -> Option<Decoder> {
-    Decoder::with_api_config(OpenH264API::from_source(), DecoderConfig::new().flush_after_decode(Flush::NoFlush)).ok()
-}
-
 fn rewrite_avcc4_in_place(buf: &mut [u8]) -> usize {
     let len = buf.len();
     let mut pos = 0;
@@ -157,7 +149,7 @@ impl Video {
                 samples: track.samples,
                 headers,
                 prefix: usize::from(config.length_size_minus_one & 3) + 1,
-                decoder: decoder()?,
+                decoder: Decoder::new()?,
                 next: 0,
                 sample: Vec::new(),
                 unit: Vec::new(),
@@ -183,7 +175,7 @@ impl Video {
 
     fn seek(&mut self, time: u64) -> Option<()> {
         self.next = (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= time as i64).unwrap_or(0);
-        self.decoder = decoder()?;
+        self.decoder = Decoder::new()?;
         self.queue.times.clear();
         self.queue.ready.clear();
         self.queue.shown = None;
@@ -293,23 +285,21 @@ impl Queue {
         next > from as i64 && self.shown.is_none_or(|shown| *start as u64 + 2000 >= shown + self.interval)
     }
 
-    fn keep(&mut self, picture: &DecodedYUV<'_>, size: (u32, u32), from: u64, batch: &mut crate::Batch) {
+    fn keep(&mut self, picture: &Picture<'_>, size: (u32, u32), from: u64, batch: &mut crate::Batch) {
         let wanted = self.wanted(from);
         let Some(Reverse(start)) = self.times.pop() else { return };
         if !wanted {
             return;
         }
         let start = start as u64;
-        let (width, height) = picture.dimensions();
+        let (width, height) = picture.size;
         if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
             return;
         }
-        let (sy, su, sv) = picture.strides();
+        let [sy, su, sv] = picture.strides;
         let half = (width.div_ceil(2), height.div_ceil(2));
         let uv_size = halves(size);
-        let y_data = picture.y();
-        let u_data = picture.u();
-        let v_data = picture.v();
+        let [y_data, u_data, v_data] = picture.planes;
         if !plane_valid(y_data, sy, (width, height))
             || !plane_valid(u_data, su, half)
             || !plane_valid(v_data, sv, half)
