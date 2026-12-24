@@ -12,9 +12,12 @@ public enum BoundedInflate {
     public static let maximumOutputSize = 32 * 1024 * 1024
 
     public static func decompress(_ data: Data, format: Format = .automatic, maximumOutputSize limit: Int) -> Data? {
-        guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0, limit <= maximumOutputSize else {
-            return nil
-        }
+        guard limit <= maximumOutputSize else { return nil }
+        return decompress(data, format: format, maximumInputSize: maximumInputSize, maximumOutputSize: limit)
+    }
+
+    public static func decompress(_ data: Data, format: Format = .automatic, maximumInputSize: Int, maximumOutputSize limit: Int) -> Data? {
+        guard !data.isEmpty, data.count <= maximumInputSize, limit >= 0 else { return nil }
         var decoder = Decoder(bytes: Array(data), limit: limit)
         return try? decoder.decode(format: format)
     }
@@ -190,8 +193,8 @@ public enum BoundedInflate {
         private static let distanceExtras = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
         private static let codeOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
         private static let crcTables: [UInt32] = {
-            var tables = (0 ..< 256).map { index in
-                (0 ..< 8).reduce(UInt32(index)) { value, _ in value & 1 == 0 ? value >> 1 : (value >> 1) ^ 0xedb88320 }
+            var tables = (0 ..< 256).map { (index: Int) -> UInt32 in
+                (0 ..< 8).reduce(UInt32(index)) { (value: UInt32, _: Int) -> UInt32 in value & 1 == 0 ? value >> 1 : (value >> 1) ^ 0xedb88320 }
             }
             for index in 256 ..< 2048 {
                 let value = tables[index - 256]

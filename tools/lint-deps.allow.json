@@ -166,6 +166,7 @@
   "ChatModeTypes -> OnDeviceSpeech": "MediaSenderTypes audio recording types merged into ChatModeTypes and OnDeviceSpeech",
   "ChatModeTypes -> TelegramMediaImages": "MessageUtils and MessageTextUtils merged into ChatModeTypes",
   "MediaRecorder -> ChatModeTypes": "MediaSenderTypes merged into ChatModeTypes",
+  "OnDeviceSpeech -> BoundedInflate": "Unpacks the downloaded speech models on Windows, where the system has no zlib.",
   "OnDeviceSpeech -> DocumentXPC": "TextRecognizing merged into OnDeviceSpeech",
   "OnDeviceSpeech -> LiveCaptions": "CallCaptions merged into OnDeviceSpeech",
   "PollResultsUI -> ChatModeTypes": "MediaSenderTypes merged into ChatModeTypes",

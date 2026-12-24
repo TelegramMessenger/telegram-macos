@@ -8,6 +8,29 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 let speechLibrary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/speech-native/build").standardized.path
+#if os(Windows)
+let speechArchive = speechLibrary + "/telegram_speech.lib"
+#else
+let speechArchive = speechLibrary + "/libtelegram_speech.a"
+#endif
+#if os(macOS)
+let languagesOnly = portableOnly
+#else
+let languagesOnly = !FileManager.default.fileExists(atPath: speechArchive)
+#endif
+let macPackages: [Package.Dependency] = portableOnly ? [] : [
+    .package(name: "DocumentXPC", path: "../DocumentXPC"),
+    .package(name: "PlatformMac", path: "../PlatformMac"),
+]
+let macProducts: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
+    .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+]
+let macTestProducts: [Target.Dependency] = portableOnly ? [] : [
+    .product(name: "DocumentXPC", package: "DocumentXPC"),
+    .product(name: "DocumentServer", package: "DocumentXPC"),
+]
+let macTests = ["BarcodeRecognitionTests.swift", "SubjectLiftingTests.swift", "TestBootstrap.swift"].map { "TextRecognizing/" + $0 }
 let languages: Target = .target(
     name: "TranslationLanguages",
     dependencies: [
@@ -28,15 +51,14 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
-        .package(name: "DocumentXPC", path: "../DocumentXPC"), 
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-    ],
+    ] + macPackages,
     targets: [
         languages,
         languagesTests,
-        .target(name: "SpeechNative", linkerSettings: [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech"), .linkedLibrary("z")]),
+        .target(name: "SpeechNative", linkerSettings: [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech"), .linkedLibrary("z", .when(platforms: [.macOS, .linux]))]),
         .target(
             name: "OnDeviceSpeech",
             dependencies: [
@@ -44,24 +66,22 @@ let package = Package(
                 "TranslationLanguages",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
+                .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
-                .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
-                .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
+            ] + macProducts,
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
             name: "OnDeviceSpeechTests",
             dependencies: [
                 "OnDeviceSpeech",
-                .product(name: "DocumentXPC", package: "DocumentXPC"),
-                .product(name: "DocumentServer", package: "DocumentXPC"),
-                .product(name: "SharedCore", package: "SharedCore"), 
-            ],
-            path: "Tests/OnDeviceSpeechTests"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ] + macTestProducts,
+            path: "Tests/OnDeviceSpeechTests",
+            exclude: portableOnly ? macTests : []),
     ]
 )
-if portableOnly {
+if languagesOnly {
     package.products = [.library(name: "TranslationLanguages", targets: ["TranslationLanguages"])]
     package.dependencies = [.package(name: "SharedCore", path: "../SharedCore"), .package(name: "PlatformServices", path: "../PlatformServices")]
     package.targets = [languages, languagesTests]
