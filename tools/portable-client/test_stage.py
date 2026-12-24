@@ -57,6 +57,19 @@ class NewlineTests(FolderTests):
 
 
 class CopyTests(FolderTests):
+    def test_native_libraries_and_camera_bridge_use_the_same_host_revision(self):
+        source = f"cache/loom-{stage.HOST_COMMIT}/Devkit"
+        for path in ("gpui/Cargo.toml", "media/Cargo.toml", "desktop/Sources/CLoomHost/include/loom_host.h",
+                     "desktop/Sources/HostInput/CameraFrames.swift", "desktop/Sources/LinuxPortal/HostCamera.swift"):
+            self.put(f"{source}/{path}", b"host\n")
+        base = self.root / "tree"
+        self.put("tree/Sources/ClientApp/Desktop/Screen.swift", b"ui\n")
+        stage.build_host(base, self.root / "cache")
+        for path in ("host/gpui/Cargo.toml", "host/media/Cargo.toml", "Sources/CLoomHost/include/loom_host.h", "Sources/HostInput/CameraFrames.swift"):
+            self.assertEqual((base / path).read_bytes(), b"host\n")
+        self.assertEqual((base / "Sources/ClientApp/Desktop/Screen.swift").read_bytes(), b"ui\n")
+        self.assertEqual((base / "Sources/ClientApp/Desktop/LinuxPortal+HostCamera.swift").read_bytes(), b"#if os(Linux)\nhost\n#endif\n")
+
     def test_copy_skips_build_products_and_notes(self):
         for name in ("Sources/a.swift", ".build/x", "target/x", "BUILD", "build.rs", "Package.swift", "README.md", "extra/keep.txt"):
             self.put(f"from/{name}", b"x\r\n")

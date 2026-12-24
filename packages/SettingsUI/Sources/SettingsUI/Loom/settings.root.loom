@@ -408,6 +408,9 @@ component AppearancePreference() {
 component LanguagePreference() {
     SectionRow(id: "language", title: l10n("AccountSettings.Language"), image: "settingsLanguage", active: "settingsLanguageActive", value: data.language)
 }
+component CallsPreference(image = "calls") {
+    SectionRow(id: "calls", title: l10n("AccountSettings.SpeakersAndCamera"), image: image)
+}
 component StickersPreference() {
     SectionRow(id: "stickers", title: l10n("AccountSettings.StickersAndEmoji"), image: "settingsStickers", active: "settingsStickersActive")
 }
@@ -701,7 +704,7 @@ component SettingsSections(showExtras, preferencesFirst) {
         SectionRow(id: "appearance", title: l10n("AccountSettings.ChatSettings"), image: "settingsAppearance")
         FiltersPreference()
         SectionRow(id: "general", title: l10n("AccountSettings.Advanced"), image: "settingsGeneral")
-        SectionRow(id: "calls", title: l10n("AccountSettings.SpeakersAndCamera"), image: "calls")
+        CallsPreference()
         SectionRow(id: "power", title: l10n("AccountSettings.BatteryAndAnimations"), image: "power")
         LanguagePreference()
     } else if data.skin.order == nil {
@@ -723,6 +726,7 @@ component SettingsSections(showExtras, preferencesFirst) {
             else if section == "sessions" { SessionsPreference() }
             else if section == "appearance" { AppearancePreference() }
             else if section == "language" { LanguagePreference() }
+            else if section == "calls" { CallsPreference(image: "settingsCalls") }
             else if section == "stickers" { StickersPreference() }
             else if section == "filters" { FiltersPreference() }
         }

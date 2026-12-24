@@ -3,6 +3,19 @@ import Foundation
 import XCTest
 
 final class ClientScreensTests: XCTestCase {
+    #if os(Linux)
+    func testSampleCameraSettingsCanOpenAndCloseWithoutADevice() throws {
+        let sample = try SampleApp(self)
+        try sample.open("calls", "Call Settings")
+        try sample.settle("camera preview") { sample.shows("cameraPreview") }
+        XCTAssertFalse(sample.shows("output"))
+        XCTAssertFalse(sample.shows("input"))
+        XCTAssertFalse(sample.shows("captions"))
+        try sample.tap("page-close")
+        try sample.settle("camera closed") { sample.page == nil }
+    }
+    #endif
+
     func testEveryPackedScreenLoadsCompiled() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), folder = app.appendingPathComponent("fixtures")
         defer { try? FileManager.default.removeItem(at: app) }

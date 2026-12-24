@@ -149,6 +149,18 @@ class RuntimeTests(unittest.TestCase):
 
 
 class ToolTests(unittest.TestCase):
+    def test_pipewire_camera_requires_linux_and_pipewire_one(self):
+        with patch.object(package, "SYSTEM", "Linux"), patch("shutil.which", return_value="pkg-config"), patch("subprocess.run") as check:
+            check.return_value.returncode = 0
+            self.assertEqual(package.host_features(), "capture,pipewire-camera")
+            check.assert_called_once_with(["pkg-config", "--atleast-version=1.0", "libpipewire-0.3"])
+            check.return_value.returncode = 1
+            self.assertEqual(package.host_features(), "capture")
+        for system in ("Windows", "Darwin", "Linux"):
+            with patch.object(package, "SYSTEM", system), patch("shutil.which", return_value=None), patch("subprocess.run") as check:
+                self.assertEqual(package.host_features(), "capture")
+                check.assert_not_called()
+
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:
             with patch.object(sys, "argv", ["package.py", "never made"]), patch("shutil.which", side_effect=lambda name: None if name == missing else name), self.assertRaises(SystemExit) as stopped:

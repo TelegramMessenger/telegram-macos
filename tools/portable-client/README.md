@@ -22,7 +22,9 @@ Run the `cargo` commands inside the tree: its `.cargo/config.toml` lets the `aes
 
 `host/gpui` is Loom's window library. On Windows also copy `loom_gpui.dll.lib` to `loom_gpui.lib` in its release folder, and put `loom_gpui.dll` next to `ClientApp.exe`.
 
-The Loom sources come from the commit in `LOOM_COMMIT` (`stage.py`), not from the `packages/Loom` checkout, so the client and the Mac app can move to a new Loom separately.
+`stage.py` pins the Swift runtime and desktop UI in `LOOM_COMMIT`. The native window and media libraries, their C interface and the camera bridge use `HOST_COMMIT`.
+
+On Linux, open Speakers and Camera in Settings to preview a camera. The sample account uses generated frames and does not request camera access. For PipeWire, install the PipeWire 1.0 or newer development headers and libclang (on Ubuntu, `libpipewire-0.3-dev` and `libclang-dev`). The packager detects PipeWire with `pkg-config`. For a manual build use `--features capture,pipewire-camera` in the GPUI command above. Builds without PipeWire use V4L2 after the camera permission check.
 
 A public checkout gets its sources with other commands: the pinned commit of `submodules/telegram-ios` is not public, and the branch `loom-macos-pin` holds the newest public sources. Run these instead of the two `git submodule` lines, on Windows too. They need no SSH key:
 

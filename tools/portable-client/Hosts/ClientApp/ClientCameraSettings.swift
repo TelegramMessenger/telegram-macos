@@ -8,6 +8,7 @@ final class ClientCameraSettings: LoomAppDataBackend {
     private let devices: PlatformCaptureDevices?
     private let preview: ClientCameraPreview
     private var selected: String?
+    private var initialDefault: String?
     private var visible = false
     private var emit: ((LoomAppDataUpdate) -> Void)?
     private var observation: PlatformObservation?
@@ -54,22 +55,22 @@ final class ClientCameraSettings: LoomAppDataBackend {
         }
     }
 
-    private func refresh() {
+    private func refresh(retry: Bool = false) {
         guard visible else { return }
         let inputs = devices?.cameras(includingMuxed: false) ?? []
         let cameras: [Value] = inputs.map {
             ["id": .string($0.uniqueID), "title": .string($0.localizedName), "isConnected": .bool($0.isConnected), "isSuspended": .bool($0.isSuspended)]
         }
-        let fallback = sample == nil ? devices?.defaultCamera?.uniqueID : "sample"
-        let choice = selected ?? fallback
+        if initialDefault == nil { initialDefault = sample == nil ? devices?.defaultCamera?.uniqueID : "sample" }
+        let choice = selected ?? initialDefault
         let id = sample != nil || inputs.contains(where: { $0.uniqueID == choice && $0.isConnected && !$0.isSuspended }) ? choice : nil
         let values = sample == nil ? cameras : [["id": "sample", "title": "Sample", "isConnected": true, "isSuspended": false]]
-        let value = LoomAppData.callDevices(camera: values, input: [], output: [], defaultCamera: fallback, defaultInput: nil,
+        let value = LoomAppData.callDevices(camera: values, input: [], output: [], defaultCamera: selected == nil ? id : initialDefault, defaultInput: nil,
                                             selected: LoomAppData.selectedCallDevices(camera: selected, input: nil, output: nil))
         emit?(LoomAppDataUpdate(value))
-        if id != preview.device {
-            screen?.show(["cameraFailure": ""])
-            preview.show(id)
+        if retry || id == nil || id != preview.device {
+            screen?.show(["cameraFailure": id == nil ? "unavailable" : ""])
+            preview.show(id, retry: retry)
         }
     }
 
@@ -86,6 +87,7 @@ final class ClientCameraSettings: LoomAppDataBackend {
     func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         guard case let .setCallDevice(kind, id) = request.fields, kind == "camera" else { return }
         selected = id.isEmpty ? nil : id
-        refresh()
+        initialDefault = nil
+        refresh(retry: true)
     }
 }

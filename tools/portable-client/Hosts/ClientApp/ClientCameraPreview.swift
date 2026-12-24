@@ -14,8 +14,8 @@ final class ClientCameraPreview {
 
     deinit { session?.stop() }
 
-    func show(_ id: String?) {
-        guard id != device else { return }
+    func show(_ id: String?, retry: Bool = false) {
+        guard id != device || (retry && session == nil) else { return }
         let previous = session
         (session, surface, device) = (nil, nil, id)
         previous?.stop()

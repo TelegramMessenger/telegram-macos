@@ -158,7 +158,7 @@ final class ClientAccount: LoomAppDataBackend {
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
                 "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(language), "proxy": proxy,
-                "skin": ["order": ["notifications", "privacy", "sessions", "filters", "language", "stickers"]],
+                "skin": ["order": ClientPages.sidebarOrder],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]

@@ -20,7 +20,8 @@ enum ClientServices {
     #if os(Linux)
     static func cameraSettings(sample: Bool) -> ClientCameraSettings {
         if sample { return ClientCameraSettings() }
-        return ClientCameraSettings(devices: LinuxCaptureDevices(), makeSession: Platform.current.makeCameraSession)
+        let services = Platform.current
+        return ClientCameraSettings(devices: services.captureDevices, makeSession: services.makeCameraSession)
     }
 
     static var secrets: PlatformSecrets? { HostSecretBus.connect().map { SecretServiceSecrets(bus: $0) } ?? UnavailableSecrets() }
@@ -43,14 +44,20 @@ enum ClientServices {
         environment["XDG_SESSION_TYPE"] == "wayland" || environment["WAYLAND_DISPLAY"]?.isEmpty == false
     }
 
-    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
-                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil, microphone: LinuxMicrophoneBus? = nil) -> PlatformServicing {
+    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus & PortalCameraBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil,
+                      links: DesktopLinkHandler? = nil, idle: LinuxIdleTime? = nil, network: PortalNetworkBus? = nil, microphone: LinuxMicrophoneBus? = nil,
+                      camera: LinuxCameraHost? = nil) -> PlatformServicing {
         let workspace = portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) }
         workspace?.linkHandler = links
+        let devices = LinuxCaptureDevices(microphone: microphone)
+        let host = camera ?? HostCamera(portal: portal != nil)
+        let permissions: PlatformCapturePermissions = portal.map { PortalCapturePermissions(bus: $0) } ?? HeadlessCapturePermissions()
         return Platform.headless(isolatedHelpers: helpers, workspace: workspace,
                                  notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
                                  appearance: settings.map { PortalAppearance(bus: $0) }, input: idle.map { idle in DesktopInput(host: HostInput { idle.current }) },
-                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) }, captureDevices: LinuxCaptureDevices(microphone: microphone))
+                                 network: network.map { PortalNetwork(bus: $0, address: localAddress) },
+                                 capturePermissions: permissions, captureDevices: devices,
+                                 cameraSession: { devices.makeCameraSession(uniqueID: $0, permissions: $1, host: host) })
     }
     #elseif os(Windows)
     static let secrets: PlatformSecrets? = nil
@@ -114,7 +121,7 @@ private final class HostObservers {
 #endif
 
 #if os(Linux)
-private final class HostPortal: PortalBus, PortalWorkspaceBus {
+private final class HostPortal: PortalBus, PortalWorkspaceBus, PortalCameraBus {
     private let lock = NSLock()
     private var connected: HostPortalBus?
     private var bus: HostPortalBus? { lock.withLock { connected } }
@@ -127,6 +134,8 @@ private final class HostPortal: PortalBus, PortalWorkspaceBus {
     }
 
     var uniqueName: String { bus?.uniqueName ?? "" }
+    func onResponse(handle: String, _ handler: @escaping (UInt32) -> Void) -> PlatformObservation { bus?.onResponse(handle: handle, handler) ?? PlatformBlockObservation({}) }
+    func accessCamera(token: String, reply: @escaping (String?) -> Void) { bus.map { $0.accessCamera(token: token, reply: reply) } ?? reply(nil) }
     func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation { bus?.onResponse(handle: handle, handler) ?? PlatformBlockObservation({}) }
     func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation { bus?.onServiceLoss(handler) ?? PlatformBlockObservation({}) }
     func send(_ request: PortalFileChooserRequest, reply: @escaping (String?) -> Void) { bus.map { $0.send(request, reply: reply) } ?? reply(nil) }

@@ -15,7 +15,16 @@ final class ClientPages {
         ClientFolderSettings.list: ["edit", "addChats", "share", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
-    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list, "power": "settings.litemode", "language": "settings.language", "stickers": "stickers.installed"]
+    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list, "calls": "calls.settings", "power": "settings.litemode", "language": "settings.language", "stickers": "stickers.installed"]
+
+    static let sidebarOrder: Value = {
+        let items: [Value] = ["notifications", "privacy", "sessions", "filters", "language", "stickers"]
+        #if os(Linux)
+        return .list(items + ["calls"])
+        #else
+        return .list(items)
+        #endif
+    }()
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
@@ -84,7 +93,6 @@ final class ClientPages {
             clear()
             editProfile()
         case "proxy": app.proxies?.show()
-        case "calls": section(screen: "calls.settings")
         case "addAccount", "beginAddingAccount": app.session.beginAddingAccount()
         case _ where id.hasPrefix("account:"):
             if let value = Int64(id.dropFirst("account:".count)) { app.session.switchToAccount(AccountRecordId(rawValue: value)) }
@@ -104,16 +112,8 @@ final class ClientPages {
     func section(screen id: String) {
         #if os(Linux)
         if id == "calls.settings" {
-            let camera = ClientServices.cameraSettings(sample: app.sample)
-            guard let page = make(id, ["cameraOnly": true], backend: camera, extend: { [weak self] libraries in
-                libraries.implementAction("ui.menu") { [weak self] arguments, call in
-                    guard arguments.first == .string("cameraPicked"), let items = arguments.last?.asList else { return }
-                    self?.choose(items) { call.send("cameraPicked", [$0]) }
-                }
-            }) else { return unavailable() }
             clear()
-            camera.attach(page)
-            return push(Page(id: id, screen: page, camera: camera))
+            return open(id)
         }
         #endif
         guard Self.known.contains(id) else { return unavailable() }
@@ -122,6 +122,19 @@ final class ClientPages {
     }
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
+        #if os(Linux)
+        if id == "calls.settings" {
+            let camera = ClientServices.cameraSettings(sample: app.sample)
+            guard let page = make(id, ["cameraOnly": true], backend: camera, extend: { [weak self] libraries in
+                libraries.implementAction("ui.menu") { [weak self] arguments, call in
+                    guard arguments.first == .string("cameraPicked"), arguments.count > 1, let items = arguments[1].asList else { return }
+                    self?.choose(items) { call.send("cameraPicked", [$0]) }
+                }
+            }) else { return unavailable() }
+            camera.attach(page)
+            return push(Page(id: id, screen: page, camera: camera))
+        }
+        #endif
         guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }

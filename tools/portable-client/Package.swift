@@ -224,6 +224,7 @@ let package = Package(
         module("LoomTelegramAPI", ["LoomCore"]),
         service("PlatformServices"),
         service("PlatformLinux", ["PlatformServices"]),
+        service("HostInput", ["CLoomHost", "PlatformServices"]),
         service("PlatformWindows", ["PlatformServices"]),
         module("ColorLiterals"),
         module("IdentifiedEquatable"),
@@ -260,6 +261,7 @@ let package = Package(
             dependencies: [
                 "AlbumGeometry", "ChatPollRules", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
+                .target(name: "HostInput", condition: .when(platforms: [.linux])),
             ],
             path: "Sources/ClientApp",
             swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],

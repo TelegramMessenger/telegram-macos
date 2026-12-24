@@ -73,6 +73,7 @@ PORTABLE = {
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
 }
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
+HOST_COMMIT = "43b1299302a1674a93733a7d1c2fb3d8498d42ea"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
 DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "Cards.swift", "DemoScreens.swift", "DocumentAudio.swift", "DocumentTests.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
@@ -139,6 +140,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
             for name, file, shape, color in (("chosen", "PollSelected", "circle", "webPreviewActivityBubble"), ("checked", "PollSelected", "round", "webPreviewActivityBubble"), ("correct", "PollSelected", "circle", "greenBubble"), ("incorrect", "PollSelectedIncorrect", "circle", "redBubble"))},
          **{f"client.key.{name}": {"file": f"Icon_InlineBot{file}.svg"} for name, file in {"url": "Url", "share": "Share", "profile": "Profile", "webapp": "Web", "copy": "Copy"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
+         "icon.settingsCalls": {"file": "Icon_GroupCall_Status_Video.svg", "tint": "accentText", "plate": "round:accent:0:24"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
          **{f"icon.monoforum{name}": {"file": f"Icon_{file}.svg"} for name, file in {"Toggle": "MonoforumToggle", "Pin": "Monoforum_Pin", "Lock": "Monoforum_Lock"}.items()},
          "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
@@ -357,15 +359,26 @@ def build_base(base, cache):
     write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
 
 
-def loom_source(cache):
-    source = cache / f"loom-{LOOM_COMMIT}"
+def loom_source(cache, commit=LOOM_COMMIT):
+    source = cache / f"loom-{commit}"
     if source.exists():
         return source
     repository = PACKAGES / "Loom"
-    if subprocess.run(["git", "cat-file", "-e", f"{LOOM_COMMIT}^{{commit}}"], cwd=repository, stderr=subprocess.DEVNULL).returncode:
-        run("git", "fetch", "-q", "origin", LOOM_COMMIT, cwd=repository)
-    files.unpack(repository, LOOM_COMMIT, source, "Sources", "Devkit")
+    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=repository, stderr=subprocess.DEVNULL).returncode:
+        run("git", "fetch", "-q", "origin", commit, cwd=repository)
+    files.unpack(repository, commit, source, "Sources", "Devkit")
     return source
+
+
+def build_host(base, cache):
+    host = loom_source(cache, HOST_COMMIT) / "Devkit"
+    sources = host / "desktop/Sources"
+    copy(sources / "CLoomHost", base / "Sources/CLoomHost")
+    for name in ("gpui", "media"):
+        copy(host / name, base / "host" / name)
+    copy(sources / "HostInput/CameraFrames.swift", base / "Sources/HostInput/CameraFrames.swift")
+    camera = read(sources / "LinuxPortal/HostCamera.swift")
+    write(base / "Sources/ClientApp/Desktop/LinuxPortal+HostCamera.swift", f"#if os(Linux)\n{camera}#endif\n")
 
 
 def build_app(base, cache):
@@ -373,9 +386,6 @@ def build_app(base, cache):
     desktop = loom / "Devkit/desktop"
     for name in LOOM_TARGETS:
         copy(loom / "Sources" / name, base / "Sources" / name)
-    copy(desktop / "Sources/CLoomHost", base / "Sources/CLoomHost")
-    for name in ("gpui", "media"):
-        copy(loom / "Devkit" / name, base / "host" / name)
     app = base / "Sources/ClientApp"
     for source in sorted((desktop / "Sources/LoomDesktop").glob("*.swift")):
         if source.name not in DESKTOP_ONLY:
@@ -384,6 +394,7 @@ def build_app(base, cache):
         for source in sorted((desktop / "Sources" / folder).glob("*.swift")):
             if source.name not in DESKTOP_ONLY and (system != "Windows" or source.name in WINDOWS_CLIPBOARD):
                 write(app / "Desktop" / f"{folder}+{source.name}", f"#if os({system})\n{read(source)}#endif\n")
+    build_host(base, cache)
     for name, source in APP.items():
         (app / name).parent.mkdir(parents=True, exist_ok=True)
         write(app / name, APP_IMPORTS.sub("", read(source)))

@@ -11,6 +11,7 @@ let rowIcons = [
     "settingsNotificationsActive": "icon.settingsNotificationsActive",
     "settingsLanguage": "icon.settingsLanguage",
     "settingsLanguageActive": "icon.settingsLanguageActive",
+    "settingsCalls": "icon.settingsCalls",
     "settingsAppearance": "icon.settingsAppearance",
     "settingsAppearanceActive": "icon.settingsAppearanceActive",
     "settingsSecurity": "icon.settingsPrivacy",

@@ -26,6 +26,40 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertThrowsError(try Platform.current.captureDevices.startMicrophone(uniqueID: nil, on: .main) { _ in }) { XCTAssertEqual($0 as? PlatformMicrophoneError, .denied) }
     }
 
+    private final class Camera: LinuxCameraHost {
+        private(set) var opened: [String] = []
+
+        func openPipeWireCamera(uniqueID: String, videoNode: UInt32?, receive: @escaping (PlatformCameraEvent) -> Void) -> LinuxCameraConnection {
+            opened.append(uniqueID)
+            return .failed(.deviceRemoved)
+        }
+
+        func openV4L2Camera(node: UInt32, receive: @escaping (PlatformCameraEvent) -> Void) -> PlatformObservation? {
+            XCTFail("No fallback after a portal failure")
+            return nil
+        }
+    }
+
+    func testCameraWaitsForPermissionAndOpensOnlyTheSelectedDevice() throws {
+        for granted in [false, true] {
+            let portal = Portal(), host = Camera()
+            let services = ClientServices.linux(portal: portal, notifications: nil, camera: host)
+            let session = try XCTUnwrap(services.makeCameraSession(uniqueID: "front"))
+            let failed = expectation(description: "camera failure")
+            session.start { event in
+                guard case let .failed(reason) = event else { return XCTFail("unexpected frame") }
+                XCTAssertEqual(reason, granted ? .deviceRemoved : .permissionDenied)
+                failed.fulfill()
+            }
+            XCTAssertTrue(host.opened.isEmpty)
+            let respond = try XCTUnwrap(portal.cameraResponse)
+            respond(granted ? 0 : 1)
+            wait(for: [failed], timeout: 5)
+            XCTAssertEqual(host.opened, granted ? ["front"] : [])
+            session.stop()
+        }
+    }
+
     func testLinksOpenThroughThePortalAfterInstall() throws {
         let portal = Portal()
         Platform.install(ClientServices.linux(portal: portal, notifications: nil))
@@ -305,11 +339,21 @@ private final class SessionBus {
     }
 }
 
-private final class Portal: PortalBus, PortalWorkspaceBus {
+private final class Portal: PortalBus, PortalWorkspaceBus, PortalCameraBus {
     let uniqueName = ":1.1"
     private(set) var opened: [String] = []
     private(set) var requests: [PortalFileChooserRequest.Method] = []
     private var response: ((PortalFileChooserResponse) -> Void)?
+    private(set) var cameraResponse: ((UInt32) -> Void)?
+
+    func accessCamera(token: String, reply: @escaping (String?) -> Void) {
+        reply(PortalFileChooserRequest.handlePath(sender: uniqueName, token: token))
+    }
+
+    func onResponse(handle: String, _ handler: @escaping (UInt32) -> Void) -> PlatformObservation {
+        cameraResponse = handler
+        return PlatformBlockObservation { [weak self] in self?.cameraResponse = nil }
+    }
 
     func openURI(_ uri: String) -> Bool {
         opened.append(uri)

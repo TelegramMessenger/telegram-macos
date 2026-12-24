@@ -6,6 +6,52 @@ import XCTest
 final class ClientCameraPreviewTests: XCTestCase {
     private let place = CGRect(x: 10, y: 20, width: 320, height: 220)
 
+    private final class Input: PlatformCaptureInput {
+        let uniqueID: String
+        var localizedName: String { uniqueID }
+        let isConnected = true, isSuspended = false, capturesVideo = true, capturesMuxedMedia = false
+        init(_ id: String) { uniqueID = id }
+    }
+
+    private final class Cameras: PlatformCaptureDevices {
+        var inputs = [Input("front"), Input("back")] { didSet { changed?() } }
+        private var changed: (() -> Void)?
+        var defaultCamera: PlatformCaptureInput? { inputs.first }
+        func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { inputs }
+        func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
+            changed = handler
+            return PlatformBlockObservation { [weak self] in self?.changed = nil }
+        }
+        let microphones: [PlatformCaptureInput] = [], defaultMicrophone: PlatformCaptureInput? = nil
+        let audioOutputs: [PlatformAudioOutput] = [], defaultAudioOutputID = ""
+        func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+        func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
+        func afterCameraPreviewChanges(_ action: @escaping () -> Void) { action() }
+    }
+
+    func testRemovingTheDefaultCameraDoesNotStartAnotherOne() {
+        let devices = Cameras()
+        let access = HeadlessCapturePermissions(statuses: [.video: .granted])
+        var opened: [String] = [], stopped: [String] = []
+        let settings = ClientCameraSettings(devices: devices) { id in
+            opened.append(id)
+            return PlatformCameraStream(permissions: access) { _ in PlatformBlockObservation { stopped.append(id) } }
+        }
+        XCTAssertTrue(opened.isEmpty)
+        settings.setVisible(true)
+        XCTAssertEqual(opened, ["front"])
+        let first = devices.inputs.removeFirst()
+        XCTAssertEqual(stopped, ["front"])
+        XCTAssertEqual(devices.defaultCamera?.uniqueID, "back")
+        XCTAssertEqual(opened, ["front"])
+        devices.inputs.append(first)
+        XCTAssertEqual(opened, ["front", "front"])
+        settings.setVisible(false)
+        XCTAssertEqual(stopped, opened)
+        devices.inputs = [first]
+        XCTAssertEqual(opened, ["front", "front"])
+    }
+
     func testOnlyTheSelectedCameraCanDraw() throws {
         let first = try XCTUnwrap(HeadlessCameraSession(width: 4, height: 2))
         let second = try XCTUnwrap(HeadlessCameraSession(width: 3, height: 5, look: .init(turn: .quarter)))

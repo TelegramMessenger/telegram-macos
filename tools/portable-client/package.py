@@ -244,6 +244,12 @@ def smoke(package):
         print(f"{package.name} starts and draws {len(pixels)} colours in {width}x{height}")
 
 
+def host_features():
+    if SYSTEM == "Linux" and shutil.which("pkg-config") and subprocess.run(["pkg-config", "--atleast-version=1.0", "libpipewire-0.3"]).returncode == 0:
+        return "capture,pipewire-camera"
+    return "capture"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the portable client in release mode and pack it")
     parser.add_argument("output", type=Path, metavar="new folder")
@@ -265,7 +271,7 @@ def main():
     run("cargo", "build", "--release", "--locked", "--target-dir", native.parent, cwd=TREE / "native")
     run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", media.parent, cwd=TREE / "host/media")
     run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", playback.parent, cwd=TREE / "playback")
-    run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", host.parent, *LINK, cwd=TREE / "host/gpui")
+    run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", host_features(), "--target-dir", host.parent, *LINK, cwd=TREE / "host/gpui")
     if SYSTEM == "Windows":
         shutil.copy2(host / "loom_gpui.dll.lib", host / "loom_gpui.lib")
     build = ["swift", "build", "-c", "release", *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]

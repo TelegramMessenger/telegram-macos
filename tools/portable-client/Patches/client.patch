@@ -2229,29 +2229,16 @@
      let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
 --- a/host/gpui/Cargo.lock
 +++ b/host/gpui/Cargo.lock
-@@ -724,6 +724,8 @@
+@@ -753,6 +753,8 @@
  checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
  dependencies = [
   "find-msvc-tools",
 + "jobserver",
 + "libc",
-  "shlex",
+  "shlex 2.0.1",
  ]
  
-@@ -1961,6 +1963,12 @@
-  "xml-rs",
- ]
- 
-+[[package]]
-+name = "glob"
-+version = "0.3.4"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
-+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
-+
- [[package]]
- name = "glow"
- version = "0.18.0"
-@@ -2970,6 +2978,16 @@
+@@ -3041,6 +3043,16 @@
   "syn 2.0.119",
  ]
  
@@ -2268,8 +2255,8 @@
  [[package]]
  name = "js-sys"
  version = "0.3.107"
-@@ -3047,6 +3065,16 @@
-  "libc",
+@@ -3145,6 +3157,16 @@
+  "system-deps",
  ]
  
 +[[package]]
@@ -2285,7 +2272,7 @@
  [[package]]
  name = "linebender_resource_handle"
  version = "0.1.1"
-@@ -3160,9 +3188,12 @@
+@@ -3273,9 +3295,12 @@
   "ffmpeg-sidecar",
   "flate2",
   "image",
@@ -2298,7 +2285,7 @@
  ]
  
  [[package]]
-@@ -3329,6 +3360,30 @@
+@@ -3448,6 +3473,30 @@
   "pxfm",
  ]
  
@@ -2329,7 +2316,7 @@
  [[package]]
  name = "multiversion_no_op"
  version = "1.0.0"
-@@ -6095,6 +6150,15 @@
+@@ -6298,6 +6347,15 @@
   "wasm-bindgen",
  ]
  
@@ -2345,6 +2332,51 @@
  [[package]]
  name = "weezl"
  version = "0.1.12"
+--- a/host/gpui/src/desktop/camera/remote.rs
++++ b/host/gpui/src/desktop/camera/remote.rs
+@@ -11,7 +11,7 @@
+     spa::{
+         self,
+         buffer::{
+-            ChunkFlags, Data,
++            ChunkFlags, Data, DataType,
+             meta::{MetaVideoTransform, MetaVideoTransformValue},
+         },
+         param::{
+@@ -70,6 +70,18 @@
+         .map(|(writer, _)| writer.into_inner())
+ }
+
++fn buffer_types() -> Option<Vec<u8>> {
++    let types = (1 << DataType::MemFd.as_raw()) | (1 << DataType::MemPtr.as_raw());
++    let buffers = spa::pod::object!(
++        SpaTypes::ObjectParamBuffers,
++        ParamType::Buffers,
++        spa::pod::Property::new(spa::sys::SPA_PARAM_BUFFERS_dataType, spa::pod::Value::Int(types)),
++    );
++    PodSerializer::serialize(Cursor::new(Vec::new()), &spa::pod::Value::Object(buffers))
++        .ok()
++        .map(|(writer, _)| writer.into_inner())
++}
++
+ fn plane(data: &mut Data) -> Option<Plane<'_>> {
+     if data.as_raw().chunk.is_null() {
+         return None;
+@@ -219,11 +231,13 @@
+                 broken.set(Some(REMOVED));
+             }
+         })
+-        .param_changed(|_, format, id, parameter| {
++        .param_changed(|stream, format, id, parameter| {
+             if id == ParamType::Format.as_raw() {
+                 *format = parameter.and_then(|value| {
+                     let mut raw = VideoInfoRaw::default();
+                     raw.parse(value).ok()?;
++                    let buffers = buffer_types()?;
++                    stream.update_params(&mut [Pod::from_bytes(&buffers)?]).ok()?;
+                     Some(raw)
+                 });
+             }
 --- a/host/gpui/src/desktop/media/hosted.rs
 +++ b/host/gpui/src/desktop/media/hosted.rs
 @@ -1,4 +1,5 @@
@@ -2353,7 +2385,7 @@
  use safer_ffi::{prelude::*, slice};
  
  pub const HANDLE: u64 = u64::MAX;
-@@ -28,10 +29,19 @@
+@@ -29,14 +30,25 @@
      if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != width as usize * height as usize * 4 {
          return false;
      }
@@ -2368,12 +2400,19 @@
 +fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
      STORE.with_borrow_mut(|s| {
          let Some(media) = hosted(&mut s.items, id) else { return false };
++
+         let Some(ticket) = s.last_ticket.checked_add(1) else { return false };
+-        let Some(pixels) = Pixmap::from_bgra(width, height, swap_red_blue(&rgba)) else { return false };
++        let shared = media.tick == 0 && bgra.len() > SHARED_MIN_BYTES;
++        let Some(pixels) = Pixmap::from_bgra(width, height, bgra) else { return false };
+         s.last_ticket = ticket;
+         media.host_ticket = ticket;
          media.size = (width, height);
--        media.pixels = Pixmap::from_bgra(width, height, swap_red_blue(&rgba));
-+        media.pixels = Pixmap::from_bgra(width, height, bgra);
+-        media.pixels = Some(if media.tick == 0 && rgba.len() > SHARED_MIN_BYTES { s.still_images.intern(pixels) } else { pixels });
++        media.pixels = Some(if shared { s.still_images.intern(pixels) } else { pixels });
          media.tick += 1;
+         media.stamp = super::next_stamp();
          media.reduced = None;
-         media.reducing = false;
 --- a/host/gpui/src/desktop/mod.rs
 +++ b/host/gpui/src/desktop/mod.rs
 @@ -65,6 +65,8 @@
